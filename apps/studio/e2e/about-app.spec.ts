@@ -79,7 +79,7 @@ test("About this app opens from the editor and reports real diagnostics", async 
   expect(consoleErrors, "About this app must not log console errors").toEqual([]);
 });
 
-test("when storage is full Archie says so in the overview, and in the editor's status strip", async ({ page }) => {
+test("an import that does not fit says so once, in the overview and in the editor's status strip", async ({ page }) => {
   await useFiveMegabytes(page);
   await page.addInitScript(() => {
     const createWritable = FileSystemFileHandle.prototype.createWritable;
@@ -90,7 +90,7 @@ test("when storage is full Archie says so in the overview, and in the editor's s
   });
   await createExhibit(page);
 
-  const full = page.getByText("Storage on this device is full");
+  const full = page.getByText("couldn't be stored on this device. Free some space");
   await expect(full).toHaveCount(0);
   await page.evaluate(() => { (window as any).deviceFull = true; });
   await page.getByRole("button", { name: "Add media" }).first().click();
@@ -98,9 +98,9 @@ test("when storage is full Archie says so in the overview, and in the editor's s
   await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
   await page.getByRole("button", { name: "Add to exhibit" }).click();
   await expect(full).toBeVisible();
-  await expect(page.getByText("Archie holds 5.0 MB")).toBeVisible();
+  await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // no work is at risk
 
   await page.getByRole("button", { name: /^1 article$/ }).click();
-  await expect(page.locator(".status-strip").getByText("Storage on this device is full")).toBeVisible();
+  await expect(page.locator(".status-strip").getByText("couldn't be stored on this device. Free some space")).toBeVisible();
   await expect(full).toHaveCount(1);
 });

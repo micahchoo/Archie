@@ -123,7 +123,7 @@ for (const door of ["folder", "recent", "zip"] as const) {
       await chooser.setFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: readFileSync(zip!) });
     }
     await answerReplace(page);
-    await expect(page.getByText(door === "zip" ? /Living in .*saved\.archie\.zip/ : /Living in folder/)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(door === "zip" ? /Saved · .*saved\.archie\.zip/ : /Saved · folder/)).toBeVisible({ timeout: 60_000 });
     expect(await notesOfX(page)).toEqual({ texts: SAVED, damaged: 0 });
 
     await visitX(page);
@@ -136,7 +136,7 @@ test("the first folder autosave after opening it does not put the old exhibit's 
   await visitX(page);
   await page.getByRole("button", { name: "Open a library…" }).click();
   await answerReplace(page);
-  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
 
   // A new title is stored and then mirrored. The first mirror of a folder writes all of it.
   await page.getByRole("button", { name: /^Details — .*Library/ }).click();
@@ -204,11 +204,11 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
 
   await page.getByRole("button", { name: "Open a library…" }).click();
   await answerReplace(page);
-  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => librariesStored(page)).toEqual([expect.stringMatching(/^lib-/)]); // and now the old one
   await page.reload();
   await started(page);
-  await expect(page.getByText(/Living in folder/)).toBeVisible();
+  await expect(page.getByText(/Saved · folder/)).toBeVisible();
   await visitX(page);
   expect(await notesOfX(page)).toEqual({ texts: SAVED, damaged: 0 });
   const image = await page.evaluate(async () => (await (await import("/studio/src/store.ts" as string)).readAssetBlob("x", "m.png"))?.size ?? 0);
@@ -260,7 +260,7 @@ test("a read-only tab starts again when the other tab opens another library", as
   await reader.evaluate(() => { (window as any).__before = true; });
   await page.getByRole("button", { name: "Open a library…" }).click();
   await answerReplace(page);
-  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => reader.evaluate(() => (window as any).__before).catch(() => true), { timeout: 20_000 }).toBeUndefined();
   await openX(reader);
   expect(await notesOfX(reader)).toEqual({ texts: SAVED, damaged: 0 });

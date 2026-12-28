@@ -31,7 +31,8 @@ The same dialog also offers an import from a IIIF link.
 
 Your own exhibits save automatically. Browser Studio keeps its working library
 in browser storage. Desktop Studio keeps its working library in a resident folder.
-The save indicator shows whether work is saved, in progress, or needs attention.
+The header says whether your work is saved, and where: for example, “Saved · only in this browser”.
+If a save fails, a message at the top says why, and **Try again** repeats that save.
 
 **Save to disk** chooses a destination. Folder access depends on the browser or
 desktop app. A linked file needs an explicit **Save** after further edits.

@@ -52,13 +52,13 @@
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
-  import { ReadOnlyTabError, enqueueSave, holdSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
-  import StorageBar from "./StorageBar.svelte";
-  import { refreshQuota, storageQuota } from "./storage-quota.svelte.js";
+  import { ReadOnlyTabError, enqueueSave, forgetFailedSaves, holdSaves, retryFailedSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
+  import SaveProblem from "./SaveProblem.svelte";
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { bootLibrary } from "./library-boot.js";
+  import { canStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
   import { slugify } from "./slug.js";
@@ -279,7 +279,7 @@
   // The stored seedVersion says which one it is: an author's exhibit can have the slug of an example.
   const exampleSlugs = $derived(new Set(lib.meta.exhibits.filter(isBundledExample).map((e) => e.slug)));
   const isTemplate = (slug: string) => exampleSlugs.has(slug);
-  // SafetyState's "Action needed" input, shared by the editor + overview header mounts (Archie-c76d): true
+  // SafetyState's "Action needed" input (Archie-c76d): true
   // once any exhibit is real (non-template) work OR library-level meta has been authored (title/summary/
   // credit — decision (d); extended app-locally in hasRealWorkIn, no model fields added).
   const safetyHasRealWork = $derived(hasRealWorkIn(lib.meta.exhibits, isTemplate, {
@@ -359,6 +359,7 @@
       const flushed = await flushAuthoring().then(() => true, () => false);
       // A failed note save does not reject: it leaves the session dirty.
       if (flushed && !(sess.storeReady && sess.dirty)) return null;
+      if (saveStatus.unstored) return "Your last changes are not stored yet."; // SaveProblem says why
       return saveStatus.error ?? "Your latest changes couldn't be stored. Try again.";
     });
   }
@@ -433,7 +434,7 @@
   const otherTabWho = $derived(writerLock.otherName ? `${writerLock.otherName} is editing this library` : "This library is open");
   // UX-CRITIQUE O1+O2: the ONE "this tab cannot write" condition. tabReadOnly feeds the read-only
   // banner and every SafetyState mount (library / overview / editor) so the header can never offer
-  // "⚠ Retry save" in a tab whose writes the save-queue gate refuses by design; canWriteNow is its
+  // "Try again" in a tab whose writes the save-queue gate refuses by design; canWriteNow is its
   // complement, shared by the overview's affordance gating and the destructive keyboard paths so
   // none can drift. Pre-claim (otherTabActive still false) it reads writable — no read-only flash
   // at boot; the save-queue's writer gate still refuses that brief window as before.
@@ -456,6 +457,8 @@
   // Why the library was not opened. The start then ends here, and the startup screen says so: a "New exhibit"
   // pressed in the app would store the built-in library over the one that was refused.
   let startupFailure = $state<string | null>(null);
+  // Some private windows have no storage at all. Archie works there, but keeps nothing.
+  let storesHere = $state(true);
   /** The page may be closing: park what is not stored. A closing page does not take the focus from a field, so
    *  ask for its text first. */
   function parkPending() {
@@ -477,6 +480,7 @@
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
   onMount(async () => {
     await roleSettled; // before anything reads the store
+    storesHere = canStore();
     startupFailure = await bootLibrary({
       defaults: DEFAULT_EXHIBITS,
       install: (meta) => lib.setMeta(meta), // set-only: persist stays conditional
@@ -741,7 +745,7 @@
         },
         currentSlug: sess.openSlug ?? vs.currentSlug,
         forgetCurrentSession: () => sess.forgetCurrent(),
-        forgetStructure: (slug) => structure.forget(slug),
+        forgetStructure: (slug) => { structure.forget(slug); forgetFailedSaves(slug); },
         clearStructure: clearExhibitStructure,
         clearAnnotations: async (slug) => { await clearExhibitAnnotations(slug); await persistPending(slug, []); },
         removeMeta: (ss) => lib.removeExhibits(ss),
@@ -771,8 +775,11 @@
         // The logs first. A page that closes in between leaves logs without an exhibit, never the reverse.
         const stored = await enqueueSave("undo-delete", "The deleted exhibits", async () => {
           await Promise.all(back.map(({ slug }) => putLogsBack.get(slug)!()));
-        });
-        if (!stored) return false;
+        }, { told: true });
+        if (!stored) {
+          messages.say(LIBRARY, { message: "Couldn't bring that back, because it couldn't be stored. Free some space on this device, then choose Undo again.", ok: false });
+          return false;
+        }
         void lib.restoreExhibits(putBack(lib.meta.exhibits, before, new Set(back.map((e) => e.id))), back.map((e) => e.slug));
         focusOn(`[data-exhibit="${CSS.escape(back[0]!.slug)}"]`);
         return true;
@@ -1355,14 +1362,6 @@
   // the floating canvas rail and the old dropdown are both retired.
   const rdg = createReadingState();
   $effect(() => { rdg.reconcile(currentReadings); });
-  // Re-read the storage estimate whenever the save queue drains. EVERY byte-writing path routes
-  // through enqueueSave (library.json, annotations, assets, the folder mirror), so this one seam
-  // catches a 500-file import without ingest-flows.ts needing to know the bar exists. Reading the
-  // pending count is what makes this reactive; the drain edge (pending → 0) is the moment the
-  // estimate has actually moved.
-  $effect(() => {
-    if (saveStatus.pending === 0) void refreshQuota();
-  });
   // The unified Readings modal: name+colour+description in ONE place, the concept explained in its
   // header. Replaces the ADR-0007 first-add gate (ReadingHelp + localStorage flag) — the teaching
   // copy lives permanently in the modal, so there's nothing to remember or re-nag about.
@@ -2013,6 +2012,7 @@
       sess.forgetCurrent();
       structure.reset();
       libraryActs.clear();
+      forgetFailedSaves();
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
@@ -2122,10 +2122,27 @@
   // here — they call saveProject() directly, whole library, no dialog.
   let saveZipOpen = $state(false);
   const savesAsZip = $derived(bnd.binding.kind === "file" || (bnd.binding.kind === "unbound" && !bnd.canFolder));
-  function requestSave() {
+  /** The save act, and the retry of one that failed. True = it ran to its end; false = a dialog asks first. */
+  async function requestSave(): Promise<boolean> {
     typed.commit(); // the shortcut leaves the focus in the field
-    if (savesAsZip) saveZipOpen = true;
-    else void bnd.saveProject();
+    if (saveStatus.unstored) {
+      if (!(await retryFailedSaves())) return true; // SaveProblem still says why
+      await flushAuthoring().catch(() => {}); // what was written since then
+      if (saveStatus.unstored || (bnd.binding.kind !== "folder" && bnd.error === null)) return true;
+    }
+    if (savesAsZip) { saveZipOpen = true; return false; }
+    await bnd.saveProject();
+    return true;
+  }
+  /** The way out when this device cannot store the library: the file is made from what is on the screen. It is
+   *  not a save, because what the store lacks it still lacks. */
+  async function downloadCopy() {
+    typed.commit();
+    try { await (await ensurePub()).downloadProjectZip(); }
+    catch (e) {
+      console.error("A copy could not be made", e);
+      messages.say(LIBRARY, { message: "Couldn't make a copy of your library. Free some space on this device, then try again.", ok: false });
+    }
   }
   const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ slug: e.slug, title: e.title })));
   const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || PROJECT_TITLE));
@@ -2176,6 +2193,12 @@
     {/if}
   </div>
 {/if}
+{#if !tabReadOnly && (saveStatus.unstored ?? bnd.error ?? saveStatus.error)}
+  <SaveProblem unstored={saveStatus.unstored} mirror={bnd.error ?? saveStatus.error ?? ""} stopped={bnd.stopped} bound={bnd.binding.kind !== "unbound"}
+    busy={bnd.busy} onretry={requestSave} ondownload={() => void downloadCopy()}
+    onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
+    ondismiss={saveStatus.error ? undefined : () => bnd.dismissError()} />
+{/if}
 {#each messages.elsewhere as said (said.slug)}
   {@const exhibit = lib.meta.exhibits.find((e) => e.slug === said.slug)}
   <div class="status-strip elsewhere" class:problem={!said.ok} role="status">
@@ -2207,13 +2230,12 @@
     onclose={() => (deletingSlugs = [])}
   />
 {/if}
-<!-- The one save UI (Archie-0b7b / Archie-c76d), shared by the overview and editor headers. Inert text when
-     Saved/Saving, the control itself when Action needed/Failed; owns ⌘S. sessDirty is passed explicitly
+<!-- The one save status (Archie-0b7b / Archie-c76d), in the header of every place; owns ⌘S. sessDirty is passed explicitly
      (optional prop — silent under-report if omitted, save-reviewer contract). -->
 {#snippet safetyState()}
-  <SafetyState example={isTemplate(vs.currentSlug)} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={sess.storeReady && sess.dirty} saveHealth={saveStatus.health}
+  <SafetyState example={vs.view !== "library" && isTemplate(vs.currentSlug)} stores={storesHere} unstored={saveStatus.unstored !== null} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={lib.unsaved || (vs.view !== "library" && sess.storeReady && sess.dirty)} saveHealth={saveStatus.health}
     bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error} bindingStopped={bnd.stopped}
-    hasRealWork={safetyHasRealWork} onflush={requestSave} />
+    hasRealWork={safetyHasRealWork} onflush={() => void requestSave()} />
 {/snippet}
 {#snippet libraryActions()}
   {@const slug = vs.view === "library" ? null : vs.currentSlug}
@@ -2260,19 +2282,14 @@
     {isTemplate}
     readOnly={tabReadOnly}
     binding={bnd.binding}
-    bindingDirty={bnd.dirty}
     bindingBusy={bnd.busy}
-    bindingError={bnd.error}
-    bindingStopped={bnd.stopped}
+    safety={safetyState}
     opening={opening !== null}
     recents={bnd.recents}
-    onsave={requestSave}
     onopenproject={openProject}
     onopenrecent={(r) => { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openRecent(r, openProject)); }}
     onforgetrecent={(r) => bnd.forgetRecent(r)}
     onclose={stopSavingThere}
-    onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
-    ondismisserror={() => bnd.dismissError()}
     rights={rightsOf(lib.meta)}
     onrights={(next) => editLibrary(creditAndLicense(next))}
     onmetadata={(metadata) => editLibrary({ metadata })}
@@ -2411,7 +2428,7 @@
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
        off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
+  {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0}
     <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
       {#if framingSectionId}
         <span class="ss-tag">Setting the view</span>
@@ -2436,7 +2453,6 @@
           <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
         </span>
       {/if}
-      <StorageBar inline />
     </div>
   {/if}
 
@@ -2991,10 +3007,6 @@
 {#if tutorialOpen && TutorialModalLazy.current}
   <TutorialModalLazy.current onclose={() => (tutorialOpen = false)} />
 {/if}
-<!-- Storage is full: said in the corner here, and in the status strip in the editor. Only after a WITNESSED
-     write failure (ingest-flows' persistAsset seam), never from estimate().quota, which is a privacy
-     constant (docs/research/browser-storage-quota.md). -->
-{#if vs.view !== "editor"}<StorageBar />{/if}
 </div>
 {/if}
 
@@ -3041,7 +3053,7 @@
   .missing-part, .status-strip.elsewhere { position: sticky; top: 0; z-index: 30; }
   .missing-part { top: var(--space-3); background: linear-gradient(var(--accent-3-muted), var(--accent-3-muted)), var(--surface-canvas); }
   /* A long library runs past .app's 100vh, and sticky stops at the end of its parent. */
-  .app:has(> .missing-part, > .elsewhere):has(> :global(.library)) { height: auto; }
+  .app:has(> .missing-part, > .elsewhere, > :global(.save-problem)):has(> :global(.library)) { height: auto; }
 
   /* ⑧ collaboration summary — warm transient card (the playground banner's tone, library scale). */
   .collab-note {

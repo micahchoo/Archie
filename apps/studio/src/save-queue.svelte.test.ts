@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { enqueueSave, saveStatus, resetSaveQueueForTests, setWriterGate, setWriterOtherName } from "./save-queue.svelte";
+import { FOLDER_QUEUE, enqueueSave, forgetFailedSaves, retryFailedSaves, saveStatus, resetSaveQueueForTests, setWriterGate, setWriterOtherName } from "./save-queue.svelte";
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -55,6 +55,32 @@ describe("save-queue", () => {
     expect(ok).toBe(true);
     expect(saveStatus.health).toBe("saved");
     expect(saveStatus.error).toBeNull();
+  });
+
+  it("a retry runs the failed write again, and only that one", async () => {
+    let full = true, notes = 0, folder = 0;
+    await enqueueSave("ann:a", "Notes", async () => { notes += 1; if (full) throw new DOMException("full", "QuotaExceededError"); });
+    await enqueueSave(FOLDER_QUEUE, "The folder copy", async () => { folder += 1; throw new Error("gone"); });
+    expect(saveStatus.unstored).toMatch(/^Notes couldn't be stored, because this device has no space left/);
+    expect(await retryFailedSaves()).toBe(false);
+    full = false;
+    expect(await retryFailedSaves()).toBe(true);
+    expect([notes, folder]).toEqual([3, 1]);
+    expect(saveStatus.unstored).toBeNull();
+    expect(saveStatus.error).toContain("The folder copy"); // the binding store tries that one again
+  });
+
+  it("a retry writes nothing for an exhibit or a library that is gone", async () => {
+    const wrote: string[] = [];
+    const fail = (key: string) => enqueueSave(key, "Notes", async () => { wrote.push(key); throw new Error("full"); });
+    for (const key of ["ann:a", "ann:b", "library-meta"]) await fail(key);
+    wrote.length = 0;
+    forgetFailedSaves("a");
+    await retryFailedSaves();
+    expect(wrote).toEqual(["ann:b", "library-meta"]);
+    forgetFailedSaves();
+    expect(await retryFailedSaves()).toBe(true);
+    expect(saveStatus.health).not.toBe("error");
   });
 
   it("an error on one key survives a success on another (per-destination honesty)", async () => {

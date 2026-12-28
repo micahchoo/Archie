@@ -57,6 +57,18 @@ describe("library-meta store (rune wrapper)", () => {
     expect(onAfterPersist).toHaveBeenCalledTimes(1);
   });
 
+  it("an edit is unsaved from the keystroke until it is in the store, also after a write that failed", async () => {
+    const lib = createLibraryStore(initial());
+    expect(lib.unsaved).toBe(false);
+    lib.patchLibrary({ title: "New" });
+    expect(lib.unsaved).toBe(true);
+    saveLibraryMeta.mockRejectedValueOnce(new Error("quota"));
+    await lib.persist();
+    expect(lib.unsaved).toBe(true);
+    await lib.persist();
+    expect(lib.unsaved).toBe(false);
+  });
+
   it("a FAILED write does not fire onAfterPersist (the binding chip must not claim sync)", async () => {
     const onAfterPersist = vi.fn();
     saveLibraryMeta.mockRejectedValueOnce(new Error("quota"));

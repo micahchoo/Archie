@@ -41,7 +41,7 @@ import { recordImportFreshness } from "./import-freshness.js";
 import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 import { rectSel } from "./seed-data.js";
 import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves } from "./save-queue.svelte.js";
-import { reportStorageFailure, reportStorageOk, requestPersistence } from "./storage-quota.svelte.js";
+import { requestPersistence } from "./storage-quota.svelte.js";
 import type { LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 
@@ -141,10 +141,10 @@ export type CollectionImportOutcome = {
 
 // Binary-asset persistence routes through the save-queue (ISSUES.md Issue 26 / docs/state/ASSETQ.md): the
 // queue header promises "NO failure is silent," but the OPFS asset writers (store.ts saveAssetFile /
-// saveOriginalFile / saveThumbFile) were called directly, so a failed write never reached saveStatus.
+// saveOriginalFile / saveThumbFile) were called directly, so nobody heard of a failed write.
 // enqueueSave NEVER throws — it returns false on failure — so the caller MUST branch on the boolean and
 // refuse to append the object on false; that preserves the reference-after-bytes invariant (a
-// library.json ref only lands once its bytes did) while making the failure visible in the chrome.
+// library.json ref only lands once its bytes did), and the import's message counts the refused file.
 // (The former STORAGE_FAIL_NOTE constant became REFUSAL_COPY.storage below, so the storage failure is
 // counted and phrased by the same machinery as every other per-file refusal instead of by a lone string.)
 
@@ -180,8 +180,8 @@ const REFUSAL_COPY: Record<AddFileRefusal, { one: (name: string) => string; many
     many: (n) => `${n} images couldn't be read — the files may be damaged, or in a format this browser can't open.`,
   },
   storage: {
-    one: (f) => `Couldn't store “${f}” on this device — check the save indicator, and free some space.`,
-    many: (n) => `${n} files couldn't be stored on this device — check the save indicator, and free some space.`,
+    one: (f) => `“${f}” wasn't added, because it couldn't be stored on this device. Free some space, then add it again.`,
+    many: (n) => `${n} files weren't added, because they couldn't be stored on this device. Free some space, then add them again.`,
   },
 };
 
@@ -196,16 +196,12 @@ function refusalSentences(refusals: ReadonlyArray<{ reason: AddFileRefusal; name
   // already emits is the full record, so nothing is lost — only the band's rendering is capped.
   return out.length > 3 ? [...out.slice(0, 3), "…"] : out;
 }
-/** Persist one exhibit's asset bytes through the queue (serialized per exhibit). False = write failed
- *  (recorded in saveStatus); the caller must NOT append the referencing object. This is also the ONE
- *  seam that tells the storage chip the truth: a failed asset write is the only observable "storage
- *  full" signal (the estimate() quota is a privacy constant — see the STOPPED_EARLY header comment),
- *  and a successful one proves recovery. */
+/** Persist one exhibit's asset bytes through the queue (serialized per exhibit). False = write failed; the
+ *  caller must NOT append the referencing object. The message of the import is the one place that says so:
+ *  nothing that the author made is at risk, so the save status does not speak of it (`told`). */
 async function persistAsset(slug: string, write: () => Promise<void>): Promise<boolean> {
   requestPersistence(); // one-shot, first asset write: ask the engine to exempt this origin from eviction
-  const ok = await enqueueSave(`assets:${slug}`, "Media", write);
-  if (ok) reportStorageOk(); else reportStorageFailure();
-  return ok;
+  return enqueueSave(`assets:${slug}`, "Media", write, { told: true });
 }
 // NO quota preflight — deliberately (reverses Issue 26 Phase 3; docs/research/browser-storage-quota.md).
 // Chromium's estimate() reports quota as `usage + 10 GiB` (a static anti-fingerprinting constant,
@@ -577,12 +573,12 @@ export function createIngestFlows(ctx: IngestContext) {
       const mediaType: "sound" | "video" = file.type.startsWith("video/") ? "video" : "sound";
       const avName = `${id}-${safe}`;
       // Bytes THROUGH the queue, then the object (reference-after-bytes): a failed write is now visible
-      // in saveStatus AND aborts the add, so library.json never references bytes that didn't land.
+      // in the import message AND aborts the add, so library.json never references bytes that didn't land.
       const refused = await store(() => saveAssetFile(slug, avName, file));
       if (refused) return refused;
       // Archie-0c7f: pull a poster frame + duration/dimensions (docs/thumbnail-mitigations.md gap 1 —
       // video plates rendered BLACK because nothing was ever extracted here). Same posture as the image
-      // thumbnail below: through persistAsset for VISIBILITY in saveStatus, but never blocking — an AV
+      // thumbnail below: through persistAsset, but never blocking — an AV
       // file whose codec this engine lacks still imports, just without a plate. probeAvFile resolves
       // rather than throwing and bounds its own waits, so a bad file cannot wedge the import queue.
       let avThumb: string | undefined;
@@ -679,7 +675,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const originalName = provenance?.originalName;
     const refused = (originalName !== undefined ? await store(() => saveOriginalFile(slug, originalName, file)) : null)
     // Master bytes THROUGH the queue, before appendObject (reference-after-bytes): a failed write is
-    // visible in saveStatus AND aborts the add — library.json never references an asset that didn't land.
+    // told in the import message AND aborts the add — library.json never references an asset that didn't land.
       ?? await store(() => saveAssetFile(slug, name, master));
     if (refused) return refused;
     // A small grid/overview thumbnail (null when the master is already within THUMB_DIM). It came with
@@ -690,8 +686,8 @@ export function createIngestFlows(ctx: IngestContext) {
     let plateBlob: Blob = master; // the rail/overview plate: the baked thumb when we get one, else the master
     try {
       const thumb = thumbWithMaster === undefined ? await bakeThumbnailAsync(master, THUMB_DIM, masterMime) : thumbWithMaster;
-      // Through the queue for VISIBILITY, but NON-blocking: a thumbnail is a pure optimization, so a
-      // failed thumb write is recorded in saveStatus yet never aborts the import — the object is added
+      // Through the queue, but NON-blocking: a thumbnail is a pure optimization, so a
+      // failed thumb write never aborts the import — the object is added
       // without a `thumbnail` ref (the grid falls back to the master), so there is no dangling reference.
       if (thumb && !(await store(() => saveThumbFile(slug, name, thumb)))) {
         thumbnail = `${THUMB_PREFIX}${name}`;
@@ -1019,7 +1015,7 @@ export function createIngestFlows(ctx: IngestContext) {
       reportLeftOut(plan);
     } catch (e) {
       console.error("IIIF manifest import failed", e);
-      ctx.alert("Couldn't finish importing that manifest to this device — some of it may not have been added. Check the save indicator.");
+      ctx.alert("Couldn't finish importing that manifest to this device — some of it may not have been added.");
     }
   }
   // IIIF manifest URL → append into the CURRENT exhibit (Archie-56cf — the create dialog's IIIF path in

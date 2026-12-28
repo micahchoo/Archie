@@ -1,19 +1,16 @@
 <script lang="ts">
 /**
  * @surface {chrome}
- * @composes {standalone — mounts in editor header or library project bar}
- * @variants {read-only, saved, saving, failed, action-needed}
- * @constraint {mounts in header (not project bar); one end-to-end save indicator; ⌘S universal save handler owned here}
+ * @composes {standalone — mounts in the header of the library, the overview and the editor}
+ * @variants {read-only, example, not kept, saved, saving, not yet in the bound copy, not saved}
+ * @constraint {one status that says if the work is safe and where it is; ⌘S is owned here}
  */
-  // The Safety State indicator (CONTEXT.md → Persistence; ticket Archie-0b7b "One save vocabulary").
-  // ONE component, mounted in the SAME header slot at every place (editor header / library project bar)
-  // — the only save UI. It is inert text in Saved/Saving; in Failed/Action-needed it IS the control that
-  // performs the needed act. Copy reuses the app's existing save vocabulary (prior art: LibraryHome's old
-  // "Save to disk"/"Save" ternary, App.svelte's "⚠ Save failed", shortcuts.ts' "⌘S — Save the library").
+  // The save status (CONTEXT.md → Persistence; ticket Archie-0b7b "One save vocabulary"), in the SAME header
+  // slot at every place. The status is text. When it needs an act from the person, a button beside it names that
+  // act and nothing else. Why a save failed, and what to do then, is in SaveProblem.
   //
-  // ⌘S is universal "flush now", owned HERE (not by each mount site): whichever SafetyState is currently
-  // mounted is the only one alive (the editor header and the library project bar are mutually exclusive
-  // views), so one `<svelte:window onkeydown>` per live instance is exactly one live handler app-wide.
+  // ⌘S is universal "flush now", owned HERE (not by each mount site): only one place is on screen, so one
+  // `<svelte:window onkeydown>` per live instance is exactly one live handler app-wide.
   import { computeSafetyState } from "./safety-state.svelte.js";
   import { matches } from "./shortcuts.js";
   import type { Binding } from "@render/core";
@@ -32,6 +29,8 @@
     hasRealWork,
     destination,
     example = false,
+    stores = true,
+    unstored = false,
     onflush,
   }: {
     /** Writer-lock stage — true when another tab holds the writer lock so this tab's writes are refused
@@ -57,6 +56,10 @@
     destination: string;
     /** The current exhibit is a playground example whose edits are not retained. */
     example?: boolean;
+    /** False where the browser has no storage: then nothing is kept until the library is on a disk. */
+    stores?: boolean;
+    /** The failure is in Archie's own store, not in the bound copy. */
+    unstored?: boolean;
     /** The one save act: flush a stale file binding, bind an unbound library to disk, or retry a
      *  failure — binding-store.svelte.ts `saveProject`. The SAME handler ⌘S invokes. */
     onflush: () => void;
@@ -66,10 +69,30 @@
     computeSafetyState({ readOnly, sessDirty, saveHealth, bindingKind, bindingDirty, bindingBusy, bindingError, bindingStopped, hasRealWork }),
   );
 
-  // Action-needed has different copy per cause (CONTEXT.md — "Save" names exactly one act, but the OBJECT
-  // differs): a folder that the browser locked needs a click to give access; a stale `file`, or a folder that
-  // someone else may have changed, needs updating; an `unbound` library needs its first bind.
-  const actionLabel = $derived(bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : "Save (⌘S)");
+  // What the person must do differs by cause: a folder that the browser locked needs a click to give access; a
+  // stale `file`, or a folder that someone else may have changed, needs a write; an `unbound` library needs a place.
+  const act = $derived(safety !== "action-needed" || example ? null
+    : bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : "Save (⌘S)");
+
+  /** The store has the work, and the bound copy does not, and will not without the person. */
+  const behind = $derived(bindingDirty && (safety === "action-needed" || safety === "failed"));
+  const settled = $derived(
+    bindingKind !== "unbound" ? `${behind ? "Not yet in" : "Saved ·"} ${destination}`
+    : stores ? `Saved · ${hasRealWork ? "only in " : ""}${destination}` : "Not kept · this browser has no storage");
+  // An unbound library waits for a place on the disk all the time. Meanwhile its edits still go into the browser.
+  const saving = $derived(stores && !unstored && (safety === "saving" || (bindingKind === "unbound" && (sessDirty || saveHealth === "saving"))));
+  const lost = $derived(safety === "failed" && unstored);
+  const status = $derived(
+    safety === "read-only" ? "Read-only"
+    : lost ? "Not saved"
+    : example ? "Example · edits aren't kept"
+    : saving ? `Saving… · ${destination}` : settled);
+  const tone = $derived(
+    safety === "read-only" ? "read-only"
+    : lost ? "failed"
+    : example ? "read-only"
+    : bindingKind === "unbound" && !stores ? "failed"
+    : safety === "failed" && behind ? "behind" : "saved");
 
   // ⌘S while clean is a harmless no-op — flash "Saved" so the keystroke visibly did something, without
   // starting any write (CONTEXT.md: "a flush request while clean briefly affirms Saved").
@@ -81,7 +104,7 @@
     affirmTimer = setTimeout(() => { affirm = false; }, 900);
   }
 
-  function act(): void {
+  function flush(): void {
     if (safety === "read-only" || (example && safety !== "failed")) return;
     if (safety === "saved") flashSaved();
     else if (safety === "failed" || safety === "action-needed") onflush();
@@ -93,47 +116,25 @@
   function onSaveKey(e: KeyboardEvent): void {
     if (!matches(e, "⌘S")) return;
     e.preventDefault();
-    act();
+    flush();
   }
 </script>
 
 <svelte:window onkeydown={onSaveKey} />
 
-{#if safety === "read-only"}
-  <!-- The writer lock lives elsewhere (UX-CRITIQUE O2): calm, inert — never a retry CTA, never Saved/Saving
-       churn. The take-over control AND the explanation stay with the read-only banner; this only tells the
-       truth about saving (no hover-only tooltip — no sibling state uses one, and it has no keyboard/SR path). -->
-  <span class="safety-state read-only" role="status">Read-only</span>
-{:else if example && safety !== "failed"}
-  <span class="safety-state read-only" role="status">Example · edits aren't kept</span>
-{:else if safety === "saved"}
-  <span class="safety-state saved" class:affirm role="status">Saved · {destination}</span>
-{:else if safety === "saving"}
-  <span class="safety-state saving" role="status">Saving… · {destination}</span>
-{:else if safety === "failed"}
-  <button type="button" class="text-link safety-state failed" onclick={act} title={bindingError ?? undefined}>
-    <span aria-hidden="true">⚠</span> Retry save · {destination}
-  </button>
-{:else}
-  <button type="button" class="text-link safety-state action-needed" onclick={act}>
-    {actionLabel} · {destination}
-  </button>
-{/if}
+<!-- One element for all states, so that a screen reader hears each change. -->
+<span class="safety-state {tone}" class:affirm role="status" data-settled={saving ? settled : undefined}>{#if tone === "failed" || tone === "behind"}<span aria-hidden="true">⚠{" "}</span>{/if}{status}</span>
+{#if act}<button type="button" class="btn btn-ghost" onclick={flush}>{act}</button>{/if}
 
 <style>
   .safety-state {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem); font-weight: 600;
-    letter-spacing: 0.02em; line-height: 1.4;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.02em; line-height: 1.4;
+    color: var(--ink-canvas-secondary); transition: color 200ms ease;
   }
-  span.safety-state { display: inline-block; }
-  .safety-state.saved { color: var(--ink-canvas-secondary); font-weight: 400; transition: color 200ms ease; }
-  .safety-state.saved.affirm { color: var(--semantic-success); }
-  .safety-state.saving { color: var(--ink-canvas-secondary); font-weight: 400; }
-  .safety-state.read-only { color: var(--ink-canvas-secondary); font-weight: 400; }
-  /* Chrome + the resting underline come from .text-link. The COLOUR is deliberately kept local and
-     semantic (rust = failed, ochre = needs action) rather than the primitive's amber — the state is
-     the message here. Local specificity wins, so .text-link supplies only the underline. */
-  button.safety-state { letter-spacing: inherit; }
-  button.safety-state.failed { color: var(--semantic-error); }
-  button.safety-state.action-needed { color: var(--semantic-warning); }
+  /* While a save runs, holds the width of the settled status, so that the header does not move at each save. */
+  .safety-state::after { content: attr(data-settled); display: block; height: 0; overflow: hidden; visibility: hidden; }
+  .safety-state.affirm { color: var(--semantic-success); }
+  .safety-state.behind { color: var(--semantic-warning); }
+  .safety-state.failed { color: var(--semantic-error); font-weight: 600; }
+  .btn { padding: var(--space-1) var(--space-3); }
 </style>

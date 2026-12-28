@@ -41,7 +41,7 @@ export type LibraryDirt =
 
 export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?: () => void; onDirty?: (d: LibraryDirt) => void } = {}) {
   const s = $state<{ meta: LibraryMeta }>({ meta: initial });
-  let lastStored = s.meta; // unsaved = `s.meta` is not this one; every change makes a new object
+  let lastStored = $state.raw(s.meta); // unsaved = `s.meta` is not this one; every change makes a new object
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   // Routed through the save queue (worklist 0.1): writes to library.json serialize, and a failure
   // lands in saveStatus instead of vanishing into the `void persist()` sites below.
@@ -68,6 +68,8 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
   return {
     /** Live read path for `$derived`, child props, and the publish builders. */
     get meta(): LibraryMeta { return s.meta; },
+    /** A change is not in the store yet, also while it waits for its turn. */
+    get unsaved(): boolean { return s.meta !== lastStored; },
     /** Explicit persist for the set-only / conditional callers (onMount reconcile, replaceProjectFrom). */
     persist,
 
