@@ -225,6 +225,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
 
   // One item: it can be opened, but there is no order to set.
   await addPicture(page, 'first');
+  await expect(addMedia).toBeFocused(); // the button of the empty exhibit is gone; the keyboard keeps its place
   await expect(clickHint).toBeVisible();
   await expect(dragHint).toHaveCount(0);
   await expect(addMedia).toHaveCount(1);
