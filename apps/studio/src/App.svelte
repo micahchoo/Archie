@@ -90,7 +90,6 @@
   // inspector panel's width. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
-  import DeleteExhibitsDialog from "./DeleteExhibitsDialog.svelte";
   import RemovedNote from "./RemovedNote.svelte";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
@@ -134,6 +133,7 @@
   const AboutAppLazy = lazyComponent(() => import("./AboutApp.svelte"));
   const SaveZipDialogLazy = lazyComponent(() => import("./SaveZipDialog.svelte"));
   const CreateExhibitDialogLazy = lazyComponent(() => import("./CreateExhibitDialog.svelte"));
+  const DeleteExhibitsDialogLazy = lazyComponent(() => import("./DeleteExhibitsDialog.svelte"));
   const ShortcutsHelpLazy = lazyComponent(() => import("./ShortcutsHelp.svelte"));
   const IdentityPromptLazy = lazyComponent(() => import("./IdentityPrompt.svelte"));
   const MergeReviewLazy = lazyComponent(() => import("./MergeReview.svelte"));
@@ -2138,8 +2138,8 @@
     <RemovedNote message={deletedExhibitsMessage(undoable(lastDeletion))} onundo={() => void undoDeletion()} ondismiss={() => (deletions = [])} />
   {/if}
 {/snippet}
-{#if deleting.length > 0}
-  <DeleteExhibitsDialog
+{#if deleting.length > 0 && DeleteExhibitsDialogLazy.current}
+  <DeleteExhibitsDialogLazy.current
     exhibits={deleting}
     all={lib.meta.exhibits.every((e) => isTemplate(e.slug) || deleting.includes(e))}
     ondelete={() => { const slugs = deletingSlugs; deletingSlugs = []; unlessReadOnly(deleteExhibits(slugs)); }}
