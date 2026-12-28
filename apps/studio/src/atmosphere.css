@@ -85,7 +85,7 @@ button { border: 0; }
 }
 /* The head of a dialog and of a drawer (DialogHead.svelte): Back, the title, ×. */
 .head { --head-row: var(--control); }
-:is(.canvas-dialog, .drawer) > .head {
+:is(.canvas-dialog, .drawer, .tutorial) > .head {
   display: flex;
   align-items: flex-start; /* beside the first line of a long title */
   gap: var(--space-2);

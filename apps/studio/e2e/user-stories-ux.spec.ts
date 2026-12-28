@@ -21,7 +21,7 @@ test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, a
   const tutorial = page.getByRole('dialog', { name: /tutorial/i });
   await expect(tutorial).toBeVisible();
   await expect(tutorial.locator('iframe[title="Archie onboarding tutorial"]')).toBeAttached();
-  await tutorial.getByRole('button', { name: 'Close tutorial' }).click();
+  await tutorial.getByRole('button', { name: 'Close' }).click();
   await expect(tutorial).toHaveCount(0);
 });
 
@@ -54,7 +54,7 @@ test('the tutorial can be read to the end and closed with the keyboard alone', a
   await page.keyboard.press('ArrowRight'); // an arrow too many does not close it
   await tabTo(page, done);
   await page.keyboard.press('Tab'); // past the last control: around to the first, never to the page behind
-  await expect(tutorial.getByRole('button', { name: 'Close tutorial' })).toBeFocused();
+  await expect(tutorial.getByRole('button', { name: 'Close' })).toBeFocused();
   await tabTo(page, done);
   await page.keyboard.press('Enter');
   await expect(tutorial).toHaveCount(0);
