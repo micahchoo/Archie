@@ -100,3 +100,53 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
   await expect(card(page, 'Alpha')).toHaveCount(0);
   await expect(card(page, 'Beta')).toHaveCount(0);
 });
+
+test('the library bar stays in reach: one New exhibit, search, and the selection controls, at any scroll position', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 }); // a phone: every card is a row, so three exhibits are a long page
+  const newExhibit = page.getByRole('button', { name: /New exhibit/ });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
+  const toEnd = async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+  };
+
+  await page.goto('/studio/');
+  await expect(newExhibit).toHaveCount(1); // no own exhibit yet: the tile invites, and nothing repeats it
+  await seedThree(page);
+
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await card(page, 'Gamma').click();
+  await toEnd();
+  for (const control of [newExhibit, search, page.getByText('1 selected', { exact: true }),
+    page.getByRole('button', { name: 'Done', exact: true }), page.getByRole('button', { name: 'Rights…', exact: true }),
+    page.getByRole('button', { name: 'Delete…', exact: true })]) await expect(control).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+  // A new view or a search starts at its first result, not in the middle of the page the person left.
+  await page.getByRole('button', { name: 'All images', exact: true }).click();
+  await toEnd();
+  await expect(newExhibit).toHaveCount(1);
+  await search.fill('Alpha');
+  await expect(page.getByText('Exhibits (1)', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(newExhibit).toHaveCount(1);
+  await newExhibit.click();
+  await expect(page.getByRole('dialog').getByText('Start empty', { exact: true })).toBeVisible();
+});
+
+test('the library search field does not move when the view changes or a search starts', async ({ page }) => {
+  await seedThree(page);
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
+  const left = async () => (await search.boundingBox())!.x;
+  const allImages = page.getByRole('button', { name: 'All images', exact: true });
+  const start = await left();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  expect(await left()).toBe(start);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await allImages.click();
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveCount(0);
+  expect(await left()).toBe(start);
+  await search.fill('Alpha');
+  await expect(page.getByText('Exhibits (1)', { exact: true })).toBeVisible();
+  await expect(allImages).toBeVisible();
+  expect(await left()).toBe(start);
+});
