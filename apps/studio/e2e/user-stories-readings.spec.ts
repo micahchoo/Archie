@@ -134,3 +134,16 @@ test('the Readings dialog explains a reading once, then starts with the authorâ€
   await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toBeInViewport();
   await expect(dialog.getByText('A reading is one interpretation')).toBeHidden();
 });
+
+test('a reading can be named "Base", the key that general notes use', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /New reading/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Readings' });
+  await dialog.getByRole('textbox', { name: 'New reading' }).fill('Base');
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('radio', { name: 'New notes go to Base' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'New notes go to General notes' })).not.toBeChecked();
+  await row(page, 'Base').getByRole('checkbox').uncheck();
+  await expect(row(page, 'General notes').getByRole('checkbox')).toBeChecked();
+});

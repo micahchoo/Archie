@@ -11,6 +11,7 @@
   // readings by id; ids mint once, on add.
   import { nextReadingColour, READING_PALETTE, type Reading } from "@render/core";
   import { tick } from "svelte";
+  import { BASE } from "./reading-state.svelte.js";
   import { slugify } from "./slug.js";
 
   let { readings, removed, onchange, onremove, onundoremove, onadd }: {
@@ -57,7 +58,7 @@
   function mintId(name: string): string {
     const base = slugify(name, `r${readings.length + 1}`);
     let id = base, n = 2;
-    while (readings.some((r) => r.id === id)) id = `${base}-${n++}`;
+    while (id === BASE || readings.some((r) => r.id === id)) id = `${base}-${n++}`;
     return id;
   }
   function add() {
