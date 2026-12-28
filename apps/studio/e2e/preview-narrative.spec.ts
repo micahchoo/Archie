@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative, writeSection } from "./narrative-page.js";
+import { trackErrors } from "./track-errors.js";
 
 test.setTimeout(60_000); // the first preview pays for the viewer's lazy import and a full site projection
 
@@ -60,6 +61,23 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
   await expect(next).toBeInViewport({ ratio: 1 });
   await next.click();
   await expect(reader.getByText("Section 2 of 2", { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("Preview right after typing in a note shows the new words, and Close works", async ({ page }) => {
+  const { pageErrors } = trackErrors(page);
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  // The field keeps the focus: the press on Preview is what stores the words, while the preview is made.
+  await page.locator(".note-editor-region").getByRole("textbox").first().fill("Typed a moment ago");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Preview" }), reader = dialog.locator("archie-viewer");
+  await reader.getByRole("button", { name: /article/ }).first().click({ timeout: 40_000 });
+  await expect(reader.getByText("Typed a moment ago").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
 });
 
 /** Write a story of two sections, each with its own text, in the exhibit that is open. */
