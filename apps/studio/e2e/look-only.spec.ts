@@ -124,9 +124,8 @@ test("looking at exhibits and at a preview leaves a linked folder alone, and an 
 
   await preview(page);
   expect(await count(page)).toEqual({ files: 0, behind: 0 });
-  await page.locator(`[data-exhibit="${slugs[1]}"]`).locator("xpath=..").locator(".edit-meta").click();
+  await page.evaluate((slug) => { location.hash = `#/${slug}/about`; }, slugs[1]);
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Named just before a preview");
-  await page.keyboard.press("Escape");
   await preview(page);
   await expect.poll(() => folderText(page, slugs[1], "manifest.json"), { timeout: 60_000 }).toContain("Named just before a preview");
 
