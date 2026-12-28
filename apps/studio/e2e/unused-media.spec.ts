@@ -53,6 +53,7 @@ test("a deleted exhibit's media go after a yes, and the other pictures are still
   await free.click();
   const question = page.getByRole("alertdialog", { name: /^Remove [\d.]+ [KM]B of unused media\?$/ });
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(question.getByRole("button", { name: "Close" })).toHaveCount(1); // × in the head
   await expect(question).toHaveAccessibleDescription(/After this, Undo can't bring back what you deleted in this visit, or take back other changes\. Only note changes that you made with an item open can still be undone\./);
   await page.keyboard.press("Enter"); // Cancel
   await expect(question).toHaveCount(0);
