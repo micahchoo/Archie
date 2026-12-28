@@ -1667,6 +1667,7 @@
     if (framingSectionId) {
       // Framing an AV-bound narrative camera: the moment (± region) becomes the section's `start`, not a note.
       setSectionStart(framingSectionId, value);
+      focusSectionId = framingSectionId; // so the timeline shows the moment just set
       framingSectionId = null;
       return;
     }
@@ -2588,9 +2589,9 @@
           <!-- AV object → temporal editor (remount on object switch so the media element reloads). -->
           {#key vs.canvasId}
             {#if AvEditorLazy.current}
-              <AvEditorLazy.current source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
+              <AvEditorLazy.current source={currentSource} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
-                annotations={model.annotations} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
+                annotations={model.annotations} marks={model.dotItems} section={focusSection?.objectId === vs.currentObjectId ? focusSection : null} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 onimporterror={(msg) => (importNote = { message: msg, ok: false })}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
