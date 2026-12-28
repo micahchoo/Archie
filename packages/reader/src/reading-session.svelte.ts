@@ -184,12 +184,13 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     const notes = annotationsOf(objectId);
     const number = new Map(noteGroups(notes, readings, chosen).flatMap((g) => g.notes).map((a, i) => [a.id, i + 1]));
     const hovered = hoverNote; // captured per mint — the read that re-mints identity
-    const comparing = comparedReading !== null;
     return (id) => {
       const note = annBy[id];
       if (!note) return readingMarkerStyle(BASE_COLOUR, "normal");
       const { colour, shape } = noteLook(note, readings);
-      const style = readingMarkerStyle(colour, emphasisOf(note), { highlighted: hovered === id, comparing });
+      // Outlines only: a colour over the picture hides what the note is about, and a note on a whole leaf tints all of
+      // it. The note that the pointer is on in the list has a very light one.
+      const style = { ...readingMarkerStyle(colour, emphasisOf(note), { highlighted: hovered === id }), fillOpacity: hovered === id ? 0.08 : 0 };
       // On a map with many places the numbers would cover it. A chosen reading keeps its own: they tell it apart.
       const numbered = notes.length <= MANY_MARKS || readingIdOf(note) !== undefined;
       return numbered ? { ...style, pin: { text: String(number.get(id)), shape } } : style;

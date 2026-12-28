@@ -9,7 +9,7 @@
 
   // CanvasView moves the camera on a selection (`zoomOnSelect`), and its host draws the frame (`frame`).
   const mount: ComponentProps<typeof CanvasView>["mount"] = (el, opts) =>
-    createReadOnlyMount(el, { ...opts, fitOnSelect: false, hostFrame: true });
+    createReadOnlyMount(el, { ...opts, ...(opts.locator ? { locator: "zoomed" as const } : {}), fitOnSelect: false, hostFrame: true });
 </script>
 
 <CanvasView {...view} {mount} bind:selected />

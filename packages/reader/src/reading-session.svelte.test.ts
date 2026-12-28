@@ -228,12 +228,12 @@ describe("style minting", () => {
     load(EXHIBIT);
     session.activeReading = "cipher";
     const before = session.readingStyleOf("o1")("c-1");
-    // Resting weight: fill 0.18 / stroke 0.95 / width 2 (readingMarkerStyle's authored numbers).
-    expect(before).toMatchObject({ fillOpacity: 0.18, strokeOpacity: 0.95, strokeWidth: 2 });
+    // Resting weight: stroke 0.95 / width 2 (readingMarkerStyle's authored numbers), and no colour over the picture.
+    expect(before).toMatchObject({ fillOpacity: 0, strokeOpacity: 0.95, strokeWidth: 2 });
     session.hoverNote = "c-1";
     const after = session.readingStyleOf("o1")("c-1");
-    // The hovered mark is momentarily the brightest thing: fill 0.32 / stroke 1.0 / width 3.
-    expect(after).toMatchObject({ fillOpacity: 0.32, strokeOpacity: 1, strokeWidth: 3 });
+    // The hovered mark is momentarily the brightest thing: stroke 1.0 / width 3, with a very light fill.
+    expect(after).toMatchObject({ fillOpacity: 0.08, strokeOpacity: 1, strokeWidth: 3 });
   });
 
   it("frameFor picks a selectorless (bare-IRI, ADR-0018) whole-object note as THE frame", () => {

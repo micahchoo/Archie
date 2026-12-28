@@ -316,6 +316,17 @@ test.describe("V49 · the temporal map is on the screen, clear of what stands be
   });
 });
 
+test("a recording's name, its player and the map of its notes are one group at the top", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openAudioObject(page, { media: true });
+  await expect(page.locator(".timeline")).toBeVisible();
+  const [stage, name, player, map] = [await rectOf(page.locator(".player > main")), await rectOf(page.locator(".player > main h1")), await rectOf(page.locator("audio")), await rectOf(page.locator(".timeline"))];
+  expect(name.y - stage.y).toBeLessThan(40);
+  expect(player.y).toBeGreaterThan(name.y + name.height);
+  expect(map.y - (player.y + player.height)).toBeLessThan(40);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1); // the panel does not say it again
+});
+
 test.describe("Archie-4524 · the readings of a recording", () => {
   test("the abjad reading adds its line to the notes, with its own mark", async ({ page }) => {
     await openAudioObject(page);

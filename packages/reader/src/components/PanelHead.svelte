@@ -5,7 +5,8 @@
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
 
   let { title, items, controls, notes, surface }: {
-    title: string;
+    /** Absent: the host shows it, over the recording. */
+    title?: string | undefined;
     /** Where the item is among its siblings. Null: it has none. */
     items?: Steps | null | undefined;
     controls: Snippet;
@@ -15,7 +16,7 @@
 </script>
 
 <header class="panel-title">
-  <h1>{title}</h1>
+  {#if title}<h1>{title}</h1>{/if}
   {#if items}<CanvasStepper {...items} />{/if}
 </header>
 {@render controls()}

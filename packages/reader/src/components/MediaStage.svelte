@@ -193,7 +193,7 @@
   }
 </script>
 
-<div class="media-stage" class:video={isVideo}>
+<div class="media-stage" class:video={isVideo} class:plays={!blocked && !mediaError}>
     <div class="media-region">
       <!-- Loading veil (#10): until metadata arrives a heavy recording is an indistinguishable-from-broken
            dead box — say so, so that it reads as "loading", not "failed". -->
@@ -258,6 +258,10 @@
 
 <style>
   .media-stage { flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--surface-canvas); }
+  /* The player and the map of its notes stand together: a sound at the top, under its name, and a film in the middle. */
+  .plays > .media-region { flex: 0 1 auto; }
+  .plays:not(.video) { max-width: 62rem; }
+  .plays.video { justify-content: safe center; }
   /* In a short window the media scrolls in its own row, so it cannot run under the rows below it. */
   .media-region { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; padding: var(--space-4); }
   /* Loading veil (#10) — over the stage until metadata arrives. */

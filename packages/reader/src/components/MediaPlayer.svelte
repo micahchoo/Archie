@@ -48,6 +48,7 @@
   // A recording with nothing written about it is the player alone.
   const says = (r: RightsFields | undefined) => !!(r?.requiredStatement?.value || r?.rights || r?.metadata?.length);
   const hasPanel = $derived(!!items || !!object.summary || annotations.length > 0 || readings.length > 0 || says(rights) || says(exhibitRights));
+  const titled = $derived(!hasPanel || object.mediaType !== "video");
 
   function onkey(e: KeyboardEvent) {
     if (surface.lightbox || e.key !== "Escape") return; // the lightbox has its own Escape
@@ -62,11 +63,12 @@
 
 <div class="player" class:stacked={reader.stacked}>
   <main>
-    {#if !hasPanel}<h1>{object.label}</h1>{/if}
+    <!-- The name, the player and the map of the notes are one group. A film is a picture: its name is in the panel. -->
+    {#if titled}<h1>{object.label}</h1>{/if}
     <MediaStage bind:this={stage} bind:now {object} {annotations} {surface} {initialSelected} {initialSeek} {onlocus} />
   </main>
   {#if hasPanel}<Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
-    <PanelHead title={object.label} {items} {surface} notes={annotations.length}>
+    <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length}>
       {#snippet controls()}<NoteControls {session} {surface} {readings} objectId={object.id} marks={false} />{/snippet}
     </PanelHead>
     <NoteList {groups} {surface} {readings} {now} />

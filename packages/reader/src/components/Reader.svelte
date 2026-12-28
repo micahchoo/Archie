@@ -119,9 +119,8 @@
   const band = $derived(zoomBand(zoomRatio));
   // Wrap the session's style with the scale-aware weight AND the transient arrival
   // emphasis — one style channel, layered: withZoomBand is the RESTING modulation (far → heavier stroke
-  // for presence at fit-width, near → recede), withArrivalPulse the transient on top. Order matters: the
-  // pulse lerps fillOpacity toward 0.3 for the reveal, and running it LAST keeps the existing comparing
-  // transient exactly as it was (withZoomBand leaves an outline-only mark's fill at 0). At rest (intensity
+  // for presence at fit-width, near → recede), withArrivalPulse the transient on top. The pulse
+  // makes the line heavier and leaves the fill as it was: the picture is never tinted. At rest (intensity
   // 0, mid band) it returns the base styleOf UNCHANGED so the identity stays stable between arrivals.
   const pulsedStyleOf = $derived.by<(id: string) => MarkerStyle | undefined>(() => {
     const base = session.readingStyleOf(object.id);
@@ -132,7 +131,7 @@
       const s = base(id);
       if (!s) return s;
       const scaled = withZoomBand(s as MarkerStyleSpec, b);
-      return k > 0 ? withArrivalPulse(scaled, k) : scaled;
+      return k > 0 ? { ...withArrivalPulse(scaled, k), fillOpacity: scaled.fillOpacity } : scaled;
     };
   });
 
@@ -174,7 +173,7 @@
   // infrastructure"; the dashed border is a hairline and costs the decluttered view almost nothing.
   const frame = $derived(session.frameFor(object.id, object.width, object.height));
   const canvasFrame = $derived<FrameOverlay | null>(
-    frame ? { colour: frame.colour, onActivate: () => (surface.selected = frame.markId) } : null,
+    frame ? { colour: frame.colour, note: frame.markId, onActivate: () => (surface.selected = frame.markId) } : null,
   );
   // The notes list + detail (`current`) keep the FULL array — only the canvas drops the framed rect.
   // Hide-all: the canvas shows ONLY the selected note's mark (or nothing), decluttering the basemap

@@ -16,7 +16,7 @@ async function openItem(page: Page, name = "f1r") {
   await goOffline(page);
   await page.goto("./#/voynich");
   await page.locator("button.object", { hasText: name }).first().click();
-  await expect(page.locator(".panel h1")).toContainText(name);
+  await expect(page.locator(".reader h1, .player h1")).toContainText(name);
 }
 
 for (const [medium, name, there, back] of [["an image", "f1r", "Next", "Previous"], ["a recording", "Kryptogramm", "Previous", "Next"]] as const) {

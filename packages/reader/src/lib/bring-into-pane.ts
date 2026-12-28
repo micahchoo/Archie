@@ -7,6 +7,9 @@ export function bringIntoPane(item: HTMLElement): void {
   const box = item.getBoundingClientRect(), view = pane.getBoundingClientRect();
   const above = box.top - view.top - (parseFloat(getComputedStyle(item).scrollMarginTop) || 0);
   const below = box.bottom - view.bottom;
-  if (above < 0) pane.scrollTop += above;
-  else if (below > 0) pane.scrollTop += Math.min(below, above);
+  if (above >= 0 && below <= 0) return;
+  // The item goes to the top, so that the pane's edge is the item's edge and cuts no line. Where the pane ends too soon
+  // for that, the pane's own start is as clean, if the item shows there.
+  const top = pane.scrollTop + above;
+  pane.scrollTop = top > pane.scrollHeight - pane.clientHeight && top < pane.clientHeight / 2 ? 0 : top;
 }

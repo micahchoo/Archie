@@ -61,6 +61,26 @@ test.describe("the readers on a phone", () => {
     expect(before.height).toBeGreaterThan(844 * 0.4); // the picture and the words share the height
   });
 
+  test("the panel lands on a clean edge at every note", async ({ page }) => {
+    await goOffline(page);
+    await page.goto("./#/voynich");
+    await page.locator("button.object").nth(4).click();
+    await page.locator(".note-row").first().click();
+    /** The panel is at its start, or its first line is the head that stays there. Anything else cuts a line in two. */
+    const edge = () => page.locator(".reader > .panel").evaluate((panel) => {
+      const top = panel.getBoundingClientRect().top, head = panel.querySelector(".notes-head")!.getBoundingClientRect();
+      const open = panel.querySelector("li.open")!.getBoundingClientRect();
+      const clean = panel.scrollTop === 0 || Math.abs(head.top - top) < 2;
+      return clean && open.top >= head.bottom - 2 && open.top < innerHeight - 100 ? "clean" : JSON.stringify({ scroll: panel.scrollTop, head: head.top - top, open: open.top });
+    });
+    const next = page.locator(".notes-head .cn-step").last();
+    for (const place of ["1 of 3", "2 of 3", "3 of 3"]) {
+      await expect(page.locator(".notes-head .cn-pos")).toHaveText(`Note ${place}`);
+      await expect.poll(edge, `note ${place}`).toBe("clean");
+      if (place !== "3 of 3") await next.click();
+    }
+  });
+
   test("the bar keeps the way up on one line, and a long name does not cover it", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/geo-map");

@@ -292,7 +292,7 @@
   // V46 (Archie-52a0): survives Hide-all — same reasoning as Reader.svelte's canvasFrame. The frame
   // is the canvas's only named tab stop; declutter hides REGION marks, not keyboard infrastructure.
   const canvasFrame = $derived<FrameOverlay | null>(
-    activeFrame ? { colour: activeFrame.colour, onActivate: () => (surface.selected = activeFrame.markId) } : null,
+    activeFrame ? { colour: activeFrame.colour, note: activeFrame.markId, onActivate: () => (surface.selected = activeFrame.markId) } : null,
   );
   const multiObject = $derived(new Set(sections.map((s) => s.objectId)).size > 1);
   // THE one function that owns a section transition — quire's `goToFigureState` shape (canvas-panel.js:68).

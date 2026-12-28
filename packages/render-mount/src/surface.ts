@@ -31,6 +31,8 @@ export interface MarkerStyle {
 export interface FrameOverlay {
   colour: string;
   onActivate: () => void;
+  /** The note that the frame stands for. The read-only mount rings the whole media while that note is selected. */
+  note?: SelectionId;
 }
 
 /** What a host drives to SHOW notes on an image. Both mounts give it: the read-only one gives only this. */
