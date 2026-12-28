@@ -46,8 +46,8 @@ test("FLOW-042 surfaces a quota write failure and retries successfully", async (
   await page.evaluate(() => { (window as unknown as { __archieFailNextWrite: boolean }).__archieFailNextWrite = true; });
   await details.getByRole("textbox").first().fill("FLOW042 recovered title");
   await details.getByRole("button", { name: /Close|Done/ }).click();
-  await expect(page.getByRole("button", { name: /Retry save/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: /Retry save/ }).click();
+  await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /Try again/ }).click();
   await expect.poll(async () => page.evaluate(() => (window as unknown as { __archieQuotaHits: number }).__archieQuotaHits)).toBe(1);
   await expectStored(page, "FLOW042 recovered title");
   await expect(page.getByText(/Saved · folder/)).toBeVisible();

@@ -35,12 +35,12 @@ test("FLOW-043 saves a folder binding and manages its recent entry", async ({ pa
   const recentName = await recent.locator(".r-name").innerText();
   await recent.click();
   await answerReplace(page);
-  await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 60_000 });
   const forget = page.getByRole("button", { name: `Forget ${recentName}` });
   await expect(recent).toBeVisible();
   await expect(forget).toHaveCount(0); // the folder in use: its binding needs the stored handle
   await page.getByRole("button", { name: "Stop saving to this folder" }).click();
-  await expect(page.getByText(/Living in this browser/)).toBeVisible();
+  await expect(page.getByText(/Saved · only in this browser/)).toBeVisible();
   await forget.click();
   await expect(recent).toHaveCount(0);
 });

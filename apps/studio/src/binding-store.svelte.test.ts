@@ -132,7 +132,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     await flush();
 
     // The card names the folder, and an act that keeps the work here. To open the folder again would replace it.
-    expect(store.error).toContain("Save again");
+    expect(store.error).toContain("Try again");
     expect(store.error).not.toMatch(/open/i);
     expect(store.error).toContain("Docs");
 

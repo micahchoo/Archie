@@ -53,13 +53,18 @@ export function keepParkedNotes(slug: string): () => void {
   return () => { for (const [key, value] of kept) if (value !== null) safeSet(key, value); };
 }
 
+/** What is parked for `slug`, in the order of the edits. */
+export function parkedNotes(slug: string): AnnotationRecord[] {
+  const parked = safeKeys(prefixFor(slug)).sort() // a revision id starts with its time
+    .map((key) => readJson(key, isRecord)).filter((r): r is AnnotationRecord => r !== null);
+  return [...(readJson(oldKeyFor(slug), isLog) ?? []), ...parked];
+}
+
 /** Merge the parked records into the stored log. The merge skips every revision that did reach storage.
  *  Over a damaged store it does nothing and keeps the records parked: a merge writes the whole index
  *  again, which would drop the pages that could not be read. */
 export async function restoreParkedNotes(slug: string, dir: FsDirectory, author: () => ClientId, baseUrl: string): Promise<void> {
-  const parked = safeKeys(prefixFor(slug)).sort() // a revision id starts with its time, so this is the order of the edits
-    .map((key) => readJson(key, isRecord)).filter((r): r is AnnotationRecord => r !== null);
-  const records = [...(readJson(oldKeyFor(slug), isLog) ?? []), ...parked];
+  const records = parkedNotes(slug);
   if (records.length === 0) return;
   const session = await AnnotationSession.load(dir, author);
   if (session.loadCorruption.length > 0) return;

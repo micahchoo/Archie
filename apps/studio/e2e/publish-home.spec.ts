@@ -97,7 +97,7 @@ test("a library opened from a file is asked where it should live, not offered th
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
   await chooser.setFiles({ name: "copy.archie.zip", mimeType: "application/zip", buffer: copy });
   await answerReplace(page);
-  await expect(page.getByText(/Living in .*copy\.archie\.zip/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Saved · .*copy\.archie\.zip/)).toBeVisible({ timeout: 60_000 });
 
   await page.goto("/studio/#/voynich-rosettes-copy/o/ex-voynich.o9"); // only the hash changes, so the page stays
   await openPublish(page);

@@ -26,6 +26,9 @@ import { createGenerationGuard } from "./generation-guard.js";
 import { assertSameLibrary, libraryIsKnown, openLibraryId } from "./open-library.js";
 import { writerDir } from "./writer-only-fs.js";
 
+/** Can Archie keep anything here? Some private windows have no storage. */
+export const canStore = (): boolean => isTauri() || typeof (navigator as Navigator & { storage?: OpfsRoot }).storage?.getDirectory === "function";
+
 /** The OPFS root as a Filesystem, or null where OPFS is unavailable (non-browser/headless). */
 async function opfsRootFs(): Promise<Filesystem | null> {
   const storage = (navigator as Navigator & { storage?: OpfsRoot }).storage;

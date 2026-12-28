@@ -130,7 +130,7 @@ test("the folder write that a switch starts gives each exhibit its own notes", a
   await page.getByRole("button", { name: /^1 article/ }).click();
   await addNote(page, "A later note");
   await page.waitForFunction(() => (window as any).folderFailed, null, { timeout: 30_000 });
-  await expect(page.getByRole("button", { name: /Retry save · folder/ })).toBeVisible(); // it has given up by now
+  await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible(); // it has given up by now
   await writeWhileOpening(page, b, async () => {});
   expect(await notesInFolder(page, [a, b])).toEqual(EACH_ITS_OWN);
 });
@@ -173,7 +173,7 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
   await page.getByRole("button", { name: "Open a library…" }).click();
   await answerReplace(page);
   // The confirmed replace ends by naming the opened folder as this library's place.
-  await expect(page.getByText(new RegExp(`Living in .*${OTHER}`))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(new RegExp(`Saved · .*${OTHER}`))).toBeVisible({ timeout: 30_000 });
   // Nothing has changed since, so Save would do nothing. Detached from the folder, it writes all of it again.
   await page.getByRole("button", { name: "Stop saving to this folder" }).click();
   await page.keyboard.press("Control+s");

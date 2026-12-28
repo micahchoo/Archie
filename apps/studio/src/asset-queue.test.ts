@@ -49,7 +49,7 @@ describe("asset writes route through the save-queue (Issue 26 / ASSETQ Q1)", () 
     expect(saveStatus.health).toBe("saved");
   });
 
-  it("a FAILED asset write is now visible in saveStatus AND aborts the add (no dangling ref)", async () => {
+  it("a FAILED asset write aborts the add with its reason (no dangling ref), and the save status does not speak of it", async () => {
     const { ctx, exhibits } = makeOpenCtx();
     const flows = makeFlows(ctx);
     saveAssetFile.mockRejectedValueOnce(new Error("OPFS write failed"));
@@ -57,8 +57,8 @@ describe("asset writes route through the save-queue (Issue 26 / ASSETQ Q1)", () 
     await tick();
     expect(r.added).toBe(false); // reference-after-bytes: no object appended
     expect(exhibits[0]!.objects.length).toBe(0); // library.json would reference nothing
-    expect(saveStatus.health).toBe("error"); // NO LONGER invisible — the contract holds
-    expect(saveStatus.error).toContain("Media couldn't be stored");
+    expect(r.reason).toBe("storage"); // the import's message is the one place that says so
+    expect(saveStatus.error).toBeNull();
   });
 });
 

@@ -1132,7 +1132,7 @@
   /* No --focal-bloom here (O10): the raw green radial painted through the card gaps, tinting central
      plates as a false selection/freshness signal that also drifted with scroll — decorative gradients
      don't pass through content cards. The .overview surface shows through instead. */
-  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-4) var(--space-6) var(--space-12); } /* bottom: the last row clears the storage chip */
+  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-4) var(--space-6) var(--space-12); }
   /* Flex-wrap of fixed-width plates; --plate-w (density) sets the width, so a Compact column packs more per
      row. flex-start (not centre) reads as a browsable grid, not a small centred cluster. */
   .grid { display: flex; flex-wrap: wrap; gap: var(--space-6); align-content: flex-start; }
@@ -1286,7 +1286,7 @@
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; max-width: min(44rem, 100% - 2 * var(--space-4)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
+  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; align-self: center; max-width: min(44rem, 100% - 2 * var(--space-4)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .tray-warning { flex-basis: 100%; margin: 0; text-align: center; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }

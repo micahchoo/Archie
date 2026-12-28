@@ -156,7 +156,7 @@ describe("an import of photos", () => {
     expect(labels()).toBe("p0");
     expect(written.filter((w) => !w.includes("p0") && !w.startsWith("assets-original/p1"))).toEqual([]);
     expect(Object.keys(await collectFiles(await disk.root())).filter((path) => /p[2-4]\.jpg/.test(path))).toEqual([]);
-    expect(notes.at(-1)).toBe("Added 1 file to “Old exhibit”. Couldn't store “p1.jpg” on this device — check the save indicator, and free some space. The remaining 3 files were not attempted.");
+    expect(notes.at(-1)).toBe("Added 1 file to “Old exhibit”. “p1.jpg” wasn't added, because it couldn't be stored on this device. Free some space, then add it again. The remaining 3 files were not attempted.");
   });
 
   it.each([["the first decode", 0], ["the third", 2]])("writes nothing more for an exhibit that is deleted during %s", async (_when, after) => {

@@ -1,7 +1,6 @@
 // The save queue (worklist 0.1 "loud saves"): every persist path routes through here so writes to
 // one destination serialize (no interleaved OPFS writables) and NO failure is silent — the queue is
-// the single owner of save health, projected into the savestate span (App) and the project bar
-// (LibraryHome). A `.svelte.ts` rune module like library-meta.svelte.ts: the $state container is
+// the single owner of save health, projected into SafetyState and SaveProblem. A `.svelte.ts` rune module like library-meta.svelte.ts: the $state container is
 // never reassigned, so reads stay live across modules.
 //
 // Contract: enqueueSave NEVER throws/rejects — it returns `true` on success, `false` on failure
@@ -28,10 +27,17 @@ export const saveStatus = {
     const msgs = Object.values(s.errors);
     return msgs.length > 0 ? msgs[msgs.length - 1]! : null;
   },
+  /** The message of the last failure in Archie's own store, or null. The person's work is then only on the screen.
+   *  A failure of the copy in a bound folder is not one: the store has that work. */
+  get unstored(): string | null {
+    return Object.entries(s.errors).filter(([key]) => failed.has(key)).at(-1)?.[1] ?? null;
+  },
   get pending(): number {
     return s.pending;
   },
 };
+/** The saves into Archie's own store that failed and that no later save of the same key has made good. */
+const failed = new Map<string, { label: string; job: () => Promise<void> }>();
 
 // Per-destination tails: jobs with the same key run strictly in order (a failed job does not stall
 // the chain); different keys (library.json vs an exhibit's annotations) stay concurrent.
@@ -79,8 +85,10 @@ function readOnlyMessage(): string {
 /**
  * Serialize `job` after all prior jobs for `key`, recording health. `label` is the human name used
  * in the error surface ("Notes", "Library details"). Resolves `true` on success, `false` on failure.
+ * `told`: the caller tells the person itself, and nothing that they made waits for this write. An import that
+ * stops is one: the file is still where it came from.
  */
-export function enqueueSave(key: string, label: string, job: () => Promise<void>): Promise<boolean> {
+export function enqueueSave(key: string, label: string, job: () => Promise<void>, { told = false }: { told?: boolean } = {}): Promise<boolean> {
   // Single-writer gate: a non-writer tab is read-only — refuse the persist (never run the job) and record
   // a clear read-only status. The write is dropped ON PURPOSE, so the writer tab's edits are never
   // overwritten. Returning false lets boolean-branching callers keep `dirty` set (they'll persist once
@@ -97,6 +105,7 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
   return run.then(
     () => {
       delete s.errors[key];
+      failed.delete(key);
       s.everSaved = true;
       s.pending -= 1;
       return true;
@@ -105,10 +114,33 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
       s.pending -= 1;
       if (err instanceof ReadOnlyTabError) { s.errors[READ_ONLY_KEY] = err.message; return false; } // the role was lost while it waited or ran
       console.error(`Save failed for "${key}" (${label}):`, err);
-      s.errors[key] = `${label} couldn't be stored. Try again, or save your library as a new copy to be safe.`;
+      if (told) return false;
+      const full = err instanceof DOMException && err.name === "QuotaExceededError";
+      if (key !== FOLDER_QUEUE) failed.set(key, { label, job });
+      s.errors[key] = full
+        ? `${label} couldn't be stored, because this device has no space left. Free some space and try again, or download a copy of your library.`
+        : `${label} couldn't be stored. Try again, or download a copy of your library.`;
       return false;
     },
   );
+}
+
+/** Write again what could not be stored. True = all of it is stored now. */
+export async function retryFailedSaves(): Promise<boolean> {
+  const again = [...failed].map(([key, { label, job }]) => enqueueSave(key, label, job));
+  return (await Promise.all(again)).every(Boolean);
+}
+
+/** The bound folder is another one now, or none: what was said of the last one is over. */
+export function forgetFolderFailure(): void { delete s.errors[FOLDER_QUEUE]; }
+
+/** Drop the failed saves of one exhibit, or of all: what they would write belongs to something that is gone. */
+export function forgetFailedSaves(slug?: string): void {
+  for (const key of [...failed.keys()]) {
+    if (slug !== undefined && key !== `ann:${slug}` && key !== `structure:${slug}`) continue;
+    failed.delete(key);
+    delete s.errors[key];
+  }
 }
 
 /**
@@ -130,6 +162,7 @@ export function resetSaveQueueForTests(): void {
   s.pending = 0;
   s.everSaved = false;
   s.errors = {};
+  failed.clear();
   tails.clear();
   writerGate = null;
   writerOtherName = null;

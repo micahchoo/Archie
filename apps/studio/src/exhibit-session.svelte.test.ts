@@ -31,7 +31,7 @@ import {
   type W3CTarget,
 } from "@render/core";
 import { createExhibitSession, type ExhibitSessionDeps } from "./exhibit-session.svelte.js";
-import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
+import { resetSaveQueueForTests, retryFailedSaves, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 import { hasParkedNotes, parkNotes, restoreParkedNotes } from "./parked-notes.js";
 import { safeKeys } from "./persisted.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
@@ -300,10 +300,10 @@ describe("exhibit-session — open() failing midway leaves the OLD coherent trip
 describe("parkPending — the page may be closing", () => {
   const parkedText = (slug = "A") => safeKeys(`archie.parkedNotes.${slug}.`).map((key) => localStorage.getItem(key)).join();
 
-  async function opened() {
+  async function opened(over: Partial<ExhibitSessionDeps> = {}) {
     const dir = await makeDir();
     h.openDir = async () => dir;
-    const s = createExhibitSession(makeDeps());
+    const s = createExhibitSession(makeDeps(over));
     await s.open("boot", { slug: "A", resolveAssets: async () => {} });
     /** The edit path App takes: change the log, mark it unsaved, start the autosave delay. */
     const edit = () => {
@@ -394,6 +394,39 @@ describe("parkPending — the page may be closing", () => {
     expect(parkedText("A")).toContain(id);
     expect(hasParkedNotes("B")).toBe(false);
     await opening;
+  });
+
+  it("a note that could not be stored is there when the author comes back to its exhibit, and stays", async () => {
+    const { s, dir, edit, stored } = await opened();
+    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const refused = edit();
+    const other = await makeDir();
+    h.openDir = async (slug) => (slug === "A" ? dir : other);
+    await s.open("A", { slug: "B", resolveAssets: async () => {} });
+    expect(saveStatus.unstored).not.toBeNull();
+    noSpace.mockRestore();
+    await s.open("B", { slug: "A", resolveAssets: async () => {} });
+    expect(s.session.entries.map((r) => r.logicalId)).toEqual([refused]);
+    const later = edit();
+    await s.save("A");
+    expect((await stored()).sort()).toEqual([refused, later].sort());
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
+  it("Try again after the author left the exhibit also lets go of its parked notes and tells the bound copy", async () => {
+    const markExhibitDirty = vi.fn();
+    const { s, dir, edit, stored } = await opened({ markExhibitDirty });
+    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const refused = edit();
+    const other = await makeDir();
+    h.openDir = async () => other;
+    await s.open("A", { slug: "B", resolveAssets: async () => {} });
+    expect(hasParkedNotes("A")).toBe(true); // a reload does not lose it either
+    noSpace.mockRestore();
+    expect(await retryFailedSaves()).toBe(true);
+    expect(await stored()).toEqual([refused]);
+    expect(hasParkedNotes("A")).toBe(false);
+    expect(markExhibitDirty).toHaveBeenCalledWith("A");
   });
 
   it("restores a note whose own page was created and never filled", async () => {

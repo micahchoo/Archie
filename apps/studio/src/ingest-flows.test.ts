@@ -830,7 +830,7 @@ describe("storage failure stops the batch early (no-preflight contract, docs/res
     expect(store.saveAssetFile).toHaveBeenCalledTimes(2); // stop means STOP: no doomed writes for c/d
     const note = notes.at(-1)!;
     expect(note).toContain("Added 1 file");
-    expect(note).toContain("Couldn't store “b.mp3”"); // the storage refusal names its cause
+    expect(note).toContain("“b.mp3” wasn't added, because it couldn't be stored"); // the storage refusal names its cause
     expect(note).toContain("The remaining 2 files were not attempted.");
   });
 
