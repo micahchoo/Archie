@@ -1,7 +1,8 @@
 // The list of exhibits (library.json) is damaged or gone, and the work that it names is still stored. The store, the
 // start, the copy of an example and the search for unused media are real, over memory.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootLibrary, startNewList, type DamagedList } from "./library-boot.js";
+import { bootLibrary, startWith } from "./library-boot.js";
+import type { DamagedList } from "./damaged-list.js";
 import { addressesInStore } from "./exhibit-addresses.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { removeOldLibraries } from "./library-swap.js";
@@ -97,7 +98,7 @@ describe.each([["the first layout", null], ["a library that was opened over anot
   it.each(DAMAGE)("a list that is %s: a new list keeps the file, the note and the picture, and no media are offered", async (_how, list) => {
     storeMine(list, store);
     await refused();
-    startNewList();
+    startWith("new");
     expect(await boot()).toBeNull();
     expect(saves).toBe(1);
     expect((JSON.parse(opfs.text(`${at}library.json`)!) as LibraryMeta).exhibits.map((e) => e.slug)).toEqual(["example"]);
@@ -193,7 +194,7 @@ describe("a library that is also saved in a folder", () => {
     const kept = JSON.stringify([...local]);
     expect((await refused()).savedTo).toEqual({ kind: "folder", name: "picked" });
     expect(JSON.stringify([...local])).toBe(kept);
-    startNewList();
+    startWith("new");
     newPage();
     expect(await bootLibrary({ defaults: [EXAMPLE], install: () => {}, persist: async () => { expect(local.has(LINK)).toBe(false); saves++; } })).toBeNull();
     expect(saves).toBe(1);
@@ -220,7 +221,7 @@ describe("a library that is also saved in a folder", () => {
 it("the answer of a person counts for one start, and only in the tab that may write", async () => {
   storeMine("");
   const before = opfs.dump();
-  startNewList();
+  startWith("new");
   newPage();
   setWriterGate(() => false);
   expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => { saves++; } })).toMatchObject({ mayStartNew: false });
@@ -230,7 +231,7 @@ it("the answer of a person counts for one start, and only in the tab that may wr
 
 it("a new list on a full device changes nothing, and says so", async () => {
   storeMine(WHOLE.slice(0, 40));
-  startNewList();
+  startWith("new");
   opfs.full(true);
   expect(await refused()).toMatchObject({ problem: expect.stringMatching(/space/) });
   expect(saves).toBe(0);
@@ -239,7 +240,7 @@ it("a new list on a full device changes nothing, and says so", async () => {
 
 it("a repaired list is opened, although the person asked for a new one", async () => {
   storeMine(WHOLE);
-  startNewList();
+  startWith("new");
   expect(await boot()).toBeNull();
   expect([shown!.title, saves]).toEqual(["Mine", 0]);
 });

@@ -44,7 +44,7 @@ import { ID_SCHEME_MARKER_FILE, newerArchie, openLibraryDir } from "../publish/l
 import { writeJson } from "../spine/page-store.js";
 import { mapLimit } from "../concurrency.js";
 import { copyDir } from "../fs/copy-tree.js";
-import type { Filesystem, FsDirectory } from "../fs/seam.js";
+import { isNotFound, type Filesystem, type FsDirectory } from "../fs/seam.js";
 import type { CarryDisposition } from "../model/carry.js";
 
 /** The legacy exhibit-local object-id scheme — the state of a library with no `id-scheme.json` marker. */
@@ -68,10 +68,12 @@ const INDEX_FILE = "index.json";
 const LIBRARY_FILE = "library.json";
 const HEADS_FILE = "heads.json";
 const PENDING_FILE = "pending-notes.json";
+/** Studio's spare copy of the list. Its ids would be of the old scheme, so it goes, and the next start makes a new one. */
+const LAST_LIST_FILE = "library.json.last";
 // Excluded from the snapshot: the snapshot dir itself (don't recurse into it), and the name-keyed asset
 // trees (never rewritten — copying their bytes would just bloat the backup). And the words that Studio keeps while
 // an author types: a backup must not hold unfinished words.
-const SNAPSHOT_SKIP = new Set([PRE_MIGRATION_DIR, "assets", "assets-thumb", "assets-original", "typing.json"]);
+const SNAPSHOT_SKIP = new Set([PRE_MIGRATION_DIR, "assets", "assets-thumb", "assets-original", "typing.json", LAST_LIST_FILE]);
 
 /** History pages in progress at once. Each is a small file, and the time goes into the trips to the store. */
 const PAGES_AT_ONCE = 8;
@@ -197,6 +199,7 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   if (!Array.isArray(exhibits)) return passThrough(fromScheme); // damaged too, although it parses
 
   if (fromScheme === CURRENT_ID_SCHEME) return passThrough(fromScheme);
+  if (await projectDir.getFile(LAST_LIST_FILE).then(() => true, (e: unknown) => { if (isNotFound(e)) return false; throw e; })) await projectDir.remove(LAST_LIST_FILE);
 
   const exhibitIdBySlug = new Map<string, string>();
   for (const ex of exhibits) {

@@ -6,10 +6,11 @@
 // therefore names the stored text that it was typed over, and it goes back over that text only. If another
 // tab, another library or a later save has been there since, the text differs and the parked one is dropped.
 import type { WorkingLibraryMeta as LibraryMeta } from "@render/core";
+import { openLibraryId } from "./open-library.js";
 import { readJson, safeRemove, safeSet } from "./persisted.js";
 
 const KEY = "archie.parkedLibrary";
-interface Parked { over: string[]; library: LibraryMeta }
+interface Parked { over: string[]; library: LibraryMeta; /** Of which library (open-library.ts), and when. An older Archie did not say. */ of?: string | null; at?: number }
 const isParked = (v: unknown): v is Parked =>
   Array.isArray((v as Parked | null)?.over) && Array.isArray((v as Parked).library?.exhibits);
 
@@ -46,7 +47,7 @@ export async function storingLibrary(text: string, write: () => Promise<void>): 
 /** Park `library`, synchronously, in place of what is parked. */
 export function parkLibrary(library: LibraryMeta): void {
   const over = [stored, writing].filter((mark) => mark !== null);
-  if (over.length > 0) safeSet(KEY, JSON.stringify({ over, library }));
+  if (over.length > 0) safeSet(KEY, JSON.stringify({ over, library, of: openLibraryId(), at: Date.now() } satisfies Parked));
 }
 
 /** The parked library, if it was typed over the one that was read last. Any other is dropped. */
@@ -55,6 +56,13 @@ export function parkedLibrary(): LibraryMeta | null {
   if (parked && stored !== null && parked.over.includes(stored)) return parked.library;
   unparkLibrary();
   return null;
+}
+
+/** The parked library when the text that it was typed over is damaged, so that nothing can be compared. It stays parked:
+ *  only a person can say that it goes in the place of the damaged one. */
+export function parkedOverDamaged(): Parked | null {
+  const parked = readJson(KEY, isParked);
+  return parked && (parked.of === undefined || parked.of === openLibraryId()) ? parked : null;
 }
 
 export function unparkLibrary(): void { safeRemove(KEY); }

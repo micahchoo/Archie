@@ -61,7 +61,8 @@
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
-  import { bootLibrary, type DamagedList } from "./library-boot.js";
+  import { bootLibrary } from "./library-boot.js";
+  import type { DamagedList } from "./damaged-list.js";
   import { addressesInStore } from "./exhibit-addresses.js";
   import { canStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
@@ -521,7 +522,7 @@
   }
   /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
   function fetchAhead() {
-    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); };
+    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); void import("./last-list.js").then((m) => m.keepLastList()).catch(() => {}); };
     if ("requestIdleCallback" in window) requestIdleCallback(fetch, { timeout: 5000 });
     else setTimeout(fetch, 1000);
   }
