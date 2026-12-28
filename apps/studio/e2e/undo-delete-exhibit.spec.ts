@@ -4,6 +4,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { storedExhibits } from "./stored-text.js";
+import { toNarrative, writeSection } from "./narrative-page.js";
 
 const FOLDER = "picked-folder";
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -39,11 +40,8 @@ test("an open exhibit comes back with its note, its section and its place, also 
   }, FOLDER);
   await openLocalArticle(page);
   const slug = new URL(page.url()).hash.split("/")[1]!;
-  await page.getByRole("button", { name: /^Narrative / }).click();
-  await page.getByRole("button", { name: /Add a section/ }).click();
-  await page.getByRole("textbox", { name: "Section title" }).fill("The bath");
-  await page.getByRole("textbox", { name: "Section title" }).press("Tab");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await toNarrative(page);
+  await writeSection(page, "The bath");
   await toLibrary(page);
   await createEmpty(page, "Another");
   await page.keyboard.press("Control+s");

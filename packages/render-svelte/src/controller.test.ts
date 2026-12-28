@@ -17,6 +17,7 @@ function mockSurface() {
     setSelected,
     fitBounds,
     fitRegion: vi.fn(),
+    viewRegion: vi.fn(() => null),
     setFrame: vi.fn(),
     setNavigatorDots: vi.fn(),
     markerScreenRects: vi.fn(() => ({})),

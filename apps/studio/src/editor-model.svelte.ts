@@ -99,7 +99,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   // filtered from the working surfaces at data level (spine/visibility.ts hiddenNoteIds). Flag off
   // ⇒ structure.hiddenIds returns the constant empty set and both filters are identity.
   const hiddenByStructure = $derived.by<ReadonlySet<string>>(() => { void rev(); return structure.hiddenIds(vs.currentSlug, session().entries); });
-  // Sections with plural heads (unresolved concurrent edits) — gates the NarrativeEditor's edit
+  // Sections with plural heads (unresolved concurrent edits) — gates the narrative page's edit
   // affordances (merge contract C4). Empty set whenever the flag is off.
   const conflictedSectionIds = $derived<ReadonlySet<string>>(structure.conflictedLocalIds(vs.currentSlug));
   // NOTES with plural heads (Archie-90f1, merge contract C4/C5) — the annotation-level sibling of

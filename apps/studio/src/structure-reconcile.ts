@@ -1,5 +1,5 @@
 // Structure-log reconcile (Archie-42f3): turn the Studio's array-shaped section mutations into
-// rev-log APPENDS. The editor UI hands App a whole next Section[] (NarrativeEditor.onchange —
+// rev-log APPENDS. The editor UI hands App a whole next Section[] (the narrative page —
 // update/remove/move all emit the full array); with the archie.structureRevlog flag ON, this module
 // diffs that array against the CURRENT log projection and appends the corresponding
 // create / edit / reorder / delete / un-delete records (spine/structure.ts append family), so the
@@ -173,7 +173,7 @@ export interface WorkingStructure {
 
 /** Project the log into the Studio's working structure (see {@link WorkingStructure}). NOTE the
  *  dedupe: `projectSections` emits one row PER plural head — duplicate `Section.id`s, which
- *  the keyed `{#each}` in NarrativeEditor (and library.json consumers) cannot hold. */
+ *  the keyed `{#each}` in NarrativePage (and library.json consumers) cannot hold. */
 export function workingStructure(log: SectionLog, liveObjectIds: ReadonlySet<string>): WorkingStructure {
   const proj = projectSections(log, liveObjectIds);
   const sections: Section[] = [];

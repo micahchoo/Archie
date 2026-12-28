@@ -6,7 +6,7 @@
  * @constraint {single-scrim invariant; scrim-click + Esc + focus trap/return via shared modality helper}
  */
   // The lesson is open until the first reading exists, then it folds (Archie-455a: dismissible and
-  // remembered), as in NarrativeEditor. What is left at the top is the author's own work.
+  // remembered). What is left at the top is the author's own work.
   // Editing itself is ReadingsEditor.
   import { untrack } from "svelte";
   import type { Reading } from "@render/core";

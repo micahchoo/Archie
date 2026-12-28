@@ -260,6 +260,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     },
     fitBounds: (id) => view.fitNote(annotations(), id),
     fitRegion: view.fitRegion,
+    viewRegion: view.viewRegion,
     setSelected(id: SelectionId | null) {
       openUnreported = false;
       selectedHasNoMark = id !== null && !annotator.getAnnotationById(id);

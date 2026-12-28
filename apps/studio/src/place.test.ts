@@ -5,6 +5,7 @@ import {
 } from "./place.js";
 
 const overview = (slug: string): Place => ({ kind: "overview", slug });
+const narrative = (slug: string, sectionId?: string): Place => ({ kind: "narrative", slug, ...(sectionId ? { sectionId } : {}) });
 const editor = (slug: string, objectId: string): Place => ({ kind: "editor", slug, objectId });
 
 describe("serialize ↔ parse round trips", () => {
@@ -13,6 +14,8 @@ describe("serialize ↔ parse round trips", () => {
     overview("voynich"),
     editor("voynich", "o1"),
     editor("voynich-rosettes", "p-abc123"),
+    narrative("voynich"),
+    narrative("voynich", "s-1"),
   ];
   it("round-trips every place kind", () => {
     for (const p of cases) expect(parsePlace(serializePlace(p)), JSON.stringify(p)).toEqual(p);
@@ -22,6 +25,8 @@ describe("serialize ↔ parse round trips", () => {
     expect(serializePlace(LIBRARY)).toBe("#/");
     expect(serializePlace(overview("voynich"))).toBe("#/voynich"); // Exhibit rung
     expect(serializePlace(editor("voynich", "o1"))).toBe("#/voynich/o/o1"); // Object rung
+    expect(serializePlace(narrative("voynich"))).toBe("#/voynich/narrative");
+    expect(serializePlace(narrative("voynich", "s2"))).toBe("#/voynich/s/s2"); // Section rung
   });
 
   it("percent-encodes/decodes segments with reserved characters", () => {
@@ -43,9 +48,8 @@ describe("parsePlace tolerance", () => {
     expect(parsePlace("/voynich")).toEqual(overview("voynich"));
     expect(parsePlace("voynich/o/o1")).toEqual(editor("voynich", "o1"));
   });
-  it("degrades a deeper viewer rung UP to the exhibit overview (Studio addresses only Exhibit/Object)", () => {
+  it("degrades a deeper viewer rung UP to the exhibit overview (Studio does not address a note)", () => {
     expect(parsePlace("#/voynich/a/n5")).toEqual(overview("voynich")); // Note rung → overview
-    expect(parsePlace("#/voynich/s/s2")).toEqual(overview("voynich")); // Section rung → overview
     expect(parsePlace("#/voynich/o1")).toEqual(overview("voynich")); // 2-seg, no /o/ → overview
   });
   it("ignores extra segments past the object id", () => {
@@ -63,10 +67,19 @@ describe("parsePlace tolerance", () => {
 
 describe("resolvePlace degrades to the nearest surviving ancestor (ADR-0024 #4)", () => {
   const lib = librarySnapshot([
-    { slug: "voynich", objects: [{ id: "o1" }, { id: "o2" }] },
+    { slug: "voynich", objects: [{ id: "o1" }, { id: "o2" }], sections: [{ id: "s1" }] },
     { slug: "bidar", objects: [] },
   ]);
 
+  it("an unknown section falls back to the narrative, or to the exhibit when it has none", () => {
+    const missing = (slug: string) => ({ kind: "section", slug, sectionId: "gone" });
+    expect(resolvePlace(narrative("voynich", "s1"), lib)).toEqual({ place: narrative("voynich", "s1"), missing: null, degraded: false });
+    expect(resolvePlace(narrative("voynich", "gone"), lib)).toEqual({ place: narrative("voynich"), missing: missing("voynich"), degraded: true });
+    expect(resolvePlace(narrative("bidar", "gone"), lib)).toEqual({ place: overview("bidar"), missing: missing("bidar"), degraded: true });
+  });
+  it("the narrative of an exhibit without sections is a place: it is where the first one is written", () => {
+    expect(resolvePlace(narrative("bidar"), lib)).toEqual({ place: narrative("bidar"), missing: null, degraded: false });
+  });
   it("passes the library through unchanged", () => {
     expect(resolvePlace(LIBRARY, lib)).toEqual({ place: LIBRARY, missing: null, degraded: false });
   });

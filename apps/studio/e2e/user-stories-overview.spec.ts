@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expectStored, storedExhibits } from './stored-text.js';
 import { chooseFolder } from './from-computer.js';
+import { toNarrative, writeSection } from './narrative-page.js';
 
 async function local(page: import('@playwright/test').Page) {
   await page.goto('/studio/');
@@ -277,12 +278,13 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
   await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
 
   // A section that shows the first item, so that its removal asks.
-  await page.getByRole('button', { name: /^1 article$/ }).click();
-  await page.getByRole('button', { name: /^Narrative / }).click();
-  await page.getByRole('button', { name: /Add a section/ }).click();
-  await page.getByRole('textbox', { name: 'Section title' }).fill(LONG);
-  await page.getByRole('textbox', { name: 'Section title' }).press('Tab');
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await toNarrative(page);
+  await writeSection(page, LONG);
+  for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
+    await page.setViewportSize(size);
+    await fits();
+  }
+  await page.getByRole('link', { name: /^Items/ }).click();
 
   for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
     await page.setViewportSize(size);

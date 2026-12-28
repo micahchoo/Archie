@@ -59,3 +59,11 @@ sharing belongs to the published viewer.
   preferences**, not session transients. Point 6's transient set now means only
   what-you-were-just-doing state (search, scroll, pan/zoom, selection).
   CONTEXT.md → Navigation holds the split.
+- **Amendment (2026-12-27): the narrative is a place.** An exhibit has two pages, its
+  items (`#/{slug}`, the Overview) and its narrative (`#/{slug}/narrative`). One
+  section is `#/{slug}/s/{sectionId}`. A section that is gone degrades to the
+  narrative, and to the Overview when no section is left (point 4). Point 3 has its
+  one exception here: to go from section to section of one narrative **replaces** the
+  history entry, because the place follows the cursor and the scroll, and a reader who
+  scrolled through ten sections did not go to ten places. The published viewer
+  does the same (`NarrativeReader`). Back therefore leaves the narrative in one step.

@@ -118,6 +118,8 @@
   // Structure rev-log (Archie-42f3; DEFAULT ON since Archie-b0b1). archie.structureRevlog survives as
   // an emergency kill-switch ("0" → OFF), which makes the session module inert (no reads, no writes,
   // no structure/ dir).
+  import type { SectionEditsDeps } from "./section-edits.js";
+  import type { NarrativeNote } from "./narrative-note.js";
   import { createStructureSession } from "./structure-session.svelte.js";
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
@@ -155,13 +157,6 @@
   const IDENTITY_KEY = "archie.displayName.v1";
   let identity = $state<string | null>(safeGet(IDENTITY_KEY));
 
-  // The KEYSTONE matched-pair cue (ADR-0016 staging spec §3): adding the FIRST section flips the exhibit's
-  // front door (the published surface leads with the narrative instead of the grid). A first-timer must be
-  // told this once — but ONLY once per exhibit, so a later beat never re-announces it. Persist the "shown"
-  // flag per slug in localStorage (metadata, not content — same idiom as IDENTITY_KEY).
-  const FIRST_ADD_KEY = (slug: string) => `archie.narrativeFirstAddShown.v1.${slug}`;
-  function firstAddSeen(slug: string): boolean { return persistedFlag(FIRST_ADD_KEY(slug)).get(); }
-  function markFirstAddSeen(slug: string) { persistedFlag(FIRST_ADD_KEY(slug)).set(true); }
   const author = $derived(asClientId(identity || "anonymous"));
 
   // Asked when a colleague's library opens with THEIR notes in it, never at boot, and always skippable. A skip
@@ -208,25 +203,25 @@
   // --- The canonical VIEW STATE (worklist 0.3 cut 3 — view-state.svelte.ts): the view triple
   // (view / currentSlug / currentObjectId), the selection cursor (selected / editing / creating +
   // hoverNote), and the derivations riding them (currentExhibit / OBJECTS / current / canvasId /
-  // currentObjectIndex / currentPlace). switchObject resets the App-owned transients an object switch
-  // also drops (placingPendingId, focusSectionId), both declared below — the closure is only CALLED at
-  // runtime, never during init, so their TDZ is not a concern. ---
+  // currentObjectIndex / currentPlace). switchObject resets the App-owned transient an object switch
+  // also drops (placingPendingId), declared below — the closure is only CALLED at
+  // runtime, never during init, so its TDZ is not a concern. ---
   const vs = createViewState({
     exhibits: () => lib.meta.exhibits,
     baseUrl: BASE,
     initialSlug: DEFAULT_EXHIBITS[0]!.slug,
-    onObjectSwitch: () => { placingPendingId = null; focusSectionId = null; },
+    onObjectSwitch: () => { placingPendingId = null; },
     onLeave: (part) => {
       typed.commit();
       if (part !== "selected") dropEmptyNote(); // an edit empties `selected` for a moment, and the form stays
     },
   });
 
-  // --- Place-addressable navigation (ADR-0024). A *place* — library | overview(slug) | editor(slug,objId)
+  // --- Place-addressable navigation (ADR-0024). A *place* — library | overview(slug) | narrative(slug,section?) | editor(slug,objId)
   // — is mirrored to the URL as a hash route (docs/research/routing-mechanism.md). Every place change pushes
   // a history entry (#3), and back/forward + a pasted bookmark drive the view through resolvePlace, which
   // degrades an unresolvable place to its nearest surviving ancestor (#4). Modals/drawers are NOT places
-  // (currentPlace reads only the view triple), so they never enter history (#6). ---
+  // (currentPlace reads only the view cursor), so they never enter history (#6). ---
   let fallbackNotice = $state<string | null>(null); // the "what wasn't found" strip after a degrade (#4)
   // committedUrl = the hash currently reflected in history; syncUrl pushes only when currentPlace diverges.
   // navReady gates out the pre-boot library render; the suspend COUNT silences intermediate states during a
@@ -266,8 +261,7 @@
   $effect(() => { if (vs.view !== "library") CanvasLazy.preload(); });
   // Lazy heavy editors, loaded only on the (rare) paths that use them — out of the startup bundle.
   const AvEditorLazy = lazyComponent(() => import("./AvEditor.svelte"));
-  const NarrativeEditorLazy = lazyComponent(() => import("./NarrativeEditor.svelte"));
-  $effect(() => { if (vs.view === "editor") NarrativeEditorLazy.preload(); });
+  const NarrativePageLazy = lazyComponent(() => import("./NarrativePage.svelte"));
   // The Publish surface loads alongside the publish flows (ensurePub) — it only renders under {#if pub}.
   // ONE component now (Archie-1921 — PublishDialog + the Publish wizard merged into one scrimmed surface).
   const PublishLazy = lazyComponent(() => import("./Publish.svelte"));
@@ -336,7 +330,7 @@
   // snapshot. The archie.structureRevlog flag now survives only as an emergency KILL-SWITCH ("0" →
   // OFF): OFF makes everything below inert — no structure/ dir, no reads/writes, setSections behaves
   // byte-identically to the pre-revlog build. Conflict RESOLUTION UI is Studio-UX map territory
-  // (Archie-d71c/90f1) — here plural heads only GATE editing (NarrativeEditor conflictedIds).
+  // (Archie-d71c/90f1) — here plural heads only GATE editing (NarrativePage conflictedIds).
   const STRUCTURE_REVLOG = structureRevlogEnabled();
   const structure = createStructureSession({
     author: () => author,
@@ -572,7 +566,8 @@
     }); // this exhibit's coordinate-free imports awaiting a box
     rdg.resetForExhibit(); // fresh exhibit = everything visible, pen on base (fixes the cross-exhibit leak)
     model.editorFilter = "all"; // the editor lens is exhibit-scoped too — a filter from the outgoing exhibit must not silently hide notes here
-    firstAddCueSlug = null; exhibitActs.clear(); // drop any narrative-staging cue from the outgoing exhibit
+    exhibitActs.clear();
+    vs.sectionId = null;
     // The SESSION swap is now one ATOMIC transition (fix #3): exhibit-session.open flushes the OUTGOING
     // exhibit, resolves THIS exhibit's thumbs, then loads/seeds + installs session/annDir/storeReady in a
     // single synchronous batch — no subscriber ever sees a half-opened exhibit (the old inline version
@@ -612,12 +607,8 @@
   }
   // Overview ↔ object (invention #1): descend from a plate into close annotation, then climb back. Going
   // back to the overview KEEPS the resolved thumbnails (unlike backToLibrary, which frees them).
-  // A plain plate/rail open must drop any stale beat focus itself: switchObject's focusSectionId reset is
-  // guarded by `id === currentObjectId` (early return), so re-opening the object a deep link just landed on
-  // (e.g. overview → beat → back → same object's plate) would otherwise leave the old focusSectionId armed —
-  // NarrativeEditor's activeSectionId effect would then steal focus/scroll on a click that meant
-  // nothing more than "open this object" (code review, Archie-696d follow-up).
-  function openObject(objId: string) { editingObjectId = null; vs.switchObject(objId); focusSectionId = null; vs.view = "editor"; }
+  function openObject(objId: string) { editingObjectId = null; vs.switchObject(objId); vs.view = "editor"; }
+  function openNarrative(sectionId: string | null = null) { editingObjectId = null; clearSel(); vs.sectionId = sectionId; vs.view = "narrative"; }
   // Library-Gallery wall click-through (Phase 3.2): open an object in ITS exhibit's editor. ALWAYS
   // openExhibit first — `currentSlug` is a cursor, NOT a "this exhibit is loaded" flag: after
   // backToLibrary (assets.revokeAll emptied the thumbs) or at boot/post-replace, currentSlug can name a
@@ -792,9 +783,8 @@
     focusUndo();
   }
   // The leading published surface is a pure function of sections.length (ADR-0016): the first section makes the
-  // exhibit open with the narrative, and without sections it opens with the grid. The first one is announced once
-  // per exhibit; the last one says it in its removal message.
-  let firstAddCueSlug = $state<string | null>(null); // slug whose inline "now opens with your narrative" cue is showing
+  // exhibit open with the narrative, and without sections it opens with the grid. The empty narrative page says so
+  // before the first one, and the last one says it in its removal message.
   let previewing = $state<{ slug: string | null } | null>(null); // what the Preview dialog opens at: an exhibit, or the library's front page
   /** A copy is made from stored data, so an edit still inside its save delay is stored first. A read-only tab
    *  stores nothing, and what the other tab stored is what it can preview and copy. */
@@ -805,106 +795,48 @@
     await storeForCopy();
     return (await ensurePub()).previewTree();
   }
-  function dismissFirstAddCue() { firstAddCueSlug = null; }
-
-  // Persist the authored narrative spine (NarrativeEditor onchange) → ExhibitMeta.sections → publishes as
+  // Persist the authored narrative spine (the narrative page) → ExhibitMeta.sections → publishes as
   // IIIF Ranges (buildFullLibrary → toRanges). Library STRUCTURE persists ungated (sections aren't notes).
   function setSections(sections: Section[]) {
-    const first = !vs.currentExhibit?.sections?.length && sections.length === 1;
     lib.patchExhibit(vs.currentSlug, { sections });
     // Flag-ON (Archie-42f3): the committed array ALSO reconciles into the structure rev-log (the
     // appends are the source; the patch above is its snapshot). Inert when the flag is off.
     if (STRUCTURE_REVLOG) applyStructure(vs.currentSlug, sections);
-    if (sections.length === 0) firstAddCueSlug = null; // no longer true
-    if (first && !firstAddSeen(vs.currentSlug)) {
-      firstAddCueSlug = vs.currentSlug;
-      markFirstAddSeen(vs.currentSlug); // now, so that a refresh before the dismiss does not show it again
-    }
   }
-  function removeSection(id: string) {
-    const before = vs.currentExhibit?.sections ?? [];
-    const at = before.findIndex((s) => s.id === id);
-    if (at < 0) return;
-    if (framingSectionId === id) framingSectionId = null;
-    setSections(before.filter((s) => s.id !== id));
-    offerUndo({
-      message: () => `Removed section “${before[at]!.title || `Section ${at + 1}`}”.${before.length === 1 ? " The exhibit opens with its media again." : ""}`,
-      undo: () => {
-        setSections(putBack(vs.currentExhibit?.sections ?? [], before, new Set([id])));
-        focusOn(`[data-section-id="${CSS.escape(id)}"]`);
-      },
-    });
-    focusUndo();
-  }
-  // --- narrative camera FRAMING (ADR-0005 + placement correction 2026-05-25) ---
-  // A Section's camera (`start`) is set by FRAMING it on the editor canvas — the same gesture as a note's
-  // geometry — not by typing a fragment. "Frame camera" on a section rail-JUMPS to that section's object
-  // (an explicit, visible move — never an implicit rebind), then arms the canvas draw; the next drawn box
-  // (or AV in-out) becomes the camera instead of creating a note. Navigating between objects (navigateToSection)
-  // WALKS the spine: only "Change" in the open section changes the object that the section shows.
-  let framingSectionId = $state<string | null>(null);
-  function startFraming(sectionId: string) {
-    const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
-    if (!s) return;
-    vs.switchObject(s.objectId); // jump the rail to the section's object so you frame on the right canvas
-    vs.creating = null; // framing and new-note are mutually exclusive gestures
-    framingSectionId = sectionId; // arms the OSD box draw via drawArmed (image objects); AV frames via "Set in"
-  }
-  function cancelFraming() { framingSectionId = null; }
-  // Capture a framed camera onto the section (objectId = the object now in view, set when framing began).
-  function setSectionStart(sectionId: string, start: string) {
-    setSections((vs.currentExhibit?.sections ?? []).map((s) => (s.id === sectionId ? { ...s, start, objectId: vs.currentObjectId } : s)));
-  }
+  /** What the narrative page works on. Not its props: an Undo outlives the page. */
+  const sectionStore: SectionEditsDeps = {
+    sections: () => vs.currentExhibit?.sections ?? [],
+    objects: () => vs.OBJECTS,
+    write: setSections,
+    offerUndo: (act) => { offerUndo(act); focusUndo(); }, // the button that was pressed is often gone
+    show: (id) => { if (vs.view === "narrative") { vs.sectionId = null; void tick().then(() => { vs.sectionId = id; }); } },
+  };
+  // The narrative shows one item at a time: the one of the section at work. Everything that serves the item in
+  // view (its master image, its notes) follows the object cursor, so that is what moves.
+  const narrativeObjectId = $derived.by(() => {
+    if (vs.view !== "narrative") return undefined;
+    const all = vs.currentExhibit?.sections ?? [];
+    const id = (all.find((x) => x.id === vs.sectionId) ?? all[0])?.objectId ?? vs.OBJECTS[0]?.id;
+    return vs.OBJECTS.some((o) => o.id === id) ? id : undefined; // a section can outlive its item
+  });
+  $effect(() => { const id = narrativeObjectId; if (id) untrack(() => vs.switchObject(id)); });
 
-  // --- narrative card NAVIGATION (mirrors the viewer's NarrativeReader.activate) ---
-  // A narrative card is the control that MOVES between the exhibit's objects: clicking it jumps the rail to
-  // the section's object and FOCUSES its framed region on the canvas, so the author sees exactly what the
-  // section shows — the editor counterpart of the reader's focus={activeSection.start} (NarrativeReader.svelte).
-  let focusSectionId = $state<string | null>(null);
-  let focusSectionIsNew = $state(false); // it was just added, so its title takes the focus
-  function navigateToSection(sectionId: string, isNew = false) {
-    const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
-    if (!s) return;
-    if (s.objectId !== vs.currentObjectId) goOn();
-    // rail-jump to the section's object. switchObject early-returns (no-op, INCLUDING skipping its own
-    // focusSectionId reset) when already on that object — harmless here because the next line sets
-    // focusSectionId unconditionally regardless of which branch switchObject took.
-    // A section can outlive its object. It still opens, and the canvas stays where it is.
-    if (vs.OBJECTS.some((o) => o.id === s.objectId)) vs.switchObject(s.objectId);
-    focusSectionIsNew = isNew;
-    focusSectionId = sectionId; // set AFTER switchObject → drives the canvas focus fragment + the open section
-  }
-  /** "Go to" in the open section asks for the canvas, which is out of view where the parts stack. */
-  let mainEl = $state<HTMLElement | null>(null);
-  function showSection(sectionId: string) {
-    navigateToSection(sectionId);
-    void tick().then(() => mainEl?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-  }
-  // --- Spine deep link (Archie-696d, decision Archie-da38): each read-only overview spine row is a beat
-  // link — "editor at the beat's object with the Narrative panel scrolled to that section". ADR-0024 #1
-  // ("selected notes/panels/scroll are never in the URL") rules out a new URL rung for the section, so the
-  // PLACE pushed is the ordinary editor place (unchanged grammar; browser back lands on the overview place
-  // that's already in history — no special-casing needed). WHICH section to focus is transient screen state,
-  // carried through the same focusSectionId channel the in-editor "Go to" card control already drives
-  // (navigateToSection, above) — NarrativeEditor turns a focusSectionId change into scroll and opens
-  // that section. A section whose object was removed opens too, because there the author gives it another one.
-  function openBeat(sectionId: string) {
-    goOn();
-    editingObjectId = null;
-    vs.view = "editor";
-    showNarrative();
-    navigateToSection(sectionId);
-  }
   // STATE → URL. Runs after any SETTLED place change and pushes a NEW history entry (ADR-0024 #3 — including
-  // filmstrip object switches, which flow through currentObjectId). Suspended during multi-step transitions
+  // filmstrip object switches, which flow through currentObjectId). From section to section of one narrative it
+  // REPLACES the entry, as the viewer does: an author who scrolls does not go anywhere, and Back leaves the page. Suspended during multi-step transitions
   // and history replay; a hash-only URL keeps the /studio/ pathname, so this is base-path/static-host safe.
   function syncUrl() {
     if (!navReady || navSyncSuspendCount > 0) return;
     const url = serializePlace(vs.currentPlace);
     if (url === committedUrl) return;
+    const from = committedUrl === null ? null : parsePlace(committedUrl);
     committedUrl = url;
-    history.pushState({ url }, "", url);
     rememberLastPlace(url);
+    if (vs.view === "narrative" && from?.kind === "narrative" && from.slug === vs.currentSlug) {
+      history.replaceState({ url }, "", url);
+      return;
+    }
+    history.pushState({ url }, "", url);
     fallbackNotice = null; // any successful (push) navigation clears a stale degrade notice (N2)
   }
   $effect(() => { void vs.currentPlace; syncUrl(); });
@@ -948,7 +880,7 @@
   // or stay silent (a back/forward we're only reflecting).
   async function applyPlace(target: Place, history_: "push" | "replace" | "silent") {
     const res = resolvePlace(target, librarySnapshot(lib.meta.exhibits));
-    fallbackNotice = noticeFor(res.missing);
+    fallbackNotice = noticeFor(res.missing, res.place);
     // Commit the URL + guard SYNCHRONOUSLY, before the first await (B1). A single back/forward fires
     // popstate AND hashchange back-to-back; the second handler runs after this function's synchronous
     // prefix (JS is single-threaded, and gotoPlace's await is below). If committedUrl were only updated
@@ -977,13 +909,15 @@
     }
     if (vs.view === "library" || vs.currentSlug !== place.slug) await openExhibit(place.slug); // lands overview (#2)
     if (place.kind === "overview") enterOverview(place.slug);
+    else if (place.kind === "narrative") openNarrative(place.sectionId ?? null);
     else openObject(place.objectId); // switchObject + view = editor
   }
   // The fallback strip copy (ADR-0024 #4): one plain sentence naming what wasn't found (WWWWH-first).
-  function noticeFor(m: Missing | null): string | null {
+  function noticeFor(m: Missing | null, place: Place): string | null {
     if (!m) return null;
     if (m.kind === "exhibit") return `That exhibit (“${m.slug}”) isn’t in this library anymore, so this is your library.`;
     const title = lib.meta.exhibits.find((e) => e.slug === m.slug)?.title ?? m.slug;
+    if (m.kind === "section") return `That section isn’t in “${title}” anymore, so this is ${place.kind === "narrative" ? "the narrative" : "the exhibit"}.`;
     return `That item isn’t in “${title}” anymore, so this is the exhibit.`;
   }
   // Back/forward AND a manually-typed hash both land here (popstate + hashchange). The committedUrl guard
@@ -996,32 +930,6 @@
     void applyPlace(place, "silent");
   }
 
-  // The framed region the active card points at, passed to Canvas.focus to fit the viewport to it (ADR-0005
-  // Section.start). Gated on object-match so a stale fragment never fits the wrong canvas; a temporal `t=` AV
-  // fragment no-ops on the spatial canvas anyway (AV uses AvEditor, which takes no focus).
-  const focusSection = $derived((vs.currentExhibit?.sections ?? []).find((s) => s.id === focusSectionId) ?? null);
-  const canvasFocus = $derived(focusSection && focusSection.objectId === vs.currentObjectId ? (focusSection.start ?? null) : null);
-  // Section count for the Narrative accordion header (shown even when that panel is collapsed).
-  const narrativeSectionCount = $derived((vs.currentExhibit?.sections ?? []).length);
-  // Section creation lives in App (NarrativeEditor is display-only): the narrative panel's create row calls
-  // these. A new section is anchored to the item you're viewing; "from a note" seeds object + camera + prose
-  // from an existing Note (ADR-0005 model-(A) mitigation). Either one opens with its title ready to type over.
-  const newSectionId = () => `s-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
-  function appendSection(seed: Pick<Section, "objectId" | "start" | "prose">) {
-    const secs = vs.currentExhibit?.sections ?? [];
-    const id = newSectionId();
-    setSections([...secs, { id, title: `Section ${secs.length + 1}`, ...seed }]);
-    navigateToSection(id, true);
-  }
-  // The new section shows the item in view, so the button says which one it is when there is a choice.
-  const addSectionLabel = $derived(vs.OBJECTS.length > 1 && vs.current ? `Add a section with ${vs.current.label}` : "Add a section");
-  function addSection() {
-    if (vs.currentObjectId) appendSection({ objectId: vs.currentObjectId });
-  }
-  function addSectionFromNote(n: { objectId: string; start?: string; prose?: string }) {
-    appendSection({ objectId: n.objectId, ...(n.start ? { start: n.start } : {}), ...(n.prose ? { prose: n.prose } : {}) });
-  }
-
   // --- Inspector panel (Archie-d48e navigator/inspector split; supersedes the Archie-b671 dock): the RIGHT
   // panel is "what is selected" — the object's notes list, with the selected note expanding IN PLACE into the
   // WADM form (no separate dock, no cross-canvas twin of the selected note). Selecting a note in the list OR a
@@ -1029,16 +937,6 @@
   // Inspector width: a px OVERRIDE of the CSS clamp() default (null ⇒ default ~320px), persisted via
   // view-prefs (Archie-c7ef). Local $state mirrors the pref so ResizeDivider can bind it; oncommit writes back.
   let inspectorWidth = $state<number | null>(viewPrefs.inspectorWidth);
-  // The left navigator's Narrative row is a COLLAPSED accordion (Archie-d48e): the row shows the section
-  // count and expands to reveal the existing create-row + NarrativeEditor. Component state only, never routed
-  // to the URL (ADR-0024 #6 — a panel's open/closed is not a place).
-  let narrativeOpen = $state(false);
-  // For the two overview controls that ask for the narrative by name. Opening a media item leaves the row
-  // folded. A hidden sidebar comes back until the next reload; the stored preference does not change.
-  function showNarrative() {
-    narrativeOpen = true;
-    asideCollapsed = false;
-  }
   async function showReadings() {
     asideCollapsed = false;
     await tick();
@@ -1154,7 +1052,12 @@
     try {
       const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
       await lib.addExhibit(copy.exhibit);
-      await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
+      const inNarrative = vs.view === "narrative";
+      suspendSync(); // one step in the history, wherever it ends
+      try {
+        await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
+        if (inNarrative) openNarrative();
+      } finally { resumeSync(); syncUrl(); }
       undoWire.startWith(copy.notes);
       await save();
     } catch (e) {
@@ -1325,7 +1228,7 @@
   $effect(() => installUndoKeyboard({
     undo: () => { if (vs.view === "library") void libraryActs.undo(); else if (actIsNewest()) undoAct(); else undoWire.undo(); },
     redo: () => undoWire.redo(),
-    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "overview" ? actIsNewest() : libraryActs.message !== null)),
+    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.message !== null : actIsNewest())),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
@@ -1341,8 +1244,7 @@
   $effect(() => { if (vs.selected !== null) vs.editing = model.conflictedNoteIds.has(vs.selected) ? null : vs.selected; });
   // ADR-0011: creation is gesture-initiated, not a sticky tool mode. Selection is ambient (the canvas
   // resting state). `creating` is the transient armed state for a NEW NOTE — null = not drawing; a chosen
-  // shape = "draw the next region, then disarm". Narrative camera framing (framingSectionId) shares the
-  // same draw path. The two are mutually exclusive. No persistent Select|Rect|Polygon palette anymore.
+  // shape = "draw the next region, then disarm". No persistent Select|Rect|Polygon palette anymore.
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from the canvas (Canvas.svelte's
   // onzoom, itself MountSurface.getZoomRatio — the ratio zoomBand bands). Defaults to 1 (home/fit) so
   // the tool strip reads "1×" before the canvas has mounted, matching the eventual at-rest value.
@@ -1355,12 +1257,12 @@
   });
   // Coordinate-free CSV imports (Archie-79c0 sub-cycle B): notes whose TEXT arrived without a region,
   // staged exhibit-scoped (persisted via the pending-notes sidecar) until the author draws each box.
-  // `placingPendingId` arms that draw — geometry comes from onCreate, exactly like narrative framing.
+  // `placingPendingId` arms that draw — geometry comes from onCreate.
   let pendingNotes = $state<PendingNote[]>([]);
   let pendingNotesLoadGeneration = 0;
   let placingPendingId = $state<string | null>(null);
-  const drawArmed = $derived(vs.creating !== null || framingSectionId !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
-  const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // framing always frames a box
+  const drawArmed = $derived(vs.creating !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
+  const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // a placement always draws a box
   // P-2 (archie-ux Q-2): reading DISPLAY state — visible SET + active pen, never conflated.
   // The Readings panel in the navigator's "This object" zone is the one home (Archie-b671 / Archie-d48e);
   // the floating canvas rail and the old dropdown are both retired.
@@ -1389,8 +1291,8 @@
   // Mint the CURRENT object's master ON DEMAND (Phase 1.2). Thumbs are resolved eagerly for the whole
   // exhibit at open; the full-res master (canvas/OSD source) is read only for the object in view, and
   // re-read on object/exhibit switch. ensureMaster id-guards so a rapid switch commits only the last mint.
-  // Only the editor shows it, so no other view reads it.
-  $effect(() => { if (vs.view === "editor") void assets.ensureMaster(vs.currentSlug, vs.current); });
+  // Only the editor and the narrative show it, so no other view reads it.
+  $effect(() => { if (vs.view === "editor" || narrativeObjectId) void assets.ensureMaster(vs.currentSlug, vs.current); });
   // Resolved image URL for an object's rail thumbnail (asset → baked-thumb blob, or a master fallback for
   // a legacy no-thumb import; else a RENDERABLE derivative — a bare IIIF service base isn't an image, so
   // thumbnailUrl derives a sized JPEG; plain files pass through).
@@ -1434,7 +1336,7 @@
   }
   // "Place on image": arm the draw; onCreate consumes the next box.
   function startPlacing(id: string) {
-    vs.creating = null; framingSectionId = null;
+    vs.creating = null;
     placingPendingId = id;
   }
   function cancelPlacing() { placingPendingId = null; }
@@ -1496,6 +1398,8 @@
   const currentLayout = $derived<LayoutType>(
     vs.currentExhibit ? resolveLayoutType(vs.currentExhibit.objects, vs.currentExhibit.sections) : "single",
   );
+  /** The sections that show the item in view, for the one line about them in the editor. */
+  const shownIn = $derived((vs.currentExhibit?.sections ?? []).map((s, i) => ({ id: s.id, title: s.title, number: i + 1, objectId: s.objectId })).filter((s) => s.objectId === vs.currentObjectId));
   const currentReadings = $derived<Reading[]>(vs.currentExhibit?.readings ?? []);
   // Reading identity is no longer colour-only (W25 / Archie-f260 §3, WCAG 1.4.1): a shared NUMBER — base is
   // ①, each reading follows in registry order — labels the reading in the readings panel, the notes-list
@@ -1503,26 +1407,17 @@
   // reader who can't tell the hues apart still reads which reading a mark belongs to. reading-index.ts derives
   // it from THIS id order (the same order the panel/legend iterate) — no model/persist change.
   const readingIds = $derived(currentReadings.map((r) => r.id));
-  // The current exhibit's notes, shaped for the NarrativeEditor's "add section from a Note" shortcut
+  // The current exhibit's notes, shaped for the narrative's "from a note"
   // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment.
-  // `lead` is the plain preview in the list. `prose` is the comment as written, because a section's prose is
-  // markdown too; an empty note has none.
-  const narrativeNotes = $derived.by(() => {
+  // `prose` is the comment as written, because a section's prose is markdown too; an empty note has none.
+  const narrativeNotes = $derived.by((): NarrativeNote[] => {
     void epochTick; // re-derive when the log changes (the epoch tick bridges the signals atom)
     return undoWire.notes().filter((r) => !r.deleted).map((r) => {
       const objectId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
       const start = selectorValue(r);
       const prose = commentOf(r);
-      const text = stripMarkdown(prose) || "No text yet";
-      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: text.length > 40 ? `${text.slice(0, 40)}…` : text };
-    });
-  });
-  // In the order of the filmstrip. A note whose item was removed goes last, so that it can still be chosen.
-  const narrativeNoteGroups = $derived.by(() => {
-    const byItem = new Map(vs.OBJECTS.map((o) => [o.id, { id: o.id, label: o.label, notes: [] as typeof narrativeNotes }]));
-    const removed = { id: "", label: "Removed item", notes: [] as typeof narrativeNotes };
-    for (const n of narrativeNotes) (byItem.get(n.objectId) ?? removed).notes.push(n);
-    return [...byItem.values(), removed].filter((g) => g.notes.length > 0);
+      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}) };
+    }).filter((n) => vs.OBJECTS.some((o) => o.id === n.objectId));
   });
   // --- Readings (ADR-0007): the exhibit's curated interpretive passes. Persisted on ExhibitMeta,
   // published as a registry + per-reading AnnotationPages. A note belongs to ONE reading or none (base). ---
@@ -1633,13 +1528,6 @@
   }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
-    if (framingSectionId) {
-      // Framing a narrative camera, not creating a note: the drawn box's xywh fragment becomes the camera.
-      const frag = (a.target as { selector?: { value?: string } } | undefined)?.selector?.value;
-      if (frag) setSectionStart(framingSectionId, frag);
-      framingSectionId = null;
-      return;
-    }
     if (placingPendingId) {
       // Placing a coordinate-free import: the drawn box gives the staged note its geometry, then it's
       // consumed from the tray. Body mirrors importNotesCsv (comment + tags); reading + geo carried too.
@@ -1735,13 +1623,6 @@
     const time = end === undefined ? avEditor!.moment(start) : { start, end };
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
     const value = box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end);
-    if (framingSectionId) {
-      // Framing an AV-bound narrative camera: the moment (± region) becomes the section's `start`, not a note.
-      setSectionStart(framingSectionId, value);
-      focusSectionId = framingSectionId; // so the timeline shows the moment just set
-      framingSectionId = null;
-      return;
-    }
     closeNote();
     const reading = rdg.newNoteReading();
     const id = undoWire.createNote({ target: recordingTarget(value), body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing", ...(reading !== undefined ? { reading } : {}) });
@@ -1852,18 +1733,26 @@
   // chosen `[label](ref)` into ITS OWN text field — a note's Comment, or a Section's prose (the spine→note
   // bridge, ADR-0005). One palette, many targets. (This abstraction survives Wave 2 — the note Comment moves
   // into the marker popover, but its insert closure comes with it.)
-  let pendingCiteInsert: ((md: string) => void) | null = null;
+  let onCmdPick: (entry: CmdEntry) => void = () => {};
+  let cmdkFor = $state<"cite" | "note">("cite");
   async function requestCite(insert: (md: string) => void) {
-    pendingCiteInsert = insert;
+    onCmdPick = (entry) => {
+      insert(`[${entry.label}](${entry.ref})`);
+      // Confirm the outcome via the existing status idiom — the dogfood gap was "wasn't sure what the cite did".
+      // The narrative shows the link itself, in the text.
+      if (vs.view === "editor") confirmDone(`Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`);
+    };
     cmdkEntries = await citeEntries();
+    cmdkFor = "cite";
     cmdkOpen = true;
   }
-  function insertCite(entry: CmdEntry) {
-    pendingCiteInsert?.(`[${entry.label}](${entry.ref})`);
-    pendingCiteInsert = null;
-    cmdkOpen = false;
-    // Confirm the outcome via the existing status idiom — the dogfood gap was "wasn't sure what the cite did".
-    confirmDone(`Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`);
+  /** The same palette, with the notes of this exhibit only: one of them starts a section. */
+  async function requestNote(use: (note: NarrativeNote) => void) {
+    const notes = new Map(narrativeNotes.map((n) => [`n:${vs.currentSlug}:${n.id}`, n]));
+    onCmdPick = (entry) => use(notes.get(entry.id)!);
+    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id));
+    cmdkFor = "note";
+    cmdkOpen = true;
   }
   // The note-Comment cite target: splice at the cursor, persist via applyForm, restore focus past the link.
   async function citeIntoComment(md: string) {
@@ -1933,11 +1822,10 @@
     if (matches(e, "⌘A") && vs.view === "overview" && !typingInField(e)) { e.preventDefault(); selectAllObjects(); return; }
     if (matches(e, "⌫") && vs.view === "overview" && !typingInField(e) && selection.size > 0) { e.preventDefault(); requestBulkDelete(); return; }
     // Esc page-level ladder (only reached with NO scrimmed surface open — the modality gate above returns
-    // first): disarm a new-note gesture → camera framing → pending placement → SELECTION → select-mode →
+    // first): disarm a new-note gesture → pending placement → SELECTION → select-mode →
     // overview → library.
     if (matches(e, "Esc")) {
       if (vs.creating) { e.preventDefault(); vs.creating = null; return; } // disarm a new-note gesture first
-      if (framingSectionId) { e.preventDefault(); cancelFraming(); return; }
       if (placingPendingId) { e.preventDefault(); cancelPlacing(); return; } // disarm a pending-note placement
       if (model.sel) { e.preventDefault(); vs.selected = null; vs.editing = null; return; }
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
@@ -1947,8 +1835,8 @@
       if (vs.view === "overview") { e.preventDefault(); goOn(); void backToLibrary(); return; }
       return;
     }
-    // Image-canvas shortcuts — bare letters, so skip while typing / on AV / while framing.
-    if (typingInField(e) || vs.view !== "editor" || isAvCurrent || framingSectionId) return;
+    // Image-canvas shortcuts — bare letters, so skip while typing / on AV.
+    if (typingInField(e) || vs.view !== "editor" || isAvCurrent) return;
     if (matches(e, "⌫") && vs.editing) { e.preventDefault(); ondelete(vs.editing); }
     else if (matches(e, "[")) { e.preventDefault(); stepObject(-1); }
     else if (matches(e, "]")) { e.preventDefault(); stepObject(1); }
@@ -2223,7 +2111,7 @@
     <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss">✕</button>
   </div>
 {/if}
-<!-- What was just done, and its Undo: in the overview's band and in the editor's status strip. -->
+<!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
 {#snippet exhibitUndo()}
   {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={undoAct} ondismiss={exhibitActs.clear} />{/if}
 {/snippet}
@@ -2244,6 +2132,18 @@
   <SafetyState example={vs.view !== "library" && isTemplate(vs.currentSlug)} stores={storesHere} unstored={saveStatus.unstored !== null} destination={bindingLocationLabel(bnd.binding, isTauri())} readOnly={tabReadOnly} sessDirty={lib.unsaved || (vs.view !== "library" && sess.storeReady && sess.dirty)} saveHealth={saveStatus.health}
     bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error} bindingStopped={bnd.stopped}
     hasRealWork={safetyHasRealWork} onflush={() => void requestSave()} />
+{/snippet}
+{#snippet exampleBanner()}
+  {#if isTemplate(vs.currentSlug)}
+    <!-- Per-exhibit playground banner: an EXAMPLE is a template — exploring it is honest play,
+         stated plainly, with the keep-path right here. Amber = transient/attention (not green=action,
+         not vermillion=error). A user's own exhibit shows no banner (it's saved). -->
+    <div class="playground-banner" role="status">
+      <span class="pg-tag">Example</span>
+      <span class="pg-msg">This is a template — your changes here aren't kept. Keep a copy to make it your own.</span>
+      <button class="pg-keep" onclick={() => void keepCopy()} disabled={keeping}>{keeping ? "Keeping…" : "Keep a copy"}</button>
+    </div>
+  {/if}
 {/snippet}
 {#snippet libraryActions()}
   {@const slug = vs.view === "library" ? null : vs.currentSlug}
@@ -2320,6 +2220,7 @@
     <ExhibitOverviewLazy.current
       safety={safetyState}
       actions={libraryActions}
+      slug={vs.currentSlug}
       title={vs.currentExhibit.title}
       layout={currentLayout}
       objects={vs.OBJECTS}
@@ -2327,7 +2228,7 @@
       thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
       sections={vs.currentExhibit.sections ?? []}
       onopenobject={(objId) => { goOn(); openObject(objId); }}
-      onopenbeat={openBeat}
+      onopenbeat={(id) => { goOn(); openNarrative(id); }}
       oneditobject={(objId) => (editingObjectId = objId)}
       onaddobject={() => (addMediaOpen = true)}
       onimportmetadata={canWriteNow ? () => (metadataImportOpen = true) : undefined}
@@ -2353,7 +2254,7 @@
       canWrite={canWriteNow}
       ingest={ingestActivity}
       onimportdismiss={() => messages.dismiss(vs.currentSlug)}
-      onstartnarrative={() => { goOn(); openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
+      onstartnarrative={() => { goOn(); openNarrative(); }}
       rights={rightsOf(vs.currentExhibit)}
       onrights={(next) => editExhibit(vs.currentSlug, creditAndLicense(next))}
       onmetadata={(metadata) => editExhibit(vs.currentSlug, { metadata })}
@@ -2402,6 +2303,28 @@
     />
     {/if}
   </div>
+{:else if vs.view === "narrative" && vs.currentExhibit}
+  {#snippet narrativeStatus()}
+    {@render exhibitUndo()}
+    {#if ingestActivity?.kind === "done"}<ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />{/if}
+  {/snippet}
+  {#if NarrativePageLazy.current}
+    {#key vs.currentSlug}
+      <NarrativePageLazy.current
+        slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS}
+        sectionId={vs.sectionId} onsection={(id) => { goOn(); vs.sectionId = id; }} store={sectionStore}
+        media={{ ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
+        thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds}
+        hasNotes={narrativeNotes.length > 0} onpicknote={requestNote} onrequestcite={requestCite}
+        onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
+        banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
+        status={exhibitActs.message || ingestActivity?.kind === "done" ? narrativeStatus : undefined}
+      />
+    {/key}
+  {:else}
+    {@render loading(NarrativePageLazy)}
+  {/if}
 {:else}
   <header>
     <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
@@ -2409,7 +2332,7 @@
          at the object level; the crumb names where you are). -->
     <div class="place"><h1 class="wordmark" title={vs.currentExhibit?.title}>{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb" title={vs.current.label}>› {vs.current.label}</span>{/if}</div>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
-         ("New note" in the notes pane, or narrative camera framing). -->
+         ("New note" in the notes pane). -->
     <div class="hdr-actions">
       {@render safetyState()}
       {@render libraryActions()}
@@ -2420,16 +2343,7 @@
     <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={setReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={(id) => rdg.setActive(id)} onclose={() => (readingsOpen = false)} />
   {/if}
 
-  {#if isTemplate(vs.currentSlug)}
-    <!-- Per-exhibit playground banner: an EXAMPLE is a template — exploring it is honest play,
-         stated plainly, with the keep-path right here. Amber = transient/attention (not green=action,
-         not vermillion=error). A user's own exhibit shows no banner (it's saved). -->
-    <div class="playground-banner" role="status">
-      <span class="pg-tag">Example</span>
-      <span class="pg-msg">This is a template — your changes here aren't kept. Keep a copy to make it your own.</span>
-      <button class="pg-keep" onclick={() => void keepCopy()} disabled={keeping}>{keeping ? "Keeping…" : "Keep a copy"}</button>
-    </div>
-  {/if}
+  {@render exampleBanner()}
 
   <Filmstrip items={vs.OBJECTS} currentId={vs.currentObjectId} collapsed={viewPrefs.railCollapsed} thumbFor={thumbSrc}
     countOf={model.noteCountOf} onopen={goToObject} onstep={stepObject} oncollapse={viewPrefs.setRailCollapsed} />
@@ -2454,15 +2368,13 @@
         {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
     {/snippet}
-    <!-- Two-zone sidebar (Archie-5e96): a labeled "Exhibit" scope zone (the narrative spine — ADR-0016
-         always-present) over a "This object" scope zone (readings, notes, detail). Sticky zone headers hold
+    <!-- Two-zone sidebar (Archie-5e96): a labeled "Exhibit" scope zone (the exhibit, and where its narrative shows
+         this item) over a "This object" scope zone (readings, notes, detail). Sticky zone headers hold
          the boundary while the object zone scrolls; the object zone re-labels with the active object.
          Resizable / collapsible via the left ResizeDivider (unchanged). -->
     <aside class="sidebar" bind:this={asideEl} tabindex="-1" class:collapsed={asideCollapsed} style:--studio-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
 
-      <!-- ── ZONE 1 · EXHIBIT — spans EVERY item; persists across rail switches. The narrative spine is
-           ALWAYS mounted (ADR-0016): a narrative exists iff sections.length>0, and adding the first section
-           IS the act that turns this exhibit narrative-led (the published reading mode emerges from content). -->
+      <!-- ── ZONE 1 · EXHIBIT — spans EVERY item; persists across rail switches. -->
       <section class="zone zone-exhibit">
         <header class="zone-header">
           <span class="zone-kicker">Exhibit</span>
@@ -2475,63 +2387,11 @@
             <button type="button" class="add-obj-toggle" onclick={() => (addMediaOpen = true)}><span aria-hidden="true">+</span> Add media</button>
           </div>
         </header>
-        <div class="zone-body">
-      {#if firstAddCueSlug === vs.currentSlug}
-        <!-- KEYSTONE matched-pair cue, FIRST-ADD (0→1): the one-time, non-blocking, dismissible note that
-             adding beat #1 changed the exhibit's published front door. Sits directly above the spine card so
-             it reads as "about this thing you just did", and is one line, because the author is about to write.
-             Dismisses on "Got it" and never re-shows for this exhibit (the localStorage flag set at fire-time). -->
-        <div class="narrative-cue" role="status">
-          <p class="nc-msg">Visitors now see your sections first.</p>
-          <div class="nc-actions">
-            <button type="button" class="nc-dismiss" onclick={dismissFirstAddCue} aria-label="Dismiss">Got it</button>
-          </div>
-        </div>
-      {/if}
-          <!-- Narrative (exhibit-wide) — a COLLAPSED navigator row (Archie-d48e): the spine spans every item
-               and persists across rail switches, but in the navigator ("where am I") it folds to a labelled
-               count row that expands to the EXISTING create-row + display-only spine (no new authoring
-               surface). Open/closed is component state only — never a place (ADR-0024 #6). -->
-          <button type="button" class="nav-row" aria-expanded={narrativeOpen} onclick={() => (narrativeOpen = !narrativeOpen)}>
-            <span class="nav-row-chev" aria-hidden="true">▸</span>
-            <h3 class="panel-title">Narrative</h3>
-            <span class="panel-note">{narrativeSectionCount > 0 ? `${narrativeSectionCount} ${narrativeSectionCount === 1 ? "section" : "sections"}` : "Not started"}</span>
-          </button>
-          {#if narrativeOpen}
-            {#if NarrativeEditorLazy.current}
-              <NarrativeEditorLazy.current
-                slug={vs.currentSlug}
-                sections={vs.currentExhibit?.sections ?? []}
-                objects={vs.OBJECTS}
-                currentObjectId={vs.currentObjectId}
-                conflictedIds={model.conflictedSectionIds}
-                activeSectionId={focusSectionId}
-                activeIsNew={focusSectionIsNew}
-                framingId={framingSectionId}
-                onchange={setSections}
-                onremove={removeSection}
-                onframe={startFraming}
-                oncancelframe={cancelFraming}
-                onnavigate={navigateToSection}
-                onshow={showSection}
-                onrequestcite={requestCite}
-              />
-            {/if}
-            <!-- Held at the foot of the view, so section 26 needs no scroll. -->
-            <div class="panel-create">
-              <button type="button" class="create-add" onclick={addSection} disabled={vs.OBJECTS.length === 0} title={addSectionLabel}><span aria-hidden="true">＋</span> {addSectionLabel}</button>
-              {#if narrativeNotes.length > 0}
-                <select class="from-note" aria-label="Add a section from an existing note" title="Turn an existing note into a new section"
-                  onchange={(e) => { const el = e.currentTarget as HTMLSelectElement; const n = narrativeNotes.find((x) => x.id === el.value); if (n) addSectionFromNote(n); el.selectedIndex = 0; }}>
-                  <option value="">＋ from a note…</option>
-                  {#if narrativeNoteGroups.length > 1}
-                    {#each narrativeNoteGroups as g (g.id)}<optgroup label={g.label}>{#each g.notes as n (n.id)}<option value={n.id}>{n.lead}</option>{/each}</optgroup>{/each}
-                  {:else}{#each narrativeNotes as n (n.id)}<option value={n.id}>{n.lead}</option>{/each}{/if}
-                </select>
-              {/if}
-            </div>
-          {/if}
-        </div>
+        {#if shownIn.length > 0}
+          <p class="shown-in">Shown in the narrative:
+            {#each shownIn as s, i (s.id)}{i > 0 ? ", " : ""}<a class="text-link" href={serializePlace({ kind: "narrative", slug: vs.currentSlug, sectionId: s.id })} title={s.title}>Section {s.number}</a>{/each}
+          </p>
+        {/if}
       </section>
 
       <!-- ── ZONE 2 · THIS OBJECT — object-LOCAL "what is this object": readings (visibility) and detail
@@ -2633,7 +2493,7 @@
     {:else}
       <ResizeDivider side="left" label="sidebar" min={260} max={760} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={persistAside} />
     {/if}
-    <main bind:this={mainEl}
+    <main
       class:drawing={drawArmed}
       class:drag-over={dragOver}
       ondrop={onDrop}
@@ -2712,7 +2572,7 @@
             {#if AvEditorLazy.current}
               <AvEditorLazy.current bind:this={avEditor} source={currentSource} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
-                annotations={model.annotations} marks={model.dotItems} section={focusSection?.objectId === vs.currentObjectId ? focusSection : null} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
+                annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 destination={currentReadings.length ? filingInto : undefined}
                 onimporterror={(msg) => refuse(msg)}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
@@ -2725,9 +2585,8 @@
             {#if CanvasLazy.current}
               <!-- noteViewFraction 0.5: selecting a note frames it at HALF the view, not edge-to-edge —
                    an editing canvas needs the surrounding context and the shape's resize handles on
-                   screen, and a full-bleed fit shoved the marker under the viewport edges. Section
-                   camera targets (focus) still frame exactly as authored (fitRegion pins fraction=1). -->
-              <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} focus={canvasFocus} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} rectIds={model.marginaliaRectIds} onmarkerrects={(r) => (model.markerRects = r)} nativeFetch={nativeFetch} />
+                   screen, and a full-bleed fit shoved the marker under the viewport edges. -->
+              <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} rectIds={model.marginaliaRectIds} onmarkerrects={(r) => (model.markerRects = r)} nativeFetch={nativeFetch} />
             {:else}
               {@render loading(CanvasLazy)}
             {/if}
@@ -2892,9 +2751,9 @@
       </ul>
     </aside>
   </div>
-
-  {#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} onpick={insertCite} onclose={() => (cmdkOpen = false)} />{/if}
 {/if}
+<!-- GLOBAL: the palette of notes and items (⌘K), for a note in the editor and for a section of the narrative. -->
+{#if cmdkOpen && CmdKLazy.current}<CmdKLazy.current entries={cmdkEntries} purpose={cmdkFor} onpick={(entry) => { cmdkOpen = false; onCmdPick(entry); }} onclose={() => (cmdkOpen = false)} />{/if}
 <!-- GLOBAL: Publish, Export and Preview. Their buttons are in the header of every screen. -->
 {#if pub && PublishLazy.current}
   {@const p = pub}
@@ -3124,14 +2983,9 @@
 
   /* Navigator accordion row (Archie-d48e) — a collapsed panel header that toggles open: the ▸ caret, the
      panel title, and the count/status. Full-width quiet button; the caret rotates when open. */
-  .nav-row { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; margin: var(--space-4) 0 var(--space-2); padding: 0; background: none; border: none; cursor: pointer; text-align: left; }
-  .nav-row:first-child { margin-top: 0; }
-  .nav-row .nav-row-chev { align-self: center; font-size: 0.7rem; color: var(--ink-paper-muted); transition: transform 0.16s ease; }
-  .nav-row[aria-expanded="true"] .nav-row-chev { transform: rotate(90deg); }
-  .nav-row:hover .panel-title { color: var(--accent-2); }
 
   /* Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. The ONE slim bar between the rail and the
-     canvas where the rail's non-nav cargo went: mode banners (framing / drawing) + import toasts. Canvas-toned
+     canvas where the rail's non-nav cargo went: mode banners (drawing) + import toasts. Canvas-toned
      (it belongs to the canvas region), a soft accent left-rule marks it live. */
   .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-1) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
   .status-strip.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
@@ -3165,8 +3019,6 @@
   .panel-title-row:first-child { margin-top: 0; }
   .panel-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; line-height: 1; color: var(--ink-paper-primary); }
   .panel-note { margin-left: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); letter-spacing: 0.04em; color: var(--ink-paper-muted); }
-  .panel-create { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) calc(-1 * var(--space-5)) 0; padding: var(--space-2) var(--space-5); background: var(--surface-paper); border-top: 1px solid var(--border-paper); }
-  .panel-create .create-add { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: none; }
 
   /* Readings panel — a quiet legend in the object zone: visibility checkbox + swatch + name +
      count + the new-notes radio; retired the floating canvas rail. Rows are compact so it reads as SECONDARY. */
@@ -3195,23 +3047,7 @@
   .to-place > summary::before, .import-notes > summary::before { content: "▸"; font-size: 0.7rem; color: var(--ink-paper-muted); transition: transform 0.16s ease; }
   .to-place[open] > summary::before, .import-notes[open] > summary::before { content: "▾"; }
   .to-place .count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.4rem; padding: 1px var(--space-2); font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: 999px; }
-  /* Primary CTA — the ONE rationed signal here: signal-orange fill, warm body text, soft glow. */
-  .create-add { align-self: flex-start; cursor: pointer; font-family: var(--font-body); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; padding: var(--space-2) var(--space-3); background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-signal-glow); transition: background 140ms ease; }
-  .create-add:hover:not(:disabled) { background: var(--accent-hover); }
-  .create-add:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
-  /* "+ from a note…" — a quiet secondary select beside the Add CTA (seed a section from an existing note). */
-  .from-note { flex: 0 1 auto; min-width: 0; font-family: var(--font-ui); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; padding: var(--space-2); cursor: pointer; background: var(--surface-canvas-raised); color: var(--ink-paper-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease; }
-  .from-note:hover { border-color: var(--accent-2); color: var(--accent-2); }
-
-  /* KEYSTONE matched-pair cue — a quiet teaching note on warm paper, attached above the spine card. Forest
-     green reads here (paper, not grey), used only on the accent left-rule; the body stays ink. Non-blocking,
-     never a modal. (Sidebar is the paper surface — paper tokens throughout.) */
-  .narrative-cue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); padding: var(--space-3); background: var(--surface-paper-card); border-left: 3px solid var(--accent); border-radius: var(--radius-md); }
-  .narrative-cue .nc-msg { margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-primary); }
-  .narrative-cue .nc-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-  .narrative-cue button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); transition: color 120ms ease, border-color 120ms ease, background 120ms ease; }
-  .nc-dismiss { background: var(--surface-paper); color: var(--accent); border: 1px solid var(--border-paper-emphasis); }
-  .nc-dismiss:hover { border-color: var(--accent); }
+  .shown-in { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); }
 
   /* The "+ Add media" affordance in the Exhibit zone header (opens the scoped chooser, Archie-56cf). */
   .add-obj-toggle {
@@ -3280,7 +3116,7 @@
     padding: 0 var(--space-5); /* none above or below: a held row stops at it, and the list would show in the gap */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
-    scroll-padding: 9rem 0 7rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row, which takes two lines when there are notes */
+    scroll-padding: 9rem 0 1rem; /* a field that takes the focus, or the line being typed, clears the held header */
     position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
   }
   /* Collapsed = give the canvas the whole width (image-first). An edge tab brings it back (system.md, Drawer: mini). */

@@ -6,6 +6,7 @@ import { openLocalArticle } from "./local-article.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
 import { answerReplace } from "./replace-answer.js";
+import { passageOf, titleOf, toNarrative, writeSection } from "./narrative-page.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -43,21 +44,20 @@ async function openNote(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: /Whole image/ }).click();
   return editor(page).getByRole("textbox").first();
 }
-const addSection = async (page: Page) => {
-  await page.getByText("Narrative", { exact: true }).click();
-  await page.getByRole("button", { name: /Add a section/ }).click();
-};
 const renameMetadataField = async (page: Page) => {
   await page.getByRole("tab", { name: /Metadata/ }).click();
   await page.getByRole("button", { name: /^More actions for/ }).first().click();
   await page.getByRole("menuitem", { name: /Rename field/ }).click();
   return page.getByRole("textbox", { name: "Field name" });
 };
-/** The item in view, with a note, a section, a reading and a metadata field. */
+/** The item in view, with a note, a reading and a metadata field, in an exhibit with a section. */
 async function setUp(page: Page): Promise<{ slug: string; item: string }> {
   await openLocalArticle(page);
+  const at = page.url();
+  await toNarrative(page);
+  await writeSection(page, "Section 1");
+  await page.goto(at);
   await openNote(page);
-  await addSection(page);
   await page.getByRole("button", { name: /NEW READING/i }).click();
   await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
   await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
@@ -73,8 +73,8 @@ const fields: Record<string, (page: Page) => Promise<Locator>> = {
   comment: async (page) => editor(page).getByRole("textbox").first(),
   tags: async (page) => editor(page).getByRole("textbox", { name: /Tags/ }),
   "item name": async (page) => page.getByRole("textbox", { name: "Object label" }),
-  "section title": async (page) => page.getByRole("textbox", { name: "Section title" }),
-  "section text": async (page) => page.getByRole("textbox", { name: "Section prose" }),
+  "section title": async (page) => { await toNarrative(page); return titleOf(page, 1); },
+  "section text": async (page) => { await toNarrative(page); return passageOf(page, 1); },
   "name of a metadata field": renameMetadataField,
   "reading text": async (page) => { // last: its dialog stays open over a move
     await page.getByRole("button", { name: /Manage readings/i }).click();
@@ -89,7 +89,6 @@ test("text in any field is kept, where it was typed, when the address changes to
     if (i > 0) {
       await goTo(page, `${slug}/o/${item}`);
       await notes(page).locator(".note-opt").first().click();
-      if (await page.getByRole("textbox", { name: "Section prose" }).count() === 0) await page.getByText("Narrative", { exact: true }).click();
     }
     const field = await fields[name]!(page);
     await field.fill(`typed${i}x`);
@@ -155,7 +154,8 @@ test("text typed in a library while another replaces it does not land in the new
     FileSystemFileHandle.prototype.createWritable = async function (...args) { await (window as any).hold; return createWritable.apply(this, args); };
   });
   await openLocalArticle(page);
-  await addSection(page);
+  await toNarrative(page);
+  await writeSection(page, "Section 1");
   await expectStored(page, "Section 1");
   await page.keyboard.press("Control+s");
   const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()]);
@@ -164,7 +164,7 @@ test("text typed in a library while another replaces it does not land in the new
   await page.evaluate(() => { const w = window as any; w.hold = new Promise<void>((resolve) => { w.release = resolve; }); });
   await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zip);
   await answerReplace(page);
-  await typeInto(page.getByRole("textbox", { name: "Section title" }), " of the old library");
+  await typeInto(titleOf(page, 1), " of the old library");
   await page.evaluate(() => (window as any).release());
   await page.locator("button.card").click(); // the new library has this one exhibit, and shows its sections as it holds them
   await expect(page.getByRole("button", { name: /^1 Section 1/ })).toBeVisible();
