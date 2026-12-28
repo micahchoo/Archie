@@ -939,7 +939,7 @@
   .select-toggle.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); }
 
   /* Narrow: view, Sort and Select on one row, search and New exhibit on the next, whichever of them are there. */
-  @media (max-width: 63.5rem) {
+  @media (max-width: 65rem) {
     .gallery-bar { gap: var(--space-2); }
     .views button, .select-toggle { padding-inline: var(--space-2); letter-spacing: 0.08em; }
     .g-search { flex: 1 1 calc(100% - 10rem); min-width: 0; }

@@ -209,6 +209,15 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
   await expect(sort).toHaveValue('library');
   await inOrder('Plates 10', 'Plates 2', 'Atlas');
 
+  // Sort takes room in the bar. At no width does New exhibit fall to a row of its own.
+  const top = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!.y;
+  for (const width of [1041, 1040, 1020, 834, 390]) {
+    await page.setViewportSize({ width, height: 720 });
+    const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits and media' })));
+    expect(Math.abs(gap), `at ${width} px`).toBeLessThan(12);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   await sort.selectOption({ label: 'Number of items' });
   await inOrder('Plates 2', 'Atlas', 'Plates 10');
   await sort.selectOption({ label: 'Name' });
