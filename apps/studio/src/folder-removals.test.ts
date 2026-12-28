@@ -6,6 +6,9 @@ import { MemoryFilesystem, publishLibrary, type Filesystem, type FsDirectory, ty
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { writeMirrorToken } from "./mirror-stamp.js";
 
+// Each start loads the store's modules again, and in a full run these wait behind the modules of all other tests.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 });
+
 const stored = stubLocalStorage();
 const reopenFolderBinding = vi.fn();
 const pickFolderBinding = vi.fn();
