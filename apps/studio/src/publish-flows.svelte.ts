@@ -128,18 +128,13 @@ const ZIP_WARN_BYTES = 250 * 1024 * 1024; // ~250 MB
 const EAGER_ZIP_CEILING_BYTES = 1024 * 1024 * 1024; // 1 GiB
 
 // The single-file export's HARD cap — a refusal, not a confirm, and the only guard in this file shaped
-// that way. Every other size guard here warns and lets the author proceed, which is right when the
-// browser's own download/progress UI carries the wait. The single-file export has no such cover:
-// the cost is the browser TOKENIZING one enormous HTML document, which happens BEFORE any script in
-// it runs, so nothing we ship can draw a spinner. The user sees a blank window and nothing else.
+// that way. The others warn and let the author proceed, because the author then waits and sees what happens. Here it is
+// a visitor who opens the file, on a computer or a phone that the author does not know.
 //
-// Measured in Chromium from file:// with the real bundle (payload → .html size → time to open):
-//     1 MB →   2.2 MB → 0.05 s        50 MB →  68 MB → 0.9 s
-//    10 MB →  14.2 MB → 0.15 s       150 MB → 201 MB → 6.3 s
-//                                    300 MB → 401 MB → 22.1 s
-// It never crashed — atob is cheap and linear (636 ms at 300 MB). Document parse is the cost and it
-// is superlinear. So the ceiling is patience, not capacity, which is exactly why proceed-anyway is
-// the wrong shape: a 22-second blank window reads as a broken file, not a slow one.
+// The reason is memory. The browser holds the whole file: as text, as bytes and as the pictures it shows. Measured in
+// Chromium on a computer, the largest process took 473 MB for a library of 56 MB, and 1,285 MB for one of 182 MB. A phone
+// can close such a page with no message, and nobody has measured that yet. Do not raise the limit before that.
+// The time to open is not the reason any more: single-file-export.ts writes the library in parts and says that it opens.
 /** Exported so the export MENU can grey the single-file row before the author enters a flow that
  *  cannot finish (Q-15). One definition — a UI copy of this literal is exactly the drift that makes
  *  a greyed row disagree with the guard behind it. */
@@ -1028,8 +1023,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * caller must tell the author.
      */
     async exportSelfContained(opts?: ZipExportOpts): Promise<SelfContainedResult> {
-      // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES. The other size guards in this file are
-      // warn-and-proceed because the browser's own download UI shows progress; this one cannot be.
+      // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES.
       const bytes = await estimateLibraryBytes(opts?.slugs);
       if (bytes >= SINGLE_FILE_MAX_BYTES) {
         return { ok: false, reason: "too-large", mb: Math.round(bytes / (1024 * 1024)) };
