@@ -42,7 +42,7 @@
   {#if words.tags.length}
     <p class="tags">{#each words.tags as t (t)}<button type="button" class="tag-btn" dir="auto" onclick={() => surface.openFinder(t)}>#{t}</button>{/each}</p>
   {/if}
-  {#if words.author}<p class="author">Note by <bdi>{words.author}</bdi></p>{/if}
+  {#if words.author}<p class="author">{words.isFirstVersion ? "Note by" : "Last edited by"} <bdi>{words.author}</bdi></p>{/if}
 </div>
 
 <style>

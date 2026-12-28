@@ -164,6 +164,7 @@ test("a collection of which nothing came in says so, and leads back to the list"
 
 test("an editor part that did not load does not go on saying that it loads", async ({ page }, info) => {
   await page.route(/\/Canvas\.svelte(\?.*)?$/, (route) => route.abort());
+  await page.reload(); // the first page fetches this part ahead, so it can be here already
   await newExhibit(page, "Field notes");
   await opened(page, "Field notes");
   await addFolder(page, await halfGoodFolder(info));

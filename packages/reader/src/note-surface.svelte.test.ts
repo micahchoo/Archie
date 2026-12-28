@@ -109,6 +109,16 @@ describe("the name of who wrote a note", () => {
   });
 });
 
+describe("what the name of a note says", () => {
+  const first = (created?: string, modified?: string) => make().surface.wordsOf({ ...TEXT_NOTE, created, modified } as W3CAnnotation).isFirstVersion;
+  it("is who wrote it only while nobody has changed it", () => {
+    expect(first("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")).toBe(true);
+    expect(first("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z")).toBe(false);
+    expect(first(undefined, "2026-02-01T00:00:00Z")).toBe(false);
+    expect(first()).toBe(false);
+  });
+});
+
 describe("two notes that are compared", () => {
   it("count and step as one, whichever of the two was chosen", () => {
     const [a, b, c] = ["a", "b", "c"].map((id) => ann(id, id)) as [W3CAnnotation, W3CAnnotation, W3CAnnotation];

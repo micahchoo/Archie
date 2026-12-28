@@ -64,6 +64,8 @@ export interface NoteWords {
   tags: string[];
   /** The name that the author gave in Studio to go with the notes. Null: none was given. */
   author: string | null;
+  /** Nobody has changed the note since it was written. */
+  isFirstVersion: boolean;
 }
 
 /** The note surface one host owns: what the templates render from, and the changes to it. */
@@ -101,13 +103,15 @@ export function createNoteSurface(deps: NoteSurfaceDeps): NoteSurface {
   const current = $derived.by(() => deps.annotations().find((it) => it.id === selected) ?? null);
   function wordsOf(note: W3CAnnotation): NoteWords {
     const geo = geoOf(note);
-    const { creator } = note;
+    const { creator, created, modified } = note;
     const names = typeof creator === "object" ? [creator.name ?? []].flat() : []; // an address is not a name
     return {
       ...splitNoteMedia(deps.textOf(note)),
       geo: geo ? formatLngLat(geoCenter(geo)) : null,
       tags: deps.onopenfinder ? tagsOfAnnotation(note) : [],
       author: names.map((name) => name.trim()).filter(Boolean).join(", ") || null,
+      // The published name is that of the last editor. It is the writer's only while nobody has changed the note.
+      isFirstVersion: created !== undefined && created === modified,
     };
   }
   const eyebrow = $derived.by(() => deps.eyebrow());
