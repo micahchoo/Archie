@@ -1,7 +1,8 @@
 # Annotate audio & video
 
 Audio and video objects open an editor for notes about moments or time ranges.
-Audio has a waveform. Video has a player and a timeline for its notes.
+Both have a timeline with one bar for each timed note. Select a bar to go to its note.
+Above the timeline, audio has a waveform and video has the picture.
 
 To annotate a time range:
 
