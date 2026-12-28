@@ -9,10 +9,8 @@
   // trio was fragmented). Hosted by ReadingsModal, whose header carries the explanatory copy —
   // this component is just the rows. Renaming NEVER changes a reading's id — notes reference
   // readings by id; ids mint once, on add.
-  import { nextReadingColour, READING_PALETTE, type Reading } from "@render/core";
+  import { mintUlid, nextReadingColour, READING_PALETTE, type Reading } from "@render/core";
   import { tick } from "svelte";
-  import { BASE } from "./reading-state.svelte.js";
-  import { slugify } from "./slug.js";
 
   let { readings, removed, onchange, onremove, onundoremove, onadd }: {
     readings: Reading[];
@@ -55,16 +53,10 @@
   const patch = (id: string, fields: Partial<Reading>) =>
     onchange(readings.map((r) => (r.id === id ? clean({ ...r, ...fields }) : r)));
 
-  function mintId(name: string): string {
-    const base = slugify(name, `r${readings.length + 1}`);
-    let id = base, n = 2;
-    while (id === BASE || readings.some((r) => r.id === id)) id = `${base}-${n++}`;
-    return id;
-  }
   function add() {
     const nm = newName.trim();
     if (!nm) return;
-    const id = mintId(nm);
+    const id = mintUlid(); // not made from the name: a website has the id in its file names, also after a new name
     onchange([...readings, { id, name: nm, colour: nextReadingColour(readings.flatMap((r) => r.colour ?? [])) }]);
     onadd?.(id);
     newName = "";
