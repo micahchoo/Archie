@@ -361,9 +361,9 @@
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard;
   // Embed snippet (contributor-broadening ⑩ slice A): TWO ways to embed, per the locked v1 contract
   // (ADR-0021) and the iframe floor (anvil ADR-0006).
-  // @v1.2 is what every recipe pins. A release that is not on the CDN yet must not be named here: the copied
+  // @v1.3 is what every recipe pins. A release that is not on the CDN yet must not be named here: the copied
   // snippet would load nothing.
-  const CDN_RUNTIME = "https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.2/dist/archie-viewer.js";
+  const CDN_RUNTIME = "https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.3/dist/archie-viewer.js";
   // The closing script tag is split (`</scr" + "ipt>`) so the literal doesn't terminate THIS Svelte
   // <script> block — the snippet text is identical to recipes/README.md §1.
   const wcSnippet = $derived(zipUrl.trim() === "" ? "" :
