@@ -157,7 +157,7 @@ const stripExt = (s: string) => s.replace(/\.[^./]+$/, "");
  *
  * Why tiers, and why `label` is in here: Studio does NOT store the user's filename verbatim. An imported
  * file becomes `source = /assets/{objectId}-{safeName}` and, on the TIFF and EXIF paths, its extension is
- * rewritten (`addObjectFromFile` in ingest-flows.ts: TIFF → `.webp`, EXIF-rotated → `.png`). The one field
+ * rewritten (`addObjectFromFile` in ingest-flows.ts: TIFF → `.webp`, EXIF-rotated → `.jpg`). The one field
  * that reliably holds what the curator typed into their spreadsheet is `label`, which import sets to
  * `file.name` minus its extension (same function). So a filename match has to consider the label, the stored source, and the
  * preserved-original name — and has to tolerate a changed extension.

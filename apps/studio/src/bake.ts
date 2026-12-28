@@ -25,8 +25,8 @@ export interface BakeOptions {
   /** Cap the longer edge to this many px (downscale-only, LARGE-MEDIA-MEMORY-CEILING #4). Omit or 0
    *  = keep full dimensions. */
   maxDim?: number;
-  /** Output mime. Default "image/png" (the upright EXIF master). Pass the SOURCE mime to preserve format
-   *  when downscaling a non-rotated import — re-encoding a JPEG photo to PNG would bloat it. */
+  /** Output mime. Default "image/png", which loses nothing. Pass the SOURCE mime for an import:
+   *  re-encoding a JPEG photo to PNG would bloat it. */
   mime?: string;
   /** Encode quality (0–1) for a lossy `mime` (jpeg/webp). Default 0.92. Ignored for png. */
   quality?: number;
@@ -73,8 +73,8 @@ async function thumbFrom(source: ImageBitmap | HTMLCanvasElement, dim: number | 
 
 /** Re-encode `file` to a display master via the browser canvas. Dimensions come from the decoded
  *  (upright) bitmap, optionally capped to `maxDim` on the longer edge (aspect-preserving downscale) —
- *  deterministic, and exactly what the stored master measures. Default output is upright PNG (the EXIF
- *  bake); pass `mime` to preserve a non-rotated import's format while downscaling. */
+ *  deterministic, and exactly what the stored master measures. Default output is PNG; an
+ *  import passes `mime` to keep the format of its source. */
 export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> {
   const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });

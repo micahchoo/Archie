@@ -14,12 +14,14 @@ interface Photo { name: string; w: number; h: number; type: "image/jpeg" | "imag
 const PHOTOS: Photo[] = [
   { name: "plain.jpg", w: 1600, h: 1200, type: "image/jpeg" },
   { name: "turned.jpg", w: 1600, h: 1200, type: "image/jpeg", exif: true },
+  { name: "phone.jpeg", w: 1500, h: 1100, type: "image/jpeg", exif: true },
+  { name: "misnamed.png", w: 1400, h: 1000, type: "image/jpeg", exif: true }, // so the browser calls it image/png
   { name: "clear.png", w: 1201, h: 900, type: "image/png", alpha: true },
   { name: "wide.jpg", w: 6400, h: 700, type: "image/jpeg" },
   { name: "wide-clear.png", w: 6400, h: 700, type: "image/png", alpha: true },
   { name: "small.jpg", w: 500, h: 400, type: "image/jpeg" },
 ];
-/** One photo per import route: the PNG master, and the shrunk JPEG. Both are big enough to need a thumbnail. */
+/** One photo per import route: the turned photo, and the shrunk JPEG. Both are big enough to need a thumbnail. */
 const ONE_PER_ROUTE = PHOTOS.filter((p) => p.name === "turned.jpg" || p.name === "wide.jpg");
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
 
@@ -125,21 +127,25 @@ async function storedAndExpected(page: Page, sources: Map<string, Buffer>, photo
     };
     await walk(await navigator.storage.getDirectory(), "");
 
-    const out: Record<string, { master: string; thumb: string; twoStepThumb: string; wantMaster: string; wantThumb: string }> = {};
+    const out: Record<string, { master: string; size: string; thumb: string; twoStepThumb: string; wantMaster: string; wantThumb: string; original: string; source: string }> = {};
     for (const p of photos) {
       const source = await (await fetch(`data:${p.type};base64,${p.base64}`)).blob();
       const bmp = await createImageBitmap(source);
-      const type = p.exif ? "image/png" : p.type;
+      const type = p.type;
       const [w, h] = fit(bmp.width, bmp.height, cap);
       const reencoded = p.exif || w !== bmp.width;
       const surface = reencoded ? draw(bmp, w, h) : bmp;
-      const wantMaster = reencoded ? await (surface as OffscreenCanvas).convertToBlob({ type, quality: 0.92 }) : source;
+      const wantMaster = reencoded ? await (surface as OffscreenCanvas).convertToBlob({ type, quality: p.exif ? 0.95 : 0.92 }) : source;
       const [tw, th] = fit(w, h, thumbDim);
       const thumbOf = async (src: CanvasImageSource) => tw === w ? "none" : digest(await draw(src, tw, th).convertToBlob({ type, quality: 0.8 }));
-      const name = p.exif ? p.name.replace(/\.[^.]+$/, ".png") : p.name;
-      const master = stored.assets![name]!;
+      const name = p.exif ? p.name.replace(/\.[^.]+$/, ".jpg") : p.name;
+      const master = stored.assets![name];
+      if (!master) throw new Error(`${p.name} is not stored as ${name}, but there is ${Object.keys(stored.assets!).join(", ")}`);
       const thumb = stored["assets-thumb"]![name];
+      const original = stored["assets-original"]![p.name];
+      const shown = await createImageBitmap(master, { imageOrientation: "none" }); // the pixels as they are stored
       out[p.name] = {
+        size: `${shown.width} x ${shown.height}`, source: await digest(source), original: original ? await digest(original) : "none",
         master: await digest(master), wantMaster: await digest(wantMaster),
         thumb: thumb ? await digest(thumb) : "none", wantThumb: await thumbOf(surface),
         // The former route: decode the stored master again and shrink that.
@@ -169,9 +175,13 @@ test.describe("importing images", () => {
       for (const [name, r] of Object.entries(results)) {
         expect.soft(r.master, `${name} master`).toBe(r.wantMaster);
         expect.soft(r.thumb, `${name} thumbnail`).toBe(r.wantThumb);
-        // A JPEG over the cap is the one exception: its thumbnail no longer passes through the
-        // master's lossy encode.
-        if (name !== "wide.jpg") expect.soft(r.thumb, `${name} thumbnail, two-step`).toBe(r.twoStepThumb);
+        const photo = PHOTOS.find((p) => p.name === name)!;
+        if (photo.exif) {
+          expect.soft(r.size, `${name} stands upright`).toBe(`${photo.h} x ${photo.w}`);
+          expect.soft(r.original, `${name} original`).toBe(r.source);
+        }
+        // A JPEG that is encoded again is the exception: its thumbnail comes from the pixels before that loss.
+        if (name !== "wide.jpg" && !photo.exif) expect.soft(r.thumb, `${name} thumbnail, two-step`).toBe(r.twoStepThumb);
       }
       expect(decodes.every((d) => d.startsWith(`DECODE ${where} `)), decodes.join("\n")).toBe(true);
       expect(decodes, decodes.join("\n")).toHaveLength(PHOTOS.length);
