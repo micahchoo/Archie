@@ -14,6 +14,7 @@
 // source reads the same format via loadWorkingLibrary). Re-exported under their original Studio
 // names so import sites stay stable; this module remains the WRITER of the layout.
 import {
+  ID_SCHEME_MARKER_FILE,
   assertNoLibraryYet,
   isNotFound,
   migrateLibraryObjectIds,
@@ -141,11 +142,11 @@ const SET_ASIDE = ".corrupt";
  * A corrupt authored sidecar reads as "absent" (JSON.parse throws → the loader returns empty), which
  * would then let the next save overwrite it and destroy the authored structure for good. Before an
  * overwrite, if the existing file is present but unparseable, copy it aside to `{name}.corrupt` so the
- * unreadable-but-maybe-recoverable bytes survive. No-op when the file is absent, empty, or parses cleanly.
+ * unreadable-but-maybe-recoverable bytes survive. No-op when the file is absent or parses cleanly.
  *
- * Empty is a first write that never ended (@render/core holdsLibrary). A file of only spaces or zero bytes is
- * kept: Archie never writes one, so a library with text was here, and its pictures must not count as unused.
- * Only a person removes the copy (unused-media.ts removeDamagedCopy).
+ * A file without text is set aside too. A power cut can empty a real library, and the copy then says that its
+ * pictures are not unused. Only in a store that holds nothing else it is a first write that never ended: a reload
+ * in the first moment of a first visit. Only a person removes the copy (unused-media.ts removeDamagedCopy).
  */
 async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<void> {
   let bytes: ArrayBuffer;
@@ -155,17 +156,30 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
     if (!isNotFound(e)) throw e; // unreadable, not absent: overwriting it would leave no copy
     return; // absent — nothing to protect
   }
-  if (bytes.byteLength === 0) return;
+  const text = new TextDecoder().decode(bytes);
+  if (text === "" && !(await holdsMoreThan(dir, [name, ID_SCHEME_MARKER_FILE]))) return;
   try {
-    JSON.parse(new TextDecoder().decode(bytes));
+    JSON.parse(text);
     return; // parses — a normal overwrite is safe
   } catch {
+    if (/^[\s\0]*$/.test(text) && await holds(dir, name + SET_ASIDE)) return; // that one can have text
     const backup = await dir.getFile(name + SET_ASIDE, { create: true });
     const w = await backup.writable();
     await w.write(bytes);
     await w.close();
     console.warn(`[store] ${name} was present but unparseable; preserved a copy as ${name}.corrupt before overwriting.`);
   }
+}
+
+async function holds(dir: FsDirectory, name: string): Promise<boolean> {
+  try { await dir.getFile(name); return true; } catch (e) { if (isNotFound(e)) return false; throw e; }
+}
+/** Is there any file but these? A directory without files does not count: to open an exhibit makes some. */
+async function holdsMoreThan(dir: FsDirectory, names: readonly string[]): Promise<boolean> {
+  for await (const { name, kind } of dir.entries()) {
+    if (kind === "directory" ? await holdsMoreThan(await dir.getDirectory(name), []) : !names.includes(name)) return true;
+  }
+  return false;
 }
 
 /** Read the authored library structure. Null if OPFS unsupported or nothing authored yet. */

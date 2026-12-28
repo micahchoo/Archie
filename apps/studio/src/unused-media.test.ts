@@ -287,16 +287,33 @@ describe("a damaged file that a save set aside", () => {
   beforeEach(async () => { vi.spyOn(console, "warn").mockImplementation(() => {}); await store(lib()); await put(D, "123"); });
 
   for (const file of ["library.json", "pending-notes.json"]) {
-    it(`${file}: an empty one is not set aside, and it takes no place of a copy with text`, async () => {
+    it(`${file}: an empty one is not set aside in the first moment of a first visit`, async () => {
+      fs = new MemoryFilesystem();
+      await put("id-scheme.json", `{"idScheme":2}`); // all that is stored by then
       await page(lib());
       await put(file, "");
       await saved(file);
       expect(JSON.parse(await read(file))).toBeTruthy();
       expect(await has(`${file}.corrupt`)).toBe(false);
+    });
+    for (const [what, path] of [["a picture", D], ["a note", "exhibits/z/annotations/history/n.json"], ["a note of the first exhibit there was", "annotations/history/n.json"], ["a section", "exhibits/z/structure/history/s.json"], ["unfinished words", "typing.json"], ["a file that Archie does not know", "exhibits/z/x"]] as const) {
+      it(`${file}: an empty one is set aside when the library has ${what}: a power cut can have emptied it`, async () => {
+        fs = new MemoryFilesystem();
+        await page(lib());
+        await put(path);
+        await put(file, "");
+        await saved(file);
+        expect(await read(`${file}.corrupt`)).toBe("");
+      });
+    }
+    it(`${file}: one without text takes no place of a copy with text`, async () => {
+      await page(lib());
       await put(`${file}.corrupt`, TORN);
-      await put(file, "");
-      await saved(file);
-      expect(await read(`${file}.corrupt`)).toBe(TORN);
+      for (const text of ["", "\0\0", " "]) {
+        await put(file, text);
+        await saved(file);
+        expect(await read(`${file}.corrupt`)).toBe(TORN);
+      }
     });
     // Archie never writes these. They say that a library with text was here, so its pictures are not "unused".
     for (const [what, text] of [["zero bytes", "\0\0\0"], ["spaces", " \n"], ["half a text", TORN]] as const) it(`${file}: one with ${what} is set aside`, async () => {
@@ -306,11 +323,15 @@ describe("a damaged file that a save set aside", () => {
       expect(await read(`${file}.corrupt`)).toBe(text);
     });
   }
-  it("an empty copy of an older Archie is in nobody's way", async () => {
-    for (const path of [COPY, "pending-notes.json.corrupt", `pre-migration/${COPY}`]) await put(path, "");
-    const { offer, damaged, space, m } = await look();
-    expect([damaged, offer.bytes]).toEqual([null, 3]);
-    expect(await m.removeUnusedMedia({ ...offer, damaged }, space)).toEqual({ removed: 3 });
+  it("an empty copy closes the offer too, and a person can remove it", async () => {
+    await put(COPY, "");
+    const { offer, damaged, remove, m, space } = await look();
+    expect([offer.bytes, damaged.place, damaged.bytes.byteLength]).toEqual([0, COPY, 0]);
+    await put(COPY, TORN);
+    expect(((await remove()) as { refused: string }).refused).toContain("changed");
+    await put(COPY, "");
+    expect(await remove()).toEqual({ removed: true, more: false });
+    expect(await m.findUnusedMedia(space)).toMatchObject({ bytes: 3, damaged: null });
   });
   for (const place of [COPY, "pending-notes.json.corrupt", `pre-migration/${COPY}`, "pre-migration/pending-notes.json.corrupt"]) {
     it(`${place}: a person gets its bytes, removes it, and then the pictures that only it names are offered`, async () => {
@@ -375,14 +396,14 @@ describe("a damaged file that a save set aside", () => {
     await late;
     expect(await read(COPY)).toBe("{ new");
   });
-  it("on a full disk the damaged file stays where it is, and the copy that has no text is in nobody's way later", async () => {
+  it("on a full disk the damaged file stays where it is, and an empty copy says so later", async () => {
     await put("library.json", TORN);
     const { m, space } = await page(lib(), {}, watchedFs(fs, (change) => { if (change.includes("fill")) throw new DOMException("full", "QuotaExceededError"); }));
     await expect(saved("library.json")).rejects.toThrow("full");
     expect([await read("library.json"), await read(COPY)]).toEqual([TORN, ""]);
     await expect(m.findUnusedMedia(space)).rejects.toThrow("couldn't read a part of your library");
     await store(lib());
-    expect(await m.findUnusedMedia(space)).toMatchObject({ bytes: 3, damaged: null });
+    expect(await m.findUnusedMedia(space)).toMatchObject({ bytes: 0, damaged: { place: COPY } });
   });
   it("it says so when it is gone already", async () => {
     await put(COPY, TORN);
@@ -441,8 +462,8 @@ describe("a damaged file that a save set aside", () => {
     expect((await look()).damaged.earlierLibrary).toBe(true);
     await put("lib-old/library.json.corrupt", "{"); // that keeps it
     expect((await look()).damaged.earlierLibrary).toBe(false);
-    await put(COPY, "");
-    await put("lib-old/library.json.corrupt", "");
+    const [dir] = await at(COPY);
+    await dir.remove(COPY);
     await put("pending-notes.json.corrupt", "{");
     expect((await look()).damaged.earlierLibrary).toBe(false); // it is not what keeps a library
   });

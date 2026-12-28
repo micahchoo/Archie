@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * @surface dialog
- * @constraint single-scrim invariant; Cancel has the first focus; the copy can be removed only after its download has started
+ * @constraint single-scrim invariant; Cancel has the first focus; a copy with text can be removed only after its download has started
  */
   // A damaged file that Archie set aside: download it, then remove it here. Vim does the same with a recovered file:
   // it advises to write it under another name first, and leaves the old one for the person to delete
@@ -14,6 +14,7 @@
 
   let { copy, space, onclose }: { copy: DamagedCopy; space: LibrarySpace; onclose: () => void } = $props();
 
+  const empty = $derived(copy.bytes.byteLength === 0); // nothing to download
   let downloaded = $state(false);
   let removing = $state(false);
   let problem = $state<string | null>(null);
@@ -38,7 +39,7 @@
     }
   }
   async function remove() {
-    if (removing || !downloaded) return;
+    if (removing || !(downloaded || empty)) return;
     removing = true;
     problem = null;
     try {
@@ -56,6 +57,8 @@
   }
 </script>
 
+{#snippet earlier()}{#if copy.earlierLibrary}{" "}Archie also keeps an earlier library because of this copy. It is removed when Archie next starts.{/if}{/snippet}
+
 <div class="canvas-scrim" role="presentation" onclick={once(() => modality.dismiss())}></div>
 <div
   class="dialog canvas-dialog"
@@ -69,32 +72,37 @@
   onkeydown={trapFocus}
 >
   {#if done}
-    <div class="head"><h2 id="damaged-copy-title">The damaged copy is removed</h2></div>
+    <div class="head"><h2 id="damaged-copy-title">The {empty ? "empty" : "damaged"} copy is removed</h2></div>
     <div id="damaged-copy-what">
-      <p class="lede">Your library is as it was. The file that you downloaded is the only copy now.</p>
+      <p class="lede">Your library is as it was.{#if !empty}{" "}The file that you downloaded is the only copy now.{/if}</p>
       <p class="lede">{done.more ? "Archie keeps one more damaged copy. Open “About this app” to see it." : "Archie can look for unused media again. Open “About this app” to see what it finds."}</p>
     </div>
     <div class="actions">
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="damaged-copy-what" onclick={onclose}>Close</button>
     </div>
   {:else}
-    <div class="head"><h2 id="damaged-copy-title">Remove the damaged copy?</h2></div>
+    <div class="head"><h2 id="damaged-copy-title">Remove the {empty ? "empty" : "damaged"} copy?</h2></div>
     <div id="damaged-copy-what">
+      {#if empty}
+      <p class="lede">Archie once found {notes ? "your list of imported notes that wait for a place on an item" : "the list of your exhibits and items"} empty. It kept a copy of that, and started a new list. A part of your library can have been lost then, for example in a power cut. The copy is empty, so there is nothing to download.</p>
+      <p class="lost"><strong>First look at your exhibits. Is a picture or an exhibit missing? Then cancel. After this, pictures and other media that no exhibit shows count as unused, also those of the lost part, and “Free space” can offer to remove them.{@render earlier()}</strong></p>
+      {:else}
       <p class="lede">
         {#if notes}Archie once could not read your list of imported notes that wait for a place on an item. It kept that list as a damaged copy, and started a new one.
         {:else}Archie once could not read the list of your exhibits and items. It kept that list as a damaged copy, and started a new one.{/if}
         Archie can't open the copy, but it can still have some of your text in it.
       </p>
       <p class="lede">Download the copy first. Then you can remove it here.</p>
-      <p class="lost"><strong>After this, only your download has what is in the copy. Pictures and other media that only this copy names then count as unused, and “Free space” can offer to remove them.{#if copy.earlierLibrary}{" "}Archie also keeps an earlier library because of this copy. It is removed when Archie next starts.{/if}</strong></p>
+      <p class="lost"><strong>After this, only your download has what is in the copy. Pictures and other media that only this copy names then count as unused, and “Free space” can offer to remove them.{@render earlier()}</strong></p>
+      {/if}
       <p class="lede">This removes no exhibit, item or note of the library that you see now.</p>
     </div>
     <p class="said" role="status">{#if downloaded}The download started. Check that “{fileName}” is in your downloads before you remove the copy here.{/if}</p>
     <p class="said" role="alert">{problem ?? ""}</p>
     <div class="actions">
       <button type="button" class="btn btn-ghost" aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
-      <button type="button" class="btn btn-ghost" onclick={once(download)}>Download the copy</button>
-      <button type="button" class="btn delete" aria-disabled={removing || !downloaded || undefined} onclick={once(() => void remove())}>{removing ? "Removing…" : "Remove the copy"}</button>
+      {#if !empty}<button type="button" class="btn btn-ghost" onclick={once(download)}>Download the copy</button>{/if}
+      <button type="button" class="btn delete" aria-disabled={removing || !(downloaded || empty) || undefined} onclick={once(() => void remove())}>{removing ? "Removing…" : "Remove the copy"}</button>
     </div>
   {/if}
 </div>
