@@ -2,36 +2,40 @@
   // THE HOME CARD (Q-15) — what an author sees on every publish after the first.
   //
   // The destination was decided once, in SetupFlow, and remembered (`deploy/remembered.ts`). So this
-  // screen does not ask anything: it states where the library lives, when it last went, what the next
-  // publish weighs, and offers one primary action. That is the ≤2-click publish the redesign exists
-  // for — open, press Publish changes.
+  // screen does not ask anything: it states where the library lives and what the press does, and it offers one
+  // primary action. That is the ≤2-press publish the redesign exists for — open, press Publish changes. A person who
+  // is signed in is not asked a second time.
   //
   // Changing the home is deliberately a quiet link rather than a control: it is rare.
-  import { factsFor } from "./export-surface.js";
-  import type { ArchiveProbe } from "./archive-probe.js";
+  import type { Snippet } from "svelte";
   import type { RememberedHome } from "./deploy/remembered.js";
 
   let {
     home,
-    probe = null,
+    login = "",
+    onsignout,
+    before,
     onpublish,
     onviewsite,
     onchangehome,
-    onexport,
     onpreview,
-    oncancel,
+    onback,
   }: {
     /** Where this library lives. Never null here — the surface routes to SetupFlow when there is no
      *  home, so this component never has to render an "unknown destination" state. */
     home: RememberedHome;
-    probe?: ArchiveProbe | null;
+    /** The GitHub account that is signed in; "" when none is. */
+    login?: string;
+    onsignout?: () => void;
+    /** What the press does (BeforePublish). */
+    before: Snippet;
     onpublish: () => void;
     /** Absent ⇒ no address to visit. */
     onviewsite?: () => void;
     onchangehome: () => void;
-    onexport?: () => void;
     onpreview?: () => void;
-    oncancel: () => void;
+    /** To the other ways: give the library to somebody, or keep a copy. */
+    onback: () => void;
   } = $props();
 
   /** "2 days ago". Absent `publishedAt` renders NOTHING rather than "never": every record written
@@ -51,13 +55,6 @@
     const months = Math.floor(days / 30);
     return `${months} month${months === 1 ? "" : "s"} ago`;
   });
-
-  /** The next publish's weight, at the tier the surface is on. One line, stated once. */
-  const facts = $derived.by(() => {
-    const v = probe?.destinations.find((d) => d.destination === "github-pages");
-    if (!v) return "";
-    return factsFor(v);
-  });
 </script>
 
 <header>
@@ -70,37 +67,30 @@
   <p class="h-url" data-home-url={home.url}>{home.url}</p>
   <p class="h-meta">
     {#if lastPublished}<span data-last-published>Last published {lastPublished}</span>{/if}
-    {#if facts}<span class="h-facts">{facts}</span>{/if}
-    <span class="h-facts">The site carries its own reader, so it works on any host.</span>
   </p>
 </div>
+
+{@render before()}
 
 <div class="extras">
   {#if onviewsite}
     <button type="button" class="x-link" data-action="view-site" onclick={onviewsite}>View site</button>
   {/if}
   <button type="button" class="x-link" data-action="change-home" onclick={onchangehome}>Change where this publishes…</button>
-  {#if onexport}
-    <button type="button" class="x-link" data-action="open-export-menu" onclick={onexport}>
-      Export a copy instead — a working copy, a readable copy, or a deposit copy →
-    </button>
-  {/if}
+  {#if onpreview}<button type="button" class="x-link" onclick={onpreview}>Preview as reader</button>{/if}
+  {#if login}<p class="h-meta">Signed in to GitHub as @{login}. <button type="button" class="x-link" onclick={onsignout}>Sign out</button></p>{/if}
 </div>
 
 <div class="actions">
-  {#if onpreview}
-    <button type="button" class="btn btn-ghost" onclick={onpreview}>Preview as reader</button>
-  {/if}
-  <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}>← Back</button>
   <button class="btn btn-primary" data-action="publish-changes" onclick={onpublish}>Publish changes</button>
 </div>
 
 <style>
-  .home { padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); }
+  .home { margin-bottom: var(--space-3); padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); }
   .h-label { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0 0 var(--space-1); }
   .h-url { font-family: var(--font-mono); font-size: 0.95rem; color: var(--ink-paper-primary); margin: 0 0 var(--space-2); word-break: break-all; }
-  .h-meta { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; }
-  .h-meta span, .h-facts { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .h-meta { margin: 0; font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
   .extras { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
   .x-link { font-family: var(--font-body); font-size: 0.85rem; text-align: left; cursor: pointer; padding: var(--space-1) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
   .x-link:hover { color: var(--ink-paper-primary); }

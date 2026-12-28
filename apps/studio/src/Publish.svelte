@@ -2,16 +2,18 @@
 /**
  * @surface {dialog}
  * @composes {Spinner, ZipExportFields, publish-machine, modality helper}
- * @variants {choose (PublishSheet | SetupFlow), export (ExportMenu), zip-options/working/done-folder/done-object/done-download/done-html/done-deposit/error, wizard, preview}
+ * @variants {start (PublishStart), choose (PublishSheet | SetupFlow), export (ExportMenu), zip-options/working/done-folder/done-object/done-download/done-html/done-deposit/error, wizard, preview}
  * @constraint {single-scrim invariant; surface is mounted for app lifetime, machine state survives close; in-surface "← Back" for nested flow}
  */
   // Publish & Share — the ONE merged surface (Archie-1921, decision Archie-7d9b) for every "Library → the
   // world" path. A single scrimmed surface with an in-surface step sequence:
+  //   The first question (`menuPhase === "start"`, PublishStart) — on the web, to somebody, or to keep. A library
+  //   that was published before starts at the site half, so that publishing again costs two presses.
   //   Step 1 (`menuPhase === "choose"`) — the SITE half, and which screen it draws depends on whether the
   //   library already has a home (Q-15): `PublishSheet` states the remembered destination and offers one
   //   button, `SetupFlow` asks where it should live when there is no home yet. `menuPhase === "export"` is
-  //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export…" or from either site
-  //   screen's link. This file is the shell and the router; the three screens own their own copy.
+  //   the ARTIFACT half (`ExportMenu`) — reached from the header's "Export…" or from the first
+  //   question. This file is the shell and the router; the three screens own their own copy.
   //   Choosing GitHub Pages enters the wizard (`menuPhase === "wizard"`) IN THE SAME surface —
   //   no second modal opens over/behind the first. In a browser, a library that was last published to GitHub
   //   opens there. The wizard's entry screens (intro-desktop / the token form) get
@@ -34,7 +36,7 @@
   // publish that finishes while the surface is closed lands on success/manual-pages/error and is reflected
   // the moment the surface reopens (requirement 3).
   import { viewerShareLink, viewerEmbedSnippet } from "./share-link.js";
-  import type { GitHubTarget, BrokenLink, IncompleteCanvas, MissingAsset, GitHubPublishResult, PublishProgress, UnscaledSelector } from "@render/core";
+  import type { GitHubTarget, BrokenLink, IncompleteCanvas, MissingAsset, GitHubPublishResult, PublishProgress, RemovedEntry, UnscaledSelector } from "@render/core";
   // The export surface's option set (Archie-c367): ONE FLOW with the probe's recommendation
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
@@ -66,13 +68,15 @@
   // rows so two verbs never share one column.
   import ExportMenu from "./ExportMenu.svelte";
   import { fileName, missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
+  import PublishStart from "./PublishStart.svelte";
+  import BeforePublish from "./BeforePublish.svelte";
   import SetupFlow from "./SetupFlow.svelte";
   import PublishSheet from "./PublishSheet.svelte";
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
   // deploy bundle loads. Routing on that would show an author who HAS a home the first-run setup for
   // as long as the import takes. `deploy/remembered.ts` exists to be readable without that bundle.
   import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination } from "./deploy/remembered.js";
-  import { newRepoUrl, newTokenUrl, parseRepoAddress } from "./github-links.js";
+  import { newRepoUrl, newTokenUrl } from "./github-links.js";
   import PublishSteps from "./PublishSteps.svelte";
   import { folderSinkSupported } from "./folder-backend.js";
 
@@ -111,6 +115,8 @@
     recheckPages,
     // --- advanced (token) form: the raw-token publish seam, wired into the machine ---
     onpublish,
+    whatgoes,
+    onsave,
     brokenLinks = [],
     incompleteCanvases = [],
     corruptLogs = [],
@@ -190,6 +196,10 @@
     /** Re-attempt the Pages enable for the manual-pages fallback ([recheck]). */
     recheckPages?: (session: DeploySession, target: DeployTarget) => Promise<boolean>;
     onpublish: (target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>;
+    /** What a publish to this place takes away from it. It only reads. Absent: the general warning. */
+    whatgoes?: (target: GitHubTarget) => Promise<RemovedEntry[]>;
+    /** Studio's Save, for a backup that holds everything. */
+    onsave?: () => void;
     /** Intra-Library links that won't resolve in the published site — they degrade to plain text. */
     brokenLinks?: BrokenLink[];
     /** Image objects publishing with no width/height (IIIF Pres 3 §5.3) — usually a failed ingest-time probe. */
@@ -257,6 +267,7 @@
     get listRepos() { return listRepos; },
     get recheckPages() { return recheckPages; },
     get onpublish() { return onpublish; },
+    get whatGoes() { return whatgoes; },
     // The advanced form's gate is the SAME single `block` definition the chooser uses (render-core's
     // blocksPublish) — the machine asks, the view answers with the predicate it already owns. The
     // closure re-reads `preflight` at call time: the machine invokes `publishBlocked?.()` fresh when
@@ -273,8 +284,8 @@
   // rule (see this file's header): opening one surface from inside another replaces it, with an
   // in-surface back affordance. A preview overlay on top of the dialog would break the single-scrim
   // invariant.
-  type MenuPhase = "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
-  let menuPhase = $state<MenuPhase>("choose");
+  type MenuPhase = "start" | "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
+  let menuPhase = $state<MenuPhase>("start");
   let folderName = $state("");
   let destErrorMsg = $state("");
   let htmlName = $state("");
@@ -328,6 +339,13 @@
     ontier?.(t);
     if (probe && destination && !isPublishable(probe, destination, t)) destination = null;
   }
+  /** The same line on the screen just above the button that sends. The findings below it are of the other
+   *  quality now, so build again; a library that no longer fits goes back to the places, which say why. */
+  function selectTierBeforePublish(t: QualityTier): void {
+    selectTier(t);
+    if (probe && !isPublishable(probe, "github-pages", t)) { changingHome = !!home; menuPhase = "choose"; return; }
+    if (menuPhase === "wizard") onenterweb();
+  }
 
   const rcloneLines = $derived(rcloneCommands(folderName || "./my-library", rcloneRemote));
 
@@ -377,9 +395,16 @@
       // real progress, and dropping the author onto the export menu instead would discard it
       // (Archie-7d9b). Otherwise the entry point decides which half opens. A browser that last published
       // this library to GitHub goes on to the token form, and its ← Back leads to the destinations.
-      const again = !isTauriEnv && !machine.resumable && intent === "publish" && exhibits.length > 0 && !home && lastDestination(library.id) === "github-pages";
+      // A library that was never published starts at the first question.
+      const last = lastDestination(library.id);
+      // The desktop app signs in, but a person there can have used a token too.
+      const byToken = isTauriEnv ? !!tokenRepo(library.id) && !initialSession : last === "github-pages";
+      const again = byToken && !machine.resumable && intent === "publish" && exhibits.length > 0 && !home;
+      if (again) machine.openAdvanced();
+      placeIsKnown = again;
       checking = again;
-      menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : "choose";
+      copies = undefined;
+      menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : home || last ? "choose" : "start";
       // Probe the library on every open (Archie-c367). Not once-ever: the author edits between opens,
       // and a recommendation computed against a library three imports ago is worse than none. The pass
       // is chunked and yields (archive-inventory.ts), so this cannot wedge the surface while it opens.
@@ -411,33 +436,39 @@
 
   /** The library is being measured while the token form is on screen already: see `again` above. */
   let checking = $state(false);
+  /** The token form is for a site that this person published before: the steps that they do once are gone. */
+  let placeIsKnown = $state(false);
   let dialogEl = $state<HTMLElement>();
+  // Each screen starts at its top. The sheet is one element, so on a phone it kept the scroll of the last screen.
+  $effect(() => {
+    void menuPhase; void machine.state; void machine.advPhase;
+    if (dialogEl) dialogEl.scrollTop = 0;
+  });
   // The token form, its progress and its result replace each other, and the button that had the focus goes
-  // with them. Go to the first field that is still empty, or to the dialog when there is none to fill.
+  // with them. Go to the first field that is still empty, or to the dialog when there is none to fill. The
+  // three steps of a first publish also start at the dialog: a field would scroll what is above it away.
   $effect(() => {
     const phase = machine.advPhase;
     if (!open || menuPhase !== "wizard" || machine.state !== "advanced") return;
     void tick().then(() => {
-      const empty = phase === "idle" || phase === "error" ? dialogEl?.querySelector<HTMLElement>("form input:placeholder-shown") : null;
+      const empty = placeIsKnown && (phase === "idle" || phase === "error") ? dialogEl?.querySelector<HTMLElement>("form input:placeholder-shown") : null;
       (empty ?? dialogEl)?.focus();
     });
   });
+  const SIGN_UP = "https://github.com/signup";
   const newRepo = $derived(newRepoUrl(library.title));
   const newToken = $derived(newTokenUrl(machine.advOwner));
-  const lastRepo = $derived.by(() => {
-    homeNonce; // re-read trigger
-    return library.id ? tokenRepo(library.id) : null;
+  // Name what goes as soon as the place is known. Half a second after the last key: a token is pasted, but it can
+  // also be typed.
+  $effect(() => {
+    const place = machine.place;
+    void machine.advToken;
+    if (!open || !(menuPhase === "wizard" || (menuPhase === "choose" && home))) return;
+    untrack(() => machine.forgetPlace());
+    if (!place) return;
+    const timer = setTimeout(() => void machine.lookAtPlace(), 500);
+    return () => clearTimeout(timer);
   });
-  const publishedThere = $derived(lastRepo?.owner === machine.advOwner.trim() && lastRepo.repo === machine.advRepo.trim());
-  /** An address copied from GitHub fills both fields, whichever one it is pasted into. Anything else is an
-   *  ordinary paste. */
-  function pasteRepo(e: ClipboardEvent): void {
-    const found = parseRepoAddress(e.clipboardData?.getData("text") ?? "");
-    if (!found) return;
-    e.preventDefault();
-    machine.advOwner = found.owner;
-    machine.advRepo = found.repo;
-  }
 
   /** The folder sink, shared by the `folder` and `object-storage` destinations — object storage IS a
    *  folder plus an upload command (Archie-c85f decided Archie never handles credentials), so there is
@@ -445,11 +476,11 @@
    *  chooser rather than to a folder-specific screen; there is no folder-specific screen any more.
    *  `to` is absent for an export, which says nothing about where the library lives. */
   async function chooseFolder(then: "done-folder" | "done-object", to?: DestinationId) {
-    menuPhase = "working"; destErrorMsg = "";
+    working("choose", "Writing your website…"); if (!to) workingFrom = "export";
     const libraryId = library.id;
     try {
       const name = await onfolder({ leavingHome: !!to && changingHome });
-      if (name === null) { menuPhase = "choose"; return; } // cancelled the picker
+      if (name === null) { menuPhase = workingFrom; return; } // cancelled the picker
       folderName = name;
       if (to) publishedTo(to, libraryId);
       menuPhase = then;
@@ -463,8 +494,7 @@
     if (!canPublishHere || !destination) return;
     if (destination === "github-pages") { enterWizard(); return; }
     if (destination === "folder") { void chooseFolder("done-folder", destination); return; }
-    if (destination === "object-storage") { void chooseFolder("done-object", destination); return; }
-    openZipOptions();
+    if (destination === "object-storage") void chooseFolder("done-object", destination);
   }
   /** "Deposit a copy" (Archie-039e) — an additional export action, not a destination row, exactly as
    *  this ticket's charting placed it. It answers a different question ("give me something a repository
@@ -480,12 +510,18 @@
       depositFiles = r.payloadFiles ?? 0;
       menuPhase = "done-deposit";
     } catch (e) {
-      destErrorMsg = e instanceof Error ? e.message : "Couldn't build the deposit copy.";
+      destErrorMsg = e instanceof Error ? e.message : "Couldn't build the deposit copy."; workingFrom = "export";
       menuPhase = "error";
     } finally { depositing = false; }
   }
   /** Step 1 → the GitHub wizard. */
-  function enterWizard() { onenterweb(); menuPhase = "wizard"; }
+  function enterWizard() { placeIsKnown = !!home; onenterweb(); menuPhase = "wizard"; }
+  /** From the home card, which said already what goes and where. A person who is signed in has nothing left to
+   *  decide, so the publish starts. */
+  function publishHome() {
+    enterWizard();
+    if (machine.state === "update-confirm") machine.updateExisting();
+  }
   /** A publish that finished: the next one starts from there. */
   function publishedTo(to: DestinationId, libraryId: string): void {
     rememberDestination(libraryId, to);
@@ -500,11 +536,24 @@
   /** In-surface "← Back" from the wizard's entry screens to step 1 (the modality contract's nested-flow
    *  rule) — NOT a close, so it never touches machine state. */
   function backToChooser() { menuPhase = "choose"; }
+  function leaveTokenForm() {
+    if (isTauriEnv) machine.backToIntro();
+    // A person who is signed in has no sign-in screen to go back to, and neither has a browser.
+    if (machine.state !== "intro-desktop") backToChooser();
+  }
 
   // === the export menu (Q-15) =========================================================================
   // Lets the menu grey the folder row before the author enters a flow that cannot finish.
   const folderSupported = folderSinkSupported();
-  function openExportMenu() { destErrorMsg = ""; menuPhase = "export"; }
+  /** The group of copies that the first question chose. "Export…" asks for all of them. */
+  let copies = $state<"give" | "keep">();
+  function openCopies(purpose: "give" | "keep") { destErrorMsg = ""; copies = purpose; menuPhase = "export"; }
+  /** What is being made, and the screen to go back to when it fails or is cancelled. */
+  let workingOn = $state("");
+  let workingFrom = $state<"choose" | "export">("choose");
+  function working(from: "choose" | "export", what: string) {
+    workingFrom = from; workingOn = what; destErrorMsg = ""; menuPhase = "working";
+  }
 
   // === the home (Q-15) ================================================================================
   /** Re-read on every open rather than derived once: a deploy that lands while the surface is open
@@ -520,12 +569,19 @@
     changingHome = true;
     destErrorMsg = "";
     machine.open(); // it chose its first screen for the old home
+    menuPhase = "choose";
+  }
+  /** From the places: to the home that the library still has, or to the first question. */
+  function leavePlaces() {
+    if (!changingHome) { menuPhase = "start"; return; }
+    changingHome = false;
+    machine.open();
   }
   // The single-file export reuses the working/error phases the other destinations use — same shape,
   // same recovery.
   async function exportSelfContained() {
     if (!onexportselfcontained) return;
-    menuPhase = "working"; destErrorMsg = "";
+    working("export", "Making your file…");
     try {
       htmlName = `${baseNameOf(suggestedZipName)}.html`;
       const r = await onexportselfcontained(htmlName);
@@ -533,7 +589,7 @@
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
       // route, it just isn't this one.
-      destErrorMsg = `This library is about ${r.mb} MB. A single file that size opens on a blank screen for several seconds, which reads as broken — so Archie doesn't make one. Export the folder with the reader built in instead: it carries the same reader, it has no size limit, and you can put it on any web host or hand over the whole folder.`;
+      destErrorMsg = `This library is about ${r.mb} MB. A single file that size opens on a blank screen for several seconds, which reads as broken — so Archie doesn't make one. Make the folder with the reader built in instead: it has no size limit, and it goes on any web host. To hand the library over without a web host, make a working copy.`;
       menuPhase = "error";
     } catch (e) { destErrorMsg = e instanceof Error ? e.message : "Couldn't build the single-file export."; menuPhase = "error"; }
   }
@@ -566,7 +622,7 @@
   }
 
   function close() {
-    menuPhase = "choose";
+    menuPhase = "start";
     destErrorMsg = "";
     zipUrl = ""; copiedKey = null;
     onclose();
@@ -583,9 +639,6 @@
   const commitUrl = $derived(
     machine.result ? `https://github.com/${machine.owner.trim()}/${machine.repo.trim()}/commit/${machine.result.commitSha}` : "",
   );
-  // The return-visit confirm headline reads as a sentence, so show the bare host/path (no scheme/trailing
-  // slash) — e.g. "micah.github.io/voynich-folios".
-  const updateHost = $derived(machine.updateUrl.replace(/^https?:\/\//, "").replace(/\/$/, ""));
   let showDetails = $state(false);
   let showDomain = $state(false); // success: the collapsed "Use your own domain" guidance (copy only)
   // The embed snippet for the LIVE SITE (Archie-c367 decided 2026-07-27: it moves onto the success
@@ -604,6 +657,7 @@
     embed: () => embedSnippet,
     rclone: () => rcloneLines.join("\n"),
     siteEmbed: () => sitEmbedSnippet,
+    site: () => machine.advPagesUrl,
   };
   type CopyKey = keyof typeof copyPayloads;
   let copiedKey = $state<CopyKey | null>(null);
@@ -795,12 +849,28 @@
   {/if}
 {/snippet}
 
+<!-- After a publish: the site is not there at once, and a first-time author reads a 404 as a failure.
+     The ten minutes are GitHub's own number (docs.github.com, "Creating a GitHub Pages site"). -->
+{#snippet notThereYet(settings: string, branch: string)}
+  <details class="tip">
+    <summary>The address says “404”, or still shows the old version?</summary>
+    <p>Wait, then load the page again. GitHub needs a few minutes to build a site, and it can take 10.</p>
+    <p>If it is still not there, open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>the Pages settings on GitHub</a>. Source must be <strong>Deploy from a branch</strong>, with <code>{branch}</code> and <code>/ (root)</code>.</p>
+  </details>
+{/snippet}
+{#snippet aboutToken()}
+  <p class="line">An <strong>access token</strong> is a long code that GitHub makes for you. It works like the key to one room: with it Archie can put your site in this repository, and you never give Archie your GitHub password.</p>
+{/snippet}
+{#snippet beforePublish(url: string, isNew: boolean, branch = "gh-pages")}
+  <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
+{/snippet}
+
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" data-scratch tabindex="-1" bind:this={dialogEl}
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
-    {#if menuPhase === "choose" && exhibits.length === 0}
+    {#if (menuPhase === "start" || menuPhase === "choose") && exhibits.length === 0}
       <!-- Refuse-and-explain on a library with nothing publishable in it. `exhibits` IS the publishable
            set — App passes `exportableExhibits`, the same `!isTemplate(slug)` filter `buildFullLibrary`
            applies via `workingToLibrary` — so this cannot drift from what a publish would actually ship;
@@ -819,24 +889,27 @@
         <button type="button" class="ghost" onclick={close}>Close</button>
       </div>
 
+    {:else if menuPhase === "start"}
+      <PublishStart onweb={() => (menuPhase = "choose")} ongive={() => openCopies("give")} onkeep={() => openCopies("keep")} oncancel={close} />
+
     {:else if menuPhase === "choose" && home}
       <!-- THE RETURN VISIT (Q-15): the destination was decided once and remembered, so this states
            where the library lives and offers one button. The ≤2-click publish. -->
+      {#snippet before()}{@render beforePublish(home.url, false)}{@render openFailedNote()}{/snippet}
       <PublishSheet
         {home}
-        {probe}
-        onpublish={enterWizard}
+        {before}
+        login={machine.session?.login ?? ""}
+        onsignout={() => void machine.signOut()}
+        onpublish={publishHome}
         onviewsite={home.url ? () => void machine.openExternal(home.url) : undefined}
         onchangehome={changeHome}
-        onexport={ondeposit || onexportselfcontained ? openExportMenu : undefined}
         onpreview={previewtree ? () => (menuPhase = "preview") : undefined}
-        oncancel={close}
+        onback={() => (menuPhase = "start")}
       />
 
     {:else if menuPhase === "choose"}
-      <!-- FIRST RUN (Q-15): one question per screen, and the quality question asked only when its
-           answer changes something. The c367 wall this replaces put four destinations, two tiers, a
-           recommendation, a findings panel and two export actions on one surface, every time. -->
+      <!-- FIRST RUN (Q-15): one question per screen. The quality is one line that states the choice made. -->
       <SetupFlow
         {probe}
         {probing}
@@ -852,9 +925,8 @@
         onselectdestination={selectDestination}
         onselecttier={selectTier}
         onconfirm={publishChosen}
-        onexport={ondeposit || onexportselfcontained ? openExportMenu : undefined}
         onpreview={previewtree ? () => (menuPhase = "preview") : undefined}
-        oncancel={close}
+        onback={leavePlaces}
       />
 
     {:else if menuPhase === "export"}
@@ -864,13 +936,16 @@
       <ExportMenu
         {probe}
         {tier}
+        purpose={copies}
+        onselecttier={selectTier}
         canFolder={folderSupported}
         {depositing}
         onzip={openZipOptions}
         onsinglefile={onexportselfcontained ? exportSelfContained : undefined}
         onfolderviewer={() => void chooseFolder("done-folder")}
         ondeposit={ondeposit ? deposit : undefined}
-        onback={backToChooser}
+        onsave={onsave ? () => { close(); onsave(); } : undefined}
+        onback={() => (menuPhase = "start")}
       />
 
     {:else if menuPhase === "preview" && previewtree}
@@ -895,7 +970,7 @@
           {#snippet actions()}
             {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
             <div class="actions">
-              <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
+              <button type="button" class="ghost" onclick={() => (menuPhase = "export")}>← Back</button>
               <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
                    must never claim a save the user cancelled. -->
               <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
@@ -942,7 +1017,7 @@
             <p class="line muted">Select the link or embed code above to copy it.</p>
           {/if}
         {/if}
-        <p class="line muted">This link depends on two things staying online: the place you uploaded the zip, and the Archie viewer at <code>{CANONICAL_HOST}</code>. If either moves or goes away, the link stops working — so it's best for sharing a draft, not for a permanent citation. To publish something that stands on its own, publish the site itself — "To GitHub Pages", or the folder with the reader built in.</p>
+        <p class="line muted">This link depends on two things staying online: the place you uploaded the zip, and the Archie viewer at <code>{CANONICAL_HOST}</code>. If either moves or goes away, the link stops working — so it's best for sharing a draft, not for a permanent citation. To publish something that stands on its own, use “Put it on the web” in Publish.</p>
         <div class="actions"><button class="primary" onclick={close}>Done</button></div>
       </div>
 
@@ -975,10 +1050,14 @@
         {@render linksNotice()}
         {@render keptNotice()}
         {@render placeNotice()}
-        <p class="line">Upload the whole folder to any web host and it works as it is. Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
-        <p class="line">To look at it first, serve the folder with any static file server — it carries its own reader, so nothing else is needed. For example, from inside the folder:</p>
-        <pre class="cmd"><code>python3 -m http.server 8000</code></pre>
-        <p class="line muted">Then open <code>http://localhost:8000</code>.</p>
+        <p class="line"><strong>It is not online yet.</strong> To put it online, upload the whole folder to a web host: a company or a person that keeps websites. If somebody helps you with a website, give them this folder.</p>
+        <p class="line">Re-publish here any time — Archie rewrites the site in place. One caveat: an exhibit you deleted stays in the folder until you remove it yourself (publishing to GitHub Pages does clear deleted ones out).</p>
+        <details class="tip">
+          <summary>Look at the folder on this computer first</summary>
+          <p>Preview shows the same site without this. To open the folder itself, serve it with any static file server. For example, from inside the folder:</p>
+          <pre class="cmd"><code>python3 -m http.server 8000</code></pre>
+          <p>Then open <code>http://localhost:8000</code>.</p>
+        </details>
         <div class="actions"><button class="primary" onclick={close}>Done</button></div>
       </div>
 
@@ -1042,16 +1121,16 @@
       {#if machine.state === "intro-desktop"}
         <header>
           <p class="eyebrow">Publish</p>
-          <h2>Put this on the web — free, and it's yours.</h2>
-          <p class="lede">Archie publishes your library as a real website on GitHub Pages. It's free, permanent, and the address belongs to you.</p>
+          <h2>Sign in to GitHub</h2>
+          <p class="lede">GitHub is a company that keeps files for people, and it makes free websites from them. Your site gets an address there. Signing in sends nothing: you see what goes, and where, before you send it.</p>
         </header>
         <div class="stack">
           {#if machine.canContinueWithGitHub}
             <button class="primary big" onclick={() => machine.continueWithGitHub()}>Continue with GitHub</button>
           {/if}
           <div class="quiet-links">
-            <button type="button" class="text-link linkish" onclick={() => defaultOpenUrl("https://github.com/signup")}>No GitHub account? Make one free</button>
-            <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>I already use GitHub →</button>
+            <button type="button" class="text-link linkish" onclick={() => defaultOpenUrl(SIGN_UP)}>No GitHub account? Make one free</button>
+            <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
           </div>
         </div>
         <div class="actions"><button type="button" class="ghost" onclick={backToChooser}>← Back</button></div>
@@ -1067,7 +1146,7 @@
             <button type="button" class="ghost" onclick={() => machine.copyCode()}>Copy code</button>
           </div>
           <button class="primary" onclick={() => machine.openDevicePage()}>Open GitHub to enter it</button>
-          <p class="note">Paste the code there and click Authorize. We'll pick it up automatically — come back here.</p>
+          <p class="note">Paste the code there and select Authorize. This lets Archie put your site in your GitHub account; Archie never sees your password. Then come back here: Archie goes on by itself.</p>
           <p class="waiting" role="status">
             <Spinner size={16} />
             Waiting for you to authorize… <span class="muted">(expires {machine.countdownLabel})</span>
@@ -1120,26 +1199,7 @@
         </header>
         <div class="actions">
           <button type="button" class="ghost" onclick={close}>Cancel</button>
-          <button class="primary" onclick={() => machine.openAdvanced()}>I already use GitHub →</button>
-        </div>
-
-      {:else if machine.state === "update-confirm"}
-        <header>
-          <p class="eyebrow">Publish</p>
-          <h2>Update {updateHost} with your latest changes?</h2>
-          <p class="lede">One click republishes everything in your library right now to the site you already made — no re-typing, no signing in again.</p>
-        </header>
-        <div class="stack">
-          <div class="quiet-links">
-            <button type="button" class="text-link linkish" onclick={() => machine.publishElsewhere()}>Publish somewhere else…</button>
-          </div>
-          {#if machine.session}
-            <p class="signed-in">Signed in as <span class="handle">@{machine.session.login}</span> · <button type="button" class="text-link linkish inline" onclick={() => machine.signOut()}>Sign out</button></p>
-          {/if}
-        </div>
-        <div class="actions">
-          <button type="button" class="ghost" onclick={close}>Cancel</button>
-          <button class="primary" onclick={() => machine.updateExisting()}>Publish update</button>
+          <button class="primary" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
         </div>
 
       {:else if machine.state === "name-site"}
@@ -1163,12 +1223,11 @@
               {/if}
             </div>
           {/if}
-          <!-- Public-only at launch (PRFAQ): shown as a checked, non-editable reassurance — never the word "private". -->
-          <label class="cb"><input type="checkbox" checked disabled /><span class="cb-text">Anyone with the link can see it <span class="cb-sub">— published sites are public for now</span></span></label>
-          <label class="cb"><input type="checkbox" bind:checked={machine.staySignedIn} /><span class="cb-text">Stay signed in on this computer</span></label>
+          <label class="cb"><input type="checkbox" bind:checked={machine.staySignedIn} /><span class="cb-text">Stay signed in on this computer <span class="cb-sub">— this computer keeps your GitHub key in its own store for passwords</span></span></label>
           {#if listRepos}
             <button type="button" class="text-link linkish" onclick={() => machine.openPicker()}>Update an existing site instead…</button>
           {/if}
+          {#if machine.sitePreview}{@render beforePublish(machine.sitePreview.url, machine.intent === "new")}{/if}
         </div>
         <div class="actions">
           <button type="button" class="ghost" onclick={close}>Cancel</button>
@@ -1181,6 +1240,7 @@
           <h2>You already have a site called {machine.repo}.</h2>
           <p class="lede">Pick another name, or update the site that's already there with your latest changes.</p>
         </header>
+        {#if machine.sitePreview}{@render beforePublish(machine.sitePreview.url, false)}{/if}
         <div class="actions">
           <button type="button" class="ghost" onclick={() => machine.useNewName()}>Use a new name</button>
           <button class="primary" onclick={() => machine.updateExisting()}>Update the existing site</button>
@@ -1223,10 +1283,10 @@
             <button class="primary" onclick={() => machine.openSite()}>Open my site</button>
             <button type="button" class="ghost" onclick={() => machine.copyLink()}>Copy link</button>
           </div>
-          <p class="note">GitHub may take a minute to finish the first build — if it's blank, refresh in a moment.</p>
+          {@render notThereYet(machine.pagesSettingsUrl, "gh-pages")}
           {@render publishFindings()}
           {@render keptNotice()}
-          <p class="note">Made changes? Just hit <strong>Publish</strong> again — it updates the same site.</p>
+          <p class="note">Everybody who has the address can read it. When you change something, select <strong>Publish library</strong> again: it goes to the same address.</p>
           <!-- THE EMBED SNIPPET LIVES HERE (Archie-c367, decided 2026-07-27), and only here: it is
                meaningless until a URL exists, so the chooser was the wrong home for it. The site's own
                address is what goes in the iframe, so this is the first moment it can be written. -->
@@ -1329,10 +1389,12 @@
           <div class="result">
             {#if machine.advPagesEnabled}
               <a class="text-link hero-url" href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>
-              <p class="line muted">A new site can take a minute to appear. Visitors can only read it; to change it, edit your library here and publish again.</p>
+              {#if canCopy}<div class="share-actions"><button type="button" class="ghost" onclick={() => copyText("site")}>{copiedKey === "site" ? "Copied" : "Copy the address"}</button></div>{/if}
+              <p class="line">Send this address to anybody. They can read the site, but not change it. When you change something here, publish again: it goes to the same address.</p>
+              {@render notThereYet(machine.advPagesSettingsUrl, machine.advBranch)}
             {:else}
-              <p class="line">Your files are on the <code>{machine.advBranch}</code> branch. One step left to put them on the web: turn on GitHub Pages for this repository.</p>
-              <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, and pick the <code>{machine.advBranch}</code> branch. Your site then appears at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
+              <p class="line">Your files are on GitHub, on the <code>{machine.advBranch}</code> branch. One step is left: tell GitHub to show them as a website.</p>
+              <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{machine.advBranch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
             {/if}
             {@render publishFindings()}
             {@render keptNotice()}
@@ -1343,39 +1405,60 @@
         {:else}
           <header>
             <p class="eyebrow">Publish</p>
-            <h2>Publish to GitHub Pages</h2>
-            {#if !lastRepo}
-              <p class="lede">You need a GitHub account. No account? <button type="button" class="text-link linkish inline" onclick={openExportMenu}>Export a copy to send</button> instead.</p>
+            {#if placeIsKnown}
+              <h2>Publish your changes</h2>
+              <p class="lede">Your site is at <a class="text-link" href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>. <button type="button" class="text-link linkish inline" onclick={() => (placeIsKnown = false)}>Publish to another place…</button></p>
+            {:else}
+              <h2>Put your site on GitHub</h2>
+              <p class="lede">You need three things, and you do the first two only once. Nothing is sent until you press Publish at the end.</p>
             {/if}
           </header>
           <form onsubmit={(e) => { e.preventDefault(); if (machine.advCanPublish) void publishWithToken(); }}>
+            {#if machine.advPhase === "error"}<p class="err" role="alert">{machine.advErrorMsg}</p>{/if}
             {#if blockers.length > 0}{@render blockerCards()}{:else if !checking}{@render publishLosses()}{/if}
-            <div class="row">
-              <label class="field-head">Owner<input bind:value={machine.advOwner} onpaste={pasteRepo} placeholder="your-username" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-              <label class="field-head">Repository<input bind:value={machine.advRepo} onpaste={pasteRepo} placeholder="my-exhibit" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-            </div>
-            {#if machine.advNameError}
-              <p class="err">{machine.advNameError}</p>
-            {:else if machine.advSiteUrl}
-              <p class="note">{#if publishedThere}Your site is at <a href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>{:else}Your site will be at <strong>{machine.advSiteUrl}</strong>{/if}. Publishing <strong>replaces everything</strong> on the <code>{machine.advBranch.trim() || "gh-pages"}</code> branch, but a domain of your own stays.</p>
-            {:else}
-              <p class="note"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>, or use one that you have. Then paste its address here: it fills both fields.</p>
+            {#if !placeIsKnown}
+              <section class="step">
+                <h3>1. A GitHub account</h3>
+                <p class="line">GitHub is a company that keeps files for people, and it makes free websites from them. An account needs an email address and a password. <a href={SIGN_UP} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, SIGN_UP)}>Make an account on GitHub</a>, or go on if you have one.</p>
+                <p class="line">You don't want an account? <button type="button" class="text-link linkish inline" onclick={() => (menuPhase = "start")}>Choose another way</button>.</p>
+              </section>
+              <section class="step">
+                <h3>2. A place for the site</h3>
+                <p class="line">GitHub calls it a <strong>repository</strong>: a folder with a name, on GitHub's computers. Its name becomes the end of your web address.</p>
+                <p class="line"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>. The page there is filled in, so press <strong>Create repository</strong>. Then copy the address from the top of your browser, and paste it here.</p>
+                <label class="field-head">Address of the repository<input type="text" bind:value={machine.advAddress} placeholder="https://github.com/your-name/my-library" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby={machine.advAddressError ? "address-error" : undefined} aria-invalid={!!machine.advAddressError} /></label>
+                {#if machine.advAddressError}<p class="err" id="address-error">{machine.advAddressError}</p>{/if}
+              </section>
             {/if}
-            <label class="field-head">Access token
-              <input type="password" bind:value={machine.advToken} placeholder="github_pat_…" autocomplete="off" aria-describedby="token-note" />
-            </label>
-            <p class="note" id="token-note"><a href={newToken} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newToken)}>Create a token on GitHub</a>. Its permissions are filled in. Under Repository access, choose <strong>Only select repositories</strong> and pick {machine.advRepo.trim() || "the repository"}. Archie sends the token only to GitHub, for this publish, and never stores it.</p>
+            <section class="step">
+              {#if !placeIsKnown}
+                <h3>3. A key for Archie</h3>
+                {@render aboutToken()}
+                <ol class="steps">
+                  <li><a href={newToken} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newToken)}>Create a token on GitHub</a>. What the token may do is filled in.</li>
+                  <li>Under Repository access, choose <strong>Only select repositories</strong> and pick {machine.advRepo || "the one from step 2"}. The token then opens nothing else.</li>
+                  <li>Press <strong>Generate token</strong>, and copy the code. GitHub shows it only once.</li>
+                </ol>
+              {/if}
+              <label class="field-head">Access token
+                <input type="password" bind:value={machine.advToken} placeholder="github_pat_…" autocomplete="off" aria-describedby="token-note" />
+              </label>
+              <p class="note" id="token-note">{#if placeIsKnown}Paste the token that you used last time. It works until its last day, which is 30 days after you made it if you did not choose another. If you don't have it, <a href={newToken} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newToken)}>create a token on GitHub</a>, only for {machine.advRepo}.{:else}The token stops after 30 days, if you don't choose another time on GitHub. To use it again until then, keep it where you keep your passwords.{/if} Archie sends the token only to GitHub, to look at this place and to publish. Archie never stores it, so it asks each time.</p>
+              {#if placeIsKnown}<details class="tip"><summary>What is an access token?</summary>{@render aboutToken()}</details>{/if}
+            </section>
+            {#if machine.advSiteUrl}{@render beforePublish(machine.advSiteUrl, false, machine.advBranch.trim() || "gh-pages")}{/if}
             {#if blockers.length === 0 && !checking}{@render publishTips()}{/if}
             <details class="tip">
               <summary>Branch and original photos</summary>
+              <p>A branch is a named version of the files in a repository. Archie keeps the website on one of its own, so your other files stay apart.</p>
               <label class="field-head">Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
               <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} />{@render originalsText()}</label>
             </details>
-            {#if machine.advPhase === "error"}<p class="err" role="alert">{machine.advErrorMsg}</p>{/if}
             <div class="actions">
-              {#if machine.advWhyNot}<p class="why-not" id="why-not">{machine.advWhyNot}</p>{/if}
-              <button type="button" class="ghost" onclick={() => (isTauriEnv ? machine.backToIntro() : backToChooser())}>← Back</button>
-              <button type="submit" class="primary" disabled={!machine.advCanPublish} aria-describedby={machine.advWhyNot ? "why-not" : undefined}>Publish</button>
+              <!-- The account above can be scrolled out of view when the button turns on. -->
+              <p class="why-not" id="why-not">{#if machine.advWhyNot}{machine.advWhyNot}{:else}Goes to {machine.advSiteUrl}{#if machine.going?.length}. <strong>{machine.going.length} {machine.going.length === 1 ? "thing" : "things"} there will go away</strong>: see “What it replaces”{/if}.{/if}</p>
+              <button type="button" class="ghost" onclick={leaveTokenForm}>← Back</button>
+              <button type="submit" class="primary" disabled={!machine.advCanPublish} aria-describedby="why-not">Publish</button>
             </div>
           </form>
         {/if}
@@ -1385,7 +1468,7 @@
       <!-- menuPhase: working | error. -->
       <header>
         <p class="eyebrow">Publish</p>
-        <h2>{menuPhase === "working" ? "Building your site…" : "That didn't work."}</h2>
+        <h2>{menuPhase === "working" ? workingOn : "That didn't work."}</h2>
       </header>
       <div class="body">
         {#if menuPhase === "working"}
@@ -1393,7 +1476,7 @@
         {:else}
           <p class="err">⚠ {destErrorMsg}</p>
           <div class="actions">
-            <button type="button" class="ghost" onclick={() => (menuPhase = "choose")}>← Back</button>
+            <button type="button" class="ghost" onclick={() => (menuPhase = workingFrom)}>← Back</button>
           </div>
         {/if}
       </div>
@@ -1438,9 +1521,6 @@
   /* Chrome comes from .text-link; only the body font + left alignment are local. */
   .linkish { text-align: left; font-family: var(--font-body); font-size: 0.875rem; }
   .linkish.inline { display: inline; font-size: inherit; }
-
-  /* return-visit "Signed in as @handle · Sign out" — a quiet footer under the confirm. */
-  .signed-in { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-muted); margin: 0; }
 
   /* manual-pages fallback — the three numbered switches on GitHub. */
   .steps { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
@@ -1496,9 +1576,11 @@
 
 
   /* --- advanced (token) form --- */
+  .step { display: flex; flex-direction: column; gap: var(--space-2); }
+  .step + .step { padding-top: var(--space-3); border-top: 1px solid var(--border-paper); }
+  .step h3 { margin: 0; font-family: var(--font-body); font-size: 1rem; font-weight: 600; color: var(--ink-paper-primary); }
+  .step .line a { color: var(--accent-2); }
   form { display: flex; flex-direction: column; gap: var(--space-3); }
-  .row { display: flex; gap: var(--space-3); }
-  .row label { flex: 1; min-width: 0; }
   label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
     font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
@@ -1518,7 +1600,7 @@
   .tip label { margin-top: var(--space-3); }
   form .actions { flex-wrap: wrap; } /* on a phone the reason is a line of its own */
   @media (max-width: 30rem) { form .actions .why-not { flex-basis: 100%; } }
-  .why-not { flex: 1 1 12rem; align-self: center; margin: 0; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
+  .why-not { overflow-wrap: anywhere; flex: 1 1 12rem; align-self: center; margin: 0; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
 
   /* Broken-link warning — quiet warm tint (degradation is recoverable, not an error). */
   .broken { padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-left: 3px solid var(--semantic-warning); border-radius: var(--radius-sm); }

@@ -2588,6 +2588,8 @@
     listRepos={dp?.listRepos}
     recheckPages={dp?.recheckPages}
     onpublish={p.publish}
+    whatgoes={p.whatGoes}
+    onsave={() => void requestSave()}
     brokenLinks={p.brokenLinks}
     incompleteCanvases={p.incompleteCanvases}
     corruptLogs={p.corruptLogs}

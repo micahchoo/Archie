@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
-import { openExport } from "./exhibit-pages.js";
+import { openExport, openPlaces, toCopies } from "./exhibit-pages.js";
 
 // The export surface (Archie-c367) — driven, because the thing under test is prop WIRING and hit
 // targets, which svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md:
@@ -47,10 +47,7 @@ async function removeFolderPicker(page: Page) {
 /** Fork the seeded example into a real, publishable library and open the Publish surface on it. */
 async function openPublishOnAFork(page: Page) {
   await forkExample(page);
-  await page.locator(".publish-signal").click();
-  const dialog = page.getByRole("dialog", { name: "Publish" });
-  await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
-  return dialog;
+  return openPlaces(page);
 }
 
 test("the probe's recommendation arrives pre-selected, on a destination that fits", async ({ page }) => {
@@ -77,13 +74,19 @@ test("the probe's recommendation arrives pre-selected, on a destination that fit
   // And the recommendation is explained in the author's own numbers, not just badged.
   await expect(dialog.locator(".rec-why")).not.toBeEmpty();
 
-  // Publish is live on it, and commits rather than advancing to a quality question: this small library
-  // fits GitHub Pages at both tiers for free, so the answer would change nothing (Q-15). Tier switching
-  // is covered in src/export-surface.test.ts, which can use a probe of any size.
-  await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
-  await expect(dialog.locator(".tier")).toHaveCount(0);
-  await expect(dialog.getByRole("radio", { name: /Archival/ })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
+  // The button says what comes next, because "Publish" here read as "send it now".
+  await expect(dialog.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
+  await dialog.locator('[data-destination="folder"]').getByRole("radio").check();
+  await expect(dialog.getByRole("button", { name: "Choose a folder…" })).toBeEnabled();
+
+  // The quality is one line with the choice that Archie made, and both choices are behind it.
+  const quality = dialog.locator("details.quality");
+  await expect(quality.locator("summary")).toHaveText(/^Web quality/); // at full quality this picture is cut into many small files
+  const full = quality.getByRole("radio", { name: /^Full quality/ });
+  await expect(full).toBeHidden();
+  await quality.locator("summary").click();
+  await full.check();
+  await expect(quality.locator("summary")).toHaveText(/^Full quality/);
 });
 
 test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapped in for it", async ({ page }) => {
@@ -136,17 +139,28 @@ test("an unavailable destination is greyed WITH ITS REASON, and nothing is swapp
   expect(downloads).toEqual([]);
 });
 
-test("a person without a GitHub account is one press away from the copies you can send", async ({ page }) => {
+test("a person who does not want a GitHub account is two presses away from a file to send", async ({ page }) => {
   await seedIdentity(page);
   const dialog = await openPublishOnAFork(page);
-  await dialog.locator('[data-destination="github-pages"]').getByRole("radio").check();
-  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(dialog.getByText(/You need a GitHub account/)).toBeVisible();
-
-  await dialog.getByRole("button", { name: "Export a copy to send", exact: true }).click();
-
-  await expect(dialog.getByRole("heading", { name: "Export a copy", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("button", { name: "Choose another way", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Give it to somebody/ }).click();
   await expect(dialog.locator('[data-export="single-file"]')).toBeEnabled();
+  // Only the copies for another person: a deposit copy is something to keep.
+  await expect(dialog.locator('[data-export="deposit"]')).toHaveCount(0);
+});
+
+test("a backup is Studio's own save", async ({ page }) => {
+  await seedIdentity(page);
+  await removeFolderPicker(page); // Save then asks for a file name, in a dialog that can be seen here
+  await openPublishOnAFork(page);
+  const dialog = page.getByRole("dialog", { name: "Publish" });
+  await dialog.getByRole("button", { name: "← Back" }).click();
+  await dialog.getByRole("button", { name: /^Keep a copy/ }).click();
+  await expect(dialog.locator("[data-export]")).toHaveCount(2);
+  await dialog.locator('[data-export="save"]').click();
+  await expect(page.getByRole("dialog", { name: "Save your library" })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("the embed snippet waits for a URL on the success panel, and a deposit copy is a real BagIt bag", async ({ page }) => {
@@ -173,7 +187,7 @@ test("the embed snippet waits for a URL on the success panel, and a deposit copy
   // "a URL exists first" rule stated in the other direction.
   // The zip is reached through the EXPORT MENU now (Q-15) — it is an artifact you carry away, not a
   // home the library keeps. Two clicks, and the navigation doubles as the menu's wiring proof.
-  await dialog.locator('[data-action="open-export-menu"]').click();
+  await toCopies(dialog);
   await dialog.locator('[data-export="zip"]').click();
   await expect(dialog.getByRole("heading", { name: /share a working copy/i })).toBeVisible();
 

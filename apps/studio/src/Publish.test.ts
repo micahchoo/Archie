@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 // State-machine tests for the "Publish to the web" dialog (plan Task 10). The machine lives in
 // publish-machine.svelte.ts so it's drivable headlessly in the node test env (the studio suite has no
@@ -419,7 +419,6 @@ describe("publish machine — return visit + fallbacks (Task 12)", () => {
     const m = createPublishMachine(makeDeps({ initialSession: SESSION, remembered: REMEMBERED }));
     m.open();
     expect(m.state).toBe("update-confirm");
-    expect(m.updateUrl).toBe("https://micah.github.io/voynich-folios/");
     expect(m.intent).toBe("update"); // seeded from the remembered target
     expect(m.repo).toBe("voynich-folios");
   });
@@ -441,13 +440,6 @@ describe("publish machine — return visit + fallbacks (Task 12)", () => {
     expect(m.intent).toBe("update");
     expect(deployedTarget).toEqual({ owner: "micah", repo: "voynich-folios", branch: "gh-pages" });
     expect(m.state).toBe("success");
-  });
-
-  it('"Publish somewhere else…" leaves the confirm for the full naming step', () => {
-    const m = createPublishMachine(makeDeps({ initialSession: SESSION, remembered: REMEMBERED }));
-    m.open();
-    m.publishElsewhere();
-    expect(m.state).toBe("name-site");
   });
 
   it("Sign out clears the session, calls the signOut seam, and returns to the intro", async () => {
@@ -762,45 +754,38 @@ describe("publish machine — external opens fail visibly, never silently (Archi
 // from name-site's — this suite pins the collapse onto validateSiteName and the drop-on-close/error
 // lifecycle.
 describe("publish machine — advanced token form", () => {
-  it("advNameError collapses the drifted /[/\\s]/ check onto validateSiteName (bare GitHub names only)", () => {
+  it("one address names the owner and the repository, and what is not an address is refused with an example", () => {
     const m = createPublishMachine(makeDeps());
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
-    expect(m.advNameError).toBe("");
-    // A pasted URL / owner-repo pair — exactly what the old regex was meant to catch.
-    m.advOwner = "micah/voynich";
-    expect(m.advNameError).not.toBe("");
-    m.advOwner = "micah";
-    m.advRepo = "has space";
-    expect(m.advNameError).not.toBe("");
-    expect(m.advNameError).toBe(validateSiteName("has space")); // the message IS the name-site validator's
-    m.advRepo = "https://github.com/micah/x";
-    expect(m.advNameError).not.toBe("");
-    m.advRepo = "";
-    expect(m.advNameError).toBe(""); // empty isn't an error — the Publish gate is disabled separately
+    for (const address of ["https://github.com/micah/voynich-folios", "micah/voynich-folios", " github.com/micah/voynich-folios.git "]) {
+      m.advAddress = address;
+      expect([m.advOwner, m.advRepo, m.advAddressError]).toEqual(["micah", "voynich-folios", ""]);
+      expect(m.advSiteUrl).toBe("https://micah.github.io/voynich-folios/");
+    }
+    for (const wrong of ["voynich-folios", "has space", "https://github.com/micah", "https://example.org/a/b/c"]) {
+      m.advAddress = wrong;
+      expect(m.advAddressError).toContain("https://github.com/your-name/my-library");
+      expect([m.advSiteUrl, m.advCanPublish]).toEqual(["", false]);
+    }
+    m.advAddress = "";
+    expect(m.advAddressError).toBe(""); // empty is not an error: the button says what is missing
   });
 
   it("advCanPublish gates on names + token + validity + not-publishing + the preflight block", async () => {
     const m = createPublishMachine(makeDeps());
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     expect(m.advCanPublish).toBe(true);
     m.advToken = "";
     expect(m.advCanPublish).toBe(false);
     m.advToken = "github_pat_secret";
-    m.advRepo = "bad/repo";
+    m.advAddress = "voynich-folios";
     expect(m.advCanPublish).toBe(false);
-    m.advRepo = "";
-    expect(m.advCanPublish).toBe(false);
-    m.advRepo = "voynich-folios";
-    m.advOwner = "";
+    m.advAddress = "";
     expect(m.advCanPublish).toBe(false);
     // A publish in flight closes the gate: this is the form's double-submit guard.
     const d = deferredAdvancedPublish();
     const inFlight = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
-    inFlight.advOwner = "micah";
-    inFlight.advRepo = "voynich-folios";
+    inFlight.advAddress = "https://github.com/micah/voynich-folios";
     inFlight.advToken = "github_pat_secret";
     expect(inFlight.advCanPublish).toBe(true);
     void inFlight.publishAdvanced();
@@ -809,8 +794,7 @@ describe("publish machine — advanced token form", () => {
     await flush();
     // A `block` preflight finding refuses the token form too (render-core's blocksPublish, wired in).
     const blocked = createPublishMachine(makeDeps({ publishBlocked: () => true }));
-    blocked.advOwner = "micah";
-    blocked.advRepo = "voynich-folios";
+    blocked.advAddress = "https://github.com/micah/voynich-folios";
     blocked.advToken = "github_pat_secret";
     expect(blocked.advCanPublish).toBe(false);
   });
@@ -818,8 +802,7 @@ describe("publish machine — advanced token form", () => {
   it("publishAdvanced: success sets the result fields, drops the token, and lands on done", async () => {
     const d = deferredAdvancedPublish();
     const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advBranch = "main";
     m.advToken = "github_pat_secret";
     expect(m.advBranch).toBe("main");
@@ -845,8 +828,7 @@ describe("publish machine — advanced token form", () => {
   it("publishAdvanced defaults an empty branch to gh-pages", async () => {
     const d = deferredAdvancedPublish();
     const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advBranch = "  ";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
@@ -858,8 +840,7 @@ describe("publish machine — advanced token form", () => {
   it("publishAdvanced: an Error rejection surfaces its message and drops the token", async () => {
     const d = deferredAdvancedPublish();
     const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
     d.reject(new Error("Repository not found"));
@@ -872,8 +853,7 @@ describe("publish machine — advanced token form", () => {
   it("publishAdvanced falls back to plain copy for a non-Error rejection", async () => {
     const d = deferredAdvancedPublish();
     const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
     d.reject({ status: 404 });
@@ -885,8 +865,7 @@ describe("publish machine — advanced token form", () => {
 
   it("publishAdvanced is a no-op when the onpublish seam is unwired", async () => {
     const m = createPublishMachine(makeDeps()); // no onpublish
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     await m.publishAdvanced();
     expect(m.advPhase).toBe("idle");
@@ -897,8 +876,7 @@ describe("publish machine — advanced token form", () => {
     const deps = makeDeps({ onpublish: d.onpublish, building: { done: 3, total: 380 } });
     const m = createPublishMachine(deps);
     const now = () => { const i = m.advSteps.findIndex((x) => x.status === "active"), { label, count } = m.advSteps[i]!; return [i, label, count]; };
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
     expect(now()).toEqual([0, "Getting your library ready", { done: 3, total: 380, of: "items" }]);
@@ -922,9 +900,8 @@ describe("publish machine — advanced token form", () => {
     let blocked = false;
     const deps = makeDeps({ checking: true, publishBlocked: () => blocked });
     const m = createPublishMachine(deps);
-    expect(m.advWhyNot).toMatch(/Add the repository/);
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    expect(m.advWhyNot).toMatch(/address of the repository/);
+    m.advAddress = "https://github.com/micah/voynich-folios";
     expect(m.advWhyNot).toMatch(/access token/);
     m.advToken = "github_pat_secret";
     expect(m.advWhyNot).toMatch(/Checking the size/);
@@ -940,8 +917,7 @@ describe("publish machine — advanced token form", () => {
     const library = { id: "lib1", title: "Voynich Folios" };
     const m = createPublishMachine(makeDeps({ isTauriEnv: false, library, onpublish: d.onpublish }));
     m.open();
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
     m.resetAdvanced(); // the surface's close() path
@@ -958,8 +934,7 @@ describe("publish machine — advanced token form", () => {
   it("resetAdvanced (what every close calls) drops the secret + phase and hides the result screen; fields persist", async () => {
     const d = deferredAdvancedPublish();
     const m = createPublishMachine(makeDeps({ onpublish: d.onpublish }));
-    m.advOwner = "micah";
-    m.advRepo = "voynich-folios";
+    m.advAddress = "https://github.com/micah/voynich-folios";
     m.advToken = "github_pat_secret";
     void m.publishAdvanced();
     d.resolve({ commitUrl: "c", pagesUrl: "p", pagesEnabled: false });
@@ -970,5 +945,56 @@ describe("publish machine — advanced token form", () => {
     expect(m.advToken).toBe("");
     expect(m.advOwner).toBe("micah"); // form fields persist, matching the pre-fold close()
     expect(m.advRepo).toBe("voynich-folios");
+  });
+});
+
+describe("publish machine — what the next publish takes away", () => {
+  const OLD = [{ name: "README.md", folder: false }];
+  const REMEMBERED = { target: { owner: "micah", repo: "voynich-folios", branch: "gh-pages" } as DeployTarget, url: "https://micah.github.io/voynich-folios/" };
+
+  it("asks once the address and the token are there, and names the answer", async () => {
+    const asked: unknown[] = [];
+    const m = createPublishMachine(makeDeps({ isTauriEnv: false, whatGoes: async (t) => { asked.push(t); return OLD; } }));
+    m.open();
+    m.advAddress = "micah/voynich-folios";
+    await m.lookAtPlace();
+    expect([m.place, asked.length, m.going]).toEqual(["", 0, null]);
+    m.advToken = "github_pat_secret";
+    await m.lookAtPlace();
+    expect(asked).toEqual([{ owner: "micah", repo: "voynich-folios", branch: "gh-pages", token: "github_pat_secret" }]);
+    expect(m.going).toEqual(OLD);
+    expect(m.place).not.toContain("secret");
+  });
+
+  it("says nothing it does not know: a failure and a late answer about another place leave it unknown", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let answer!: (v: typeof OLD) => void;
+    const deps = makeDeps({ isTauriEnv: false, whatGoes: () => new Promise((resolve) => { answer = resolve; }) });
+    const m = createPublishMachine(deps);
+    m.open();
+    m.advAddress = "micah/voynich-folios";
+    m.advToken = "github_pat_secret";
+    const first = m.lookAtPlace();
+    m.advAddress = "micah/another";
+    m.forgetPlace();
+    answer(OLD);
+    await first;
+    expect(m.going).toBeNull();
+    deps.whatGoes = async () => { throw new Error("offline"); };
+    await m.lookAtPlace();
+    expect([m.going, m.advCanPublish]).toEqual([null, true]); // it does not hold up the publish
+  });
+
+  it("asks on the desktop about a site that is there, and not about a new one", async () => {
+    let asked = 0;
+    const whatGoes = async () => { asked++; return OLD; };
+    const fresh = createPublishMachine(makeDeps({ initialSession: SESSION, whatGoes }));
+    fresh.open();
+    await fresh.lookAtPlace();
+    expect([fresh.state, asked]).toEqual(["name-site", 0]);
+    const again = createPublishMachine(makeDeps({ initialSession: SESSION, remembered: REMEMBERED, whatGoes }));
+    again.open();
+    await again.lookAtPlace();
+    expect([again.going, asked]).toEqual([OLD, 1]);
   });
 });

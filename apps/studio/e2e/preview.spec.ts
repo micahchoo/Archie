@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPlaces } from "./exhibit-pages.js";
 import { forkExample } from "./fork-example.js";
 
 // "Preview as reader" gate (archie-ux Q-6). This spec exists for a failure mode NO static gate here
@@ -32,7 +33,7 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
   page.on("pageerror", (e) => consoleErrors.push(String(e)));
 
   await forkExample(page);
-  await page.locator(".publish-signal").click();
+  await openPlaces(page);
 
   // THE assertion this spec exists for: the control renders at all. An unbound prop makes this fail
   // while every static gate stays green.

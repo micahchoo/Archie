@@ -44,24 +44,24 @@ export const DESTINATION_LABEL: Readonly<Record<DestinationId, string>> = {
 /** What each destination IS, one line, stated as a fact rather than a pitch. Shown under the label on
  *  every row — available or not — because a greyed row still has to explain what the author is missing. */
 export const DESTINATION_BLURB: Readonly<Record<DestinationId, string>> = {
-  "github-pages": "A free website at your own address. Archie puts it there for you.",
-  "object-storage": `Rented storage with no size limit. Archie writes the files and hands you the command to upload them — ${OBJECT_STORAGE_PRICING.label} charges nothing to serve them.`,
-  folder: "The finished website, written to a folder you pick. Upload it wherever you like.",
+  "github-pages": "A free website from GitHub, a company that keeps files for people. Archie sends the site there. You need a GitHub account; the next screen helps you to sign in or to make one.",
+  "object-storage": `For people who already rent storage. It has no size limit. Archie writes the files and gives you the command that uploads them — ${OBJECT_STORAGE_PRICING.label} charges nothing to serve them.`,
+  folder: "The finished website as files, with no account needed. It is online when you, or somebody who helps you, put the folder on a web host.",
   zip: "One file holding the whole library. Keep it, or send it to someone.",
 };
 
 /** GitHub sign-in cannot run in a browser tab, so there the row says what the author needs first. */
 const GITHUB_PAGES_BLURB_IN_BROWSER =
-  "A free website at your own address. From a browser you need a GitHub account and an access token. The desktop app needs only the account.";
+  "A free website from GitHub, a company that keeps files for people. Archie sends the site there. You need a GitHub account and an access token, which is a code that lets Archie in. The next screen shows how to get both. The desktop app needs only the account.";
 
 /** The quality tiers, as a fact about the bytes rather than a quality judgement. Archie-4b0a decided the
  *  tier is chosen at publish time; this is the copy for the control. */
 export const TIER_LABEL: Readonly<Record<QualityTier, string>> = {
-  archival: "Archival",
-  web: "Web",
+  archival: "Full quality: every picture as large as you added it",
+  web: "Web quality: smaller pictures and recordings",
 };
 export const TIER_BLURB: Readonly<Record<QualityTier, string>> = {
-  archival: "Every image at the size you scanned it, every recording as you recorded it.",
+  archival: "Visitors can zoom in as far as you can. Recordings go as you made them.",
   web: "Images resized to 2,400 px across and audio compressed. Notes stay on the right spot. Your original files stay on your disk either way.",
 };
 
@@ -86,10 +86,9 @@ export interface DestinationRow {
   recommended: boolean;
 }
 
-/** Stable draw order — the probe's own preference order, so the recommended row is normally first and
- *  the list reads best-first. Fixed rather than sorted by fit: a list that re-orders itself when the
+/** Stable draw order. What most people can use comes first; rented storage is for the few who have it. Fixed rather than sorted by fit: a list that re-orders itself when the
  *  tier changes makes the author re-find the row they were looking at. */
-export const ROW_ORDER: readonly DestinationId[] = ["github-pages", "object-storage", "folder", "zip"];
+export const ROW_ORDER: readonly DestinationId[] = ["github-pages", "folder", "object-storage", "zip"];
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 
@@ -182,33 +181,6 @@ export function isPublishable(probe: ArchiveProbe, destination: DestinationId, t
  * best-first draw order instead of inventing one that can drift from it.
  */
 export const SITE_DESTINATIONS: readonly DestinationId[] = ROW_ORDER.filter((id) => id !== "zip");
-
-/**
- * Does the quality tier CHANGE anything at this destination?
- *
- * The tier used to be a permanent top-level control, asked on every publish whether or not the answer
- * mattered. It matters when it decides one of two things, and otherwise it is a choice between two
- * identical outcomes:
- *
- *   - **fit** — archival is refused where web is accepted (a mid-sized library on GitHub Pages). Skip
- *     the question here and the author lands on a destination that cannot take their library.
- *   - **cost** — object storage takes any size at either tier, so fit alone would say "don't ask",
- *     but the monthly bill differs. A charge nobody chose is worse than one more screen.
- *
- * A folder on your own disk has neither, at any size, so the setup flow never asks there.
- *
- * Returns TRUE when a destination has no verdict at all. That is unreachable against `probeArchive`
- * (it emits all four × both tiers), but if it ever happens the honest move is to ASK — defaulting a
- * tier on evidence we do not have is the same error as pre-selecting a greyed row.
- */
-export function qualityMatters(probe: ArchiveProbe, destination: DestinationId): boolean {
-  const at = (tier: QualityTier) => probe.destinations.find((d) => d.destination === destination && d.tier === tier);
-  const archival = at("archival");
-  const web = at("web");
-  if (!archival || !web) return true;
-  if (archival.fits !== web.fits) return true;
-  return (archival.estimatedMonthlyCostUsd ?? 0) !== (web.estimatedMonthlyCostUsd ?? 0);
-}
 
 // ---------------------------------------------------------------------------------------------
 // Object storage: the hand-off command

@@ -168,7 +168,7 @@ it("the token form is filled with the repo of the open library, and with nothing
   const m = publishSurface();
   const names = () => { m.open(); return [m.advOwner, m.advRepo, m.advBranch]; };
   expect(names()).toEqual(["alice", "site-a", "docs-site"]);
-  m.advRepo = "site-c";
+  m.advAddress = "alice/site-c";
   expect(names(), "what was typed was lost at the next visit").toEqual(["alice", "site-c", "docs-site"]);
 
   await openAnother();

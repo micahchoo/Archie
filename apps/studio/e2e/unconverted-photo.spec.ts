@@ -1,5 +1,6 @@
 // At Web quality a photo that the browser cannot convert goes out as it is stored. Only a real reader shows that
 // its note is still on the thing it was drawn around: the reader places a note by the image that it loaded.
+import { openPlaces, toCopies } from "./exhibit-pages.js";
 import { writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { drawBox } from "./draw-box.js";
@@ -78,8 +79,7 @@ for (const converts of [true, false]) {
 
     // Files that report 150 MB make Archie move the publish to Web quality.
     await page.evaluate(() => { Object.defineProperty(File.prototype, "size", { configurable: true, get: () => 150e6 }); });
-    await page.locator(".publish-signal").click();
-    const dialog = page.getByRole("dialog", { name: "Publish" });
+    const dialog = await openPlaces(page);
     await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(1);
     await page.evaluate((fail) => { delete (File.prototype as any).size; (window as any).__fail = fail; }, !converts);
 
@@ -101,8 +101,8 @@ for (const converts of [true, false]) {
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/note-${converts ? "converted" : "stored"}.png` });
 
     await dialog.getByRole("button", { name: "← Back" }).click();
-    await dialog.getByRole("button", { name: /Export a copy|file instead|export/i }).last().click();
-    await dialog.getByRole("button", { name: /A folder with the reader built in/ }).click();
+    await toCopies(dialog);
+    await dialog.getByRole("button", { name: /a folder with the reader built in/i }).click();
     await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 30_000 });
     const kept = dialog.getByRole("status").filter({ hasText: "full size" });
     if (converts) await expect(kept).toHaveCount(0);

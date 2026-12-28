@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
-import { openExport } from "./exhibit-pages.js";
+import { openExport, openPlaces } from "./exhibit-pages.js";
 
 // Publishing to GitHub from a browser, with a pasted token. GitHub is answered here: nothing reaches the
 // network, and the token is not a real one.
@@ -10,21 +10,27 @@ const SITE = "https://e2e-tester.github.io/rosettes/";
 
 test.setTimeout(90_000);
 
-/** An empty branch that accepts everything. The files wait until `release` is called. */
-async function fakeGitHub(page: Page) {
-  const pushed: string[] = [];
+/** A branch that accepts everything, with `there` at its top. The files wait until `release` is called. */
+async function fakeGitHub(page: Page, there: { path: string; type: string }[] | "refuses" | null = null) {
+  const pushed: string[] = [], looked: string[] = [];
   let release!: () => void;
   const released = new Promise<void>((resolve) => { release = resolve; });
   await page.route("https://api.github.com/**", async (route) => {
     const request = route.request(), sha = "c".repeat(40);
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (request.method() === "GET" && request.url().includes("/git/trees/")) {
+      looked.push(`${request.url().split("/repos/")[1]} ${(await request.allHeaders()).authorization}`);
+      if (there === "refuses") return route.fulfill({ status: 500, headers, json: {} });
+      if (there) return route.fulfill({ status: 200, headers, json: { truncated: false, tree: there } });
+    }
     if (request.method() === "GET") return route.fulfill({ status: 404, headers, json: {} });
+    if (there === "refuses") return route.fulfill({ status: 500, headers, json: {} });
     if (request.url().endsWith("/git/blobs")) await released;
     if (request.url().endsWith("/git/trees")) pushed.push(request.postData()!);
     return route.fulfill({ status: 201, headers, json: { sha, html_url: "https://github.com/e2e-tester/rosettes/commit/1" } });
   });
-  return { pushed, release };
+  return { pushed, looked, release };
 }
 
 /** An exhibit of the author's own, with one stored picture. */
@@ -41,35 +47,45 @@ const openPublish = async (page: Page) => {
   await page.getByRole("button", { name: "Publish library" }).click();
   return page.getByRole("dialog", { name: "Publish" });
 };
+/** The three presses that lead a first publish to the GitHub steps. */
+async function toGitHub(page: Page) {
+  const dialog = await openPlaces(page);
+  await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  return dialog;
+}
 
-test("a first publish has links to the pages on GitHub and takes a pasted address, and the next one needs only a token", async ({ page }) => {
+test("a first publish explains its three steps, and the next one needs only a token", async ({ page }) => {
   const github = await fakeGitHub(page);
   await ownExhibit(page);
-  const dialog = await openPublish(page);
-  await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
+  await openPublish(page);
+  const dialog = page.getByRole("dialog", { name: "Publish" });
+  await expect(dialog.getByText(/Nothing is sent yet/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await toGitHub(page);
   const publish = dialog.getByRole("button", { name: "Publish", exact: true });
-  await publish.click();
 
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["1. A GitHub account", "2. A place for the site", "3. A key for Archie"]);
   await expect(dialog.getByRole("link", { name: "Create a repository on GitHub" })).toHaveAttribute("href", "https://github.com/new?name=archie-library&visibility=public");
   await expect(dialog.getByRole("link", { name: "Create a token on GitHub" })).toHaveAttribute("href", /personal-access-tokens\/new\?name=Archie&contents=write&pages=write$/);
   await expect(publish).toBeDisabled();
-  await expect(publish).toHaveAccessibleDescription("Add the repository to publish to.");
+  await expect(publish).toHaveAccessibleDescription("Paste the address of the repository first.");
 
-  /** True when the browser is left to paste the text itself. */
-  const paste = (text: string) => dialog.getByLabel("Repository", { exact: true }).evaluate((field, value) => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text", value);
-    return field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-  }, text);
-  expect(await paste("rosettes")).toBe(true);
-  expect(await paste("https://github.com/e2e-tester/rosettes")).toBe(false);
-  await expect(dialog.getByLabel("Owner")).toHaveValue("e2e-tester");
-  await expect(dialog.getByLabel("Repository", { exact: true })).toHaveValue("rosettes");
-  await expect(dialog.getByText(`Your site will be at ${SITE}`)).toBeVisible();
-  await expect(publish).toHaveAccessibleDescription("Paste an access token to publish.");
+  const address = dialog.getByLabel("Address of the repository");
+  await address.fill("rosettes");
+  await expect(address).toHaveAccessibleDescription(/It looks like https:\/\/github\.com\/your-name\/my-library/);
+  await address.fill("https://github.com/e2e-tester/rosettes");
+  const before = dialog.getByRole("region", { name: "When you press Publish" });
+  await expect(before.locator("[data-publish-to]")).toHaveText(SITE);
+  await expect(before).toContainText("Everybody on the internet");
+  await expect(before.locator("[data-replaces]")).toContainText("Everything that is on the gh-pages branch");
+  await expect(publish).toHaveAccessibleDescription("Paste the access token to publish.");
   await dialog.getByText("Branch and original photos").click();
   await dialog.getByLabel("Branch").fill("docs-site");
+  expect(github.looked, "GitHub was asked before there was a token").toEqual([]);
   await dialog.getByLabel("Access token").fill("not-a-real-token");
+  await expect(before.locator("[data-replaces]")).toHaveAttribute("data-replaces", "nothing");
+  expect(github.looked).toEqual(["e2e-tester/rosettes/git/trees/docs-site Bearer not-a-real-token"]);
   await publish.click();
 
   // What is being done, and how far it is. It goes on when the box is closed, and the button leads back.
@@ -84,6 +100,8 @@ test("a first publish has links to the pages on GitHub and takes a pasted addres
   github.release();
   await expect(dialog.getByRole("heading", { name: "Published to GitHub Pages." })).toBeVisible({ timeout: 60_000 });
   expect(github.pushed.join()).toContain(`${SITE}family-letters/manifest.json`);
+  await dialog.getByText("The address says “404”").click();
+  await expect(dialog.getByRole("link", { name: "the Pages settings on GitHub" })).toHaveAttribute("href", "https://github.com/e2e-tester/rosettes/settings/pages");
   await dialog.getByRole("button", { name: "Done" }).click();
 
   await page.reload();
@@ -91,10 +109,11 @@ test("a first publish has links to the pages on GitHub and takes a pasted addres
   const token = dialog.getByLabel("Access token");
   await expect(token).toBeFocused();
   await expect(token).toHaveValue("");
-  await expect(dialog.getByLabel("Owner")).toHaveValue("e2e-tester");
-  await expect(dialog.getByLabel("Repository", { exact: true })).toHaveValue("rosettes");
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["When you press Publish"]); // the steps are done once
   await expect(dialog.getByText("on the docs-site branch")).toBeVisible(); // a publish replaces all that is on it
   await expect(dialog.getByRole("link", { name: SITE })).toBeVisible();
+  await dialog.getByRole("button", { name: "Publish to another place…" }).click();
+  await expect(address).toHaveValue("https://github.com/e2e-tester/rosettes");
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("not-a-real-token");
 
   await dialog.getByRole("button", { name: /Back/ }).click();
@@ -111,6 +130,41 @@ test("a first publish has links to the pages on GitHub and takes a pasted addres
   await expect(dialog).toHaveCount(0);
   await openPublish(page);
   await expect(token).toHaveValue("");
+});
+
+test("before the press, the form names what goes from the branch, and it does not wait when GitHub gives no answer", async ({ page }) => {
+  const mine = ["index.html", "_viewer", "family-letters", "CNAME"].map((path) => ({ path, type: "blob" }));
+  const there: { path: string; type: string }[] = [...mine, { path: "README.md", type: "blob" }, { path: "old-letters", type: "tree" }];
+  const github = await fakeGitHub(page, there);
+  await ownExhibit(page);
+  const dialog = await toGitHub(page);
+  const publish = dialog.getByRole("button", { name: "Publish", exact: true });
+  const replaces = dialog.locator("[data-replaces]");
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/rosettes");
+  await dialog.getByLabel("Access token").pressSequentially("not-a-real-token");
+  await expect(replaces.getByRole("listitem")).toHaveText(["README.md", "old-letters (a folder)"]);
+  expect(github.looked).toHaveLength(1);
+  await expect(publish).toHaveAccessibleDescription(/2 things there will go away/); // the list can be out of view
+
+  // The names are of one place. Another place is not known until GitHub answers for it.
+  there.length = 0;
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/another");
+  await expect(replaces).toHaveAttribute("data-replaces", "unknown");
+  await expect(replaces).toHaveAttribute("data-replaces", "nothing");
+
+  await page.unrouteAll();
+  await fakeGitHub(page, "refuses");
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/third");
+  await expect(replaces).toHaveAttribute("data-replaces", "unknown");
+  await page.waitForTimeout(1000); // longer than the wait before the question: the answer has come
+  await expect(replaces).toContainText("Everything that is on the gh-pages branch");
+  await expect(publish).toBeEnabled();
+
+  // A publish that failed says so where the person looks first, and has forgotten the token.
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await publish.click();
+  await expect(dialog.getByRole("alert")).toBeInViewport({ timeout: 60_000 });
+  await expect(dialog.getByLabel("Access token")).toHaveValue("");
 });
 
 test("a file that stops the publish is named alone, with the reason at the button, and is forgotten once it is repaired", async ({ page }) => {
@@ -132,10 +186,8 @@ test("a file that stops the publish is named alone, with the reason at the butto
     await out.close();
   }, text);
   await replaceImage("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12345\n");
-  const dialog = await openPublish(page);
-  await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
+  const dialog = await toGitHub(page);
   const publish = dialog.getByRole("button", { name: "Publish", exact: true });
-  await publish.click();
   await expect(dialog.getByRole("alert")).toContainText("1 file is a Git LFS placeholder");
   await expect(dialog.getByRole("alert").getByRole("listitem")).toHaveText("Family Letters · article");
   await expect(dialog.getByText(/No credit or licence/)).toHaveCount(0);
@@ -143,9 +195,7 @@ test("a file that stops the publish is named alone, with the reason at the butto
 
   await page.keyboard.press("Escape");
   await replaceImage(null);
-  await openPublish(page);
-  await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
-  await publish.click();
+  await toGitHub(page);
   await expect(dialog.getByText("No credit or licence for 1 item, 1 exhibit and the library")).toBeVisible();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });

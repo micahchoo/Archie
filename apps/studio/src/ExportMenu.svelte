@@ -7,27 +7,38 @@
   // interleaving them is what made the wall unreadable. The site half is SetupFlow/PublishSheet; this
   // is everything you can walk away with as a file.
   //
+  // THE COPIES ARE GROUPED BY WHAT THEY ARE FOR, not by format: a person knows if they give the copy away or keep
+  // it, and a `.zip` beside an `.html` does not tell them which to take. The first question of Publish shows one
+  // group (`purpose`); "Export…" shows both.
+  //
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
   import { humanBytes } from "./archive-probe.js";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
+  import QualityChoice from "./QualityChoice.svelte";
 
   /** Stated in the row rather than discovered on refusal — the cap is a fact about the format, and
    *  the author can plan around it. ONE definition (publish-flows), never a copied literal. */
   const SINGLE_FILE_CAP_MB = Math.round(SINGLE_FILE_MAX_BYTES / (1024 * 1024));
 
   let {
+    purpose,
     probe = null,
     tier = "archival",
+    onselecttier,
     canFolder = false,
     depositing = false,
     onzip,
     onsinglefile,
     onfolderviewer,
     ondeposit,
+    onsave,
     onback,
   }: {
+    /** The one group to show. Absent: both. */
+    purpose?: "give" | "keep" | undefined;
+    onselecttier?: (t: QualityTier) => void;
     /** What the library weighs, for the facts on each row. Null ⇒ facts are simply not shown; a row
      *  never invents a number. */
     probe?: ArchiveProbe | null;
@@ -42,6 +53,8 @@
     onsinglefile?: () => void;
     onfolderviewer: () => void;
     ondeposit?: () => void;
+    /** Studio's own Save: the only copy that holds everything. */
+    onsave?: () => void;
     onback: () => void;
   } = $props();
 
@@ -68,48 +81,54 @@
 </script>
 
 <header>
-  <p class="eyebrow">Export</p>
-  <h2>Export a copy</h2>
-  <p class="lede">A file you keep or hand to someone. None of these changes where your library is published.</p>
+  <p class="eyebrow">{purpose ? "Publish" : "Export"}</p>
+  <h2>{purpose === "give" ? "Give it to somebody" : purpose === "keep" ? "Keep a copy" : "Export a copy"}</h2>
+  <p class="lede">Archie makes the copy on this computer and sends it nowhere. None of these changes your website.</p>
 </header>
 
-<div class="rows">
-  <!-- The working copy. First because it is the only one that Archie opens again for more work. -->
-  <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
-    <span class="x-title">A working copy — one <code>.archie.zip</code></span>
-    <span class="x-desc">The whole library in one file that you can send, or open again in Archie. You choose if your original photos go in.</span>
-    {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
-  </button>
-
-  <!-- THE VIEWABLE PAIR — one thing in two sizes, deliberately adjacent. Both carry the same reader
-       (Archie-e09d deduped them onto one bundle); they differ only in whether it comes back as a file
-       you double-click or a folder you serve. Presenting them apart is how an author who hits the
-       single-file size refusal concludes Archie simply cannot do it. -->
-  <div class="pair">
-    <p class="p-head">A copy someone can read — the library and a reader together</p>
+{#if purpose !== "keep"}
+  <div class="rows" data-purpose="give">
+    {#if !purpose}<h3>To give to somebody</h3>{/if}
     {#if onsinglefile}
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
-        <span class="x-title">One <code>.html</code> file</span>
-        <span class="x-desc">Opens by double-click — no server, no account, no internet. Best for a USB stick or an attachment. Readers can search the notes of one exhibit at a time. Past about {SINGLE_FILE_CAP_MB} MB Archie will point you at the folder below instead.</span>
+        <span class="x-title">To read: one <code>.html</code> file</span>
+        <span class="x-desc">They double-click it, and it opens in their browser. They need no internet, no account and no Archie, and they can't change your library. Search finds the notes of one exhibit at a time. For a library of up to about {SINGLE_FILE_CAP_MB} MB.</span>
       </button>
     {/if}
+    <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
+      <span class="x-title">To work on with you: a working copy, one <code>.archie.zip</code> file</span>
+      <span class="x-desc">They open it in Archie, add notes, and send it back. Then Archie shows who added what. You choose if your original photos go in.</span>
+      {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
+    </button>
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
       data-available={canFolder} disabled={!canFolder} onclick={onfolderviewer}>
-      <span class="x-title">A folder with the reader built in</span>
-      <span class="x-desc">The finished site, written to a folder you pick, carrying its own reader. No size limit. Put it on any web host or hand over the whole folder.</span>
+      <span class="x-title">To put online themselves: a folder with the reader built in</span>
+      <span class="x-desc">The finished website as files, with no size limit. For a person who has a web host: it can't be opened with a double-click.</span>
       {#if !canFolder}
         <span class="x-reason">Not available in this browser — writing to a folder needs the desktop app or Chrome.</span>
       {/if}
     </button>
+    {#if probe && onselecttier}<QualityChoice {probe} {tier} {onselecttier} />{/if}
   </div>
+{/if}
 
-  {#if ondeposit}
-    <button type="button" class="x-btn" data-export="deposit" disabled={depositing} onclick={ondeposit}>
-      <span class="x-title">{depositing ? "Building the deposit copy…" : "A deposit copy for a repository"}</span>
-      <span class="x-desc">Every published file with a checksum beside it, in the BagIt layout repositories ask for. What you hand an archive when they need to prove nothing changed.</span>
-    </button>
-  {/if}
-</div>
+{#if purpose !== "give" && (onsave || ondeposit)}
+  <div class="rows" data-purpose="keep">
+    {#if !purpose}<h3>To keep</h3>{/if}
+    {#if onsave}
+      <button type="button" class="x-btn" data-export="save" onclick={onsave}>
+        <span class="x-title">A backup of everything: save the library</span>
+        <span class="x-desc">Your whole library, with your original photos and the places where they were taken. This is the same as Save. For a second copy, copy the saved file or folder to another disk.</span>
+      </button>
+    {/if}
+    {#if ondeposit}
+      <button type="button" class="x-btn" data-export="deposit" disabled={depositing} onclick={ondeposit}>
+        <span class="x-title">{depositing ? "Building the deposit copy…" : "A deposit copy for an archive"}</span>
+        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for.</span>
+      </button>
+    {/if}
+  </div>
+{/if}
 
 <div class="actions">
   <button type="button" class="btn btn-ghost" onclick={onback}>← Back</button>
@@ -118,8 +137,8 @@
 <style>
   /* Tokens match Publish.svelte's paper surface — this component draws inside that scrim. */
   .rows { display: flex; flex-direction: column; gap: var(--space-3); }
-  .pair { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-paper); border-radius: var(--radius-md); }
-  .p-head { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0; }
+  .rows + .rows { margin-top: var(--space-5); }
+  h3 { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0; }
   .x-btn { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer; padding: var(--space-3) var(--space-4); background: transparent; border: 1px solid var(--border-paper); border-radius: var(--radius-md); }
   .x-btn:hover:not(:disabled) { background: var(--surface-paper-hover); }
   .x-btn:disabled { cursor: default; }

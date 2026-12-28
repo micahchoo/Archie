@@ -71,15 +71,17 @@ test("Change where this publishes… keeps the site until a publish to another p
 
   // A look at the other places costs nothing.
   await dialog.locator('[data-action="change-home"]').click();
-  await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Where should your website be?" })).toBeVisible();
   await expect(dialog.locator("[data-destination]")).toHaveCount(3);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "← Back" }).click();
+  await expect(home).toBeVisible();
+  await page.keyboard.press("Escape");
   await openPublish(page);
   await expect(home).toBeVisible();
 
   await dialog.locator('[data-action="change-home"]').click();
   await dialog.getByRole("radio", { name: /A folder on this computer/ }).check();
-  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await dialog.getByRole("button", { name: "Choose a folder…" }).click();
   await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 60_000 });
   expect(await homesStored(page)).toEqual([]);
   const manifest = await page.evaluate(async () => {
@@ -115,7 +117,7 @@ test("a library opened from a file is asked where it should live, not offered th
 
   await page.goto("/studio/#/voynich-rosettes-copy/o/ex-voynich.o9"); // only the hash changes, so the page stays
   await openPublish(page);
-  await expect(dialog.getByRole("heading", { name: /where should this library live/i })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "What do you want to do?" })).toBeVisible();
   await expect(dialog.locator("[data-home-url]")).toHaveCount(0);
   await expect.poll(() => homesStored(page)).toEqual([]);
 });
