@@ -102,6 +102,10 @@ test("a double click on Delete deletes nothing, and the whole library comes back
   for (const title of ["Alpha", "Beta", "Gamma"]) await createEmpty(page, title);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: /Select all \(3\)/ }).click();
+  // The dialog loads when it is first asked for. From then on it is there before the second half of a double click.
+  await page.getByRole("button", { name: "Delete 3…" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await page.getByRole("button", { name: "Delete 3…" }).dblclick();
