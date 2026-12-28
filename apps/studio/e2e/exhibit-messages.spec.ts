@@ -170,3 +170,18 @@ test("an editor part that did not load does not go on saying that it loads", asy
   await expect(page.locator(".canvas-plate")).toContainText("didn't load");
   await expect(page.getByText("Loading…")).toHaveCount(0);
 });
+
+test("a new exhibit of a deleted one's name has no old message", async ({ page }, info) => {
+  await newExhibit(page, "Field notes");
+  await opened(page, "Field notes");
+  await addFolder(page, await halfGoodFolder(info));
+  await expect(said(page, TORN)).toBeVisible();
+  await page.getByRole("button", { name: "Details — Field notes" }).click();
+  await page.getByRole("button", { name: "Delete exhibit…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete exhibit" }).click();
+  await expect(page.getByText(/^Deleted “Field notes”/)).toBeVisible();
+  await newExhibit(page, "Field notes");
+  await opened(page, "Field notes");
+  await expect(page.getByRole("button", { name: "Add media" }).first()).toBeVisible();
+  await expect(page.getByText(TORN)).toHaveCount(0);
+});
