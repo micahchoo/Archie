@@ -70,6 +70,11 @@
   .back { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); white-space: nowrap; transition: color 160ms ease, border-color 160ms ease; }
   .back:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .titles { flex: 1 1 24rem; min-width: 0; }
+  /* No room beside the title: a full row of their own, with the save state under the way back and the acts at the right edge. */
+  @media (min-width: 601px) and (max-width: 1240px) {
+    header:not(.row) > :global(.actions) { flex: 1 0 100%; justify-content: space-between; }
+    header:not(.row) > :global(.actions > .save-state) { flex: 0 1 auto; width: auto; justify-content: flex-start; }
+  }
   h1 { margin: 2px 0 0; font-family: var(--font-title); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   nav { order: 2; flex: 1 0 100%; display: flex; gap: var(--space-5); }
   nav a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; text-decoration: none; color: var(--ink-canvas-secondary); border-bottom: 3px solid transparent; transition: color 120ms ease; }
