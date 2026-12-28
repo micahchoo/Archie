@@ -1,5 +1,10 @@
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
+import { chooseFiles } from './from-computer.js';
 import { expectStored, storedExhibits } from './stored-text.js';
+
+const voynich = resolve(process.cwd(), 'public/voynich');
 
 async function createEmpty(page: import('@playwright/test').Page, title: string) {
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
@@ -19,7 +24,7 @@ async function seedThree(page: import('@playwright/test').Page) {
 }
 
 function card(page: import('@playwright/test').Page, title: string) {
-  return page.getByRole('button', { name: new RegExp(`^${title} \\d+ media items`) });
+  return page.getByRole('button', { name: new RegExp(`^${title} \\d+ media items?`) });
 }
 
 test('STU-LIB-002/003/009 the chosen view, search, and Select all each cover the right exhibits', async ({ page }) => {
@@ -134,7 +139,7 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
 });
 
 test('the keyboard keeps its place in a scrolled library: a bar control does not move the page, and a card stops below the bar', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 640 });
+  await page.setViewportSize({ width: 390, height: 480 });
   await seedThree(page);
   const newExhibit = page.getByRole('button', { name: /New exhibit/ });
   const scrollY = () => page.evaluate(() => window.scrollY);
@@ -149,6 +154,13 @@ test('the keyboard keeps its place in a scrolled library: a bar control does not
   expect(await scrollY()).toBe(start);
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('searchbox', { name: 'Search exhibits and media' })).toBeFocused();
+  expect(await scrollY()).toBe(start);
+  // On a phone the view row has scrolled away. The keyboard still reaches it, in view.
+  const allImages = page.getByRole('button', { name: 'All images', exact: true });
+  await expect(allImages).not.toBeInViewport();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
+  await expect(allImages).toBeFocused();
+  await expect(allImages).toBeInViewport({ ratio: 1 });
   expect(await scrollY()).toBe(start);
 
   await card(page, 'Alpha').focus();
@@ -172,4 +184,50 @@ test('the library search field does not move when the view changes or a search s
   await expect(page.getByText('Exhibits (1)', { exact: true })).toBeVisible();
   await expect(allImages).toBeVisible();
   expect(await left()).toBe(start);
+});
+
+test('the library sort puts exhibits in the chosen order everywhere, is remembered, and leaves library order alone', async ({ page }) => {
+  const names = readdirSync(voynich).filter((f) => f.endsWith('.jpg'));
+  const create = async (title: string, photos: number) => {
+    if (photos === 0) return createEmpty(page, title);
+    await page.getByRole('button', { name: /New exhibit/ }).first().click();
+    await chooseFiles(page, names.slice(0, photos).map((f) => resolve(voynich, f)));
+    await page.getByRole('dialog').getByRole('textbox').first().fill(title);
+    await page.getByRole('button', { name: 'Create exhibit', exact: true }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expectStored(page, title);
+    await page.getByRole('button', { name: /Exhibits/ }).first().click();
+  };
+  const inOrder = (...titles: string[]) => expect(page.locator('main > ul .title')).toHaveText(titles);
+  const sort = page.getByRole('combobox', { name: 'Sort exhibits' });
+
+  await page.goto('/studio/');
+  await create('Plates 10', 0);
+  await expect(sort).toHaveCount(0); // one exhibit has no order
+  await create('Plates 2', 2);
+  await create('Atlas', 1);
+  await expect(sort).toHaveValue('library');
+  await inOrder('Plates 10', 'Plates 2', 'Atlas');
+
+  await sort.selectOption({ label: 'Number of items' });
+  await inOrder('Plates 2', 'Atlas', 'Plates 10');
+  await sort.selectOption({ label: 'Name' });
+  await inOrder('Atlas', 'Plates 2', 'Plates 10'); // 2 comes before 10
+  await page.reload();
+  await expect(sort).toHaveValue('name');
+  await inOrder('Atlas', 'Plates 2', 'Plates 10');
+
+  // Shift-click takes the range that is on the screen, and a search keeps the order.
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await card(page, 'Atlas').click();
+  await card(page, 'Plates 2').click({ modifiers: ['Shift'] });
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+  await expect(card(page, 'Plates 10')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('searchbox', { name: 'Search exhibits and media' }).fill('Plates');
+  await expect(page.getByText('Exhibits (2)', { exact: true })).toBeVisible();
+  await expect(page.locator('.results .card .title')).toHaveText(['Plates 2', 'Plates 10']);
+
+  // A sort is a view: what is stored, and so what is published, keeps its order.
+  const own = (await storedExhibits(page)).map((e) => e.title).filter((t) => /^(Plates|Atlas)/.test(t));
+  expect(own).toEqual(['Plates 10', 'Plates 2', 'Atlas']);
 });

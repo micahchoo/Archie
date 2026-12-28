@@ -1,7 +1,7 @@
 // Archie-2308 (library home layout) — pure helpers: the project bar's one-line location phrase, the
 // Examples-shelf default-open predicate, and the own/example split that leads the grid.
 import { describe, it, expect } from "vitest";
-import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits } from "./library-home.js";
+import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
 import type { Binding } from "@render/core";
 
 describe("bindingLocationLabel", () => {
@@ -58,5 +58,21 @@ describe("partitionExhibits", () => {
     const { own, examples } = partitionExhibits(exhibits.filter((e) => !isTemplate(e.slug)), isTemplate);
     expect(examples).toEqual([]);
     expect(own.length).toBe(2);
+  });
+});
+
+describe("sortExhibits", () => {
+  const ex = (title: string, items: number) => ({ title, objects: Array(items).fill(0) });
+  const library = [ex("Box 10", 1), ex("box 2", 3), ex("Atlas", 1)];
+  const titles = (sort: "library" | "name" | "items") => sortExhibits(library, sort).map((e) => e.title);
+
+  it("names sort as a person reads them: numbers by value, capitals ignored", () => {
+    expect(titles("name")).toEqual(["Atlas", "box 2", "Box 10"]);
+  });
+  it("the largest exhibit is first, and equal sizes keep library order", () => {
+    expect(titles("items")).toEqual(["box 2", "Box 10", "Atlas"]);
+  });
+  it("library order is the default and no sort changes the library itself", () => {
+    expect(titles("library")).toEqual(["Box 10", "box 2", "Atlas"]);
   });
 });
