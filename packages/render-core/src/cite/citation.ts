@@ -52,6 +52,9 @@ export interface CitationInput {
   url?: string;
   /** Already-resolved rights for the cited thing: credit, licence, Dublin Core. */
   rights?: RightsFields;
+  /** When the website was published (ISO 8601). `dcterms:date` is no answer to that: it is the date of the thing in
+   *  the picture, and gave a web page the year 1404. */
+  publishedAt?: string;
   /** Stable id for the CSL item — the note's logical id, the object id, the slug. */
   id?: string;
   /** `graphic` for an object/note on an image, `chapter` for a narrative section. Default `graphic`. */
@@ -83,7 +86,7 @@ export function cslName(full: string): CslName {
   return { family: parts[parts.length - 1]!, given: parts.slice(0, -1).join(" ") };
 }
 
-/** First 4-digit year in a free-text date ("ca. 1404–1438" → 1404). Undefined when there is none —
+/** First 4-digit year in a date ("ca. 1404–1438" → 1404). Undefined when there is none —
  *  never a guess: a wrong year in a citation is worse than an absent one. */
 export function yearOf(text: string | undefined): number | undefined {
   const m = text?.match(/\b(\d{4})\b/);
@@ -95,8 +98,7 @@ export function cslItemFor(input: CitationInput): CslItem {
   const md = input.rights?.metadata;
   const creators = metaValues(md, "dcterms:creator");
   const publisher = metaValues(md, "dcterms:publisher")[0];
-  const date = metaValues(md, "dcterms:date")[0];
-  const year = yearOf(date);
+  const year = yearOf(input.publishedAt);
   const credit = input.rights?.requiredStatement?.value;
   return {
     id: input.id ?? input.title,

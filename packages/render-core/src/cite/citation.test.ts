@@ -60,12 +60,16 @@ describe("yearOf", () => {
 });
 
 describe("cslItemFor — quire's field mapping", () => {
-  it("maps Dublin Core onto author / publisher / issued", () => {
+  it("maps Dublin Core onto author / publisher", () => {
     const item = cslItemFor({ title: "f1r", containerTitle: "Voynich folios", rights: voynich });
     expect(item.author).toEqual([{ family: "Moseley", given: "Christopher" }]);
     expect(item.publisher).toBe("Beinecke Rare Book & Manuscript Library");
-    expect(item.issued).toEqual({ "date-parts": [[1404]] });
     expect(item["container-title"]).toBe("Voynich folios");
+  });
+
+  it("has the year in which the website was published, and never that of the thing in the picture", () => {
+    expect(cslItemFor({ title: "f1r", rights: voynich }).issued).toBeUndefined(); // the vellum is of 1404: the exhibit is not
+    expect(cslItemFor({ title: "f1r", rights: voynich, publishedAt: "2026-12-28T10:00:00Z" }).issued).toEqual({ "date-parts": [[2026]] });
   });
 
   it("carries the requiredStatement — a MUST-display credit must survive being pasted", () => {
@@ -105,9 +109,10 @@ describe("citationText", () => {
       containerTitle: "Voynich folios",
       url: "https://host/#/voynich/o/ex-voynich.o1",
       rights: voynich,
+      publishedAt: "2026-12-28T10:00:00Z",
     });
     expect(text).toBe(
-      "Christopher Moseley. “f1r.” Voynich folios. Beinecke Rare Book & Manuscript Library, 1404. " +
+      "Christopher Moseley. “f1r.” Voynich folios. Beinecke Rare Book & Manuscript Library, 2026. " +
         "Beinecke Rare Book & Manuscript Library, Yale University — MS 408 (public domain). " +
         "http://creativecommons.org/publicdomain/mark/1.0/. " +
         "https://host/#/voynich/o/ex-voynich.o1",
