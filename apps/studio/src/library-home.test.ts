@@ -76,6 +76,8 @@ describe("sortExhibits", () => {
     const at = (title: string, changedAt?: string) => ({ ...ex(title, 1), ...(changedAt ? { changedAt } : {}) });
     const dated = [at("never"), at("spring", "2026-04-02T10:00:00Z"), at("not since"), at("today", "2026-12-27T09:00:00.500Z")];
     expect(sortExhibits(dated, "recent").map((e) => e.title)).toEqual(["today", "spring", "never", "not since"]);
+    const unreadable = [at("spring", "2026-04-02T10:00:00Z"), at("unreadable", "long ago"), at("today", "2026-12-27T09:00:00.500Z")];
+    expect(sortExhibits(unreadable, "recent").map((e) => e.title)).toEqual(["today", "spring", "unreadable"]);
   });
   it("library order is the default and no sort changes the library itself", () => {
     expect(titles("library")).toEqual(["Box 10", "box 2", "Atlas"]);
