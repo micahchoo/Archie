@@ -2766,6 +2766,7 @@
 {#if vs.currentExhibit && addMediaOpen && CreateExhibitDialogLazy.current}
   <CreateExhibitDialogLazy.current
     scope={{ kind: "add-to-exhibit", slug: vs.currentSlug, title: vs.currentExhibit.title }}
+    here={vs.OBJECTS}
     oncreate={() => {}}
     takelibrary={takeLibrary}
     oncreatefromfolder={addFiles}
