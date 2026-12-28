@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
+import { drawBox } from './draw-box.js';
+import { openFromComputer } from './from-computer.js';
 import { openLocalArticle } from './local-article.js';
 
 test('starting the narrative, or opening a section from the overview, shows the narrative', async ({ page }) => {
@@ -132,4 +136,94 @@ test('going to a section scrolls only the sidebar, and the top bar stays on scre
   // A page taller than its window is what let the whole app scroll with the section.
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
   await expect(page.getByRole('button', { name: 'Help' })).toBeInViewport({ ratio: 1 });
+});
+
+const chooser = (page: Page) => page.getByRole('dialog', { name: 'Item for “Opening”' });
+const openSection = (page: Page) => page.getByRole('listitem').filter({ has: titleField(page) });
+
+test('a section changes its item in place, and the area on the old item is one press away', async ({ page }) => {
+  await openNarrative(page, []);
+  // The button names the item in view, because that is what the section will show.
+  await page.getByRole('button', { name: 'Add a section with article' }).click();
+  await page.keyboard.type('Opening');
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Set area' }).click();
+  const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
+  await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.16], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.30]);
+  await expect(openSection(page)).toContainText('area set');
+
+  const change = page.getByRole('button', { name: /^Change the item/ });
+  await change.click();
+  await expect(chooser(page).getByRole('button', { name: /article/ })).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Escape');
+  await expect(change).toBeFocused();
+  await change.click();
+  await chooser(page).getByRole('button', { name: /^herbal/ }).click();
+
+  await expect(chooser(page)).toHaveCount(0);
+  await expect(change).toBeFocused();
+  await expect(openSection(page)).toContainText('herbal');
+  await expect(openSection(page)).toContainText('Whole item'); // the area belonged to the old item
+  await expect(page.getByRole('navigation', { name: 'Exhibit objects' }).locator('[aria-current]')).toContainText('herbal');
+
+  await page.getByRole('button', { name: 'Go back to article' }).click();
+  await expect(openSection(page)).toContainText('area set');
+  await expect(page.getByRole('navigation', { name: 'Exhibit objects' }).locator('[aria-current]')).toContainText('article');
+});
+
+test('a section whose item was removed opens from the overview and takes another item', async ({ page }) => {
+  await openNarrative(page, ['Opening']);
+  await page.getByRole('button', { name: 'Remove from exhibit' }).click();
+  await page.getByRole('button', { name: 'Remove it anyway' }).click();
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: /Opening.*Media item removed/ }).click();
+
+  await openSection(page).getByRole('button', { name: 'Choose an item' }).click();
+  await chooser(page).getByRole('button', { name: /^herbal/ }).click();
+  await expect(openSection(page)).not.toContainText('Media item removed');
+
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await expect(page.getByRole('group', { name: 'Media items — reading order' }).getByRole('button', { name: /^Section 1 herbal/ })).toBeVisible();
+});
+
+test('with many items, the chooser starts at the one that is shown and finds another by its title', async ({ page }) => {
+  await page.goto('/studio/');
+  await page.getByRole('button', { name: /New exhibit/ }).first().click();
+  await openFromComputer(page);
+  const buffer = readFileSync(resolve(process.cwd(), 'public/voynich/article.png'));
+  await page.getByLabel('Choose images', { exact: true }).setInputFiles(
+    Array.from({ length: 30 }, (_, i) => ({ name: `leaf ${i + 101}.png`, mimeType: 'image/png', buffer })));
+  await page.getByLabel('Exhibit title').fill('Leaves');
+  await page.getByRole('button', { name: /Create exhibit/ }).click();
+  await page.getByRole('button', { name: /^\d+ leaf 128$/ }).click();
+  await page.getByRole('button', { name: /^Narrative/ }).click();
+  await page.getByRole('button', { name: 'Add a section with leaf 128' }).click();
+  await page.keyboard.type('Opening');
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: /^Change the item/ }).click();
+  await expect(chooser(page).getByRole('button', { name: /leaf 128/ })).toBeInViewport();
+  await page.keyboard.type('none such'); // the field has the focus
+  await expect(chooser(page).getByRole('status')).toHaveText('No title matches “none such”.');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('103');
+  await page.keyboard.press('Enter');
+  await expect(chooser(page)).toHaveCount(0);
+  await expect(openSection(page)).toContainText('leaf 103');
+});
+
+test('on a phone the page stays at the section when its item changes, and Go to shows the canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); // the canvas, the notes and the narrative stack, so the page scrolls
+  await openNarrative(page, ['Opening']);
+  const change = page.getByRole('button', { name: /^Change the item/ });
+  for (const item of [/^herbal/, /^article/, /^herbal/]) {
+    await change.click();
+    await chooser(page).getByRole('button', { name: item }).click();
+    await expect(change).toBeFocused();
+    await page.waitForTimeout(1000); // a smooth scroll of the page would take less
+    await expect(change).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.getByRole('navigation', { name: 'Exhibit objects' }).getByRole('button', { name: /article/ }).click();
+  await page.getByRole('button', { name: /^Go to herbal/ }).click();
+  await expect(page.locator('.canvas-plate').first()).toBeInViewport({ ratio: 0.9 });
 });

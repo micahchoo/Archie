@@ -297,7 +297,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
 
     // The question before a removal is the longest text in the bar for selected media.
     await page.getByRole('button', { name: 'Select', exact: true }).click();
-    await page.getByRole('button', { name: /^1 article$/ }).click();
+    await page.getByRole('button', { name: /^Section 1 article$/ }).click();
     await page.getByRole('button', { name: 'Remove 1', exact: true }).click();
     await expect(page.getByRole('alert').getByText('shows this item')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove 1 anyway' })).toBeInViewport({ ratio: 1 });
@@ -311,7 +311,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByRole('button', { name: /^1 article$/ }).click();
+    await page.getByRole('button', { name: /^Section 1 article$/ }).click();
     const canvas = page.locator('.canvas-plate');
     await expect(canvas).toBeVisible();
     await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
