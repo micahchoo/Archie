@@ -4,8 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the last release, `v1.3` (2026-12-28), which the CDN examples name.
-[From v1.2 to v1.3](#from-v12-to-v13) lists what differs.
+This reference describes the last release, `v1.4` (2026-12-28), which the CDN examples name.
+[From v1.3 to v1.4](#from-v13-to-v14) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -15,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.3/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.4/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -25,19 +25,19 @@ Add the module script once per page:
 
 Replace the sample `src` with your published-tree base URL or hosted `.archie.zip` URL.
 
-The script URL pins the `v1.3` git tag, so your page keeps that version until you change the URL.
+The script URL pins the `v1.4` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-AvpR8n2am1mRuUZrrCplsxNeOpdk/ThnKIq+gYSH4PSJ+SVR2ACJdZA3LzcyBgJG"
+integrity="sha384-iKecsdT6H3Ocyrko8bY01okkelLQt2DX+ZcqXgA6tBT8/8ufEZWHLx8XvbDu/cu5"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the `v1.3` git tag.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.4` git tag.
 On 2026-12-28 every file in `dist/` came from the CDN with the bytes of that tag.
 The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash, so a build of your own needs another one.
@@ -225,6 +225,17 @@ Same-origin reads do not require CORS permission.
 
 Configure the host page's Content Security Policy to permit the runtime and the resources your library needs.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
+
+## From v1.3 to v1.4
+
+A page that names `v1.3` stays as it is. When you change the URL to `v1.4`, the attributes, target routes, methods and height messages work as before.
+These things differ:
+
+- A map shows the credit of its maker, such as "© OpenStreetMap contributors", in its lower left corner.
+- A link to a place in the same library opens in the viewer, also when the author wrote it with the address of another copy.
+- A search finds the words in any order, and shows close matches when nothing has the words as they were typed.
+- Titles, summaries and details keep the line ends that the author gave them.
+- The page moves less while the library loads.
 
 ## From v1.2 to v1.3
 
