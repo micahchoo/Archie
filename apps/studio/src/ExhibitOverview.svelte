@@ -521,8 +521,8 @@
 {#snippet facts(o: OverviewObject)}
   {@const n = noteCountOf(o.id)}
   {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{" "}{/if}
-  {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
   {#if o.id === coverId}<span class="none" title="The library shows this picture for the exhibit">Cover</span>{" "}{/if}
+  {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
   {#if sortMode === "date"}{@const date = dateOf(o)}<span class="date" class:none={!date} dir="auto">{date || "No date"}</span>{" "}{/if}
   {#if searching}{@const why = foundLine(o, search, found)}{#if why}<span class="none why" dir="auto">{why}</span>{" "}{/if}{/if}
 {/snippet}
@@ -795,7 +795,7 @@
   .open .name { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .open .name.none { font-size: var(--text-ui-sm); }
   .open .use { flex: none; width: 9rem; }
-  .open .facts { flex: none; max-width: 45%; min-height: 0; padding: 0; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+  .open .facts { flex: none; width: 13rem; min-height: 0; padding: 0; justify-content: flex-end; font-variant-numeric: tabular-nums; }
   .selecting .open { padding-left: 1.75rem; }
   .open .checkbox { top: calc(50% - 0.575rem); left: 0.25rem; }
 
@@ -814,7 +814,7 @@
     .open .name { grid-column: 3; align-self: end; }
     .open .order { min-width: 1.5rem; }
     .open .use { display: none; }
-    .open .facts { grid-column: 3; align-self: start; max-width: none; justify-content: flex-start; }
+    .open .facts { grid-column: 3; align-self: start; width: auto; justify-content: flex-start; }
     .open .name { -webkit-line-clamp: 3; line-clamp: 3; }
     form { gap: var(--space-1); }
     form input { width: 2.9rem; padding: 0 var(--space-1); }
