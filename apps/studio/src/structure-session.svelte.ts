@@ -26,6 +26,7 @@ import {
   type SectionLog,
 } from "@render/core";
 import { reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
+import { canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, type SectionConflict, type SectionSide } from "./section-versions.js";
 import { structureRevlogEnabled } from "./feature-flags.js";
 
 export interface StructureSessionDeps {
@@ -114,7 +115,43 @@ export function createStructureSession(deps: StructureSessionDeps) {
     });
   }
 
+  function change(slug: string, next: (log: SectionLog) => SectionLog | null): Section[] | null {
+    const log = s.logs[slug];
+    if (!enabled() || log === undefined || corrupt.has(slug)) return null;
+    const changed = next(log);
+    if (!changed) return null;
+    s.logs[slug] = changed;
+    schedulePersist(slug);
+    return project(slug)!.sections;
+  }
+
   return {
+    /** The sections with competing versions, each with all of them. None in a store that cannot be written. */
+    conflicts(slug: string): SectionConflict[] {
+      const log = s.logs[slug];
+      return enabled() && log !== undefined && !corrupt.has(slug) ? sectionConflicts(log) : [];
+    },
+
+    /** Settle a section by one of its versions. Returns the sections as they are then, for `library.json`, or null
+     *  when there is nothing to settle. */
+    keepVersion(slug: string, id: string, rev: string): Section[] | null {
+      return change(slug, (log) => keepSection(log, id, rev, { lastEditor: deps.author() }));
+    },
+
+    /** Take `keepVersion` back: the versions compete again. Null when the section has gone on another way. */
+    reopen(slug: string, id: string, kept: SectionSide, others: readonly SectionSide[]): Section[] | null {
+      return change(slug, (log) => reopenSection(log, id, kept, others));
+    },
+    canReopen(slug: string, id: string, kept: SectionSide): boolean {
+      const log = s.logs[slug];
+      return log !== undefined && !corrupt.has(slug) && canReopen(log, id, kept);
+    },
+    /** The one version of a section now, deleted or not. */
+    headOf(slug: string, id: string): SectionSide | undefined {
+      const heads = headsOfId(s.logs[slug] ?? [], id);
+      return heads.length === 1 ? heads[0] : undefined;
+    },
+
     /**
      * Load (once per slug) the exhibit's structure log — called on exhibit open when the flag is on.
      * A log without some of the array's sections is the first flag-on run over an exhibit authored

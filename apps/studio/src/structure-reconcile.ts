@@ -11,8 +11,8 @@
 // Plural-head GATE (merge contract C4, same UI contract as annotations): a section with plural
 // heads refuses edit/reorder/delete here — the append family would throw (appendEdit-refuses-
 // plural-heads is a feature); we skip BEFORE appending and report the local ids in `gated` so the
-// UI can disable affordances. Conflict RESOLUTION is the Studio-UX map's territory
-// (Archie-d71c/90f1) — deliberately not built here.
+// UI can disable affordances. The choice between the versions is in
+// section-versions.ts.
 import {
   appendDeleteSection,
   appendEditSection,

@@ -33,6 +33,9 @@ export interface NewNote {
   /** Geographic anchor (geo-truth, ADR-0015) for a Map note, or undefined = none. */
   geo?: GeoAnchor;
   motivation?: string | string[];
+  /** Who wrote these words, when it is not the editor of this session: a colleague's version that becomes a note of
+   *  its own. Omitted = the editor of this session. */
+  lastEditor?: ClientId;
 }
 
 export interface NoteEdit {
@@ -211,7 +214,7 @@ export class AnnotationSession {
     const record = newRecord({
       ...(input.logicalId !== undefined ? { logicalId: input.logicalId } : {}),
       target: input.target,
-      lastEditor: this.stamp(),
+      lastEditor: input.lastEditor ?? this.stamp(),
       ...(input.body !== undefined ? { body: input.body } : {}),
       ...(input.reading !== undefined ? { reading: input.reading } : {}),
       ...(input.section !== undefined ? { section: input.section } : {}),
