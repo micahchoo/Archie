@@ -90,7 +90,7 @@
 
  /* ── Type: one token for each role. fonts.css says which face has it.
     title    FOP VHS         the name of a library or an exhibit, at 28 px or more
-    heading  LARAZ           a short line that a person looks at: a name or a heading, at 18 px or more
+    heading  LARAZ           a short line that a person looks at: a name or a heading, at 18 px or more, and a page's tab
     ui       Source Sans 3   what a person uses or scans: controls, labels, counts, tables, help
     reading  Source Serif 4  what an author wrote to be read: notes, narrative, descriptions
     LARAZ has one weight, narrow spaces and only the letters of English. "Archie Heading" takes the rest from Source Sans.
@@ -178,13 +178,17 @@ h1 { --font-display: var(--font-title); --font-body: var(--font-heading); }
 .about-page h1 { --font-body: var(--font-title); }
 /* Heading. LARAZ has one weight, so what stands in for a missing letter must have that weight too. */
 .sections h2 button, .item-name { --font-body: var(--font-heading); }
+:is(.gallery, .overview) .empty { --font-body: var(--font-heading); }
 .canvas-dialog > :is(.head, header) > h2 { font-family: var(--font-heading) !important; }
 h1, .sections h2 button, .item-name, .canvas-dialog > :is(.head, header) > h2, .no-media h2, .section .title textarea,
 .card :is(.title, .c-title) { font-weight: 400 !important; word-spacing: 0.08em; }
+/* The pages of an exhibit and of the library: Archie's own few words, so LARAZ is clear at 16 px too. A count is not. */
+[aria-label="Pages of this exhibit"] a, [aria-label="Library view"] button { --font-ui: var(--font-heading); font-weight: 400 !important; word-spacing: 0.08em; }
+[aria-label="Pages of this exhibit"] a span, [aria-label="Library view"] button span { font-family: var(--font-body); }
 /* Too small for a heading: a label. */
 .x-title, .b-head, .d-title, .cite-card { --font-display: var(--font-ui); }
 /* Reading. A link card in a text is a control, not a part of the text. */
-.prose, .prose-body, .note-body, .passage, .blurb, .summary, .lede, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-reading); }
+.prose, .prose-body, .note-body, .passage, .intro .blurb, :is(.about-page, .overview) .summary, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-reading); }
 .cite-card { --font-body: var(--font-ui); }
 
 /* TRIAL ONLY. Components still space and capitalise their labels, each in its own rule. This stands in for the removal
