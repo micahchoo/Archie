@@ -144,7 +144,7 @@ Three zones, left-to-right:
 
 **Object rail:** One row, 70px: previous, "4 of 120" and next, then the scrolling thumbnails, then collapse. The stepper stands outside the scroller, so it covers no picture; the position leads back to the open item. Each tile has a fixed width, its label, and a note count only when it has notes. The active object gets the accent border.
 
-**Tool strip:** One row above the canvas, never two: "New note in <reading>", Box, Outline, Whole image, then undo, redo and zoom. In a narrow strip the signs go first, then the zoom, then the words of the reading. The reading leads to the Readings panel.
+**Tool strip:** One row above the canvas, two only below 360px: "New note in <reading>", Box, Outline, Whole image, then undo, redo and zoom. In a narrow strip the signs go first, then the zoom, then the words of the reading. The reading leads to the Readings panel.
 
 **Canvas:** The OSD viewer. Fills available space. Dark background. Drawing mode overlays the annotation tool (crosshair cursor in accent color). Annotation shapes render as stroke-over-stroke outlines (1px light + 1px dark). Selected annotation shows accent outline + popup at region.
 

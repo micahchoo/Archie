@@ -2402,7 +2402,7 @@
     <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
-    <div class="place"><h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}</div>
+    <div class="place"><h1 class="wordmark" title={vs.currentExhibit?.title}>{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb" title={vs.current.label}>› {vs.current.label}</span>{/if}</div>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
          ("New note" in the notes pane, or narrative camera framing). -->
     <div class="hdr-actions">
@@ -3044,6 +3044,13 @@
   /* Exhibit and object share the room that the controls leave. When that is less than the basis, the row wraps. */
   .place { flex: 1 1 14rem; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .place h1 { display: inline; }
+  /* One line beside the panels: a rename is stored on the press of the next click, and a header that then loses a line
+     moves the tools from under the pointer. */
+  @media (min-width: 900px) {
+    .place { display: flex; align-items: baseline; }
+    .place > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .place h1 { flex: none; max-width: 60%; } /* a long item title must not squeeze out the exhibit's name */
+  }
   .hdr-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
@@ -3101,8 +3108,8 @@
 
   /* Breadcrumb crumb — the object level of "Exhibit › Object" (the spine is exhibit-level, notes object-level). */
   .crumb { font-family: var(--font-display); font-size: 1.2rem; font-weight: 300; color: var(--ink-canvas-secondary); margin-left: var(--space-1); }
-  /* New-note tool strip (Archie-d48e / Archie-a9fc): its own row above .canvas-plate, never over the image, and always
-     ONE row, so the image keeps its height. What gives way when the row is narrow: the reading's name, then its words. */
+  /* New-note tool strip (Archie-d48e / Archie-a9fc): its own row above .canvas-plate, never over the image, and ONE
+     row from 360px up, so the image keeps its height. What gives way when the row is narrow: the reading's name, then its words. */
   .tool-strip { container: tool-strip / inline-size; border-bottom: 1px solid var(--border-canvas); background: var(--surface-canvas-raised); }
   .ts-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-4); }
   .ts-dest { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -3135,11 +3142,12 @@
   @container tool-strip (max-width: 44rem) { .ts-glyph { display: none; } }
   @container tool-strip (max-width: 40rem) { .tool-strip .ts-zoom { display: none; } }
   @container tool-strip (max-width: 30rem) {
-    .ts-row { gap: var(--space-1); padding-inline: var(--space-2); }
+    .ts-row { flex-wrap: wrap; gap: var(--space-1); padding-inline: var(--space-2); } /* a second row only where a tool would leave the screen */
     .ts-dest { flex: none; }
     .ts-lead, .ts-rd-name { position: absolute; clip-path: inset(50%); }
     .ts-rd { justify-content: center; }
   }
+  @container tool-strip (max-width: 24rem) { .tool-strip .ts-tool { padding-inline: var(--space-2); letter-spacing: 0; } }
 
   /* Navigator accordion row (Archie-d48e) — a collapsed panel header that toggles open: the ▸ caret, the
      panel title, and the count/status. Full-width quiet button; the caret rotates when open. */

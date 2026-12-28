@@ -59,6 +59,33 @@ for (const [width, tall] of [[1440, 900], [1024, 768], [390, 844]] as const) {
   });
 }
 
+for (const [width, rows] of [[360, 1], [320, 2]] as const) {
+  test(`at ${width} px every tool can be reached, and the page does not scroll sideways`, async ({ page }) => {
+    await openLocalArticle(page);
+    await addReading(page, "Families");
+    await page.setViewportSize({ width, height: 800 });
+    await expect(async () => expect(await height(page, ".tool-strip")).toBeLessThan(rows * 45)).toPass();
+    for (const tool of [/Box/, /Whole image/, /Redo note/]) await expect(page.locator(".tool-strip").getByRole("button", { name: tool })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("a click on a tool counts when it also ends the typing of a shorter title", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openLocalArticle(page);
+  const title = page.getByRole("textbox", { name: "Object label" });
+  await title.fill("Letters from the coast, the long winter of 1952, and what the harbour master wrote about it");
+  await title.press("Enter");
+  await expect(rail(page)).toContainText("Letters from the coast");
+  const top = async () => (await page.locator(".tool-strip").boundingBox())!.y;
+  const before = await top();
+  await title.fill("Letters");
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await expect(page.locator(".note-editor-region")).toBeVisible();
+  // The new title is stored between press and release: tools that move then lose the click.
+  expect(await top()).toBe(before);
+});
+
 test("in a medium window the sidebar starts at its edge tab, and the author's own choice stays", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openLocalArticle(page);
