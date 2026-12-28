@@ -1075,7 +1075,7 @@
     const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
     await lib.addExhibit(copy.exhibit);
     await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
-    undoWire.batch(() => { for (const n of copy.notes) undoWire.createNote(n); });
+    undoWire.startWith(copy.notes);
     await save();
     keeping = false;
   }
