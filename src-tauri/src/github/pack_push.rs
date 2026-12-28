@@ -18,6 +18,8 @@ const COMMIT_MESSAGE: &str = "Publish to the web";
 // We name the local ref explicitly rather than trusting `Repository::init`'s default branch, which the
 // spike found is NOT reliably `main`/`master` across libgit2 builds.
 const LOCAL_PUSH_REF: &str = "refs/heads/gh-pages";
+/// In bytes. See `send_large_files_whole`.
+const LARGEST_COMPARED: i64 = 50_000;
 
 /// The push outcome. `apps/studio/src/deploy/deploy-flows.svelte.ts` reads it as `{ commitSha }`.
 #[derive(Serialize)]
@@ -52,41 +54,22 @@ fn not_published(reason: &str) -> DeployError {
 /// parented on `base` when the remote branch already had one (see `fetch_base`). Returns the new
 /// commit's oid. The site replaces everything that `base` has, but for the author's own web address: GitHub keeps it in
 /// the branch, and without it the site goes back to `github.io`. The `.git` directory libgit2 creates inside `dir` is never itself added to the
-/// tree (libgit2 skips it).
+/// tree (`list_files` skips it).
 fn stage_and_commit(
     repo: &git2::Repository,
     base: Option<git2::Oid>,
 ) -> Result<git2::Oid, DeployError> {
-    let mut index = repo.index().map_err(push_err)?;
-    index
-        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
-        .map_err(push_err)?;
     // A `base` that we can't read is an error, never "no parent" and never "no web address".
     let unreadable = |err: git2::Error| not_published(&push_err(err).message);
     let parent = base.map(|oid| repo.find_commit(oid)).transpose().map_err(unreadable)?;
     let root = parent.as_ref().map(|commit| commit.tree()).transpose().map_err(unreadable)?;
+    let mut index =
+        index_of_site(repo, root.as_ref()).map_err(|err| not_published(&err.to_string()))?;
     let domain = root.as_ref().and_then(domain_file);
     if let Some(id) = domain.filter(|_| index.get_path(Path::new(DOMAIN_FILE), 0).is_none()) {
-        let never = git2::IndexTime::new(0, 0);
-        index
-            .add(&git2::IndexEntry {
-                ctime: never,
-                mtime: never,
-                dev: 0,
-                ino: 0,
-                mode: 0o100644,
-                uid: 0,
-                gid: 0,
-                file_size: 0,
-                id,
-                flags: 0,
-                flags_extended: 0,
-                path: DOMAIN_FILE.into(),
-            })
-            .map_err(push_err)?;
+        index.add(&entry_of(DOMAIN_FILE.to_string(), id)).map_err(push_err)?;
     }
-    index.write().map_err(push_err)?;
-    let tree_oid = index.write_tree().map_err(push_err)?;
+    let tree_oid = index.write_tree_to(repo).map_err(push_err)?;
     let tree = repo.find_tree(tree_oid).map_err(push_err)?;
 
     let sig = git2::Signature::now(COMMIT_NAME, COMMIT_EMAIL).map_err(push_err)?;
@@ -108,6 +91,99 @@ fn stage_and_commit(
         &parent_refs,
     )
     .map_err(push_err)
+}
+
+/// List every file of the site in a new index, and store in `repo` those that `published`, the server's commit, does
+/// not have. To store a file is to compress it, and an update would do that for every photo, for nothing.
+///
+/// Not `Index::add_all`: that obeys the author's own git settings, so it leaves out what their ignore list names,
+/// changes line ends, and takes `A.jpg` and `a.jpg` for one file. An index without a repository reads no settings, and
+/// the object store takes bytes as they are.
+fn index_of_site(
+    repo: &git2::Repository,
+    published: Option<&git2::Tree>,
+) -> Result<git2::Index, Box<dyn std::error::Error>> {
+    // Not `workdir()`, which a setting can move. The repository is always the `.git` of the staged folder.
+    let site = repo.path().parent().unwrap_or(repo.path());
+    let mut files = Vec::new();
+    list_files(site, "", &mut files)?;
+    let mut on_server = std::collections::HashSet::new();
+    if let Some(published) = published {
+        published.walk(git2::TreeWalkMode::PreOrder, |_, entry| {
+            if entry.kind() == Some(git2::ObjectType::Blob) {
+                on_server.insert(entry.id());
+            }
+            git2::TreeWalkResult::Ok
+        })?;
+        // libgit2 refuses to name a file that is not in this repository. It is one switch for the whole program, so it
+        // stays off: to turn it on again would stop another publish half-way. Only the publish uses libgit2, and the
+        // push still stops at a file that neither side has.
+        git2::opts::strict_object_creation(false);
+    }
+    let odb = repo.odb()?;
+    let mut index = git2::Index::new()?;
+    for name in files {
+        let path = site.join(&name);
+        if !on_server.is_empty() {
+            let id = git2::Oid::hash_file(git2::ObjectType::Blob, &path)?;
+            if on_server.contains(&id) {
+                index.add(&entry_of(name, id))?;
+                continue;
+            }
+        }
+        let mut file = std::fs::File::open(&path)?;
+        let mut stored = odb.writer(file.metadata()?.len().try_into()?, git2::ObjectType::Blob)?;
+        std::io::copy(&mut file, &mut stored)?;
+        index.add(&entry_of(name, stored.finalize()?))?;
+    }
+    Ok(index)
+}
+
+/// Every file under `site`, as git names it: from the top, with `/` on every system.
+fn list_files(site: &Path, folder: &str, files: &mut Vec<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(site.join(folder))? {
+        let entry = entry?;
+        let name = entry.file_name().into_string().map_err(|name| {
+            std::io::Error::other(format!("The file name {name:?} is not valid text."))
+        })?;
+        let path = format!("{folder}{name}");
+        if !entry.file_type()?.is_dir() {
+            files.push(path);
+        } else if path != ".git" {
+            list_files(site, &format!("{path}/"), files)?;
+        }
+    }
+    Ok(())
+}
+
+/// An index entry for a file of a site. A web page needs no other mode, whatever the disk says.
+fn entry_of(name: String, id: git2::Oid) -> git2::IndexEntry {
+    let never = git2::IndexTime::new(0, 0);
+    git2::IndexEntry {
+        ctime: never,
+        mtime: never,
+        dev: 0,
+        ino: 0,
+        mode: 0o100644,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id,
+        flags: 0,
+        flags_extended: 0,
+        path: name.into_bytes(),
+    }
+}
+
+/// git compares every two files of about one size, to send only the difference. Photos have nothing in common, and for
+/// them this takes most of the time of a first publish. So a file above `LARGEST_COMPARED` is sent as it is.
+/// libgit2 1.9 reads this limit from the first key by mistake, and 2.0 from the second, which is git's own.
+fn send_large_files_whole(repo: &git2::Repository) -> Result<(), git2::Error> {
+    let mut config = repo.config()?;
+    for key in ["pack.deltaCacheSize", "core.bigFileThreshold"] {
+        config.set_i64(key, LARGEST_COMPARED)?;
+    }
+    Ok(())
 }
 
 /// Fetch `branch`'s current tip into the staging repo and return it, so `stage_and_commit` can
@@ -225,6 +301,7 @@ fn commit_and_push(
     sending: &Cell<bool>,
 ) -> Result<git2::Oid, DeployError> {
     let mut remote = git_repo.remote_anonymous(url).map_err(push_err)?;
+    send_large_files_whole(git_repo).map_err(push_err)?;
     let commit_oid = stage_and_commit(git_repo, base)?;
 
     let mut callbacks = git2::RemoteCallbacks::new();
@@ -816,6 +893,208 @@ mod tests {
         git(&["-C", bare.to_str().unwrap(), "fsck", "--full", "--strict"]);
     }
 
+    /// The author's own git settings are for their own work. Whatever these say, the server must get each file of
+    /// the site with its own bytes, on a first publish and on an update.
+    #[test]
+    fn a_publish_does_not_obey_the_authors_own_git_settings() {
+        // libgit2 looks for the settings below HOME, once for each process. So each case runs this same test in
+        // a process of its own, with a home folder made for it. This computer's own settings are not read.
+        const HOME: &str = "ARCHIE_TEST_GIT_HOME";
+        if std::env::var_os(HOME).is_some() {
+            return publishes_every_file_with_its_own_bytes();
+        }
+        let cases = [
+            ("an ignore list", "excludesFile = ~/names", "*.woff2\nassets/\n"),
+            ("Windows line ends", "autocrlf = true", ""),
+            ("a list of text files", "attributesFile = ~/names", "*.csv text\n"),
+            ("a list of files with an id", "attributesFile = ~/names", "*.html ident\n"),
+            ("names that differ in case only", "ignorecase = true", ""),
+            ("links and modes", "symlinks = false\n\tfileMode = true", ""),
+        ];
+        let (_, this_module) = module_path!().split_once("::").expect("inside a crate");
+        let this_test = format!("{this_module}::a_publish_does_not_obey_the_authors_own_git_settings");
+        let mut failures = Vec::new();
+        for (name, setting, names) in cases {
+            let home = tempfile::tempdir().expect("tempdir");
+            std::fs::write(home.path().join(".gitconfig"), format!("[core]\n\t{setting}\n")).unwrap();
+            std::fs::write(home.path().join("names"), names).unwrap();
+            let run = std::process::Command::new(std::env::current_exe().expect("this test program"))
+                .args(["--exact", &this_test])
+                .env(HOME, home.path())
+                .env("HOME", home.path())
+                .env("XDG_CONFIG_HOME", home.path())
+                .output()
+                .expect("a second process");
+            let said = String::from_utf8_lossy(&run.stdout).into_owned();
+            if !run.status.success() || !said.contains("1 passed") {
+                failures.push(format!("{name}: {said}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    fn publishes_every_file_with_its_own_bytes() {
+        use std::os::unix::fs::PermissionsExt;
+        // The settings of the case are really in force, so a pass is not a home folder that nobody read.
+        let settings = git2::Config::open_default().expect("the settings of the case");
+        let own = std::env::var("HOME").unwrap();
+        assert_eq!(git2::Config::find_global().expect("a settings file"), Path::new(&own).join(".gitconfig"));
+        assert!(settings.entries(Some("core\\..*")).unwrap().next().is_some());
+
+        let root = remote_with_publishes(0);
+        let bare = bare_path(root.path());
+        let computer = tempfile::tempdir().expect("tempdir");
+        for version in ["one", "two"] {
+            let mut site: Vec<(&str, Vec<u8>)> = vec![
+                ("empty.txt", Vec::new()),
+                ("fonts/title.woff2", vec![0, 159, 146, 150, 13, 10]),
+                ("index.html", format!("<p>{version} $Id: mine$\r\n").into_bytes()),
+                ("notes.csv", b"a,b\r\n1,2\r\n".to_vec()),
+                ("one/assets/PLATE.jpg", b"large letters".to_vec()),
+                ("one/assets/plate.jpg", b"small letters".to_vec()),
+                ("\u{fc}n\u{ef}/\u{df}.json", b"{}".to_vec()),
+            ];
+            let staging = tempfile::tempdir().expect("tempdir");
+            for (path, bytes) in &site {
+                let path = staging.path().join(path);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, bytes).unwrap();
+            }
+            // Some disks show every file as a program.
+            let program = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(staging.path().join("notes.csv"), program).unwrap();
+
+            push_tree_to_url(
+                staging.path().to_str().unwrap(),
+                bare.to_str().unwrap(),
+                "gh-pages",
+                TOKEN,
+                Some(computer.path()),
+            )
+            .expect("publish");
+
+            site.sort();
+            let expected: Vec<_> =
+                site.into_iter().map(|(path, bytes)| (path.to_string(), 0o100644, bytes)).collect();
+            assert_eq!(published_files(root.path()), expected, "version {version}");
+        }
+    }
+
+    /// Path, mode and bytes of every file at the branch's tip, in the order of their paths.
+    fn published_files(root: &Path) -> Vec<(String, i32, Vec<u8>)> {
+        let bare = git2::Repository::open(bare_path(root)).expect("open bare remote");
+        let tip = bare.find_reference("refs/heads/gh-pages").unwrap().peel_to_tree().unwrap();
+        let mut files = Vec::new();
+        tip.walk(git2::TreeWalkMode::PreOrder, |folder, entry| {
+            if entry.kind() == Some(git2::ObjectType::Blob) {
+                let bytes = bare.find_blob(entry.id()).expect("the server has it").content().to_vec();
+                files.push((format!("{folder}{}", entry.name().unwrap()), entry.filemode(), bytes));
+            }
+            git2::TreeWalkResult::Ok
+        })
+        .unwrap();
+        files.sort();
+        files
+    }
+
+    /// git compares files of about one size, to send only the difference. That takes minutes for photos and finds
+    /// nothing, so a large file must go as it is. These two would be sent as one and a small difference. An update of
+    /// libgit2 that reads the limit from another setting fails here.
+    #[test]
+    fn a_first_publish_does_not_compare_large_files() {
+        let root = remote_with_publishes(0);
+        let staging = tempfile::tempdir().expect("tempdir");
+        let mut photo = random_bytes(1, 60_000);
+        std::fs::write(staging.path().join("one.jpg"), &photo).unwrap();
+        photo[30_000] ^= 1;
+        std::fs::write(staging.path().join("two.jpg"), &photo).unwrap();
+        let bare = bare_path(root.path());
+
+        push_tree_to_url(staging.path().to_str().unwrap(), bare.to_str().unwrap(), "gh-pages", TOKEN, None)
+            .expect("publish");
+
+        let sent: u64 = pack_files(&bare).iter().map(|(_, size)| size).sum();
+        assert!(sent > 120_000, "both files whole, not {sent} bytes");
+    }
+
+    /// An update must not compress and store the photos again: they are on the server. A photo in another place is
+    /// still the same photo. It is the same for a computer that remembers the last publish and for one that
+    /// downloads it.
+    #[test]
+    fn an_update_stores_only_the_files_that_changed() {
+        let photo = random_bytes(1, 60_000);
+        let site = |folder: &str, text: &str| {
+            let staging = tempfile::tempdir().expect("tempdir");
+            std::fs::create_dir(staging.path().join(folder)).unwrap();
+            std::fs::write(staging.path().join(folder).join("photo.jpg"), &photo).unwrap();
+            std::fs::write(staging.path().join("same.html"), "same").unwrap();
+            std::fs::write(staging.path().join("text.html"), text).unwrap();
+            staging
+        };
+        for remembers in [true, false] {
+            let root = remote_with_publishes(0);
+            let bare = bare_path(root.path());
+            let computer = tempfile::tempdir().expect("tempdir");
+            let push = |staging: &tempfile::TempDir| {
+                let memory = remembers.then_some(computer.path());
+                push_tree_to_url(staging.path().to_str().unwrap(), bare.to_str().unwrap(), "gh-pages", TOKEN, memory)
+                    .expect("publish");
+            };
+            let first = site("one", "1");
+            push(&first);
+            assert_eq!(stored_files(first.path()).len(), 3, "a first publish stores each file");
+
+            for (folder, text) in [("one", "2"), ("two", "3")] {
+                let update = site(folder, text);
+                push(&update);
+                let changed = git2::Oid::hash_object(git2::ObjectType::Blob, text.as_bytes()).unwrap();
+                assert_eq!(stored_files(update.path()), [changed], "remembers: {remembers}");
+                let expected = [
+                    ("same.html".to_string(), 0o100644, b"same".to_vec()),
+                    ("text.html".to_string(), 0o100644, text.into()),
+                    (format!("{folder}/photo.jpg"), 0o100644, photo.clone()),
+                ];
+                let mut expected = expected.to_vec();
+                expected.sort();
+                assert_eq!(published_files(root.path()), expected);
+            }
+        }
+    }
+
+    /// Every file that a publish itself put into the repository in `staging`. What it remembered or downloaded is in a
+    /// pack, not here.
+    fn stored_files(staging: &Path) -> Vec<git2::Oid> {
+        let repo = git2::Repository::open(staging).expect("staging repo");
+        let mut files = Vec::new();
+        for folder in std::fs::read_dir(staging.join(".git/objects")).unwrap().map(|entry| entry.unwrap()) {
+            let start = folder.file_name().into_string().unwrap();
+            if start.len() != 2 {
+                continue; // `info` and `pack`
+            }
+            for rest in std::fs::read_dir(folder.path()).unwrap() {
+                let id = format!("{start}{}", rest.unwrap().file_name().to_str().unwrap());
+                let id = git2::Oid::from_str(&id).unwrap();
+                if repo.find_blob(id).is_ok() {
+                    files.push(id);
+                }
+            }
+        }
+        files
+    }
+
+    /// Bytes that do not compress, others for each `seed`.
+    fn random_bytes(seed: u32, length: usize) -> Vec<u8> {
+        let mut x = 0x9e37_79b9u32.wrapping_mul(seed + 1);
+        (0..length)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                x as u8
+            })
+            .collect()
+    }
+
     const TOKEN: &str = "secret-test-token";
 
     /// Run the `git` program, which must succeed, without this computer's own git settings.
@@ -889,18 +1168,9 @@ mod tests {
 
     /// A staged site whose one large file differs in every `version` and does not compress.
     fn site(version: u32) -> tempfile::TempDir {
-        let mut x = 0x9e37_79b9u32.wrapping_mul(version + 1);
-        let changed: Vec<u8> = (0..32_768)
-            .map(|_| {
-                x ^= x << 13;
-                x ^= x >> 17;
-                x ^= x << 5;
-                x as u8
-            })
-            .collect();
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("index.html"), b"<h1>same every time</h1>").unwrap();
-        std::fs::write(dir.path().join("changed.bin"), changed).unwrap();
+        std::fs::write(dir.path().join("changed.bin"), random_bytes(version, 32_768)).unwrap();
         dir
     }
 
