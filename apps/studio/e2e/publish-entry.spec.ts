@@ -44,7 +44,7 @@ test("the two entries are independent — each visit honours the button that ope
   await expect(single).toContainText(/50 MB/);
   await expect(dialog.locator('[data-export="folder-viewer"]')).toHaveAttribute("data-available", "true"); // Chromium has the picker
 
-  await dialog.getByRole("button", { name: /^Cancel$|^← Back$/ }).first().click();
+  await dialog.getByRole("button", { name: /^Cancel$|^Back$/ }).first().click();
   await page.keyboard.press("Escape");
 
   await page.locator("button.publish-signal").click();

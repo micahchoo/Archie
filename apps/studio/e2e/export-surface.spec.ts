@@ -155,7 +155,7 @@ test("a backup is Studio's own save", async ({ page }) => {
   await removeFolderPicker(page); // Save then asks for a file name, in a dialog that can be seen here
   await openPublishOnAFork(page);
   const dialog = page.getByRole("dialog", { name: "Publish" });
-  await dialog.getByRole("button", { name: "← Back" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
   await dialog.getByRole("button", { name: /^Keep a copy/ }).click();
   await expect(dialog.locator("[data-export]")).toHaveCount(2);
   await dialog.locator('[data-export="save"]').click();

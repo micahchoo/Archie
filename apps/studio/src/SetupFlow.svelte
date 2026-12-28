@@ -5,6 +5,8 @@
   // The probe's recommendation arrives PRE-SELECTED, and an unavailable destination is drawn with its own reason
   // rather than dropped or swapped (`export-surface.ts`'s header records the defect that decided it). The refusal
   // is quiet and muted, never red caps.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
   import { humanBytes } from "./archive-probe.js";
   import { SITE_DESTINATIONS } from "./export-surface.js";
@@ -124,7 +126,7 @@
 {/if}
 
 <div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}>← Back</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}><Icon of={icon.arrowLeft} /> Back</button>
   {#if (probe || probing) && !deadEnd}
     <button class="btn btn-primary" disabled={!canPublishHere} onclick={onconfirm}>{primaryLabel}</button>
   {/if}
@@ -136,10 +138,9 @@
     border: none; margin: 0 0 var(--space-4); padding: 0; min-width: 0;
   }
   .dests legend {
-    font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em;
-    text-transform: uppercase; color: var(--ink-paper-muted); padding: 0; margin-bottom: var(--space-2);
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-paper-muted); padding: 0; margin-bottom: var(--space-2);
   }
-  .rec-why { min-height: 1.55em; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.55; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
+  .rec-why { min-height: 1.55em; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
   .dest {
     display: flex; gap: var(--space-3); align-items: flex-start; cursor: pointer;
     padding: var(--space-3) var(--space-4);
@@ -154,20 +155,20 @@
   .dest.unavailable { cursor: not-allowed; opacity: 0.62; box-shadow: none; background: transparent; }
   .dest input { margin-top: 0.28rem; flex: none; accent-color: var(--accent-2); }
   .d-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-  .d-title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; color: var(--ink-paper-primary); display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
-  .d-rec { font-family: var(--font-ui); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-2); }
+  .d-title { font-family: var(--font-ui); font-size: var(--text-lede); font-weight: 400; color: var(--ink-paper-primary); display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+  .d-rec { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--accent-2); }
   /* The refusal is QUIET (spec LD5). The wall drew it `--semantic-error` red, which made the two
      things an author could NOT do the loudest text on the screen — see the screenshot that opened
      this redesign. */
-  .d-reason { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-paper-secondary); }
-  .d-blurb { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
-  .d-facts { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-paper-muted); }
+  .d-reason { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .d-blurb { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .d-facts { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .probe-status { display: flex; align-items: center; gap: var(--space-2); }
-  .note { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.55; color: var(--ink-paper-secondary); }
+  .note { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); }
   .blocker { border: 1px solid var(--border-paper); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
-  .b-head { font-family: var(--font-display); font-size: 0.95rem; margin: 0 0 var(--space-1); color: var(--ink-paper-primary); }
-  .b-sub { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; margin: 0; color: var(--ink-paper-secondary); }
+  .b-head { font-family: var(--font-ui); font-size: var(--text-note); margin: 0 0 var(--space-1); color: var(--ink-paper-primary); }
+  .b-sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; margin: 0; color: var(--ink-paper-secondary); }
   .quality-line { margin-bottom: var(--space-3); }
-  .x-link { font-family: var(--font-body); font-size: 0.85rem; text-align: left; cursor: pointer; padding: var(--space-2) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
+  .x-link { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-align: left; cursor: pointer; padding: var(--space-2) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
   .x-link:hover { color: var(--ink-paper-primary); }
 </style>

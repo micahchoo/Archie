@@ -63,7 +63,7 @@ export async function openPlaces(page: Page): Promise<Locator> {
 }
 /** From the places for a website back to the first question, and on to the copies for somebody else. */
 export async function toCopies(dialog: Locator): Promise<void> {
-  await dialog.getByRole("button", { name: "← Back" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
   await dialog.locator('[data-way="give"]').click();
 }
 

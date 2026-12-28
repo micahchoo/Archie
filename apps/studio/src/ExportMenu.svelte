@@ -13,6 +13,8 @@
   //
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import { humanBytes } from "./archive-probe.js";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
@@ -131,22 +133,22 @@
 {/if}
 
 <div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}>← Back</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}><Icon of={icon.arrowLeft} /> Back</button>
 </div>
 
 <style>
   /* Tokens match Publish.svelte's paper surface — this component draws inside that scrim. */
   .rows { display: flex; flex-direction: column; gap: var(--space-3); }
   .rows + .rows { margin-top: var(--space-5); }
-  h3 { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0; }
+  h3 { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-paper-muted); margin: 0; }
   .x-btn { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer; padding: var(--space-3) var(--space-4); background: transparent; border: 1px solid var(--border-paper); border-radius: var(--radius-md); }
   .x-btn:hover:not(:disabled) { background: var(--surface-paper-hover); }
   .x-btn:disabled { cursor: default; }
   /* Unavailable stays VISIBLE and QUIET — muted, never red, never shouting (spec LD5). The reason is
      the row's own sentence, so an author who cannot take a route still learns what it was. */
   .x-btn.unavailable { opacity: 0.6; }
-  .x-title { font-family: var(--font-display); font-size: 1rem; color: var(--ink-paper-primary); }
-  .x-desc { font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
-  .x-facts { font-family: var(--font-ui); font-size: 0.75rem; color: var(--ink-paper-muted); }
-  .x-reason { font-family: var(--font-body); font-size: 0.8rem; line-height: 1.45; color: var(--ink-paper-muted); }
+  .x-title { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary); }
+  .x-desc { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .x-facts { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
+  .x-reason { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.45; color: var(--ink-paper-muted); }
 </style>

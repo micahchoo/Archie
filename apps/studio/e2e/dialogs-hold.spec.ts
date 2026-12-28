@@ -53,9 +53,9 @@ test("each step of Publish and Export keeps its title and buttons in view", asyn
   await expectHeld(dialog, "Where should your website be?", "Next");
   await dialog.getByRole("button", { name: "Next" }).click();
   await expectHeld(dialog, "Put your site on GitHub", "Publish");
-  await dialog.getByRole("button", { name: "← Back" }).click();
+  await dialog.getByRole("button", { name: "Back" }).click();
   await toCopies(dialog);
-  await expectHeld(dialog, "Give it to somebody", "← Back");
+  await expectHeld(dialog, "Give it to somebody", "Back");
 });
 
 test("Add a field starts with the common fields, and finds one by its everyday name", async ({ page }) => {

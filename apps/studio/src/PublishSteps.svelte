@@ -2,6 +2,8 @@
   // What a publish is doing, and how far it is. One look for the desktop deploy, the token form and the
   // folder, so a person learns it once. The bar shows only where the end is known: a bar at zero would claim
   // a measurement that Archie does not have (ExhibitOverview's import banner has the same rule).
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import type { PublishStep } from "./publish-machine.svelte.js";
   import Spinner from "./Spinner.svelte";
   import { isTauri } from "./tauri-fs.js";
@@ -16,7 +18,7 @@
 <ul class="checklist">
   {#each steps as step}
     <li class={step.status}>
-      <span class="tick" aria-hidden="true">{#if step.status === "active"}<Spinner size={13} />{:else}{step.status === "done" ? "✓" : "○"}{/if}</span>
+      <span class="tick" aria-hidden="true">{#if step.status === "active"}<Spinner size={13} />{:else}<Icon of={step.status === "done" ? icon.check : icon.circle} />{/if}</span>
       <span class="step">
         <span class="line">
           <span>{step.label}</span>
@@ -34,7 +36,7 @@
 
 <style>
   .checklist { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-  li { display: flex; gap: var(--space-2); font-family: var(--font-body); font-size: 0.95rem; line-height: 1.4; color: var(--ink-paper-muted); }
+  li { display: flex; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.4; color: var(--ink-paper-muted); }
   .active { color: var(--ink-paper-primary); }
   .tick { flex: none; width: 1rem; text-align: center; }
   .done .tick { color: var(--semantic-success); }
@@ -45,6 +47,6 @@
   progress::-webkit-progress-bar { background: var(--accent-muted); border-radius: var(--radius-sm); }
   progress::-webkit-progress-value { background: var(--accent); border-radius: var(--radius-sm); transition: width 200ms ease; }
   progress::-moz-progress-bar { background: var(--accent); border-radius: var(--radius-sm); }
-  .keep { margin: 0; font-family: var(--font-body); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
+  .keep { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-paper-secondary); }
   @media (prefers-reduced-motion: reduce) { progress::-webkit-progress-value { transition: none; } }
 </style>

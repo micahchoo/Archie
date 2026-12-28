@@ -7,6 +7,8 @@
   // is signed in is not asked a second time.
   //
   // Changing the home is deliberately a quiet link rather than a control: it is rare.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   import type { Snippet } from "svelte";
   import type { RememberedHome } from "./deploy/remembered.js";
 
@@ -82,16 +84,16 @@
 </div>
 
 <div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}>← Back</button>
+  <button type="button" class="btn btn-ghost" onclick={onback}><Icon of={icon.arrowLeft} /> Back</button>
   <button class="btn btn-primary" data-action="publish-changes" onclick={onpublish}>Publish changes</button>
 </div>
 
 <style>
   .home { margin-bottom: var(--space-3); padding: var(--space-4); background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); }
-  .h-label { font-family: var(--font-ui); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); margin: 0 0 var(--space-1); }
-  .h-url { font-family: var(--font-mono); font-size: 0.95rem; color: var(--ink-paper-primary); margin: 0 0 var(--space-2); word-break: break-all; }
-  .h-meta { margin: 0; font-family: var(--font-body); font-size: 0.82rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .h-label { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-paper-muted); margin: 0 0 var(--space-1); }
+  .h-url { font-family: var(--font-mono); font-size: var(--text-note); color: var(--ink-paper-primary); margin: 0 0 var(--space-2); word-break: break-all; }
+  .h-meta { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
   .extras { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
-  .x-link { font-family: var(--font-body); font-size: 0.85rem; text-align: left; cursor: pointer; padding: var(--space-1) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
+  .x-link { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-align: left; cursor: pointer; padding: var(--space-1) 0; background: transparent; border: 0; color: var(--ink-paper-secondary); text-decoration: underline; text-underline-offset: 3px; }
   .x-link:hover { color: var(--ink-paper-primary); }
 </style>
