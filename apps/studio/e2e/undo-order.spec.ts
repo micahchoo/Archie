@@ -103,14 +103,14 @@ test("a reading that was removed after a note change comes back first", async ({
   await write(page, "n0");
   await write(page, "n1");
   const reading = page.locator(".note-editor-region").getByRole("combobox", { name: "Reading" });
-  await expect(reading).toHaveValue("sceptic");
+  await expect(reading.locator("option:checked")).toHaveText("Sceptic");
   await page.getByRole("button", { name: /Manage readings/i }).click();
   await dialog.getByRole("button", { name: /Delete|Remove/ }).first().click();
   await expect(dialog.getByRole("button", { name: /Undo/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(reading).toHaveValue("");
   await pressUndo(page);
-  await expect(reading).toHaveValue("sceptic");
+  await expect(reading.locator("option:checked")).toHaveText("Sceptic");
   await expect(comment(page)).toHaveValue("n1");
   await pressUndo(page);
   await expect(comment(page)).toHaveValue("n0");

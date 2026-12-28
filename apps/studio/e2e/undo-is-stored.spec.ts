@@ -54,7 +54,7 @@ const acts: Record<string, (page: Page) => Promise<void>> = {
   "a text": (page) => write(page, "One", "Rewritten"),
   "a delete": async (page) => { await open(page, "One"); await page.getByRole("button", { name: "Delete note", exact: true }).click(); },
   "a tag": async (page) => { await open(page, "One"); const tags = editor(page).getByLabel("Tags (comma-separated)"); await tags.fill("harbour"); await tags.blur(); },
-  "a move to a reading": async (page) => { await open(page, "One"); await editor(page).getByRole("combobox", { name: "Reading" }).selectOption("sceptic"); },
+  "a move to a reading": async (page) => { await open(page, "One"); await editor(page).getByRole("combobox", { name: "Reading" }).selectOption({ label: "Sceptic" }); },
   "an outline": async (page) => {
     await open(page, "One");
     const corner = page.getByRole("button", { name: /^Corner 1 / }); // the image moves to a note that is opened, and a draw waits for that

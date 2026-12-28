@@ -84,7 +84,9 @@ test('removing a reading moves its notes to General notes, and Undo puts them ba
   await expect(dialog.getByRole('region', { name: 'Sceptic' }).getByRole('textbox', { name: 'Name' })).toBeFocused();
   await expect(count(page, 'Sceptic')).toHaveText('2');
   await expect(count(page, 'General notes')).toHaveText('1');
-  await expect(page.locator('select[aria-label="New notes go to"]')).toHaveValue('sceptic'); // the dialog is over it
+  const chosen = page.locator('select[aria-label="New notes go to"]'); // the dialog is over it
+  await expect(chosen.locator('option:checked')).toHaveText('Sceptic');
+  await expect(chosen).not.toHaveValue(/sceptic/i); // the id is in the file names of a website, so no name is in it
 
   // The notes stay general notes after a reload: they were saved as such, not only shown as such.
   await dialog.getByRole('button', { name: 'Remove reading Sceptic' }).click();
@@ -121,7 +123,7 @@ test('the tools choose where new notes go, and a hidden choice says so', async (
   await expect(page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' })).toHaveValue('');
   await goesTo(page).selectOption('Sceptic');
   await page.getByRole('button', { name: /Whole image/ }).click();
-  await expect(page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' })).toHaveValue('sceptic');
+  await expect(page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' }).locator('option:checked')).toHaveText('Sceptic');
   await row(page, 'Sceptic').getByRole('checkbox').uncheck();
   await expect(page.getByText('New notes go to Sceptic, which is hidden.')).toBeVisible();
 });

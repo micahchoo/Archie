@@ -60,7 +60,7 @@ for (const [width, tall, least] of [[1440, 900, 55], [1024, 768, 50], [390, 844,
     const tools = page.locator(".mark-tools"), picture = page.locator(".canvas-plate");
     await expect.poll(() => share(page)).toBeGreaterThan(least);
     for (const tool of [/Box/, /Outline/, /Whole image/, /Undo note/, /Redo note/]) await expect(tools.getByRole("button", { name: tool })).toBeInViewport({ ratio: 1 });
-    await expect(tools.getByRole("combobox", { name: "New notes go to" })).toHaveValue(/families/);
+    await expect(tools.getByRole("combobox", { name: "New notes go to" })).not.toHaveValue("base");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
     const before = await picture.boundingBox();
