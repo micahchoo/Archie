@@ -5,10 +5,11 @@ import { AnnotationSession, MemoryFilesystem, asClientId, asExhibitId, asLibrary
 import { createIngestFlows } from "./ingest-flows.js";
 import { makeCtx } from "./fake-ingest-context.js";
 import { createLibraryStore } from "./library-meta.svelte.js";
-import { forgetLibraryForTests } from "./open-library.js";
+import { forgetLibraryForTests, openLibraryId } from "./open-library.js";
 import { resetSaveQueueForTests } from "./save-queue.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
+import type { ManifestPlan } from "./iiif-import.js";
 import { loadLibraryMeta, type LibraryMeta } from "./store.js";
 
 /** The photos that were sent to the decoder, in order, and those that still wait for its answer. */
@@ -60,6 +61,12 @@ async function openPage() {
   const made = makeCtx({
     lib,
     newExhibit: async (title) => { await lib.addExhibit({ id: `ex-${title}`, slug: title, title, objects: [] }); made.switchTo(title); },
+    newExhibitInLibrary: async (title) => {
+      let slug = title, n = 2;
+      while (lib.meta.exhibits.some((e) => e.slug === slug)) slug = `${title}-${n++}`;
+      await lib.addExhibit({ id: `ex-${slug}`, slug, title, objects: [] });
+      return slug;
+    },
     finishReplace: () => { made.switchTo(lib.meta.exhibits[0]!.slug); },
   });
   made.switchTo("shared");
@@ -177,6 +184,7 @@ describe("another library is opened during an import", () => {
       () => session.entries, { getAsset: async () => new TextEncoder().encode("new").buffer as ArrayBuffer });
     return fs;
   }
+  const plan = (title: string): ManifestPlan => ({ title, rights: "http://imported/", objects: [{ source: "https://x/a.jpg", label: "a" }, { source: "https://x/b.jpg", label: "b" }] });
   const START: Record<string, (page: Awaited<ReturnType<typeof openPage>>) => Promise<unknown>> = {
     "dropped files": ({ flows }) => flows.addFiles([...numbered(2, true), new File(["x"], "s.mp3", { type: "audio/mpeg" }), ...numbered(2)]),
     "a folder with two exhibits": ({ flows }) => flows.newExhibitFromFolder(["set/a", "set/b", "late/c", "late/d"].map((path) =>
@@ -207,6 +215,7 @@ describe("another library is opened during an import", () => {
     expect(found(stored), when).toEqual(whole);
     expect(found(page.lib.meta), when).toEqual(whole);
     const media = Object.keys(await collectFiles(await disk.root())).filter((path) => path.includes("/assets"));
+    expect(JSON.stringify([stored, page.lib.meta]), when).not.toContain("http://imported/");
     expect(media.map((path) => path.split("/").slice(-3).join("/")).sort(), when).toEqual(["set/assets/m.png", "shared/assets/m.png"]);
   }
 
@@ -220,6 +229,29 @@ describe("another library is opened during an import", () => {
       await expectOnlyTheOther(page, `opened at ${at}`);
     }
     expect(at).toBeGreaterThan(10);
+  });
+
+  // These store no media, so they end before an open that starts with them. The person started the open first.
+  const names = ["set", "late", "later", "latest"];
+  const LINKS: typeof START = {
+    "a IIIF link": ({ flows }) => flows.newExhibitFromManifest("https://x/set", undefined, plan("set")),
+    "a IIIF collection": ({ flows }) => flows.newExhibitsFromCollection(names.map((id) => ({ id, trail: ["Root"] })), { planCache: new Map(names.map((id) => [id, plan(id)])) }),
+  };
+  it.each(Object.keys(LINKS))("%s: nothing of the import gets into it, started at any moment before the libraries change over", async (what) => {
+    const source = await otherLibrary();
+    let steps = 0;
+    for (; ; steps++) {
+      let late = false;
+      const { page } = await importAndOpen(async (made) => {
+        const first = openLibraryId();
+        for (let i = 0; i < steps; i++) await Promise.resolve();
+        late = openLibraryId() !== first;
+        if (!late) await LINKS[what]!(made);
+      }, source, (open) => open());
+      if (late) break;
+      await expectOnlyTheOther(page, `started ${steps} steps after the open`);
+    }
+    expect(steps).toBeGreaterThan(100);
   });
 
   it("a photo that is ready just when the libraries change over does not get into it", async () => {

@@ -193,9 +193,10 @@
   type ImportPhase =
     | { kind: "idle" }
     | { kind: "running"; done: number; total: number }
-    | { kind: "done"; summary: ImportSummary; createdSlugs: string[] };
+    | { kind: "done"; summary: ImportSummary; outcome: CollectionImportOutcome; total: number };
   let importPhase = $state<ImportPhase>({ kind: "idle" });
   let importAbort: AbortController | undefined;
+  const showOutcome = (outcome: CollectionImportOutcome, total: number) => { importPhase = { kind: "done", summary: summarizeImport(outcome, total), outcome, total }; };
 
   // "From a link" path (Archie-32e8 — restores the pre-Archie-56cf URL-add UI onto ingest-flows.ts's
   // addObject). No fetch/sniff preview here (that's what keeps this path cheap) — addObject itself does
@@ -683,14 +684,14 @@
         signal: importAbort.signal,
         onProgress: (done, t) => { if (importPhase.kind === "running") importPhase = { kind: "running", done, total: t }; },
       });
-      importPhase = { kind: "done", summary: summarizeImport(outcome, total), createdSlugs: outcome.createdSlugs };
+      showOutcome(outcome, total);
     } catch (e) {
       // The batch (newExhibitsFromCollection) NEVER throws today — it always resolves a summary. This guard
       // is cheap insurance against a future wiring change that could reject: without it, importPhase would
       // stick at "running" forever (an unclosable modal with a dead Cancel). Map any rejection to a fatal
       // summary the user can dismiss. The created slugs are unknown on a throw → empty (so no Undo offered).
       const message = e instanceof Error ? e.message : String(e);
-      importPhase = { kind: "done", summary: summarizeImport({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: message }, total), createdSlugs: [] };
+      showOutcome({ createdSlugs: [], skipped: [], incomplete: [], cancelled: false, fatal: message, inOpenLibrary: () => true }, total);
     }
   }
   // Cancel a running import — abort the batch's signal (it checks between jobs/commits, keeps the committed
@@ -702,10 +703,13 @@
   // "Undo import" (PLAN §8): remove exactly the batch's created slugs in ONE act (App → lib.removeExhibits),
   // then close. No confirm — this reverses the user's own just-finished action on freshly-minted exhibits
   // they're looking at (matches undo semantics; the two-step confirm guards deleting PRE-EXISTING work, not
-  // undoing a fresh import). Shown only when the batch committed ≥1 exhibit.
+  // undoing a fresh import). Shown only when the batch committed ≥1 exhibit. An open that began before the
+  // import can end while this summary is on screen: then it removes nothing, and the summary says why.
   function undoImport() {
     if (importPhase.kind !== "done") return;
-    onundoimport?.(importPhase.createdSlugs);
+    const { outcome, total } = importPhase;
+    if (!outcome.inOpenLibrary()) { showOutcome(outcome, total); return; }
+    onundoimport?.(outcome.createdSlugs);
     close();
   }
   function selectAllRows(checked: boolean) {
