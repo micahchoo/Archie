@@ -18,6 +18,12 @@ its note for editing. **Whole recording** creates a note without a time range.
 
 For video, a box on the picture adds a spatial region to the time range.
 
+To change the time of a note, open it and type a new **Start** or **End**, like
+`1:30`. Archie refuses a time that it cannot use, and the note keeps its old time.
+
+New notes and captions go to the reading you chose in the Readings panel. The
+player shows its name.
+
 To import a transcript, select **Add captions** and choose a VTT or SRT file.
 Each caption becomes a note at its time.
 

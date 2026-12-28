@@ -10,6 +10,7 @@
   // VIDEO: a plain <video> + a frame-draw OVERLAY — draw a box on a frame (the `xywh`, in PERCENT, donor
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
+  import type { Snippet } from "svelte";
   import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, parseMediaFragment, type Box, type W3CAnnotation, type TimeRange } from "@render/core";
   import AvTimeline from "./AvTimeline.svelte";
   import { matches, typingInField } from "./shortcuts.js";
@@ -33,6 +34,7 @@
     ondownloadcaptions,
     marks,
     section = null,
+    destination,
   }: {
     source: string;
     mediaType?: "image" | "sound" | "video";
@@ -59,6 +61,8 @@
     marks: readonly { id: string; colour: string; label: string }[];
     /** The open section of the story, when it shows this recording. `start` is its time fragment. */
     section?: { start?: string; title: string } | null;
+    /** Says which reading a new note or caption goes to. Absent when the exhibit has no readings to choose from. */
+    destination?: Snippet | undefined;
   } = $props();
 
   let mediaEl = $state<HTMLMediaElement | null>(null); // video only
@@ -200,7 +204,7 @@
   // `any`: dynamically-imported browser lib (glue, not core)
   let ws: any = null;
 
-  const playhead = (): number => (isVideo ? (mediaEl?.currentTime ?? currentTime) : (ws?.getCurrentTime?.() ?? currentTime));
+  export const playhead = (): number => (isVideo ? (mediaEl?.currentTime ?? currentTime) : (ws?.getCurrentTime?.() ?? currentTime));
   function seek(t: number) {
     if (isVideo) { if (mediaEl) mediaEl.currentTime = t; }
     else ws?.setTime?.(t);
@@ -427,6 +431,7 @@
         <button type="button" onclick={() => ondownloadcaptions("srt")} title="SubRip, for video editors and YouTube">.srt</button>
       </span>
     {/if}
+    {@render destination?.()}
   </div>
 </div>
 
