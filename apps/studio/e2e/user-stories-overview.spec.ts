@@ -145,3 +145,49 @@ test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ p
   await expect(page.getByRole('button', { name: /^1 article$/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /2 balneo logical/ })).toHaveCount(0);
 });
+
+test('cards, plates and rows have designed edges, one left edge, and an open slot before the first item', async ({ page }) => {
+  const rawButtons = () => page.locator('button').evaluateAll((buttons) =>
+    buttons.filter((b) => getComputedStyle(b).borderStyle.includes('outset')).map((b) => b.className));
+  // Wide enough for two columns, so that the media fill more than one row.
+  await page.setViewportSize({ width: 520, height: 1000 });
+  await local(page);
+  const plates = page.locator('.plate[data-plate-id]');
+  const order = () => plates.evaluateAll((all) => all.map((p) => p.getAttribute('title')));
+  expect(await rawButtons()).toEqual([]);
+
+  const first = (await plates.nth(0).boundingBox())!;
+  const secondRow = (await plates.nth(2).boundingBox())!;
+  expect(secondRow.y).toBeGreaterThan(first.y);
+  expect(first.x).toBe(secondRow.x);
+
+  // The slot before the first item takes no room, but it still accepts a drop.
+  const before = await order();
+  const second = (await plates.nth(1).boundingBox())!;
+  await page.mouse.move(second.x + 60, second.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(first.x - 6, first.y + 60, { steps: 6 });
+  await page.mouse.move(first.x - 8, first.y + 64);
+  expect((await plates.nth(0).boundingBox())!.x).toBe(first.x);
+  await page.mouse.up();
+  await expect.poll(order).toEqual([before[1], before[0], ...before.slice(2)]);
+
+  // The ring of a selected plate is painted outside its box. Compare the strip just above the plate.
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  const box = (await plates.nth(0).boundingBox())!;
+  const strip = () => page.screenshot({ clip: { x: box.x + 40, y: box.y - 2, width: 60, height: 2 }, animations: 'disabled' });
+  const unselected = await strip();
+  await plates.nth(0).click();
+  await page.mouse.move(0, 0);
+  await expect(plates.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  expect((await strip()).equals(unselected)).toBe(false);
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(page.locator('.list')).toBeVisible();
+  expect(await rawButtons()).toEqual([]);
+
+  await page.getByRole('button', { name: /Exhibits/ }).first().click();
+  await expect(page.locator('button.card').first()).toBeVisible();
+  expect(await rawButtons()).toEqual([]);
+});
