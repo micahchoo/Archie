@@ -116,6 +116,12 @@ test('a passage is shown in full, in the one scroll area of the sidebar, with Ad
   expect(scrollers).toEqual(['sidebar']);
   await page.locator('.sidebar').evaluate((side) => { side.scrollTop = 0; });
   await expect(add).toBeInViewport({ ratio: 1 });
+
+  // On a phone the page scrolls in place of the sidebar, and the same holds.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prose.press('Control+End');
+  await page.keyboard.type(' on a phone');
+  await expect.poll(async () => (await prose.evaluate((el) => el.getBoundingClientRect().bottom - 10)) - (await add.boundingBox())!.y).toBeLessThan(0);
 });
 
 test('going to a section scrolls only the sidebar, and the top bar stays on screen', async ({ page }) => {
