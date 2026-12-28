@@ -17,6 +17,6 @@ describe("parseRepoAddress", () => {
     "github.com/ada/letters?tab=readme-ov-file", "https://github.com/ada/letters#readme", "git@github.com:ada/letters.git", " ada/letters\n",
   ])("%j", (text) => expect(parseRepoAddress(text)).toEqual({ owner: "ada", repo: "letters" }));
   it("keeps the dots of a user site", () => expect(parseRepoAddress("https://github.com/ada/ada.github.io")).toEqual({ owner: "ada", repo: "ada.github.io" }));
-  it.each(["", "letters", "https://github.com/ada", "https://gitlab.com/ada/letters", "https://github.com/ada/letters/settings/pages", "see https://github.com/ada/letters", "ada / letters"])(
+  it.each(["", "letters", "https://github.com/ada", "github.com/ada", "ada.github.io/letters", "https://gitlab.com/ada/letters", "https://github.com/ada/letters/settings/pages", "see https://github.com/ada/letters", "ada / letters"])(
     "%j is not one", (text) => expect(parseRepoAddress(text)).toBeNull());
 });

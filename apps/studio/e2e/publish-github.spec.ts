@@ -76,7 +76,7 @@ test("a first publish has links to the pages on GitHub and takes a pasted addres
   await expect(upload).toHaveAttribute("value", "0", { timeout: 60_000 });
   await expect(dialog.getByText(/Keep this tab open/)).toBeVisible();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   await openPublish(page);
   await expect(upload).toBeVisible();

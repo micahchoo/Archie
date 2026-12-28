@@ -13,8 +13,9 @@ export const newTokenUrl = (owner: string): string =>
     name: "Archie", contents: "write", pages: "write", ...(owner.trim() ? { target_name: owner.trim() } : {}),
   })}`;
 
+const OWNER = "[A-Za-z0-9-]+"; // no dots, so "github.com/ada" is not a repository of github.com
 const NAME = "[A-Za-z0-9._-]+?";
-const REPO_ADDRESS = new RegExp(`^(?:(?:https?://)?(?:www\\.)?github\\.com/|git@github\\.com:)?(${NAME})/(${NAME})(?:\\.git)?/?(?:[?#].*)?$`, "i");
+const REPO_ADDRESS = new RegExp(`^(?:(?:https?://)?(?:www\\.)?github\\.com/|git@github\\.com:)?(${OWNER})/(${NAME})(?:\\.git)?/?(?:[?#].*)?$`, "i");
 
 /** The repository that a whole pasted text names, or null when it is anything else. */
 export function parseRepoAddress(text: string): { owner: string; repo: string } | null {

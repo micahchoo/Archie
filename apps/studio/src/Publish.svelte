@@ -1200,6 +1200,7 @@
           <h2>Publishing…</h2>
         </header>
         <PublishSteps steps={machine.steps} back="Publish library" />
+        <div class="actions"><button type="button" class="ghost" onclick={close}>Close</button></div>
 
       {:else if machine.state === "success"}
         <header>
@@ -1307,6 +1308,7 @@
             <p class="lede">To {machine.advSiteUrl}</p>
           </header>
           <PublishSteps steps={machine.advSteps} back="Publish library" />
+          <div class="actions"><button type="button" class="ghost" onclick={close}>Close</button></div>
         {:else if machine.advPhase === "done"}
           <header>
             <p class="eyebrow">Publish</p>
