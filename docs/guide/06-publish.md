@@ -84,8 +84,9 @@ again to replace the files. On GitHub, the branch keeps its older versions.
 
 ## Credit the sources
 
-Library, exhibit, and object details can include attribution and license
-information. Published output carries these credits with the material.
+The library, each exhibit, and each object can have attribution and license
+information. For an exhibit, open its **About** page. For the library or an object,
+open its details. Published output carries these credits with the material.
 
 The [delivery capabilities](../CAPABILITIES.md) describe storage, offline access,
 and export limits.

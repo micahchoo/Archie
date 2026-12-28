@@ -17,7 +17,7 @@
   let { readings, removed, onchange, onremove, onundoremove, onadd }: {
     readings: Reading[];
     /** The reading that was just removed: where it was, and the notes that became general notes. */
-    removed: { reading: Reading; at: number; noteIds: readonly string[] } | null;
+    removed: { reading: Reading; at: number; notes: { ids: readonly string[] } } | null;
     onchange: (next: Reading[]) => void;
     onremove: (reading: Reading) => void;
     onundoremove: () => void;
@@ -73,7 +73,7 @@
 
 {#snippet notice()}
   <div class="removed">
-    <p id="removed-reading">Removed “{removed!.reading.name}”. {movedText(removed!.noteIds.length)}</p>
+    <p id="removed-reading">Removed “{removed!.reading.name}”. {movedText(removed!.notes.ids.length)}</p>
     <button type="button" class="soft-btn" aria-describedby="removed-reading" bind:this={undoButton} onclick={undoRemove}>Undo</button>
   </div>
 {/snippet}

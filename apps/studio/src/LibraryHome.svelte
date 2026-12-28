@@ -17,6 +17,7 @@
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
+  import { serializePlace } from "./place.js";
   import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
   import type { ManifestPlan } from "./iiif-import.js";
@@ -68,7 +69,6 @@
     librarySummary,
     ontitle,
     onsummary,
-    onpatchexhibit,
     onbulkrights,
     ondelete,
     undoNote,
@@ -126,21 +126,18 @@
     rights: RightsFields;
     onrights: (next: RightsFields) => void;
     /** Persist the LIBRARY's Dublin Core entries (Archie-458e) — its own callback, NOT folded into
-     *  onrights, whose patch is keyed to rights+requiredStatement (Archie-5a9b clobber audit). Each
-     *  exhibit's entries go through the existing onpatchexhibit instead. */
+     *  onrights, whose patch is keyed to rights+requiredStatement (Archie-5a9b clobber audit). */
     onmetadata: (next: MetadataEntry[]) => void;
     /** Library identity (Phase 4): title + description, editable in the same drawer. */
     libTitle?: string;
     librarySummary?: string;
     ontitle: (v: string) => void;
     onsummary: (v: string) => void;
-    /** Per-card pencil CRUD (Archie-79be): patch any exhibit's metadata without opening it. */
-    onpatchexhibit: (slug: string, fields: Partial<ExhibitMeta>) => void;
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
-     *  not selectable (selectableSlugs), and their drawer has no Delete. */
+     *  not selectable (selectableSlugs), and their About page has no Delete. */
     ondelete: (slugs: string[]) => void;
     /** What was just deleted or changed, with its Undo. */
     undoNote?: Snippet | undefined;
@@ -174,7 +171,7 @@
 
   let rightsOpen = $state(false);
   // Both parts of a drawer at once: the markup asks for the second only after it has the first.
-  $effect(() => { if (rightsOpen || editingSlug) { PropsDrawerLazy.preload(); DetailsEditorLazy.preload(); } });
+  $effect(() => { if (rightsOpen) { PropsDrawerLazy.preload(); DetailsEditorLazy.preload(); } });
   const hasRights = $derived(!!(rights.rights || rights.requiredStatement || rights.metadata?.length));
   // Archie-2308: own exhibits lead the browsing grid; bundled Examples sit in their
   // own collapsible shelf below (pure split lives in library-home.ts, same reasoning as gallery-data.ts —
@@ -287,12 +284,8 @@
   // "results" chrome around a still-stale (pre-debounce) shownExhibits/shownImages for one frame.
   const hasQuery = $derived(filterQuery.trim() !== "");
 
-  // The exhibit whose per-card pencil drawer is open (Archie-79be) — transient view state, like rightsOpen.
-  // Resolves to its full ExhibitMeta so the shared DetailsEditor can read title/description/rights.
-  let editingSlug = $state<string | null>(null);
   // The overview's words for the same state. Delete and Open would touch the writing tab's stored work.
   const readOnlyWhy = $derived(readOnly ? "Read-only — take over editing (banner above) to make changes." : undefined);
-  const editingExhibit = $derived(exhibits.find((e) => e.slug === editingSlug) ?? null);
 
   // --- Exhibit multi-select (SCALE-GALLERY Phase 2, ledgers/PLAN-collection-import.md §9). Transient
   // SCREEN STATE (CONTEXT.md → Navigation): never part of a place, never persisted, discarded when this
@@ -468,31 +461,8 @@
     </PropsDrawerLazy.current>
     {/if}
 
-    <!-- Per-card exhibit pencil drawer (Archie-79be): the shared DetailsEditor targeted at the picked card by
-         slug. App's question takes the place of this drawer. -->
-    {#if editingExhibit && PropsDrawerLazy.current && DetailsEditorLazy.current}
-    <PropsDrawerLazy.current open={true} title="Exhibit details" onclose={() => (editingSlug = null)}>
-        <DetailsEditorLazy.current
-          title={editingExhibit.title}
-          summary={editingExhibit.summary ?? ""}
-          rights={rightsOf(editingExhibit)}
-          scope="exhibit"
-          ontitle={(v) => onpatchexhibit(editingExhibit!.slug, { title: v })}
-          onsummary={(v) => onpatchexhibit(editingExhibit!.slug, { summary: v })}
-          onrights={(next) => onpatchexhibit(editingExhibit!.slug, { rights: next.rights, requiredStatement: next.requiredStatement })}
-          onmetadata={(metadata) => onpatchexhibit(editingExhibit!.slug, { metadata })}
-          unlisted={editingExhibit.unlisted ?? false}
-          onunlisted={(v) => onpatchexhibit(editingExhibit!.slug, { unlisted: v })}
-          readonly={readOnly}
-          onremove={readOnly || isTemplate(editingExhibit.slug)
-            ? undefined
-            : () => ondelete([editingExhibit!.slug])}
-        />
-    </PropsDrawerLazy.current>
-    {/if}
-
     <!-- The create/import dialog (Archie-51cc) — its own scrimmed surface; see openCreate() above
-         for the single-scrim handoff with the two PropsDrawers. Scope is fixed to "new-exhibit" here —
+         for the single-scrim handoff with the PropsDrawer. Scope is fixed to "new-exhibit" here —
          the "add-to-exhibit" scope (Archie-56cf) is a separate instance, mounted globally by App.svelte. -->
     {#if createOpen && CreateExhibitDialogLazy.current}
     <CreateExhibitDialogLazy.current
@@ -561,14 +531,10 @@
         <span class="title" title={ex.title}>{ex.title}</span>
         <span class="meta">{ex.objects.length} {ex.objects.length === 1 ? "media item" : "media items"}{#if why}{" · "}{why}{:else if viewPrefs.librarySort === "recent" && canArrange && ex.changedAt && canSelect}{" · "}{ago(Date.parse(ex.changedAt))}{/if}{#if ex.unlisted}{" · "}<span class="hidden-mark">Hidden{" "}<span class="from">from gallery</span></span>{/if}</span>
       </button>
-      <!-- Per-card pencil (Archie-79be): edit this exhibit's title/description/credit + remove, without
-           opening it. A SIBLING of the card button (no button-in-button); sits over the top-right corner.
-           The ONE "Details" affordance (Archie-3e0a / Archie-ebf4): tight space, so pencil-alone, visible
-           tooltip always "Details" for the uniform hover presentation — but the accessible name carries
-           the per-item scope (APG label-in-name: starts with the visible word "Details", then the item),
-           so screen-reader users tabbing a grid of cards can still tell them apart. -->
-      {#if !selectMode}<button class="edit-meta details-pencil" title="Details" aria-label={`Details — ${ex.title}`}
-        onclick={() => (editingSlug = ex.slug)}>✎</button>{/if}
+      <!-- One press to the facts of this exhibit. A sibling of the card's button, over its top-right corner; its name
+           says which exhibit, for those who go from pencil to pencil. -->
+      {#if !selectMode}<a class="edit-meta details-pencil" title="About" aria-label={`About — ${ex.title}`}
+        href={serializePlace({ kind: "about", slug: ex.slug })}>✎</a>{/if}
     </li>
   {/snippet}
 

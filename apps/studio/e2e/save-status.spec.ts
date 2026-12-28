@@ -140,9 +140,8 @@ test("a folder that failed is not spoken of after Archie stopped saving there", 
     };
   });
   await page.locator(".edit-meta").first().click();
-  await page.getByRole("dialog").getByRole("textbox").first().fill("A newer title");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("A newer title");
+  await page.getByRole("button", { name: "Exhibits", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Your work is safe in this browser", { timeout: 30_000 });
   await page.getByRole("button", { name: "Stop saving to this folder" }).click();
   await expect(status(page)).toHaveText("Saved · only in this browser");

@@ -7,7 +7,7 @@
 /**
  * @surface paper
  * @composes details-form
- * @variants default, readonly
+ * @variants default, in place (a page: no tabs), readonly
  * @constraint paper surface: warm tokens (--surface-paper, --ink-paper-*); title/description/rights/MetadataEditor — the Object level hides title (label is inline-editable in rail)
  */
   // Per-level "details" form: title + description (identity) + the shared RightsEditor (credit/license).
@@ -34,6 +34,8 @@
     onremove,
     removeWarning = null,
     readonly = false,
+    readonlyWhy = "Read-only — take over editing to make changes.",
+    inPlace = false,
   }: {
     showTitle?: boolean;
     title?: string;
@@ -65,6 +67,10 @@
      *  free-text here was the most work-investing affordance a locked tab still invited. Callers
      *  should also withhold onremove. Default false: other mounts are untouched. */
     readonly?: boolean;
+    /** The reason, in one line. `undefined` cannot take the line away, so "" does: the host says it. */
+    readonlyWhy?: string | undefined;
+    /** On a page of its own there is room for both parts, so neither waits behind a tab. */
+    inPlace?: boolean;
   } = $props();
 
   const uid = `de${(instances += 1)}`;
@@ -107,10 +113,23 @@
   }
 </script>
 
-<div class="details">
-  {#if readonly}
-    <p class="ro-note">Read-only — take over editing to make changes.</p>
+{#snippet danger()}
+  {#if onremove}
+    <div class="danger" bind:this={dangerEl}>
+      {#if confirming}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
+      <button type="button" class="remove" class:confirming disabled={readonly} onclick={onRemoveClick} onblur={() => (confirming = false)}
+        aria-describedby={confirming ? `${uid}-warning` : undefined}>
+        {confirming ? "Remove it anyway" : removeLabel}
+      </button>
+    </div>
   {/if}
+{/snippet}
+
+<div class="details" class:in-place={inPlace}>
+  {#if readonly && readonlyWhy}
+    <p class="ro-note">{readonlyWhy}</p>
+  {/if}
+  {#if !inPlace}
   <div class="tabs" role="tablist" aria-label="{scope} details">
     {#each TABS as t, i (t.id)}
       <button
@@ -125,6 +144,7 @@
       >{t.label}{#if t.id === "metadata" && metaCount > 0}<span class="tab-count">{metaCount}</span>{/if}</button>
     {/each}
   </div>
+  {/if}
   <!-- Both panels stay MOUNTED (hidden, not destroyed): switching tabs mid-edit must not throw away the
        blank rows the metadata editor is holding for you. `hidden` also takes them out of the tab order. -->
   <!-- One <fieldset disabled> covers EVERY form control below (title, description, the whole
@@ -132,10 +152,10 @@
        no prop threading into RightsEditor. -->
   <div
     class="panel"
-    hidden={tab !== "details"}
-    role="tabpanel"
+    hidden={!inPlace && tab !== "details"}
+    role={inPlace ? undefined : "tabpanel"}
     id="{uid}-panel-details"
-    aria-labelledby="{uid}-tab-details"
+    aria-labelledby={inPlace ? undefined : `${uid}-tab-details`}
   >
   <fieldset class="fields" disabled={readonly}>
     {#if showTitle}
@@ -161,28 +181,22 @@
         <span class="hint">People with the direct link can still open it — it just won’t appear in the gallery, the all-images wall, or the sitemap.</span>
       </label>
     {/if}
-    {#if onremove}
-      <div class="danger" bind:this={dangerEl}>
-        {#if confirming}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
-        <button type="button" class="remove" class:confirming onclick={onRemoveClick} onblur={() => (confirming = false)}
-          aria-describedby={confirming ? `${uid}-warning` : undefined}>
-          {confirming ? "Remove it anyway" : removeLabel}
-        </button>
-      </div>
-    {/if}
+    {#if !inPlace}{@render danger()}{/if}
   </fieldset>
   </div>
   <div
     class="panel"
-    hidden={tab !== "metadata"}
-    role="tabpanel"
+    hidden={!inPlace && tab !== "metadata"}
+    role={inPlace ? "group" : "tabpanel"}
     id="{uid}-panel-metadata"
     aria-labelledby="{uid}-tab-metadata"
   >
+    {#if inPlace}<h2 id="{uid}-tab-metadata">Metadata</h2>{/if}
     <fieldset class="fields" disabled={readonly}>
       <MetadataEditor {entries} {scope} level={levelOf(scope)} onchange={onmetadata} />
     </fieldset>
   </div>
+  {#if inPlace}{@render danger()}{/if}
 </div>
 
 <style>
@@ -196,6 +210,11 @@
   .fields:disabled :global(button) { opacity: 0.6; }
   .panel { min-width: 0; }
   .panel[hidden] { display: none; }
+  .in-place { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 34rem)); align-items: start; gap: var(--space-6) var(--space-12); }
+  .in-place > :is(.ro-note, .danger) { grid-column: 1 / -1; }
+  .in-place .fields { gap: var(--space-5); }
+  .in-place .remove { width: auto; }
+  h2 { margin: 0 0 var(--space-3); font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; line-height: 1.2; }
 
   /* Tab strip — the CmdK view-switcher idiom (underline, no fill), one level quieter for a drawer. */
   .tabs { display: flex; gap: var(--space-3); border-bottom: 1px solid var(--border-paper); }

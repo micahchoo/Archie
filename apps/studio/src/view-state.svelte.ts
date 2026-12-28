@@ -26,7 +26,7 @@ import type { ExhibitMeta } from "./store.js";
 import type { DrawTool } from "@render/mount";
 import { LIBRARY, type Place } from "./place.js";
 
-export type StudioView = "library" | "overview" | "narrative" | "editor";
+export type StudioView = "library" | "overview" | "notes" | "narrative" | "about" | "editor";
 
 export interface ViewStateDeps {
   /** The library's exhibits (live read — `lib.meta.exhibits`); the derivations resolve the cursor against it. */
@@ -77,7 +77,7 @@ export function createViewState(deps: ViewStateDeps) {
   // leak into the URL because currentPlace reads ONLY view/slug/object/section.
   const currentPlace = $derived<Place>(
     s.view === "library" ? LIBRARY
-    : s.view === "overview" ? { kind: "overview", slug: s.currentSlug }
+    : s.view === "overview" || s.view === "notes" || s.view === "about" ? { kind: s.view, slug: s.currentSlug }
     : s.view === "narrative" ? { kind: "narrative", slug: s.currentSlug, ...(s.sectionId === null ? {} : { sectionId: s.sectionId }) }
     : { kind: "editor", slug: s.currentSlug, objectId: s.currentObjectId },
   );

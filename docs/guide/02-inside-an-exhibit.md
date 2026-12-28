@@ -22,4 +22,12 @@ To annotate an object, select its image or list row. The editor opens that objec
 **Overview** returns to the exhibit so you can choose another object or arrange its
 contents.
 
+An exhibit has four pages, and their names are above the content:
+
+- **Items** is the overview.
+- **Notes** lists every note of the exhibit. Search or filter the list, then select a
+  note to open it on its object. **Select** changes several notes together.
+- **Narrative** is the story that connects the objects.
+- **About** holds the title, description, credit, license, and metadata of the exhibit.
+
 → Next: [Annotate an image](03-annotate-an-image.md)

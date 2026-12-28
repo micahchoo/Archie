@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
+import { tabs } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -51,7 +52,8 @@ const inFolder = async (page: Page, title: string) => (await file(page, "collect
 
 async function rename(page: Page, title: string): Promise<void> {
   const field = page.getByRole("textbox", { name: "Title" }).first();
-  if (!(await field.isVisible())) await page.getByRole("button", { name: /^Details — / }).first().click();
+  // Of the library in a drawer, of an exhibit on its page.
+  if (!(await field.isVisible())) await tabs(page).getByRole("link", { name: "About" }).or(page.getByRole("button", { name: /^Details — / })).first().click();
   await field.fill(title);
   await expectStored(page, title);
 }

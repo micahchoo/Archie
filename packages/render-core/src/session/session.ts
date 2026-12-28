@@ -224,15 +224,13 @@ export class AnnotationSession {
     return record.logicalId;
   }
 
-  /** Append a new authored version. After session-only undo, `fromRevision` identifies
+  /** Append a new authored version. After session-only undo, `shown` is
    *  the visible content to carry forward. The parent remains the current single head,
    *  including a tombstone: editing a restored note explicitly resumes its history.
    *  Without that live historical basis, editing a tombstone still refuses. */
-  editNote(logicalId: LogicalId, changes: NoteEdit, fromRevision?: RevId): void {
+  editNote(logicalId: LogicalId, changes: NoteEdit, shown?: AnnotationRecord): void {
     if (changes.target !== undefined && isDegenerateTarget(changes.target)) throw new Error("editNote: degenerate target selector (empty/NaN geometry) must not enter the log");
     const head = this.index.linearHead(logicalId);
-    const basis = fromRevision === undefined ? head : this.index.version(logicalId, fromRevision);
-    if (!basis) throw new Error(`no such note revision: ${logicalId}/${fromRevision}`);
     // The head comes from the index (O(1)); appendEdit would otherwise re-derive it with a whole-log
     // scan on every keystroke-scale edit. Same guards either way — see log.ts `linearHeadOf`.
     const record = editRecord(logicalId, {
@@ -245,7 +243,7 @@ export class AnnotationSession {
       ...(changes.wholeObject !== undefined ? { wholeObject: changes.wholeObject } : {}),
       ...(changes.geo !== undefined ? { geo: changes.geo } : {}),
       ...(changes.motivation !== undefined ? { motivation: changes.motivation } : {}),
-    }, basis);
+    }, shown ?? head);
     this.advance({ ...record, parent: head.rev, version: head.version + 1 });
   }
 
@@ -255,10 +253,8 @@ export class AnnotationSession {
     this.advance(record);
   }
 
-  /** Take a delete back: append the note as it was at `rev`, with the editor and time it had then. */
-  restoreNote(logicalId: LogicalId, rev: RevId): void {
-    const was = this.index.version(logicalId, rev);
-    if (!was) throw new Error(`no such note revision: ${logicalId}/${rev}`);
+  /** Take a delete or a change back: append the note as it is in `was`, with the editor and time that it has there. */
+  restoreNote(logicalId: LogicalId, was: AnnotationRecord): void {
     this.advance(restoreRecord(was, this.index.linearHead(logicalId)));
   }
 

@@ -16,6 +16,8 @@ describe("serialize ↔ parse round trips", () => {
     editor("voynich-rosettes", "p-abc123"),
     narrative("voynich"),
     narrative("voynich", "s-1"),
+    { kind: "notes", slug: "voynich" },
+    { kind: "about", slug: "voynich" },
   ];
   it("round-trips every place kind", () => {
     for (const p of cases) expect(parsePlace(serializePlace(p)), JSON.stringify(p)).toEqual(p);
@@ -26,6 +28,8 @@ describe("serialize ↔ parse round trips", () => {
     expect(serializePlace(overview("voynich"))).toBe("#/voynich"); // Exhibit rung
     expect(serializePlace(editor("voynich", "o1"))).toBe("#/voynich/o/o1"); // Object rung
     expect(serializePlace(narrative("voynich"))).toBe("#/voynich/narrative");
+    expect(serializePlace({ kind: "notes", slug: "voynich" })).toBe("#/voynich/notes");
+    expect(serializePlace({ kind: "about", slug: "voynich" })).toBe("#/voynich/about");
     expect(serializePlace(narrative("voynich", "s2"))).toBe("#/voynich/s/s2"); // Section rung
   });
 
@@ -79,6 +83,12 @@ describe("resolvePlace degrades to the nearest surviving ancestor (ADR-0024 #4)"
   });
   it("the narrative of an exhibit without sections is a place: it is where the first one is written", () => {
     expect(resolvePlace(narrative("bidar"), lib)).toEqual({ place: narrative("bidar"), missing: null, degraded: false });
+  });
+  it("the notes and the facts of any exhibit are places, also when it is empty", () => {
+    for (const kind of ["notes", "about"] as const) {
+      expect(resolvePlace({ kind, slug: "bidar" }, lib)).toEqual({ place: { kind, slug: "bidar" }, missing: null, degraded: false });
+      expect(resolvePlace({ kind, slug: "gone" }, lib).place).toEqual(LIBRARY);
+    }
   });
   it("passes the library through unchanged", () => {
     expect(resolvePlace(LIBRARY, lib)).toEqual({ place: LIBRARY, missing: null, degraded: false });

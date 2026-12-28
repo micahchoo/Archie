@@ -44,7 +44,7 @@
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
-    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, formatClock, matchesTitle, importTranscript, thumbnailUrl,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, matchesTitle, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     BASE_MARKER,
     DZI_TILE_SIZE,
@@ -82,7 +82,9 @@
   // Note undo/redo (Archie-9da0): the ONE mutation seam — every sess.session note mutation routes
   // through the wire so it lands in the projection-overlay history, plus the ⌘Z/⇧⌘Z window binding
   // (registry rows in shortcuts.ts) and the tool-strip affordance (UndoControls).
-  import { createUndoWire, installUndoKeyboard } from "./undo-wire.js";
+  import { createUndoWire, installUndoKeyboard, type NotesChange } from "./undo-wire.js";
+  import type { NoteActsDeps } from "./note-acts.js";
+  import type { NotesLook } from "./note-rows.js";
   import { bindingLocationLabel, type LibraryPlace } from "./library-home.js";
   import UndoControls from "./UndoControls.svelte";
   import Filmstrip from "./Filmstrip.svelte";
@@ -101,7 +103,7 @@
   // into the startup graph (see deploy/remembered.ts's header).
   import { openLibrarySiteId, publishBaseFor } from "./deploy/remembered.js";
   // Geo-note selector math (pure, taking the tileSource explicitly) — the geo half of the DOMINO cut.
-  import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
+  import { geoForTarget, placeLabel, selectorValue } from "./geo-notes.js";
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
   import { onDemand } from "./on-demand.js";
   import type { IngestContext } from "./ingest-flows.js";
@@ -253,6 +255,10 @@
   // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
   let overviewSearch = $state("");
   let overviewSort = $state<OverviewSortMode>("reading");
+  // The same for the page of all notes, for as long as the exhibit is open.
+  const newNotesLook = (): NotesLook => ({ search: "", reading: "", itemId: "", order: "newest", top: 0, opened: null });
+  let notesLook = $state(newNotesLook());
+  let cameFromNotes = $state(false); // the item in the editor was opened by one of its notes there
   function showAllMedia() { overviewSearch = ""; overviewSort = "reading"; }
   // Lazy deep-zoom canvas (OpenSeadragon + Annotorious — the largest dep). Loaded the moment the user
   // enters an exhibit (overview or editor), so it's warm by the time an object opens, while staying OUT
@@ -263,6 +269,8 @@
   // Lazy heavy editors, loaded only on the (rare) paths that use them — out of the startup bundle.
   const AvEditorLazy = lazyComponent(() => import("./AvEditor.svelte"));
   const NarrativePageLazy = lazyComponent(() => import("./NarrativePage.svelte"));
+  const NotesPageLazy = lazyComponent(() => import("./NotesPage.svelte"));
+  const AboutPageLazy = lazyComponent(() => import("./AboutPage.svelte"));
   // The Publish surface loads alongside the publish flows (ensurePub) — it only renders under {#if pub}.
   // ONE component now (Archie-1921 — PublishDialog + the Publish wizard merged into one scrimmed surface).
   const PublishLazy = lazyComponent(() => import("./Publish.svelte"));
@@ -538,7 +546,9 @@
   // Open an exhibit: load its per-exhibit annotation log (seed the sample if empty) and land on its
   // Overview. Wrapped in suspend/resume so this multi-step async transition pushes ONE history entry — the
   // settled landing place — not the intermediate cursor mutations (see syncUrl).
-  async function openExhibit(slug: string) {
+  // `land` = which of its pages opens. In here, so that no other page is drawn first: that one would take the
+  // focus from an author who is typing already.
+  async function openExhibit(slug: string, land = () => enterOverview(slug)) {
     suspendSync();
     try {
     const prevSlug = vs.currentSlug;
@@ -556,6 +566,7 @@
     csvMappingSheet = null; // its notes would land in the incoming exhibit
     clearSel(); selectMode = false; // selection is exhibit-scoped (Phase 2) — the incoming exhibit starts clean
     showAllMedia();
+    notesLook = newNotesLook();
     const pendingLoadGeneration = ++pendingNotesLoadGeneration;
     void loadPendingNotes().then((m) => {
       // The load belongs to the exhibit that started it. A slower read from the outgoing exhibit must
@@ -584,7 +595,8 @@
     // Overview; the old single-object skip (→ editor) is removed, so the same click always reaches the
     // same screen and the editor is always one explicit step deeper. Single-object exhibits still need
     // the overview's narrative strip, details, and add-media surface — the skip stranded those.
-    enterOverview(slug);
+    if (vs.view === "library") libraryPlace = { top: window.scrollY, slug };
+    land();
     } finally {
       if (opening?.slug === slug) opening = null;
       resumeSync();
@@ -596,7 +608,6 @@
   // mode + density are persisted view preferences read live by the child; scroll is the transient here.)
   function enterOverview(slug: string) {
     restoreOverviewScroll(slug);
-    if (vs.view === "library") libraryPlace = { top: window.scrollY, slug };
     vs.view = "overview";
   }
   async function backToLibrary() {
@@ -609,8 +620,23 @@
   }
   // Overview ↔ object (invention #1): descend from a plate into close annotation, then climb back. Going
   // back to the overview KEEPS the resolved thumbnails (unlike backToLibrary, which frees them).
-  function openObject(objId: string) { editingObjectId = null; vs.switchObject(objId); vs.view = "editor"; }
+  function openObject(objId: string) { editingObjectId = null; cameFromNotes = false; vs.switchObject(objId); vs.view = "editor"; }
   function openNarrative(sectionId: string | null = null) { editingObjectId = null; clearSel(); vs.sectionId = sectionId; vs.view = "narrative"; }
+  // The view moves first: that is what hands over the text that is being typed (view-state's onLeave).
+  function openNotes() { editingObjectId = null; clearSel(); vs.view = "notes"; closeNote(); }
+  function openAbout() { editingObjectId = null; clearSel(); vs.view = "about"; closeNote(); }
+  /** From the page of all notes to one of them, on its item. What hides it there gives way. */
+  function openNote(id: string) {
+    const note = model.exhibitNotes.find((r) => r.logicalId === id);
+    const item = note && vs.OBJECTS.find((o) => vs.canvasIdOf(o.id) === srcOf(note.target));
+    if (!item) return;
+    openObject(item.id);
+    cameFromNotes = true;
+    if (!rdg.noteVisible(note)) rdg.toggle(note.reading ?? "base");
+    model.editorFilter = "all";
+    vs.selected = id;
+    focusOn(`[data-note-id="${CSS.escape(id)}"]`);
+  }
   // Library-Gallery wall click-through (Phase 3.2): open an object in ITS exhibit's editor. ALWAYS
   // openExhibit first — `currentSlug` is a cursor, NOT a "this exhibit is loaded" flag: after
   // backToLibrary (assets.revokeAll emptied the thumbs) or at boot/post-replace, currentSlug can name a
@@ -622,6 +648,12 @@
     openObject(objId);
   }
   async function backToOverview() { editingObjectId = null; await save(); enterOverview(vs.currentSlug); }
+  /** From an item to the page that led to it. */
+  async function leaveItem() {
+    if (!cameFromNotes) return backToOverview();
+    await save();
+    openNotes();
+  }
 
   // --- Destructive removes (Archie-3f4c). Object → tombstone its notes (ADR-0003 append-only; recoverable
   // via history, orphaned tombstones don't project), then drop the object. Exhibit → clear its annotation
@@ -667,6 +699,12 @@
     goOn(); // an older success is not about this act
     exhibitActs.offer(act);
     notesAtAct = epochTick;
+  }
+  /** For acts of the exhibit that is open now. One can come late: the text of a field is stored on the way out, when
+   *  the next exhibit has taken over already, and that one must not offer it. */
+  function offerUndoHere(): (act: Act) => void {
+    const slug = vs.currentSlug, turn = libraryTurn;
+    return (act) => { if (vs.currentSlug === slug && libraryTurn === turn) offerUndo(act); };
   }
   function undoAct() {
     void exhibitActs.undo();
@@ -815,9 +853,15 @@
       sections: () => (isOpen() && vs.currentExhibit?.sections) || [],
       objects: () => (isOpen() ? vs.OBJECTS : []),
       write: (sections) => { if (isOpen()) setSections(sections); },
-      offerUndo: (act) => { offerUndo(act); focusUndo(); }, // the button that was pressed is often gone
+      offerUndo: (act) => { if (isOpen()) { offerUndo(act); focusUndo(); } }, // the button that was pressed is often gone
       show: (id) => { if (vs.view === "narrative") { vs.sectionId = null; void tick().then(() => { vs.sectionId = id; }); } },
     };
+  };
+  /** What the page of all notes works on. An Undo outlives the page, and then there is no row to show. */
+  const noteStore: NoteActsDeps = {
+    wire: { notes: () => undoWire.notes(), changeNotes: (ids, change) => undoWire.changeNotes(ids, change), removeNotes: (ids) => undoWire.removeNotes(ids) },
+    offerUndo: (act) => offerUndo(act),
+    show: (id) => { if (vs.view === "notes") void tick().then(() => (document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus()); },
   };
   // The narrative shows one item at a time: the one of the section at work. Everything that serves the item in
   // view (its master image, its notes) follows the object cursor, so that is what moves.
@@ -915,11 +959,16 @@
       if (vs.view !== "library") await backToLibrary();
       return;
     }
-    if (vs.view === "library" || vs.currentSlug !== place.slug) await openExhibit(place.slug); // lands overview (#2)
-    if (place.kind === "overview") enterOverview(place.slug);
-    else if (place.kind === "narrative") openNarrative(place.sectionId ?? null);
-    else if (place.kind === "editor") openObject(place.objectId); // switchObject + view = editor
-    else place satisfies never;
+    const land = () => {
+      if (place.kind === "overview") enterOverview(place.slug);
+      else if (place.kind === "notes") openNotes();
+      else if (place.kind === "about") openAbout();
+      else if (place.kind === "narrative") openNarrative(place.sectionId ?? null);
+      else if (place.kind === "editor") openObject(place.objectId); // switchObject + view = editor
+      else place satisfies never;
+    };
+    if (vs.view === "library" || vs.currentSlug !== place.slug) await openExhibit(place.slug, land);
+    else land();
   }
   // The fallback strip copy (ADR-0024 #4): one plain sentence naming what wasn't found (WWWWH-first).
   function noticeFor(m: Missing | null, place: Place): string | null {
@@ -1065,11 +1114,11 @@
     try {
       const copy = copyOfExample(ex, undoWire.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
       await lib.addExhibit(copy.exhibit);
-      const inNarrative = vs.view === "narrative";
+      const from = vs.view;
       suspendSync(); // one step in the history, wherever it ends
       try {
-        await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
-        if (inNarrative) openNarrative();
+        // Not a template → persists; seeds empty.
+        await openExhibit(copy.exhibit.slug, { narrative: () => openNarrative(), notes: openNotes, about: openAbout }[from as string]);
       } finally { resumeSync(); syncUrl(); }
       undoWire.startWith(copy.notes);
       document.body.inert = false;
@@ -1421,6 +1470,9 @@
   // reader who can't tell the hues apart still reads which reading a mark belongs to. reading-index.ts derives
   // it from THIS id order (the same order the panel/legend iterate) — no model/persist change.
   const readingIds = $derived(currentReadings.map((r) => r.id));
+  /** The cursor names an exhibit before its notes are read. */
+  const notesAreHere = $derived.by(() => { void sess.session; return sess.openSlug === vs.currentSlug; });
+  const noteCount = $derived(vs.OBJECTS.reduce((n, o) => n + model.noteCountOf(o.id), 0));
   // The current exhibit's notes, shaped for the narrative's "from a note"
   // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment.
   // `prose` is the comment as written, because a section's prose is markdown too; an empty note has none.
@@ -1439,19 +1491,19 @@
     lib.patchExhibit(vs.currentSlug, { readings });
   }
   /** The last reading that was removed here, with the notes that moved to general notes: what Undo puts back. */
-  let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; noteIds: readonly LogicalId[]; chosen: boolean } | null>(null);
+  let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; notes: NotesChange; chosen: boolean } | null>(null);
   function removeReading(reading: Reading) {
-    const noteIds = undoWire.moveReading(reading.id, null);
-    removedReading = { slug: vs.currentSlug, reading, at: currentReadings.findIndex((r) => r.id === reading.id), noteIds, chosen: rdg.active === reading.id };
+    const notes = undoWire.clearReading(reading.id);
+    removedReading = { slug: vs.currentSlug, reading, at: currentReadings.findIndex((r) => r.id === reading.id), notes, chosen: rdg.active === reading.id };
     setReadings(currentReadings.filter((r) => r.id !== reading.id));
   }
   // A new reading of the same name takes the same id, and then there is no place to put the old one back.
   const removedHere = $derived(removedReading?.slug === vs.currentSlug && !currentReadings.some((r) => r.id === removedReading?.reading.id) ? removedReading : null);
   function undoRemoveReading() {
     if (!removedHere) return;
-    const { reading, at, noteIds, chosen } = removedHere;
+    const { reading, at, notes, chosen } = removedHere;
     setReadings([...currentReadings.slice(0, at), reading, ...currentReadings.slice(at)]);
-    undoWire.moveReading(null, reading.id, noteIds);
+    notes.undo();
     if (chosen) rdg.setActive(reading.id); // new notes went there
     removedReading = null;
   }
@@ -1475,7 +1527,7 @@
       many: "media items",
       now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
       put: (patches) => lib.patchObjects(slug, patches),
-      offer: offerUndo,
+      offer: offerUndoHere(),
       show: (ids) => {
         if (vs.view === "editor" && !ids.includes(vs.currentObjectId)) vs.switchObject(ids[0]!);
         focusOn(ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`).join());
@@ -1483,13 +1535,15 @@
     };
   }
   function exhibitDetails(): DetailsOf {
-    const inLibrary = vs.view === "library";
+    // An exhibit is a thing of the library, so the library offers the act too, also after the author went back there.
+    // It is one act in two lines: taken back in one, it has nothing left to say in the other.
+    const turn = libraryTurn, here = vs.view === "library" ? undefined : offerUndoHere();
     return {
       many: "exhibits",
       now: () => new Map(lib.meta.exhibits.map((e) => [e.slug, e])),
       put: (patches) => lib.patchExhibits(patches),
-      offer: inLibrary ? libraryActs.offer : offerUndo,
-      show: (slugs) => focusOn(inLibrary ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
+      offer: (act) => { if (libraryTurn === turn) { libraryActs.offer(act); here?.(act); } },
+      show: (slugs) => focusOn(vs.view === "library" ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
     };
   }
   const libraryDetails: DetailsOf = {
@@ -1499,7 +1553,8 @@
     show: () => focusOn("[data-own-details]"),
   };
   const editObject = (id: string, patch: DetailsPatch) => details.one(mediaDetails(), id, patch);
-  const editExhibit = (slug: string, patch: DetailsPatch) => details.one(exhibitDetails(), slug, patch);
+  /** For the page of one exhibit in one library: a field can still speak when another has taken its place. */
+  const exhibitEditorOf = (slug: string, turn: number) => (patch: DetailsPatch) => { if (libraryTurn === turn) details.one(exhibitDetails(), slug, patch); };
   const editLibrary = (patch: DetailsPatch) => details.one(libraryDetails, "", patch);
   const creditAndLicense = (next: RightsFields) => ({ rights: next.rights, requiredStatement: next.requiredStatement });
 
@@ -1617,7 +1672,10 @@
       resync(); // no log write happened — force the re-read so the dragged marker snaps back to the log's truth
       return;
     }
-    undoWire.editNote(a.id as LogicalId, { target: oneTarget(a.target), ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
+    const target = oneTarget(a.target), shown = undoWire.notes().find((r) => r.logicalId === a.id);
+    // The canvas also reports a shape that was only opened and closed. That is no edit, and no step for ⌘Z.
+    if (shown && srcOf(shown.target) === srcOf(target) && selectorValue(shown) === selectorValue({ target })) return;
+    undoWire.editNote(a.id as LogicalId, { target, ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
   };
   const ondelete = (id: string) => {
     // Same gate as onUpdate: deleteNote resolves the linear head and throws on plural heads.
@@ -1702,14 +1760,7 @@
     await tick();
     toPlaceEl?.querySelector<HTMLElement>(".np-actions button")?.focus();
   }
-  // Where a note sits on a recording or a map; null on an image, where its box says it.
-  function placeLabelOf(r: AnnotationRecord): string | null {
-    if (isMapCurrent) { const g = geoLabelOf(r, xyzSource); return g && `📍 ${g}`; }
-    if (!isAvCurrent) return null;
-    const t = mediaFragmentOfAnnotation(r).time;
-    if (!t) return "Whole recording";
-    return [...new Set([t.start, t.end ?? t.start].map(formatClock))].join("–");
-  }
+  const placeLabelOf = (r: AnnotationRecord): string | null => placeLabel(r, vs.current);
 
   function applyForm(comment: string, tagsCsv: string) {
     if (!vs.editing) return;
@@ -1839,7 +1890,7 @@
     if (matches(e, "⌫") && vs.view === "overview" && !typingInField(e) && selection.size > 0) { e.preventDefault(); requestBulkDelete(); return; }
     // Esc page-level ladder (only reached with NO scrimmed surface open — the modality gate above returns
     // first): disarm a new-note gesture → pending placement → SELECTION → select-mode →
-    // overview → library.
+    // the page that led here → library.
     if (matches(e, "Esc")) {
       if (vs.creating) { e.preventDefault(); vs.creating = null; return; } // disarm a new-note gesture first
       if (placingPendingId) { e.preventDefault(); cancelPlacing(); return; } // disarm a pending-note placement
@@ -1847,7 +1898,7 @@
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
       if (vs.view === "overview" && selection.size > 0) { e.preventDefault(); clearSel(); return; }
       if (vs.view === "overview" && selectMode) { e.preventDefault(); selectMode = false; return; }
-      if (vs.view === "editor") { e.preventDefault(); goOn(); void backToOverview(); return; }
+      if (vs.view === "editor") { e.preventDefault(); goOn(); void leaveItem(); return; }
       if (vs.view === "overview") { e.preventDefault(); goOn(); void backToLibrary(); return; }
       return;
     }
@@ -2162,6 +2213,14 @@
     </div>
   {/if}
 {/snippet}
+<!-- For a page where an example can be read only. -->
+{#snippet exampleToRead()}
+  <div class="playground-banner" role="status">
+    <span class="pg-tag">Example</span>
+    <span class="pg-msg">This is a template. Keep a copy to make it your own.</span>
+    <button class="pg-keep" onclick={() => void keepCopy()} disabled={keeping}>{keeping ? "Keeping…" : "Keep a copy"}</button>
+  </div>
+{/snippet}
 {#snippet libraryActions()}
   {@const slug = vs.view === "library" ? null : vs.currentSlug}
   <LibraryActions
@@ -2222,7 +2281,6 @@
     librarySummary={lib.meta.summary}
     ontitle={(title) => editLibrary({ title })}
     onsummary={(summary) => editLibrary({ summary })}
-    onpatchexhibit={editExhibit}
     onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
     ondelete={(slugs) => (deletingSlugs = slugs)}
     undoNote={libraryActs.message ? libraryUndo : undefined}
@@ -2241,6 +2299,7 @@
       title={vs.currentExhibit.title}
       layout={currentLayout}
       objects={vs.OBJECTS}
+      {noteCount}
       noteCountOf={model.noteCountOf}
       thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
       sections={vs.currentExhibit.sections ?? []}
@@ -2272,15 +2331,6 @@
       ingest={ingestActivity}
       onimportdismiss={() => messages.dismiss(vs.currentSlug)}
       onstartnarrative={() => { goOn(); openNarrative(); }}
-      rights={rightsOf(vs.currentExhibit)}
-      onrights={(next) => editExhibit(vs.currentSlug, creditAndLicense(next))}
-      onmetadata={(metadata) => editExhibit(vs.currentSlug, { metadata })}
-      summary={vs.currentExhibit.summary}
-      unlisted={vs.currentExhibit.unlisted ?? false}
-      onunlisted={(unlisted) => editExhibit(vs.currentSlug, { unlisted })}
-      ontitle={(title) => editExhibit(vs.currentSlug, { title })}
-      onsummary={(summary) => editExhibit(vs.currentSlug, { summary })}
-      onremove={() => (deletingSlugs = [vs.currentSlug])}
     />
     {:else}
       {@render loading(ExhibitOverviewLazy)}
@@ -2328,7 +2378,7 @@
   {#if NarrativePageLazy.current}
     {#key `${libraryTurn} ${vs.currentSlug}`}
       <NarrativePageLazy.current
-        slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS}
+        slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS} {noteCount}
         sectionId={vs.sectionId} onsection={(id) => { goOn(); fallbackNotice = null; vs.sectionId = id; }} store={sectionStoreOf(vs.currentSlug, libraryTurn)}
         media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
         thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
@@ -2342,9 +2392,40 @@
   {:else}
     {@render loading(NarrativePageLazy)}
   {/if}
+{:else if vs.view === "notes" && vs.currentExhibit}
+  {#if NotesPageLazy.current}
+    {#key `${libraryTurn} ${vs.currentSlug}`}
+      <NotesPageLazy.current
+        slug={vs.currentSlug} title={vs.currentExhibit.title} notes={model.exhibitNotes} ready={notesAreHere} objects={vs.OBJECTS} sectionCount={vs.currentExhibit.sections?.length ?? 0}
+        readings={currentReadings} canvasIdOf={vs.canvasIdOf} look={notesLook} store={noteStore}
+        thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+        canWrite={canWriteNow && !isTemplate(vs.currentSlug)} conflictedIds={model.conflictedNoteIds}
+        onopen={(id) => { goOn(); openNote(id); }} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
+        banner={isTemplate(vs.currentSlug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
+      />
+    {/key}
+  {:else}
+    {@render loading(NotesPageLazy)}
+  {/if}
+{:else if vs.view === "about" && vs.currentExhibit}
+  {#if AboutPageLazy.current}
+    {#key `${libraryTurn} ${vs.currentSlug}`}
+      {@const slug = vs.currentSlug}
+      <AboutPageLazy.current
+        {slug} title={vs.currentExhibit.title} summary={vs.currentExhibit.summary ?? ""} rights={rightsOf(vs.currentExhibit)} unlisted={vs.currentExhibit.unlisted ?? false}
+        itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit.sections?.length ?? 0}
+        readonly={!canWriteNow || isTemplate(slug)} readonlyWhy={isTemplate(slug) ? "" : undefined}
+        edit={exhibitEditorOf(slug, libraryTurn)} onremove={() => (deletingSlugs = [slug])}
+        onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
+        banner={isTemplate(slug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
+      />
+    {/key}
+  {:else}
+    {@render loading(AboutPageLazy)}
+  {/if}
 {:else}
   <header>
-    <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> <span class="to">Overview</span></button>
+    <button class="exhibit-back" onclick={() => { goOn(); void leaveItem(); }}><span aria-hidden="true">←</span> <span class="to">{cameFromNotes ? "Notes" : "Overview"}</span></button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
     <div class="place"><h1 class="wordmark" title={vs.currentExhibit?.title}>{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb" title={vs.current.label}>› {vs.current.label}</span>{/if}</div>
