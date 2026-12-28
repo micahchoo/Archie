@@ -1,6 +1,6 @@
 // WebM and MKV. An element that goes becomes a Void element of the same length, which every reader steps over, so
 // the positions that the film keeps of its own parts stay right.
-import { cleanPieces, latin1, lookForSigns, part, view, type Findings, type Source, type Walk } from "./bytes.js";
+import { cleanPieces, fromLatin1, latin1, lookForSigns, part, view, type Findings, type Source, type Walk } from "./bytes.js";
 import { staysByName } from "./what-stays.js";
 
 const EBML = 0x1a45dfa3, SEGMENT = 0x18538067, CLUSTER = 0x1f43b675, INFO = 0x1549a966, TAGS = 0x1254c367, ATTACHMENTS = 0x1941a469;
@@ -97,8 +97,12 @@ export const matroska = (picture: Walk): Walk => async (src, find) => {
       const words = async (id: number) => { const e = parts.find((p) => p.id === id); return e ? latin1(await src.read(e.data, e.end - e.data)) : ""; };
       const data = parts.find((p) => p.id === FILE_DATA);
       if (!data) continue;
-      if (/^image\//.test(await words(FILE_KIND))) await cleanPieces(src, [{ at: data.data, length: data.end - data.data }], picture, find);
-      else if (!/\.(?:ttf|otf|ttc|woff2?)$/i.test(await words(FILE_NAME))) toVoid(src, file, find);
+      if (/^image\//.test(await words(FILE_KIND))) {
+        const name = parts.find((p) => p.id === FILE_NAME), said = await words(FILE_NAME);
+        // Players know the cover by its name. Any other name is the author's own.
+        if (name && !/^(?:small_)?cover/.test(said)) find.replace(src, name.data, fromLatin1(said.replace(/[^.](?=.*\.)/g, "x")));
+        await cleanPieces(src, [{ at: data.data, length: data.end - data.data }], picture, find);
+      } else if (!/\.(?:ttf|otf|ttc|woff2?)$/i.test(await words(FILE_NAME))) toVoid(src, file, find);
     }
     return find.count > before;
   }

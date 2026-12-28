@@ -109,6 +109,7 @@ Archie takes this out of every copy that you publish or export:
 - e-mail addresses, telephone numbers and street addresses
 - names of people that a program put on faces
 - file names and folders on your computer, and the history of the edits
+- data of the camera maker or a program that Archie does not know
 - small previews, which can show what you cut off, and the hidden layers of a TIFF
 
 These stay in the file, and people can read them: the name in “Creator” or “Artist”,
@@ -122,7 +123,8 @@ for the first file, and they hold names and edits.
 Your own library and your saves keep everything. For a backup, use a save.
 
 If Archie cannot be sure about a file, the copy is still made, and Archie names the
-file. This happens with a damaged file, or with videos of some action cameras.
+file. This happens with a damaged file, videos of some action cameras, photos of heat
+cameras and the raw files of a camera.
 Archie does not change words that you wrote, such as a title, a note or a file name.
 
 A site that you published before this version can still hold private data. Publish it

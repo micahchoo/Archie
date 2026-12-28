@@ -3,16 +3,17 @@
 //
 // The length of a block never changes, so nothing after it has to move.
 import { cleanPieces, latin1, part, lookForSigns, view, MAX_BLOCK, type Findings, type Source } from "./bytes.js";
-import { exifTagStays, IPTC_PRIVATE, isPrivateName, LEFT_OVER, PHOTOSHOP_STAYS } from "./what-stays.js";
+import { exifTagStays, IPTC_PRIVATE, isPrivateName, JPEG_PART, LEFT_OVER, MEASUREMENT, PHOTOSHOP_STAYS } from "./what-stays.js";
 
 // — EXIF, which is a TIFF file inside the picture —
 
-const GPS_IFD = 0x8825;
+const GPS_IFD = 0x8825, MAKER_NOTE = 0x927c;
+const MAKE = 0x010f, DNG_VERSION = 0xc612, SUB_IFDS = 0x014a, EXIF_IFD = 0x8769, SUBFILE = 0x00fe;
 /** The layers of a Photoshop file, also the hidden ones and the parts outside the crop. */
 const LAYERS = 0x935c, LAYERS_ID = "Adobe Photoshop Document Data Block";
 const XMP = 0x02bc, IPTC = 0x83bb, PHOTOSHOP = 0x8649;
 /** SubIFDs, EXIF and interoperability: more directories. */
-const DIRECTORIES = new Set([0x014a, 0x8769, 0xa005]);
+const DIRECTORIES = new Set([SUB_IFDS, EXIF_IFD, 0xa005]);
 const THUMB_AT = 0x0201, THUMB_LENGTH = 0x0202, STRIP_AT = 0x0111, STRIP_LENGTH = 0x0117;
 const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
 
@@ -30,6 +31,7 @@ async function directories(src: Source, find: Findings, pages: boolean): Promise
   const le = head.getUint16(0) === 0x4949;
   if ((!le && head.getUint16(0) !== 0x4d4d) || head.getUint16(2, le) !== 42) { find.unsure = true; return; }
   const seen = new Set<number>();
+  let photo = false, raw = false;
 
   type Entry = { tag: number; type: number; raw: Uint8Array; at: number; length: number; number: number };
   async function entries(at: number): Promise<{ list: Entry[]; next: number }> {
@@ -69,11 +71,19 @@ async function directories(src: Source, find: Findings, pages: boolean): Promise
     if (at === 0 || seen.has(at)) return;
     seen.add(at);
     const { list, next } = await entries(at);
+    if (pages) {
+      const has = (tag: number) => list.some((e) => e.tag === tag);
+      photo ||= has(MAKE);
+      raw ||= has(DNG_VERSION) || (has(SUB_IFDS) && has(EXIF_IFD));
+      // Large previews, in the raw file of a camera (DNG, CR2, NEF) or behind the photo. In a scan such a page is a
+      // smaller step of the same picture.
+      if (raw || (photo && list.some((e) => e.tag === SUBFILE && e.number & 1))) find.unsure = true;
+    }
     const kept: Entry[] = [];
     for (const e of list) {
       if (e.tag === GPS_IFD) await find.attempt(() => wipePlace(e.number));
       // Among them the camera maker's own notes. No one can read all of them, and they hold serial numbers and places.
-      else if (!exifTagStays(e.tag, e.type)) {
+      else if (!exifTagStays(e.tag, e.type) && !(raw && e.tag === MAKER_NOTE)) { // a raw file needs those notes for its colours
         const layers = e.tag === LAYERS && latin1(await src.read(e.at, LAYERS_ID.length)) === LAYERS_ID;
         if (e.length > 4) find.wipe(src, e.at, e.length, layers ? MAX_BLOCK : MAX_VALUE);
       } else kept.push(e);
@@ -198,6 +208,17 @@ export async function photoshop(src: Source, find: Findings): Promise<void> {
 
 // — The front of a JPEG —
 
+/** Photoshop's note for the web: a quality, a comment and a copyright. */
+async function ducky(src: Source, find: Findings): Promise<void> {
+  for (let at = 0; at + 4 <= src.size;) {
+    const v = view(await src.read(at, 4));
+    const tag = v.getUint16(0), length = v.getUint16(2);
+    if (tag === 0) return;
+    if (tag === 2) find.wipe(src, at + 4, length, 0xffff);
+    at += 4 + length;
+  }
+}
+
 /** The list of the pictures in this file (CIPA DC-007). The larger previews among them go, as the small one in the EXIF
  *  does. Positions count from the start of the list. A second view, or the brightness map of an HDR photo, stays. */
 async function previews(src: Source, file: Source, find: Findings): Promise<void> {
@@ -224,10 +245,12 @@ const EXIF_ID = "Exif\0", XMP_ID = "http://ns.adobe.com/xap/1.0/\0", MORE_XMP_ID
 /** The extension's own id, length and offset come after its name. */
 const MORE_XMP_HEAD = MORE_XMP_ID.length + 40;
 
-/** Clean every segment up to the picture. Returns where the picture starts, or null when it was not reached. */
+/** Clean every segment up to the picture. A segment that Archie does not know is emptied. Returns where the picture starts, or null when it was not reached. */
 export async function jpegHeader(src: Source, find: Findings): Promise<number | null> {
   const more: { at: number; length: number; order: number }[] = [];
   const shop: { at: number; length: number }[] = [];
+  const unknown: { at: number; length: number }[] = [];
+  let measured = false;
   const credentials = new Set<string>();
   let picture: number | null = null;
   let at = 2;
@@ -256,19 +279,26 @@ export async function jpegHeader(src: Source, find: Findings): Promise<number | 
     else if (marker === 0xe1 && id.startsWith(XMP_ID)) await cleanPieces(src, [rest(XMP_ID.length)], xmp, find);
     else if (marker === 0xe1 && id.startsWith(MORE_XMP_ID)) {
       more.push({ ...rest(MORE_XMP_HEAD), order: view(await src.read(data + MORE_XMP_HEAD - 4, 4)).getUint32(0) });
-    } else if (marker === 0xed && id.startsWith("Photoshop")) shop.push(rest(PHOTOSHOP_ID.length));
+    } else if (marker === 0xed && id.startsWith(PHOTOSHOP_ID)) shop.push(rest(PHOTOSHOP_ID.length));
     else if (marker === 0xe2 && id.startsWith("MPF\0")) await find.attempt(() => previews(within(4), part(src, data + 4), find));
     else if (marker === 0xe0 && id.startsWith("JFXX\0")) find.wipe(src, data + 5, length - 5, MAX_BLOCK); // a small preview
     else if (marker === 0xe0 && id.startsWith("JFIF\0")) {
       if (length > 14) find.wipe(src, data + 12, length - 12, MAX_BLOCK); // the same, with its size in front
-    } else if (marker === 0xeb && id.startsWith("JP") && (credentials.has(id.slice(2, 4)) || latin1(await src.read(data, Math.min(length, 80))).includes("c2pa"))) {
-      // Content Credentials: names, edits and small pictures, signed for bytes that are now others. A long one has
+    } else if (marker === 0xec && id.startsWith("Ducky")) await find.attempt(() => ducky(within(5), find));
+    else if (marker === 0xeb && id.startsWith("JP") && (credentials.has(id.slice(2, 4)) || latin1(await src.read(data, Math.min(length, 80))).search(/c2pa|\x03cai\0/) >= 0)) {
+      // Content Credentials: names, edits and small pictures, signed for bytes that are now others. `cai` is their first name. A long one has
       // several segments with one number.
       credentials.add(id.slice(2, 4));
       find.wipe(src, data, length, MAX_BLOCK);
-    } else if (/II\*\0|MM\0\*/.test(id)) find.unsure = true; // EXIF under a name that Archie does not know
-    else if (!id.startsWith("ICC_PROFILE")) await lookForSigns(within(0), find);
+    } else if ((marker === 0xeb && id.startsWith("JP")) || JPEG_PART.some(([m, start]) => m === marker && start.test(id))) {
+      if (marker !== 0xe2 || !id.startsWith("ICC_PROFILE")) await lookForSigns(within(0), find);
+    } else {
+      unknown.push({ at: data, length });
+      measured ||= MEASUREMENT.test(latin1(await src.read(data, Math.min(length, 80))));
+    }
   }
+  if (measured) find.unsure = true;
+  else for (const p of unknown) find.clear(src, p.at, p.length);
   // Both can be longer than one segment, and a name can lie across the join.
   if (more.length > 0) await cleanPieces(src, more.sort((a, b) => a.order - b.order), xmp, find);
   if (shop.length > 0) await cleanPieces(src, shop, photoshop, find);

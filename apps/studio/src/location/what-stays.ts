@@ -21,13 +21,13 @@ const SERIAL = "\\w*serial(?:no|num|number)?|(?:camera)?ownername";
 const PERSONAL = [
   "ci(?:adr|email|tel)\\w*", "licensor(?:email|telephone\\d?|streetaddress|extendedaddress|city|region|postalcode|country)", "e-?mail\\w*", "(?:tele)?phone\\w*",
   "\\w*history", "documentancestors", "textlayers", "captionwriter", "hostcomputer", "imageeditor", "imageuniqueid",
-  "(?:user|log|xp)?comments?", "\\w*makernotes?", "shot_log_data", "thumbnails",
+  "(?:user|log|xp|winxp-)?comments?", "\\w*makernotes?", "shot_log_data", "thumbnails",
   "(?:original|raw|originalraw|export-)?filename", "filepath", "documentname", "docname", "absref", "relatedsoundfile", "windowsatom", "macatom", "projectref",
   "personinimage\\w*", "regioninfo", "regions",
 ].join("|");
 /** Whole families: a document's history and its sources, faces with names, small pictures, and the picture from
- *  before a phone blurred it. */
-const FAMILY = "xmpmm|stevt|stref|mwg-rs|mp|mpri|mpreg|xmpgimg|gimage";
+ *  before a phone blurred it. Content Credentials, which an SVG holds as text. */
+const FAMILY = "xmpmm|stevt|stref|mwg-rs|mp|mpri|mpreg|xmpgimg|gimage|c2pa";
 const PERSONAL_NAME = new RegExp(`^(?:(?:(?!xmlns:)[\\w.-]+:)?(?:${SERIAL})|(?!xmlns:)[\\w.-]+:(?:${PERSONAL})|(?:${FAMILY}):[\\w.-]+)$`, "i");
 export const isPrivateName = (name: string): boolean => PLACE_NAME.test(name) || PERSONAL_NAME.test(name);
 
@@ -61,7 +61,7 @@ const EXIF_TEXT = new Set([
   0x000b, 0x010e, 0x010f, 0x0110, 0x0131, 0x0132, 0x013b, 0x8298, // software, caption, make, model, date, artist, copyright
   0x014d, 0x015b, 0x8773, 0x87b1, 0xa481, 0xc4a5, // inks, JPEG tables, colour profile, map projection, no-data value, print matching
   0x02bc, 0x83bb, 0x8649, // XMP, IPTC and Photoshop: each is cleaned for itself
-  0x8824, 0x8828, 0x9000, 0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9101, 0x9290, 0x9291, 0x9292,
+  0x828e, 0x8824, 0x8828, 0x9216, 0x9000, 0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9101, 0x9290, 0x9291, 0x9292,
   0xa000, 0xa20c, 0xa300, 0xa301, 0xa302, 0xa433, 0xa434, 0xa436, 0xa437, 0xa439, 0xa43a, 0xa43b, 0xa43c, 0xa462,
   0x9c9b, 0x9c9d, 0x9c9e, 0x9c9f, // Windows: title, author, keywords, subject
 ]);
@@ -80,6 +80,39 @@ export const IPTC_PRIVATE = new Set([26, 27, 90, 92, 95, 100, 101, 118, 122, 200
 /** Resolution, IPTC, copyright mark and address, colour profile, EXIF, XMP and the IPTC checksum. The rest is the state of the
  *  editor: small pictures, printer names, layers. */
 export const PHOTOSHOP_STAYS = new Set([0x03ed, 0x0404, 0x040a, 0x040b, 0x040f, 0x0422, 0x0424, 0x0425]);
+
+// — Parts of a picture file. A part that is not named here goes, whatever is in it. —
+
+/** The parts of a JPEG that a reader needs, by marker and first letters: what libjpeg-turbo (jdmarker.c), Chromium and
+ *  Skia (SkJpegMetadataDecoderImpl.cpp), libultrahdr (jpegdecoderhelper.cpp) and Apple's HDR photos read. EXIF, XMP,
+ *  Photoshop, MPF, JFIF and JUMBF are cleaned for themselves in metadata.ts. */
+export const JPEG_PART: readonly (readonly [marker: number, id: RegExp])[] = [
+  [0xe0, /^AVI1/], // the fields of a film picture
+  [0xe2, /^ICC_PROFILE\0/],
+  [0xe2, /^urn:(?:iso:std:iso:ts:21496:|com:apple:photo:)/], // the brightness map of an HDR photo
+  [0xea, /^AROT\0\0/], // the brightness curve of an HDR photo: numbers
+  [0xeb, /^HDR_RI /], // JPEG-HDR
+  [0xee, /^Adobe/], // how the colours are coded
+];
+/** A heat camera keeps its measurement in parts of its own, with its serial number between the numbers. Without them
+ *  the photo is only a picture of a measurement, so they stay and the author is told. FLIR, Parrot, InfiRay and DJI. */
+export const MEASUREMENT = /^(?:FLIR\0|PARROT\0|DTAT\0\0|[^]{4}IJPEG\0|\xaa\x55\x12\x06|(?:[^]{32})?[^]{32}(?:\x2c\x01\x20\0|\xaa\x55\x38\0))/;
+
+/** PNG names tell with a small second letter that a chunk is a program's own. These matter: the moving pictures of an
+ *  APNG, the brightness map of an HDR picture, and ImageMagick's place, canvas and orientation. */
+const PNG_OWN = /^(?:acTL|fcTL|fdAT|gmAP|gdAT|vpAg|caNv|orNT)$/;
+/** Apple's list of positions (iDOT) goes too: a chunk that gets shorter makes it wrong, and it only saves time. */
+export const pngChunkStays = (type: string): boolean => type !== "iDOT" && (!/^[a-z][a-z]/.test(type) || PNG_OWN.test(type));
+
+export const RIFF_PART = /^(?:VP8[ LX]|ALPH|ANIM|ANMF|ICCP|fmt |data|fact|cue |plst|smpl|inst|PEAK|LIST|bext|JUNK|PAD |FLLR)$/;
+/** Applications in a GIF: how often it repeats, and its colours. */
+export const GIF_PART = /^(?:NETSCAPE2\.0|ANIMEXTS1\.0|ICCRGBG1012)$/;
+
+/** What Samsung's gallery needs to play a photo with a short video, and the time. Each has eight bytes in front.
+ *  Its other notes hold the country, and the path of the file from before an edit. */
+export const BEHIND_PICTURE = /[^]{8}(?:MotionPhoto_Data(?:mpv\d)?|Image_UTC_Data\d{1,16})|SEFH[^]{8,4096}?SEFT/g;
+/** The front of a photo that has more pictures behind it, such as a second view or a brightness map. */
+export const MORE_PICTURES = /MPF\0|Container:(?:Directory|Item)|hdrgm:/;
 
 // — Fields with short codes —
 
