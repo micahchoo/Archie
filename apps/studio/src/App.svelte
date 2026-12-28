@@ -1161,7 +1161,7 @@
   }
 
   // --- add media to the current exhibit (Archie-56cf: one scoped chooser) ---
-  // The overview Add-media plate + the editor "+ Add media" button both open the SAME CreateExhibitDialog
+  // The overview's Add media button + the editor "+ Add media" button both open the SAME CreateExhibitDialog
   // in add-to-exhibit scope (folder / IIIF / Map paths). This flag backs that dialog's open chrome; the
   // ingest FLOWS it routes to (addFiles / addManifestToExhibit / addMapObject) live in ingest-flows.ts.
   let addMediaOpen = $state(false);
@@ -2810,7 +2810,7 @@
     oncancel={() => (saveZipOpen = false)} />
 {/if}
 <!-- GLOBAL: the scoped add-media chooser (Archie-56cf). ONE instance, opened in add-to-exhibit scope by
-     BOTH the overview Add-media plate (onaddobject) and the editor "+ Add media" button. Its paths route
+     BOTH the overview's Add media button (onaddobject) and the editor "+ Add media" button. Its paths route
      to the into-exhibit ingest flows: folder → addFiles (straight into this exhibit), IIIF →
      addManifestToExhibit, Map → addMapObject (the flow the retired AddMapModal used), Link → addObject
      (Archie-32e8 — restores the pre-Archie-56cf URL-add UI onto the ingest flow, which survived that cut
@@ -2892,8 +2892,7 @@
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  /* Vertically centres the full-width ~80vh overview band (breathing room above/below; no frame). */
-  .overview-stage { flex: none; min-height: 100vh; display: flex; align-items: center; background: var(--surface-canvas); }
+  .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
   .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }

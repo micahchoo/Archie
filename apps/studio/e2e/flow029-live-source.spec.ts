@@ -22,7 +22,7 @@ test("FLOW-029 shows saved Studio work in the same-origin Viewer live source", a
   await comment.blur();
   await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText(note);
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await page.waitForTimeout(2_000);
 
   const viewer = await context.newPage();

@@ -17,7 +17,7 @@ import type { FolderEntry } from "./folder-listing.js";
 
 /** The dialog's scope (Archie-beb6, both variants now wired). "new-exhibit" (LibraryHome) mints a NEW
  *  exhibit via oncreate / oncreatefromfolder / oncreatefrommanifest. "add-to-exhibit" (Archie-56cf: the
- *  overview Add-media plate + the editor object-zone "+ Add media" button) adds INTO an existing exhibit:
+ *  overview "Add media" button + the editor object-zone "+ Add media" button) adds INTO an existing exhibit:
  *  files/folder + IIIF append to `slug`, and the Map path (absorbed from the retired AddMapModal) adds a
  *  map object — so those same three callbacks are wired to the into-exhibit ingest flows instead. */
 export type CreateSurfaceScope = { kind: "new-exhibit" } | { kind: "add-to-exhibit"; slug: string; title: string };

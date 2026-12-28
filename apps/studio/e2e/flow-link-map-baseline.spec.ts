@@ -21,6 +21,6 @@ test("FLOW-051 adds a direct remote media link to the selected exhibit", async (
   await expect(page.locator('button.plate[title="Remote flower"]')).toBeVisible({ timeout: 15_000 });
   await expectStored(page, "Remote flower");
   await page.reload();
-  await expect(page.getByRole("group", { name: "Overview mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
   await expect(page.locator('button.plate[title="Remote flower"]')).toBeVisible({ timeout: 15_000 });
 });

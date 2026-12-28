@@ -41,7 +41,7 @@
   import { typingInField } from "./shortcuts.js";
   import { saveStatus } from "./save-queue.svelte.js";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
-  import { viewPrefs, type LibrarySort } from "./view-prefs.svelte.js";
+  import { viewPrefs, type LibrarySort, type OverviewDensity } from "./view-prefs.svelte.js";
   import { receiveFolderDrop } from "./folder-drop.js";
   import { isTauri } from "./tauri-fs.js";
 
@@ -210,10 +210,12 @@
   // own collapsible shelf below (pure split lives in library-home.ts, same reasoning as gallery-data.ts —
   // headless-testable, one definition). A typed search (below) renders one flat "Exhibits (n)" group
   // instead — splitting matches by shelf would fragment a query's results across two headers for no gain.
-  // The sort is a view preference, like the lens. It applies only where its control is offered, from two own
-  // exhibits up, so a remembered choice never orders a library that does not say so.
-  const canSort = $derived(exhibits.filter((e) => !isTemplate(e.slug)).length > 1);
-  const sorted = $derived(sortExhibits(exhibits, canSort ? viewPrefs.librarySort : "library"));
+  // Sort and View are view preferences, like the lens. They apply only where their controls are offered, from two
+  // own exhibits up, so a remembered choice never arranges a library that does not say so. View is the overview's
+  // own mode and density in one control: the bar has no room for two.
+  const canArrange = $derived(exhibits.filter((e) => !isTemplate(e.slug)).length > 1);
+  const sorted = $derived(sortExhibits(exhibits, canArrange ? viewPrefs.librarySort : "library"));
+  const view = $derived(!canArrange ? "comfortable" : viewPrefs.overviewMode === "list" ? "list" : viewPrefs.overviewDensity);
   const { own: ownExhibits, examples: exampleExhibits } = $derived(partitionExhibits(sorted, isTemplate));
   // The ONE order for all that lists exhibits or their media: the person's own first, then the examples.
   const inOrder = $derived([...ownExhibits, ...exampleExhibits]);
@@ -285,6 +287,12 @@
   }
   function setSort(e: Event) {
     viewPrefs.setLibrarySort((e.currentTarget as HTMLSelectElement).value as LibrarySort);
+    void showFromStart();
+  }
+  function setView(e: Event) {
+    const v = (e.currentTarget as HTMLSelectElement).value as "list" | OverviewDensity;
+    viewPrefs.setOverviewMode(v === "list" ? "list" : "grid");
+    if (v !== "list") viewPrefs.setOverviewDensity(v);
     void showFromStart();
   }
 
@@ -638,7 +646,7 @@
           <span class="cover"><GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" /></span>
         {/if}
         <span class="title" title={ex.title}>{ex.title}</span>
-        <span class="meta">{ex.objects.length} {ex.objects.length === 1 ? "media item" : "media items"}{#if ex.unlisted}{" · "}<span class="hidden-mark">Hidden from gallery</span>{/if}</span>
+        <span class="meta">{ex.objects.length} {ex.objects.length === 1 ? "media item" : "media items"}{#if ex.unlisted}{" · "}<span class="hidden-mark">Hidden{" "}<span class="from">from gallery</span></span>{/if}</span>
       </button>
       <!-- Per-card pencil (Archie-79be): edit this exhibit's title/description/credit + remove, without
            opening it. A SIBLING of the card button (no button-in-button); sits over the top-right corner.
@@ -652,7 +660,7 @@
   {/snippet}
 
   <!-- The library bar: sticky, because the page itself scrolls and a large library is many screens long.
-       View, Sort and Select on the left, search and New exhibit on the right, so a control that comes or goes on
+       Lens, Sort, View and Select on the left, search and New exhibit on the right, so a control that comes or goes on
        the left cannot move the search field. The box always filters BOTH corpora (Archie-2308). -->
   {#if exhibits.length > 0}
   <div class="library-bar" bind:this={libraryBar}>
@@ -663,13 +671,21 @@
           <button type="button" class:on={!hasQuery && galleryView === "wall"} aria-pressed={galleryView === "wall"} disabled={hasQuery} onclick={() => setLens("wall")}>All images</button>
         {/if}
       </div>
-      {#if exhibitsShown && canSort}
+      {#if exhibitsShown && canArrange}
         <label class="sort-field">
           <span>Sort</span>
           <select value={viewPrefs.librarySort} onchange={setSort} aria-label="Sort exhibits">
             <option value="library">Library order</option>
             <option value="name">Name</option>
             <option value="items">Number of items</option>
+          </select>
+        </label>
+        <label class="sort-field">
+          <span>View</span>
+          <select value={view} onchange={setView} aria-label="View exhibits as">
+            <option value="comfortable">Comfortable</option>
+            <option value="compact">Compact</option>
+            <option value="list">List</option>
           </select>
         </label>
       {/if}
@@ -742,7 +758,7 @@
       {#if shownExhibits.length === 0}
         <p class="no-match">No exhibits match “{filterQuery.trim()}”.</p>
       {:else}
-        <ul class="grid">
+        <ul class="grid {view}">
           {#each shownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
         </ul>
       {/if}
@@ -754,7 +770,7 @@
       {#if ownExhibits.length > 0}<GalleryWall images={ownImages} {onopenobject} />{/if}
     {:else}
     <!-- Browsing (Archie-2308 item 4): the user's own exhibits lead the grid. -->
-    <ul class="grid">
+    <ul class="grid {view}">
       {#each ownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
       {#if inviteTile}
         <li>
@@ -780,7 +796,7 @@
           {#if galleryView === "wall"}
             <GalleryWall images={exampleImages} {onopenobject} />
           {:else}
-            <ul class="grid">
+            <ul class="grid {view}">
               {#each exampleExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
             </ul>
           {/if}
@@ -796,8 +812,8 @@
      the flex parent clamps .library to the viewport, so a grid taller than the screen overflows the warm box
      and the last rows spill onto the fixed green ground. Keeping full content height makes the warm surface
      cover every row (solid warm page, no green bleed). */
-  .library { min-height: 100vh; flex-shrink: 0; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); padding: var(--space-8); }
-  header { max-width: 60rem; margin: 0 auto var(--space-4); }
+  .library { min-height: 100vh; flex-shrink: 0; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); --edge: max(var(--space-8), 50vw - 60rem); padding: var(--space-8) var(--edge); }
+  header { margin: 0 0 var(--space-4); }
   .title-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
   .hdr-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); max-width: 100%; }
   .librights {
@@ -827,7 +843,7 @@
   /* Project bar (Archie-2308): demoted to ONE quiet line — SafetyState (header, above) now carries every
      save-state word, so this line only ever answers "where does this library live", plus Open/Close/
      Recents as inline text actions. No card chrome, no button-scale prominence. */
-  .projectbar { max-width: 60rem; margin: var(--space-2) auto 0; }
+  .projectbar { margin: var(--space-2) 0 0; }
   .line { margin: 0; font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-canvas-secondary); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
   .sep { color: var(--ink-canvas-muted); }
   .line > span > .sep { margin-left: var(--space-1); }
@@ -849,7 +865,7 @@
 
   /* Recent libraries — a small disclosure now (Archie-2308), not a permanent list (CONTEXT mitigation:
      "metadata, not content" still applies to what's stored, just not to how much is always shown). */
-  .recents { max-width: 60rem; margin: var(--space-2) auto 0; }
+  .recents { margin: var(--space-2) 0 0; }
   .recents ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .recents li { display: flex; align-items: stretch; }
   .recent { display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-sm) 0 0 var(--radius-sm); transition: background 160ms ease; }
@@ -860,7 +876,7 @@
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
 
-  .grid { list-style: none; margin: 0 auto; padding: 0; max-width: 60rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-5); }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-5); }
 
   .card {
     display: flex; flex-direction: column; gap: var(--space-2); width: 100%; height: 100%; min-height: 7.5rem; cursor: pointer; text-align: left;
@@ -879,8 +895,8 @@
   }
   /* Two lines at most, like the overview's plate titles, so one long title does not open a hole in its row. */
   .title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; line-height: 1.2; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  /* With no cover the title is at the top, so it keeps clear of the pencil there. */
-  .title:not(.cover + .title) { margin-right: calc(var(--space-3) + 1.85rem); }
+  /* What is at the top of a card keeps clear of the pencil there: a badge, and with no cover the title. */
+  .badge, .title:not(.cover + .title) { margin-right: calc(var(--space-3) + 1.85rem); }
   .meta { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-muted); }
   .hidden-mark { color: var(--ink-canvas-primary); }
   /* Example (template) marker — a quiet warning label (transient, not yours-yet). */
@@ -902,14 +918,37 @@
   .plus { font-family: var(--font-display); font-weight: 300; font-size: 1.6rem; line-height: 1; color: var(--ink-canvas-muted); }
   .new .label { font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-secondary); }
 
+  /* Compact: the same card, small. */
+  .compact { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-3); }
+  .compact .card { min-height: 0; gap: var(--space-1); padding: var(--space-2); }
+  .compact .title { font-size: 1rem; }
+  .compact .title:not(.cover + .title) { min-height: 1.85rem; } /* with no cover, the count starts below the pencil */
+  .compact .edit-meta { top: var(--space-2); right: var(--space-2); }
+
+  /* List: one short row for each exhibit. The interface face, because names in a list are read, not looked at. */
+  .list { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .list .card {
+    display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto minmax(max-content, 24%); align-items: center; column-gap: var(--space-4);
+    box-sizing: border-box; height: 2.875rem; min-height: 0; padding: 0 3rem 0 var(--space-2); border: 0; border-bottom: 1px solid var(--border-canvas); border-radius: 0;
+  }
+  .list .card:hover { transform: none; }
+  .list .card.selected { box-shadow: inset 0 0 0 2px var(--accent); }
+  .list .card:focus-visible { outline-offset: -2px; } /* outside, the next row covers it */
+  .list .card:has(.checkbox) { padding-left: 2.25rem; }
+  .list .checkbox { top: calc(50% - 0.575rem); }
+  .list .cover { margin: 0; width: 2.5rem; }
+  .list .card .title { grid-column: 2; margin: 0; font-family: var(--font-body); font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; }
+  .list .meta { grid-column: 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Before the count, whose column then starts at the same place in every row. */
+  .list .badge { grid-area: 1 / 3; align-self: center; justify-self: start; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list .edit-meta { top: calc(50% - 0.925rem); right: var(--space-2); }
+
   /* Page-level folder drop (Archie-8482 "B's best trait grafted"): a folder dragged anywhere over
      the Library opens the create dialog pre-populated — this is the whole-surface affordance for it. */
   .library.drag-over { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-muted); }
 
-  /* --- The library bar: full-bleed, so a card never shows beside it, with its content on the 60rem column. --- */
-  .library-bar {
-    margin: 0 calc(-1 * var(--space-8)) var(--space-2); padding: var(--space-2) calc(var(--space-8) + max(0px, 50% - 30rem));
-  }
+  /* --- The library bar: full-bleed, so a card never shows beside it. --- */
+  .library-bar { margin: 0 calc(-1 * var(--edge)) var(--space-2); padding: var(--space-2) var(--edge); }
   /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the cards' room. */
   @media (min-height: 25rem) {
     .library-bar { position: sticky; top: 0; z-index: 10; background: var(--surface-canvas); }
@@ -940,21 +979,37 @@
   .select-toggle:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .select-toggle.on { background: var(--accent-muted); color: var(--ink-canvas-primary); border-color: var(--accent); }
 
-  /* Narrow: view, Sort and Select on one row, search and New exhibit on the next, whichever of them are there. */
-  @media (max-width: 65rem) {
+  /* Narrow: lens, Sort, View and Select on one row, search and New exhibit on the next, whichever of them are there. */
+  @media (max-width: 76rem) {
     .gallery-bar { gap: var(--space-2); }
     .views button, .select-toggle { padding-inline: var(--space-2); letter-spacing: 0.08em; }
     .g-search { flex: 1 1 calc(100% - 10rem); min-width: 0; }
     .g-search input { width: 100%; }
   }
-  /* Phone: Sort and Select get a row between those two. The view row then scrolls away and the other rows
+  /* Narrower: Sort, View and Select get a row between those two. The view row then scrolls away and the other rows
      stay, so the bar takes no more of the screen than without Sort. Keyboard focus brings the view row back. */
+  @media (max-width: 49rem) {
+    .views { flex: 1 0 100%; }
+    .views button { flex: 1; }
+    .sort-field { flex: 1 1 calc(50% - 3rem); min-width: 0; }
+    .sort-field select { flex: 1; min-width: 0; }
+    .library-bar:has(.sort-field):not(:has(.views :focus-visible)) { top: calc(-1.75rem - var(--space-2)); }
+    /* In a list the count goes below the name, so the name gets the width. */
+    .list .card { grid-template-columns: 3rem minmax(0, max-content) minmax(0, 1fr); column-gap: var(--space-2); align-content: center; row-gap: 0; }
+    .list .card:has(.badge) { grid-template-columns: 3rem minmax(0, max-content) minmax(3rem, 1fr); } /* room for "+12" */
+    .list .cover { grid-row: 1 / 3; }
+    .list .card .title { grid-column: 2 / -1; }
+    .list .meta { grid-area: 2 / 2; line-height: 1.2; }
+    .list .badge { grid-area: 2 / 3; }
+    .list .from { display: none; }
+  }
+
+  /* Phone: tighter controls. */
   @media (max-width: 35rem) {
     .hdr-actions { gap: var(--space-1); }
     .librights { padding-inline: var(--space-2); letter-spacing: 0.08em; }
-    .sort-field { flex: 1 1 calc(100% - 6rem); min-width: 0; }
-    .sort-field select { flex: 1; min-width: 0; }
-    .library-bar:has(.sort-field):not(:has(.views :focus-visible)) { top: calc(-1.75rem - var(--space-2)); }
+    .sort-field span { display: none; }
+    .sort-field select { padding-inline: var(--space-1); }
   }
 
   /* Selection summary bar: the count + Select-all/Clear + the bulk actions. Mirrors ExhibitOverview's
@@ -988,11 +1043,11 @@
 
   /* Card cover thumbnail (Phase 3.2) — a full-width plate above the title; the card becomes a real visual card. */
   .cover { display: block; width: 100%; margin-bottom: var(--space-1); }
-  .no-match { max-width: 60rem; margin: 0 auto var(--space-4); font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-secondary); }
+  .no-match { margin: 0 0 var(--space-4); font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-secondary); }
 
   /* Examples shelf (Archie-2308 item 4) — the bundled playground, visually separated below the user's own
      work: a plain disclosure header (not a card), expandable any time. */
-  .examples { max-width: 60rem; margin: var(--space-10) auto 0; }
+  .examples { margin: var(--space-10) 0 0; }
   .examples-head {
     display: inline-flex; align-items: center; gap: var(--space-2);
     font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem); font-weight: 600;
@@ -1008,7 +1063,6 @@
   .examples-contract { margin: var(--space-2) 0 var(--space-4); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
 
   /* Unified search results (Archie-2308 item 3) — both corpora, labeled, regardless of the browsing lens. */
-  .results { max-width: 60rem; margin: 0 auto; }
   .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-canvas-muted); }
   .results .group-head:not(:first-child) { margin-top: var(--space-10); }
 </style>

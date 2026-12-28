@@ -12,7 +12,7 @@
 // preference resets to default next load, never an error (see persisted.ts).
 import { persistedFlag, persistedString, safeGet, safeSet, safeRemove } from "./persisted.js";
 
-// Overview mode: the exhibit overview's Grid/List switch. The old spatial-canvas mode (pan/zoom over a
+// Overview mode: the exhibit overview's Grid/List switch, which the library's View control sets too. The old spatial-canvas mode (pan/zoom over a
 // transformed tableau) was retired (SCALE-GALLERY: it persisted NO spatial data and deterred use above
 // ~100 objects) and replaced by a plain scrollable, virtualized GRID. A value of "canvas" persisted from
 // before the retirement migrates to "grid" on read — see overviewModePref below.
@@ -20,7 +20,7 @@ export type OverviewMode = "grid" | "list";
 export type GalleryView = "exhibits" | "wall";
 export type LibrarySort = "library" | "name" | "items";
 // Grid density (SCALE-GALLERY): a 2-step per-device preference (Comfortable / Compact) for the overview
-// GRID, mirroring the viewer gallery wall's density toggle (apps/viewer/src/grid-density.ts, Phase 4). The
+// GRID and the library's cards, mirroring the viewer gallery wall's density toggle (apps/viewer/src/grid-density.ts, Phase 4). The
 // metrics couple the grid's min column width AND its `contain-intrinsic-size` estimate — they MUST move
 // together or the content-visibility virtualization mis-reserves height and scrolling janks; one function
 // returns both so a caller can't set one and forget the other. (Studio's earlier density "Size" range
