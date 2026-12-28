@@ -29,7 +29,6 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "I", label: "Mark the start of a moment", group: "Audio & video" },
   { keys: "N", label: "Add a note here", group: "Audio & video" },
   { keys: "← →", label: "Previous / next note", group: "Audio & video" },
-  { keys: "B", label: "Clear the box drawn on the video", group: "Audio & video" },
 ];
 
 export const SHORTCUT_GROUPS: Shortcut["group"][] = ["Anywhere", "Organizing", "Image", "Audio & video"];

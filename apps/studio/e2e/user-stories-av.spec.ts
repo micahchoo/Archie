@@ -106,10 +106,8 @@ test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * .7, box.y + box.height * .7, { steps: 5 });
   await page.mouse.up();
-  await expect(page.getByText('box set')).toBeVisible();
-  await page.getByRole('button', { name: /Add note/ }).click();
-  const editor = page.locator('.note-editor-region');
-  await expect(editor).toBeVisible();
+  const editor = page.locator('.note-editor-region'); // it opens by itself, as after a box on an image
+  await expect(editor.getByRole('textbox').first()).toBeFocused();
   await editor.getByRole('textbox').first().fill('Video spatiotemporal note');
   await editor.getByRole('button', { name: 'Done' }).click();
   await expectNoteSaved(page, 'Video spatiotemporal note');
@@ -273,7 +271,6 @@ test('a video note keeps its box when its time changes, and its place is never a
   await page.mouse.down();
   await page.mouse.move(frame.x + frame.width * .7, frame.y + frame.height * .7, { steps: 5 });
   await page.mouse.up();
-  await page.getByRole('button', { name: /Add note/ }).click();
   await expect.poll(() => selectors(page)).toEqual([expect.stringMatching(/^t=0,2(\.\d+)?&xywh=percent:/)]);
   const box = (await selectors(page))[0].split('&')[1];
 
