@@ -19,13 +19,12 @@ import { bakeDisplayMaster, bakeThumbnail, downscaleIfNeeded, type BakedMaster, 
  *  paying it per image. Sized modestly — each in-flight bake holds a decoded bitmap plus its canvas. */
 const POOL_MAX = 6;
 
-interface Pending { resolve: (v: any) => void; reject: (e: Error) => void }
+interface Pending { worker: Worker; resolve: (v: any) => void; reject: (e: Error) => void }
 
 let pool: Worker[] | null = null;
 /** Set once a worker reports `error`. bake-worker.ts catches its own bake failures and posts them, so
  *  this event means the script itself is broken; retrying would fail again for every image. */
 let poolBroken = false;
-let rr = 0;
 let seq = 0;
 const pending = new Map<number, Pending>();
 
@@ -74,6 +73,8 @@ function ensurePool(): Worker[] | null {
         else p.resolve(e.data);
       };
       wk.onerror = (e) => abandonPool(new Error(`bake worker failed: ${e.message}`));
+      // An answer that cannot be read names no job, so the job it was for would wait forever.
+      wk.onmessageerror = () => abandonPool(new Error("bake worker sent an answer that could not be read"));
       return wk;
     });
     return pool;
@@ -86,15 +87,34 @@ function ensurePool(): Worker[] | null {
 function call<T>(msg: Record<string, unknown>): Promise<T> {
   const workers = ensurePool()!;
   const id = ++seq;
-  const wk = workers[rr++ % workers.length]!;
+  const busy = new Set([...pending.values()].map((p) => p.worker));
+  const wk = workers.find((w) => !busy.has(w)) ?? workers[0]!; // `inTurn` leaves one free
   return new Promise<T>((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    wk.postMessage({ ...msg, id });
+    wk.postMessage({ ...msg, id }); // first: when it throws, no answer will come
+    pending.set(id, { worker: wk, resolve, reject });
   });
 }
 
+let running = 0;
+const line: (() => void)[] = [];
+/** One photo per worker at a time, for all three functions below. A publish asks for every photo at once,
+ *  and each one in progress holds about 65 MB, so a few hundred ran the page out of memory.
+ *  The page fallback runs inside the job, because after a broken pool every waiting photo takes it.
+ *  Same repair as `withPoolGate` in dzi-slice-pool.ts. There is no timer: a slow computer is not a broken one. */
+async function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  if (running >= bakePoolSize()) await new Promise<void>((go) => line.push(go));
+  else running++;
+  try {
+    return await job();
+  } finally {
+    const next = line.shift();
+    if (next) next(); // it takes this place, so the count stays
+    else running--;
+  }
+}
+
 /** Worker-backed {@link bakeDisplayMaster}. Falls back to the DOM implementation off-browser. */
-export async function bakeDisplayMasterAsync(file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> {
+export const bakeDisplayMasterAsync = (file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> => inTurn(async () => {
   const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
   if (!ensurePool()) { fallbacks++; return bakeDisplayMaster(file, opts); }
   try {
@@ -105,10 +125,10 @@ export async function bakeDisplayMasterAsync(file: Blob, opts: BakeOptions = {})
     fallbacks++;
     return bakeDisplayMaster(file, opts); // a worker failure must never fail an import
   }
-}
+});
 
 /** Worker-backed {@link bakeThumbnail}. Returns null when the master is already within `dim`. */
-export async function bakeThumbnailAsync(master: Blob, dim: number, mime: string, quality = 0.8): Promise<Blob | null> {
+export const bakeThumbnailAsync = (master: Blob, dim: number, mime: string, quality = 0.8): Promise<Blob | null> => inTurn(async () => {
   if (!ensurePool()) { fallbacks++; return bakeThumbnail(master, dim, mime, quality); }
   try {
     const r = await call<{ blob: Blob | null }>({ kind: "thumb", master, dim, mime, quality });
@@ -117,10 +137,10 @@ export async function bakeThumbnailAsync(master: Blob, dim: number, mime: string
     fallbacks++;
     return bakeThumbnail(master, dim, mime, quality);
   }
-}
+});
 
 /** Worker-backed {@link downscaleIfNeeded}. Returns the untouched bytes when already under the cap. */
-export async function downscaleIfNeededAsync(file: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> {
+export const downscaleIfNeededAsync = (file: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> => inTurn(async () => {
   if (!ensurePool()) { fallbacks++; return downscaleIfNeeded(file, maxDim, mime, thumbDim); }
   try {
     const r = await call<BakedMaster>({ kind: "downscale", file, maxDim, mime, thumbDim });
@@ -130,4 +150,4 @@ export async function downscaleIfNeededAsync(file: Blob, maxDim: number, mime: s
     fallbacks++;
     return downscaleIfNeeded(file, maxDim, mime, thumbDim);
   }
-}
+});

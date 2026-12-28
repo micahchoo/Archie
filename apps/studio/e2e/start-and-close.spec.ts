@@ -5,6 +5,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { persistedTargets } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
+import { chooseFolder } from "./from-computer.js";
 
 test.setTimeout(90_000);
 test.beforeEach(async ({ page }) => {
@@ -74,8 +75,7 @@ test("an image imported just before the page closes is there at the next start",
   });
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
+  await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
   await page.evaluate(() => { (window as any).holdImport = true; });
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   const image = page.getByRole("button", { name: /^1 article$/ });

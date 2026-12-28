@@ -34,7 +34,8 @@ export type IngestActivity =
   | { kind: "preparing" }
   /** A run with a known total. Renders as a determinate bar. */
   | { kind: "running"; name: string; index: number; total: number; done: number }
-  /** The run finished; this is what happened. Persists until dismissed. */
+  /** The run finished; this is what happened. Persists until dismissed, or, for a success, until the
+   *  author goes on to another screen or item (App's goOn). */
   | { kind: "done"; message: string; ok: boolean };
 
 /**

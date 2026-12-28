@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { goOffline } from "./offline.js";
 
 // Archie-a897 / UX-AUDIT-viewer-browse V6/V7/V20/V21 — the gallery inherits Studio's LibraryHome
@@ -50,5 +51,81 @@ test.describe("the gallery", () => {
     // A term in the seed that matches on both sides, so this fails if either half stops being searched.
     await expect(heads.nth(0)).not.toHaveText("Exhibits (0)");
     await expect(heads.nth(1)).not.toHaveText("Images (0)");
+  });
+});
+
+// A visitor opens one exhibit after another, so the way back must lead to the place they left. The test
+// moves only with the visitor's own controls: a page load would start the gallery again.
+test.describe("coming back to the gallery", () => {
+  const LIBRARY_FILE = fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url));
+  const search = (page: Page) => page.locator("input.search");
+  const top = (page: Page) => page.locator(".route").evaluate((el) => el.scrollTop);
+
+  /** Scroll down to the link, open it, and say how far down the page was. */
+  async function open(page: Page, link: Locator): Promise<number> {
+    await link.scrollIntoViewIfNeeded();
+    const left = await top(page);
+    expect(left, "the gallery must be scrolled, or its place cannot be lost").toBeGreaterThan(100);
+    await link.click();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+    await expect(search(page)).toHaveCount(0);
+    return left;
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await goOffline(page);
+    await page.setViewportSize({ width: 1000, height: 500 });
+    await page.goto("./");
+    await expect(page.locator("a.card").first()).toBeVisible();
+  });
+
+  test("the breadcrumb and browser Back return to the same card", async ({ page }) => {
+    const card = page.locator("a.card").last();
+    const left = await open(page, card);
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first().click();
+    await expect(card).toBeFocused();
+    expect(await top(page)).toBe(left);
+
+    await card.click();
+    await expect(search(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(card).toBeFocused();
+    expect(await top(page)).toBe(left);
+  });
+
+  test("a search is still there", async ({ page }) => {
+    await search(page).fill("a");
+    const tile = page.locator("a.tile").nth(6);
+    const heads = await page.locator("h2.group-head").allTextContents();
+    const left = await open(page, tile);
+    await page.goBack();
+    await expect(tile).toBeFocused();
+    await expect(search(page)).toHaveValue("a");
+    await expect(page.locator("h2.group-head")).toHaveText(heads);
+    expect(await top(page)).toBe(left);
+  });
+
+  test("All images is still open, at the same image", async ({ page }) => {
+    await page.getByRole("button", { name: "All images" }).click();
+    const tile = page.locator("a.tile").last();
+    const left = await open(page, tile);
+    await page.goBack();
+    await expect(tile).toBeFocused();
+    await expect(tile).toBeInViewport();
+    await expect(page.getByRole("button", { name: "All images" })).toHaveAttribute("aria-pressed", "true");
+    expect(await top(page)).toBe(left);
+  });
+
+  test("another library starts at its own top, without the old search", async ({ page }) => {
+    await search(page).fill("a");
+    const left = await open(page, page.locator("a.tile").nth(6));
+    await page.goBack();
+    await expect.poll(() => top(page)).toBe(left);
+
+    await page.getByRole("button", { name: "Open another library" }).click();
+    await page.locator('input[type="file"]').setInputFiles(LIBRARY_FILE);
+    await expect(page.locator("a.card").first()).toBeVisible();
+    await expect(search(page)).toHaveValue("");
+    expect(await top(page)).toBe(0);
   });
 });

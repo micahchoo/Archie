@@ -22,7 +22,7 @@
   import { moveBlock, marqueeHits, START, END, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
-  import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage } from "./reorder-state.js";
+  import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
   import type { IngestActivity } from "./ingest-activity.js";
   import Spinner from "./Spinner.svelte";
@@ -83,6 +83,8 @@
     bulkConfirming,
     onvisible,
     safety,
+    search = $bindable(""),
+    sortMode = $bindable("reading"),
     scrollTop = 0,
     onscrolled,
     onscrollflush,
@@ -162,6 +164,9 @@
     /** The shared SafetyState indicator (Archie-c76d) — App owns the save/binding wiring and passes it as a
      *  snippet so it mounts in this header's one save slot, identical to the editor + library headers. */
     safety?: Snippet;
+    /** The title search and the sort. Bindable, so App keeps them while an item is open in the editor. */
+    search?: string;
+    sortMode?: OverviewSortMode;
     // --- Transient screen state (ADR-0024 #6). The GRID's scroll offset is "how the place looks" beyond its
     // address; App remembers it per exhibit within the session and restores it on return (a fresh load
     // resets to 0). This replaces the retired canvas's tx/ty/z pan restore: the grid persists no pan/zoom,
@@ -232,11 +237,9 @@
   // with the spatial canvas.)
   let showHint = $state(!hintSeen());
 
-  // --- Toolbar: search / sort (Phase 2). VIEW-only local $state — these never touch the canonical
-  // `objects` array (sort is a view, never a reorder — plan :21). `displayObjects` folds filter→sort
-  // ONCE; both render blocks iterate it. ---
-  let search = $state("");
-  let sortMode = $state<"reading" | "name" | "recent">("reading");
+  // --- Toolbar: search / sort (Phase 2). the bound `search` and `sortMode` props. VIEW-only — these never
+  // touch the canonical `objects` array (sort is a view, never a reorder — plan :21). `displayObjects`
+  // folds filter→sort ONCE; both render blocks iterate it. ---
   // Reorder is meaningless outside canonical order — a drop index in a filtered/sorted view ≠ canonical
   // index. So drag is live ONLY in reading order with no active search; otherwise the grip/legend say why.
   // Pure predicates live in reorder-state.ts (tested headless) — this $derived is its only caller here,
@@ -739,7 +742,8 @@
       {:else}
         <!-- Settled. The band PERSISTS rather than vanishing: importStatus alone has no terminal state, so
              a bar that simply disappeared would leave someone who looked away during a 400-file import
-             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x). -->
+             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x);
+             a success also leaves when the author goes on (App's goOn). -->
         <p class="ib-line" role="status">
           <span class="ib-glyph" class:warn={!ingest.ok} aria-hidden="true">{ingest.ok ? "✓" : "⚠"}</span>
           <span class="ib-what">{ingest.message}</span>
@@ -818,7 +822,7 @@
     <div class="no-media">
       <div class="no-media-frame">
         <h2>No media yet</h2>
-        <p>Add images, sound or video from a folder or a link, or add a map.</p>
+        <p>Add images, sound or video from this computer or a link, or add a map.</p>
         {@render addMedia()}
       </div>
     </div>
@@ -1266,7 +1270,7 @@
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
+  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* Bulk delete — quiet at rest, warms to the semantic-error fill on the armed second-click guard (DetailsEditor idiom); same two-step semantics as before, just relocated off the toolbar. */

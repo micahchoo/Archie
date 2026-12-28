@@ -206,14 +206,14 @@ describe("inventory 2 — a 10,000-file, 20 GB TIFF archive", () => {
     expect(p.tiers.archival.tileFiles).toBe(10_000 * tileFileCount(6000, 4500));
   });
 
-  it("blows every free destination at archival quality, on FILE COUNT — the map's central claim", () => {
+  it("blows every free destination at archival quality — the map's central claim", () => {
     const gh = verdict(p, "github-pages", "archival");
     expect(gh.fits).toBe(false);
     const zip = verdict(p, "zip", "archival");
     expect(zip.fits).toBe(false);
-    expect(zip.reason).toContain("too many files");
-    // ~5.9M tile files: three orders past the zip's 65,535 entries.
-    expect(zip.estimatedFiles).toBeGreaterThan(ZIP_FORMAT_LIMITS.maxEntries);
+    // A zip has no tiles, so what stops it is the size of the scans, not the number of files.
+    expect(zip.reason).toContain("too big");
+    expect(zip.estimatedFiles).toBeLessThan(ZIP_FORMAT_LIMITS.maxEntries);
   });
 
   it("the web tier never tiles — the cap sits below every threshold under consideration", () => {
@@ -263,7 +263,7 @@ describe("inventory 2 — a 10,000-file, 20 GB TIFF archive", () => {
     expect(verdict(ff, "folder", "web").reason).toContain("desktop app or Chrome");
     expect(verdict(ff, "object-storage", "web").fits).toBe(false);
     // Nothing is left: GitHub Pages is over, folder and object storage are unreachable, the zip is
-    // over its entry cap. That is the honest dead end the ticket asks for.
+    // over its size cap. That is the honest dead end the ticket asks for.
     expect(ff.recommendation).toBeNull();
     expect(ff.blockers.length).toBeGreaterThan(0);
     expect(ff.blockers.join(" ")).toContain("desktop app");
@@ -471,6 +471,32 @@ describe("edge cases", () => {
 });
 
 // ===============================================================================================
+describe("a .archie.zip has no tiles, and a website does", () => {
+  const large = Array.from({ length: 5 }, (_, i) => img(i, { bytes: 5 * MB, width: 6000, height: 4000 }));
+  const p = probeArchive(large, {});
+  const { archival, web } = p.tiers;
+
+  it("the zip's size is the photos alone, at either quality", () => {
+    expect(archival.zipBytes).toBe(5 * 5 * MB);
+    expect(web.zipBytes).toBe(web.publishedBytes);
+  });
+
+  it("the zip row counts neither the bytes nor the files of tiles", () => {
+    expect(verdict(p, "zip", "archival").estimatedBytes).toBe(archival.zipBytes + archival.originalBytes);
+    expect(verdict(p, "zip", "archival").estimatedFiles).toBe(verdict(p, "zip", "web").estimatedFiles);
+  });
+
+  it("every website row still counts them", () => {
+    expect(archival.tileFiles).toBeGreaterThan(5 * 500);
+    for (const d of ["github-pages", "folder", "object-storage"] as const) {
+      expect(verdict(p, d, "archival").estimatedBytes).toBeCloseTo(5 * 5 * MB * 3.9);
+      expect(verdict(p, d, "archival").estimatedFiles).toBe(archival.publishedFiles);
+    }
+    expect(p.recommendation).toMatchObject({ destination: "github-pages", tier: "web" });
+    expect(p.recommendation!.why).toContain("deep-zoom tiles");
+  });
+});
+
 describe("destination limits are the REAL ones, and the zip's are a parameter", () => {
   it("cites GitHub's published 1 GB site limit", () => {
     expect(GITHUB_PAGES_LIMITS.maxSiteBytes).toBe(1024 * 1024 * 1024);

@@ -128,10 +128,18 @@ describe("summarizeFolderFiles — the create dialog's folder-path summary card 
       f("Box 7/1-recto/.DS_Store"),
       f("Box 7/notes.txt"),
     ]);
-    expect(s).toEqual({ name: "Box 7", total: 3, images: 2, audio: 1, video: 0 });
+    expect(s).toEqual({ name: "Box 7", fromFolder: true, total: 3, images: 2, audio: 1, video: 0 });
   });
   it("an empty (no importable media) folder summarizes to zero, not a crash", () => {
-    expect(summarizeFolderFiles([f("Empty/notes.txt")])).toEqual({ name: "Empty", total: 0, images: 0, audio: 0, video: 0 });
+    expect(summarizeFolderFiles([f("Empty/notes.txt")])).toEqual({ name: "Empty", fromFolder: true, total: 0, images: 0, audio: 0, video: 0 });
+  });
+  it("names a lone loose file after itself, and gives several loose files no name", () => {
+    expect(summarizeFolderFiles([f("IMG_1001.jpg", "image/jpeg")])).toMatchObject({ name: "IMG_1001", fromFolder: false });
+    expect(summarizeFolderFiles([f("IMG_1001.jpg", "image/jpeg"), f("IMG_1002.jpg", "image/jpeg")])).toMatchObject({ name: "", fromFolder: false, total: 2 });
+  });
+  it("does not name a drop after one of its parts when it mixes folders or loose files", () => {
+    expect(summarizeFolderFiles([f("a.jpg", "image/jpeg"), f("Box/b.jpg", "image/jpeg")])).toMatchObject({ name: "", fromFolder: false });
+    expect(summarizeFolderFiles([f("Box/a.jpg", "image/jpeg"), f("Crate/b.jpg", "image/jpeg")])).toMatchObject({ name: "", fromFolder: false });
   });
 });
 

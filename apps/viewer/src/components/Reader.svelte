@@ -506,15 +506,16 @@
   {#snippet notesPanel()}
     {#if annotations.length === 0}
       <p class="empty">No notes on this image yet.</p>
-    {/if}
+    {:else}
     <!-- Named, so the list is addressable as a list rather than an anonymous group — the embed's note
          list already carries this exact name (reader-chrome.ts), and ADR-0019's note-list row says the
          two surfaces are the same capability. It is also what makes Archie-9838's claim MEASURABLE:
          e2e/inert-a11y.spec.ts reads Chromium's own accessibility tree for this name in both rail
          states, and an unnamed list gives that probe nothing to find in EITHER state — which reads as
          a pass. -->
-    <NoteList {annotations} {surface} {readings} label="Notes on this item" {onopenfinder} {onnotehover} />
+    <NoteList {annotations} {surface} {readings} {activeReading} label="Notes on this item" {onopenfinder} {onnotehover} />
     <p class="hint">Select a note, or a marker on the image. Markers stay pinned as you pan and zoom, and selecting one zooms in.</p>
+    {/if}
   {/snippet}
 
   <aside class:collapsed={asideCollapsed} inert={asideCollapsed} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>

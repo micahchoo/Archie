@@ -60,7 +60,8 @@
    * The folder row IS greyed, and that is not the same call: `canFolder` is a capability
    * (`folderSinkSupported()`), not an estimate. It cannot be wrong about itself.
    */
-  const totalBytes = $derived(probe?.tiers?.archival?.publishedBytes ?? null);
+  /** The working copy at full quality: `zipBytes`, because a zip has no tiles and a website does. */
+  const totalBytes = $derived(probe?.tiers?.archival?.zipBytes ?? null);
 </script>
 
 <header>
@@ -86,7 +87,7 @@
     {#if onsinglefile}
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
         <span class="x-title">One <code>.html</code> file</span>
-        <span class="x-desc">Opens by double-click — no server, no account, no internet. Best for a USB stick or an attachment. Search isn't in it. Past about {SINGLE_FILE_CAP_MB} MB Archie will point you at the folder below instead.</span>
+        <span class="x-desc">Opens by double-click — no server, no account, no internet. Best for a USB stick or an attachment. Readers can search the notes of one exhibit at a time. Past about {SINGLE_FILE_CAP_MB} MB Archie will point you at the folder below instead.</span>
       </button>
     {/if}
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"

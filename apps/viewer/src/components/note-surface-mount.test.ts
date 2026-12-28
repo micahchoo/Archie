@@ -4,8 +4,9 @@
 // over from the card, and where a cite is a link. Nothing here needs layout. Focus, hit-testing and the
 // real finder stay in e2e/note.spec.ts, e2e/note-surface.spec.ts and e2e/av-surface.spec.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { W3CAnnotation } from "@render/core";
+import { asObjectId, type W3CAnnotation } from "@render/core";
 import MediaPlayer from "./MediaPlayer.svelte";
+import NarrativeReader from "./NarrativeReader.svelte";
 import Reader from "./Reader.svelte";
 import { all, click, hide, one, show } from "./mounted.js";
 
@@ -44,6 +45,53 @@ describe("the note list, while a note is open", () => {
     click(".note-pop .close");
     expect(open!.querySelector(".card-preview")?.textContent).toBe("The first note");
     expect(open!.querySelector(".card-open")).toBeNull();
+  });
+});
+
+describe("the note list, while a reading is chosen", () => {
+  const readings = [{ id: "cipher", name: "Cipher reading" }, { id: "hoax", name: "Hoax reading" }];
+  const general = [note("g1", "The first general note"), note("g2", "The second general note")];
+  const own = { ...note("c1", "What the cipher reading says"), "archie:reading": "cipher" } as W3CAnnotation;
+  // The order the reading session hands over: general notes, then the chosen reading's.
+  const both = [...general, own];
+  const entries = () => all(".notes-list li > button").map((b) => b.textContent?.trim());
+  const listNames = () => all(".notes-list").map((l) =>
+    l.getAttribute("aria-label") ?? document.getElementById(l.getAttribute("aria-labelledby") ?? "")?.textContent);
+
+  it("starts with that reading's notes, and names both groups", () => {
+    image(both, { readings, activeReading: "cipher", initialSelected: null });
+    expect(entries()).toEqual(["What the cipher reading says", "The first general note", "The second general note"]);
+    expect(listNames()).toEqual(["Cipher reading", "General notes"]);
+  });
+
+  it("counts an open note's position in the order shown", () => {
+    image(both, { readings, activeReading: "cipher", initialSelected: "g1" });
+    expect(entries()).toEqual(["What the cipher reading says", "Note 2 of 3 · Open", "The second general note"]);
+  });
+
+  it("does the same beside a narrative", () => {
+    show(NarrativeReader, {
+      objects: [{ id: asObjectId("o1"), label: "An image", source: "image.jpg" }],
+      sections: [{ id: "s1", title: "Look", objectId: asObjectId("o1"), prose: "" }],
+      canvasIdOf: (id: string) => id,
+      annotationsOf: () => both,
+      readingCountOf: () => () => 1,
+      readings,
+      activeReading: "cipher",
+    });
+    click(".pane-toggle button:last-child");
+    expect(entries()[0]).toBe("What the cipher reading says");
+    expect(listNames()).toEqual(["Cipher reading", "General notes"]);
+  });
+
+  it.each([
+    ["the reading has no notes here", general, "hoax"],
+    ["there are no general notes here", [own], "cipher"],
+    ["no reading is chosen", general, null],
+  ])("is one list with no group names when %s", (_, annotations, activeReading) => {
+    image(annotations, { readings, activeReading, initialSelected: null });
+    expect(listNames()).toEqual(["Notes on this item"]);
+    expect(all(".group-name")).toHaveLength(0);
   });
 });
 

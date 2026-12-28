@@ -101,4 +101,23 @@ test.describe("the cite panel (V102)", () => {
     // focus returned to the trigger
     expect(await page.evaluate(() => document.activeElement?.className ?? "")).toContain("cite-trigger");
   });
+
+  test("the button names what it cites at every rung", async ({ page }) => {
+    const cite = page.locator("button.cite-trigger");
+    await goOffline(page);
+    await page.goto("./#/voynich");
+    // The accessible name, exactly: what a screen reader says is what the eye reads.
+    await expect(cite).toHaveAccessibleName("Cite exhibit");
+    await page.locator("button.object").first().click();
+    await expect(cite).toHaveAccessibleName("Cite image");
+    await page.locator("aside li button").first().click();
+    await expect(page).toHaveURL(/\/a\//);
+    await expect(cite).toHaveAccessibleName("Cite note");
+
+    await page.goto("./#/sampler/o/ex-sampler.sa1");
+    await expect(cite).toHaveAccessibleName("Cite recording");
+    await page.goto("./#/voynich-reading");
+    await expect(page).toHaveURL(/\/s\//);
+    await expect(cite).toHaveAccessibleName("Cite section");
+  });
 });

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { makeWav } from "./wav.js";
+import { chooseFolder } from "./from-computer.js";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -48,8 +49,7 @@ test("a Web-quality publish names the recording it could not shrink, and only th
   copyFileSync("public/voynich/article.png", `${dir}/zz-plate.png`); // shrinks, so the notice must not count it
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(dir);
+  await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.getByRole("button", { name: /^1 talk$/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
@@ -88,8 +88,7 @@ test("a preview converts a video once for the publish after it, and its poster g
   copyFileSync("e2e/media/pattern-1s.webm", `${dir}/talk.webm`);
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(dir);
+  await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.getByRole("button", { name: /^1 talk$/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
