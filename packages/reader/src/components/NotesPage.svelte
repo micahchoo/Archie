@@ -77,11 +77,11 @@
           <a class="row" class:plain={kinds.length < 2} href={hrefOf(row.logicalId)} data-note={row.id} onclick={(e) => open(e, row)}>
             <NotePicture {row} width={thumbWidth} />
             <span class="words">
-              <span class="text">{row.text || "A note without text"}</span>
-              {#if row.time || row.tags.length > 0}<span class="more">{[row.time, ...row.tags.map((t) => `#${t}`)].filter(Boolean).join("  ")}</span>{/if}
+              <span class="text" dir="auto">{row.text || "A note without text"}</span>
+              {#if row.time || row.tags.length > 0}<span class="more" dir="auto">{[row.time, ...row.tags.map((t) => `#${t}`)].filter(Boolean).join("  ")}</span>{/if}
             </span>
-            <span class="item">{row.object.label}</span>
-            {#if kinds.length > 1}<span class="kind"><NoteMark look={readingLook(row.reading, readings)} /><span class="name">{nameOf(row.reading)}</span></span>{/if}
+            <span class="item" dir="auto">{row.object.label}</span>
+            {#if kinds.length > 1}<span class="kind"><NoteMark look={readingLook(row.reading, readings)} /><span class="name" dir="auto">{nameOf(row.reading)}</span></span>{/if}
           </a>
         </li>
       {/each}
@@ -115,7 +115,8 @@
   .kind :global(.note-mark) { width: 18px; height: 19px; }
   .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-  @container reader (max-width: 700px) {
+  /* Below this width the item and the reading, which have a column each, leave the words less than half of the row. */
+  @container reader (max-width: 60rem) {
     .notes-page { --row: 6.25rem; padding-inline: var(--space-4); }
     input { flex: 1 1 10rem; }
     .row, .row.plain { grid-template: "picture words words" 1fr "picture item kind" auto / auto minmax(0, 1fr) auto; gap: 0 var(--space-3); padding: var(--space-2) 0; }
@@ -127,4 +128,11 @@
   }
   /* A phone on its side: the list needs the height. */
   @container reader (max-height: 480px) { .tools { position: static; } }
+  /* On paper: the whole list, and no controls. */
+  @media print {
+    .notes-page { height: auto; overflow: visible; }
+    .tools { position: static; }
+    .tools > :is(input, select) { display: none; }
+    li { content-visibility: visible; break-inside: avoid; }
+  }
 </style>

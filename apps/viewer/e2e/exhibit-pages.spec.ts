@@ -18,7 +18,9 @@ test("an exhibit has its pages as links, each with an address, and none that has
   await link(page, "Notes").click();
   await expect(page).toHaveURL(/#\/voynich-reading\/notes$/);
   await expect(link(page, "Notes")).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveTitle("Notes — Reading the Unreadable — Archie Library");
   await link(page, "About").click();
+  await expect(page).toHaveTitle("About — Reading the Unreadable — Archie Library");
   await expect(page).toHaveURL(/#\/voynich-reading\/about$/);
   await page.goBack();
   await expect(rows(page)).toHaveCount(55);
@@ -87,6 +89,38 @@ test("a note opens on its item, and Back leads to its row: same search, same pla
   }
 });
 
+test("a search stays through a reload, before and after a note was opened", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  const field = page.getByRole("searchbox");
+  await field.fill("the");
+  await expect.poll(() => page.evaluate(() => history.state?.notes?.query)).toBe("the");
+  await page.reload();
+  await expect(field).toHaveValue("the");
+  await expect(found(page)).toHaveText(/ of 87$/);
+  await rows(page).nth(3).getByRole("link").click();
+  await expect(page.locator(".open-note")).toBeVisible();
+  await page.goBack();
+  await expect(field).toHaveValue("the");
+  await page.reload();
+  await expect(field).toHaveValue("the");
+});
+
+test("on paper Notes and About are whole", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  await expect(rows(page)).toHaveCount(87);
+  const sheets = async () => (await page.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length;
+  const many = await sheets();
+  expect(many).toBeGreaterThan(5);
+  await page.getByRole("searchbox").fill("no note has these words");
+  await expect(rows(page)).toHaveCount(0);
+  expect(await sheets()).toBe(1);
+  await page.goto("./#/voynich/about");
+  await page.locator(".about-page .summary").evaluate((el) => { el.textContent = "Long words. ".repeat(3000); });
+  expect(await sheets()).toBeGreaterThan(3);
+});
+
 test("the list keeps its place through a reload and a visit to another page", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/screenshots/notes");
@@ -129,6 +163,17 @@ test("About tells the description, the credit and the facts", async ({ page }) =
   await expect(about.locator(".credit")).toContainText("Beinecke");
   await expect(about.locator("dl .row")).toHaveCount(3);
 });
+
+for (const width of [701, 720, 800, 960, 961, 1440]) {
+  test(`the words of a note have the most room in a list ${width} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await goOffline(page);
+    await page.goto("./#/voynich/notes");
+    const parts = await rows(page).first().evaluate((row) => [row, ...row.querySelectorAll(".words, .item")].map((el) => el.getBoundingClientRect().width));
+    expect(parts[1]!).toBeGreaterThan(280);
+    expect(parts[1]!).toBeGreaterThan(parts[2]!);
+  });
+}
 
 for (const [width, height] of [[390, 844], [880, 430], [1440, 900]] as const) {
   test(`Notes and About fit ${width} x ${height}`, async ({ page }) => {

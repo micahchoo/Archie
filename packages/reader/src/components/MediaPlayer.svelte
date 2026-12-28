@@ -16,14 +16,13 @@
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import PanelHead from "./PanelHead.svelte";
 
-  let { slug, object, annotations, session, readings = [], rights, exhibitRights, items, arriving = false, initialSelected = null, initialSeek, onlocus, onup, onopenfinder, onhidden }: {
+  let { slug, object, annotations, session, readings = [], rights, items, arriving = false, initialSelected = null, initialSeek, onlocus, onup, onopenfinder, onhidden }: {
     slug: string;
     object: AObject;
     annotations: W3CAnnotation[];
     session: ReadingSession;
     readings?: Reading[];
     rights?: RightsFields | undefined;
-    exhibitRights?: RightsFields | undefined;
     items?: Steps | null;
     /** Opened from a page that is gone: see PanelHead. */
     arriving?: boolean;
@@ -50,7 +49,7 @@
   const groups = $derived(recordingGroups(annotations, readings, session.chosen));
   // A recording with nothing written about it is the player alone.
   const says = (r: RightsFields | undefined) => !!(r?.requiredStatement?.value || r?.rights || r?.metadata?.length);
-  const hasPanel = $derived(!!items || !!object.summary || annotations.length > 0 || readings.length > 0 || says(rights) || says(exhibitRights));
+  const hasPanel = $derived(!!items || !!object.summary || annotations.length > 0 || readings.length > 0 || says(rights));
   const titled = $derived(!hasPanel || object.mediaType !== "video");
 
   function onkey(e: KeyboardEvent) {
@@ -75,7 +74,7 @@
       {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
     <NoteList {groups} {surface} {readings} {now} />
-    <ItemFacts what="recording" summary={object.summary} {rights} {exhibitRights} />
+    <ItemFacts what="recording" summary={object.summary} {rights} />
   </Panel>{/if}
 </div>
 {#if surface.lightbox}<NoteLightbox {...surface.lightbox} onclose={surface.closeLightbox} />{/if}

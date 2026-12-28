@@ -21,7 +21,7 @@
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import PanelHead from "./PanelHead.svelte";
 
-  let { slug, object, canvasId, annotations, session, readings = [], rights, exhibitRights, items, arriving = false, initialSelected = null, initialRegion = null, onlocus, onsettled, onup, onopenfinder, onzoom, onhidden }: {
+  let { slug, object, canvasId, annotations, session, readings = [], rights, items, arriving = false, initialSelected = null, initialRegion = null, onlocus, onsettled, onup, onopenfinder, onzoom, onhidden }: {
     slug: string;
     object: AObject;
     canvasId: string;
@@ -29,9 +29,8 @@
     /** The exhibit's reading state: which notes are shown, and how their marks look. */
     session: ReadingSession;
     readings?: Reading[];
-    /** The item's own credit, licence and facts, and the exhibit's. An exhibit of one item has no other page for them. */
+    /** The item's own credit, licence and facts. */
     rights?: RightsFields | undefined;
-    exhibitRights?: RightsFields | undefined;
     /** Where the item is among its siblings. Null: it has none. */
     items?: Steps | null;
     /** Opened from a page that is gone: see PanelHead. */
@@ -232,7 +231,7 @@
     <NoteList {groups} {surface} {readings} pins onnotehover={(id) => (session.hoverNote = id)} />
     <!-- Keyed as the canvas is: a long value opened on one item must not be open on the next. -->
     {#key canvasId}
-      <ItemFacts what={object.tileSource?.kind === "xyz" ? "map" : "image"} summary={object.summary} {rights} {exhibitRights} bind:open={factsOpen} />
+      <ItemFacts what={object.tileSource?.kind === "xyz" ? "map" : "image"} summary={object.summary} {rights} bind:open={factsOpen} />
     {/key}
   </Panel>
 </div>

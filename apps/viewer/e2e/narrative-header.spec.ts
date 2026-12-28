@@ -58,7 +58,7 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
   test("the credit is always shown, and the other facts of the exhibit are on its About page", async ({ page }) => {
     // The MUST-display half. This must be visible with no interaction at all.
     await expect(page.locator(".credit-row")).toBeVisible();
-    await expect(page.locator(".credit .line").first()).toBeVisible();
+    await expect(page.locator(".credit").first()).toBeVisible();
     await page.getByRole("link", { name: "About", exact: true }).click();
     // voynich-reading carries three dcterms entries and none of them echoes the credit, so none is left out.
     await expect(page.locator(".about-page dl .row")).toHaveCount(3);

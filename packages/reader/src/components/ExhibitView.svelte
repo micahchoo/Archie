@@ -449,7 +449,7 @@
     notesPage?.leave();
   }
 
-  // Also while the visitor scrolls, for a reload: a page that goes away can no longer write to its history entry.
+  // Also while the visitor scrolls, types or chooses, for a reload: a page that goes away can no longer write to its history entry.
   let keeping: ReturnType<typeof setTimeout> | undefined;
   function keepSoon() {
     clearTimeout(keeping);
@@ -538,20 +538,21 @@
   let hiddenPanel = $state.raw<HiddenPanel | null>(null);
   let zoom = $state(1);
 
+  const PAGE_NAMES: Record<ExhibitPage, string> = { items: "Items", notes: "Notes", narrative: "Narrative", about: "About" };
   /** For the bar above the exhibit. Each part is read when the bar draws it. */
   export const bar = {
-    /** The open item, for the name of the browser's tab. An exhibit of one item is that item. */
-    get place() { return single ? undefined : item?.label; },
+    /** The open item or the page, for the name of the browser's tab. The page that the exhibit opens with has its name alone. */
+    get place() { return over ? item?.label : page === front ? undefined : PAGE_NAMES[page]; },
     get ready() { return !!data; },
     /** Out of the open item. */
     get up() { return over ? leaveItem : undefined; },
     /** The pages with something on them. None when there is no other page to go to. */
     get pages() {
       const all: { label: string; href: string; here: "page" | "true" | undefined; back?: (() => void) | undefined }[] = [];
-      for (const [to, label] of [["items", single ? "Item" : "Items"], ["notes", "Notes"], ["narrative", "Narrative"], ["about", "About"]] as const) {
+      for (const to of ["items", "notes", "narrative", "about"] as const) {
         if (!has(to)) continue;
         all.push({
-          label, href: addressOf(to),
+          label: to === "items" && single ? "Item" : PAGE_NAMES[to], href: addressOf(to),
           here: page === to && !over ? "page" : over && to === "items" ? "true" : undefined, // an item is one of the Items
           // Where the open item was opened from this page, its link is the step back to the same place on it.
           back: over && page === to && itemFrom() !== undefined ? leaveItem : undefined,
@@ -575,7 +576,7 @@
 {/snippet}
 
 <!-- What the visitor came for takes all the height but a message's. -->
-<div class="exhibit" onscrollcapture={keepSoon}>
+<div class="exhibit" onscrollcapture={keepSoon} oninput={keepSoon} onchange={keepSoon}>
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
 {:else if data && layout}
@@ -601,7 +602,7 @@
         {#key item.id}
           {#if MediaPlayerLazy.current}
             <MediaPlayerLazy.current {slug} object={item} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
-              rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialSeek={t}
+              rights={objectRightsOf(item.id)} items={steps} {arriving} initialSelected={arrivedNote} initialSeek={t}
               onlocus={(l) => { locusNote = l.noteId; locusTime = l.t; locusRegion = null; }}
               onup={over ? leaveItem : undefined} onopenfinder={openFinder} onhidden={(panel) => (hiddenPanel = panel)} />
           {:else}{@render waitFor(MediaPlayerLazy)}
@@ -609,7 +610,7 @@
         {/key}
       {:else if ReaderLazy.current}
         <ReaderLazy.current {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
-          rights={objectRightsOf(item.id)} {exhibitRights} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
+          rights={objectRightsOf(item.id)} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
           onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
           onup={over ? leaveItem : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
       {:else}{@render waitFor(ReaderLazy)}

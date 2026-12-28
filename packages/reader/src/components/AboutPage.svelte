@@ -12,8 +12,8 @@
 
 <main class="about-page" use:natural>
   <article>
-    <h1>{title}</h1>
-    {#if summary}<p class="summary">{summary}</p>{/if}
+    <h1 dir="auto">{title}</h1>
+    {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
     {#if rights.requiredStatement?.value || rights.rights}
       <h2>Credit and rights</h2>
       <p><Credit {rights} /></p>
@@ -33,4 +33,5 @@
   p { margin: 0; }
   .summary { font-family: var(--font-body); font-size: var(--text-lede); line-height: 1.6; }
   @container reader (max-width: 700px) { .about-page { padding-inline: var(--space-4); } }
+  @media print { .about-page { height: auto; overflow: visible; } }
 </style>

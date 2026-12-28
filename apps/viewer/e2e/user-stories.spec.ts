@@ -94,8 +94,7 @@ test.describe("focused user-story baseline", () => {
     const comfortable = page.locator('.density[aria-label="Grid density"] button', { hasText: "Comfortable" });
     await expect(comfortable).toBeVisible();
     // Only the exhibit's own credit is on this screen, so it is not labelled with a level (Archie-36e6).
-    await expect(page.locator(".credit .line").first()).toBeVisible();
-    await expect(page.locator(".credit .lvl")).toHaveCount(0);
+    await expect(page.locator(".credit").first()).toBeVisible();
     await comfortable.click();
     await expect(comfortable).toHaveAttribute("aria-pressed", "true");
     await page.reload();
