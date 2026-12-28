@@ -82,6 +82,22 @@ test('25 sections: a new one is in view, and any of them moves to any place by k
   await expect.poll(() => order(page)).toEqual(['Passage 4', 'Passage 1', 'Passage 25', 'Passage 2', 'Passage 3', ...many.slice(4, 24)]);
 });
 
+test('while a section is being moved, a click in the open section still acts on that section', async ({ page }) => {
+  await openNarrative(page, ['Beat 1', 'Beat 2', 'Beat 3']);
+  await page.getByRole('button', { name: 'Reorder Beat 1' }).focus();
+  for (const key of ['Enter', 'End']) await page.keyboard.press(key); // shown as 2, 3, 1 until it is dropped
+  await page.getByRole('button', { name: 'Remove section' }).click(); // the open one, Beat 3
+  await expect.poll(() => order(page)).toEqual(['Beat 1', 'Beat 2']);
+});
+
+test('showing a new section again leaves the focus on the button', async ({ page }) => {
+  await openNarrative(page, ['Beat 1', 'Beat 2']);
+  const show = page.getByRole('button', { name: /on this section/ });
+  await show.click();
+  await page.waitForTimeout(100); // the focus would move a tick after the click
+  await expect(show).toBeFocused();
+});
+
 test('a passage is shown in full, in the one scroll area of the sidebar, with Add a section in reach', async ({ page }) => {
   await openNarrative(page, many.slice(0, 12));
   const prose = page.getByRole('textbox', { name: 'Section prose' });

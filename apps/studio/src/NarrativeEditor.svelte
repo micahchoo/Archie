@@ -21,7 +21,7 @@
   // spine is WALKED between objects, never rebound.
   //
   // The list has no scroll of its own. The sidebar is the one scroll area, so the wheel does one thing.
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { formatClock, parseTimeFragment } from "@render/core";
   import type { Section } from "@render/core";
   import { matches } from "./shortcuts.js";
@@ -93,7 +93,7 @@
   // section that is in view where it is.
   $effect(() => {
     const id = activeSectionId;
-    const isNew = activeIsNew;
+    const isNew = untrack(() => activeIsNew); // only an arrival moves the focus, not this flag going down
     if (!id) return;
     lastActiveId = id;
     void tick().then(() => {
@@ -105,14 +105,14 @@
       card.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion ? "auto" : "smooth" });
     });
   });
-  function citeInto(i: number, id: string) {
+  function citeInto(id: string) {
     const el = proseEls[id];
     if (!el) return;
     onrequestcite((md) => {
       const full = el.value;
       const start = el.selectionStart ?? full.length;
       const end = el.selectionEnd ?? full.length;
-      update(i, { prose: full.slice(0, start) + md + full.slice(end) });
+      update(id, { prose: full.slice(0, start) + md + full.slice(end) });
       requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + md.length, start + md.length); });
     });
   }
@@ -128,10 +128,12 @@
     return "area set";
   }
 
-  function update(i: number, patch: Partial<Section>) { onchange(sections.map((s, j) => (j === i ? { ...s, ...patch } : s))); }
-  async function remove(i: number) {
+  // By id, not by place: while a row is lifted, its place in the list is not its place in `sections`.
+  function update(id: string, patch: Partial<Section>) { onchange(sections.map((s) => (s.id === id ? { ...s, ...patch } : s))); }
+  async function remove(id: string) {
+    const i = sections.findIndex((s) => s.id === id);
     const next = sections[i + 1] ?? sections[i - 1];
-    onchange(sections.filter((_, j) => j !== i));
+    onchange(sections.filter((s) => s.id !== id));
     await tick();
     if (next) cardEls[next.id]?.focus(); // the button that had the focus is gone with its section
   }
@@ -268,8 +270,8 @@
           {#if open}
             <span class="n">{i + 1}</span>
             <input class="title" value={s.title} placeholder="Section title" aria-label="Section title" disabled={conflicted}
-              onchange={(e) => update(i, { title: (e.currentTarget as HTMLInputElement).value })} />
-            <button type="button" class="del" onclick={() => remove(i)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
+              onchange={(e) => update(s.id, { title: (e.currentTarget as HTMLInputElement).value })} />
+            <button type="button" class="del" onclick={() => remove(s.id)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
           {:else}
             <button type="button" class="row" aria-expanded="false" onclick={() => onnavigate(s.id)} title={`${sectionName(s)} · ${objectLabel(s.objectId)}`}>
               <span class="n">{i + 1}</span>
@@ -298,15 +300,15 @@
                 <span class="on-obj">{here ? "Showing" : "Go to"} {objectLabel(s.objectId)}</span>
               </button>
             {/if}
-            <button type="button" class="cite" onclick={() => citeInto(i, s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
+            <button type="button" class="cite" onclick={() => citeInto(s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
           </div>
           <!-- The box is as tall as its text: a hidden copy of the text (data-text) shares its grid cell.
                field-sizing: content would do it alone, but Firefox and the desktop webview do not have it. -->
           <div class="prose-wrap" data-text={s.prose ?? ""}>
             <textarea class="prose" rows="4" bind:this={proseEls[s.id]} value={s.prose ?? ""} placeholder="Write this section…" aria-label="Section prose" disabled={conflicted}
               oninput={(e) => { e.currentTarget.parentElement!.dataset.text = e.currentTarget.value; }}
-              onkeydown={(e) => { if (matches(e, "⌘K")) { e.preventDefault(); citeInto(i, s.id); } }}
-              onchange={(e) => update(i, { prose: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
+              onkeydown={(e) => { if (matches(e, "⌘K")) { e.preventDefault(); citeInto(s.id); } }}
+              onchange={(e) => update(s.id, { prose: (e.currentTarget as HTMLTextAreaElement).value })}></textarea>
           </div>
           <div class="line">
             {#if framingId === s.id}
