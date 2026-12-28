@@ -118,12 +118,14 @@ interface Mark {
 
 const STROKE_WIDTH = 1.5;
 
+/** Counts the marks of the whole page: a page can show several images, and an id must be the only one. */
+let seq = 0;
+
 /**
  * Create the marks layer over `view`. State (the marks, the subscribers) lives in this closure — ONE writer.
  */
 export function createReadOnlyOverlay(view: OverlayView, options: ReadOnlyOverlayOptions = {}): ReadOnlyOverlayController {
   let styleFor = options.styleFor;
-  let seq = 0;
   let marks: Mark[] = []; // in the order of the notes: "next" means the next note as authored
   let focused: Mark | undefined;
   const selectSubs = new Set<(id: string | null) => void>();

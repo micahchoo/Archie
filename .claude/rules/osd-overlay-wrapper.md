@@ -61,7 +61,8 @@ Half 1 alone: click still swallowed. Half 2 alone: click still swallowed. Both: 
 
 OSD names the wrapper `overlay-wrapper-<element.id>`, and falls back to the bare literal
 `overlay-wrapper` when the element has none (the `else` at `:19051`). Without ids, **N overlays share
-one id** — invalid HTML and unaddressable. Current ids: `archie-selection-halo` and `archie-object-frame`.
+one id** — invalid HTML and unaddressable. Current ids: `archie-selection-halo-<n>` and
+`archie-object-frame-<n>`. The number is unique on the page, which can show several images: select them by their start.
 
 `clear()` must also remove the wrapper if `removeOverlay` threw: `element.remove()` only detaches
 *your* element and would leave an empty div behind on every `setAnnotations`.

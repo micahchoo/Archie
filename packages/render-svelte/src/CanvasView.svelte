@@ -100,6 +100,7 @@
   // hit-target + a screen-reader label at fit-width, not a tab maze through off-screen marks.
   let dotBand = $state<ZoomBand>("far");
   let dotRects = $state<Record<string, ScreenRect | null>>({});
+  let dotOrigin = $state.raw({ left: 0, top: 0 }); // of the canvas, in the same coordinates as `dotRects`
   let dotLayer: DotLayer | undefined;
   let offDots: (() => void) | undefined;
   // Navigator note-dots (Archie-c1d9): plotted inside the OSD navigator by the mount (setNavigatorDots),
@@ -142,7 +143,7 @@
       });
       // Far-band dot solver: solved frames (band + rects) flow into the template's $state.
       dotLayer = createDotLayer(surface, () => dots);
-      offDots = dotLayer.onSolve(({ band, rects }) => { dotBand = band; dotRects = rects; });
+      offDots = dotLayer.onSolve(({ band, rects }) => { dotBand = band; dotRects = rects; dotOrigin = el.getBoundingClientRect(); });
       if (selected !== null) controller.select(selected);
       // Mount-gap catch-up for the focus region (a narrative Section.start, ADR-0005): the focus
       // $effect below only fires on focus CHANGES, but a REMOUNT (switching objects via {#key canvasId}) sets
@@ -192,7 +193,7 @@
 <div class="archie-canvas-wrap">
   <div bind:this={el} class="archie-canvas"></div>
   <!-- LOD far-band dots (Archie-c1d9): a location dot per note at fit-width, hidden in mid/near.
-       Each dot is position:fixed at the marker's viewport-space centre (from
+       Each dot is placed by itself at the marker's centre (from
        markerScreenRects), so there is NO covering layer to intercept
        pointer events between dots. Real, clickable, aria-labelled buttons — the marker-level a11y home. -->
   {#if dots && dots.length > 0 && status === "ready" && dotsVisibleForBand(dotBand)}
@@ -203,7 +204,7 @@
         <button
           type="button"
           class="marker-dot"
-          style={`left:${c.x}px;top:${c.y}px;--dot-colour:${d.colour}`}
+          style={`left:${c.x - dotOrigin.left}px;top:${c.y - dotOrigin.top}px;--dot-colour:${d.colour}`}
           aria-label={d.label}
           tabindex="-1"
           onclick={() => (selected = d.id)}
@@ -226,10 +227,10 @@
   .archie-canvas-wrap { position: relative; width: 100%; height: 100%; }
   .archie-canvas { width: 100%; height: 100%; }
   /* LOD far-band dot (Archie-c1d9): a small, quiet location mark — filled with the note's Reading hue,
-     a hairline ring for contrast on any tile, centred on its marker. Fixed-positioned (viewport coords
-     from markerScreenRects); only the dot itself is a pointer target (no covering layer). No label. */
+     a hairline ring for contrast on any tile, centred on its marker. Positioned in the canvas and not
+     `fixed`, which would count from any parent that is a container; only the dot itself is a pointer target (no covering layer). No label. */
   .marker-dot {
-    position: fixed;
+    position: absolute;
     width: 9px; height: 9px; padding: 0;
     transform: translate(-50%, -50%);
     border-radius: 50%;

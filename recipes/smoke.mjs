@@ -378,7 +378,7 @@ async function main() {
         // `pointer-events: none` on the svg is defeated by OSD's wrapper exactly as in V68.
         const halo = await page.evaluate(([x, y]) => {
           const sr = document.querySelector("archie-viewer").shadowRoot;
-          const el = sr.querySelector("#archie-selection-halo");
+          const el = sr.querySelector('[id^="archie-selection-halo"]');
           if (!el) return { present: false };
           const r = el.getBoundingClientRect();
           const wrapper = el.parentElement;
@@ -487,7 +487,7 @@ async function main() {
         const h = clicked.halo;
         record(h.present && h.rings === 3,
           "the selected region gains a halo (V43)",
-          h.present ? `#archie-selection-halo with ${h.rings} rings` : "no #archie-selection-halo in the shadow DOM");
+          h.present ? `selection halo with ${h.rings} rings` : "no selection halo in the shadow DOM");
         record(h.present && h.w > 4 && h.h > 4,
           "the halo has real extent (not clipped to nothing)",
           h.present ? `${h.w}×${h.h}px` : "absent");
