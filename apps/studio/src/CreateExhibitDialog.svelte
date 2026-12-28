@@ -337,20 +337,18 @@
     return inBox ? "move" : "pan";
   }
   // The ONE pointerdown for the whole locator: hit-test which drag mode the press starts (handle / box
-  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die).
-  // Container coords == the inset:0 svg's coords. The zoom buttons AND
-  // the z-level badge (review nit: it sat inside the pan hit area, so a click meant to just read the
-  // current zoom silently started a pan) are excluded — a press there is not a locator gesture.
+  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die). The zoom
+  // buttons are excluded — a press there is not a locator gesture. Container coords == the inset:0 svg's coords.
   function locatorDown(e: PointerEvent): void {
-    if (!locatorEl || (e.target as HTMLElement).closest(".zoom-ctrls, .loc-z")) return;
+    if (!locatorEl || (e.target as HTMLElement).closest(".zoom-ctrls")) return;
     dragDown(hitTest(ptr(e)), e);
   }
   function dragMove(e: PointerEvent): void {
     if (!locatorEl) return;
     if (!drag) {
-      // Not dragging — just update the hover-driven cursor (skip over the zoom controls/z-badge, which
+      // Not dragging — just update the hover-driven cursor (skip over the zoom controls, which
       // have their own default cursor and aren't locator gestures).
-      hoverMode = (e.target as HTMLElement).closest(".zoom-ctrls, .loc-z") ? null : hitTest(ptr(e));
+      hoverMode = (e.target as HTMLElement).closest(".zoom-ctrls") ? null : hitTest(ptr(e));
       return;
     }
     const p = ptr(e);
@@ -1655,7 +1653,7 @@
   }
   .loc-z {
     position: absolute;
-    cursor: default; /* press here is inert (excluded from pan-start) — don't promise a grab */
+    pointer-events: none; /* the credit lies over the map — a press here still drags the map or a box corner */
     bottom: 6px;
     left: 6px;
     font: 0.7rem var(--font-mono);
