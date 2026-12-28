@@ -211,7 +211,7 @@ Shown when the Viewer holds no library yet (a deployed shell with no baked tree,
 - Annotation shapes on the canvas use **stroke-over-stroke** (1px light inner + 1px dark outer) for cross-background legibility. No image analysis needed for v1.
 - The popup is NOT a modal — it dismisses on click-away or selecting a different annotation. Selection state IS popup open-state.
 - Long annotation bodies: popup caps at `max-height: 78vh; overflow-y: auto`. Sidebar note cards clamp to 3 lines with `line-clamp`. Full body visible in the WADM form (sidebar) or drawer detail (Viewer).
-- "Lots of annotations" means the sidebar list needs to be fast-scannable: note count eyebrow, layer/tag chips in each card, search/filter planned for v1.1.
+- "Lots of annotations" means the sidebar list needs to be fast-scannable: a head that stays with the count and the named order (oldest first; by time on a recording), the time or map position on each card, layer/tag chips, and a text filter from 8 notes. Notes that wait for a place sit above the list of their own item.
 - The Library-level Gallery and the published Gallery share one data source (`exhibits.json`) but render differently: Studio = dark table, Viewer = warm wall.
 
 ---

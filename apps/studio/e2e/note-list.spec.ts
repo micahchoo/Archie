@@ -1,0 +1,89 @@
+import { writeFileSync } from "node:fs";
+import { test, expect, type Page } from "@playwright/test";
+import { chooseFolder } from "./from-computer.js";
+import { openLocalArticle } from "./local-article.js";
+import { outputFolder } from "./output-folder.js";
+import { expectNoteSaved } from "./persisted-targets.js";
+import { makeWav } from "./wav.js";
+
+const cards = (page: Page) => page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt");
+const words = (page: Page) => cards(page).locator(".comment");
+const inspector = (page: Page) => page.getByLabel("Notes inspector");
+
+async function importCsv(page: Page, rows: string[]): Promise<void> {
+  await page.getByLabel("Add notes from a CSV file").setInputFiles({
+    name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from(["object,comment,x,y,w,h,tags", ...rows].join("\n")),
+  });
+}
+
+test("notes from one CSV keep the order of the sheet after a reload, and a filter finds one of many", async ({ page }) => {
+  await openLocalArticle(page);
+  const names = Array.from({ length: 12 }, (_, i) => `Remark ${String(i + 1).padStart(2, "0")}`);
+  await importCsv(page, names.map((n, i) => `article,${n},${i * 5},5,4,4,${i === 6 ? "café" : ""}`));
+  await expect(words(page)).toHaveText(names);
+  await expect(inspector(page)).toContainText("12 notes, oldest first");
+  await expectNoteSaved(page, "Remark 12");
+  await page.reload();
+  await expect(words(page)).toHaveText(names);
+
+  const filter = inspector(page).getByRole("searchbox", { name: "Filter notes" });
+  await cards(page).last().scrollIntoViewIfNeeded();
+  await expect(filter).toBeInViewport(); // the heading and the field stay while the list scrolls
+  await filter.fill("cafe"); // a tag counts, and an accent is not needed
+  await expect(words(page)).toHaveText(["Remark 07"]);
+  await expect(inspector(page)).toContainText("1 of 12 shown");
+
+  // The open note stays, also when its new text no longer matches.
+  await cards(page).first().click();
+  const editor = page.locator(".note-editor-region");
+  await editor.getByLabel("Tags (comma-separated)").fill("");
+  await editor.getByRole("textbox").first().fill("Rewritten");
+  await expect(editor.getByRole("textbox").first()).toHaveValue("Rewritten");
+  await editor.getByRole("button", { name: "Done" }).click();
+  await expect(inspector(page)).toContainText("No notes match “cafe”.");
+  await filter.fill("");
+  await expect(cards(page)).toHaveCount(12);
+});
+
+test("notes on a recording run in time order, and each card says when", async ({ page }) => {
+  const dir = outputFolder("note-list");
+  writeFileSync(`${dir}/clip.wav`, makeWav(160_000));
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, dir);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: /^1 clip$/ }).click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+  const captions = page.locator('.import input[type="file"]');
+  const add = (from: number, to: number, text: string) => captions.setInputFiles({
+    name: `${text}.vtt`, mimeType: "text/vtt", buffer: Buffer.from(`WEBVTT\n\n00:00:${from}.000 --> 00:00:${to}.000\n${text}\n`),
+  });
+  await add(12, 15, "Later");
+  await expect(words(page)).toHaveText(["Later"]);
+  await add(10, 10, "Sooner");
+  await page.getByRole("button", { name: /Whole recording/ }).click();
+  await page.locator(".note-editor-region").getByRole("textbox").first().fill("All of it");
+  await page.locator(".note-editor-region").getByRole("button", { name: "Done" }).click();
+
+  await expect(words(page)).toHaveText(["All of it", "Sooner", "Later"]);
+  await expect(cards(page).locator(".place")).toHaveText(["Whole recording", "0:10", "0:12–0:15"]);
+  await expect(inspector(page)).toContainText("3 notes, by time");
+});
+
+test("a note that waits for a place is listed under its own image, above the notes", async ({ page }) => {
+  await openLocalArticle(page);
+  await importCsv(page, ["article,Placed,5,5,20,20,", "article,Waits here,,,,,", "cosmological,Waits there,,,,,"]);
+  const waiting = inspector(page).getByRole("list", { name: "Notes to place on this image" });
+  await expect(waiting.getByRole("listitem")).toHaveCount(1);
+  await expect(waiting).toContainText("Waits here");
+  await expect(inspector(page)).not.toContainText("Waits there");
+  const [above, below] = [await waiting.boundingBox(), await cards(page).first().boundingBox()];
+  expect(above!.y).toBeLessThan(below!.y);
+
+  await inspector(page).getByRole("button", { name: "1 on cosmological" }).click();
+  await expect(waiting).toContainText("Waits there");
+  await expect(waiting).not.toContainText("Waits here");
+  await waiting.getByRole("button", { name: "Place on image" }).click();
+  await expect(waiting).toContainText("Draw its box");
+});

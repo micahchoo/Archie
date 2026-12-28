@@ -43,7 +43,7 @@
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
-    timeFragmentValue, mediaFragmentValue, fragmentSelector, parseTimeFragment, importTranscript, thumbnailUrl,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, parseTimeFragment, formatClock, matchesTitle, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
     DZI_TILE_SIZE,
@@ -1342,7 +1342,13 @@
     railEl?.querySelector<HTMLElement>(`[data-obj-id="${CSS.escape(id)}"]`)?.focus();
   }
   // --- pending notes (coordinate-free imports → "Set area" placement; Archie-79c0 sub-cycle B) ---
-  const objectLabelOf = (id: string) => vs.OBJECTS.find((o) => o.id === id)?.label ?? id;
+  // This item's own, then the rest as counts per item. A note whose item was removed waits everywhere, so
+  // that its text is never out of reach.
+  const notesToPlace = $derived(pendingNotes.filter((p) => (p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId))
+    && (p.id === placingPendingId || filterFinds(p.comment, p.tags))));
+  const toPlaceElsewhere = $derived(vs.OBJECTS.filter((o) => o.id !== vs.currentObjectId)
+    .map((o) => ({ id: o.id, label: o.label, count: pendingNotes.filter((p) => p.objectId === o.id).length }))
+    .filter((o) => o.count > 0));
   const newPendingId = () => `p-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
   // Persist the current exhibit's pending list into the slug-keyed sidecar (whole-map I/O; single writer).
   // Routed through the save queue (SILENCE row 1, tend Issue 4): a direct OPFS write here had no catch
@@ -1369,13 +1375,10 @@
     // The "To place" group lives inside the always-visible Notes zone now; it simply disappears at 0.
     void persistPending(vs.currentSlug, [...pendingNotes]);
   }
-  // "Set area" on a pending note: jump to its bound object, arm the draw; onCreate consumes the next box.
+  // "Place on image": arm the draw; onCreate consumes the next box.
   function startPlacing(id: string) {
-    const p = pendingNotes.find((n) => n.id === id);
-    if (!p) return;
-    vs.switchObject(p.objectId); // pending notes span the exhibit — land on the right canvas first
     vs.creating = null; framingSectionId = null;
-    placingPendingId = id; // arm AFTER the switch (switchObject nulls it)
+    placingPendingId = id;
   }
   function cancelPlacing() { placingPendingId = null; }
   // "Fill in the blank" on-ramp: download a starter CSV seeded with THIS exhibit's items (csv-import).
@@ -1689,6 +1692,23 @@
     srcOf,
     commentOf,
   });
+
+  // --- The note filter: narrows the LIST, and the notes to place, by text and tags, per item. The marks stay on the canvas. ---
+  const FILTER_FROM = 8; // fewer notes than this fit on the screen
+  let noteFilter = $state("");
+  $effect.pre(() => { void vs.canvasId; noteFilter = ""; });
+  const filterFinds = (comment: string, tags: string[]) => matchesTitle([comment, ...tags.map((t) => `#${t}`)].join(" "), noteFilter);
+  // The open note stays, or it would close under the author's hands when its new text no longer matches.
+  const listedNotes = $derived(model.notes.filter((r) => r.logicalId === vs.editing || r.logicalId === vs.selected
+    || filterFinds(stripMarkdown(commentOf(r)), tagsOf(r))));
+  // Where a note sits on a recording or a map; null on an image, where its box says it.
+  function placeLabelOf(r: AnnotationRecord): string | null {
+    if (isMapCurrent) { const g = geoLabelOf(r, xyzSource); return g && `📍 ${g}`; }
+    if (!isAvCurrent) return null;
+    const t = mediaFragmentOfAnnotation(r).time;
+    if (!t) return "Whole recording";
+    return [...new Set([t.start, t.end ?? t.start].map(formatClock))].join("–");
+  }
 
   function applyForm(comment: string, tagsCsv: string) {
     if (!vs.editing) return;
@@ -2622,9 +2642,14 @@
          deselects (the Esc ladder). Width is a persisted view preference, resizable via the ResizeDivider. -->
     <ResizeDivider side="right" label="inspector" min={280} max={560} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />
     <aside class="inspector" style:--studio-inspector-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="Notes inspector">
-      <div class="panel-title-row inspector-head">
-        <h3 class="panel-title">Notes</h3>
-        <span class="panel-note">{#if model.notes.length === model.objNotes.length}{model.notes.length} {model.notes.length === 1 ? "note" : "notes"}{:else}{model.notes.length} of {model.objNotes.length} shown{/if}</span>
+      <div class="inspector-head">
+        <div class="panel-title-row">
+          <h3 class="panel-title">Notes</h3>
+          <span class="panel-note" role="status">{#if listedNotes.length < model.objNotes.length}{listedNotes.length} of {model.objNotes.length} shown{:else if listedNotes.length === 1}1 note{:else}{listedNotes.length} notes{#if listedNotes.length > 1}, {isAvCurrent ? "by time" : "oldest first"}{/if}{/if}</span>
+        </div>
+        {#if model.notes.length >= FILTER_FROM || noteFilter}
+          <input type="search" class="note-filter" bind:value={noteFilter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off" />
+        {/if}
       </div>
       <!-- Bulk on-ramps (⑥ CSV, ⑦ WADM) folded into ONE quiet disclosure — the import affordance travels with
            the notes list to the inspector (Archie-d48e). Native <details>, the "To place" summary dress. -->
@@ -2632,10 +2657,10 @@
         <summary>Import notes…</summary>
         {#if vs.current && !isAvCurrent}
           <!-- Bulk on-ramp for spreadsheet-first authors (⑥): regions are xywh, so image objects only. -->
-          <button type="button" class="text-link csv-import" onclick={() => csvEl?.click()} title="Import notes from a CSV. Columns: object, comment — x, y, w, h, tags, reading all optional, header row first. Rows with no x,y,w,h arrive as “needs placement”: draw each box with Set area. Use a media item’s label in the object column, or leave it blank for the current one. If your sheet doesn’t use these columns, Archie asks you to point each column at what it holds.">From a CSV</button>
+          <button type="button" class="text-link csv-import" onclick={() => csvEl?.click()} title="Import notes from a CSV. Columns: object, comment — x, y, w, h, tags, reading all optional, header row first. Rows with no x,y,w,h wait under “To place” until you draw their box. Use a media item’s label in the object column, or leave it blank for the current one. If your sheet doesn’t use these columns, Archie asks you to point each column at what it holds.">From a CSV</button>
           <input bind:this={csvEl} type="file" accept=".csv,text/csv" style="display:none" aria-label="Add notes from a CSV file"
             onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; el.value = ""; if (f) void pickNotesCsv(f).catch((err) => { console.error("CSV add failed", err); window.alert("Couldn't add those notes."); }); }} />
-          <button type="button" class="text-link csv-import" onclick={downloadCsvTemplate} title="Download a starter CSV pre-filled with this exhibit's items. Fill in the blanks in Excel or Sheets, then add it back — rows without x,y,w,h become “needs placement”.">Download a starter CSV to fill in</button>
+          <button type="button" class="text-link csv-import" onclick={downloadCsvTemplate} title="Download a starter CSV pre-filled with this exhibit's items. Fill in the blanks in Excel or Sheets, then add it back — rows without x,y,w,h wait under “To place”.">Download a starter CSV to fill in</button>
         {/if}
         <!-- WADM on-ramp (⑦): annotations exported by Archie, Recogito, or any W3C producer. -->
         <button type="button" class="text-link csv-import" onclick={() => wadmEl?.click()} title="Import notes from Archie or another annotation tool.">From an annotation file</button>
@@ -2643,9 +2668,44 @@
           onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) void flows.importNotesWadm(f).catch((err) => { console.error("Notes add failed", err); window.alert("Couldn't add those notes."); }); el.value = ""; }} />
       </details>
 
+      <!-- Notes that wait for a place (Archie-b671): this item's on top, because they are work to do here. The
+           rest is one line per item, which goes there. -->
+      {#if notesToPlace.length > 0}
+        <details class="to-place" open>
+          <summary>To place<span class="count-badge">{notesToPlace.length}</span></summary>
+          <ul aria-label={`Notes to place on this ${isMapCurrent ? "map" : "image"}`}>
+            {#each notesToPlace as p (p.id)}
+              <li class="np-row" class:placing={p.id === placingPendingId}>
+                <p class="np-cmt">{p.comment}</p>
+                {#if p.tags.length}<div class="meta">{#each p.tags as t}<span class="tag">#{t}</span>{/each}</div>{/if}
+                <div class="np-actions">
+                  {#if p.id === placingPendingId}
+                    <span class="np-drawing">Draw its box on the {isMapCurrent ? "map" : "image"}</span>
+                    <button type="button" class="text-link np-del" onclick={cancelPlacing}>Cancel</button>
+                  {:else}
+                    {#if !isAvCurrent}<button type="button" class="np-set" onclick={() => startPlacing(p.id)}>Place on {isMapCurrent ? "map" : "image"}</button>{/if}
+                    <button type="button" class="text-link np-del" onclick={() => removePending(p.id)} title="Remove this imported note">Remove</button>
+                  {/if}
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </details>
+      {/if}
+      {#if toPlaceElsewhere.length > 0 && !noteFilter}
+        <details class="to-place" open={toPlaceElsewhere.length <= 3}>
+          <summary>To place on other items<span class="count-badge">{toPlaceElsewhere.reduce((n, o) => n + o.count, 0)}</span></summary>
+          <ul>
+            {#each toPlaceElsewhere as o (o.id)}<li><button type="button" class="text-link csv-import" onclick={() => goToObject(o.id)}>{o.count} on {o.label}</button></li>{/each}
+          </ul>
+        </details>
+      {/if}
+
       <!-- What's on this item — the present-notes list (empty-state when none or all hidden). -->
       {#if model.notes.length === 0}
         <p class="empty">{isAvCurrent ? "No notes on this recording yet. Mark a moment, then add a note to pin it." : model.objNotes.length > 0 ? (model.editorFilter !== "all" ? "No notes here from that editor. Try “All editors”." : "This media item has notes, but they’re hidden. Turn on a reading to show them.") : "No notes on this media item yet. Pick Box or Outline on the canvas strip, then draw the region."}</p>
+      {:else if listedNotes.length === 0 && notesToPlace.length === 0}
+        <p class="empty">No notes match “{noteFilter.trim()}”.</p>
       {/if}
       <!-- Notes-panel DISCLOSURE (Archie-f260 §4 obligation, re-derived for Archie-d48e): the keyboard/AT
            surface standing in for the un-focusable WebGL marks. Each note is a native <button aria-expanded>
@@ -2654,10 +2714,11 @@
            the edit form. Keyed by logicalId so a live edit (which appends a new rev) does NOT remount the row
            and drop focus mid-interaction. The conflicted-selected note expands to the review gate instead. -->
       <ul class="notes-list" aria-label="Notes on this object" bind:this={notesListEl}>
-        {#each model.notes as r (r.logicalId)}
+        {#each listedNotes as r (r.logicalId)}
           {@const showForm = vs.editing === r.logicalId && !drawArmed}
           {@const showGate = vs.selected === r.logicalId && model.conflictedNoteIds.has(r.logicalId)}
           {@const expanded = showForm || showGate}
+          {@const place = placeLabelOf(r)}
           <li class="note-item">
             <!-- Hovering a note solos its MARK on the canvas (the rail's hover affordance, per-note). Clicking
                  selects+expands; clicking the already-open note collapses it (disclosure toggle). -->
@@ -2669,7 +2730,7 @@
               onclick={() => (vs.selected = vs.selected === r.logicalId ? null : r.logicalId)}>
               <span class="comment">{stripMarkdown(commentOf(r)) || "(untitled)"}</span>
               <span class="meta">
-                  {#if isMapCurrent}{@const g = geoLabelOf(r, xyzSource)}{#if g}<span class="geo" title="Longitude and latitude — the centre of this region on the map.">📍 {g}</span>{/if}{/if}
+                  {#if place}<span class="place" title={isMapCurrent ? "Longitude and latitude — the centre of this region on the map." : undefined}>{place}</span>{/if}
                   {#each tagsOf(r) as t}<span class="tag">#{t}</span>{/each}
                   <!-- border carries the reading colour; text stays ink so ANY user colour passes AA on paper (viewer Reader's border-only pattern).
                        The circled reading number (Archie-f260 §3) leads the chip so the note's reading is identified without relying on the border colour. -->
@@ -2697,35 +2758,6 @@
           </li>
         {/each}
       </ul>
-
-      {#if pendingNotes.length > 0}
-        <!-- "To place" (Archie-b671, now in the inspector per Archie-d48e) — a collapsible worklist you READ,
-             then place each on the image. NOT a creation tool. Native <details> = a real, labelled disclosure. -->
-        <details class="to-place" open>
-          <summary><span class="tp-label">To place</span><span class="count-badge">{pendingNotes.length}</span></summary>
-          <p class="hint">Read a note, then “Place on image” and draw its box on the picture — that turns it into a real note there. The card stays lit while you draw, so you can keep reading it.</p>
-          <ul class="np-list">
-            {#each pendingNotes as p (p.id)}
-              <li class="np-row" class:placing={p.id === placingPendingId}>
-                <p class="np-cmt">“{p.comment}”</p>
-                <div class="np-meta">
-                  <span class="np-obj">on {objectLabelOf(p.objectId)}</span>
-                  {#if p.tags.length}<span class="np-tags">{p.tags.map((t) => "#" + t).join(" ")}</span>{/if}
-                </div>
-                <div class="np-actions">
-                  {#if p.id === placingPendingId}
-                    <span class="np-drawing">Drawing… pick a spot on the {isMapCurrent ? "map" : "image"}</span>
-                    <button type="button" class="text-link np-del" onclick={cancelPlacing}>Cancel</button>
-                  {:else}
-                    <button type="button" class="np-set" onclick={() => startPlacing(p.id)} title="Go to {objectLabelOf(p.objectId)} and draw this note’s box on the image">Place on image</button>
-                    <button type="button" class="text-link np-del" onclick={() => removePending(p.id)} title="Remove this imported note">Remove</button>
-                  {/if}
-                </div>
-              </li>
-            {/each}
-          </ul>
-        </details>
-      {/if}
     </aside>
   </div>
 
@@ -3031,7 +3063,7 @@
      summary dress covers .import-notes (the folded bulk on-ramps, usability pass 2026-07-18). */
   .to-place { margin: 0 0 var(--space-3); }
   .import-notes { margin: 0; }
-  .import-notes .csv-import { display: block; padding: 4px 0 4px 1.05rem; } /* indent under the ▸ caret */
+  .import-notes .csv-import, .to-place .csv-import { display: block; padding: 4px 0 4px 1.05rem; } /* indent under the ▸ caret */
   .to-place > summary, .import-notes > summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-paper-secondary); padding: var(--space-1) 0; }
   .to-place > summary::-webkit-details-marker, .import-notes > summary::-webkit-details-marker { display: none; }
   .to-place > summary::before, .import-notes > summary::before { content: "▸"; font-size: 0.7rem; color: var(--ink-paper-muted); transition: transform 0.16s ease; }
@@ -3162,11 +3194,14 @@
      dock. Width is a persisted view preference (--studio-inspector-w, set by the ResizeDivider). */
   .inspector {
     width: var(--studio-inspector-w, clamp(280px, 22vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    padding: var(--space-4) var(--space-5);
+    padding: 0 var(--space-5) var(--space-4); scroll-padding-top: 6rem;
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
   }
-  .inspector .inspector-head { margin-top: 0; }
+  /* The count, the order and the filter stay while the list scrolls. The head brings the panel's top padding, to cover it. */
+  .inspector-head { position: sticky; top: 0; z-index: 1; padding: var(--space-4) 0 var(--space-2); background: var(--surface-paper); }
+  .inspector-head .panel-title-row { margin-bottom: 0; }
+  .note-filter { display: block; box-sizing: border-box; width: 100%; margin-top: var(--space-2); min-height: 32px; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm); }
   /* The edit form / review gate revealed below the expanded note button (Archie-d48e disclosure): a quiet
      paper card tucked under its header, tied to it by the same accent left-edge, so header + form read as one
      open unit. The WADM form sheds its own top margin/border (the region IS the frame). */
@@ -3225,8 +3260,8 @@
   .note-opt.sel[aria-expanded="true"] .comment { -webkit-line-clamp: 1; line-clamp: 1; }
   .meta { margin-top: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
   .tag { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); }
-  /* Geo-annotation: the pin's lng/lat readout in the note list (derived from its basemap position). */
-  .geo { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.02em; color: var(--ink-paper-secondary); }
+  /* Where the note sits: longitude and latitude on a map, the time on a recording. */
+  .place { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.02em; color: var(--ink-paper-secondary); }
   .layer { font-family: var(--font-ui); font-size: 0.65rem; font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border: 1px solid var(--border-paper); padding: 2px var(--space-2); border-radius: var(--radius-sm); }
   /* Reading number leading the layer chip (Archie-f260 §3) — mono, slightly brighter than the uppercase name. */
   .layer .layer-num { font-family: var(--font-mono); letter-spacing: 0; color: var(--ink-paper-primary); }
@@ -3242,20 +3277,13 @@
     background: var(--surface-paper-card); border: 1px solid var(--border-paper); border-radius: var(--radius-sm);
     padding: var(--space-1) var(--space-2);
   }
-  .hint { font-family: var(--font-body); font-size: var(--text-ui-md); color: var(--ink-paper-secondary); line-height: 1.6; margin: 0; }
-  /* Chrome comes from .text-link (atmosphere.css); only the layout + UI font are local. These used to
-     paint --ink-paper-secondary — the SAME token as the .hint copy directly above them, which is why
-     three stacked import actions read as one paragraph. */
+  /* Chrome comes from .text-link (atmosphere.css); only the layout + UI font are local. */
   .csv-import { align-self: flex-start; padding: 6px 0; font-family: var(--font-ui); font-size: var(--text-ui-md); } /* 24px+ hit box */
-  /* "To place" worklist cards (Archie-79c0 sub-cycle B) — width-responsive: text WRAPS, never truncates. */
-  .np-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .np-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px; border: 1px solid var(--ink-paper-muted); border-radius: var(--radius-md); font-family: var(--font-ui); font-size: var(--text-ui-md); }
-  .np-row.placing { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
-  .np-cmt { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-  .np-meta { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; color: var(--ink-paper-muted); }
-  .np-obj { min-width: 0; overflow-wrap: anywhere; }
-  .np-tags { min-width: 0; overflow-wrap: anywhere; color: var(--accent-2); }
-  .np-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+  /* A note that waits for a place looks like a note, but its text is never cut: it is read while drawing. */
+  .np-row { margin-bottom: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 2px solid transparent; background: var(--surface-paper-card); border-radius: var(--radius-md); }
+  .np-row.placing { box-shadow: 0 0 0 1px var(--accent-2); }
+  .np-cmt { margin: 0; overflow-wrap: anywhere; font-family: var(--font-body); font-size: var(--text-note); line-height: 1.6; }
+  .np-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-md); }
   .np-drawing { color: var(--accent-2); overflow-wrap: anywhere; }
   .np-set { background: none; border: 1px solid var(--accent-2); border-radius: var(--radius-md); cursor: pointer; padding: 3px 10px; font: inherit; color: var(--accent-2); transition: filter 160ms ease; }
   .np-set:hover { filter: brightness(1.2); }
