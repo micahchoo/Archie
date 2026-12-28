@@ -1,7 +1,14 @@
 /* The box that stands between the page and the reader. The build turns every `rem` of the reader into `--rem`,
    because a page may set its own size on `html`. */
-:host { display: block; position: relative; min-height: 320px; }
+:host { display: block; position: relative; min-height: 320px; flex-shrink: 1000; }
 :host([hidden]) { display: none; }
+/* `container-type` below hides from the page how wide the reader's content is, so a flex row, a dialog or a float
+   would give it no width. This line of two dashes says: narrow if it must be, and as wide as the window if it may.
+   A sibling keeps its own width, because the reader is the one that shrinks. */
+:host::before {
+  all: initial; display: block; height: 0; overflow: hidden; visibility: hidden;
+  content: "- -"; font-size: 1px; word-spacing: 100vw;
+}
 
 /* A shadow root stops the page's selectors and not what is inherited: `all` stops that too. */
 .wrap {
@@ -26,3 +33,12 @@ input, textarea, select {
 }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-muted); }
 input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
+
+/* On paper nothing scrolls, and a browser cannot break a box that does: it leaves the sheet empty or cuts the box off.
+   So a list is there in the flow of the page, at its whole height, also where the page gave it another. */
+@media print {
+  .wrap:has(> .list) { display: block; height: auto; max-height: none; }
+  .list, .list > .fill, .list .shell.shell, .list .route.route { display: block; position: static; height: auto; overflow: visible; }
+  .list .shell.shell { container-type: inline-size; contain: none; }
+}
+@media print { :host(:state(list)) { height: auto !important; max-height: none !important; } }

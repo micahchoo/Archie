@@ -126,12 +126,31 @@
     if (phase === "ready") choosing = false;
   }
 
-  /** A link to a place in this reader. The host may not know such an address, so the browser does not follow it.
-   *  With a key held down it does: the visitor asks for another tab. */
+  /** The visitor wants a link in another tab: a key held down, the middle button, or the browser's own menu. In
+   *  someone else's page `#/…` is no address, so for that moment the link has the one that the library's own viewer
+   *  knows. The browser reads it after this. False when there is none: the link then opens here. */
+  function pointElsewhere(link: HTMLAnchorElement, hash: string, until: "now" | "next use"): boolean {
+    if (!host.elsewhere) return true;
+    const url = host.elsewhere(hash);
+    if (url === null) return false;
+    const back = () => { if (link.getAttribute("href") === url) link.setAttribute("href", hash); };
+    link.href = url;
+    if (until === "now") setTimeout(back);
+    else for (const use of ["pointerdown", "keydown"]) window.addEventListener(use, back, { capture: true, once: true });
+    return true;
+  }
+  function offerElsewhere(e: MouseEvent) {
+    const link = (e.target as Element).closest?.("a");
+    const hash = link?.getAttribute("href");
+    if (hash?.startsWith("#/") && !link!.target) pointElsewhere(link!, hash, "next use");
+  }
+
+  /** A link to a place in this reader. The host may not know such an address, so the browser does not follow it. */
   function followLink(e: MouseEvent) {
     const link = (e.target as Element).closest?.("a");
     const hash = link?.getAttribute("href");
-    if (!hash?.startsWith("#/") || link!.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!hash?.startsWith("#/") || link!.target || e.defaultPrevented || e.button > 1) return;
+    if ((e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && pointElsewhere(link!, hash, "now")) return;
     e.preventDefault();
     if (hash === host.read().hash) return;
     // The same click can select what the link stands in, such as a section. Its address is written first, so
@@ -338,7 +357,7 @@
       reader.measure(); // the app's page hides the reader until now
     });
     const stopListening = host.listen(sync);
-    const offLinks = on(frame!, "click", followLink);
+    const links = [on(frame!, "click", followLink), on(frame!, "auxclick", followLink), on(frame!, "contextmenu", offerElsewhere)];
     // V1: Escape dismisses the chooser — the ratified dismissal contract (Archie-389f: Esc ladder, focus
     // return, no close-confirms). Registered at window level because the hall replaces the view rather
     // than layering over it, so there's no scrim element to own the key.
@@ -358,7 +377,7 @@
     return () => {
       gone = true;
       stopListening();
-      offLinks();
+      for (const off of links) off();
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("visibilitychange", onVisible);
       bc?.close();

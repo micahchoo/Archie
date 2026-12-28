@@ -32,6 +32,9 @@ export interface ReaderHost {
   /** A link that opens the present place for anyone. The Cite panel copies it. Null when there is none: a library
    *  that came from a file has no address. */
   link(): string | null;
+  /** The address that opens this place of the library for another tab, where the page's own address cannot. Null when
+   *  there is none. A host whose page is the reader leaves this out: there each link is an address already. */
+  elsewhere?(hash: string): string | null;
   /** How tall the view is that is on the screen, in px. Null for one that fills the height it gets, as a picture does. */
   size?(natural: number | null): void;
   /** Start again at the present place, with nothing left of the library that was open. */

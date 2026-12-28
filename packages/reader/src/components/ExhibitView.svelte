@@ -6,7 +6,7 @@
   // form (published.ts: publish → read back as a consumer) — so the Viewer renders what the publish
   // pipeline emits. The layout DECISION comes from `@render/core` `resolveLayout`: sections ⇒
   // narrative; >1 object ⇒ grid; else single.
-  import { onMount } from "svelte";
+  import { flushSync, onMount } from "svelte";
   import { fade } from "svelte/transition";
   import {
     resolveLayout, selectorOf, asExhibitId,
@@ -341,10 +341,12 @@
       // top-level `isAV && activeData` branch (MF-2: same dead-end trap as the objects[0] seeding above).
       if (layout.type !== "narrative") selectedObjectId = arrival.objectId; // land on the object (not the grid overview)
       // Beside the story, in its items: the note's own item opens there, or the jump would show nothing.
-      else if (narrativeIndex || indexObjectId) indexObjectId = arrival.objectId;
+      // The same for an item that the story does not show.
+      else if (narrativeIndex || indexObjectId || !layout.sections?.some((s) => s.objectId === arrival.objectId)) indexObjectId = arrival.objectId;
       // The note's PUBLISHED id, never `targetNote` — that is the bare ULID from the address bar, and
       // everything downstream (initialSelected → the annotations identity check → fitBounds) compares
       // against `annotation.id`. Passing the URL segment on was the second half of V100.
+      if (arrivedNote === arrival.noteId) { arrivedNote = null; flushSync(); } // found again after it was closed
       arrivedNote = arrival.noteId; // → Reader/NarrativeReader initialSelected → fitBounds
       linkMissing = false;
       chromeVisible = false; // a notice still up is about an earlier arrival
@@ -362,6 +364,7 @@
   // suppressed while typing (input/textarea/select or any contenteditable) so it can't hijack search
   // boxes or note prose. No URL state — the finder is transient (open → find → jump → close).
   function onWindowKey(e: KeyboardEvent) {
+    if (e.defaultPrevented) return; // the page around the reader, or a control in it, has used this key
     if (hasNotes && (e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       openFinder();

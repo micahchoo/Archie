@@ -43,6 +43,7 @@ export class ArchieViewerElement extends HTMLElement {
   static readonly observedAttributes = ["src", "target", "iiif-content", "offline", "show-unlisted"];
 
   #root = this.attachShadow({ mode: "open" });
+  #states = this.attachInternals().states as CustomStateSet | undefined; // absent in a browser before 2024
   #frame = document.createElement("div");
   #fill = document.createElement("div");
   #session: Session | undefined;
@@ -133,9 +134,10 @@ export class ArchieViewerElement extends HTMLElement {
 
   #openSrc(): Promise<void> {
     if (!this.src) return this.#open(undefined, false, null);
-    const src = new URL(this.src, document.baseURI).href;
-    const viewer = /\.zip(\?|#|$)/i.test(src) ? ARCHIE_VIEWER_URL : new URL("viewer.html", src.replace(/[?#].*$/, "").replace(/\/?$/, "/")).href;
-    return this.#open((library) => library.openLibraryFromSrc(src), true, viewer === ARCHIE_VIEWER_URL ? { viewer, src } : { viewer });
+    // What is no address goes on as it is: the library then says that it cannot be opened.
+    let src = this.src;
+    try { src = new URL(src, this.ownerDocument.baseURI).href; } catch { /* see above */ }
+    return this.#open((library) => library.openLibraryFromSrc(src), true, viewerOf(src));
   }
 
   #close(): void {
@@ -144,15 +146,17 @@ export class ArchieViewerElement extends HTMLElement {
     this.#session = undefined;
   }
 
-  #open(open: GivenLibrary["open"], fixed: boolean, link: { viewer: string; src?: string } | null): Promise<void> {
+  #open(open: GivenLibrary["open"], fixed: boolean, link: Viewer | null): Promise<void> {
     this.#close();
     const element = this;
     const places = memoryHost("", () => { void this.#session?.again(); }, link?.viewer ?? "");
+    const elsewhere = (hash: string) => link && (link.src ? withSource(link.viewer + hash, link.src) : link.viewer + hash);
     const host: ReaderHost = {
       ...places,
       get offline() { return element.#offline; },
       get showUnlisted() { return element.#showUnlisted; },
-      link: () => link && (link.src ? withSource(places.link()!, link.src) : places.link()),
+      link: () => elsewhere(places.read().hash),
+      elsewhere,
       size: (natural) => this.#setNatural(natural),
     };
     let done!: () => void;
@@ -204,6 +208,8 @@ export class ArchieViewerElement extends HTMLElement {
 
   #setNatural(natural: number | null): void {
     this.#natural = natural;
+    this.#frame.classList.toggle("list", natural !== null);
+    this.#states?.[natural === null ? "delete" : "add"]("list");
     if (natural === null) this.#frame.style.removeProperty("--own");
     else this.#frame.style.setProperty("--own", `${natural}px`);
     if (this.#size) this.#postHeight();
@@ -217,6 +223,16 @@ export class ArchieViewerElement extends HTMLElement {
     // To any origin: a height is no secret, and a framed page cannot know who frames it.
     window.parent.postMessage(embedHeightMessage(height, this.id), "*");
   }
+}
+
+/** The page that can open a library's places from an address, and the library's own address if that page needs it. */
+interface Viewer { viewer: string; src?: string }
+
+/** A published tree brings its viewer. Null for bytes that only this page has (`blob:`, `data:`). */
+function viewerOf(src: string): Viewer | null {
+  if (!/^(https?|file):/i.test(src)) return null;
+  if (/\.zip(\?|#|$)/i.test(src)) return { viewer: ARCHIE_VIEWER_URL, src };
+  return { viewer: `${src.replace(/[?#].*$/, "").replace(/\/?$/, "/")}viewer.html` };
 }
 
 /** Archie's reader opens the library that a link names. */

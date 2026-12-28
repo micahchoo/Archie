@@ -335,6 +335,7 @@
   // metadata is in, clamped to the real duration, and LEAVE IT PAUSED. Do not call `seekTo`, which
   // auto-plays.
   $effect(() => {
+    if (!arrival) appliedInitialSeek = undefined;
     if (!mediaEl || !mediaReady || !arrival || arrival === appliedInitialSeek) return;
     const at = clampSeekStart(arrival, mediaDuration);
     mediaEl.currentTime = at;
