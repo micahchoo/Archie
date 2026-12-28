@@ -16,6 +16,7 @@
     login = "",
     onsignout,
     before,
+    step,
     onpublish,
     onviewsite,
     onchangehome,
@@ -31,6 +32,8 @@
     onsignout?: () => void;
     /** What the press does (BeforePublish). */
     before: Snippet;
+    /** What the person still has to do on GitHub before the site is there. */
+    step?: Snippet | undefined;
     onpublish: () => void;
     /** Absent ⇒ no address to visit. */
     onviewsite?: () => void;
@@ -63,7 +66,8 @@
 <DialogHead title="Publish your changes" {onback} {onclose} />
 
 <div class="home">
-  <p class="h-label">Your library lives at</p>
+  {#if step}<p class="h-meta"><strong>One step is left before your site is there.</strong> {@render step()}</p>{/if}
+  <p class="h-label">{step ? "Your library will live at" : "Your library lives at"}</p>
   <p class="h-url" data-home-url={home.url}>{home.url}</p>
   <p class="h-meta">
     {#if lastPublished}<span data-last-published>Last published {lastPublished}</span>{/if}

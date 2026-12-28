@@ -81,8 +81,8 @@
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
   // deploy bundle loads. Routing on that would show an author who HAS a home the first-run setup for
   // as long as the import takes. `deploy/remembered.ts` exists to be readable without that bundle.
-  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination } from "./deploy/remembered.js";
-  import { newRepoUrl, newTokenUrl } from "./github-links.js";
+  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination, pagesStep, rememberPagesStep } from "./deploy/remembered.js";
+  import { newRepoUrl, newTokenUrl, siteAnswers } from "./github-links.js";
   import PublishSteps from "./PublishSteps.svelte";
   import { folderSinkSupported } from "./folder-backend.js";
 
@@ -291,9 +291,23 @@
     get publishBlocked() { return () => blocksPublish(preflight); },
     get checking() { return checking; },
     get building() { return building; },
+    siteAnswers,
+    onsite: (libraryId, url, on) => {
+      rememberPagesStep(libraryId, on ? null : url);
+      if (libraryId === library.id) stepLeft = on ? null : url;
+    },
     openUrl: defaultOpenUrl,
     copy: defaultCopy,
   });
+
+  /** The address of a site that GitHub does not show yet, until it answers. */
+  let stepLeft = $state<string | null>(null);
+  async function lookAtSite() {
+    const url = stepLeft, libraryId = library.id;
+    if (!open || !url || !(await siteAnswers(url))) return;
+    rememberPagesStep(libraryId, null);
+    if (stepLeft === url) stepLeft = null;
+  }
 
   // === step 1: the destination chooser ===================================
   // "preview" is a PHASE of this surface, not a second scrim — the modality contract's nested-flow
@@ -405,6 +419,8 @@
       destErrorMsg = ""; zipUrl = ""; copiedKey = null;
       // Re-read the home on every open: a deploy that landed since the last open wrote one.
       homeNonce += 1;
+      stepLeft = library.id ? pagesStep(library.id) : null;
+      void lookAtSite();
       if (!machine.resumable) changingHome = false;
       machine.open();
       // Resumable machine state wins over any intent: a device code pending or a publish in flight is
@@ -912,6 +928,9 @@
     <p>If it is still not there, open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>the Pages settings on GitHub</a>. Source must be <strong>Deploy from a branch</strong>, with <code>{branch}</code> and <code>/ (root)</code>.</p>
   </details>
 {/snippet}
+{#snippet pagesOffStep(settings: string, branch: string, url: string)}
+  Open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{branch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, url)}>{url}</a>.
+{/snippet}
 {#snippet aboutToken()}
   <p class="line">An <strong>access token</strong> is a long code that GitHub makes for you. It works like the key to one room: with it Archie can put your site in this repository, and you never give Archie your GitHub password.</p>
 {/snippet}
@@ -919,6 +938,8 @@
   <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
 {/snippet}
 
+<!-- The person comes back from GitHub to this window. -->
+<svelte:window onfocus={() => void lookAtSite()} />
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" data-scratch tabindex="-1" bind:this={dialogEl}
@@ -943,10 +964,12 @@
     {:else if menuPhase === "choose" && home}
       <!-- THE RETURN VISIT (Q-15): the destination was decided once and remembered, so this states
            where the library lives and offers one button. The ≤2-click publish. -->
+      {#snippet step()}{@render pagesOffStep(`https://github.com/${home.target.owner}/${home.target.repo}/settings/pages`, home.target.branch, home.url)}{/snippet}
       {#snippet before()}{@render beforePublish(home.url, false)}{@render openFailedNote()}{/snippet}
       <PublishSheet
         {home}
         {before}
+        step={stepLeft === home.url ? step : undefined}
         login={machine.session?.login ?? ""}
         onsignout={() => void machine.signOut()}
         onpublish={publishHome}
@@ -1361,16 +1384,16 @@
           <p class="lede">To {machine.advSiteUrl}</p>
           <PublishSteps steps={machine.advSteps} back="Publish library" />
         {:else if machine.advPhase === "done"}
-          <DialogHead title="Published to GitHub Pages." onclose={close} />
+          <DialogHead title={stepLeft ? "One step is left on GitHub" : "Published to GitHub Pages."} onclose={close} />
           <div class="result">
-            {#if machine.advPagesEnabled}
+            {#if !stepLeft}
               <a class="text-link hero-url" href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>
               {#if canCopy}<div class="share-actions"><button type="button" class="btn btn-ghost" onclick={() => copyText("site")}>{copiedKey === "site" ? "Copied" : "Copy the address"}</button></div>{/if}
               <p class="line">Send this address to anybody. They can read the site, but not change it. When you change something here, publish again: it goes to the same address.</p>
               {@render notThereYet(machine.advPagesSettingsUrl, machine.advBranch)}
             {:else}
-              <p class="line">Your files are on GitHub, on the <code>{machine.advBranch}</code> branch. One step is left: tell GitHub to show them as a website.</p>
-              <p class="line">Open <a href={machine.advPagesSettingsUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesSettingsUrl)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{machine.advBranch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={machine.advPagesUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advPagesUrl)}>{machine.advPagesUrl}</a>.</p>
+              <p class="line">Your files are on GitHub, on the <code>{machine.advBranch}</code> branch. Now tell GitHub to show them as a website.</p>
+              <p class="line">{@render pagesOffStep(machine.advPagesSettingsUrl, machine.advBranch, machine.advPagesUrl)}</p>
             {/if}
             {@render historyNotice()}
             {@render publishFindings()}
@@ -1382,7 +1405,7 @@
         {:else}
           <DialogHead title={placeIsKnown ? "Publish your changes" : "Put your site on GitHub"} onback={leaveTokenForm} onclose={close} />
             {#if placeIsKnown}
-              <p class="lede">Your site is at <a class="text-link" href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>. <button type="button" class="text-link linkish inline" onclick={() => (placeIsKnown = false)}>Publish to another place…</button></p>
+              <p class="lede">{#if stepLeft === machine.advSiteUrl}<strong>One step is left before your site is there.</strong> {@render pagesOffStep(machine.advPagesSettingsUrl, machine.advBranch.trim() || "gh-pages", machine.advSiteUrl)}{:else}Your site is at <a class="text-link" href={machine.advSiteUrl} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, machine.advSiteUrl)}>{machine.advSiteUrl}</a>.{/if} <button type="button" class="text-link linkish inline" onclick={() => (placeIsKnown = false)}>Publish to another place…</button></p>
             {:else}
               <p class="lede">You need three things, and you do the first two only once. Nothing is sent until you press Publish at the end.</p>
             {/if}

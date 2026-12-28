@@ -820,9 +820,19 @@ describe("publish machine — advanced token form", () => {
     expect(m.advPhase).toBe("done");
     expect(m.advCommitUrl).toBe("https://github.com/micah/voynich-folios/commit/abc123");
     expect(m.advPagesUrl).toBe("https://micah.github.io/voynich-folios/");
-    expect(m.advPagesEnabled).toBe(true);
     expect(d.target()).toEqual({ owner: "micah", repo: "voynich-folios", branch: "main", token: "github_pat_secret" });
     expect(d.opts()).toEqual({ includeOriginals: false });
+  });
+
+  it.each([[true, false, true], [false, true, true], [false, false, false]])("GitHub says on: %s, the address answers: %s, so the site is on: %s", async (enabled, answers, on) => {
+    const d = deferredAdvancedPublish(), said: unknown[] = [];
+    const m = createPublishMachine(makeDeps({ onpublish: d.onpublish, siteAnswers: async () => answers, onsite: (...what) => said.push(what) }));
+    m.advAddress = "https://github.com/micah/voynich-folios";
+    m.advToken = "github_pat_secret";
+    const done = m.publishAdvanced();
+    d.resolve({ commitUrl: "c", pagesUrl: "https://micah.github.io/voynich-folios/", pagesEnabled: enabled });
+    await done;
+    expect(said).toEqual([[expect.any(String), "https://micah.github.io/voynich-folios/", on]]);
   });
 
   it("publishAdvanced defaults an empty branch to gh-pages", async () => {
