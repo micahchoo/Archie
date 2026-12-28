@@ -991,7 +991,7 @@
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         {@render linksNotice()}
-        <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, annotate their pass, and send it back. Open their copy here and Archie shows who added what.</p>
+        <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, add their notes, and send it back. When you open their copy here, it takes the place of your library, so do not change yours in the meantime.</p>
         {#if missingOriginals.length > 0}<div class="broken" role="status"><p class="b-sub">{missingOriginalsText(missingOriginals)}</p></div>{/if}
         {#if exportOriginals}
           <p class="line">For your own backup, use Save. It keeps the places where your photos were taken, which this copy leaves out.</p>
