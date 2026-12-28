@@ -6,11 +6,10 @@
  * @constraint modal — focus trap + Esc, on the shared dismissal ladder
  */
   // What Archie reports about itself: the storage it uses and what it decided at runtime. It is not named
-  // Settings, because nothing here can be set. The one act is to remove media that nothing uses. Nothing here edits authored content either: rights and
-  // metadata stay on the library and exhibit screens.
+  // Settings, because nothing here can be set. The one act is to remove media that nothing uses. Nothing here
+  // edits authored content either: rights and metadata stay on the library and exhibit screens.
   import { scrimmed, trapFocus } from "./modality.svelte";
   import { storageQuota, formatBytes, refreshQuota } from "./storage-quota.svelte.js";
-
   import type { Snippet } from "svelte";
 
   let {

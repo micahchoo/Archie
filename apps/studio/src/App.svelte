@@ -1871,7 +1871,8 @@
   const librarySpace: LibrarySpace = {
     store: async () => { if (saveStatus.unstored === null) await flushAuthoring().catch(() => {}); }, // a failed save waits for the author's "Try again"
     onScreen: () => [lib.meta, sess.session.entries, pendingNotes],
-    openExhibit: () => sess.openSlug ?? null,
+    openExhibit: () => (sess.openSlug && sess.keptNotes(sess.openSlug) ? sess.openSlug : null),
+    titleOf: (slug) => (sess.keptNotes(slug) && lib.meta.exhibits.find((e) => e.slug === slug)?.title) || null,
     state: () => ({ readOnly: !writerLock.canWrite, tookOver: takeOver === "asked", importing: messages.importing || runningFlows.calls > 0, copying: pub?.readsMedia ?? false, busy: bnd.busy }),
     endUndo: () => { libraryActs.clear(); exhibitActs.clear(); removedReading = null; },
   };
@@ -2204,7 +2205,7 @@
 {/if}
 {#if typed.Notice}<typed.Notice />{/if}
 {#snippet unusedMedia(row: boolean)}
-  {#if !isTauri() && storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing]} onask={(offer) => (freeing = offer)} />{/if}
+  {#if !isTauri() && storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing, sess.session]} onask={(offer) => (freeing = offer)} />{/if}
 {/snippet}
 {#snippet freeSpace()}{@render unusedMedia(false)}{/snippet}
 {#snippet unusedMediaRow()}{@render unusedMedia(true)}{/snippet}

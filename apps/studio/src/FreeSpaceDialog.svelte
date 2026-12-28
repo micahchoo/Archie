@@ -83,8 +83,8 @@
 <style>
   /* The rest of the dialog's look is .canvas-dialog in atmosphere.css. */
   .dialog { width: min(480px, 92vw); }
-  .undo-ends { margin: var(--space-3) 0; padding: var(--space-3); border-inline-start: 3px solid var(--semantic-error); background: var(--surface-canvas-overlay); font-family: var(--font-body); line-height: 1.5; color: var(--ink-canvas-primary); }
-  .problem { margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.5; color: var(--ink-canvas-primary); }
+  .undo-ends { margin: var(--space-3) 0; padding: var(--space-3); border-inline-start: 3px solid var(--semantic-error); background: var(--surface-canvas-overlay); font-family: var(--font-ui); line-height: 1.5; color: var(--ink-canvas-primary); }
+  .problem { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-primary); }
   .problem:not(:empty) { margin-block: var(--space-3); }
   .delete { background: var(--semantic-error); color: var(--ink-on-accent); }
   .delete:hover { filter: brightness(0.94); }
