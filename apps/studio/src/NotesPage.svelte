@@ -13,6 +13,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { pictureOf, placeIn, readingLook, type AnnotationRecord, type LogicalId, type Reading } from "@render/core";
   import type { ObjectMeta } from "./store.js";
+  import CollectionBar from "./CollectionBar.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import Menu from "./Menu.svelte";
   import { listedRows, noteRows, searchRows, sizeOf, type NoteRow, type NotesLook } from "./note-rows.js";
@@ -129,7 +130,7 @@
     void tick().then(() => {
       if (chosen.length > 0) return;
       const next = listed[Math.min(at, listed.length - 1)];
-      ((next && rowOf(next.id)) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus();
+      ((next && rowOf(next.id)) ?? document.querySelector<HTMLElement>("[data-notes-rest]") ?? document.querySelector<HTMLElement>(".page input[type=search]"))?.focus();
     });
   }
   const moves = $derived([...kinds].map(([id, k]) => ({ label: k.name, run: () => move(readings.find((r) => r.id === id) ?? null) })));
@@ -154,6 +155,26 @@
   {#if kind}<span class="kind"><NoteMark look={kind.look} /><span class="name">{kind.name}</span></span>{/if}
 {/snippet}
 
+{#snippet tools()}
+  {#if readings.length > 0}
+    <label class="sort-field"><select bind:value={look.reading} onchange={fromTop} aria-label="Show notes of">
+      <option value="">{narrow.current ? "Readings" : "All readings"}</option>
+      {#each kinds as [id, k] (id)}<option value={id}>{k.name}</option>{/each}
+    </select></label>
+  {/if}
+  {#if withNotes.size > 1}
+    <label class="sort-field"><select bind:value={look.itemId} onchange={fromTop} aria-label="Show notes on">
+      <option value="">{narrow.current ? "Items" : "All items"}</option>
+      {#each objects as o (o.id)}{#if withNotes.has(o.id)}<option value={o.id}>{o.label}</option>{/if}{/each}
+    </select></label>
+  {/if}
+  <label class="sort-field"><select bind:value={look.order} onchange={fromTop} aria-label="Sort notes">
+    <option value="newest">{narrow.current ? "Newest" : "Newest first"}</option>
+    <option value="item">{narrow.current ? "Item order" : "In item order"}</option>
+  </select></label>
+  {#if canWrite}<button type="button" aria-pressed={selecting} onclick={() => select(!selecting)}>Select</button>{/if}
+{/snippet}
+
 <main class="page">
   <ExhibitHeader page="notes" {slug} {title} itemCount={objects.length} noteCount={rows.length} {sectionCount} {onback} {safety} {actions} />
   {@render banner?.()}
@@ -166,35 +187,8 @@
     </div></div>{/if}
   {:else}
     {#if rows.length > 1}
-      <div class="tools">
-        <div class="search-field">
-          <label>
-            <span class="glass" aria-hidden="true"><Icon of={icon.search} /></span>
-            <input type="search" placeholder="Search notes and tags" aria-label="Search notes and tags" autocomplete="off" data-notes-rest={listed.length > 0 || undefined} bind:value={look.search} oninput={fromTop} />
-          </label>
-          {#if look.search}<button type="button" class="clear" onclick={() => { look.search = ""; fromTop(); }} aria-label="Clear search" title="Clear search"><Icon of={icon.close} /></button>{/if}
-        </div>
-        <div class="sort-field choices">
-          {#if readings.length > 0}
-            <select bind:value={look.reading} onchange={fromTop} aria-label="Show notes of">
-              <option value="">{narrow.current ? "Readings" : "All readings"}</option>
-              {#each kinds as [id, k] (id)}<option value={id}>{k.name}</option>{/each}
-            </select>
-          {/if}
-          {#if withNotes.size > 1}
-            <select bind:value={look.itemId} onchange={fromTop} aria-label="Show notes on">
-              <option value="">{narrow.current ? "Items" : "All items"}</option>
-              {#each objects as o (o.id)}{#if withNotes.has(o.id)}<option value={o.id}>{o.label}</option>{/if}{/each}
-            </select>
-          {/if}
-          <select bind:value={look.order} onchange={fromTop} aria-label="Sort notes">
-            <option value="newest">{narrow.current ? "Newest" : "Newest first"}</option>
-            <option value="item">{narrow.current ? "Item order" : "In item order"}</option>
-          </select>
-        </div>
-        <span class="found" role="status">{filtered ? `${listed.length} of ${rows.length}` : ""}</span>
-        {#if canWrite}<button type="button" class="pick" class:on={selecting} aria-pressed={selecting} onclick={() => select(!selecting)}>Select</button>{/if}
-      </div>
+      <CollectionBar search={look.search} onsearch={(text) => { look.search = text; fromTop(); }} searchLabel="Search notes and tags" placeholder="Search notes and tags"
+        count={filtered ? `${listed.length} of ${rows.length}` : ""} {tools} />
     {/if}
 
     {#if listed.length === 0}
@@ -250,20 +244,15 @@
 </main>
 
 <style>
-  .page { --row: 5.5rem; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
-  .tools { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
-  .choices { min-width: 0; }
-  .choices select { min-width: 0; max-width: 14rem; text-overflow: ellipsis; }
-  .found { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
-  .pick, .tray :global(.act) { cursor: pointer; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); white-space: nowrap; }
-  .pick { margin-left: auto; }
-  .pick.on { background: var(--accent-muted); border-color: var(--accent); }
-  .close { padding: 0 var(--space-6); color: var(--ink-paper-secondary); }
+  .page { --edge: var(--space-6); --bar-margin: 0; --row: 5.5rem; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
+  .sort-field select { max-width: 14rem; text-overflow: ellipsis; }
+  .tray :global(.act) { cursor: pointer; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); white-space: nowrap; }
+  .close { padding: 0 var(--edge); color: var(--ink-paper-secondary); }
 
   .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
   /* All rows have one height, so a row that is not drawn yet takes its true place and the scroll bar tells the truth. */
   li { height: var(--row); box-sizing: border-box; border-bottom: 1px solid var(--border-canvas); content-visibility: auto; contain-intrinsic-size: auto var(--row); }
-  .row { width: 100%; height: 100%; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 14rem) minmax(0, 12rem); align-items: center; gap: var(--space-5); padding: 0 var(--space-6); cursor: pointer; text-align: left; color: inherit; background: none; border: none; }
+  .row { width: 100%; height: 100%; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 14rem) minmax(0, 12rem); align-items: center; gap: var(--space-5); padding: 0 var(--edge); cursor: pointer; text-align: left; color: inherit; background: none; border: none; }
   .plain .row { grid-template-columns: auto minmax(0, 1fr) minmax(0, 14rem); }
   .row:hover { background: var(--surface-canvas-raised); }
   .row.on { background: var(--accent-muted); }
@@ -290,7 +279,7 @@
   .kind :global(.note-mark) { width: 18px; height: 19px; }
 
   .foot { flex: none; position: sticky; bottom: 0; z-index: 20; background: var(--surface-canvas-raised); }
-  .status, .tray { padding: var(--space-2) var(--space-6); border-top: 1px solid var(--border-canvas); }
+  .status, .tray { padding: var(--space-2) var(--edge); border-top: 1px solid var(--border-canvas); }
   .tray { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .count { min-width: 6rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; }
   .tray :global(.act.quiet) { background: none; border-color: transparent; color: var(--accent-2); }
@@ -300,24 +289,17 @@
 
   @media (max-width: 760px) {
     .page { --row: 6.25rem; flex: none; min-height: 100vh; }
-    .tools { flex-wrap: wrap; gap: var(--space-2); padding-inline: var(--space-4); }
-    .search-field { flex: 1; width: auto; min-width: 0; min-height: 36px; }
-    .choices { order: 3; flex: 1 0 100%; flex-wrap: wrap; }
-    .choices select { flex: 1 1 6.5rem; min-height: 36px; }
-    .found:empty { display: none; }
-    .pick { margin: 0; }
     .list { flex: 1 0 auto; overflow: visible; }
-    .row, .plain .row { grid-template: "picture words words" 1fr "picture item kind" auto / auto minmax(0, 1fr) auto; gap: 0 var(--space-3); padding: var(--space-2) var(--space-4); align-items: center; }
+    .row, .plain .row { grid-template: "picture words words" 1fr "picture item kind" auto / auto minmax(0, 1fr) auto; gap: 0 var(--space-3); padding: var(--space-2) var(--edge); align-items: center; }
     .picture { grid-area: picture; }
     .words { grid-area: words; }
     .text { font-size: var(--text-note); line-height: 1.3; }
     .item { grid-area: item; display: block; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-canvas-secondary); }
     .kind { grid-area: kind; max-width: 9rem; }
-    .close { padding-inline: var(--space-4); }
-    .status, .tray { padding-inline: var(--space-4); }
     .count { min-width: 0; }
   }
+  @media (max-width: 600px) { .page { --edge: var(--space-4); } } /* as on the Items page */
   @media (pointer: coarse) {
-    .pick, .tray :global(.act), .tag { min-height: 44px; }
+    .tray :global(.act), .tag { min-height: 44px; }
   }
 </style>

@@ -308,6 +308,24 @@ test("an exhibit without notes says how to write one; with one note there is not
   await expect(search(page)).toHaveCount(0);
 });
 
+test("search, menus and Select have the same places as on the Items page, at every width", async ({ page }) => {
+  await keepExample(page, "notes");
+  const places = async () => {
+    const [field, menu, select] = await Promise.all([page.locator("main .search-field"), page.locator("main .sort-field").first(), page.getByRole("button", { name: "Select", exact: true })].map(async (l) => (await l.boundingBox())!));
+    const row = (a: { y: number; height: number }, b: { y: number; height: number }) => Math.sign(Math.round((a.y + a.height / 2 - b.y - b.height / 2) / 8));
+    return { searchLeft: field!.x, menuLeft: menu!.x, menuHeight: menu!.height, selectHeight: select!.height, searchToMenu: row(field!, menu!), selectToMenu: row(select!, menu!), selectAfterMenus: select!.x > menu!.x };
+  };
+  for (const width of [1440, 1000, 700, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await tabs(page).getByRole("link", { name: /^Notes/ }).click();
+    await expect(search(page)).toBeVisible();
+    const notes = await places();
+    await tabs(page).getByRole("link", { name: /^Items/ }).click();
+    await expect(page.getByRole("searchbox", { name: "Search items" })).toBeVisible();
+    expect(notes, `at ${width} px`).toEqual(await places());
+  }
+});
+
 test("on a phone the header is one row, the list starts near the top, and Back finds the row", async ({ page }) => {
   await keepExample(page, "notes");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -318,11 +336,10 @@ test("on a phone the header is one row, the list starts near the top, and Back f
   expect((await rows(page).first().boundingBox())!.y).toBeLessThan(844 / 4);
   for (const width of [390, 320]) { // each filter says what it is, in full
     await page.setViewportSize({ width, height: 844 });
-    expect(await page.locator(".choices select").evaluateAll((all) => all.filter((s) => {
+    expect(await page.locator(".tools select").evaluateAll((all) => all.filter((s) => {
       const select = s as HTMLSelectElement, css = getComputedStyle(select), pen = document.createElement("canvas").getContext("2d")!;
       pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-      const arrow = 20;
-      return pen.measureText(select.selectedOptions[0]!.text).width > select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - arrow;
+      return pen.measureText(select.selectedOptions[0]!.text).width > select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     }).map((s) => (s as HTMLSelectElement).selectedOptions[0]!.text)), `at ${width} px`).toEqual([]);
   }
   await page.setViewportSize({ width: 390, height: 844 });

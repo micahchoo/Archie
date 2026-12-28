@@ -919,7 +919,7 @@
   const noteStore: NoteActsDeps = {
     wire: { notes: () => undoWire.notes(), changeNotes: (ids, change) => undoWire.changeNotes(ids, change), removeNotes: (ids) => undoWire.removeNotes(ids) },
     offerUndo: (act) => offerUndo(act),
-    show: (id) => { if (vs.view === "notes") void tick().then(() => (document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus()); },
+    show: (id) => { if (vs.view === "notes") void tick().then(() => (document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>("[data-notes-rest]") ?? document.querySelector<HTMLElement>("main input[type=search]"))?.focus()); },
   };
   // The narrative shows one item at a time: the one of the section at work. Everything that serves the item in
   // view (its master image, its notes) follows the object cursor, so that is what moves.

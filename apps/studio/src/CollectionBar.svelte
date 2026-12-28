@@ -4,11 +4,11 @@
 /**
  * @surface canvas
  * @composes search-field, sort-field (atmosphere.css), SelectionBar
- * @variants library, items of an exhibit; selecting
+ * @variants library, items of an exhibit, notes of an exhibit (no main button); selecting
  * @constraint sticky; on a phone only the search and the main button stay
  */
-  // The bar above a wall of pictures: the exhibits of the library, the items of an exhibit. The search stands at the left,
-  // as on the Notes page, after the tabs. The controls that come and go are after it, so they cannot move it.
+  // The bar above the exhibits of the library, and above the items and the notes of an exhibit. The search stands at the left,
+  // after the tabs. The controls that come and go are after it, so they cannot move it.
   import type { Snippet } from "svelte";
 
   let { search, onsearch, searchLabel, placeholder, count = "", selecting = false, views, tools, main, children }: {
@@ -26,7 +26,7 @@
     /** Sort, view and Select. */
     tools?: Snippet | undefined;
     /** The one filled button. */
-    main: Snippet;
+    main?: Snippet | undefined;
     /** Rows that belong to the bar: the selection, an import that runs. */
     children?: Snippet | undefined;
   } = $props();
@@ -57,14 +57,14 @@
       </div>
     {/if}
     {#if tools}<div class="tools">{@render tools()}</div>{/if}
-    <div class="main">{@render main()}</div>
+    {#if main}<div class="main">{@render main()}</div>{/if}
   </div>
   {@render children?.()}
 </div>
 
 <style>
-  /* Full-bleed, so nothing shows beside it. */
-  .bar { --row: 2.5rem; --tool: 2rem; margin: 0 calc(-1 * var(--edge)) var(--space-5); padding: var(--space-1) var(--edge); background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas); }
+  /* Full-bleed, so nothing shows beside it. A page without padding of its own sets --bar-margin. */
+  .bar { --row: 2.5rem; --tool: 2rem; margin: var(--bar-margin, 0 calc(-1 * var(--edge)) var(--space-5)); padding: var(--space-1) var(--edge); background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas); }
   @media (pointer: coarse) { .bar { --row: 44px; --tool: 44px; } }
   /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the pictures' room. */
   @media (min-height: 25rem) {
