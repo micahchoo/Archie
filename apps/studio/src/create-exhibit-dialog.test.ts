@@ -475,7 +475,7 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
 
   it("fatal wins over other tones, names what was kept, and still lists the failure", () => {
     const s = summarizeImport(outcome({
-      createdSlugs: ["a", "b"], // 'b' is the half-minted orphan the sweep recorded
+      createdSlugs: ["a", "b"],
       skipped: [{ id: "https://x/b", label: "Half one", reason: "Couldn't save this exhibit to this device — import stopped." }],
       cancelled: true, // even if an abort raced the storage failure, fatal takes precedence
       fatal: "storage exploded",
@@ -483,7 +483,7 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(s.tone).toBe("fatal");
     expect(s.headline).toBe("Couldn't save to this device, so the import stopped. Kept the 2 exhibits that imported first.");
     expect(s.failures).toEqual(["Half one — Couldn't save this exhibit to this device — import stopped."]);
-    expect(s.createdCount).toBe(2); // Undo removes both, including the orphan
+    expect(s.createdCount).toBe(2);
   });
 
   it("fatal with ZERO committed says nothing was imported (not 'Kept the 0 exhibits…')", () => {

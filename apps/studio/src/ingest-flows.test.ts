@@ -360,32 +360,25 @@ describe("newExhibitsFromCollection — commit failure is fatal but non-throwing
   it("stops the batch, keeps the committed prefix, records the poisoned slot, and never retries it", async () => {
     const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
-    // Make the SECOND exhibit's object-append reject (a storage-side failure); m1 commits fine. The batch
-    // commits via appendObjects now, and a flush throw propagates out of importManifestObjects → the drain
-    // catches it as fatal (a real save failure surfaces in saveStatus, never throws; this exercises the path).
-    const origAppend = ctx.lib.appendObjects.bind(ctx.lib);
-    ctx.lib.appendObjects = async (slug: string, objs: any[]) => {
-      if (slug === "m2") throw new Error("storage exploded");
-      return origAppend(slug, objs);
+    // The store takes away an exhibit that it cannot save, and throws (addExhibit). m1 is saved; m2 is not.
+    const create = ctx.newExhibitInLibrary;
+    let saves = 0;
+    ctx.newExhibitInLibrary = async (...args: Parameters<typeof create>) => {
+      saves++;
+      if (args[0] === "M2") throw new Error("storage exploded");
+      return create(...args);
     };
-    // Count newExhibitInLibrary calls to PROVE the poisoned slot is committed at most once (never retried).
-    // The batch creates exhibits without navigating (Archie-cbf6), so it's this path, not newExhibit.
-    const origNewExhibit = ctx.newExhibitInLibrary;
-    let newExhibitCalls = 0;
-    ctx.newExhibitInLibrary = async (t: string) => { newExhibitCalls++; return origNewExhibit(t); };
     const selected = [ref("https://x/m1", ["Root"]), ref("https://x/m2", ["Root"], "Second"), ref("https://x/m3", ["Root"])];
     stubManifestPool({ "https://x/m1": { label: "M1", delay: 15 }, "https://x/m2": { label: "M2", delay: 10 }, "https://x/m3": { label: "M3", delay: 5 } });
     const res = await flows.newExhibitsFromCollection(selected, {}); // resolves — must NOT throw
-    // createdSlugs = healthy m1 PLUS the half-minted m2 (orphan sweep): m2's exhibit was created before its
-    // append rejected, so its slug rides createdSlugs for the undo batch to remove.
-    expect(res.createdSlugs).toEqual(["m1", "m2"]);
-    expect(exhibits.map((e) => e.title)).toEqual(["M1", "M2"]); // the half-minted M2 exists in the library (the orphan)
+    expect(res.createdSlugs).toEqual(["m1"]);
+    expect(exhibits.map((e) => [e.title, e.objects.length])).toEqual([["M1", 1]]); // no half-made M2
     expect(res.fatal).toMatch(/storage exploded/); // the storage error surfaced as fatal
     expect(res.cancelled).toBe(false); // storage failure ≠ user cancel
-    expect(res.skipped.map((s) => s.id)).toEqual(["https://x/m2"]); // m2 ALSO recorded as a skip (didn't fully import); m3 never reached
+    expect(res.skipped.map((s) => s.id)).toEqual(["https://x/m2"]); // m2 recorded as a skip (was not imported); m3 never reached
     expect(res.skipped[0]!.label).toBe("Second");
     expect(res.skipped[0]!.reason).toMatch(/Couldn't save/);
-    expect(newExhibitCalls).toBe(2); // m1 + the single m2 attempt; no retry of m2, m3 never launched
+    expect(saves).toBe(2); // m1 + the single m2 attempt; no retry of m2, m3 never launched
   });
 });
 
@@ -440,6 +433,27 @@ describe("newExhibitsFromCollection — another library is opened meanwhile", ()
     expect(res.inOpenLibrary()).toBe(true);
     openOther(exhibits);
     expect(res.inOpenLibrary()).toBe(false);
+  });
+});
+
+describe("newExhibitsFromCollection — one save for each exhibit", () => {
+  it("creates each exhibit complete, with all its pages and details, and changes it no more", async () => {
+    const { ctx, exhibits } = makeCtx();
+    const plan = (title: string): ManifestPlan => ({
+      title, summary: "Its own summary", rights: "http://rights.example/", requiredStatement: { label: "Credit", value: title }, metadata: [{ label: "Date", value: "1400" }],
+      objects: Array.from({ length: 60 }, (_, i) => ({ source: `https://x/${title}/${i}.jpg`, label: `${title} page ${i}` })),
+    });
+    const planCache = new Map(["M1", "M2", "M3"].map((n) => [`https://x/${n}`, plan(n)]));
+    const create = vi.spyOn(ctx, "newExhibitInLibrary");
+    const later = [vi.spyOn(ctx.lib, "appendObjects"), vi.spyOn(ctx.lib, "appendObject"), vi.spyOn(ctx.lib, "patchExhibit")];
+    await createIngestFlows(ctx).newExhibitsFromCollection([...planCache.keys()].map((id) => ref(id, ["Yale", "Set"])), { planCache });
+    expect(create).toHaveBeenCalledTimes(3);
+    for (const spy of later) expect(spy).not.toHaveBeenCalled();
+    for (const ex of exhibits) {
+      expect(ex.objects.map((o) => o.label)).toEqual(Array.from({ length: 60 }, (_, i) => `${ex.title} page ${i}`));
+      expect(ex).toMatchObject({ summary: "From: Yale › Set", rights: "http://rights.example/", requiredStatement: { label: "Credit", value: ex.title }, metadata: [{ label: "Date", value: "1400" }] });
+    }
+    expect(new Set(exhibits.flatMap((e) => e.objects.map((o) => o.id))).size).toBe(180);
   });
 });
 

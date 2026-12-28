@@ -61,10 +61,10 @@ async function openPage() {
   const made = makeCtx({
     lib,
     newExhibit: async (title) => { await lib.addExhibit({ id: `ex-${title}`, slug: title, title, objects: [] }); made.switchTo(title); },
-    newExhibitInLibrary: async (title) => {
+    newExhibitInLibrary: async (title, content) => {
       let slug = title, n = 2;
       while (lib.meta.exhibits.some((e) => e.slug === slug)) slug = `${title}-${n++}`;
-      await lib.addExhibit({ id: `ex-${slug}`, slug, title, objects: [] });
+      await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title });
       return slug;
     },
     finishReplace: () => { made.switchTo(lib.meta.exhibits[0]!.slug); },
@@ -170,6 +170,31 @@ describe("an import of photos", () => {
     expect(written).toEqual(before);
     expect(decodes.length).toBeLessThanOrEqual(after + 2);
   });
+});
+
+it("a IIIF collection: a save that fails, whichever it is, leaves no half-made exhibit", async () => {
+  const pages = 60, names = ["late", "later", "latest"];
+  const planCache = () => new Map(names.map((title) => [title, { title, objects: Array.from({ length: pages }, (_, i) => ({ source: `https://x/${title}/${i}.jpg`, label: `${i}` })) }]));
+  const library = (change: string) => change.startsWith("fill") && change.endsWith("/library.json");
+  let at = 0;
+  for (; ; at++) {
+    disk = new MemoryFilesystem();
+    on = () => {};
+    resetSaveQueueForTests();
+    forgetLibraryForTests();
+    stubStore(watchedFs(disk, (c) => on(c)));
+    const { flows, lib } = await openPage();
+    let saves = 0;
+    on = (change) => { if (library(change) && saves++ >= at) throw new DOMException("full", "QuotaExceededError"); };
+    const res = await flows.newExhibitsFromCollection(names.map((id) => ({ id, trail: ["Root"] })), { planCache: planCache() });
+    on = () => {};
+    const imported = (meta: LibraryMeta) => meta.exhibits.filter((e) => e.slug !== "shared").map((e) => [e.slug, e.objects.length]);
+    const whole = res.createdSlugs.map((slug) => [slug, pages]);
+    expect(imported(lib.meta), `save ${at} fails`).toEqual(whole);
+    expect(imported((await loadLibraryMeta()) as LibraryMeta), `save ${at} fails`).toEqual(whole);
+    if (res.fatal === null) break;
+  }
+  expect(at).toBe(names.length); // one save for each
 });
 
 describe("another library is opened during an import", () => {
