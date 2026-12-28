@@ -1,4 +1,5 @@
 import type OpenSeadragon from "openseadragon";
+import type { ResolvedTileSources } from "./osd-open.js";
 
 /** A small copy of the picture, to look at until the picture itself is drawn. */
 export interface SmallPicture {
@@ -58,15 +59,24 @@ export function watchPicture(
  * Put the picture over its small copy, which is open already.
  * `onSmall(true)`: the copy can be seen. `onSmall(false)`: it is gone, because the picture has another size than
  * its manifest says. The camera is at the start again then, and what the host put on the copy is in a wrong place.
+ * (With `drawing`, also because no part of the picture could load.)
  */
 export function followSmall(
   viewer: OpenSeadragon.Viewer,
-  tileSource: OpenSeadragon.TiledImageOptions["tileSource"],
-  { fits, onPicture, onSmall }: {
+  sources: Promise<ResolvedTileSources>,
+  { fits = () => true, onPicture, onSmall, drawing }: {
     /** May this image be shown? */
-    fits: (image: OpenSeadragon.TiledImage) => boolean;
+    fits?: (image: OpenSeadragon.TiledImage) => boolean;
     onPicture: (arrived: boolean) => void;
     onSmall: (here: boolean) => void;
+    /** For a surface that an author draws on. What is drawn is stored in the picture's own pixels, so the copy stays only
+     *  under a picture of exactly the size that was said, and it goes when the picture fails. */
+    drawing?: {
+      /** The picture has told its size: a place on the canvas is a place on the picture from now on. */
+      onSize: () => void;
+      /** There is no picture, and nothing to draw on. */
+      onLost: () => void;
+    } | undefined;
   },
 ): void {
   const small = viewer.world.getItemAt(0);
@@ -78,9 +88,22 @@ export function followSmall(
     onSmall(true);
   };
   viewer.addHandler("tile-loaded", seen);
-  const failed = (): void => { if (!closed) onPicture(false); };
-  viewer.addTiledImage({
-    tileSource,
+  const dropSmall = (): void => {
+    viewer.removeHandler("tile-loaded", seen);
+    viewer.world.removeItem(small);
+  };
+  const failed = (): void => {
+    if (closed) return;
+    if (drawing) drawing.onLost();
+    else onPicture(false);
+  };
+  const settled = (arrived: boolean): void => {
+    if (drawing) dropSmall();
+    if (drawing && !arrived) onSmall(false);
+    onPicture(arrived);
+  };
+  void sources.then(({ tileSources }) => closed || viewer.addTiledImage({
+    tileSource: tileSources as OpenSeadragon.TiledImageOptions["tileSource"],
     error: failed,
     success(e) {
       const image = (e as unknown as { item: OpenSeadragon.TiledImage }).item;
@@ -90,13 +113,15 @@ export function followSmall(
         return;
       }
       const said = small.getContentSize(), is = image.getContentSize();
-      const same = Math.abs(is.x / said.x - 1) < 0.005 && Math.abs(is.y / said.y - 1) < 0.005;
-      watchPicture(viewer, onPicture, image, same ? small : undefined);
-      if (same) return;
-      viewer.removeHandler("tile-loaded", seen);
-      viewer.world.removeItem(small);
-      viewer.viewport.goHome(true);
-      onSmall(false);
+      const slack = drawing ? 0 : 0.005;
+      const same = Math.abs(is.x / said.x - 1) <= slack && Math.abs(is.y / said.y - 1) <= slack;
+      watchPicture(viewer, settled, image, same ? small : undefined);
+      if (!same) {
+        dropSmall();
+        viewer.viewport.goHome(true);
+        onSmall(false);
+      }
+      drawing?.onSize();
     },
-  });
+  }));
 }

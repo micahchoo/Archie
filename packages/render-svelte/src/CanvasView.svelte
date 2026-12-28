@@ -34,7 +34,7 @@
     dots,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
-    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void }) => Promise<ReadSurface>;
+    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void; onLost: () => void }) => Promise<ReadSurface>;
     /** True while a change of `selected` must not move the view. */
     keepView?: () => boolean;
     /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
@@ -46,7 +46,7 @@
      *  basemap surface instead of the `source` image/IIIF string. */
     tileSource?: TileSourceDescriptor;
     /** A small copy of the picture that the browser probably has: it is in the picture's place until that is drawn.
-     *  Only for a mount that can do this: the read-only one. */
+     *  Not for a map. */
     small?: SmallPicture | undefined;
     annotations?: W3CAnnotation[];
     selected?: string | null;
@@ -152,7 +152,10 @@
       surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), ...(small ? { small } : {}),
         onPicture: (arrived) => { picture = arrived ? "here" : "failed"; onsettled?.(); },
         onSmall: (here) => { smallHere = here; if (!here) place(); },
+        // Not at once: the viewer is still at work when it tells this, and `close` destroys it.
+        onLost: () => setTimeout(() => { if (surface !== undefined && surface === opened) { close(); fail(); } }),
       });
+      const opened = surface;
       if (destroyed) { surface.destroy(); surface = undefined; return; } // unmounted mid-mount (remount race) — tear down here; onDestroy's controller was still undefined
       if (styleOf) surface.setStyle(styleOf);
       controller = createCanvasController(surface, { zoomOnSurfaceSelect: zoomOnSelect });
@@ -173,9 +176,12 @@
     } catch (e) {
       if (destroyed) return; // the visitor left while it opened, and that took its file away: nothing failed
       console.error("Archie: the canvas could not open —", e);
-      status = "error";
-      onsettled?.();
+      fail();
     }
+  }
+  function fail() {
+    status = "error";
+    onsettled?.();
   }
   /** Put on the picture what lies on it, and the camera where it belongs. */
   function place() {

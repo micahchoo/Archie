@@ -98,7 +98,7 @@ export interface OpenOsdOptions {
   /** Show the OSD locator mini-map (worklist 1.1). */
   locator?: boolean;
   /** Open this copy of the picture first. It needs no answer from a server, so the viewer is open at once. The
-   *  caller puts the picture (`tileSources` of the result) over it: `followSmall`. */
+   *  caller puts the picture (`sources` of the result) over it: `followSmall`. */
   small?: SmallPicture;
   /** Prefix for the open-failed log line ("[@render/mount]" vs "…read-only"). */
   logPrefix?: string;
@@ -120,23 +120,24 @@ export const isPictureKey = (key: string): boolean => PICTURE_KEYS.has(key);
  * (crossOriginPolicy/timeout/maxZoomPixelRatio/gestureSettings — the true common block, differing
  * only by the drawer), names the canvas BEFORE the open await (V90), awaits open/open-failed, and
  * on failure releases what was minted before the open (the native-fetched image blob) and destroys
- * the viewer. Returns the opened viewer + any blob URL the caller must revoke on destroy.
+ * the viewer. Returns the opened viewer and what it opened; `sources` can hold a blob URL that the caller must
+ * revoke on destroy. With a small copy, that is still on its way.
  */
 export async function openOsdViewer(
   container: HTMLElement,
   tileSource: TileSource,
   opts: OpenOsdOptions = {},
-): Promise<{ viewer: OpenSeadragon.Viewer; ownedBlobUrl: string | null; tileSources: OsdTileSourceInput }> {
-  const { tileSources, ownedBlobUrl } = await resolveOsdTileSources(tileSource, opts.nativeFetch);
+): Promise<{ viewer: OpenSeadragon.Viewer; sources: Promise<ResolvedTileSources> }> {
+  const sources = resolveOsdTileSources(tileSource, opts.nativeFetch); // never rejects
+  const first: OsdTileSourceInput = opts.small ? smallTile(opts.small) as unknown as OsdTileSourceInput : (await sources).tileSources;
   const logPrefix = opts.logPrefix ?? "[@render/mount]";
 
   const viewer = OpenSeadragon({
     element: container,
     // OSD's own image lies in the world, so it follows the camera (pan, zoom, turn) with no code of ours. Its
     // `placeholderFillStyle` is a colour or a pattern in screen pixels, and `preload` shows nothing.
-    ...(opts.small
-      ? { tileSources: smallTile(opts.small) as unknown as OsdTileSourceInput, silenceMultiImageWarnings: true } // both images have the same bounds
-      : { tileSources }),
+    tileSources: first,
+    ...(opts.small ? { silenceMultiImageWarnings: true } : {}), // both images have the same bounds
     ...(opts.drawer ? { drawer: opts.drawer } : {}),
     // Remote IIIF (e.g. iiif.archive.org) is cross-origin: without a crossOrigin request the tile images
     // taint the canvas and OSD's WebGL drawer refuses to paint them ("WebGL cannot be used to draw this
@@ -204,7 +205,7 @@ export async function openOsdViewer(
     // Open failed: the mount rejects and the caller never gets a surface to destroy(), so release
     // the resources minted BEFORE the open here — the native-fetched image blob (else it orphans the
     // full remote bytes) and the viewer itself, so no dead viewer is left in the container.
-    if (ownedBlobUrl) URL.revokeObjectURL(ownedBlobUrl);
+    releaseSources(sources);
     viewer.destroy();
     throw e;
   }
@@ -212,5 +213,9 @@ export async function openOsdViewer(
   viewer.addHandler("canvas-key", (e) => {
     if (!isPictureKey((e.originalEvent as KeyboardEvent).key)) e.preventDefaultAction = true;
   });
-  return { viewer, ownedBlobUrl, tileSources };
+  return { viewer, sources };
 }
+
+/** Let go of the bytes that were fetched for this viewer, also when they come after it has closed. */
+export const releaseSources = (sources: Promise<ResolvedTileSources>): void =>
+  void sources.then(({ ownedBlobUrl }) => { if (ownedBlobUrl) URL.revokeObjectURL(ownedBlobUrl); });

@@ -17,8 +17,8 @@ import { mountPlugin } from "@annotorious/plugin-tools";
 import { resolveTileSource, isDegenerateSelectorValue, selectorOf } from "@render/core";
 import { openedContentSize } from "./fitbounds.js";
 import { createView } from "./view.js";
-import { watchPicture } from "./picture.js";
-import { openOsdViewer, type NativeFetch } from "./osd-open.js";
+import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
+import { openOsdViewer, releaseSources, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
@@ -49,6 +49,15 @@ export interface MountOptions {
   locator?: boolean;
   /** Called when the first part of the picture is here (true), or when no part of it could load (false). */
   onPicture?: (arrived: boolean) => void;
+  /** A small copy of the picture, shown in its place until it is drawn (as in the read-only mount). The mount then
+   *  resolves at once: draw nothing, and show no mark, before `onSize`. Not for a map. */
+  small?: SmallPicture;
+  /** The small copy can be seen (true), or was taken away (false): then draw the notes and move the camera again. */
+  onSmall?: (here: boolean) => void;
+  /** With `small`: the picture has told its size, so a place on the canvas is a place on the picture from now on. */
+  onSize?: () => void;
+  /** With `small`: the picture could not be opened after the mount had resolved. */
+  onLost?: () => void;
   /** Desktop-only (Tauri) native-fetch escape hatch — see NativeFetch. When present, a remote image is
    *  pulled to a same-origin `blob:` URL and a IIIF info.json is fetched + parsed natively, so a
    *  CORS-restricted / redirecting host still opens. Absent on web → the plain webview loader, unchanged. */
@@ -92,14 +101,17 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
 
   // The ONE shared OSD construction + open-await (osd-open.ts): tile-source resolution (native-fetch
   // on desktop), the options policy (WebGL drawer here — the read path forces "canvas"), canvas a11y
-  // naming, and the open/open-failed await with its failure cleanup. `ownedBlobUrl` is any blob: URL
+  // naming, and the open/open-failed await with its failure cleanup. `sources` can hold a blob: URL
   // minted for a remote image, revoked on destroy. Web/tests: webview path.
-  const { viewer, ownedBlobUrl } = await openOsdViewer(container, ts, {
+  const { viewer, sources } = await openOsdViewer(container, ts, {
     ...(opts.nativeFetch ? { nativeFetch: opts.nativeFetch } : {}),
     ...(opts.locator ? { locator: opts.locator } : {}),
+    ...(opts.small ? { small: opts.small } : {}),
   });
 
-  if (opts.onPicture) watchPicture(viewer, opts.onPicture);
+  const { onPicture: tellPicture = () => {}, onSmall = () => {}, onSize = () => {}, onLost = () => {} } = opts;
+  if (opts.small) followSmall(viewer, sources, { onPicture: tellPicture, onSmall, drawing: { onSize, onLost } });
+  else watchPicture(viewer, tellPicture);
   const view = createView(viewer, container, ts, NOTE_MARGIN);
 
   const annotator = createOSDAnnotator<ImageAnnotation, W3CImageAnnotation>(viewer, {
@@ -336,7 +348,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     destroy() {
       if (disposed) return;
       disposed = true;
-      if (ownedBlobUrl) URL.revokeObjectURL(ownedBlobUrl); // release the native-fetched remote image
+      releaseSources(sources);
       frameOverlay.clear();
       halo.hide();
       handles.destroy();

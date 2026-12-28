@@ -162,7 +162,7 @@ export async function createReadOnlyMount(
   return guard.ok;
  };
 
- const { viewer, tileSources } = await openOsdViewer(container, ts, {
+ const { viewer, sources } = await openOsdViewer(container, ts, {
   // OSD 5 CanvasDrawer (not the default WebGL drawer): each WebGL drawer holds a scarce WebGL
   // context, and several embeds on one page exhaust the browser's context cap ("WebGL context lost"
   // on recipes/08). The 2D canvas drawer has no such cap. The SVG region overlay + whole-object
@@ -178,7 +178,7 @@ export async function createReadOnlyMount(
  });
 
  if (opts.small) {
-  followSmall(viewer, tileSources as Parameters<typeof followSmall>[1], { fits, onPicture: opts.onPicture ?? (() => {}), onSmall: opts.onSmall ?? (() => {}) });
+  followSmall(viewer, sources, { fits, onPicture: opts.onPicture ?? (() => {}), onSmall: opts.onSmall ?? (() => {}) });
  } else if (opts.onPicture) watchPicture(viewer, opts.onPicture);
 
  const view = createView(viewer, container, ts);
