@@ -18,14 +18,19 @@ import type { Filesystem } from "./seam.js";
 // the memory-release contract headlessly; the browser file-handle sink is verified in the browser.
 
 /** A sink that concatenates every emitted chunk (copying each) and records
- *  the event order, so we can assert close() fires only after the writes have drained. */
-function collector() {
+ *  the event order, so we can assert close() fires only after the writes have drained.
+ *  Write number `failAt` (from 1) rejects, as a full disk does; the sink itself would take more after it. */
+function collector(failAt = Infinity) {
   const chunks: Uint8Array[] = [];
   const events: string[] = [];
   return {
     sink: {
       write: async (chunk: Uint8Array) => {
         await Promise.resolve(); // a microtask hop — a fire-and-forget producer would let close() jump ahead
+        if (events.length + 1 === failAt) {
+          events.push("failed");
+          throw new Error("disk full");
+        }
         chunks.push(chunk.slice());
         events.push("write");
       },
@@ -178,6 +183,40 @@ describe("ZipStreamFilesystem — write-through streaming zip sink", () => {
     const events = c.events();
     expect(events[events.length - 1]).toBe("close"); // close is last
     expect(events.filter((e) => e === "close")).toHaveLength(1); // exactly once
+  });
+
+  // The zip is a person's only full backup, so a save that lost bytes must say that it failed.
+  describe("a write that fails makes the save fail", () => {
+    /** Six files of 100 KB, closed at the same time as the publish pass does, then `finish()`. */
+    const save = async (failAt?: number) => {
+      const c = collector(failAt);
+      const fs = new ZipStreamFilesystem(c.sink);
+      const files = Array.from({ length: 6 }, (_, i) => writeBin(fs, `ex/assets/m${i}.bin`, new Uint8Array(100_000).fill(i)));
+      await Promise.allSettled(files); // a failed file is refused here; the save's own answer is finish()
+      return { finished: fs.finish(), events: c.events };
+    };
+    const writesOfGoodSave = async () => {
+      const good = await save();
+      await good.finished;
+      return good.events().filter((e) => e === "write").length;
+    };
+
+    it("rejects, and does not close the sink, when the last write fails", async () => {
+      const { finished, events } = await save(await writesOfGoodSave());
+      await expect(finished).rejects.toThrow("disk full");
+      expect(events().at(-1)).toBe("failed");
+    });
+
+    it("rejects whichever write fails, and sends nothing after it", async () => {
+      const writes = await writesOfGoodSave();
+      expect(writes).toBeGreaterThan(2); // some writes happen before finish(), some in it
+      for (let failAt = 1; failAt <= writes; failAt++) {
+        const { finished, events } = await save(failAt);
+        await expect(finished, `write ${failAt} of ${writes}`).rejects.toThrow();
+        expect(events().indexOf("failed"), `write ${failAt} of ${writes}`).toBe(events().length - 1);
+        expect(events()).toHaveLength(failAt);
+      }
+    });
   });
 
   // Format guard (ZIP_FORMAT_LIMITS), ENTRIES dimension — Archie-1cf0. fflate's writer silently wraps
