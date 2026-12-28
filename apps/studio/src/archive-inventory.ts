@@ -17,6 +17,7 @@
 import { mapLimit, PUBLISH_CONCURRENCY, type Exhibit } from "@render/core";
 import { ARCHIVAL_WEBP_BYTES_PER_PIXEL, type ProbedFile } from "./archive-probe.js";
 import { assetSize, isAsset, ASSET_PREFIX } from "./store.js";
+import { fileName } from "./missing-originals.js";
 
 /** Objects statted per chunk before the scheduler hands the main thread back. 200 keeps a chunk's own
  *  work well inside a frame at the observed stat cost while keeping the number of yields (and so the
@@ -74,7 +75,7 @@ export async function libraryInventory(
         slug: ex.slug,
         assetName: stored,
         file: {
-          name,
+          name: stored ? fileName(name) : name, // a refusal can name it to the author
           // The probe rejects any path with a hidden segment; exhibit slugs never start with a dot, so
           // prefixing the slug is safe AND makes `folderNameFrom` return something meaningful.
           relativePath: `${ex.slug}/${name}`,

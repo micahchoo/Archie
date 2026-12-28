@@ -12,9 +12,11 @@
 import { openLibraryId } from "../open-library.js";
 import { readJson, writeJson, safeGet, safeKeys, safeRemove, safeSet } from "../persisted.js";
 import type { DeployTarget } from "./types.js";
+import type { DestinationId } from "../archive-probe.js";
 
 const HOMES = "archie:deploy:";
 const TOKEN_REPOS = "archie:tokenRepo:";
+const LAST_DESTINATIONS = "archie:publishedTo:";
 const rememberKey = (libraryId: string) => HOMES + libraryId;
 /** Until 2026-12 this one record was for every library. */
 const OLD_KEY = rememberKey("archie-studio-library");
@@ -33,7 +35,7 @@ export function adoptOldHome(libraryId: string): void {
 
 /** Forget the site of every library but `keep`. The others are gone from the store. */
 export function forgetOtherSites(keep?: string): void {
-  for (const kind of [HOMES, TOKEN_REPOS])
+  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS])
     for (const key of safeKeys(kind)) if (keep === undefined || key !== kind + keep) safeRemove(key);
 }
 
@@ -47,6 +49,12 @@ export function rememberTokenRepo(libraryId: string, { owner, repo, branch = "gh
 }
 export const tokenRepo = (libraryId: string): TokenRepo | null =>
   readJson(TOKEN_REPOS + libraryId, (v): v is TokenRepo => typeof (v as TokenRepo | null)?.owner === "string" && typeof (v as TokenRepo).repo === "string");
+
+/** Where the last publish went, so that the next one starts there. Only a preselection: like the token's
+ *  repository, it is not the library's home, and `publishBaseFor` must not read it. */
+export const rememberDestination = (libraryId: string, to: DestinationId): void => writeJson(LAST_DESTINATIONS + libraryId, to);
+export const lastDestination = (libraryId: string): DestinationId | null =>
+  readJson(LAST_DESTINATIONS + libraryId, (v): v is DestinationId => typeof v === "string") ?? (tokenRepo(libraryId) ? "github-pages" : null);
 
 /** Where a library lives — its HOME (Q-15), not merely where it last deployed.
  *
@@ -74,7 +82,7 @@ export function rememberedTarget(libraryId: string): RememberedHome | null {
   return readJson<RememberedHome>(rememberKey(libraryId));
 }
 
-/** Disown the home — the publish surface's "Change where this publishes…" (Q-15).
+/** Disown the home, once a publish to another place has finished (Q-15). A look at the other places keeps it.
  *
  *  This also resets `publishBaseFor` to `""`, which is the point rather than a side effect: ids must
  *  not keep being baked against a URL the author has just disowned. A library with no home is a

@@ -160,7 +160,7 @@ const readMarker = async (fs: Filesystem): Promise<string | null> => {
 };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; placeDoubts: PlaceDoubt[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; placeDoubts: PlaceDoubt[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
@@ -194,6 +194,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // second `probe()` while one is in flight is refused rather than queued (see `probe`).
     probe: null,
     probing: false,
+    building: null, // how many media items the copy for others that is being made now holds already
     // The honest measure-and-tell (H4) for THIS platform, set by the last probe: non-empty exactly
     // when the library has video AND no transcode is reachable, in which case the probe's web-tier
     // figure is the full-size over-estimate and the surface must say why and what the alternatives
@@ -384,18 +385,19 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       : "Tip: link large media by URL (paste a source URL in “+ Add media”) so your library links the file instead of copying it in.";
     return window.confirm(`This library is about ${mb} MB, which may be slow to build and download.\n\n${steer}\n\nBuild the zip anyway?`);
   }
-  // Size guard for the GH publish path — parity with zipSizeOk (publish uploads file-by-file).
-  async function publishSizeOk(): Promise<boolean> {
-    const bytes = await estimateLibraryBytes();
-    if (bytes < ZIP_WARN_BYTES) return true;
-    const mb = Math.round(bytes / (1024 * 1024));
-    return window.confirm(`This library is about ${mb} MB, which may make publishing slow or hit GitHub's rate limits.\n\nPublish anyway?`);
-  }
   /** Walk the built tree for pre-push findings and fold in the rights-coverage report. One place, so
    *  every destination that projects a site gets the same gate. */
   async function runPreflight(fs: Filesystem): Promise<PreflightFinding[]> {
-    const findings = await preflightTree(await fs.root());
-    const rights = rightsCoverageFinding(deps.buildFullLibrary());
+    const library = deps.buildFullLibrary();
+    const titleOf = (path: string): string => {
+      const [slug, file = ""] = [path.split("/")[0], path.split("/").at(-1)];
+      const exhibit = library.exhibits.find((e) => e.slug === slug);
+      const stem = (name: string) => name.replace(/\.[^.]+$/, ""); // Web quality changes the ending
+      const object = exhibit?.objects.find((o) => stem(o.source).endsWith(`/${stem(file)}`));
+      return exhibit && object ? `${exhibit.title} · ${object.label}` : path;
+    };
+    const findings = (await preflightTree(await fs.root())).map((f) => ({ ...f, examples: f.examples.map(titleOf) }));
+    const rights = rightsCoverageFinding(library);
     return rights ? [...findings, rights] : findings;
   }
 
@@ -552,8 +554,19 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   }
   const convertedVideos = createConvertedMedia(keptVideoBytes, "oldest goes");
   const convertedPhotos = createConvertedMedia(keptPhotoBytes, "newest is left out");
+  let latestCount = 0;
+  /** Say how far a copy has come. Of two that run at once, only the later one says it. */
+  function countItems(lib: Library): () => void {
+    const run = ++latestCount;
+    let done = 0;
+    const total = lib.exhibits.reduce((n, e) => n + e.objects.filter((o) => o.source.startsWith(ASSET_PREFIX)).length, 0);
+    const say = () => { if (run === latestCount) s.building = done < total ? { done, total } : null; };
+    say();
+    return () => { done++; say(); };
+  }
   async function tierRun({ tier, forOthers }: CopyKind, lib: Library) {
     resetTierFallbacks();
+    const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
     // Loaded on the first publish: a save never needs it.
     const withoutLocation = forOthers ? (await import("./location/without-location.js")).withoutLocation : null;
@@ -622,6 +635,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       let job = reading.get(file);
       if (!job) reading.set(file, job = readMaster(slug, published).finally(() => reading.delete(file)));
       const bytes = await job;
+      itemDone();
       if (!bytes || !unconverted.has(`${slug}/${proj.stored.get(slug)?.get(published) ?? published}`)) return bytes;
       scales.delete(objectKey(slug, id));
       return { bytes, object: authored.get(objectKey(slug, id))! };
@@ -911,6 +925,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     libraryChanged(meta: LibraryMeta): void { for (const store of [convertedVideos, convertedPhotos]) store.keepOnly(openLibraryId(), meta.exhibits); },
     /** The last archive probe, or null before one has run. */
     get probe(): ArchiveProbe | null { return s.probe; },
+    /** How far the copy that is being made has come; null when none is, or when only its last files are left. */
+    get building(): { done: number; total: number } | null { return s.building; },
     /** The honest measure-and-tell for THIS platform (H4): non-empty exactly when the library has
      *  video and no transcode is reachable — what a conversion would cost, and both ways out. */
     get videoTell(): string { return s.videoTell; },
@@ -1099,14 +1115,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       return assertPublishable(await projectSite(false, chosenTier(), baseUrl, true));
     },
     /** Entering the GitHub wizard step from the destination chooser (Archie-1921 — one merged surface
-     *  now, so this no longer flips its own open flag). Returns false (stay on the chooser) if the
-     *  size-guard confirm was declined — the confirm dialog IS the feedback. Returns true as soon as that
-     *  guard passes, WITHOUT waiting for the site projection: the caller flips to the wizard screen right
-     *  away (no invisible gap staring at the chooser while a large library tiles/projects), and the
-     *  projection keeps running in the background, filling in `brokenLinks`/`incompleteCanvases`
-     *  reactively once it lands. */
-    async openPublish(): Promise<boolean> {
-      if (!(await publishSizeOk())) return false; // size guard before the network push
+     *  now, so this no longer flips its own open flag). It does not wait for the site projection: the
+     *  caller shows the wizard right away, and the projection runs in the background, filling in
+     *  `brokenLinks`/`incompleteCanvases` reactively once it lands. It asks nothing about the size: the
+     *  screen before this one states the size and the upload time. */
+    openPublish(): void {
       s.brokenLinks = [];
       s.incompleteCanvases = [];
       s.corruptLogs = [];
@@ -1137,17 +1150,17 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         // publish. Log rather than swallow silently (no caller waits for this promise).
         console.error("Publish: background site projection failed", e);
       });
-      return true;
     },
-    /** Local flow: pick a folder + write the published tree; returns the folder name (null = cancelled). */
-    async localPublishFolder(): Promise<string | null> {
+    /** Local flow: pick a folder + write the published tree; returns the folder name (null = cancelled).
+     *  `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. */
+    async localPublishFolder({ leavingHome = false } = {}): Promise<string | null> {
       await deps.flushExhibit(); // flush current edits so the published tree is current
       const fb = await pickFolderBinding();
       if (!fb) return null;
       // This may be the bound folder, or hold it. An autosave can run while this writes, so its receipt
       // must be void after this ends as well as after it begins.
       fullWrites++;
-      try { report(await publishInto(fb.fs, sharedCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run) }))); }
+      try { report(await publishInto(fb.fs, sharedCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) }))); }
       finally { fullWrites++; }
       return fb.name;
     },
