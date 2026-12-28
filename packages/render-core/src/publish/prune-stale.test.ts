@@ -91,12 +91,13 @@ describe("a second write into the same folder", () => {
     expect(b(after)).toEqual(b(before));
   });
 
-  it("removes no reading page when the old list of readings cannot be read", async () => {
+  it("removes the reading pages also when the old list of readings cannot be read, and says that it is in the way", async () => {
     const fs = new MemoryFilesystem();
     await publish(fs, lib(rich("a")));
     await seedWritableFs(fs, { "a/readings.json": '[{"id":"go' });
-    await publish(fs, lib(plain("a")));
-    expect(await paths(fs)).toEqual(expect.arrayContaining([PAGE, COLLECTION]));
+    expect((await publish(fs, lib(plain("a")))).inTheWay).toEqual(["a/readings.json"]);
+    expect(await paths(fs)).not.toEqual(expect.arrayContaining([PAGE]));
+    expect(await paths(fs)).not.toEqual(expect.arrayContaining([COLLECTION]));
   });
 
   it("fails when a stale file cannot be deleted: the author must not think that it is gone", async () => {

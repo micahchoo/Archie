@@ -45,4 +45,5 @@ note-copy emphasis/geo all fell to it).
 
 A site or a save is in a folder that the person chose. Each write and removal there goes through `OwnFiles`
 (`publish/own-files.ts`), which asks for a proof that Archie made the file. Never go around it with the sink
-itself. See [ADR-0029](../../docs/adr/0029-archie-deletes-only-its-own-files.md).
+itself. Give many small files to `willWrite` first: else each of them writes the second list.
+See [ADR-0029](../../docs/adr/0029-archie-deletes-only-its-own-files.md).

@@ -137,6 +137,7 @@ describe("a file at the top that only some libraries have", () => {
     await publish(lib([film]), site);
     expect(await readText(fs, ["CITATION.cff"])).toContain("MINE");
     await seedWritableFs(fs, { "CITATION.cff": old });
+    await (await fs.root()).remove("archie-files.json"); // that Archie made no list
     await publish(lib([film]), site);
     await noCitation();
   });

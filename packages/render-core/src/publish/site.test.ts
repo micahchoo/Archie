@@ -1223,21 +1223,22 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
       const w = await (await (await (await fs.root()).getDirectory("_viewer", { create: true })).getFile(name, { create: true })).writable();
       await w.write(text); await w.close();
     };
-    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => bundle() });
+    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => new Map([...bundle(), ["Reader-OLD1.js", "old part"], ["Old.woff2", "old font"], // these go
+      ["fonts.css", `${TREE_VIEWER_MARK}\n@font-face{font-family:"Old";src:url(./Old.woff2)}`]]) });
     const before = await readText(fs, "viewer.html");
-    await put("Reader-OLD1.js", `${TREE_VIEWER_MARK}\nexport{}`); // a part of an earlier reader
-    await put("fonts.css", `${TREE_VIEWER_MARK}\n@font-face{font-family:"Old";src:url(./Old.woff2)}`); // and its fonts
-    await put("Old.woff2", "old font");
+    await put("fonts.css", `${await readText(fs, "_viewer/fonts.css")}@font-face{font-family:"Mine";src:url(./mine.woff2)}`);
+    await put("Reader-OLD1 copy.js", `${TREE_VIEWER_MARK}\nexport{}`);
     await put("mine.woff2", "the author's own");
     await put("my-counter.js", "/* the author's own */");
     await put("notes.txt", TREE_VIEWER_MARK);
-    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => new Map<string, string | ArrayBuffer>([
+    const { unproven, changed } = await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => new Map<string, string | ArrayBuffer>([
       ["archie-viewer.js", "NEW"], ["chunk-ZZ.js", "new part"], ["New.woff2", new ArrayBuffer(4)],
       ["fonts.css", `${TREE_VIEWER_MARK}\n@font-face{font-family:"New";src:url(./New.woff2)}`],
     ]) });
     expect((await names(await (await fs.root()).getDirectory("_viewer"))).sort()).toEqual([
-      "file:New.woff2", "file:archie-viewer.js", "file:chunk-XY.js", "file:chunk-ZZ.js", "file:fonts.css", "file:mine.woff2", "file:my-counter.js", "file:notes.txt",
-    ]); // chunk-XY.js has no mark, so it could be anybody's
+      "file:New.woff2", "file:Reader-OLD1 copy.js", "file:archie-viewer.js", "file:chunk-ZZ.js", "file:fonts.css", "file:mine.woff2", "file:my-counter.js", "file:notes.txt",
+    ]);
+    expect([unproven, changed]).toEqual([["Reader-OLD1 copy.js", "mine.woff2", "my-counter.js", "notes.txt"].map((name) => `_viewer/${name}`), ["_viewer/fonts.css"]]);
     expect(await readText(fs, "_viewer/archie-viewer.js")).toBe("NEW");
     const after = await readText(fs, "viewer.html");
     const version = (html: string) => /archie-viewer\.js\?v=(\w+)/.exec(html)![1];
@@ -1256,12 +1257,10 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     const getDirectory = root.getDirectory.bind(root);
     root.getDirectory = async (name, o) => (name === "_viewer" ? dir : getDirectory(name, o));
     fs.root = async () => root;
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => bundle() });
+    const { unproven } = await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => bundle() });
     expect(await names(dir)).toContain("file:locked.js");
     expect(await names(root)).toContain("file:archie.json");
-    expect(warn).toHaveBeenCalledOnce();
-    warn.mockRestore();
+    expect(unproven).toEqual(["_viewer/locked.js"]);
   });
 
   it("commits the viewer BEFORE archie.json — the marker stays the commit point (Issue 25b)", async () => {
