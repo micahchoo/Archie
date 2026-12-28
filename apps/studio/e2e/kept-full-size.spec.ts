@@ -1,9 +1,9 @@
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { makeWav } from "./wav.js";
 import { chooseFolder } from "./from-computer.js";
+import { outputFolder } from "./output-folder.js";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -44,7 +44,7 @@ async function publishToFolder(dialog: Awaited<ReturnType<typeof openPublishAtWe
 }
 
 test("a Web-quality publish names the recording it could not shrink, and only that", async ({ page }) => {
-  const dir = mkdtempSync(`${tmpdir()}/archie-kept-`);
+  const dir = outputFolder("kept");
   writeFileSync(`${dir}/talk.wav`, makeWav(32_000));
   copyFileSync("public/voynich/article.png", `${dir}/zz-plate.png`); // shrinks, so the notice must not count it
   await page.goto("/studio/");
@@ -82,7 +82,7 @@ test("a preview converts a video once for the publish after it, and its poster g
     w.__frames = 0;
     VideoEncoder.prototype.encode = function (...a) { w.__frames++; return encode.apply(this, a); };
   });
-  const dir = mkdtempSync(`${tmpdir()}/archie-once-`);
+  const dir = outputFolder("once");
   // It says how long it is, which Archie needs before it can offer Web quality for a video. Made with ffmpeg 8.0.1:
   //   ffmpeg -f lavfi -i testsrc2=s=320x240:r=10:d=1 -c:v libvpx -b:v 60k pattern-1s.webm
   copyFileSync("e2e/media/pattern-1s.webm", `${dir}/talk.webm`);

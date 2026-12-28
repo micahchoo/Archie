@@ -1,9 +1,10 @@
 // At Web quality a photo that the browser cannot convert goes out as it is stored. Only a real reader shows that
 // its note is still on the thing it was drawn around: the reader places a note by the image that it loaded.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { drawBox } from "./draw-box.js";
 import { chooseFolder } from "./from-computer.js";
+import { outputFolder } from "./output-folder.js";
 
 test.setTimeout(90_000);
 type Box = [left: number, top: number, right: number, bottom: number];
@@ -33,7 +34,7 @@ async function redOnScreen(page: Page, canvas: Locator): Promise<Box> {
 }
 
 for (const converts of [true, false]) {
-  test(`the note stays on its subject when the photo ${converts ? "is converted" : "cannot be converted"}`, async ({ page }, info) => {
+  test(`the note stays on its subject when the photo ${converts ? "is converted" : "cannot be converted"}`, async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("archie.displayName.v1", "Tester");
       const w = window as any;
@@ -50,8 +51,7 @@ for (const converts of [true, false]) {
       ctx.fillStyle = "#f00"; ctx.fillRect(1600, 1200, 600, 500);
       return btoa(Array.from(new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer()), (b) => String.fromCharCode(b)).join(""));
     });
-    const dir = info.outputPath("photos");
-    mkdirSync(dir, { recursive: true });
+    const dir = outputFolder("photos");
     writeFileSync(`${dir}/plate.jpg`, Buffer.from(jpeg, "base64"));
     await page.getByRole("button", { name: /New exhibit/ }).first().click();
     await chooseFolder(page, dir);

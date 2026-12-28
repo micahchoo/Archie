@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { forkExample } from "./fork-example.js";
+import { outputFolder } from "./output-folder.js";
 
 // The export surface (Archie-c367) — driven, because the thing under test is prop WIRING and hit
 // targets, which svelte-check is structurally blind to (.claude/rules/two-typescript-compilers.md:
@@ -218,7 +218,7 @@ test("the embed snippet waits for a URL on the success panel, and a deposit copy
   // MEASURE THE ARTIFACT, not the exit code (.claude/rules/two-typescript-compilers.md). A .zip with
   // the right name is not a bag; RFC 8493 wants `bagit.txt`, the payload under `data/`, and a
   // checksum line per payload file.
-  const dir = mkdtempSync(join(tmpdir(), "archie-bag-"));
+  const dir = outputFolder("bag");
   const zipPath = join(dir, "deposit.zip");
   await bag.saveAs(zipPath);
   const listing = execFileSync("unzip", ["-Z1", zipPath], { encoding: "utf8" }).split("\n").filter(Boolean);
