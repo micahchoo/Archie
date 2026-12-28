@@ -25,7 +25,6 @@
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
-  import { withLink } from "./note-links.js";
   import LibraryActions from "./LibraryActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -34,7 +33,6 @@
   import { bakeFallbackCount } from "./bake-async.js";
   import { matches, typingInField } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
-  import { catchFirstLetters } from "./first-letters.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
@@ -125,7 +123,7 @@
   import type { SectionEditsDeps } from "./section-edits.js";
   import type { NarrativeNote } from "./narrative-note.js";
   import { createStructureSession } from "./structure-session.svelte.js";
-  import { reviewCases, reviewLine } from "./review-cases.js";
+  import { reviewLine } from "./review-line.js";
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
   // Place-addressable navigation (ADR-0024): the pure place model (parse/serialize/resolve) + Tauri detection.
@@ -149,7 +147,7 @@
   const DeleteExhibitsDialogLazy = lazyComponent(() => import("./DeleteExhibitsDialog.svelte"));
   const ShortcutsHelpLazy = lazyComponent(() => import("./ShortcutsHelp.svelte"));
   const IdentityPromptLazy = lazyComponent(() => import("./IdentityPrompt.svelte"));
-  const MergeReviewLazy = lazyComponent(() => import("./MergeReview.svelte"));
+  const ReviewParts = lazyPart(() => import("./review-parts.js"));
   const TutorialModalLazy = lazyComponent(() => import("./TutorialModal.svelte"));
   // Native-fetch escape hatch for the packaged desktop app (Archie-fada): the webview's own fetch fails
   // on CORS-restricted / cross-origin-redirecting hosts, so on Tauri we route remote image bytes + IIIF
@@ -1686,7 +1684,8 @@
   let reviewing = $state<string | null>(null); // the Review window is open, and starts at this note or section ("" = at the first)
   const toReview = $derived.by(() => {
     void epochTick;
-    return vs.currentExhibit ? reviewCases({ you: () => author, wire: undoWire, readings: () => currentReadings, structure, slug: () => vs.currentSlug, sections: () => sectionStoreOf(vs.currentSlug, libraryTurn), itemName: (id) => vs.OBJECTS.find((o) => o.id === id)?.label, offerUndo }) : [];
+    const parts = reviewing === null ? null : ReviewParts.current;
+    return parts && vs.currentExhibit ? parts.reviewCases({ you: () => author, wire: undoWire, readings: () => currentReadings, structure, slug: () => vs.currentSlug, sections: () => sectionStoreOf(vs.currentSlug, libraryTurn), itemName: (id) => vs.OBJECTS.find((o) => o.id === id)?.label, offerUndo }) : [];
   });
   // A note made with one press (whole item, or this moment) that nobody wrote in leaves with its form. A drawn
   // region stays: the outline is work too, and its text can come later.
@@ -1698,8 +1697,10 @@
     const r = undoWire.notes().find((n) => n.logicalId === made.id);
     if (r && !commentOf(r).trim() && tagsOf(r).length === 0 && selectorValue(r) === made.place) undoWire.deleteNote(r.logicalId);
   }
-  let firstLetters: ReturnType<typeof catchFirstLetters> | null = null;
-  $effect(() => { const caught = firstLetters = catchFirstLetters(window, () => drawArmed); return () => caught.stop(); });
+  // It comes in one part with the tools and the item panel, so nothing can be drawn before it is here.
+  let firstLetters: ReturnType<typeof import("./first-letters.js").catchFirstLetters> | undefined;
+  const editorParts = $derived(vs.view === "library" ? null : EditorParts.current);
+  $effect(() => { const caught = firstLetters = editorParts?.catchFirstLetters(window, () => drawArmed); return () => caught?.stop(); });
   /** Open a note to write in it. The cursor goes into its text, or the letters would be shortcuts. With a finger that
    *  raises a keyboard, which would cover an image; a recording has nothing to cover. */
   async function writeNote(id: string, finger = false) {
@@ -1896,6 +1897,9 @@
     commentOf,
     open: (id) => void writeNote(id),
   });
+  /** What the pages say while notes or sections with two versions wait for a choice. */
+  const sectionConflicts = $derived(structure.conflictCount(vs.currentSlug));
+  const needsLook = $derived(vs.currentExhibit && model.noteConflicts.length + sectionConflicts > 0 ? reviewLine(model.noteConflicts.length, sectionConflicts) : null);
 
   const placeLabelOf = (r: AnnotationRecord): string | null => placeLabel(r, vs.current);
 
@@ -1955,11 +1959,12 @@
   }
   // The note-Comment cite target: splice at the cursor, persist via applyForm, restore focus past the link.
   async function citeIntoComment(md: string) {
-    if (!model.sel || !mayWrite(true)) return;
+    const parts = EditorParts.current; // the field is one of them
+    if (!parts || !model.sel || !mayWrite(true)) return;
     const full = commentEl?.value ?? commentOf(model.sel);
     const start = commentEl?.selectionStart ?? full.length;
     const end = commentEl?.selectionEnd ?? full.length;
-    const { text, caret: pos } = withLink(full, start, end, md);
+    const { text, caret: pos } = parts.withLink(full, start, end, md);
     applyForm(text, tagsOf(model.sel).join(", "));
     await tick();
     commentEl?.focus();
@@ -2479,7 +2484,7 @@
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
       undoNote={exhibitActs.message ? exhibitUndo : undefined}
-      review={toReview.length > 0 ? { line: reviewLine(toReview), onopen: () => { if (mayWrite()) reviewing = ""; } } : undefined}
+      review={needsLook ? { line: needsLook, onopen: () => { if (mayWrite()) reviewing = ""; } } : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
@@ -2663,7 +2668,7 @@
       {/if}
       <!-- What came of an act: ABSENT when there is nothing to say, or while a tool is in the hand, because it moves
            the picture. Below the tools: above them it moved a tool between press and release, and the click was lost. -->
-      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || toReview.length > 0)}
+      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || needsLook)}
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
           {@render exhibitUndo()}
           {#if ingestActivity?.kind === "running"}
@@ -2671,10 +2676,10 @@
           {:else if ingestActivity?.kind === "done"}
             <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />
           {/if}
-          {#if toReview.length > 0}
+          {#if needsLook}
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
             <span class="ss-merge">
-              <span class="ss-msg">{reviewLine(toReview)}</span>
+              <span class="ss-msg">{needsLook}</span>
               <button type="button" class="ss-cancel" onclick={() => { if (mayWrite()) reviewing = ""; }}>Review</button>
             </span>
           {/if}
@@ -2852,8 +2857,8 @@
 {/if}
 <!-- GLOBAL: MergeReview (Archie-90f1) — opened by the status strip's "Review", source-agnostic over
      however sess.session got its plural heads (a merged zip today; live sync later). -->
-{#if reviewing !== null && MergeReviewLazy.current}
-  <MergeReviewLazy.current cases={toReview} first={reviewing} canWrite={canWriteNow} onclose={() => (reviewing = null)} onsettled={focusUndo} status={exhibitActs.message ? exhibitUndo : undefined} />
+{#if reviewing !== null && ReviewParts.current}
+  <ReviewParts.current.MergeReview cases={toReview} first={reviewing} canWrite={canWriteNow} onclose={() => (reviewing = null)} onsettled={focusUndo} status={exhibitActs.message ? exhibitUndo : undefined} />
 {/if}
 <!-- GLOBAL: the onboarding tutorial (embeds docs/learn decks from public/learn). -->
 {#if tutorialOpen && TutorialModalLazy.current}

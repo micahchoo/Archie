@@ -244,6 +244,7 @@ export function createEditorModel(deps: EditorModelDeps) {
   return {
     // — conflict surface (the status strip's summary + every edit gate read these) —
     get conflictedSectionIds(): ReadonlySet<string> { return conflictedSectionIds; },
+    get noteConflicts(): readonly string[] { return noteConflicts; },
     get conflictedNoteIds(): ReadonlySet<string> { return conflictedNoteIds; },
     // — editor-filter lens (exhibit-scoped; App resets to "all" on exhibit switch) —
     get editorFilter(): string { return s.editorFilter; },

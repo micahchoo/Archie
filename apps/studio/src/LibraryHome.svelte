@@ -25,7 +25,6 @@
   import HeaderActions from "./HeaderActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
-  import FoundNotes from "./FoundNotes.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
@@ -310,9 +309,10 @@
     libraryNotes = null;
     notesFailed = false;
     try {
-      const [{ notesOfLibrary, findNotes }, logs] = await Promise.all([import("./library-notes.js"), loadnotes()]);
+      const [{ notesOfLibrary, findNotes }, { default: list }, logs] = await Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte"), loadnotes()]);
       if (mine !== readFor) return;
       findIn = findNotes;
+      FoundNotes = list;
       libraryNotes = notesOfLibrary(exhibits, logs);
     } catch (e) {
       console.warn("[library] the notes could not be read for the search", e);
@@ -320,6 +320,7 @@
     }
   }
   let findIn: typeof import("./library-notes.js").findNotes | undefined;
+  let FoundNotes = $state.raw<typeof import("./FoundNotes.svelte").default>(); // both are here before the notes are
   $effect(() => { void exhibits; if (gallerySearch.trim()) untrack(() => void readNotes()); });
   const keyOf = (slug: string, objectId: string) => `${slug}/${objectId}`;
   const itemAt = $derived(new Map<string, GalleryImage>(libraryNotes ? allImages.map((im) => [keyOf(im.exhibitSlug, im.objectId), im]) : []));

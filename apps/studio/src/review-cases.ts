@@ -5,7 +5,7 @@ import { commentTextOf, tagsOf, type AnnotationRecord, type ClientId, type Logic
 import { editorLabel } from "./collab-attribution.js";
 import { namesOnly } from "./passage-text.js";
 import { newSectionId } from "./section-edits.js";
-import { sideNow, type SectionConflict, type SectionSide } from "./section-versions.js";
+import { canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, sideNow, type SectionConflict, type SectionSide } from "./section-versions.js";
 import type { StructureSession } from "./structure-session.svelte.js";
 import type { Act } from "./undo-line.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
@@ -39,7 +39,7 @@ export interface ReviewDeps {
   you: () => ClientId;
   wire: Pick<UndoWire, "conflicts" | "conflictHeads" | "keepVersion" | "keepAllVersions">;
   readings: () => readonly Reading[];
-  structure: Pick<StructureSession, "conflicts" | "keepVersion" | "reopen" | "canReopen" | "headOf">;
+  structure: Pick<StructureSession, "openLog" | "change">;
   slug: () => string;
   /** Stores the sections of the exhibit that is open now. An Undo can come when another one is. */
   sections: () => { write: (sections: Section[]) => void };
@@ -100,7 +100,7 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
     const slug = deps.slug(), store = deps.sections();
     /** `copies`: the versions that became sections of their own, by the id that each got. */
     function settle(kept: SectionSide, copies: ReadonlyMap<string, SectionSide>, said: string) {
-      const now = deps.structure.keepVersion(slug, id, kept.rev);
+      const now = deps.structure.change(slug, (log) => keepSection(log, id, kept.rev, { lastEditor: deps.you() }));
       if (!now) return;
       const at = now.findIndex((s) => s.id === id);
       const added = [...copies].map(([copyId, v]): Section => ({
@@ -108,14 +108,14 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
       }));
       store.write([...now.slice(0, at + 1), ...added, ...now.slice(at + 1)]);
       deps.offerUndo({
-        message: () => (deps.structure.canReopen(slug, id, kept) ? said : null),
+        message: () => (canReopen(deps.structure.openLog(slug) ?? [], id, kept) ? said : null),
         undo: () => {
           // What was written in a copy goes back into the version that it came from.
           const others = copies.size === 0 ? heads.filter((h) => h !== kept) : [...copies].map(([copyId, v]) => {
-            const copy = deps.structure.headOf(slug, copyId);
-            return copy && !copy.deleted ? { ...sideNow(v, copy), order: v.order } : v;
+            const [copy, ...more] = headsOfId(deps.structure.openLog(slug) ?? [], copyId);
+            return copy && more.length === 0 && !copy.deleted ? { ...sideNow(v, copy), order: v.order } : v;
           });
-          const again = deps.structure.reopen(slug, id, kept, others);
+          const again = deps.structure.change(slug, (log) => reopenSection(log, id, kept, others));
           if (again) store.write(again.filter((s) => !copies.has(s.id)));
         },
       });
@@ -130,14 +130,5 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
     };
   }
 
-  return [...deps.wire.conflicts().map(noteCase), ...deps.structure.conflicts(deps.slug()).map(sectionCase)];
-}
-
-/** "1 note and 2 sections need a look." */
-export function reviewLine(cases: readonly Pick<ReviewCase, "kind">[]): string {
-  const parts = (["note", "section"] as const).flatMap((kind) => {
-    const n = cases.filter((c) => c.kind === kind).length;
-    return n === 0 ? [] : [`${n} ${kind}${n === 1 ? "" : "s"}`];
-  });
-  return `${parts.join(" and ")} ${cases.length === 1 ? "needs" : "need"} a look.`;
+  return [...deps.wire.conflicts().map(noteCase), ...sectionConflicts(deps.structure.openLog(deps.slug()) ?? []).map(sectionCase)];
 }

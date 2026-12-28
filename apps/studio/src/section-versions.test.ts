@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { MemoryFilesystem, appendDeleteSection, appendEditSection, asClientId, asExhibitId, localSectionId, mergeLogs, readStructureReport, writeStructure, type FsDirectory, type Section, type SectionLog, type SectionStamp } from "@render/core";
 import { createStructureSession } from "./structure-session.svelte.js";
-import { reviewCases, reviewLine } from "./review-cases.js";
+import { reviewCases } from "./review-cases.js";
+import { reviewLine } from "./review-line.js";
 import type { Act } from "./undo-line.svelte.js";
 
 const asha = asClientId("Asha"), bob = asClientId("bob");
@@ -43,11 +44,12 @@ const bobs = edit({ title: "The fish market", start: null, prose: null }, by(bob
 
 describe("a section that was changed in two places", () => {
   it("shows both versions, the author's own first, each with its person and time", async () => {
-    const [c] = (await conflict(yours, bobs)).cases();
+    const x = await conflict(yours, bobs), [c] = x.cases();
     expect(c!.versions.map((v) => [v.who, v.title, v.text])).toEqual([["You", "The market", "Twelve boats."], ["bob", "The fish market", ""]]);
     expect(c!.versions[0]!.when).toMatch(/2026/);
     expect(c!.versions.map((v) => v.facts)).toEqual([["Shows a part of herbal"], ["Shows herbal"]]);
-    expect(reviewLine([c!])).toBe("1 section needs a look.");
+    expect(reviewLine(0, x.structure.conflictCount("ex"))).toBe("1 section needs a look.");
+    expect(reviewLine(1, 2)).toBe("1 note and 2 sections need a look.");
   });
 
   it("becomes the chosen version exactly, and takes no text or view from the other one", async () => {

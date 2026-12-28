@@ -14,6 +14,7 @@
 // injected `enabled: () => false` in structure-session.svelte.test.ts).
 import {
   asExhibitId,
+  headsByLogicalId,
   hiddenNoteIds,
   localSectionId,
   readStructureReport,
@@ -26,7 +27,6 @@ import {
   type SectionLog,
 } from "@render/core";
 import { reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
-import { canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, type SectionConflict, type SectionSide } from "./section-versions.js";
 import { structureRevlogEnabled } from "./feature-flags.js";
 
 export interface StructureSessionDeps {
@@ -115,41 +115,27 @@ export function createStructureSession(deps: StructureSessionDeps) {
     });
   }
 
-  function change(slug: string, next: (log: SectionLog) => SectionLog | null): Section[] | null {
-    const log = s.logs[slug];
-    if (!enabled() || log === undefined || corrupt.has(slug)) return null;
-    const changed = next(log);
-    if (!changed) return null;
-    s.logs[slug] = changed;
-    schedulePersist(slug);
-    return project(slug)!.sections;
+  /** The log of a store that can be written. */
+  function openLog(slug: string): SectionLog | undefined {
+    return enabled() && !corrupt.has(slug) ? s.logs[slug] : undefined;
   }
 
   return {
-    /** The sections with competing versions, each with all of them. None in a store that cannot be written. */
-    conflicts(slug: string): SectionConflict[] {
-      const log = s.logs[slug];
-      return enabled() && log !== undefined && !corrupt.has(slug) ? sectionConflicts(log) : [];
+    // The choice between competing versions is in section-versions.ts, which loads with the Review window. Here is
+    // only what it works on, and the count that the pages show before that.
+    openLog,
+    /** Put another log in the place of this one, and store it. `next` gives null for no change. Returns the sections
+     *  as they are then, for `library.json`. */
+    change(slug: string, next: (log: SectionLog) => SectionLog | null): Section[] | null {
+      const log = openLog(slug), changed = log && next(log);
+      if (!changed) return null;
+      s.logs[slug] = changed;
+      schedulePersist(slug);
+      return project(slug)!.sections;
     },
-
-    /** Settle a section by one of its versions. Returns the sections as they are then, for `library.json`, or null
-     *  when there is nothing to settle. */
-    keepVersion(slug: string, id: string, rev: string): Section[] | null {
-      return change(slug, (log) => keepSection(log, id, rev, { lastEditor: deps.author() }));
-    },
-
-    /** Take `keepVersion` back: the versions compete again. Null when the section has gone on another way. */
-    reopen(slug: string, id: string, kept: SectionSide, others: readonly SectionSide[]): Section[] | null {
-      return change(slug, (log) => reopenSection(log, id, kept, others));
-    },
-    canReopen(slug: string, id: string, kept: SectionSide): boolean {
-      const log = s.logs[slug];
-      return log !== undefined && !corrupt.has(slug) && canReopen(log, id, kept);
-    },
-    /** The one version of a section now, deleted or not. */
-    headOf(slug: string, id: string): SectionSide | undefined {
-      const heads = headsOfId(s.logs[slug] ?? [], id);
-      return heads.length === 1 ? heads[0] : undefined;
+    /** How many sections have competing versions, those with a deletion too. */
+    conflictCount(slug: string): number {
+      return [...headsByLogicalId(openLog(slug) ?? [])].filter(([, heads]) => heads.length > 1).length;
     },
 
     /**
