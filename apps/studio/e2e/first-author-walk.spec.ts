@@ -389,14 +389,16 @@ test("a move that an arrow key still holds is stored when another note is presse
   await page.keyboard.type("Moved");
   await page.keyboard.press("Tab");
   await expectNoteSaved(page, "Moved");
-  const width = async () => Number((await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes("Moved"))!.target.selector.value.split(",")[2]);
+  // While a save is under way the notes can be missing for a moment: then this is NaN, and the poll reads again.
+  const width = async () => Number((await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes("Moved"))?.target.selector.value.split(",")[2]);
   const was = await width();
   await page.getByRole("button", { name: /^Corner 3/ }).focus();
   for (let n = 0; n < 5; n++) await page.keyboard.down("ArrowRight");
   await cards(page).filter({ hasText: "Other" }).click();
   await page.keyboard.up("ArrowRight");
   await expect(comment(page)).toHaveValue("Other");
-  await expect.poll(async () => await width() > was + 1).toBe(true);
+  expect(was).toBeGreaterThan(0);
+  await expect.poll(width).toBeGreaterThan(was + 1);
 });
 
 for (const width of [1280, 1024, 1440]) test(`on a recording, one press on Add note after another makes one note each, at ${width} px`, async ({ page }) => {
