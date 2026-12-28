@@ -6,3 +6,4 @@
 export type { ReadSurface, SelectionId, MarkerStyle, FrameOverlay } from "./surface.js";
 export { createReadOnlyMount } from "./read-mount.js";
 export { rectCenter, type ScreenRect } from "./marker-dots.js";
+export type { SmallPicture } from "./picture.js";

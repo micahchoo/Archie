@@ -9,6 +9,7 @@ import OpenSeadragon from "openseadragon";
 import { xyzTileSource } from "./xyz.js";
 import { dziOsdSource } from "./dzi.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
+import { smallTile, type SmallPicture } from "./picture.js";
 import type { TileSource } from "@render/core";
 
 /** The tileSources shape OpenSeadragon accepts (string URL, a `{type}`/custom config, or a parsed
@@ -98,6 +99,9 @@ export interface OpenOsdOptions {
   nativeFetch?: NativeFetch;
   /** Show the OSD locator mini-map (worklist 1.1). */
   locator?: boolean;
+  /** Open this copy of the picture first. It needs no answer from a server, so the viewer is open at once. The
+   *  caller puts the picture (`tileSources` of the result) over it: `followSmall`. */
+  small?: SmallPicture;
   /** Prefix for the open-failed log line ("[@render/mount]" vs "…read-only"). */
   logPrefix?: string;
   /** Optional post-open check running inside the open handler before the await resolves: call
@@ -119,7 +123,7 @@ export async function openOsdViewer(
   container: HTMLElement,
   tileSource: TileSource,
   opts: OpenOsdOptions = {},
-): Promise<{ viewer: OpenSeadragon.Viewer; ownedBlobUrl: string | null }> {
+): Promise<{ viewer: OpenSeadragon.Viewer; ownedBlobUrl: string | null; tileSources: OsdTileSourceInput }> {
   opts.signal?.throwIfAborted();
   const { tileSources, ownedBlobUrl } = await resolveOsdTileSources(tileSource, opts.nativeFetch);
   if (opts.signal?.aborted) {
@@ -130,7 +134,11 @@ export async function openOsdViewer(
 
   const viewer = OpenSeadragon({
     element: container,
-    tileSources,
+    // OSD's own image lies in the world, so it follows the camera (pan, zoom, turn) with no code of ours. Its
+    // `placeholderFillStyle` is a colour or a pattern in screen pixels, and `preload` shows nothing.
+    ...(opts.small
+      ? { tileSources: smallTile(opts.small) as unknown as OsdTileSourceInput, silenceMultiImageWarnings: true } // both images have the same bounds
+      : { tileSources }),
     ...(opts.drawer ? { drawer: opts.drawer } : {}),
     // Remote IIIF (e.g. iiif.archive.org) is cross-origin: without a crossOrigin request the tile images
     // taint the canvas and OSD's WebGL drawer refuses to paint them ("WebGL cannot be used to draw this
@@ -208,5 +216,5 @@ export async function openOsdViewer(
     if (cancelOpen) opts.signal?.removeEventListener("abort", cancelOpen);
   }
 
-  return { viewer, ownedBlobUrl };
+  return { viewer, ownedBlobUrl, tileSources };
 }

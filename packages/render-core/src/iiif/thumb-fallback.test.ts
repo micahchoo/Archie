@@ -5,7 +5,7 @@
 // classification was the extensionless default) so the consumer's <img onerror> stepping lands on a
 // renderable URL before falling to the placeholder.
 import { describe, it, expect } from "vitest";
-import { thumbnailCandidates } from "./thumb-fallback.js";
+import { smallPicture, thumbnailCandidates } from "./thumb-fallback.js";
 import type { DziTileSource, XyzTileSource } from "./resolve.js";
 
 describe("thumbnailCandidates — IIIF sources", () => {
@@ -77,5 +77,20 @@ describe("thumbnailCandidates — dedupe", () => {
     expect(thumbnailCandidates({ thumbnail: "https://example.org/photo.jpg", source: "https://example.org/photo.jpg" })).toEqual([
       "https://example.org/photo.jpg",
     ]);
+  });
+});
+
+describe("smallPicture — what to look at until the picture is here", () => {
+  const size = { width: 3000, height: 2000 };
+  it("is the grid's address, with the size of the picture itself", () => {
+    const item = { source: "https://iiif.example.org/img/info.json", ...size };
+    expect(smallPicture(item, 480)).toEqual({ url: thumbnailCandidates(item, 480)[0], ...size });
+    expect(smallPicture({ source: "/ex/assets/o1.jpg", thumbnail: "/ex/assets-thumb/o1.jpg", ...size }, 480)).toEqual({ url: "/ex/assets-thumb/o1.jpg", ...size });
+  });
+  it("is not the picture itself, nor one that has no known place, nor a tile of a map", () => {
+    expect(smallPicture({ source: "/ex/assets/o1.jpg", ...size }, 480)).toBeUndefined();
+    expect(smallPicture({ source: "https://iiif.example.org/img/info.json" }, 480)).toBeUndefined();
+    const map: XyzTileSource = { kind: "xyz", template: "https://tiles.example.org/{z}/{x}/{y}.png", attribution: "" } as XyzTileSource;
+    expect(smallPicture({ source: map.template, tileSource: map, ...size }, 480)).toBeUndefined();
   });
 });

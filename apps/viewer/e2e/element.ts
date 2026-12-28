@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { ArchieViewerElement } from "@render/reader/element";
 
-const PACKAGE = fileURLToPath(new URL("../../../packages/archie-viewer/", import.meta.url));
+export const PACKAGE = fileURLToPath(new URL("../../../packages/archie-viewer/", import.meta.url));
 export const ONE_FILE = `${PACKAGE}dist-single-next/archie-viewer.js`;
 export const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><rect width="1000" height="800" fill="#ccd"/><circle cx="150" cy="140" r="40"/><circle cx="850" cy="660" r="40"/></svg>';
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
@@ -18,7 +18,7 @@ declare global {
 
 let fixture: Promise<string> | undefined;
 /** The library that the first element's contracts are about, published in the browser. */
-const fixtureCode = () => fixture ??= createRequire(`${PACKAGE}package.json`)("esbuild").build({
+export const fixtureCode = () => fixture ??= createRequire(`${PACKAGE}package.json`)("esbuild").build({
   entryPoints: [`${PACKAGE}src/reader-contract-fixture.ts`], bundle: true, format: "esm", platform: "browser", write: false, logLevel: "silent",
 }).then((built: { outputFiles: { text: string }[] }) => built.outputFiles[0]!.text);
 

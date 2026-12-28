@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useReader } from "../reader.svelte.js";
   const thisReader = useReader();
-  const { host, library, address, reload, stripWidths } = thisReader;
+  const { host, library, address, reload, thumbWidths } = thisReader;
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
   import { flushSync, onDestroy, onMount } from "svelte";
@@ -511,7 +511,7 @@
   // thumbnails were drawn before (the browser has them), or for a recording. Once they stop
   // waiting they never wait again in this view, so a column that has drawn does not go empty.
   // svelte-ignore state_referenced_locally -- `slug` is fixed for a mounted exhibit
-  let stripWaits = $state(!stripWidths.has(slug));
+  let stripWaits = $state(!thumbWidths.drawn(slug));
   const drawStrip = () => { stripWaits = false; };
   $effect.pre(() => { if (showingGrid || isAV) drawStrip(); });
   onMount(() => {
@@ -519,20 +519,11 @@
     return () => clearTimeout(limit);
   });
 
-  /** The first surface to draw an exhibit's thumbnails decides; later calls return that answer. It is kept
-   *  with the reader, because the shell remounts this view for a link, and the browser's cache outlives that. */
-  function stripWidthFor(wanted: number): number {
-    const width = stripWidths.get(slug) ?? wanted;
-    stripWidths.set(slug, width);
-    return width;
-  }
-  // The column's plate is 88 px, so 240 px is enough. But a visitor who came through the grid already has
-  // its 480 px set, and a second size would be a second download. `$effect.pre`: the width must be settled before the
-  // column's first <img> exists.
+  // `$effect.pre`: the width must be settled before the column's first <img> exists.
   let stripWidth = $state(240);
   $effect.pre(() => {
-    if (showingGrid) stripWidth = stripWidthFor(480);
-    else if (showColumn && !stripWaits) stripWidth = stripWidthFor(240);
+    if (showingGrid) stripWidth = thumbWidths.forCards(slug);
+    else if (showColumn && !stripWaits) stripWidth = thumbWidths.forColumn(slug);
   });
 
   let hiddenPanel = $state.raw<HiddenPanel | null>(null);
@@ -627,7 +618,7 @@
     {/if}
   {:else if page === "notes"}
     {#if NotesPageLazy.current}
-      <NotesPageLazy.current bind:this={notesPage} {data} {objects} readings={data.readings} thumbWidth={stripWidthFor(480)} place={notesHere()}
+      <NotesPageLazy.current bind:this={notesPage} {data} {objects} readings={data.readings} thumbWidth={thumbWidths.forCards(slug)} place={notesHere()}
         hrefOf={(id) => address({ view: "exhibit", slug, noteId: id })} onkeep={keepNotes} onopen={findNote} />
     {:else}{@render waitFor(NotesPageLazy)}
     {/if}
