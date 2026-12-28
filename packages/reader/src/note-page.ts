@@ -1,4 +1,4 @@
-// The Notes page of an exhibit: its rows in the order of the items, and the part of a thumbnail that a note is about.
+// The Notes page of an exhibit: its rows in the order of the items.
 import {
   commentOfAnnotation, foldForSearch, formatClock, logicalIdOf, mediaFragmentOfAnnotation, readingIdOf, selectorBBox, selectorOf,
   stripMarkdown, tagsOfAnnotation, wholeObjectFlagOf, type AObject, type Box, type W3CAnnotation,
@@ -47,20 +47,4 @@ export function noteRows(data: NoteTreeData, objects: readonly AObject[]): NoteR
 export function foundRows(rows: readonly NoteRow[], query: string, reading: string): NoteRow[] {
   const wanted = foldForSearch(query.trim());
   return rows.filter((r) => (!reading || r.reading === reading) && r.find.includes(wanted));
-}
-
-const LEAST = 0.22; // a smaller part of a thumbnail is a blur, and says less than the part with what is around it
-const AROUND = 1.3;
-
-/** Where an item's thumbnail goes in a frame (`shape` = width / height) so that the frame shows the part that the note is
- *  on, and where the mark of that part goes. In parts of the frame. */
-export function pictureOf(box: Box, width: number, height: number, shape: number): { image: Box; mark: Box } {
-  const w = Math.max(box.w * AROUND, box.h * AROUND * shape, LEAST * Math.max(width, height)), h = w / shape;
-  const from = (start: number, size: number, seen: number, all: number) =>
-    seen >= all ? (all - seen) / 2 : Math.min(Math.max(start + size / 2 - seen / 2, 0), all - seen);
-  const x = from(box.x, box.w, w, width), y = from(box.y, box.h, h, height);
-  return {
-    image: { x: -x / w, y: -y / h, w: width / w, h: height / h },
-    mark: { x: (box.x - x) / w, y: (box.y - y) / h, w: box.w / w, h: box.h / h },
-  };
 }

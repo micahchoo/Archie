@@ -22,7 +22,7 @@ test("an exhibit opens with every note after a reload cut its save short", async
     };
   });
   await openLocalArticle(page);
-  const notes = page.getByRole("list", { name: "Notes on this object" });
+  const notes = page.getByRole("list", { name: "Notes on this item" });
   const addNote = async (text: string) => {
     await page.getByRole("button", { name: /Whole image/ }).click();
     const editor = page.locator(".note-editor-region");

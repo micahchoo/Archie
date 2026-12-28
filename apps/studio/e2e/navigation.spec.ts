@@ -25,13 +25,13 @@ const GRAMMAR = {
 // --- Screen markers: role/label selectors, one per screen, mutually exclusive. ---
 //   library : the "The Rosettes" exhibit CARD (LibraryHome only)
 //   overview: the "View media items as" menu (ExhibitOverview only)
-//   editor  : the "Exhibit objects" filmstrip nav (App editor header only)
+//   editor  : the panel of one item (App editor only)
 // (A bare heading "The Rosettes" is shared by overview AND editor headers, so it can't distinguish
 // them; these three are each single-screen.)
 const marker = (page: Page) => ({
   libraryCard: page.locator("button.card").filter({ hasText: "The Rosettes" }),
   overviewGroup: page.getByRole("combobox", { name: "View media items as" }),
-  editorNav: page.getByRole("navigation", { name: "Exhibit objects" }),
+  editorNav: page.getByLabel("This item and its notes"),
   // The degrade/fallback notice (App.svelte noticeFor → .collab-note). Matched by a stable slice of its
   // copy that dodges the curly apostrophe in "isn’t".
   degradeNotice: page.getByText(/in this library anymore/),
@@ -201,7 +201,7 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
     const targetId = await grid.evaluate((el) => el.querySelectorAll("[data-plate-id]")[4]?.getAttribute("data-plate-id"));
     expect(targetId, "expected at least 5 plates in the seeded exhibit").toBeTruthy();
     await page.evaluate((id) => { location.hash = `#/voynich/o/${id}`; }, targetId);
-    await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+    await expect(page.getByLabel("This item and its notes")).toBeVisible();
     await page.goBack();
     await expect(grid).toBeVisible();
 

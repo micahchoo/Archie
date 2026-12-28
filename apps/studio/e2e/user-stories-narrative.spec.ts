@@ -35,7 +35,7 @@ const reload = async (page: Page) => { await page.reload(); await expect(section
 test('three sections are written from the overview, with no item opened, and are there after a reload', async ({ page }) => {
   const errors = trackErrors(page);
   await openLocalArticle(page);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('link', { name: /^Items/ }).click();
   await page.getByRole('button', { name: 'Start the narrative' }).click();
   await expect(titleOf(page, 1)).toBeFocused();
   await expect(page).toHaveURL(/#\/voynich-2\/narrative$/); // the bundled example has the short address
@@ -87,7 +87,7 @@ test('the notes of an item are off beside the text, and the view of a section is
   const box = (await page.locator('.canvas-plate').boundingBox())!;
   await page.getByRole('button', { name: /^Box/ }).click();
   await drawBox(page, [box.x + box.width * 0.45, box.y + box.height * 0.3], [box.x + box.width * 0.55, box.y + box.height * 0.45]);
-  await expect(page.getByRole('list', { name: 'Notes on this object' }).locator('.note-opt')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Notes on this item' }).locator('.note-opt')).toHaveCount(1);
   await page.locator('.note-editor-region').getByRole('textbox').first().fill('A note'); // one without words goes
   await toNarrative(page);
   await writeSection(page, 'Opening');
@@ -139,7 +139,7 @@ test('the narrative and each section have an address: Back, a reload and a link 
   await row(page, 'Three').click();
   await row(page, 'One').click();
   await page.goBack();
-  await onItems(page);
+  await expect(page.getByLabel('This item and its notes')).toBeVisible(); // the item that led to it
   await page.goForward();
   await expect(row(page, 'One')).toHaveAttribute('aria-current', 'true');
 
@@ -164,9 +164,9 @@ test('a section opens the item that it shows, and the item leads back to the sec
   await openNarrative(page, ['One', 'Two']);
   await row(page, 'One').click();
   await stage(page).getByRole('link', { name: 'article' }).click();
-  await expect(page.getByRole('textbox', { name: 'Object label' })).toHaveValue('article');
-  await expect(page.locator('.sidebar')).toContainText('Shown in the narrative');
-  await expect(page.locator('.sidebar').getByRole('textbox', { name: /section/i })).toHaveCount(0); // no second editor
+  await expect(page.getByRole('textbox', { name: 'Item name' })).toHaveValue('article');
+  await expect(page.getByLabel('This item and its notes')).toContainText('Shown in the narrative');
+  await expect(page.getByLabel('This item and its notes').getByRole('textbox', { name: /section/i })).toHaveCount(0); // no second editor
   await page.getByRole('link', { name: 'Section 1' }).click();
   await expect(page.getByRole('article', { name: 'Section 1: One' })).toBeFocused();
 });
@@ -678,13 +678,13 @@ test('a section that two people changed shows a notice and waits, and the others
 test('a section shows an area of a map', async ({ page }) => {
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await openLocalArticle(page);
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('link', { name: /^Items/ }).click();
   await page.getByRole('button', { name: /Add media/ }).first().click();
   await page.getByRole('dialog').getByText('A map', { exact: true }).click();
   await page.locator('#mapName').fill('The coast');
   await page.getByRole('button', { name: 'Greater London' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add to exhibit', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Object label' })).toHaveValue('The coast', { timeout: 15_000 });
+  await expect(page.getByRole('textbox', { name: 'Item name' })).toHaveValue('The coast', { timeout: 15_000 });
   await toNarrative(page);
   await writeSection(page, 'Along the river');
   await stage(page).getByRole('button', { name: 'Change image' }).click();

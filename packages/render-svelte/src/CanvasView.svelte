@@ -8,9 +8,10 @@
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
   import { rectCenter, type FrameOverlay, type MarkerStyle, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
-  import { dotsVisibleForBand, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
+  import { dotsVisibleForBand, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
-  import { createCanvasController, createDotLayer, type CanvasController, type DotLayer } from "./controller.js";
+  import NoteMark from "./NoteMark.svelte";
+  import { createCanvasController, createDotLayer, pinPlaces, type CanvasController, type DotLayer } from "./controller.js";
 
   let {
     mount,
@@ -78,8 +79,9 @@
      *  each marker's on-screen centre (a region outline is near-invisible at fit-width); the dots hide in
      *  mid/near where the real marks carry the signal. The SAME set is plotted inside the OSD navigator
      *  (locator) as note-position dots. `colour` = the note's Reading hue; `label` = its accessible name
-     *  (the note's prose snippet). Undefined/empty = no dot layer. Clicking a dot selects (bind:selected). */
-    dots?: { id: string; colour: string; label: string }[];
+     *  (the note's prose snippet). Undefined/empty = no dot layer. Clicking a dot selects (bind:selected).
+     *  With a `pin`, the note has its number at its mark instead, at every zoom. */
+    dots?: { id: string; colour: string; label: string; pin?: MarkerPin | undefined }[];
   } = $props();
 
   // Batched stream for the marginalia column (worklist 2.1) — rAF-throttled so a pan emits at most
@@ -109,6 +111,7 @@
   let dotBand = $state<ZoomBand>("far");
   let dotRects = $state<Record<string, ScreenRect | null>>({});
   let dotOrigin = $state.raw({ left: 0, top: 0 }); // of the canvas, in the same coordinates as `dotRects`
+  const pinAt = $derived(pinPlaces(dots ?? [], dotRects, dotOrigin, selected));
   let dotLayer: DotLayer | undefined;
   let offDots: (() => void) | undefined;
   // Navigator note-dots (Archie-c1d9): plotted inside the OSD navigator by the mount (setNavigatorDots),
@@ -219,10 +222,16 @@
        Each dot is placed by itself at the marker's centre (from
        markerScreenRects), so there is NO covering layer to intercept
        pointer events between dots. Real, clickable, aria-labelled buttons — the marker-level a11y home. -->
-  {#if dots && dots.length > 0 && status === "ready" && dotsVisibleForBand(dotBand)}
+  {#if dots && dots.length > 0 && status === "ready"}
+    {@const far = dotsVisibleForBand(dotBand)}
     {#each dots as d (d.id)}
       {@const r = dotRects[d.id]}
-      {#if r}
+      {@const at = pinAt.get(d.id)}
+      {#if d.pin && at}
+        <button type="button" class="marker-pin" style={`left:${at.x}px;top:${at.y}px`} aria-label={d.label} tabindex="-1" onclick={() => (selected = d.id)}>
+          <NoteMark look={{ colour: d.colour, shape: d.pin.shape }} text={d.pin.text} />
+        </button>
+      {:else if r && far && !d.pin}
         {@const c = rectCenter(r)}
         <button
           type="button"
@@ -266,6 +275,8 @@
     opacity: 0.9;
     transition: transform 120ms ease, opacity 120ms ease;
   }
+  .marker-pin { position: absolute; z-index: 35; display: grid; place-items: center; width: 28px; height: 29px; padding: 0; transform: translate(-50%, -50%); background: none; border: none; cursor: pointer; }
+  .marker-pin:focus-visible { outline: 2px solid var(--accent, #d98a2b); }
   .marker-dot:hover { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
   .marker-dot:focus-visible { outline: 2px solid var(--accent, #d98a2b); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }

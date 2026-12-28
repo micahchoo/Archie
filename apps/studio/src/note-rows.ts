@@ -67,26 +67,3 @@ export function sizeOf({ width, height, tileSource }: ObjectMeta): { width: numb
   }
   return width && height ? { width, height } : null;
 }
-
-export interface Picture { image: string; mark: string | null }
-const LEAST = 0.22; // a smaller part of a thumbnail is a blur, and says less than the part with what is around it
-const AROUND = 1.3;
-const pc = (n: number) => `${Math.round(n * 1e4) / 100}%`;
-const area = (left: number, top: number, w: number, h: number) => `left:${pc(left)};top:${pc(top)};width:${pc(w)};height:${pc(h)}`;
-
-/** Where the thumbnail of an item goes in a frame (`shape` = width / height), so that the frame shows the part that the
- *  note is on, and where the mark of that part goes. Without a part, the whole item is in the frame. */
-export function pictureOf(box: Box | null, width: number, height: number, shape: number): Picture {
-  const part = box ?? { x: 0, y: 0, w: width, h: height };
-  const least = box ? LEAST * Math.max(width, height) : 0, around = box ? AROUND : 1;
-  const w = Math.max(part.w * around, part.h * around * shape, least), h = w / shape;
-  const from = (start: number, size: number, seen: number, all: number) => {
-    const at = start + size / 2 - seen / 2;
-    return seen >= all ? (all - seen) / 2 : Math.min(Math.max(at, 0), all - seen);
-  };
-  const x = from(part.x, part.w, w, width), y = from(part.y, part.h, h, height);
-  return {
-    image: area(-x / w, -y / h, width / w, height / h),
-    mark: box && area((box.x - x) / w, (box.y - y) / h, box.w / w, box.h / h),
-  };
-}

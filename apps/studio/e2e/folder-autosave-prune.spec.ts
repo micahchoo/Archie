@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
 test("autosave removes a deleted item's files, then a deleted exhibit's directory", async ({ page }) => {
   await openLocalArticle(page);
   const slug = new URL(page.url()).hash.split("/")[1]!;
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderFiles(page), { timeout: 20_000 }).toContain("archie.json");
 
@@ -77,7 +77,7 @@ test("autosave removes a deleted item's files, then a deleted exhibit's director
 test("a new exhibit title reaches the folder without writing the images again, and a lost image comes back", async ({ page }) => {
   await openLocalArticle(page);
   const slug = new URL(page.url()).hash.split("/")[1]!;
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderFiles(page), { timeout: 20_000 }).toContain(STAMP);
   const isImage = (path: string) => path.startsWith(`${slug}/assets`);

@@ -1,7 +1,6 @@
 // The editor view-model (Archie phase-8 extraction out of App.svelte): ONE factory owning the canvas
 // derivation cluster — the notes/annotations chain (hiddenByStructure → sel), the per-canvas note-count
-// + recency maps, the marginalia rail's item lists, the LOD dots, the live marker styler, the whole-
-// object frame, and the co-located-note stack. App.svelte constructs it once against its reactive
+// + recency maps, the numbered marks, the live marker styler and the whole-object frame. App.svelte constructs it once against its reactive
 // primitives (EditorModelDeps below) and renders model state; the rune scope is per-instance, so the
 // $state/$derived declarations inside the factory behave exactly like the component-scoped ones they
 // replaced (cf. view-state.svelte.ts / publish-flows.svelte.ts — the same `.svelte.ts` factory idiom).
@@ -11,9 +10,9 @@
 // mergeReviewOpen (a modal flag, not a derivation). The pure helpers App still calls directly
 // (oneTarget / selHasSelector) are exported at module level beside the factory.
 import {
-  stripMarkdown, BASE_MARKER, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
-  isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox,
-  type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading, type Box,
+  stripMarkdown, BASE_MARKER, readingLook, hasNumber, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
+  isWholeObjectFor, wholeObjectFlagOf, selectorOf,
+  type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading, type MarkerPin,
   // Structurally identical to @render/mount's MarkerStyle (core declares the compatibility); the
   // mount's FrameOverlay is a 2-field structural type. Deliberately NOT imported from @render/mount:
   // the mount barrel statically drags OpenSeadragon, which cannot load in this package's headless
@@ -64,31 +63,20 @@ export interface EditorModelDeps {
 export const oneTarget = <T,>(t: T | T[]): T => (Array.isArray(t) ? (t[0] as T) : t);
 
 // Is the open note a region note (has a spatial/temporal selector)? Drives the note-form Scope control
-// AND (Archie-e913) marginaliaItems' `wholeImage` flag — one definition, both readers (the model's
-// marginaliaItems + App's setNoteScope).
+// — App's setNoteScope reads it.
 export const selHasSelector = (r: AnnotationRecord | undefined): boolean =>
   !!r && typeof r.target !== "string" && r.target.selector != null;
-
-/** Overlap of two boxes as IoU ∈ [0,1] — the co-located-note predicate (≥ 0.5 = a stack). Pure. */
-export const bboxIoU = (a: Box, b: Box): number => {
-  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
-  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
-  return uni > 0 ? inter / uni : 0;
-};
 
 export function createEditorModel(deps: EditorModelDeps) {
   const { session, vs, rdg, structure, rev, currentReadings, isAvCurrent, zoomRatio, srcOf, commentOf } = deps;
 
-  // Mutable view-model state: the editor-filter lens + the marginalia rail's two live inputs (the
-  // soloed reading + the canvas's latest marker-rect frame). One `$state` container, never reassigned —
+  // Mutable view-model state: the editor-filter lens + the soloed reading. One `$state` container, never reassigned —
   // the get/set accessors on the returned model keep the same reactivity App's bare `let`s had
-  // (cf. view-state.svelte.ts's selection cursors). The rail READS markerRects; the Canvas writes it.
+  // (cf. view-state.svelte.ts's selection cursors).
   const s = $state<{
     editorFilter: string;
     soloReading: string | null;
-    markerRects: Record<string, { left: number; top: number; right: number; bottom: number } | null>;
-  }>({ editorFilter: "all", soloReading: null, markerRects: {} });
+  }>({ editorFilter: "all", soloReading: null });
 
   // Notes + working annotations are scoped to the CURRENT object's canvas (then the layer filter).
   // `void rev();` registers the revision counter as a reactive dep (bumped on every log write) without
@@ -171,44 +159,20 @@ export function createEditorModel(deps: EditorModelDeps) {
   // dodges the BASE-url collision — base is never in currentReadings, so a miss means base.
   const activeReading = $derived(currentReadings().find((r) => r.id === rdg.active) ?? null);
   const activeReadingLabel = $derived(activeReading?.name ?? "General notes");
-  const activeReadingColour = $derived(activeReading?.colour ?? BASE_MARKER);
   const colourOf = (rid: string | null | undefined): string =>
     (rid ? currentReadings().find((r) => r.id === rid)?.colour : undefined) ?? BASE_MARKER;
 
-  // --- Marginalia rail (Archie-dff3, direction B — collapsed tick rail) — the surviving marginalia
-  // engine, re-presented as a near-invisible tick rail beside the canvas (NOT the reverted floating
-  // card column, and superseding an intermediate direction-C density-cluster build per user verdict).
-  // Canvas streams each visible note's on-screen region rect via `onmarkerrects`; the rail places one
-  // tick per note (no clustering, no chip chrome, no heat band — ticks at every density). It's a
-  // spatial index that DRIVES `selected`/`hoverNote` — the same channels the inspector list and canvas
-  // marks use — so it never becomes a second edit surface. Image/Map objects only (regions have a
-  // screen rect; AV notes are temporal). `markerRects` is the latest batched frame; the rail re-solves
-  // off it. Each tick's colour is the note's reading colour (mirroring markerStyleOf's base
-  // fallback) — WHERE + HOW MUCH only, never a text lead (user-verdict strip, Archie-dff3). ---
-  // Archie-e913: a whole-image (bare-IRI) note has no marker rect — `markerRects[id]` is always null for
-  // it (mount.ts's markerScreenRects only sees Annotorious-registered markers, and canvasAnnotations drops
-  // the framed whole-object note entirely). Rather than synthesize a fake rect into that shared stream
-  // (dots/selection-popover consumers trust it as real geometry — see Marginalia.svelte's header comment),
-  // the rail is told directly which ids are whole-image and gives them their own reserved slot.
-  const marginaliaItems = $derived(
-    notes.map((r) => ({
-      id: r.logicalId,
-      colour: colourOf(r.reading),
-      wholeImage: !selHasSelector(r),
-    })),
-  );
-  const marginaliaRectIds = $derived(notes.map((r) => r.logicalId));
-
-  // LOD dots (Archie-c1d9) — the note set the canvas plots as far-band location dots AND as navigator
-  // note-dots. Same id/colour as the marginalia rail (logicalId = the annotation id the canvas keys on;
-  // colour = the note's Reading hue, base fallback), plus an accessible label (the note's prose snippet)
-  // for the far-band dot's aria-label — the marker-level a11y contract now lives on these real dots
-  // (Archie-3e12), the inspector notes list stays the PRIMARY keyboard surface.
+  // The notes as the canvas marks them, in the order of the list: each has the number and the shape that its row has.
+  // A note without a number (there are too many) is a small location dot at fit-width (Archie-c1d9). The label is the
+  // marker-level a11y contract (Archie-3e12); the notes list stays the PRIMARY keyboard surface.
+  const numberOf = (r: AnnotationRecord, i: number): MarkerPin | undefined =>
+    hasNumber(!!r.reading, notes.length) ? { text: String(i + 1), shape: readingLook(r.reading, currentReadings()).shape } : undefined;
   const dotItems = $derived(
-    notes.map((r) => ({
+    notes.map((r, i) => ({
       id: r.logicalId,
       colour: colourOf(r.reading),
       label: stripMarkdown(commentOf(r)).slice(0, 120) || "Untitled note",
+      pin: numberOf(r, i),
     })),
   );
 
@@ -223,9 +187,10 @@ export function createEditorModel(deps: EditorModelDeps) {
   // function would freeze the comparing/solo regime (browser-harness finding). This derived mints
   // a fresh identity whenever the display state (visibility/solo/hover/readings/log/zoom band) changes.
   const styleOfLive = $derived.by(() => {
-    void rdg.comparing(currentReadings());
+    void currentReadings();
     void s.soloReading;
     void vs.hoverNote;
+    void vs.selected;
     void rev();
     void zoomBandNow;
     return (id: string) => markerStyleOf(id);
@@ -235,13 +200,13 @@ export function createEditorModel(deps: EditorModelDeps) {
     if (!a) return undefined;
     const rid = readingIdOf(a);
     const colour = colourOf(rid);
-    // ONE style source for both apps (render-core readingMarkerStyle) carrying the comparing
-    // regime (archie-ux Q-2): 2+ readings visible → outline-only; solo-on-hover restores a fill.
-    const base = readingMarkerStyle(colour, emphasisOf(a), {
-      comparing: rdg.comparing(currentReadings()),
-      soloed: s.soloReading !== null && (rid ?? "base") === s.soloReading,
-      highlighted: vs.hoverNote === id, // the hovered list note's mark is momentarily the brightest thing
-    });
+    // Marks are outlines, as the visitor sees them: a fill would tint what the author looks at. The note or the
+    // reading under the pointer in the panel has a very light one, except the open note.
+    const pointed = vs.hoverNote === id || (s.soloReading !== null && (rid ?? "base") === s.soloReading);
+    const base = {
+      ...readingMarkerStyle(colour, emphasisOf(a), { highlighted: vs.hoverNote === id }),
+      fillOpacity: pointed && vs.selected !== id ? 0.08 : 0,
+    };
     // Layer the zoom-band weight ON TOP (post-modulation): far → heavier stroke for presence at
     // fit-width; near → the outline recedes. Composes with the regime above, one style channel.
     return withZoomBand(base, zoomBandNow);
@@ -272,23 +237,6 @@ export function createEditorModel(deps: EditorModelDeps) {
   // frame); a bare-IRI whole-object note has no rect, so this is a no-op for the common case.
   const canvasAnnotations = $derived(frameMark ? annotations.filter((a) => a.id !== frameMark!.markId) : annotations);
 
-  // Co-located notes — a "stack" of notes whose hitboxes overlap so much you can't separate them by
-  // clicking the canvas (e.g. the cipher/hoax/abjad reading notes share one region). The note editor cycles
-  // through them so every note at a spot is reachable. Overlap = bbox IoU ≥ 0.5 on the SAME object.
-  const bboxOf = (t: unknown): Box | null => { const s = selectorOf({ target: t }); return s ? selectorBBox(s) : null; };
-  const coLocated = $derived.by<AnnotationRecord[]>(() => {
-    if (!sel) return [];
-    const sb = bboxOf(sel.target);
-    if (!sb) return []; // whole-object / no-region selected → no stack to step through
-    return objNotes.filter((r) => { const b = bboxOf(r.target); return !!b && bboxIoU(sb, b) >= 0.5; });
-  });
-  const coLocatedIndex = $derived(coLocated.findIndex((r) => r.logicalId === vs.editing));
-  function cycleCoLocated(dir: 1 | -1) {
-    if (coLocated.length < 2) return;
-    const i = (coLocatedIndex + dir + coLocated.length) % coLocated.length;
-    vs.selected = coLocated[i]!.logicalId;
-  }
-
   return {
     // — conflict surface (the status strip's summary + every edit gate read these) —
     get conflictedSectionIds(): ReadonlySet<string> { return conflictedSectionIds; },
@@ -310,15 +258,10 @@ export function createEditorModel(deps: EditorModelDeps) {
     lastAnnotatedOf(objId: string): string { return lastAnnotatedOf(objId); },
     // — draw-time pen cue (P1) —
     get activeReadingLabel(): string { return activeReadingLabel; },
-    get activeReadingColour(): string { return activeReadingColour; },
-    // — marginalia rail (Archie-dff3): the two live inputs + the item projections —
+    // — the reading under the pointer in the panel, and the marks —
     get soloReading(): string | null { return s.soloReading; },
     set soloReading(v: string | null) { s.soloReading = v; },
-    get markerRects(): Record<string, { left: number; top: number; right: number; bottom: number } | null> { return s.markerRects; },
-    set markerRects(v: Record<string, { left: number; top: number; right: number; bottom: number } | null>) { s.markerRects = v; },
-    get marginaliaItems(): { id: string; colour: string; wholeImage: boolean }[] { return marginaliaItems; },
-    get marginaliaRectIds(): string[] { return marginaliaRectIds; },
-    get dotItems(): { id: string; colour: string; label: string }[] { return dotItems; },
+    get dotItems(): { id: string; colour: string; label: string; pin: MarkerPin | undefined }[] { return dotItems; },
     // — live marker styling (Canvas styleOf — fresh identity per display-state change) —
     get styleOfLive(): (id: string) => MarkerStyleSpec | undefined { return styleOfLive; },
     // — whole-object frame for the STUDIO canvas (ADR-0018) —
@@ -326,9 +269,7 @@ export function createEditorModel(deps: EditorModelDeps) {
     get canvasAnnotations(): W3CAnnotation[] { return canvasAnnotations; },
     // The reading-visible annotation set (pre-frame) — what the AV editor draws (no frame for AV).
     get annotations(): W3CAnnotation[] { return annotations; },
-    // — co-located note stack (the NoteEditor cycler) —
-    get coLocated(): AnnotationRecord[] { return coLocated; },
-    get coLocatedIndex(): number { return coLocatedIndex; },
-    cycleCoLocated,
   };
 }
+
+export type EditorModel = ReturnType<typeof createEditorModel>;

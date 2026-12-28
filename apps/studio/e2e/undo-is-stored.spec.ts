@@ -14,7 +14,7 @@ test.setTimeout(90_000);
 const history = (page: Page) => page.getByRole("group", { name: "Edit history" });
 const undo = (page: Page) => history(page).getByRole("button", { name: "Undo note change", exact: true });
 const redo = (page: Page) => history(page).getByRole("button", { name: "Redo note change", exact: true });
-const list = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
+const list = (page: Page) => page.getByRole("list", { name: "Notes on this item" });
 const cards = (page: Page) => list(page).locator(".note-opt");
 const editor = (page: Page) => page.locator(".note-editor-region");
 const comment = (page: Page) => editor(page).getByRole("textbox").first();
@@ -57,10 +57,10 @@ const acts: Record<string, (page: Page) => Promise<void>> = {
   "a move to a reading": async (page) => { await open(page, "One"); await editor(page).getByRole("combobox", { name: "Reading" }).selectOption("sceptic"); },
   "an outline": async (page) => {
     await open(page, "One");
-    await editor(page).getByRole("button", { name: "Redraw bounds" }).click();
-    const zoom = page.locator(".ts-zoom"); // the image moves to a note that is opened, and a draw waits for that
+    const corner = page.getByRole("button", { name: /^Corner 1 / }); // the image moves to a note that is opened, and a draw waits for that
     let last = "";
-    await expect.poll(async () => { const was = last; last = await zoom.innerText(); return was === last; }, { intervals: [400] }).toBe(true);
+    await expect.poll(async () => { const was = last; last = JSON.stringify(await corner.boundingBox()); return was === last; }, { intervals: [400] }).toBe(true);
+    await editor(page).getByRole("button", { name: "Draw it again" }).click();
     const plate = (await page.locator(".canvas-plate").boundingBox())!;
     const from = [plate.x + plate.width * 0.3, plate.y + plate.height * 0.3] as const;
     await drawBox(page, from, [from[0] + 200, from[1] + 200]);

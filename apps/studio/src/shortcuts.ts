@@ -21,7 +21,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "⌫", label: "Remove the selected media items", group: "Organizing" },
   { keys: "Esc", label: "Clear the selection, then leave select mode", group: "Organizing" },
   { keys: "⌫", label: "Delete the selected note", group: "Image" },
-  { keys: "[ ]", label: "Previous / next object on the rail", group: "Image" },
+  { keys: "[ ]", label: "Previous / next item", group: "Image" },
   { keys: "⌘K", label: "Cite a note or exhibit (while editing a note or section)", group: "Image" },
   { keys: "Space", label: "Play / pause", group: "Audio & video" },
   { keys: "I", label: "Mark the start of a moment", group: "Audio & video" },

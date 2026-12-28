@@ -2,11 +2,10 @@
 //
 // The small components a reader browses with, mounted and clicked. Nothing here needs layout.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asObjectId, metadataRows, type ExhibitsJson, type W3CAnnotation } from "@render/core";
+import { asObjectId, BASE_MARKER, metadataRows, type ExhibitsJson, type W3CAnnotation } from "@render/core";
 import Credit from "./Credit.svelte";
 import Gallery from "./Gallery.svelte";
 import MediaThumbnail from "./MediaThumbnail.svelte";
-import { BASE_COLOUR } from "../reading-colour.js";
 import MetadataList from "./MetadataList.svelte";
 import NoteControls from "./NoteControls.svelte";
 import { noteGroups, opensTogether } from "../note-list.js";
@@ -104,7 +103,7 @@ describe("the choice of a reading", () => {
   it("tells the readings apart by a shape as well as by a colour, as their marks do", () => {
     controls();
     const drawn = all(".opt path").map((p) => ({ colour: p.getAttribute("stroke"), shape: p.getAttribute("d") }));
-    expect(drawn.map((d) => d.colour)).toEqual([BASE_COLOUR, "#4c5d8a", "#a03030"]);
+    expect(drawn.map((d) => d.colour)).toEqual([BASE_MARKER, "#4c5d8a", "#a03030"]);
     expect(new Set(drawn.map((d) => d.shape)).size).toBe(3);
   });
 

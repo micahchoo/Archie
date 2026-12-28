@@ -42,16 +42,17 @@ test('STU-ANN-005A/B and STU-ANN-012A-F reading management', async ({ page }) =>
   const named = readingSelect.locator('option').filter({ hasText: 'Preservation' }); await readingSelect.selectOption(await named.getAttribute('value'));
   await expect(readingSelect).toHaveValue(await named.getAttribute('value'));
   await expect(note.getByRole('combobox', { name: 'Emphasis' })).toHaveValue('strong');
-  const beforeRemove = await page.getByRole('list', { name: 'Notes on this object' }).innerText();
+  const beforeRemove = await page.getByRole('list', { name: 'Notes on this item' }).innerText();
   await page.getByRole('button', { name: /Manage readings|NEW READING/i }).click();
   const manage = page.getByRole('dialog'); await manage.getByRole('button', { name: 'Remove reading Preservation' }).click(); await manage.getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText(beforeRemove.split('\n')[0] ?? '');
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText(beforeRemove.split('\n')[0] ?? '');
   await expect(note.getByRole('combobox', { name: 'Reading' })).toHaveValue('');
 });
 
-const row = (page: Page, name: string) => page.getByRole('group', { name: new RegExp(`^${name} — reading`) });
-const count = (page: Page, name: string) => row(page, name).locator('.reading-count');
-const noteList = (page: Page) => page.getByRole('list', { name: 'Notes on this object' });
+const row = (page: Page, name: string) => page.getByRole('group', { name: 'Readings' }).locator('label').filter({ hasText: name });
+const count = (page: Page, name: string) => row(page, name).locator('.count');
+const goesTo = (page: Page) => page.getByRole('combobox', { name: 'New notes go to' });
+const noteList = (page: Page) => page.getByRole('list', { name: 'Notes on this item' });
 
 /** An image with a reading "Sceptic" that holds two notes, and one general note. */
 async function imageWithSceptic(page: Page): Promise<void> {
@@ -76,25 +77,24 @@ test('removing a reading moves its notes to General notes, and Undo puts them ba
   await dialog.getByRole('button', { name: 'Remove reading Sceptic' }).click();
   await expect(dialog).toContainText('Removed “Sceptic”. Its 2 notes are now general notes.');
   await expect(dialog.getByRole('button', { name: 'Undo' })).toBeFocused();
-  await expect(count(page, 'General notes')).toHaveText('3');
+  await expect(noteList(page).locator('.note-opt')).toHaveCount(3); // the last reading is gone, and with it the choice between them
   await expect(noteList(page)).not.toContainText(/sceptic/i);
 
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('region', { name: 'Sceptic' }).getByRole('textbox', { name: 'Name' })).toBeFocused();
   await expect(count(page, 'Sceptic')).toHaveText('2');
   await expect(count(page, 'General notes')).toHaveText('1');
-  await expect(page.locator('#new-notes-sceptic')).toBeChecked();
+  await expect(page.locator('select[aria-label="New notes go to"]')).toHaveValue('sceptic'); // the dialog is over it
 
   // The notes stay general notes after a reload: they were saved as such, not only shown as such.
   await dialog.getByRole('button', { name: 'Remove reading Sceptic' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await row(page, 'General notes').getByRole('checkbox').uncheck();
-  await expect(noteList(page)).not.toContainText('Doubtful one');
-  await row(page, 'General notes').getByRole('checkbox').check();
-  await page.getByRole('button', { name: 'Overview', exact: true }).click(); // leaving the editor waits for the save
+  await expect(noteList(page)).toContainText('Doubtful one');
+  await page.getByRole('link', { name: /^Items/ }).click(); // leaving the editor waits for the save
   await page.locator('[data-plate-id]').first().click();
   await page.reload();
-  await expect(count(page, 'General notes')).toHaveText('3');
+  await expect(noteList(page).locator('.note-opt')).toHaveCount(3);
+  await expect(noteList(page)).not.toContainText(/sceptic/i);
 });
 
 test('the colour of a new reading differs from general notes and from each other reading', async ({ page }) => {
@@ -106,18 +106,22 @@ test('the colour of a new reading differs from general notes and from each other
     await dialog.getByRole('button', { name: 'Add' }).click();
   }
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(page.locator('.reading-dot')).toHaveCount(4);
-  const colours = await page.locator('.reading-dot').evaluateAll((dots) => dots.map((d) => getComputedStyle(d).backgroundColor));
+  const marks = page.getByRole('group', { name: 'Readings' }).locator('.note-mark path');
+  await expect(marks).toHaveCount(4);
+  const colours = await marks.evaluateAll((all) => all.map((m) => m.getAttribute('stroke')));
   expect(new Set(colours).size).toBe(4);
-  expect(colours.slice(1)).not.toContain('rgb(58, 140, 93)'); // the marks of general notes on the image
+  expect(colours[0]).toBe('#3A8C5D'); // the marks of general notes on the image
+  expect(new Set(await marks.evaluateAll((all) => all.map((m) => m.getAttribute('d')))).size).toBe(4); // the shapes differ too
 });
 
-test('a name chooses where new notes go, and a hidden choice says so', async ({ page }) => {
+test('the tools choose where new notes go, and a hidden choice says so', async ({ page }) => {
   await imageWithSceptic(page);
-  await row(page, 'General notes').getByText('General notes').click();
-  await expect(page.getByRole('radio', { name: 'New notes go to General notes' })).toBeChecked();
-  await row(page, 'Sceptic').getByText('Sceptic').click();
-  await expect(page.getByRole('radio', { name: 'New notes go to Sceptic' })).toBeChecked();
+  await goesTo(page).selectOption('General notes');
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  await expect(page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' })).toHaveValue('');
+  await goesTo(page).selectOption('Sceptic');
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  await expect(page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' })).toHaveValue('sceptic');
   await row(page, 'Sceptic').getByRole('checkbox').uncheck();
   await expect(page.getByText('New notes go to Sceptic, which is hidden.')).toBeVisible();
 });
@@ -142,8 +146,7 @@ test('a reading can be named "Base", the key that general notes use', async ({ p
   await dialog.getByRole('textbox', { name: 'New reading' }).fill('Base');
   await dialog.getByRole('button', { name: 'Add' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByRole('radio', { name: 'New notes go to Base' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'New notes go to General notes' })).not.toBeChecked();
+  await expect(goesTo(page).locator('option:checked')).toHaveText('Base');
   await row(page, 'Base').getByRole('checkbox').uncheck();
   await expect(row(page, 'General notes').getByRole('checkbox')).toBeChecked();
 });

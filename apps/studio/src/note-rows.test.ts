@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnnotationRecord } from "@render/core";
 import type { ObjectMeta } from "./store.js";
-import { listedRows, noteRows, pictureOf, sizeOf } from "./note-rows.js";
+import { listedRows, noteRows, sizeOf } from "./note-rows.js";
 
 const canvas = (id: string) => `https://x.test/e/canvas/${id}`;
 const photo = { id: "photo", label: "Photo", source: "p.jpg", width: 1000, height: 500 } as ObjectMeta;
@@ -51,26 +51,7 @@ describe("the list of all notes", () => {
   });
 });
 
-describe("the picture of a row", () => {
-  const read = (style: string) => Object.fromEntries(style.split(";").map((p) => { const [k, v] = p.split(":"); return [k, parseFloat(v!)]; })) as Record<string, number>;
-
-  it("shows the part with the note's region whole inside it, and never beyond the image when the image is large enough", () => {
-    for (const box of [{ x: 0, y: 0, w: 300, h: 100 }, { x: 900, y: 450, w: 100, h: 50 }, { x: 400, y: 100, w: 20, h: 300 }]) {
-      const { image, mark } = pictureOf(box, 1000, 500, 4 / 3), i = read(image), m = read(mark!);
-      expect(m.left).toBeGreaterThanOrEqual(-0.01); expect(m.top).toBeGreaterThanOrEqual(-0.01);
-      expect(m.left! + m.width!).toBeLessThanOrEqual(100.01); expect(m.top! + m.height!).toBeLessThanOrEqual(100.01);
-      expect(i.left).toBeLessThanOrEqual(0); expect(i.left! + i.width!).toBeGreaterThanOrEqual(99.99);
-      // The mark is at the same place of the image as the box.
-      expect((m.left! - i.left!) / i.width!).toBeCloseTo(box.x / 1000, 2);
-      expect((m.top! - i.top!) / i.height!).toBeCloseTo(box.y / 500, 2);
-    }
-  });
-  it("shows the whole item for a note on all of it, without a mark", () => {
-    const { image, mark } = pictureOf(null, 1000, 500, 4 / 3);
-    expect(mark).toBeNull();
-    expect(read(image)).toMatchObject({ left: 0, width: 100 });
-    expect(read(image).height).toBeLessThanOrEqual(100);
-  });
+describe("the size that a picture is measured in", () => {
   it("measures a map by its world, and gives up when the thumbnail shows only a part of it", () => {
     const map = (minZoom?: number) => ({ tileSource: { kind: "xyz", template: "", maxZoom: 2, ...(minZoom ? { minZoom } : {}) } }) as unknown as ObjectMeta;
     expect(sizeOf(map())).toEqual({ width: 1024, height: 1024 });

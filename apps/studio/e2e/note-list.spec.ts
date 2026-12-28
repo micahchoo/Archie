@@ -6,9 +6,9 @@ import { outputFolder } from "./output-folder.js";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { makeWav } from "./wav.js";
 
-const cards = (page: Page) => page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt");
+const cards = (page: Page) => page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt");
 const words = (page: Page) => cards(page).locator(".comment");
-const inspector = (page: Page) => page.getByLabel("Notes inspector");
+const inspector = (page: Page) => page.getByLabel("This item and its notes");
 
 async function importCsv(page: Page, rows: string[]): Promise<void> {
   await page.getByLabel("Add notes from a CSV file").setInputFiles({
@@ -21,7 +21,7 @@ test("notes from one CSV keep the order of the sheet after a reload, and a filte
   const names = Array.from({ length: 12 }, (_, i) => `Remark ${String(i + 1).padStart(2, "0")}`);
   await importCsv(page, names.map((n, i) => `article,${n},${i * 5},5,4,4,${i === 6 ? "café" : ""}`));
   await expect(words(page)).toHaveText(names);
-  await expect(inspector(page)).toContainText("12 notes, oldest first");
+  await expect(inspector(page)).toContainText("12 notes");
   await expectNoteSaved(page, "Remark 12");
   await page.reload();
   await expect(words(page)).toHaveText(names);
@@ -31,7 +31,7 @@ test("notes from one CSV keep the order of the sheet after a reload, and a filte
   await expect(filter).toBeInViewport(); // the heading and the field stay while the list scrolls
   await filter.fill("cafe"); // a tag counts, and an accent is not needed
   await expect(words(page)).toHaveText(["Remark 07"]);
-  await expect(inspector(page)).toContainText("1 of 12 shown");
+  await expect(inspector(page)).toContainText("1 of 12 notes");
 
   // The open note stays, also when its new text no longer matches.
   await cards(page).first().click();
@@ -46,12 +46,12 @@ test("notes from one CSV keep the order of the sheet after a reload, and a filte
   await expect(filter).toBeFocused();
   await expect(cards(page)).toHaveCount(12);
 
-  // On a phone the page scrolls, not the panel: a card that takes the focus still clears the held heading.
+  // On a phone the panel is low: a card that takes the focus still clears the held heading.
   await page.setViewportSize({ width: 390, height: 500 });
   await cards(page).last().focus();
   for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+Tab");
   await expect(cards(page).nth(3)).toBeFocused();
-  const [head, card] = [await page.locator(".inspector-head").boundingBox(), await cards(page).nth(3).boundingBox()];
+  const [head, card] = [await page.locator(".notes-head").boundingBox(), await cards(page).nth(3).boundingBox()];
   expect(card!.y).toBeGreaterThanOrEqual(head!.y + head!.height);
 });
 
@@ -78,7 +78,7 @@ test("notes on a recording run in time order, and each card says when", async ({
 
   await expect(words(page)).toHaveText(["All of it", "Sooner", "Later"]);
   await expect(cards(page).locator(".place")).toHaveText(["Whole recording", "0:10", "0:12–0:15"]);
-  await expect(inspector(page)).toContainText("3 notes, by time");
+  await expect(inspector(page)).toContainText("3 notes");
 });
 
 test("a note that waits for a place is listed under its own image, above the notes", async ({ page }) => {

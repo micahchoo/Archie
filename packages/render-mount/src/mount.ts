@@ -10,6 +10,7 @@
 //   import '@annotorious/plugin-tools/annotorious-plugin-tools.css';
 // They are intentionally NOT imported here so @render/mount stays a pure-TS, node-importable lib.
 
+import OpenSeadragon from "openseadragon";
 import { createOSDAnnotator, W3CImageFormat, UserSelectAction, type DrawingMode } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { mountPlugin } from "@annotorious/plugin-tools";
@@ -23,6 +24,7 @@ import type { OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
+import { createOutlineHandles } from "./outline-handles.js";
 import type { TileSourceDescriptor, AnnotationLike } from "@render/core";
 import type { MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
 
@@ -134,9 +136,11 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   annotator.on("selectionChanged", (selected: W3CImageAnnotation[]) => {
     const id = (selected[0] as { id?: string } | undefined)?.id ?? null;
     const dropped = droppedByReplace;
-    droppedByReplace = false;
-    // Late again: this is not what is selected now, so the host has selected another note, or one with no mark.
-    if (id !== (annotator.getSelected()[0]?.id ?? null)) return;
+    // Late again: this is not what is selected now, so the host has selected another note, or one with no mark. When
+    // it names a note, the report about the replaced set is still to come.
+    const stale = id !== (annotator.getSelected()[0]?.id ?? null);
+    if (id === null || !stale) droppedByReplace = false;
+    if (stale) return;
     openUnreported = id === null && dropped;
     if (id === null ? selectedHasNoMark || dropped : id === drawnId) return;
     selectedHasNoMark = false;
@@ -209,7 +213,20 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   const halo = createSelectionHalo(viewer as unknown as OverlayViewerLike);
   let styleForFn: ((id: SelectionId) => MarkerStyle | undefined) | undefined;
   let selectedHaloId: SelectionId | null = null;
+  // The corners of the open note's outline can be moved (outline-handles.ts).
+  let editable = false, drawing = false;
+  const handles = createOutlineHandles({
+    element: viewer.canvas as HTMLElement,
+    toScreen: (x, y) => viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(x, y)),
+    toImage: (x, y) => viewer.viewport.viewerElementToImageCoordinates(new OpenSeadragon.Point(x, y)),
+    onChange: view.onChange,
+  }, {
+    move: (id, shape) => halo.show(shape, styleForFn?.(id)?.stroke),
+    change: (a) => { for (const l of updateL) l(a as W3CImageAnnotation); },
+  });
+  /** The ring round the open note, and the handles on its corners. */
   const paintHalo = (id: SelectionId | null): void => {
+    handles.show(editable && !drawing && id !== null ? annotations().find((a) => a.id === id) ?? null : null);
     if (id === null) { halo.hide(); return; }
     // A whole-object note has no region geometry — showFor clears and returns false, leaving the
     // object FRAME as that note's indicator (frame-overlay.ts). Correct, not a miss.
@@ -236,7 +253,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       // omits optional fields is still a valid partial. Narrow to that instead of erasing the type.
       const wasSelected = annotator.getSelected().length > 0;
       annotator.setAnnotations(ok as Partial<W3CImageAnnotation>[], true);
-      droppedByReplace = wasSelected && annotator.getSelected().length === 0
+      // A second set can come before the late report about the first one. Then nothing is selected, and it is still late.
+      droppedByReplace = (wasSelected || droppedByReplace) && annotator.getSelected().length === 0
         && selectedHaloId !== null && annotator.getAnnotationById(selectedHaloId) !== undefined;
       navigatorDots.render(); // note positions may have moved — reconcile the navigator dots
       // The ring is anchored to a geometry that may have just been replaced or removed. Repaint
@@ -277,8 +295,14 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       else frameOverlay.draw(frame);
     },
     setNavigatorDots: navigatorDots.set,
+    setOutlineEditable(on: boolean) {
+      editable = on;
+      paintHalo(selectedHaloId);
+    },
     setDrawingEnabled(enabled: boolean) {
       annotator.setDrawingEnabled(enabled);
+      drawing = enabled;
+      paintHalo(selectedHaloId);
     },
     setDrawingTool(tool) {
       annotator.setDrawingTool(tool);
@@ -296,6 +320,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       if (ownedBlobUrl) URL.revokeObjectURL(ownedBlobUrl); // release the native-fetched remote image
       frameOverlay.clear();
       halo.hide();
+      handles.destroy();
       navigatorDots.clear();
       selectL.clear();
       createL.clear();

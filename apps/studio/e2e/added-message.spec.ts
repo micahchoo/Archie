@@ -5,7 +5,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
 
 const PHOTOS = resolve(import.meta.dirname, "../public/voynich");
-const rail = (page: Page) => page.getByRole("navigation", { name: "Exhibit objects" });
+const rail = (page: Page) => page.getByRole("navigation", { name: "All items" });
 const overview = (page: Page) => page.getByRole("combobox", { name: "View media items as" });
 
 /** A folder with these photos, and with a file that only has the name of a photo if `torn` is given. */
@@ -46,7 +46,7 @@ test("what was added is said until the author goes on, and then leaves by itself
   await expect(added).toHaveCount(0);
 
   // Media can be added from here too. Now the message is said beside the photo that is open.
-  const photos = rail(page).locator("button.obj");
+  const photos = rail(page).locator("[data-obj-id]");
   await addFolder(page, folder);
   await expect(added).toBeVisible();
   await expect(photos).toHaveCount(4);
@@ -58,7 +58,7 @@ test("what was added is said until the author goes on, and then leaves by itself
   // The way back up is also going on.
   await addFolder(page, folder);
   await expect(added).toBeVisible();
-  await page.getByRole("button", { name: "Overview" }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await expect(overview(page)).toBeVisible();
   await expect(added).toHaveCount(0);
 
@@ -76,7 +76,7 @@ test("a file that could not be added is still named after the author goes on", a
   await addFolder(page, folder);
   await expect(lost).toBeVisible();
   await page.getByRole("button", { name: /^1 / }).first().click();
-  await expect(rail(page)).toBeVisible();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
   await expect(lost).toBeVisible();
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(lost).toHaveCount(0);
