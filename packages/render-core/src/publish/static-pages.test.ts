@@ -565,7 +565,7 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
       const set: Record<string, string> = {};
       const document = { querySelector: () => ({ setAttribute: (name: string, value: string) => { set[name] = value; } }), createElement: () => ({}), head: { appendChild() {} } };
       const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib))![1]!;
-      new Function("document", "location", script)(document, { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash });
+      new Function("document", "location", "addEventListener", script)(document, { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash }, () => {});
       return set["target"];
     };
     expect(targetFor("#/voynich/o/x")).toBe("#/voynich/o/x");
@@ -579,9 +579,9 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     for (const file of ["archie.json", "exhibits.json"]) expect(head).toContain(`<link rel="preload" href="${file}" as="fetch" crossorigin>`);
   });
 
-  /** Run the page's own script for an address. Returns the links it adds. */
-  const linksFor = (hash: string, parts?: ReaderParts): Record<string, string>[] => {
-    const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib, { parts }))![1]!;
+  /** Run the page's own script for an address. `added` are the links it has added until now. */
+  const openPage = (hash: string, parts?: ReaderParts, library = shellLib) => {
+    const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(library, { parts }))![1]!;
     const added: Record<string, string>[] = [];
     const location = { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash };
     const document = {
@@ -589,9 +589,23 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
       createElement: () => ({}),
       head: { appendChild: (l: Record<string, string>) => added.push(l) },
     };
-    new Function("document", "location", script)(document, location);
-    return added;
+    const listeners: { type: string; run: (e: unknown) => void; capture: boolean }[] = [];
+    new Function("document", "location", "addEventListener", script)(document, location, (type: string, run: (e: unknown) => void, capture = false) => listeners.push({ type, run, capture }));
+    const fire = (type: string, e: object) => { for (const phase of [true, false]) for (const l of listeners) if (l.type === type && l.capture === phase) l.run(e); };
+    return {
+      added,
+      /** The visitor clicks on what stands in a link. The reader's own script does not run here, so the address stays. */
+      click(href: string, how: object = {}, link: object = {}) {
+        const a = { localName: "a", target: "", getAttribute: () => href, ...link };
+        fire("click", { button: 0, composedPath: () => [{ localName: "img" }, a, { localName: "archie-viewer" }, {}], ...how });
+      },
+      /** The visitor presses a button, and the reader has written the address of what it opened. */
+      press(opened: string) { location.hash = opened; fire("click", { button: 0, composedPath: () => [{ localName: "button" }, {}] }); },
+      /** Back, Forward, or an address that the visitor typed. */
+      move(to: string) { location.hash = to; fire("hashchange", {}); },
+    };
   };
+  const linksFor = (hash: string, parts?: ReaderParts, library?: Library) => openPage(hash, parts, library).added;
   /** The preloads of a page that has no list of scripts: data only. */
   const preloadsFor = (hash: string): string[] => {
     const added = linksFor(hash);
@@ -607,9 +621,13 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     "asks for nothing more when the address is %j", (hash) => { expect(preloadsFor(hash)).toEqual([]); },
   );
 
-  const parts: ReaderParts = { start: ["chunk-S.js"], exhibit: ["ExhibitView-E.js", "chunk-E.js"], item: ["Reader-R.js"] };
-  const scriptsFor = (hash: string) => linksFor(hash, parts).filter((l) => l.rel === "modulepreload").map((l) => l.href);
-  const [exhibit, item] = [parts.exhibit, parts.item].map((names) => names.map((name) => `./_viewer/${name}`)) as [string[], string[]];
+  const parts: ReaderParts = { start: ["chunk-S.js"], exhibit: ["ExhibitView-E.js", "chunk-E.js"], item: ["Reader-R.js", "chunk-O.js"], story: ["NarrativeReader-N.js", "chunk-O.js"], notes: ["NotesPage-P.js"] };
+  const scriptsIn = (links: Record<string, string>[]) => links.filter((l) => l.rel === "modulepreload").map((l) => l.href);
+  const scriptsFor = (hash: string, library?: Library) => scriptsIn(linksFor(hash, parts, library));
+  const [exhibit, item, story, notes] = [parts.exhibit, parts.item, parts.story, parts.notes].map((names) => names.map((name) => `./_viewer/${name}`)) as [string[], string[], string[], string[]];
+  const data = (slug: string) => [`${slug}/manifest.json`, `${slug}/readings.json`];
+  const told = (slug: string, more: object = {}) => ({ id: asExhibitId(slug), slug, title: slug, objects: [], sections: [{ id: "x", title: "X", objectId: "o" }], ...more });
+  const withStories: Library = { ...shellLib, exhibits: [told("told"), told("grid", { sections: [] }), told("secret", { unlisted: true }), told("</script>Odd")] };
 
   it("names the reader's scripts in the head, before the one that asks for them", () => {
     const html = viewerShellHtml(shellLib, { parts });
@@ -621,16 +639,81 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   });
 
   it.each(["", "#/", "#/../x", "#//evil.example/o/x", "#/Voynich/o/x"])("asks for no script of an exhibit when the address is %j", (hash) => { expect(scriptsFor(hash)).toEqual([]); });
-  it.each(["#/voynich", "#/voynich/notes", "#/voynich/s/o", "#/voynich/a/n1", "#/voynich/o/", "#/voynich?src=/o/x"])("asks for an exhibit's scripts and not an item's for %s", (hash) => { expect(scriptsFor(hash)).toEqual(exhibit); });
+  it.each(["#/voynich", "#/voynich/items", "#/voynich/s/o", "#/voynich/a/n1", "#/voynich/o/", "#/voynich?src=/o/x"])("asks for an exhibit's scripts and not an item's for %s", (hash) => { expect(scriptsFor(hash)).toEqual(exhibit); });
   it.each(["#/voynich/o/x", "#voynich/o/x", "#/voynich/o/x?src=y"])("asks also for an item's scripts for %s", (hash) => { expect(scriptsFor(hash)).toEqual([...exhibit, ...item]); });
 
+  it.each(["#/told", "#told", "#/told/", "#/told/s/x", "#/told/narrative", "#/told?src=y"])("asks also for a story's scripts for %s, where the exhibit has a story", (hash) => {
+    expect(scriptsFor(hash, withStories)).toEqual([...exhibit, ...story]);
+    expect(scriptsFor(hash.replace("told", "grid"), withStories)).toEqual(exhibit);
+  });
+  it.each([["#/told/notes", "notes"], ["#/told/items", "nothing more"], ["#/told/about", "nothing more"], ["#/told/a/n1", "nothing more"], ["#/told/o/x", "item"]])("asks not for the story's scripts for %s, but for: %s", (hash, more) => {
+    expect(scriptsFor(hash, withStories)).toEqual([...exhibit, ...(more === "notes" ? notes : more === "item" ? item : [])]);
+  });
+
+  it("does not name a hidden exhibit, and no address that can end the script", () => {
+    const html = viewerShellHtml(withStories, { parts });
+    expect(html).toContain('"told"');
+    expect(html).not.toMatch(/secret|Odd/);
+  });
+
+  it("asks at a click for all that the place needs, each file once, and for nothing before", () => {
+    const page = openPage("", parts, withStories);
+    expect(page.added).toEqual([]);
+    page.click("#/told");
+    expect(page.added.map((l) => l.href)).toEqual([...data("told"), ...exhibit, ...story]);
+    page.click("#/told");
+    page.click("#/told/s/x");
+    expect(page.added).toHaveLength(data("told").length + exhibit.length + story.length);
+    page.click("#/grid/o/x"); // only what is new: another exhibit's data, and the item's script that the story did not have
+    expect(page.added.slice(-3).map((l) => l.href)).toEqual([...data("grid"), item[0]]);
+  });
+
+  it.each([
+    ["Ctrl", { ctrlKey: true }, {}], ["Shift", { shiftKey: true }, {}], ["Alt", { altKey: true }, {}], ["Meta", { metaKey: true }, {}], ["the middle button", { button: 1 }, {}],
+    ["another tab as its target", {}, { target: "_blank" }], ["a script that has stopped it", { defaultPrevented: true }, {}],
+  ])("asks for nothing at a click with %s: the place does not open here", (_name, how, link) => {
+    const page = openPage("", parts, withStories);
+    page.click("#/told", how, link);
+    expect(page.added).toEqual([]);
+  });
+
+  it.each(["", "https://evil.example/#/told", "//evil.example", "javascript:alert(1)", "#//evil.example/x", "#/..%2ftold", "#/%74old", "index.html"])("asks for nothing at a click on a link to %j", (href) => {
+    const page = openPage("", parts, withStories);
+    page.click(href);
+    expect(page.added).toEqual([]);
+  });
+
+  it("asks for an item's scripts when a button opened it, and for the exhibit that Back returns to", () => {
+    const page = openPage("#/grid", parts, withStories);
+    const before = page.added.length;
+    page.press("#/grid/o/x");
+    expect(page.added.slice(before).map((l) => l.href)).toEqual(item);
+    page.move("#/told/notes");
+    expect(page.added.slice(before + item.length).map((l) => l.href)).toEqual([...data("told"), ...notes]);
+  });
+
+  it("asks at a click for no item's scripts where the exhibit has a recording: a recording opens without them", () => {
+    const o = (id: string, mediaType?: "sound") => ({ id: asObjectId(id), source: `${id}.x`, label: id, ...(mediaType ? { mediaType } : {}) });
+    const voices: Library = { ...shellLib, exhibits: [told("voices", { sections: [], objects: [o("p"), o("r", "sound")] })] };
+    const page = openPage("", parts, voices);
+    page.click("#/voices/o/r");
+    expect(scriptsIn(page.added)).toEqual(exhibit);
+    expect(scriptsFor("#/voices/o/p", voices)).toEqual([...exhibit, ...item]); // the first page: the reader itself asks for them there
+  });
+
+  it("asks at a click for the data only, when the reader has no list of its scripts", () => {
+    const page = openPage("", undefined, withStories);
+    page.click("#/told");
+    expect(page.added.map((l) => l.href)).toEqual(data("told"));
+  });
+
   it("reads the list of scripts from the reader's entry, and takes no list that is damaged", () => {
-    const has = (name: string) => ["chunk-S.js", "ExhibitView-E.js", "chunk-E.js", "Reader-R.js"].includes(name);
+    const has = (name: string) => ["chunk-S.js", "ExhibitView-E.js", "chunk-E.js", "Reader-R.js", "chunk-O.js", "NarrativeReader-N.js", "NotesPage-P.js"].includes(name);
     const read = (list: string) => readerParts(`/*! Archie reader */\n/*parts ${list}*/\nimport"./chunk-S.js";`, has);
     expect(read(JSON.stringify(parts))).toEqual(parts);
     expect(readerParts('/*! Archie reader */\nimport"./chunk-S.js";', has)).toBeUndefined();
     for (const bad of [
-      JSON.stringify(parts).slice(0, -3), "null", "[]", "{}", JSON.stringify({ ...parts, item: undefined }), JSON.stringify({ ...parts, item: "Reader-R.js" }), JSON.stringify({ ...parts, item: [1] }),
+      JSON.stringify(parts).slice(0, -3), "null", "[]", "{}", JSON.stringify({ ...parts, item: undefined }), JSON.stringify({ ...parts, story: undefined }), JSON.stringify({ ...parts, notes: undefined }), JSON.stringify({ ...parts, item: "Reader-R.js" }), JSON.stringify({ ...parts, item: [1] }),
       JSON.stringify({ ...parts, item: ["Reader-GONE.js"] }), // a name that this reader does not have
     ]) expect(read(bad), bad).toBeUndefined();
     expect(readerParts(`/*parts ${JSON.stringify({ ...parts, start: ['"><script>.js'] })}*/`, () => true)).toBeUndefined();

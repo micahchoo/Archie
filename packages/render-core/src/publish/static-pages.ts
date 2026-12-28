@@ -251,7 +251,7 @@ const FIRST_FONT = "source-sans-3-latin-wght-normal.woff2";
 
 /** The scripts of the reader that a place needs beside the entry. A browser learns of a script only from the one before
  *  it, and each of those steps is one more trip, so the page names them all. */
-export interface ReaderParts { start: string[]; exhibit: string[]; item: string[] }
+export interface ReaderParts { start: string[]; exhibit: string[]; item: string[]; story: string[]; notes: string[] }
 
 /** The list that packages/archie-viewer/build.mjs wrote into the entry, from the bundler's own facts. Undefined when it is
  *  not there, is damaged or names a file that this reader does not have: the page then asks for no script early, and works. */
@@ -259,9 +259,9 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
   const list = /^\/\*parts (.*)\*\/$/m.exec(entry.slice(0, 10_000))?.[1];
   if (!list) return undefined;
   try {
-    const { start, exhibit, item } = JSON.parse(list) as ReaderParts;
-    const good = [start, exhibit, item].every((names) => Array.isArray(names) && names.every((name) => /^[\w.-]+\.js$/.test(name) && has(name)));
-    return good ? { start, exhibit, item } : undefined;
+    const { start, exhibit, item, story, notes } = JSON.parse(list) as ReaderParts;
+    const good = [start, exhibit, item, story, notes].every((names) => Array.isArray(names) && names.every((name) => /^[\w.-]+\.js$/.test(name) && has(name)));
+    return good ? { start, exhibit, item, story, notes } : undefined;
   } catch {
     return undefined;
   }
@@ -288,8 +288,13 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
  * `fonts` are the declarations (`fontsForPage` of reader-fonts.ts). The page asks at once for the interface's font only: each other one
  * would take the slow line from the scripts, and comes when there is text in it.
  *
- * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of an exhibit and of an
- * item only when the address names one. A name that is gone from the server costs nothing but that request.
+ * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of an exhibit, an item, a
+ * story and a notes page only when the visitor goes to one. A name that is gone from the server costs nothing but that request.
+ *
+ * The visitor goes to a place with the page's address, a link, a button or Back, and each time the page asks for all that
+ * the place needs. It must not ask before: a browser can remember that a script did not arrive, and then the click fails
+ * also when the connection is good again. The listener for links runs before the reader's own, so that the reader finds
+ * its data already asked for. A button has no address, so its listener runs after the reader has written the new one.
  *
  * `version` changes with the entry's content. A host can let a browser keep the entry for minutes, and after a new
  * publish an old entry asks for parts that are gone. The new page then asks for the new entry, not for the kept one.
@@ -301,6 +306,11 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
 export function viewerShellHtml(library: Library, { version, generation, fonts = "", parts }: { version?: string; generation?: string; fonts?: string; parts?: ReaderParts | undefined } = {}): string {
   const g = generation ? `?g=${encodeURIComponent(generation)}` : ""; // as the reader asks for them
   const title = esc(library.title ?? "Library");
+  // An exhibit with a story opens with it. The reader learns that only from the exhibit's own file.
+  // And a recording opens without the scripts of a picture, which are the largest.
+  const slugs = (has: (e: Exhibit) => boolean) => JSON.stringify(listedExhibits(library).filter((e) => /^[a-z0-9-]+$/.test(e.slug) && has(e)).map((e) => e.slug));
+  const stories = slugs((e) => !!e.sections?.length);
+  const recordings = slugs((e) => e.objects.some((o) => (o.mediaType ?? "image") !== "image"));
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -326,17 +336,36 @@ ${(parts?.start ?? []).map((name) => `<link rel="modulepreload" href="./${TREE_V
   var reader = document.querySelector("archie-viewer");
   reader.setAttribute("src", new URL(".", location.href).href);
   if (location.hash.length > 1) reader.setAttribute("target", location.hash);
-  var slug = /^#\\/?([a-z0-9-]+)(?![^\\/?])/.exec(location.hash);
-  if (slug) ["manifest.json", "readings.json"].forEach(function (f) {
+  var asked = {};
+  function add(href, rel) {
+    if (asked[href]) return;
+    asked[href] = true;
     var l = document.createElement("link");
-    l.rel = "preload"; l.as = "fetch"; l.crossOrigin = ""; l.href = slug[1] + "/" + f${g ? ` + ${JSON.stringify(g)}` : ""};
+    l.rel = rel;
+    if (rel === "preload") { l.as = "fetch"; l.crossOrigin = ""; }
+    l.href = href;
     document.head.appendChild(l);
-  });${parts ? `
-  if (slug) ${JSON.stringify(parts.exhibit)}.concat(/^#\\/?[^\\/?]+\\/o\\/[^\\/?]/.test(location.hash) ? ${JSON.stringify(parts.item)} : []).forEach(function (f) {
-    var l = document.createElement("link");
-    l.rel = "modulepreload"; l.href = "./${TREE_VIEWER_DIR}/" + f;
-    document.head.appendChild(l);
-  });` : ""}
+  }
+  function ask(hash, first) {
+    var place = /^#\\/?([a-z0-9-]+)(?![^\\/?])\\/?([^\\/?]*)(\\/[^\\/?])?/.exec(hash);
+    if (!place) return;
+    ["manifest.json", "readings.json"].forEach(function (f) { add(place[1] + "/" + f${g ? ` + ${JSON.stringify(g)}` : ""}, "preload"); });${parts ? `
+    var page = place[2];
+    ${JSON.stringify(parts.exhibit)}.concat(
+      page === "o" && place[3] && (first || ${recordings}.indexOf(place[1]) < 0) ? ${JSON.stringify(parts.item)}
+      : page === "notes" ? ${JSON.stringify(parts.notes)}
+      : /^(s|narrative)?$/.test(page) && ${stories}.indexOf(place[1]) >= 0 ? ${JSON.stringify(parts.story)}
+      : []
+    ).forEach(function (f) { add("./${TREE_VIEWER_DIR}/" + f, "modulepreload"); });` : ""}
+  }
+  function here() { ask(location.hash); }
+  ask(location.hash, true);
+  addEventListener("hashchange", here);
+  addEventListener("click", here);
+  addEventListener("click", function (e) {
+    var link = e.composedPath().find(function (n) { return n.localName === "a"; });
+    if (link && !link.target && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) ask(link.getAttribute("href") || "");
+  }, true);
 })();
 </script>
 </body>

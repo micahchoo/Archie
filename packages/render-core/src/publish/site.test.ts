@@ -1173,7 +1173,7 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
       await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => files });
       return readText(fs, "viewer.html");
     };
-    const list = JSON.stringify({ start: ["chunk-XY.js"], exhibit: [], item: [] });
+    const list = JSON.stringify({ start: ["chunk-XY.js"], exhibit: [], item: [], story: [], notes: [] });
     const link = '<link rel="modulepreload" href="./_viewer/chunk-XY.js">';
     expect(await shellOf(list, (entry) => entry)).toContain(link);
     expect(await shellOf(list, (entry) => new Blob([entry]))).toContain(link);

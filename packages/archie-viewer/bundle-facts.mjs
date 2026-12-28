@@ -44,7 +44,8 @@ export function partsByPlace(metafile) {
     return eagerOutputs(metafile, basename(found)).map((path) => basename(path));
   };
   const [entry, ...start] = needs("packages/archie-viewer/src/index.ts");
-  const exhibit = needs("packages/reader/src/components/ExhibitView.svelte").filter((name) => name !== entry && !start.includes(name));
-  const item = needs("packages/reader/src/components/Reader.svelte").filter((name) => name !== entry && !start.includes(name) && !exhibit.includes(name));
-  return { start, exhibit, item };
+  const beside = (component, there) => needs(`packages/reader/src/components/${component}.svelte`).filter((name) => name !== entry && !there.includes(name));
+  const exhibit = beside("ExhibitView", start);
+  const [item, story, notes] = ["Reader", "NarrativeReader", "NotesPage"].map((component) => beside(component, [...start, ...exhibit]));
+  return { start, exhibit, item, story, notes };
 }
