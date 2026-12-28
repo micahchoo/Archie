@@ -27,6 +27,8 @@ test.describe("a cited note resolves from its address (V100)", () => {
     await goOffline(page);
     await page.goto(`./#/screenshots/a/${note.ulid}`);
 
+    await expect(page.locator("button.arrival")).toContainText("You followed a link to this note"); // first: it fades after 6 s
+
     // The note card carries the cited note's OWN body — not merely "a note is open". Asserting that
     // some card appeared would pass against a resolver that landed on the first note of the exhibit,
     // which is exactly the plausible-looking wrong answer this bug produced.

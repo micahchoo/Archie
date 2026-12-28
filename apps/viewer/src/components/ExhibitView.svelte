@@ -170,7 +170,10 @@
       // (the hash is slug-qualified now, so ExhibitView no longer reads location.hash itself). Same
       // path the search overlay (Q-4) and keyboard index activation (Q-5) take — see arriveAtNote.
       // The xywh sub-region (4.2) rides along so the camera fits the cited region, not the note's bounds.
-      if (noteId) arriveAtNote(noteId, xywh);
+      if (noteId && arriveAtNote(noteId, xywh)) {
+        chromeVisible = true;
+        setTimeout(() => (chromeVisible = false), 6000);
+      }
     } catch (e) {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
       // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit —
@@ -258,18 +261,19 @@
   // a DIALOG, so it never joins the floating chrome Archie-40fe cleared off the canvas.
   let citeOpen = $state(false);
 
-  /** What the reader is looking at, in words — the panel's heading and its citation title. */
+  /** What the reader is looking at, in words — the Cite button's label, the panel's heading and its
+   *  citation title. One derivation, so the button cannot name a different thing than the panel cites. */
   const citeSubject = $derived.by(() => {
     const note = locusNote ? noteById(locusNote, data) : undefined;
-    if (note) return { title: noteTitleOf(note), type: "graphic" as const, rights: undefined };
+    if (note) return { kind: "note", title: noteTitleOf(note), type: "graphic" as const, rights: undefined };
     const objId = layout?.type === "narrative" ? indexObjectId : selectedObjectId;
     const obj = objId ? data?.objects.find((o) => o.id === objId) : undefined;
-    if (obj) return { title: obj.label, type: "graphic" as const, rights: objectRightsOf(obj.id) };
+    if (obj) return { kind: obj.mediaType === "sound" || obj.mediaType === "video" ? "recording" : "image", title: obj.label, type: "graphic" as const, rights: objectRightsOf(obj.id) };
     const sec = layout?.type === "narrative" && locusSection
       ? layout.sections?.find((x) => x.id === locusSection)
       : undefined;
-    if (sec) return { title: sec.title, type: "chapter" as const, rights: undefined };
-    return { title: data?.title ?? slug, type: "webpage" as const, rights: exhibitRights };
+    if (sec) return { kind: "section", title: sec.title, type: "chapter" as const, rights: undefined };
+    return { kind: "exhibit", title: data?.title ?? slug, type: "webpage" as const, rights: exhibitRights };
   })
 
   /** A note's first line of body text, trimmed — enough to name it without pasting the whole note. */
@@ -313,13 +317,15 @@
   });
 
   // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
-  // (active reading · selected object · arrived note · arrival chrome). Called from onMount for a deep
-  // link AND exposed for imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a
-  // note by calling this, so every "go to this note" path lands identically. No-ops before load (no data).
+  // (active reading · selected object · arrived note). Called from onMount for a deep link AND exposed for
+  // imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a note by calling this, so
+  // every "go to this note" path lands identically. No-ops before load (no data).
+  // Returns whether the note was found: only onMount then says "You followed a link", because a reader
+  // who chose the note in the finder did not. A missing note is announced here, for every caller.
   // `region` belongs to the link that carried it, so every other jump clears it: a region left from an
   // earlier link would frame, and be cited as part of, a note it does not describe.
-  function arriveAtNote(targetNote: string, region: string | null = null) {
-    if (!data || !layout) return;
+  function arriveAtNote(targetNote: string, region: string | null = null): boolean {
+    if (!data || !layout) return false;
     arrivedRegion = region;
     const arrival = locate(targetNote, data, layout.objects);
     if (arrival) {
@@ -333,8 +339,7 @@
       // against `annotation.id`. Passing the URL segment on was the second half of V100.
       arrivedNote = arrival.noteId; // → Reader/NarrativeReader initialSelected → fitBounds
       linkMissing = false;
-      chromeVisible = true;
-      setTimeout(() => (chromeVisible = false), 6000);
+      chromeVisible = false; // a notice still up is about an earlier arrival
     } else {
       // The cited note is gone — notes are append-only/tombstoned (ADR-0003), so old citation links
       // outlive their targets. Don't strand a link-follower silently (#8): still raise the arrival
@@ -342,6 +347,7 @@
       linkMissing = true;
       announceMiss();
     }
+    return !!arrival;
   }
 
   // Finder accelerators (Q-4): Cmd/Ctrl-K and `/` open the finder from anywhere in the exhibit. `/` is
@@ -693,8 +699,8 @@
        Prior art: clover-iiif docks its item strip below the canvas as flow siblings; tropy is the
        counter-example. See ADR-0019, layout row. -->
   <div class="chrome-dock">
-    <button class="cite-trigger" onclick={() => (citeOpen = true)} aria-label="Cite this view">
-      <span class="mark" aria-hidden="true">❝</span><span class="lbl">Cite</span>
+    <button class="cite-trigger" onclick={() => (citeOpen = true)}>
+      <span class="mark" aria-hidden="true">❝</span><span class="lbl">Cite {citeSubject.kind}</span>
     </button>
 
     <!-- Filmstrip (Phase 4): the shared survey-and-jump strip. One instance for BOTH readers — clicking a
@@ -848,9 +854,19 @@
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em;
     transition: color 160ms ease;
   }
+  /* As wide as its longest label ("Cite recording"): the label changes while a recording plays through its
+     notes, and the item strip beside it must not move each time. */
+  .cite-trigger { min-width: 12.5em; justify-content: center; }
   .cite-trigger:hover, .finder-trigger:hover { color: var(--accent-2); }
   .cite-trigger .mark, .finder-trigger .glass { font-size: 1rem; line-height: 1; }
   .finder-trigger .kbd { font-family: var(--font-mono), monospace; font-size: 0.65rem; letter-spacing: 0.1em; color: var(--ink-canvas-muted); }
+
+  /* On a phone the label takes two lines and the keyboard hint goes, so the item strip keeps its room. */
+  @media (max-width: 600px) {
+    .cite-trigger { min-width: 8.5em; padding-inline: var(--space-2); text-align: left; }
+    .cite-trigger .lbl { width: min-content; }
+    .finder-trigger .kbd { display: none; }
+  }
 
   .arrival .seal { color: var(--accent-2); font-size: 1rem; }
   .arrival .dismiss {
