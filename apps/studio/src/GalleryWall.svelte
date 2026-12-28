@@ -30,7 +30,7 @@
          libraries still carry exhibit-local "o<n>" ids that collide outright (Archie-9ea8). -->
     {#each images as im (im.exhibitSlug + "/" + im.objectId)}
       <li>
-        <button class="tile" onclick={() => onopenobject(im.exhibitSlug, im.objectId)}
+        <button class="tile" data-exhibit={im.exhibitSlug} data-object={im.objectId} onclick={() => onopenobject(im.exhibitSlug, im.objectId)}
           title={`${im.title} — ${im.exhibitTitle}`}>
           <GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} tileSource={im.tileSource} alt={im.title} />
           <span class="cap">

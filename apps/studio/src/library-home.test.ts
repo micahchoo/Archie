@@ -72,6 +72,11 @@ describe("sortExhibits", () => {
   it("the largest exhibit is first, and equal sizes keep library order", () => {
     expect(titles("items")).toEqual(["box 2", "Box 10", "Atlas"]);
   });
+  it("the last changed exhibit is first, and those without a date keep library order after it", () => {
+    const at = (title: string, changedAt?: string) => ({ ...ex(title, 1), ...(changedAt ? { changedAt } : {}) });
+    const dated = [at("never"), at("spring", "2026-04-02T10:00:00Z"), at("not since"), at("today", "2026-12-27T09:00:00.500Z")];
+    expect(sortExhibits(dated, "recent").map((e) => e.title)).toEqual(["today", "spring", "never", "not since"]);
+  });
   it("library order is the default and no sort changes the library itself", () => {
     expect(titles("library")).toEqual(["Box 10", "box 2", "Atlas"]);
   });

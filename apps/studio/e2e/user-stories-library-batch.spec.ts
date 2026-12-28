@@ -1,7 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
+import { drawBox } from './draw-box.js';
 import { chooseFiles } from './from-computer.js';
+import { expectNoteSaved } from './persisted-targets.js';
 import { expectStored, storedExhibits } from './stored-text.js';
 
 const voynich = resolve(process.cwd(), 'public/voynich');
@@ -175,6 +177,8 @@ test('the library search field does not move when the view changes or a search s
   const left = async () => (await search.boundingBox())!.x;
   const allImages = page.getByRole('button', { name: 'All images', exact: true });
   const start = await left();
+  const sortLeft = async () => (await page.getByRole('combobox', { name: 'Sort exhibits' }).boundingBox())!.x;
+  const sortStart = await sortLeft();
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   expect(await left()).toBe(start);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -183,7 +187,7 @@ test('the library search field does not move when the view changes or a search s
   expect(await left()).toBe(start);
   await search.fill('Alpha');
   await expect(page.getByText('Exhibits (1)', { exact: true })).toBeVisible();
-  await expect(allImages).toBeVisible();
+  expect(await sortLeft()).toBe(sortStart);
   expect(await left()).toBe(start);
 });
 
@@ -376,4 +380,127 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
   await chooseFiles(page, [resolve(voynich, 'script.jpg')]);
   await page.getByRole('button', { name: 'Add to exhibit' }).click();
   await expect(page.getByRole('combobox', { name: 'View media items as' })).toHaveValue('list');
+});
+
+/** An exhibit of one photo, with the photo's own name. */
+async function createWithPhoto(page: import('@playwright/test').Page, title: string, photo: string) {
+  await page.getByRole('button', { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [resolve(voynich, photo)]);
+  await page.getByRole('dialog').getByRole('textbox').first().fill(title);
+  await page.getByRole('button', { name: 'Create exhibit', exact: true }).click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expectStored(page, title);
+  await page.getByRole('button', { name: /Exhibits/ }).first().click();
+}
+
+test('Back in Archie returns to the exhibit, or the image on the wall, that was opened from the library', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const back = () => page.getByRole('button', { name: /Exhibits/ }).first().click();
+  await page.goto('/studio/');
+  await createWithPhoto(page, 'Alpha', 'script.jpg');
+  await createEmpty(page, 'Beta');
+  await createEmpty(page, 'Gamma');
+  await createEmpty(page, 'Delta');
+
+  const openFrom = async (title: string) => {
+    await card(page, title).scrollIntoViewIfNeeded();
+    const left = await scrollY();
+    await card(page, title).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    return left;
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const left = await openFrom('Gamma');
+  expect(left).toBeGreaterThan(100);
+  await back();
+  await expect(card(page, 'Gamma')).toBeFocused();
+  expect(await scrollY()).toBe(left);
+
+  // The browser's own Back leads to the same place.
+  await openFrom('Gamma');
+  await page.goBack();
+  await expect(card(page, 'Gamma')).toBeFocused();
+  expect(await scrollY()).toBe(left);
+
+  // An image on the wall. The examples' shelf is open again when the way back is to one of them.
+  await page.getByRole('button', { name: 'All images', exact: true }).click();
+  await page.getByRole('button', { name: /^\W*Examples/ }).click();
+  const tile = page.locator('.tile[data-exhibit="voynich"]').last();
+  const id = await tile.getAttribute('data-object');
+  await tile.click();
+  await expect(page).toHaveURL(new RegExp(`voynich/o/${id}`));
+  await page.goBack();
+  await back();
+  await expect(page.locator(`.tile[data-exhibit="voynich"][data-object="${id}"]`)).toBeFocused();
+  await expect(page.locator(`.tile[data-exhibit="voynich"][data-object="${id}"]`)).toBeInViewport();
+});
+
+test('"Recently changed" puts the exhibit you worked on last first, also after only a note, and says when', async ({ page }) => {
+  const sort = page.getByRole('combobox', { name: 'Sort exhibits' });
+  const inOrder = (...titles: string[]) => expect(page.locator('main > ul .title')).toHaveText(titles);
+  await page.goto('/studio/');
+  await createWithPhoto(page, 'Alpha', 'script.jpg');
+  await createEmpty(page, 'Beta');
+  await createEmpty(page, 'Gamma');
+  await expect(page.locator('main > ul')).not.toContainText('just now'); // the time is said only where it explains the order
+  await sort.selectOption({ label: 'Recently changed' });
+  await inOrder('Gamma', 'Beta', 'Alpha');
+
+  // To look at an exhibit is not to change it.
+  await card(page, 'Beta').click();
+  await expect(page.getByRole('heading', { name: 'Beta' })).toBeVisible();
+  await page.getByRole('button', { name: /Exhibits/ }).first().click();
+  await inOrder('Gamma', 'Beta', 'Alpha');
+
+  await card(page, 'Alpha').click();
+  await page.locator('.plate').first().click();
+  await page.getByRole('button', { name: 'Box', exact: true }).click();
+  const plate = (await page.locator('.canvas-plate').boundingBox())!;
+  const from = [plate.x + plate.width * 0.45, plate.y + plate.height * 0.4] as const;
+  await drawBox(page, from, [from[0] + 50, from[1] + 50]);
+  await page.locator('.note-editor-region textarea').fill('A second hand');
+  await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
+  await expectNoteSaved(page, 'A second hand');
+  await page.goBack();
+  await page.getByRole('button', { name: /Exhibits/ }).first().click();
+  await inOrder('Alpha', 'Gamma', 'Beta');
+  await expect(card(page, 'Alpha')).toContainText('1 media item · just now');
+
+  await page.reload();
+  await expect(sort).toHaveValue('recent');
+  await inOrder('Alpha', 'Gamma', 'Beta');
+});
+
+test('search finds an exhibit by its details and by its media, says why, and leads to each group', async ({ page }) => {
+  await page.goto('/studio/');
+  await createWithPhoto(page, 'Alpha', 'script.jpg');
+  await createEmpty(page, 'Beta');
+  await createEmpty(page, 'Transcript');
+  await page.getByRole('button', { name: 'Details — Beta' }).click();
+  await page.getByRole('dialog').getByPlaceholder(/description of this exhibit/).fill('Notes on the script');
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
+  const found = page.locator('.results .card').filter({ hasNotText: 'Example' });
+  await search.fill('script');
+  await expect(found.locator('.title')).toHaveText(['Beta', 'Transcript', 'Alpha']); // library order, and media last
+  await expect(found.nth(0)).toContainText('found in its details');
+  await expect(found.nth(1)).not.toContainText('found');
+  await expect(found.nth(2)).toContainText('1 media item · 1 found');
+
+  // However many exhibits there are, one press leads to the media.
+  await page.setViewportSize({ width: 390, height: 520 });
+  const media = page.getByRole('heading', { name: /^Media/ });
+  await expect(media).not.toBeInViewport();
+  await page.getByRole('group', { name: 'Search results' }).getByRole('button', { name: 'Media' }).click();
+  await expect(media).toBeFocused();
+  await expect(media).toBeInViewport({ ratio: 1 });
+  const bar = (await page.getByRole('button', { name: /New exhibit/ }).boundingBox())!;
+  expect((await media.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
+
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(card(page, 'Transcript')).toBeVisible();
 });

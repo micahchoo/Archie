@@ -39,6 +39,42 @@ describe("library-meta store (rune wrapper)", () => {
     expect(lib.meta.exhibits[0]!.summary).toBe(full); // the final coalesced state persisted
   });
 
+  it("every edit of an exhibit dates that exhibit only, and shown or library-wide changes date none", async () => {
+    const two = (): LibraryMeta => ({ exhibits: ["a", "b"].map((slug) => ({ id: slug, slug, title: slug, objects: [{ id: "o1", source: "", label: "" }] })) });
+    const obj = { id: "o2", source: "", label: "" };
+    const edits: ((lib: ReturnType<typeof createLibraryStore>) => unknown)[] = [
+      (lib) => lib.patchExhibit("a", { title: "A" }),
+      (lib) => lib.patchExhibits(["a"], { rights: "x" }),
+      (lib) => lib.patchObject("a", "o1", { label: "x" }),
+      (lib) => lib.appendObject("a", obj),
+      (lib) => lib.appendObjects("a", [obj]),
+      (lib) => lib.setObjects("a", []),
+      (lib) => lib.removeObjects("a", ["o1"]),
+      (lib) => lib.notesChanged("a"),
+    ];
+    vi.setSystemTime("2026-12-27T10:00:00Z");
+    for (const edit of edits) {
+      const lib = createLibraryStore(two());
+      await edit(lib);
+      expect(lib.meta.exhibits.map((e) => e.changedAt), String(edit)).toEqual(["2026-12-27T10:00:00.000Z", undefined]);
+    }
+    const lib = createLibraryStore(two());
+    lib.patchLibrary({ title: "L" });
+    lib.setMeta(two());
+    expect(lib.meta.exhibits.some((e) => e.changedAt)).toBe(false);
+  });
+
+  it("notes that change again and again do not write library.json each time, but the order stays right", async () => {
+    const lib = createLibraryStore({ exhibits: ["a", "b"].map((slug) => ({ id: slug, slug, title: slug, objects: [] })) });
+    for (let i = 0; i < 20; i++) { lib.notesChanged("a"); await vi.advanceTimersByTimeAsync(1000); }
+    expect(saveLibraryMeta).toHaveBeenCalledTimes(1);
+    lib.notesChanged("b"); await vi.advanceTimersByTimeAsync(1000);
+    lib.notesChanged("a"); await vi.advanceTimersByTimeAsync(1000); // "b" was the newest
+    expect(saveLibraryMeta).toHaveBeenCalledTimes(3);
+    const [a, b] = lib.meta.exhibits;
+    expect(a!.changedAt! > b!.changedAt!).toBe(true);
+  });
+
   it("setMeta does NOT persist (boot reconcile / replaceProjectFrom keep their own timing)", async () => {
     const onAfterPersist = vi.fn();
     const lib = createLibraryStore(initial(), { onAfterPersist });

@@ -664,13 +664,13 @@
        When something's selected, a distinct tray carries the bulk actions. -->
   {#if objects.length > 0}
     <div class="toolbar">
-      <div class="tb-search">
+      <div class="search-field">
         <label>
           <span class="glass" aria-hidden="true">⌕</span>
           <input type="search" placeholder="Search titles" bind:this={searchInput} bind:value={search} aria-label="Search media titles" />
         </label>
         <span class="tb-count" role="status">{searching ? `${displayObjects.length} of ${objects.length}` : ""}</span>
-        {#if search}<button type="button" class="tb-clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
+        {#if search}<button type="button" class="clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
       </div>
       <label class="sort-field">
         <span>Sort</span>
@@ -1239,16 +1239,7 @@
 
   /* --- Organizing toolbar (Phase 2) — one quiet row under the header: find · sort · select. --- */
   .toolbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); flex-wrap: wrap; }
-  .tb-search { display: inline-flex; align-items: center; gap: var(--space-2); width: 17rem; box-sizing: border-box; padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); } /* fixed width: the count and Clear come and go without moving the controls beside it */
-  .tb-search label { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--space-2); }
-  .tb-search .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
-  .tb-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); flex: 1; min-width: 0; }
-  .tb-search input::-webkit-search-cancel-button { display: none; } /* it goes away with the focus; .tb-clear stays */
   .tb-count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
-  .tb-clear { position: relative; flex: none; cursor: pointer; background: none; border: none; padding: 0 var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
-  .tb-clear::after { content: ""; position: absolute; inset: -0.6rem; } /* a larger target than the glyph (O9) */
-  .tb-clear:hover { color: var(--ink-canvas-primary); }
-  .tb-search input::placeholder { color: var(--ink-canvas-muted); }
   /* Archie-3b9f: same visual weight as the toolbar's other controls — this is a deliberate action, not
      a primary call to action, so it must not out-shout the sort it sits beside. */
   .tb-commit { font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); cursor: pointer; white-space: nowrap; }

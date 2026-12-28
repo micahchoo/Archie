@@ -23,12 +23,13 @@
   import HelpMenu from "./HelpMenu.svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
-  import { tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, filterExhibits, filterImages, createSearchDebouncer } from "./gallery-data.js";
-  import { examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, whyFound, createSearchDebouncer } from "./gallery-data.js";
+  import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, allSelected, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
   import { typingInField } from "./shortcuts.js";
+  import { isTauri } from "./tauri-fs.js";
   import { viewPrefs, type LibrarySort, type OverviewDensity } from "./view-prefs.svelte.js";
   import { receiveFolderDrop } from "./folder-drop.js";
 
@@ -79,6 +80,7 @@
     identity = "",
     onidentity,
     gallerySearch = $bindable(""),
+    cameFrom,
   }: {
     exhibits: ExhibitMeta[];
     /** "2 new notes" per exhibit slug (Archie-abf9, decision Archie-d71c part 3c) — an
@@ -162,7 +164,21 @@
     // (The Exhibits/All-images lens is a PERSISTED view preference owned elsewhere — not bindable here.) ---
     /** The shared search box text (filters the active view). */
     gallerySearch?: string;
+    /** Where the person was on this page, and the exhibit (or the media item on the wall) they opened from it. */
+    cameFrom?: LibraryPlace | undefined;
   } = $props();
+
+  // Archie's Back returns to the exhibit, as the browser's does. The scroll place first, so that nothing moves; then
+  // the card has the focus, and comes into view if a new sort order has put it somewhere else.
+  onMount(() => {
+    if (!cameFrom) return;
+    window.scrollTo(0, cameFrom.top);
+    const at = `[data-exhibit="${CSS.escape(cameFrom.slug)}"]`;
+    const left = (cameFrom.objectId !== undefined && document.querySelector<HTMLElement>(`.tile${at}[data-object="${CSS.escape(cameFrom.objectId)}"]`))
+      || document.querySelector<HTMLElement>(at);
+    left?.focus({ preventScroll: true });
+    left?.scrollIntoView({ block: "nearest" });
+  });
 
   let rightsOpen = $state(false);
   // Both parts of a drawer at once: the markup asks for the second only after it has the first.
@@ -185,7 +201,7 @@
   // playground is what they see first. A later manual toggle is the user's own call from then on, never
   // silently re-decided by a render some unrelated prop change triggers — `untrack` says that on purpose
   // (else Svelte's state_referenced_locally check flags the intentional one-time read as a likely bug).
-  let examplesOpen = $state(untrack(() => examplesDefaultOpen(exhibits.filter((e) => !isTemplate(e.slug)).length)));
+  let examplesOpen = $state(untrack(() => examplesDefaultOpen(exhibits.filter((e) => !isTemplate(e.slug)).length) || (!!cameFrom && isTemplate(cameFrom.slug))));
 
   // Recents is a small disclosure now (Archie-2308), not a permanent list — collapsed by default.
   let recentsOpen = $state(false);
@@ -193,8 +209,7 @@
   // Unified search (Archie-2308): the box always filters BOTH corpora — filterExhibits/filterImages via
   // the shared matchesTitle primitive. The lens (below) governs BROWSING only, while the query is empty;
   // a non-empty query renders BOTH result groups regardless of lens (W7's silent scope switch eliminated —
-  // Archie-2308 resolution), so the lens toggle is inactive while a search is live (nothing left for it to
-  // govern) but keeps its place: a bar that loses a control under the typing hand reads as broken.
+  // Archie-2308 resolution). While a search is live, the lens' place in the bar holds the way to each group.
   // The lens is a persisted VIEW PREFERENCE (Archie-a9fc / CONTEXT.md Navigation § "View preference") — last choice wins and survives app restarts, read through the same shared store as
   // ExhibitOverview's Grid/List toggle. `gallerySearch` is a bindable prop (transient screen state,
   // ADR-0024 #6 — see $props above), never persisted. The wall reads the library LIVE (flatten OPFS meta)
@@ -243,6 +258,18 @@
     const hidden = first.getBoundingClientRect().top - libraryBar.getBoundingClientRect().bottom;
     if (hidden < 0) window.scrollBy(0, hidden);
   }
+  /** To one of the two groups that a search found, past however many the other one has. */
+  function showGroup(id: string) {
+    const head = document.getElementById(id);
+    head?.scrollIntoView();
+    head?.focus({ preventScroll: true });
+  }
+  function clearSearch() {
+    gallerySearch = "";
+    searchDebouncer.schedule("");
+    searchInput?.focus();
+  }
+  let searchInput = $state<HTMLInputElement>();
   function setLens(view: "exhibits" | "wall") {
     viewPrefs.setGalleryView(view);
     void showFromStart();
@@ -258,10 +285,11 @@
     void showFromStart();
   }
 
-  const shownExhibits = $derived(filterExhibits(inOrder, filterQuery));
   const shownImages = $derived(filterImages(allImages, filterQuery));
-  // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (rests the now-moot
-  // lens) and the body (renders both result groups) into "search results" mode, regardless of the persisted
+  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages : []));
+  const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits)));
+  // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (the now-moot lens
+  // becomes the way to each group of results) and the body (renders both result groups) into "search results" mode, regardless of the persisted
   // lens. Gated on filterQuery (not the raw gallerySearch) so this mode-switch never outpaces the filtered
   // results it's supposed to be showing — flipping on the instant keystroke would otherwise render the
   // "results" chrome around a still-stale (pre-debounce) shownExhibits/shownImages for one frame.
@@ -526,6 +554,7 @@
     {@const cover = coverOf(ex)}
     {@const canSelect = !isTemplate(ex.slug)}
     {@const selected = selection.has(ex.slug)}
+    {@const why = whyFound(ex, filterQuery, mediaHits)}
     <li class="card-wrap">
       <!-- In select-mode a selectable card is a TOGGLE (aria-pressed reflects it); a template is inert
            there and off-mode it opens the exhibit (onCardClick routes both). -->
@@ -539,7 +568,7 @@
           <span class="cover"><GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" /></span>
         {/if}
         <span class="title" title={ex.title}>{ex.title}</span>
-        <span class="meta">{ex.objects.length} {ex.objects.length === 1 ? "media item" : "media items"}{#if ex.unlisted}{" · "}<span class="hidden-mark">Hidden{" "}<span class="from">from gallery</span></span>{/if}</span>
+        <span class="meta">{ex.objects.length} {ex.objects.length === 1 ? "media item" : "media items"}{#if why}{" · "}{why}{:else if viewPrefs.librarySort === "recent" && canArrange && ex.changedAt && canSelect}{" · "}{ago(Date.parse(ex.changedAt))}{/if}{#if ex.unlisted}{" · "}<span class="hidden-mark">Hidden{" "}<span class="from">from gallery</span></span>{/if}</span>
       </button>
       <!-- Per-card pencil (Archie-79be): edit this exhibit's title/description/credit + remove, without
            opening it. A SIBLING of the card button (no button-in-button); sits over the top-right corner.
@@ -547,8 +576,8 @@
            tooltip always "Details" for the uniform hover presentation — but the accessible name carries
            the per-item scope (APG label-in-name: starts with the visible word "Details", then the item),
            so screen-reader users tabbing a grid of cards can still tell them apart. -->
-      <button class="edit-meta details-pencil" title="Details" aria-label={`Details — ${ex.title}`}
-        onclick={() => (editingSlug = ex.slug)}>✎</button>
+      {#if !selectMode}<button class="edit-meta details-pencil" title="Details" aria-label={`Details — ${ex.title}`}
+        onclick={() => (editingSlug = ex.slug)}>✎</button>{/if}
     </li>
   {/snippet}
 
@@ -558,17 +587,25 @@
   {#if exhibits.length > 0}
   <div class="library-bar" bind:this={libraryBar}>
     <div class="gallery-bar">
-      <div class="views" role="group" aria-label="Library view" title={hasQuery ? "Search looks in exhibits and images" : undefined}>
-        <button type="button" class:on={!hasQuery && galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} disabled={hasQuery} onclick={() => setLens("exhibits")}>Exhibits{ownExhibits.length > 0 ? ` (${ownExhibits.length})` : ""}</button>
+      {#if hasQuery}
+      <div class="views" role="group" aria-label="Search results">
+        <button type="button" disabled={shownExhibits.length === 0} onclick={() => showGroup("found-exhibits")}>Exhibits</button>
+        <button type="button" disabled={shownImages.length === 0} onclick={() => showGroup("found-media")}>Media</button>
+      </div>
+      {:else}
+      <div class="views" role="group" aria-label="Library view">
+        <button type="button" class:on={galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} onclick={() => setLens("exhibits")}>Exhibits{ownExhibits.length > 0 ? ` (${ownExhibits.length})` : ""}</button>
         {#if allImages.length > 0}
-          <button type="button" class:on={!hasQuery && galleryView === "wall"} aria-pressed={galleryView === "wall"} disabled={hasQuery} onclick={() => setLens("wall")}>All images</button>
+          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All images</button>
         {/if}
       </div>
+      {/if}
       {#if exhibitsShown && canArrange}
         <label class="sort-field">
           <span>Sort</span>
           <select value={viewPrefs.librarySort} onchange={setSort} aria-label="Sort exhibits">
             <option value="library">Library order</option>
+            <option value="recent">Recently changed</option>
             <option value="name">Name</option>
             <option value="items">Number of items</option>
           </select>
@@ -589,12 +626,15 @@
         <button type="button" class="select-toggle" class:on={selectMode} aria-pressed={selectMode}
           onclick={toggleSelectMode}>{selectMode ? "Done" : "Select"}</button>
       {/if}
-      <label class="g-search">
-        <span class="glass" aria-hidden="true">⌕</span>
-        <input type="search" value={gallerySearch} oninput={onGallerySearchInput}
-          placeholder="Search library"
-          aria-label="Search exhibits and media" />
-      </label>
+      <div class="search-field">
+        <label>
+          <span class="glass" aria-hidden="true">⌕</span>
+          <input type="search" value={gallerySearch} oninput={onGallerySearchInput} bind:this={searchInput}
+            placeholder="Search library"
+            aria-label="Search exhibits and media" />
+        </label>
+        {#if gallerySearch}<button type="button" class="clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
+      </div>
       {#if !inviteTile}
         <button type="button" class="new-exhibit" onclick={() => openCreate()}><span aria-hidden="true">+</span> <span>New exhibit</span></button>
       {/if}
@@ -641,7 +681,7 @@
   {#if hasQuery}
     <!-- Unified search results (Archie-2308): both corpora, regardless of lens. -->
     <section class="results">
-      <h2 class="group-head">Exhibits ({shownExhibits.length})</h2>
+      <h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
       {#if shownExhibits.length === 0}
         <p class="no-match">No exhibits match “{filterQuery.trim()}”.</p>
       {:else}
@@ -649,7 +689,7 @@
           {#each shownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
         </ul>
       {/if}
-      <h2 class="group-head">Media ({shownImages.length})</h2>
+      <h2 class="group-head" id="found-media" tabindex="-1">Media ({shownImages.length})</h2>
       <GalleryWall images={shownImages} query={filterQuery} {onopenobject} />
     </section>
   {:else}
@@ -665,6 +705,7 @@
             <span class="plus" aria-hidden="true">+</span>
             <span class="label">New exhibit</span>
           </button>
+          {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
         </li>
       {/if}
     </ul>
@@ -792,6 +833,8 @@
   }
   .new:hover, .new:focus-visible { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
   .plus { font-family: var(--font-display); font-weight: 300; font-size: 1.6rem; line-height: 1; color: var(--ink-canvas-muted); }
+  .drop-hint { margin: var(--space-2) 0 0; font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
   .new .label { font-family: var(--font-body); font-size: 1rem; color: var(--ink-canvas-secondary); }
 
   /* Compact: the same card, small. */
@@ -833,16 +876,13 @@
     .library-bar ~ :global(* :is(a, button)) { scroll-margin-top: 12rem; }
   }
   .gallery-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-  .views { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
-  .views button { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: 6px var(--space-4); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
-  .views button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+  .views { display: inline-flex; min-width: 17.5rem; /* the same in a search, so that nothing beside it moves */ border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
+  .views button { flex: 1 1 auto; white-space: nowrap; font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: 6px var(--space-4); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
   .views button:disabled { opacity: 0.5; cursor: default; }
-  .g-search { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
-  .g-search .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
-  .g-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); width: 9rem; }
+  .views button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+  .gallery-bar .search-field { margin-left: auto; width: clamp(11.5rem, 100vw - 66rem, 17rem); } /* what one row leaves for it */
   .new-exhibit { flex: none; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.02em; padding: 6px var(--space-4); background: var(--accent); color: var(--ink-on-accent); border: 1px solid var(--accent); border-radius: var(--radius-sm); transition: background 160ms ease; }
   .new-exhibit:hover { background: var(--accent-hover); }
-  .g-search input::placeholder { color: var(--ink-canvas-muted); }
 
   /* --- Exhibit multi-select (Phase 2, §9) — quiet chrome that borrows the overview's idiom. --- */
   /* Select entry: same tracked-mono signal-chrome as the .views toggle; .on when select-mode is armed. */
@@ -858,15 +898,14 @@
   /* Narrow: lens, Sort, View and Select on one row, search and New exhibit on the next, whichever of them are there. */
   @media (max-width: 76rem) {
     .gallery-bar { gap: var(--space-2); }
+    .views { min-width: 14rem; }
     .views button, .select-toggle { padding-inline: var(--space-2); letter-spacing: 0.08em; }
-    .g-search { flex: 1 1 calc(100% - 10rem); min-width: 0; }
-    .g-search input { width: 100%; }
+    .gallery-bar .search-field { flex: 1 1 calc(100% - 10rem); min-width: 0; }
   }
   /* Narrower: Sort, View and Select get a row between those two. The view row then scrolls away and the other rows
      stay, so the bar takes no more of the screen than without Sort. Keyboard focus brings the view row back. */
   @media (max-width: 49rem) {
     .views { flex: 1 0 100%; }
-    .views button { flex: 1; }
     .sort-field { flex: 1 1 calc(50% - 3rem); min-width: 0; }
     .sort-field select { flex: 1; min-width: 0; }
     .library-bar:has(.sort-field):not(:has(.views :focus-visible)) { top: calc(-1.75rem - var(--space-2)); }
@@ -882,10 +921,14 @@
 
   /* Phone: tighter controls. */
   @media (max-width: 35rem) {
+    .library { --edge: var(--space-4); }
     .hdr-actions { gap: var(--space-1); }
     .librights { padding-inline: var(--space-2); letter-spacing: 0.08em; }
     .sort-field span { display: none; }
     .sort-field select { padding-inline: var(--space-1); }
+    .sort-field:not(.sort-field + *) { flex-basis: calc(50% - 2.25rem); } /* room for “Recently changed” */
+    .sort-field + .sort-field { flex: 0 1 calc(50% - 3.75rem); }
+    .select-toggle { padding-inline: var(--space-1); }
   }
 
   /* Selection summary bar: the count + Select-all/Clear + the bulk actions. Mirrors ExhibitOverview's
@@ -939,5 +982,7 @@
 
   /* Unified search results (Archie-2308 item 3) — both corpora, labeled, regardless of the browsing lens. */
   .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-canvas-muted); }
+  .results { padding-top: var(--space-3); }
+  .results .group-head { scroll-margin-top: 6rem; }
   .results .group-head:not(:first-child) { margin-top: var(--space-10); }
 </style>

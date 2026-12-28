@@ -176,6 +176,18 @@ button { border: 0; }
 /* Visually hidden, still read by assistive technology. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+/* A search with its Clear, in the library's bar and the exhibit's. One width, so that Clear and a count come and go
+   without moving the controls beside it. The browser's own clear button goes away with the focus. */
+.search-field { display: inline-flex; align-items: center; gap: var(--space-2); width: 17rem; box-sizing: border-box; padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
+.search-field label { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--space-2); }
+.search-field .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
+.search-field input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); flex: 1; min-width: 0; }
+.search-field input::placeholder { color: var(--ink-canvas-muted); }
+.search-field input::-webkit-search-cancel-button { display: none; }
+.search-field .clear { position: relative; flex: none; cursor: pointer; background: none; border: none; padding: 0 var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
+.search-field .clear::after { content: ""; position: absolute; inset: -0.6rem; } /* a larger target than the glyph */
+.search-field .clear:hover { color: var(--ink-canvas-primary); }
+
 /* The sort control, one look in the library and in the exhibit overview: a quiet label and a native select. */
 .sort-field {
   display: inline-flex;

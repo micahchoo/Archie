@@ -18,7 +18,7 @@ import { persistedFlag, persistedString, safeGet, safeSet, safeRemove } from "./
 // before the retirement migrates to "grid" on read — see overviewModePref below.
 export type OverviewMode = "grid" | "list";
 export type GalleryView = "exhibits" | "wall";
-export type LibrarySort = "library" | "name" | "items";
+export type LibrarySort = "library" | "recent" | "name" | "items";
 // Grid density (SCALE-GALLERY): a 2-step per-device preference (Comfortable / Compact) for the overview
 // GRID and the library's cards, mirroring the viewer gallery wall's density toggle (apps/viewer/src/grid-density.ts, Phase 4). The
 // metrics couple the grid's min column width AND its `contain-intrinsic-size` estimate — they MUST move
@@ -50,7 +50,7 @@ const LEGACY_DOCK_WIDTH_KEY = "archie.editorDockWidth.v1";
 const overviewModePref = persistedString<OverviewMode>(OVERVIEW_MODE_KEY, ["list"], "grid");
 const overviewDensityPref = persistedString<OverviewDensity>(OVERVIEW_DENSITY_KEY, ["compact"], "comfortable");
 const galleryViewPref = persistedString<GalleryView>(GALLERY_VIEW_KEY, ["wall"], "exhibits");
-const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["name", "items"], "library");
+const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["recent", "name", "items"], "library");
 const railCollapsedPref = persistedFlag(RAIL_COLLAPSED_KEY);
 
 /** The overview grid metrics for a density: `minCol` feeds `minmax(<minCol>, 1fr)` (the flex-wrap plate

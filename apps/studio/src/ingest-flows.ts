@@ -1325,6 +1325,11 @@ export function createIngestFlows(ctx: IngestContext) {
       // libraryToWorking is the inverse of workingToLibrary. Provenance does not round-trip: a Library object
       // has no EXIF transform.
       let meta = libraryToWorking(loaded.library), text: string | null = null;
+      // A copy does not say when an exhibit changed, but its notes do.
+      for (const ex of meta.exhibits) {
+        const at = (loaded.logs[ex.slug] ?? []).reduce((max, r) => (r.modifiedAt > max ? r.modifiedAt : max), "");
+        if (at) ex.changedAt = at;
+      }
       if (staged) {
         missing = await writeLibrary(staged.dir, loaded, meta, srcFs);
         // ADR-0026 trigger 2 (adoption): the incoming object ids may be of the legacy scheme. They are
