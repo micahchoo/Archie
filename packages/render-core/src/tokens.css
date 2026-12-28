@@ -178,7 +178,7 @@ h1 { --font-display: var(--font-title); --font-body: var(--font-heading); }
 .about-page h1 { --font-body: var(--font-title); }
 /* Heading. LARAZ has one weight, so what stands in for a missing letter must have that weight too. */
 .sections h2 button, .item-name { --font-body: var(--font-heading); }
-:is(.gallery, .overview) .empty { --font-body: var(--font-heading); }
+.overview .empty { --font-body: var(--font-heading); }
 .canvas-dialog > :is(.head, header) > h2 { font-family: var(--font-heading) !important; }
 h1, .sections h2 button, .item-name, .canvas-dialog > :is(.head, header) > h2, .no-media h2, .section .title textarea,
 .card :is(.title, .c-title) { font-weight: 400 !important; word-spacing: 0.08em; }
@@ -188,12 +188,9 @@ h1, .sections h2 button, .item-name, .canvas-dialog > :is(.head, header) > h2, .
 /* Too small for a heading: a label. */
 .x-title, .b-head, .d-title, .cite-card { --font-display: var(--font-ui); }
 /* Reading. A link card in a text is a control, not a part of the text. */
-.prose, .prose-body, .note-body, .passage, .intro .blurb, :is(.about-page, .overview) .summary, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-reading); }
+.prose, .prose-body, .note-body, .passage, :is(.about-page, .overview) .summary, .note-row, .note-opt, .wadm > textarea, li .text { --font-body: var(--font-reading); }
 .cite-card { --font-body: var(--font-ui); }
 
 /* TRIAL ONLY. Components still space and capitalise their labels, each in its own rule. This stands in for the removal
    of those rules, and goes with them. */
 *, *::before, *::after { letter-spacing: 0 !important; text-transform: none !important; }
-/* The same for the card around a picture in the visitor's gallery. */
-.gallery :is(.card, .tile) { --surface-canvas-raised: transparent; }
-.gallery :is(.card, .tile) :is(.caption, .t-caption) { --space-3: 0px; --space-4: 0px; --space-5: 0px; padding-top: 8px !important; }

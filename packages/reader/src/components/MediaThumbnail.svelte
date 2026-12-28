@@ -67,14 +67,16 @@
 </div>
 
 <style>
-  /* The plate fills the card's image area; the warm cream is the ground every motif sits on. */
+  /* The plate fills the card's image area; a quiet fill is the ground every motif sits on. */
   .thumb {
     position: relative; width: 100%; aspect-ratio: 4 / 3;
-    display: flex; align-items: center; justify-content: center; overflow: hidden;
-    background: var(--surface-canvas); color: var(--ink-canvas-secondary);
+    display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--radius);
+    background: var(--surface-canvas-overlay); color: var(--ink-canvas-secondary);
   }
+  /* A picture has its own edge, and stands on its name. */
+  .thumb:has(.picture) { background: none; }
   /* The work rests WHOLE (contain) — don't crop a portrait or a wide landscape (matches the prior grid). */
-  .picture { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .picture { width: 100%; height: 100%; object-fit: contain; object-position: left bottom; display: block; }
   /* Honest error (a real file failed) — quiet, distinct from the intentional type motifs below. */
   .broken { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-style: italic; color: var(--ink-canvas-muted); padding: var(--space-4); text-align: center; }
 
