@@ -33,7 +33,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPVBNQXP686QGKY4A8ZVXYD/v1",
       "created": "2026-06-22T05:02:57.789Z",
       "archie:logicalId": "01KVPVBNQXP686QGKY4A8ZVXYD",
       "archie:reading": "viewer",
@@ -74,7 +73,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPVC0A89K2KFNM146AT8MTZ/v1",
       "created": "2026-06-22T05:03:08.616Z",
       "archie:logicalId": "01KVPVC0A89K2KFNM146AT8MTZ",
       "archie:reading": "viewer",
@@ -102,7 +100,6 @@
           "purpose": "tagging"
         }
       ],
-      "prov:wasRevisionOf": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPVCAY1YNYB1JKXDHGX9D3T/v2",
       "created": "2026-06-22T05:03:19.489Z",
       "archie:logicalId": "01KVPVCAY1YNYB1JKXDHGX9D3T",
       "archie:reading": "viewer",
