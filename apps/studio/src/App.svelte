@@ -824,6 +824,7 @@
   function navigateToSection(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
     if (!s) return;
+    if (s.objectId !== vs.currentObjectId) goOn();
     // rail-jump to the section's object. switchObject early-returns (no-op, INCLUDING skipping its own
     // focusSectionId reset) when already on that object — harmless here because the next line sets
     // focusSectionId unconditionally regardless of which branch switchObject took.
@@ -842,6 +843,7 @@
   function openBeat(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
     if (!s || !vs.OBJECTS.some((o) => o.id === s.objectId)) return;
+    goOn();
     editingObjectId = null;
     vs.view = "editor";
     showNarrative();
@@ -943,6 +945,7 @@
   function onLocationChange() {
     const place = parsePlace(location.hash);
     if (serializePlace(place) === committedUrl) return;
+    goOn();
     void applyPlace(place, "silent");
   }
 
@@ -1189,6 +1192,13 @@
       .finally(() => { importBusy -= 1; });
   }
   const ingestActivity = $derived(ingestActivityOf(importBusy, importStatus, importNote));
+  /** The author goes on to another screen or item, so the success they could read here has done its work.
+   *  Called from what the AUTHOR does (a click, a key, the browser's back), never from a move the app makes: a
+   *  removed item or an ended import also moves the cursor, and nobody has read the message then. A refusal
+   *  or a loss stays until dismissed. So does a success nobody has seen: the library has no place to show it. */
+  function goOn(): void {
+    if (vs.view !== "library" && ingestActivity?.kind === "done" && ingestActivity.ok) importNote = null;
+  }
   // Drag-and-drop onto the canvas area → the ingest flows' addFiles.
   let dragOver = $state(false);
   function onDrop(e: DragEvent) {
@@ -1403,12 +1413,16 @@
     const n = updates.length;
     importNote = { message: `Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`, ok: true };
   }
+  function goToObject(objId: string) {
+    if (objId !== vs.currentObjectId) goOn();
+    vs.switchObject(objId);
+  }
   // Step to the previous/next object on the rail ([ / ] shortcuts).
   function stepObject(dir: -1 | 1) {
     if (vs.OBJECTS.length < 2) return;
     const i = vs.OBJECTS.findIndex((o) => o.id === vs.currentObjectId);
     const j = Math.max(0, Math.min(vs.OBJECTS.length - 1, i + dir));
-    if (vs.OBJECTS[j]) vs.switchObject(vs.OBJECTS[j]!.id);
+    if (vs.OBJECTS[j]) goToObject(vs.OBJECTS[j]!.id);
   }
   // Rename an object (its label is authored structure → persist to library.json). Empty = ignored.
   function renameObject(objId: string, label: string) {
@@ -1802,8 +1816,8 @@
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
       if (vs.view === "overview" && selection.size > 0) { e.preventDefault(); clearSel(); return; }
       if (vs.view === "overview" && selectMode) { e.preventDefault(); selectMode = false; return; }
-      if (vs.view === "editor") { e.preventDefault(); void backToOverview(); return; }
-      if (vs.view === "overview") { e.preventDefault(); void backToLibrary(); return; }
+      if (vs.view === "editor") { e.preventDefault(); goOn(); void backToOverview(); return; }
+      if (vs.view === "overview") { e.preventDefault(); goOn(); void backToLibrary(); return; }
       return;
     }
     // Image-canvas shortcuts — bare letters, so skip while typing / on AV / while framing.
@@ -2119,12 +2133,12 @@
       noteCountOf={model.noteCountOf}
       thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
       sections={vs.currentExhibit.sections ?? []}
-      onopenobject={openObject}
+      onopenobject={(objId) => { goOn(); openObject(objId); }}
       onopenbeat={openBeat}
       oneditobject={(objId) => (editingObjectId = objId)}
       onaddobject={() => (addMediaOpen = true)}
       onimportmetadata={canWriteNow ? () => (metadataImportOpen = true) : undefined}
-      onback={backToLibrary}
+      onback={() => { goOn(); void backToLibrary(); }}
       onreorder={reorderObjects}
       lastAnnotatedOf={model.lastAnnotatedOf}
       {selection}
@@ -2144,7 +2158,7 @@
       canWrite={canWriteNow}
       ingest={ingestActivity}
       onimportdismiss={() => (importNote = null)}
-      onstartnarrative={() => { openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
+      onstartnarrative={() => { goOn(); openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
       rights={rightsOf(vs.currentExhibit)}
       onrights={setExhibitRights}
       onmetadata={(metadata) => lib.patchExhibit(vs.currentSlug, { metadata })}
@@ -2194,7 +2208,7 @@
   </div>
 {:else}
   <header>
-    <button class="exhibit-back" onclick={backToOverview}><span aria-hidden="true">←</span> Overview</button>
+    <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
     <h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}<span class="sub">Studio</span>
@@ -2256,7 +2270,7 @@
       {/if}
       {#each vs.OBJECTS as o (o.id)}
         <button class="obj" class:on={o.id === vs.currentObjectId} data-obj-id={o.id}
-          onclick={() => vs.switchObject(o.id)}
+          onclick={() => goToObject(o.id)}
           onkeydown={onRailKeyDown}
           onfocus={() => (railFocusId = o.id)}
           tabindex={o.id === railFocusId ? 0 : -1}

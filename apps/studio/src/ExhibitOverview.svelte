@@ -737,7 +737,8 @@
       {:else}
         <!-- Settled. The band PERSISTS rather than vanishing: importStatus alone has no terminal state, so
              a bar that simply disappeared would leave someone who looked away during a 400-file import
-             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x). -->
+             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x);
+             a success also leaves when the author goes on (App's goOn). -->
         <p class="ib-line" role="status">
           <span class="ib-glyph" class:warn={!ingest.ok} aria-hidden="true">{ingest.ok ? "✓" : "⚠"}</span>
           <span class="ib-what">{ingest.message}</span>
