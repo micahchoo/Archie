@@ -31,7 +31,7 @@ async function start() {
   const boot = await import("./library-boot.js"), { saveLibraryMeta } = await import("./store.js");
   let shown: { title?: string; exhibits: { slug: string }[] } = { exhibits: [EXAMPLE] }, saves = 0;
   const said = await boot.bootLibrary({ defaults: [EXAMPLE], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown as never); } });
-  return { said, shown, saves, startNewList: boot.startNewList };
+  return { said, shown, saves, startWith: boot.startWith };
 }
 
 beforeEach(() => {
@@ -49,7 +49,7 @@ beforeEach(() => {
 it.each([["empty", ""], ["torn", WHOLE.slice(0, 40)], ["absent", null]])("a list that is %s: nothing in the folder changes, a repair opens it, and a new list keeps all files", async (_how, list) => {
   if (list !== null) writeFileSync(join(h.folder, "library.json"), list);
   const before = files();
-  const { said, saves, startNewList } = await start();
+  const { said, saves, startWith } = await start();
   expect(said).toMatchObject({ message: expect.stringMatching(/library folder on this computer\. Do not delete that folder/), mayStartNew: true });
   expect(saves).toBe(0);
   expect(files()).toEqual(before);
@@ -58,7 +58,7 @@ it.each([["empty", ""], ["torn", WHOLE.slice(0, 40)], ["absent", null]])("a list
   expect(await start()).toMatchObject({ said: null, shown: { title: "Mine" }, saves: 0 });
 
   if (list === null) rmSync(join(h.folder, "library.json")); else writeFileSync(join(h.folder, "library.json"), list);
-  startNewList();
+  startWith("new");
   expect(await start()).toMatchObject({ said: null, saves: 1 });
   expect(files()).toMatchObject({ "exhibits/mine/assets/m.png": "picture", "library.json.corrupt": list ?? "" });
 });

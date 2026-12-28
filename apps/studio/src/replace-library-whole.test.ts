@@ -10,7 +10,7 @@ import { createIngestFlows } from "./ingest-flows.js";
 import { replaceCtx } from "./fake-ingest-context.js";
 import { publishDeps } from "./fake-publish-deps.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
-import { bootLibrary, startNewList } from "./library-boot.js";
+import { bootLibrary, startWith } from "./library-boot.js";
 import { removeOldLibraries } from "./library-swap.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { parkLibrary, parkedLibrary } from "./parked-library.js";
@@ -494,7 +494,7 @@ it("a library.json that lost all its text costs no picture and no note, and none
   // The person starts a new list. The empty file is set aside first.
   const session = new Map<string, string>();
   vi.stubGlobal("sessionStorage", { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v), removeItem: (k: string) => void session.delete(k) });
-  startNewList();
+  startWith("new");
   expect(await start()).toEqual({ shown: DEFAULTS, saves: 1 });
   expect((await loadLibraryMeta())!.title).toBe(DEFAULTS.title);
   for (let reload = 0; reload < 2; reload++) {

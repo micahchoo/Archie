@@ -140,6 +140,9 @@ export async function openExhibitStructureDirIfExists(slug: string): Promise<FsD
 }
 
 const LIST = "library.json";
+/** The list as the last start had it, for the day that LIST is lost (last-list.ts). It never names what the person has
+ *  deleted or hidden since: saveLibraryMeta removes it first. */
+export const LAST_LIST = "library.json.last";
 const SET_ASIDE = ".corrupt";
 
 /**
@@ -165,7 +168,7 @@ async function snapshotIfUnparseable(dir: FsDirectory, name: string): Promise<vo
   if (name === LIST ? listIn(text) : parses(text)) return; // a normal overwrite is safe
   await setAside(dir, name, bytes);
 }
-async function setAside(dir: FsDirectory, name: string, bytes: ArrayBuffer): Promise<void> {
+export async function setAside(dir: FsDirectory, name: string, bytes: ArrayBuffer): Promise<void> {
   if (isBlank(new TextDecoder().decode(bytes)) && await holds(dir, name + SET_ASIDE)) return; // that one can have text
   const w = await (await dir.getFile(name + SET_ASIDE, { create: true })).writable();
   await w.write(bytes);
@@ -173,19 +176,19 @@ async function setAside(dir: FsDirectory, name: string, bytes: ArrayBuffer): Pro
   console.warn(`[store] ${name} could not be read; its bytes are in ${name}.corrupt.`);
 }
 /** A file that a power cut emptied has no text, or only NULs. */
-const isBlank = (text: string): boolean => /^[\s\0]*$/.test(text);
-function parses(text: string): boolean {
+export const isBlank = (text: string): boolean => /^[\s\0]*$/.test(text);
+export function parses(text: string): boolean {
   try { JSON.parse(text); return true; } catch { return false; }
 }
 /** The library in `text`, or null: anything without a list of exhibits is a damaged file. */
-function listIn(text: string): LibraryMeta | null {
+export function listIn(text: string): LibraryMeta | null {
   try {
     const meta = JSON.parse(text) as LibraryMeta | null;
     return Array.isArray(meta?.exhibits) ? meta : null;
   } catch { return null; }
 }
 
-async function holds(dir: FsDirectory, name: string): Promise<boolean> {
+export async function holds(dir: FsDirectory, name: string): Promise<boolean> {
   try { await dir.getFile(name); return true; } catch (e) { if (isNotFound(e)) return false; throw e; }
 }
 /** Is there any file but these? A directory without files does not count: to open an exhibit makes some. Nor does a
@@ -199,7 +202,7 @@ async function holdsMoreThan(dir: FsDirectory, names: readonly string[]): Promis
 }
 const PEAKS = "assets-peaks"; // drawn again from the sound, also for an example
 /** The same for the directory `name` of `dir`, which can be absent. */
-async function holdsWorkIn(dir: FsDirectory, name: string): Promise<boolean> {
+export async function holdsWorkIn(dir: FsDirectory, name: string): Promise<boolean> {
   try {
     const within = await dir.getDirectory(name);
     if (name !== "exhibits") return await holdsMoreThan(within, [PEAKS]);
@@ -210,23 +213,6 @@ async function holdsWorkIn(dir: FsDirectory, name: string): Promise<boolean> {
     throw e;
   }
 }
-/** Is work of a person stored beside the list? An example leaves none. */
-async function holdsWork(project: FsDirectory): Promise<boolean> {
-  for (const name of ["exhibits", "annotations", "structure"]) if (await holdsWorkIn(project, name)) return true;
-  if (await holds(project, "typing.json")) return true; // words that a field held when the page crashed
-  return holdsPending(project);
-}
-/** Unreadable counts as a note. */
-async function holdsPending(project: FsDirectory): Promise<boolean> {
-  try {
-    const text = new TextDecoder().decode(await (await project.getFile(PENDING_FILE)).readable());
-    return !isBlank(text) && (!parses(text) || Object.values((JSON.parse(text) ?? {}) as object).some((notes: unknown) => !Array.isArray(notes) || notes.length > 0));
-  } catch (e) {
-    if (isNotFound(e)) return false;
-    throw e;
-  }
-}
-
 /** The exhibits whose address is `base`, or begins with it and a dash, and that have something stored. The list need
  *  not name them: it can have been lost, and a deleted exhibit leaves its media. */
 export async function storedAddresses(base: string): Promise<Set<string>> {
@@ -251,9 +237,9 @@ export class DamagedListError extends Error {
   constructor(
     /** What the file holds. Null: there is no file. */
     readonly bytes: ArrayBuffer | null,
-    /** Something of a person is stored beside it, or was in it. */
-    readonly work: boolean,
-  ) { super("library.json has no list of exhibits"); }
+    /** It lost all its text and is where the first library of a browser is, so it can be a first visit that stopped. */
+    readonly canBeFirstVisit: boolean,
+  ) { super("Archie can't read your list of exhibits. Reload to try again."); }
 }
 
 /** Read the authored library structure. Null if OPFS unsupported, or if nothing is stored yet. Throws DamagedListError
@@ -269,19 +255,13 @@ export async function loadLibraryMeta(): Promise<LibraryMeta | null> {
     const alone = blank && !(await holdsMoreThan(project, [LIST]));
     if (first || alone) await assertNoLibraryYet((await residentStoreRoot())!);
     // A library that is not in the first layout was whole when it was opened.
-    if (!alone) throw new DamagedListError(bytes, !first || !blank || await holdsWork(project));
+    if (!alone) throw new DamagedListError(bytes, first && blank);
   }
   libraryIsStored(text);
+  named = meta && namedIn(meta);
   // A library that was imported before colours were checked at import can still have one that is no colour.
   for (const exhibit of meta?.exhibits ?? []) if (exhibit.readings) exhibit.readings = readReadings(exhibit.readings);
   return meta;
-}
-
-/** Keep what is left of the list, before a person starts a new one. With no list there is an empty copy: it says that
- *  the stored media can be of a lost exhibit (unused-media.ts). */
-export async function setListAside(): Promise<void> {
-  const project = await residentProjectDir();
-  if (project) await setAside(project, LIST, (await readLibraryBytes(project)) ?? new ArrayBuffer(0));
 }
 
 /**
@@ -296,6 +276,12 @@ export class ResidentExternalChangeError extends Error {
   }
 }
 
+/** What the stored list names. Null: not known. */
+let named: Set<string> | null = null;
+/** Each exhibit that a visitor can find, each item with its file, each section. */
+const namedIn = ({ exhibits }: LibraryMeta) => new Set(exhibits.flatMap(({ slug, unlisted, objects, sections }) =>
+  [slug, ...(unlisted ? [] : [`${slug} /`]), ...(objects ?? []).map((o) => `${slug} ${o.id} ${String(o.source)}`), ...(sections ?? []).map((s) => `${slug} ${s.id}`)]));
+
 /** Persist the authored library structure. No-op if OPFS unsupported. */
 export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
   const project = await residentProjectDir();
@@ -305,26 +291,32 @@ export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
   // than blind-overwrite (surfaces via the normal save-error chrome; a reload re-baselines). Web: no-op.
   if (await residentExternallyChanged()) throw new ResidentExternalChangeError();
   await snapshotIfUnparseable(project, "library.json");
+  const now = namedIn(meta);
+  // The spare copy must not name what goes now. When it cannot be removed, the save goes on, because new work is worth
+  // more: nothing opens that copy without a person, and the next save tries again.
+  const kept = (!named || [...named].some((name) => !now.has(name)))
+    && await project.remove(LAST_LIST).then(() => false, (e: unknown) => !isNotFound(e));
   const text = JSON.stringify(meta, null, 2);
   await storingLibrary(text, () => writeLibraryText(project, text));
+  if (!kept) named = now;
   await restampResident(); // Archie reclaimed the folder — re-stamp so the next commit's check passes
 }
-async function readLibraryBytes(project: FsDirectory): Promise<ArrayBuffer | null> {
+export async function readLibraryBytes(project: FsDirectory, name = LIST): Promise<ArrayBuffer | null> {
   try {
-    return await (await project.getFile(LIST)).readable();
+    return await (await project.getFile(name)).readable();
   } catch (e) {
     if (isNotFound(e)) return null;
     throw e;
   }
 }
-/** The library.json of the library in `project`, which need not be the stored one. Null when there is none. */
-export async function readLibraryText(project: FsDirectory): Promise<string | null> {
-  const bytes = await readLibraryBytes(project);
+/** The library.json, or its copy `name`, of the library in `project`, which need not be the stored one. Null when there is none. */
+export async function readLibraryText(project: FsDirectory, name = LIST): Promise<string | null> {
+  const bytes = await readLibraryBytes(project, name);
   return bytes && new TextDecoder().decode(bytes);
 }
 /** Write it. */
-export async function writeLibraryText(project: FsDirectory, text: string): Promise<void> {
-  const w = await (await project.getFile("library.json", { create: true })).writable();
+export async function writeLibraryText(project: FsDirectory, text: string, name = LIST): Promise<void> {
+  const w = await (await project.getFile(name, { create: true })).writable();
   await w.write(text);
   await w.close();
 }
@@ -344,7 +336,7 @@ export interface PendingNote {
   reading?: string;
 }
 
-const PENDING_FILE = "pending-notes.json";
+export const PENDING_FILE = "pending-notes.json";
 /** The names of the damaged copies that `snapshotIfUnparseable` makes. */
 export const DAMAGED_COPIES: readonly string[] = ["library.json", PENDING_FILE].map((name) => name + SET_ASIDE);
 

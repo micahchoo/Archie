@@ -5,13 +5,19 @@ import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle } from "./local-article.js";
 import { serveRosettes } from "./local-rosettes.js";
 import { expectStored } from "./stored-text.js";
-import { backToLibrary, libraryMenu, toPage } from "./exhibit-pages.js";
+import { backToLibrary, libraryMenu, openExport, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(120_000);
-const LIBRARY = "archie-demo-project", LIST = "library.json", FOLDER = "picked";
+const LIBRARY = "archie-demo-project", LIST = "library.json", LAST = "library.json.last", FOLDER = "picked";
 
-/** Every file under `at`, with its size and a hash of its bytes. */
-const files = (page: Page, at = LIBRARY): Promise<Record<string, string>> => page.evaluate(async (top) => {
+/** Every file under `at`, with its size and a hash of its bytes. Archie can finish a write while this looks, and the
+ *  file that the browser wrote it to is then gone: it looks again. */
+const files = async (page: Page, at = LIBRARY): Promise<Record<string, string>> => {
+  for (let tries = 0; ; tries++) {
+    try { return await look(page, at); } catch (e) { if (tries === 5 || !String(e).includes("NotFoundError")) throw e; }
+  }
+};
+const look = (page: Page, at: string): Promise<Record<string, string>> => page.evaluate(async (top) => {
   const out: Record<string, string> = {};
   const walk = async (dir: any, path: string) => {
     for await (const [name, handle] of dir.entries()) {
@@ -143,7 +149,8 @@ test("a missing list: after a new one, a copy, an exhibit with the old name and 
   await button(page, "Keep a copy").first().click();
   await expect(page).toHaveURL(/#\/voynich-rosettes-copy-2/, { timeout: 30_000 });
   await expect((await unusedRow(page)).getByRole("button")).toHaveText("Empty copy…");
-  expect(await files(page)).toMatchObject(before);
+  const { [LAST]: _, ...work } = before; // the question said that this goes
+  expect(await files(page)).toMatchObject(work);
 });
 
 test("a list that was lost before this version: Free space keeps the pictures of the exhibit that has notes, and names it", async ({ page }) => {
@@ -234,4 +241,101 @@ test("when the screen with the ways on does not load, its text and Reload are th
   await expect(refusal(page)).toContainText("Do not clear the data of this site");
   await expect(button(page, "Reload")).toBeVisible();
   await expect(button(page, "Start a new list…")).toHaveCount(0);
+});
+
+/** The page makes the copy when it is idle after a start. */
+async function startAgain(page: Page) {
+  await page.reload();
+  await expect.poll(() => read(page, LAST).catch(() => ""), { timeout: 20_000 }).toBe(await read(page));
+}
+async function addExhibit(page: Page, title: string) {
+  await createLocalArticle(page, title);
+  await toPage(page, "About");
+  await backToLibrary(page);
+}
+const earlier = (page: Page) => button(page, "Open the earlier list…");
+
+test("an emptied list: the last good one opens again, with the note and the pictures, and says what is missing", async ({ page }) => {
+  const list = await letters(page);
+  await startAgain(page);
+  await addExhibit(page, "Made later");
+  await putList(page, "");
+  const before = await files(page);
+  await refuses(page);
+  await shot(page, "earlier");
+  await earlier(page).dblclick(); // the second click must do nothing
+  await expect(button(page, "Open this list")).toBeVisible();
+  await button(page, "Cancel").click();
+  await earlier(page).click();
+  await expect(button(page, "Cancel")).toBeFocused();
+  await expect(page.getByRole("heading", { name: /^Open your list of \d+ \w+ \d{4} at \d\d:\d\d\?$/ })).toBeVisible();
+  await expect(page.getByText("It has 1 exhibit of yours, with 5 items: “Letters”.")).toBeVisible();
+  await expect(page.getByText("Not in this list, but still stored: “made-later”.")).toBeVisible();
+  await shot(page, "earlier-ask");
+  await button(page, "Cancel").click();
+  await expect(earlier(page)).toBeFocused();
+  await button(page, "Start a new list…").click();
+  await expect(page.getByText(/^Archie also has your list of .* deletes it when you start a new one/)).toBeVisible();
+  await shot(page, "earlier-new");
+  await button(page, "Cancel").click();
+  expect(await files(page)).toEqual(before);
+
+  await earlier(page).click();
+  await button(page, "Open this list").click();
+  await page.getByText("Letters", { exact: true }).click({ timeout: 30_000 });
+  await page.locator("[data-plate-id]").first().click();
+  await expect(page.getByText("My own words").first()).toBeVisible();
+  expect(await read(page)).toBe(list);
+  const { [LIST]: _, ...work } = before;
+  expect(await files(page)).toMatchObject(work);
+});
+
+test("a deleted exhibit is not in the copy, also when the list is lost right after it", async ({ page }) => {
+  await letters(page);
+  await addExhibit(page, "Private");
+  await startAgain(page);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: /^Private 5 items/i }).click();
+  await page.getByRole("button", { name: "Delete 1…" }).click();
+  await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
+  await expect.poll(async () => JSON.stringify(await read(page))).not.toContain("Private");
+  expect(await files(page)).not.toHaveProperty([LAST]);
+  await putList(page, "");
+  await refuses(page);
+  await expect(earlier(page)).toHaveCount(0);
+});
+
+test("a list that a closing page left is offered when the stored one is lost", async ({ page }) => {
+  await letters(page);
+  await libraryMenu(page, "Library details…");
+  await page.getByPlaceholder("Name this library").fill("Typed at the end");
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeunload")));
+  const parked = await page.evaluate(() => localStorage.getItem("archie.parkedLibrary"));
+  expect(parked).toContain("Typed at the end");
+  await page.goto("/studio/boot-error.js"); // Studio's store, and none of its code
+  await page.evaluate((p) => localStorage.setItem("archie.parkedLibrary", p!), parked);
+  await putList(page, null);
+  await page.goto("/studio/");
+  await expect(refusal(page)).toBeVisible({ timeout: 30_000 });
+  await earlier(page).click();
+  await button(page, "Open this list").click();
+  await expect(page.getByText("Letters", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Typed at the end").first()).toBeVisible();
+});
+
+test("the copy is in no saved file and no linked folder", async ({ page }) => {
+  await page.addInitScript((name) => {
+    (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+    delete (window as any).showSaveFilePicker; // the zip is a download
+  }, FOLDER);
+  await letters(page);
+  await startAgain(page);
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => files(page, FOLDER).catch(() => ({})), { timeout: 30_000 }).toHaveProperty([".archie-mirror.json"]);
+  expect(Object.keys(await files(page, FOLDER)).filter((path) => path.includes(".last"))).toEqual([]);
+  await openExport(page);
+  await page.locator('[data-export="zip"]').click();
+  const coming = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save copy" }).click();
+  expect((await readFile((await (await coming).path())!)).includes("library.json.last")).toBe(false);
 });

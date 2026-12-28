@@ -9,8 +9,8 @@ import { openLibraryId } from "./open-library.js";
 import { parkedLibrary } from "./parked-library.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
-import { DamagedListError, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, setListAside, type ExhibitMeta, type LibraryMeta } from "./store.js";
-import { isTauri } from "./tauri-fs.js";
+import type { DamagedList } from "./damaged-list.js";
+import { DamagedListError, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
 export interface BootLibraryDeps {
   /** The bundled example exhibits. */
@@ -21,39 +21,22 @@ export interface BootLibraryDeps {
   persist: () => Promise<unknown>;
 }
 
-/** The list of exhibits cannot be read. StartupFailure.svelte shows this and the ways on. */
-export interface DamagedList {
-  /** It is enough by itself: that screen can fail to load. */
-  message: string;
-  /** What the damaged file holds. Null: there is no file. */
-  bytes: ArrayBuffer | null;
-  /** False in a tab that may not write. */
-  mayStartNew: boolean;
-  /** The folder or file that the library was saved to. It has a list of its own, so it is the best way back. */
-  savedTo: { kind: "folder" | "file"; name: string } | null;
-  /** Why the new list that the person asked for was not started. */
-  problem?: string;
-}
-
-const NEW_LIST_KEY = "archie.startNewList";
-/** The person agreed to a new list. The next start of this tab makes it: only a start has the writer role, and it
- *  looks at the old list once more first. Reload after this. */
-export function startNewList(): void { sessionStorage.setItem(NEW_LIST_KEY, "1"); }
-function newListWanted(): boolean {
+const ANSWER_KEY = "archie.damagedList";
+/** What to put in the place of a damaged list: a new one, the last good one, or the one that a closing page left. */
+export type ListChoice = "new" | "last" | "parked";
+/** The person's answer. The next start acts on it: this page gave up the writer role when it refused, and a start looks
+ *  at the old list once more first. Reload after this. */
+export function startWith(list: ListChoice): void { sessionStorage.setItem(ANSWER_KEY, list); }
+function answer(): string | null {
   try {
-    const wanted = sessionStorage.getItem(NEW_LIST_KEY) !== null;
-    sessionStorage.removeItem(NEW_LIST_KEY);
-    return wanted;
-  } catch { return false; } // storage denied, and then nobody could ask for it
+    const list = sessionStorage.getItem(ANSWER_KEY);
+    sessionStorage.removeItem(ANSWER_KEY);
+    return list;
+  } catch { return null; } // storage denied, and then nobody could answer
 }
 
-/** The folder or file that the stored library is linked to. */
-function linkOfLibrary(): DamagedList["savedTo"] {
-  const { kind, name, library } = loadLastBinding();
-  return kind !== "unbound" && name !== undefined && (library ?? null) === openLibraryId() ? { kind, name } : null;
-}
-/** A new list must not be saved over the copy of the old library. “Recent libraries” still opens that copy. */
-function endLink(): void {
+/** Another list must not be saved over the copy of the old library. “Recent libraries” still opens that copy. */
+export function endLink(): void {
   const { handleKey } = loadLastBinding();
   saveLastBinding({ kind: "unbound" });
   if (handleKey && !loadRecents().some((r) => r.id === handleKey)) void forgetFolderBinding(handleKey).catch(() => {});
@@ -101,26 +84,22 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
  *  could not be opened. Then nothing was installed, and the session must not start: it would write over a
  *  library that it could not read. */
 export async function bootLibrary(deps: BootLibraryDeps): Promise<string | DamagedList | null> {
-  const wantsNewList = newListWanted();
-  const opened = await openStored(LOOK_AGAIN_MS);
-  if (typeof opened === "string") return opened;
-  let meta = opened instanceof DamagedListError ? null : opened;
+  const wanted = answer();
+  let opened = await openStored(LOOK_AGAIN_MS);
   if (opened instanceof DamagedListError) {
-    const { bytes, work } = opened, mayStartNew = mayPersist(), savedTo = linkOfLibrary();
-    if (work || savedTo) {
-      const damaged: DamagedList = {
-        message: `Archie can't ${bytes ? "read" : "find"} your list of exhibits, so it did not open your library. Nothing was changed. Your pictures and notes are most likely still stored ${isTauri() ? "in the library folder on this computer. Do not delete that folder." : "in this browser. Do not clear the data of this site or this browser, because that deletes them."}`,
-        bytes, mayStartNew, savedTo,
-      };
-      if (!wantsNewList || !mayStartNew) return damaged;
-      try {
-        await setListAside();
-      } catch (e) {
-        console.error("[store] the damaged list could not be set aside", e);
-        return { ...damaged, problem: "Archie did not start a new list, because it could not store it. Free some space on this device, then try again." };
-      }
+    let next;
+    try {
+      next = await (await import("./damaged-list.js")).settle(opened, wanted);
+    } catch (e) {
+      console.error("[store] the damaged list could not be looked at", e);
+      return "Archie can't read your list of exhibits, so it did not open your library. Nothing was changed. Do not clear the data of this site or this browser, because that deletes your pictures and notes. Reload to try again.";
     }
+    if (typeof next === "object") return next;
+    opened = next === "new" ? null : await openStored([]);
+    if (opened instanceof DamagedListError) return opened.message;
   }
+  if (typeof opened === "string") return opened;
+  let meta = opened;
   if (!meta) {
     if (mayPersist()) {
       endLink(); // before the save: autosave would write this library over the copy
