@@ -1,6 +1,6 @@
 // Sync packages/archie-viewer/dist/ to the repo root dist/.
 // Canonical build output is packages/archie-viewer/dist/ (built by
-// `pnpm --filter archie-viewer build`); this copy exists ONLY so the README's
+// `pnpm --filter @render/archie-viewer build`); this copy exists ONLY so the README's
 // jsDelivr recipe (cdn.jsdelivr.net/gh/.../@v1/dist/archie-viewer.js) resolves
 // at the repo root, which is where jsDelivr's /gh/ raw-file serving looks.
 // Run before tagging a new @vN release (see docs/adr/0019, README "Embed an exhibit").
@@ -14,7 +14,7 @@ const src = join(root, "packages", "archie-viewer", "dist");
 const dest = join(root, "dist");
 
 if (!existsSync(src)) {
-  console.error(`[sync-dist] source missing: ${src} — run \`pnpm --filter archie-viewer build\` first`);
+  console.error(`[sync-dist] source missing: ${src} — run \`pnpm --filter @render/archie-viewer build\` first`);
   process.exit(1);
 }
 
