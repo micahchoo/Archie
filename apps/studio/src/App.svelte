@@ -51,7 +51,7 @@
   } from "@render/core";
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
-  import { createLibraryStore, signalLibraryChanged } from "./library-meta.svelte.js";
+  import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import StorageBar from "./StorageBar.svelte";
   import { refreshQuota, storageQuota } from "./storage-quota.svelte.js";
@@ -100,7 +100,8 @@
   import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
   import { createIngestFlows, LOCAL_TEXT_IMPORT_MAX_BYTES } from "./ingest-flows.js";
-  import { ingestActivityOf, type IngestNote, type IngestStatus } from "./ingest-activity.js";
+  import { createExhibitMessages, type ExhibitRun } from "./exhibit-messages.svelte.js";
+  import ImportNote from "./ImportNote.svelte";
   import Spinner from "./Spinner.svelte";
   import {
     buildCsvTemplate,
@@ -430,7 +431,7 @@
   const takeOverEditing = () => reloadAfter(async () => { prepareToWrite("asked"); return null; });
   /** Reload a promoted tab, unless that would break into something. The banner then offers it instead. */
   async function restartIfIdle() {
-    const idle = () => writerLock.promoted && !modality.hasScrim && !bnd.busy && importBusy === 0
+    const idle = () => writerLock.promoted && !modality.hasScrim && !bnd.busy && !messages.importing
       && (document.hidden || !typingInField({ target: document.activeElement }));
     if (reloading || !idle()) return;
     reloading = true;
@@ -675,10 +676,8 @@
   /** The shared refusal message + note, so both removal paths say the same thing. */
   function refuseForConflicts(blocking: readonly string[], what: string): void {
     const n = blocking.length;
-    importNote = {
-      message: `${what} still ${n === 1 ? "has a note that two people" : `has ${n} notes that two people`} edited at the same time. Open Review to settle ${n === 1 ? "it" : "them"} first — nothing has been deleted.`,
-      ok: false,
-    };
+    refuse(`${what} still ${n === 1 ? "has a note that two people" : `has ${n} notes that two people`} edited at the same time. Open Review to settle ${n === 1 ? "it" : "them"} first — nothing has been deleted.`,
+      () => blocking.some((id) => model.conflictedNoteIds.has(id)));
   }
 
   function tombstoneObject(objId: string) {
@@ -735,6 +734,7 @@
       },
       slugs,
     );
+    for (const slug of slugs) messages.forget(slug); // or a new exhibit of the same name inherits them
   }
   async function removeCurrentExhibit() {
     await removeExhibitsById([vs.currentSlug]);
@@ -1096,12 +1096,18 @@
     const ex = lib.meta.exhibits.find((e) => e.slug === vs.currentSlug);
     if (!ex || !isTemplate(vs.currentSlug)) return;
     keeping = true;
-    const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
-    await lib.addExhibit(copy.exhibit);
-    await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
-    undoWire.startWith(copy.notes);
-    await save();
-    keeping = false;
+    try {
+      const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
+      await lib.addExhibit(copy.exhibit);
+      await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
+      undoWire.startWith(copy.notes);
+      await save();
+    } catch (e) {
+      if (!(e instanceof NotStoredError)) throw e;
+      window.alert(e.message);
+    } finally {
+      keeping = false;
+    }
   }
   // Create an exhibit in the library and return its slug — WITHOUT navigating into it. The shared core of
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
@@ -1120,7 +1126,13 @@
     return slug;
   }
   async function newExhibit(title: string) {
-    await openExhibit(await createExhibitInLibrary(title));
+    goOn();
+    try {
+      await openExhibit(await createExhibitInLibrary(title));
+    } catch (e) {
+      if (!(e instanceof NotStoredError)) throw e;
+      window.alert(e.message);
+    }
   }
   // The ingest flows (file/URL/AV/map object-add, folder/manifest exhibit-create, CSV/WADM bulk-note
   // import, and the destructive open-zip/open-folder replace) live in ingest-flows.ts now (the DOMINO
@@ -1128,13 +1140,15 @@
   // `newExhibitFromFolder` lands at the LIBRARY scale (several new exhibits) — App finishes the nav.
   // `title` (Archie-46bf) is the create dialog's optional editable-title override, forwarded as-is.
   async function newExhibitFromFolder(files: File[], title?: string) {
-    const r = await flows.newExhibitFromFolder(files, title);
+    goOn();
+    const r = await ingest(null, (flows) => flows.newExhibitFromFolder(files, title),
+      "Couldn't finish adding that folder. What is already in your library stays there; try the rest again.");
     if (r && r.groups > 1) await backToLibrary(); // multi-folder import → where they're all visible
   }
   // Open a .archie.zip then bind to it (the zip is now this Library's canonical file) — App keeps the
   // binding-chip update on its side (the flow stays binding-agnostic).
   async function openZipFile(file: File) {
-    const r = await flows.openZip(file).catch((e: unknown) => { bnd.replaceFailed(file.name, e); return null; });
+    const r = await libraryFlows.openZip(file).catch((e: unknown) => { bnd.replaceFailed(file.name, e); return null; });
     if (r) {
       if (r.missing.length > 0) bnd.openedWithGaps(file.name, r.missing.length);
       else bnd.bindToFile(file.name);
@@ -1151,61 +1165,61 @@
   // in add-to-exhibit scope (folder / IIIF / Map paths). This flag backs that dialog's open chrome; the
   // ingest FLOWS it routes to (addFiles / addManifestToExhibit / addMapObject) live in ingest-flows.ts.
   let addMediaOpen = $state(false);
-  // Import feedback (AV ingest/upload UX): a large recording can take a beat to land in OPFS, so show
-  // which file is importing; `importNote` carries a transient curator-voice message (unsupported file,
-  // or a gentle link-by-URL nudge for very large media). Cleared at the start of each new import.
-  let importStatus = $state<IngestStatus | null>(null);
-  // The message AND its disposition are ONE value, deliberately. An earlier cut of the overview band kept
-  // `importNote: string` beside a separate `importFailed: boolean`, and the two drifted immediately: only
-  // the runIngest wrapper maintained the flag, so the six other writers below rendered failure text under
-  // a ✓ (a refusal resolves normally — it never throws) and, after a stale flag survived a dismiss,
-  // success text under a ⚠. Pairing them makes an unset disposition a COMPILE error at every writer
-  // instead of a wrong glyph at runtime — the same "make the carry structural" idiom render-core uses for
-  // its model-field sentinels. `ok: false` means the message reports a refusal or a failure.
-  let importNote = $state<IngestNote | null>(null);
-  // --- Ingest feedback for the OVERVIEW (the band in ExhibitOverview) ---------------------------------
-  // `importStatus` alone cannot drive a progress band. It is null through each flow's silent discovery
-  // phase (fetchManifestPlan's capped fetch, traverseCollection's walk, newExhibitFromFolder's EXIF
-  // pre-pass) and null again the instant the flow's `finally` fires — so a band bound straight to it would
-  // appear late, then vanish leaving no record of the outcome. Counting in-flight runs HERE, at the call
-  // sites, supplies both missing edges without touching ingest-flows.ts's four tick sites or the 33 tests
-  // over them. `ingestActivityOf` (ingest-activity.ts) folds the three signals into one render model.
-  let importBusy = $state(0);
-  /** Run an ingest flow with the overview band tracking it: clears any stale note, marks the run in
-   *  flight for the lead-in spinner, and settles the band on the outcome.
+  // What Archie says about each exhibit, and the import that runs in it. A problem says so in `ok`: every
+  // writer must declare it, because a flow that refuses (no OPFS, over quota) resolves in the normal way.
+  const messages = createExhibitMessages(() => (vs.view === "library" ? null : vs.currentSlug));
+  const ingestActivity = $derived(messages.of(vs.currentSlug));
+  $effect(() => messages.dropSettled());
+  const LIBRARY = ""; // the address of no exhibit: for a message about the library, said wherever the author is
+  const refuse = (message: string, stands?: () => boolean) => messages.say(vs.currentSlug, { message, ok: false, ...(stands ? { stands } : {}) });
+  const confirmDone = (message: string) => messages.say(vs.currentSlug, { message, ok: true });
+  /** Run an import, and settle its exhibit's message on the outcome. The flows do not name the exhibit that they
+   *  talk about, so each run has its own, tied to `slug`, or to each exhibit that the run makes.
    *
-   *  A REJECTION is only one of the two ways an import ends badly, and the rarer one — a flow that
-   *  refuses (no OPFS, over quota) resolves normally and says so through `setImportNote(msg, "problem")`
-   *  above, and a per-file refusal now carries its own classified reason (ingest-flows' AddFileRefusal).
-   *  This catch covers only what neither of those could classify, so `failMessage` deliberately does NOT
-   *  name a cause it cannot know. It states the one thing that IS certain — whether anything landed and
-   *  what to do next — because a confident wrong reason is worse than an honest vague one.
-   *
-   *  Reports through importNote only; do not add a window.alert, which would report the same failure twice. */
-  function runIngest(label: string, start: () => Promise<unknown>, failMessage: string): void {
-    importBusy += 1;
-    importNote = null;
-    showAllMedia(); // once, at the start: a search typed while a long import runs is the author's own
-    start()
-      .catch((e) => { console.error(label, e); importNote = { message: failMessage, ok: false }; })
-      .finally(() => { importBusy -= 1; });
+   *  `failMessage` is only for a throw that no flow could classify, so it does NOT name a cause it cannot know.
+   *  It states the one thing that IS certain — whether anything landed and what to do next. Do not add a
+   *  window.alert, which would report the same failure twice. */
+  async function ingest<T>(slug: string | null, start: (flows: typeof libraryFlows) => Promise<T>, failMessage: string): Promise<T | undefined> {
+    let run: ExhibitRun | null = slug === null ? null : messages.begin(slug);
+    const flows = createIngestFlows({
+      ...ingestContext,
+      setImportStatus: (s) => { if (s) run?.tick(s); }, // its end is the end of the run, below
+      setImportNote: (message, tone) => { if (message) run?.say({ message, ok: tone !== "problem" }); },
+      newExhibit: async (title) => {
+        const made = await createExhibitInLibrary(title);
+        run?.end();
+        run = messages.begin(made);
+        await openExhibit(made);
+      },
+    });
+    try {
+      return await start(flows);
+    } catch (e) {
+      console.error("Import failed", e);
+      const message = e instanceof NotStoredError ? e.message : failMessage;
+      if (run) run.say({ message, ok: false }); else window.alert(message);
+      return undefined;
+    } finally {
+      run?.end();
+    }
   }
-  const ingestActivity = $derived(ingestActivityOf(importBusy, importStatus, importNote));
+  /** Add media to the exhibit that is open. */
+  function addMedia(start: (flows: typeof libraryFlows) => Promise<unknown>, failMessage: string): void {
+    showAllMedia(); // once, at the start: a search typed while a long import runs is the author's own
+    void ingest(vs.currentSlug, start, failMessage);
+  }
+  const addFiles = (files: FileList | File[] | null) => addMedia((flows) => flows.addFiles(files),
+    "Couldn't finish adding those files — the import stopped part-way. Anything already added is in the grid; try the rest again.");
   /** The author goes on to another screen or item, so the success they could read here has done its work.
    *  Called from what the AUTHOR does (a click, a key, the browser's back), never from a move the app makes: a
-   *  removed item or an ended import also moves the cursor, and nobody has read the message then. A refusal
-   *  or a loss stays until dismissed. So does a success nobody has seen: the library has no place to show it. */
-  function goOn(): void {
-    if (vs.view !== "library" && ingestActivity?.kind === "done" && ingestActivity.ok) importNote = null;
-  }
+   *  removed item or an ended import also moves the cursor, and nobody has read the message then. */
+  const goOn = messages.goOn;
   // Drag-and-drop onto the canvas area → the ingest flows' addFiles.
   let dragOver = $state(false);
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
-    showAllMedia();
-    // addFiles can reject on an OPFS write failure (e.g. quota).
-    flows.addFiles(e.dataTransfer?.files ?? null).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
+    addFiles(e.dataTransfer?.files ?? null);
   }
 
   // Signals adoption (Archie-acdd): every session mutation (create/edit/delete note, merge,
@@ -1390,18 +1404,14 @@
   // before. A nonconforming one opens the shared ColumnMapper prefilled from whatever the header DOES
   // say, and Import runs the SAME flows.importNotesCsv with the role→column mapping — one planner,
   // one reporting path, no second import implementation.
+  const addNotes = (start: (flows: typeof libraryFlows) => Promise<unknown>) => void ingest(vs.currentSlug, start, "Couldn't add those notes.");
   let csvMappingSheet = $state<{ file: File; header: string[]; sample: string[] } | null>(null);
   async function pickNotesCsv(f: File) {
-    // Same cap as flows.importNotesCsv — read+parse on the main thread stays bounded even before the
-    // conformance check (the planner's own guard would only run downstream, after this read).
-    if (f.size > LOCAL_TEXT_IMPORT_MAX_BYTES) {
-      importNote = { message: `“${f.name}” is too large (${Math.round(f.size / (1024 * 1024))} MB) to import as notes — check it's really a CSV of your annotations.`, ok: false };
-      return;
-    }
-    const rows = parseCsv(await f.text());
-    const head = rows[0] ?? [];
-    if (csvHeaderConforms(head)) {
-      await flows.importNotesCsv(f);
+    // Same cap as flows.importNotesCsv: this read is on the main thread too.
+    const rows = f.size > LOCAL_TEXT_IMPORT_MAX_BYTES ? null : parseCsv(await f.text());
+    const head = rows?.[0] ?? [];
+    if (!rows || csvHeaderConforms(head)) { // the flow says that a file is too large
+      addNotes((flows) => flows.importNotesCsv(f));
       return;
     }
     csvMappingSheet = { file: f, header: head, sample: rows[1] ?? [] };
@@ -1413,7 +1423,7 @@
   function applyMetadataImport(updates: import("./metadata-import.js").PlannedUpdate[]) {
     for (const u of updates) lib.patchObject(vs.currentSlug, u.objectId, u.patch);
     const n = updates.length;
-    importNote = { message: `Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`, ok: true };
+    confirmDone(`Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`);
   }
   function goToObject(objId: string) {
     if (objId !== vs.currentObjectId) goOn();
@@ -1618,7 +1628,7 @@
   // the marker snaps back to its stored geometry rather than lying about an edit that never landed.
   const onUpdate = (a: W3CAnnotation) => {
     if (model.conflictedNoteIds.has(a.id)) {
-      importNote = { message: "Two people edited this note at the same time. Open Review to settle it before moving its marker — nothing has changed.", ok: false };
+      refuse("Two people edited this note at the same time. Open Review to settle it before moving its marker — nothing has changed.", () => model.conflictedNoteIds.has(a.id));
       resync(); // no log write happened — force the re-read so the dragged marker snaps back to the log's truth
       return;
     }
@@ -1627,7 +1637,7 @@
   const ondelete = (id: string) => {
     // Same gate as onUpdate: deleteNote resolves the linear head and throws on plural heads.
     if (model.conflictedNoteIds.has(id)) {
-      importNote = { message: "Two people edited this note at the same time. Open Review to settle it before deleting it — nothing has changed.", ok: false };
+      refuse("Two people edited this note at the same time. Open Review to settle it before deleting it — nothing has changed.", () => model.conflictedNoteIds.has(id));
       resync(); // no log write happened — force the re-read so the refused delete leaves the canvas as it is
       return;
     }
@@ -1656,21 +1666,22 @@
     const n = cued.length;
     undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}) }); } });
     if (n > 0) {
-      importNote = { message: `Added ${n} note${n === 1 ? "" : "s"} from your captions.`, ok: true };
+      confirmDone(`Added ${n} note${n === 1 ? "" : "s"} from your captions.`);
     } else {
       // parseCues found no `-->` cue lines — a malformed file or the wrong format entirely. Without
       // this, an unparseable .vtt/.srt gave zero feedback: no alert, no toast (tend Issue 7, NEGSPACE
       // row 1/2) — the user couldn't tell the import from a no-op success.
-      importNote = { message: "That file didn't have any usable captions — check it's a valid .vtt or .srt file.", ok: false };
+      refuse("That file didn't have any usable captions — check it's a valid .vtt or .srt file.");
     }
   }
 
   const canDownloadCaptions = $derived.by(() => { void epochTick; return isAvCurrent && hasCaptions(undoWire.notes(), vs.canvasId); });
   function downloadCaptions(format: CaptionFormat) {
+    const slug = vs.currentSlug;
     saveCaptionFile(captionFile(undoWire.notes(), { source: vs.canvasId, title: vs.current?.label ?? "", format }))
       .catch((e) => {
         console.error("Caption download failed", e);
-        importNote = { message: "Couldn't save the caption file. Try again, or choose a different folder.", ok: false };
+        messages.say(slug, { message: "Couldn't save the caption file. Try again, or choose a different folder.", ok: false });
       });
   }
 
@@ -1736,7 +1747,7 @@
     pendingCiteInsert = null;
     cmdkOpen = false;
     // Confirm the outcome via the existing status idiom — the dogfood gap was "wasn't sure what the cite did".
-    importNote = { message: `Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`, ok: true };
+    confirmDone(`Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`);
   }
   // The note-Comment cite target: splice at the cursor, persist via applyForm, restore focus past the link.
   async function citeIntoComment(md: string) {
@@ -1798,7 +1809,7 @@
     if (matches(e, "⌘K") && vs.view === "editor") {
       e.preventDefault();
       if (model.sel) void requestCite(citeIntoComment);
-      else importNote = { message: "Open a note first — then ⌘K cites another note or exhibit into it.", ok: false };
+      else refuse("Open a note first — then ⌘K cites another note or exhibit into it.", () => !model.sel);
       return;
     }
     // Overview organizing (Phase 2): select-all + bulk delete, only at the overview scale and not while
@@ -1855,7 +1866,7 @@
   // CSV/WADM bulk-note import, and the destructive open-zip/open-folder replace. Every component-scope
   // dependency arrives through the explicit context — reactive reads are getters (live value at call
   // time), mutations are setters. Created BEFORE bnd (which consumes flows.replaceProjectFrom).
-  const flows = createIngestFlows({
+  const ingestContext: Parameters<typeof createIngestFlows>[0] = {
     baseUrl: BASE,
     lib,
     author: () => author,
@@ -1869,12 +1880,9 @@
     seedMaster: (slug, id, url) => assets.seedMaster(slug, id, url),
     setPlate: (id, url) => assets.setPlate(id, url),
     setCurrentObjectId: (id) => { vs.currentObjectId = id; },
-    setImportStatus: (s) => { importStatus = s; },
-    // The flow declares the tone; App must not infer it. A refusal (no OPFS, over quota, no open
-    // exhibit) composes its note and then RESOLVES, so "did the promise reject?" reads a refusal as a
-    // success — measured in the browser, where an OPFS-less context painted "This browser can't store
-    // files here" with a ✓. Only `tone` distinguishes them.
-    setImportNote: (s, tone) => { importNote = s ? { message: s, ok: tone !== "problem" } : null; },
+    // Of a run that belongs to no single exhibit: its dialog tells the progress and the result.
+    setImportStatus: () => {},
+    setImportNote: () => {},
     addPendingNotes,
     setCollabNote: (s) => { collabNote = s; },
     canvasIdOf: vs.canvasIdOf,
@@ -1894,6 +1902,7 @@
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
+      messages.forget();
       void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); // a save of the old ones may have waited for the change-over
       signalLibraryChanged();
     },
@@ -1902,7 +1911,8 @@
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http
     // so a CORS-restricted / redirecting host still yields width/height. Absent on web → the plain <img> probe.
     ...(nativeFetch ? { fetchRemoteAsBlobUrl: nativeFetch.toBlobUrl } : {}),
-  });
+  };
+  const libraryFlows = createIngestFlows(ingestContext);
 
   // The publish flows (worklist 0.3 cut 2): every Library→world path — the unified Publish menu's
   // two destinations (local folder / GitHub Pages), the zip download, the site projection + cache,
@@ -1955,7 +1965,7 @@
       buildFullLibrary: () => buildFullLibrary(),
       canFolder: () => bnd.canFolder,
       currentZipName: () => suggestedZipName,
-      tell: (message) => { importNote = { message, ok: false }; },
+      tell: (message) => messages.say(LIBRARY, { message, ok: false }),
     });
     pub = created;
     // The desktop deploy seams: the module (sign-in / repo helpers) + the one-motion deploy bound to the
@@ -1977,7 +1987,7 @@
     // into a deleted exhibit). It says only which images are unchanged, and the writer checks that claim.
     writeToFolder: async (fs, plan) => (await ensurePub()).writeToFolder(fs, plan),
     downloadProjectZip: async (opts) => (await ensurePub()).downloadProjectZip(opts),
-    replaceProjectFrom: (loaded, srcFs) => flows.replaceProjectFrom(loaded, srcFs),
+    replaceProjectFrom: (loaded, srcFs) => libraryFlows.replaceProjectFrom(loaded, srcFs),
     zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
   });
   /** The capability-routed Open (folder on Chromium, else the zip file picker). */
@@ -2042,6 +2052,13 @@
     {/if}
   </div>
 {/if}
+{#each messages.elsewhere as said (said.slug)}
+  {@const exhibit = lib.meta.exhibits.find((e) => e.slug === said.slug)}
+  <div class="status-strip elsewhere" class:problem={!said.ok} role="status">
+    <ImportNote message={said.message} ok={said.ok} opens={exhibit?.title ?? ""} ondismiss={() => messages.dismiss(said.slug)}
+      onopen={exhibit ? () => { goOn(); void openExhibit(said.slug); } : undefined} />
+  </div>
+{/each}
 {#if fallbackNotice}
   <!-- ADR-0024 #4: the place in the URL no longer resolved, so we degraded to its nearest surviving
        ancestor. Name what wasn't found so this isn't a silent redirect. Dismissible; reuses the
@@ -2059,6 +2076,9 @@
     bindingKind={bnd.binding.kind} bindingDirty={bnd.dirty} bindingBusy={bnd.busy} bindingError={bnd.error} bindingStopped={bnd.stopped}
     hasRealWork={safetyHasRealWork} onflush={requestSave} />
 {/snippet}
+{#snippet loading(part: { readonly failed: boolean })}
+  <div class="no-canvas">{part.failed ? "This part of Archie didn't load. Reload to try again." : "Loading…"}</div>
+{/snippet}
 {#if vs.view === "library"}
   {#if collabNote}
     <!-- ⑧ collaboration summary (draft copy — human-gated): amber=transient, the playground
@@ -2075,19 +2095,19 @@
   <LibraryHome
     exhibits={lib.meta.exhibits}
     freshness={exhibitFreshness}
-    onopen={openExhibit}
-    onopenobject={(slug, objId) => void openObjectInExhibit(slug, objId)}
+    onopen={(slug) => { goOn(); void openExhibit(slug); }}
+    onopenobject={(slug, objId) => { goOn(); void openObjectInExhibit(slug, objId); }}
     oncreate={newExhibit}
-    oncreatefromfolder={(files, title) => { newExhibitFromFolder(files, title).catch((e) => { console.error("Folder add failed", e); window.alert("Couldn't add that folder."); }); }}
-    oncreatefrommanifest={(url, title, plan) => { flows.newExhibitFromManifest(url, title, plan).catch((e) => { console.error("IIIF add failed", e); window.alert("Couldn't load that IIIF link."); }); }}
-    previewcollection={flows.fetchCollectionPreview}
-    hydratemanifest={flows.fetchManifestPlan}
+    oncreatefromfolder={(files, title) => void newExhibitFromFolder(files, title)}
+    oncreatefrommanifest={(url, title, plan) => { goOn(); void ingest(null, (flows) => flows.newExhibitFromManifest(url, title, plan), "Couldn't load that IIIF link."); }}
+    previewcollection={libraryFlows.fetchCollectionPreview}
+    hydratemanifest={libraryFlows.fetchManifestPlan}
     oncreatefromcollection={(selected, planCache, hooks) =>
       // The batch creates exhibits WITHOUT navigating (newExhibitInLibrary), so the view stays at the
       // Library — LibraryHome (and this dialog hosting the progress/summary) stays mounted, and the new
       // exhibits appear behind the scrim reactively (lib.addExhibit). No backToLibrary needed. Returns the
       // outcome to the dialog, which owns the progress/summary/undo UI (Archie-cbf6).
-      flows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
+      libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
     onundoimport={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
     {isTemplate}
     readOnly={tabReadOnly}
@@ -2158,7 +2178,7 @@
       onscrollflush={flushOverviewScroll}
       canWrite={canWriteNow}
       ingest={ingestActivity}
-      onimportdismiss={() => (importNote = null)}
+      onimportdismiss={() => messages.dismiss(vs.currentSlug)}
       onstartnarrative={() => { goOn(); openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
       rights={rightsOf(vs.currentExhibit)}
       onrights={setExhibitRights}
@@ -2171,7 +2191,7 @@
       onremove={() => unlessReadOnly(removeCurrentExhibit())}
     />
     {:else}
-      <div class="no-canvas">Loading…</div>
+      {@render loading(ExhibitOverviewLazy)}
     {/if}
     <!-- Object pencil-CRUD drawer (Archie-79be): edit ANY plate's details (title/description/rights) +
          remove, without descending into the object. App-owned because it holds the full ObjectMeta + the
@@ -2286,8 +2306,8 @@
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
        off the rail and off the canvas. role="status" so a screen reader announces the mode/toast. -->
-  {#if framingSectionId || vs.creating || importStatus || importNote || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
-    <div class="status-strip" role="status">
+  {#if framingSectionId || vs.creating || (ingestActivity && ingestActivity.kind !== "preparing") || model.noteConflicts.length > 0 || storageQuota.level === "critical"}
+    <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
       {#if framingSectionId}
         <span class="ss-tag">Setting the view</span>
         <span class="ss-msg">{isAvCurrent ? "Mark a moment on the recording to set where this section opens — the view, not a note." : "Draw a box to set what this section shows — the view, not a note."}</span>
@@ -2298,11 +2318,10 @@
         {#if !redrawn}<span class="ss-into" title="This note files into the active reading (the pen in the readings panel).">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
-      {#if importStatus}
-        <span class="ss-import"><Spinner size={12} /> Adding “{importStatus.name}”…{#if importStatus.total > 1} ({importStatus.index} of {importStatus.total}){/if}</span>
-      {/if}
-      {#if importNote}
-        <span class="ss-note">{importNote.message}<button type="button" class="ss-note-x" onclick={() => (importNote = null)} aria-label="Dismiss">✕</button></span>
+      {#if ingestActivity?.kind === "running"}
+        <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
+      {:else if ingestActivity?.kind === "done"}
+        <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
       {/if}
       {#if model.noteConflicts.length > 0}
         <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c): "am I done? what happened?"
@@ -2566,10 +2585,10 @@
               <AvEditorLazy.current source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
-                onimporterror={(msg) => (importNote = { message: msg, ok: false })}
+                onimporterror={(msg) => refuse(msg)}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
-              <div class="no-canvas">Loading…</div>
+              {@render loading(AvEditorLazy)}
             {/if}
           {/key}
         {:else if vs.current && assets.sourceReadyFor(vs.currentSlug, vs.current)}
@@ -2581,7 +2600,7 @@
                    camera targets (focus) still frame exactly as authored (fitRegion pins fraction=1). -->
               <CanvasLazy.current source={currentSource} tileSource={currentTileSource} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} focus={canvasFocus} tool={drawShape} drawing={drawArmed} styleOf={model.styleOfLive} locator dots={model.dotItems} bind:selected={vs.selected} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} rectIds={model.marginaliaRectIds} onmarkerrects={(r) => (model.markerRects = r)} nativeFetch={nativeFetch} />
             {:else}
-              <div class="no-canvas">Loading…</div>
+              {@render loading(CanvasLazy)}
             {/if}
           {/key}
           {#if isMapCurrent && currentTileSource?.kind === "xyz" && currentTileSource.attribution}
@@ -2632,13 +2651,13 @@
           <!-- Bulk on-ramp for spreadsheet-first authors (⑥): regions are xywh, so image objects only. -->
           <button type="button" class="text-link csv-import" onclick={() => csvEl?.click()} title="Import notes from a CSV. Columns: object, comment — x, y, w, h, tags, reading all optional, header row first. Rows with no x,y,w,h arrive as “needs placement”: draw each box with Set area. Use a media item’s label in the object column, or leave it blank for the current one. If your sheet doesn’t use these columns, Archie asks you to point each column at what it holds.">From a CSV</button>
           <input bind:this={csvEl} type="file" accept=".csv,text/csv" style="display:none" aria-label="Add notes from a CSV file"
-            onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; el.value = ""; if (f) void pickNotesCsv(f).catch((err) => { console.error("CSV add failed", err); window.alert("Couldn't add those notes."); }); }} />
+            onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; el.value = ""; if (f) void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); }); }} />
           <button type="button" class="text-link csv-import" onclick={downloadCsvTemplate} title="Download a starter CSV pre-filled with this exhibit's items. Fill in the blanks in Excel or Sheets, then add it back — rows without x,y,w,h become “needs placement”.">Download a starter CSV to fill in</button>
         {/if}
         <!-- WADM on-ramp (⑦): annotations exported by Archie, Recogito, or any W3C producer. -->
         <button type="button" class="text-link csv-import" onclick={() => wadmEl?.click()} title="Import notes from Archie or another annotation tool.">From an annotation file</button>
         <input bind:this={wadmEl} type="file" accept=".json,application/json,application/ld+json" style="display:none" aria-label="Add notes from a file"
-          onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) void flows.importNotesWadm(f).catch((err) => { console.error("Notes add failed", err); window.alert("Couldn't add those notes."); }); el.value = ""; }} />
+          onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) addNotes((flows) => flows.importNotesWadm(f)); el.value = ""; }} />
       </details>
 
       <!-- What's on this item — the present-notes list (empty-state when none or all hidden). -->
@@ -2801,11 +2820,11 @@
   <CreateExhibitDialogLazy.current
     scope={{ kind: "add-to-exhibit", slug: vs.currentSlug, title: vs.currentExhibit.title }}
     oncreate={() => {}}
-    oncreatefromfolder={(files) => runIngest("Folder add failed", () => flows.addFiles(files), "Couldn't finish adding those files — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
-    oncreatefrommanifest={(url, _title, plan) => runIngest("IIIF add failed", () => flows.addManifestToExhibit(url, plan), "Couldn't finish adding from that IIIF link — the import stopped part-way. Anything already added is in the grid; try again.")}
-    onaddmap={(m) => runIngest("Map add failed", () => flows.addMapObject(m), "Couldn't add that map — nothing was added. Try again.")}
-    onaddlink={(source, label) => runIngest("Link add failed", () => flows.addObject(source, label), "Couldn't add that link — nothing was added. Check the address, and try again.")}
-    onaddlinks={(links) => runIngest("Folder-link add failed", () => flows.addUrlObjects(links), "Couldn't finish adding those linked images — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
+    oncreatefromfolder={addFiles}
+    oncreatefrommanifest={(url, _title, plan) => addMedia((flows) => flows.addManifestToExhibit(url, plan), "Couldn't finish adding from that IIIF link — the import stopped part-way. Anything already added is in the grid; try again.")}
+    onaddmap={(m) => addMedia((flows) => flows.addMapObject(m), "Couldn't add that map — nothing was added. Try again.")}
+    onaddlink={(source, label) => addMedia((flows) => flows.addObject(source, label), "Couldn't add that link — nothing was added. Check the address, and try again.")}
+    onaddlinks={(links) => addMedia((flows) => flows.addUrlObjects(links), "Couldn't finish adding those linked images — the import stopped part-way. Anything already added is in the grid; try the rest again.")}
     onclose={() => (addMediaOpen = false)}
   />
 {/if}
@@ -2817,11 +2836,7 @@
     file={csvMappingSheet.file}
     header={csvMappingSheet.header}
     sample={csvMappingSheet.sample}
-    onimport={(f, mapping) => {
-      void flows
-        .importNotesCsv(f, mapping)
-        .catch((err) => { console.error("CSV add failed", err); window.alert("Couldn't add those notes."); });
-    }}
+    onimport={(f, mapping) => addNotes((flows) => flows.importNotesCsv(f, mapping))}
     onclose={() => (csvMappingSheet = null)}
   />
 {/if}
@@ -2904,10 +2919,11 @@
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
   .playground-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); margin: var(--space-3) var(--space-5) 0; background: var(--accent-3-muted); border: none; border-radius: var(--radius-md); }
 
-  /* Stays in view: the control that failed can be far down a scrolled library. Below the modals (40). */
-  .missing-part { position: sticky; top: var(--space-3); z-index: 30; background: linear-gradient(var(--accent-3-muted), var(--accent-3-muted)), var(--surface-canvas); }
+  /* Both stay in view: the author can be far down a scrolled library. Below the modals (40). */
+  .missing-part, .status-strip.elsewhere { position: sticky; top: 0; z-index: 30; }
+  .missing-part { top: var(--space-3); background: linear-gradient(var(--accent-3-muted), var(--accent-3-muted)), var(--surface-canvas); }
   /* A long library runs past .app's 100vh, and sticky stops at the end of its parent. */
-  .app:has(> .missing-part):has(> :global(.library)) { height: auto; }
+  .app:has(> .missing-part, > .elsewhere):has(> :global(.library)) { height: auto; }
 
   /* ⑧ collaboration summary — warm transient card (the playground banner's tone, library scale). */
   .collab-note {
@@ -2969,6 +2985,7 @@
      canvas where the rail's non-nav cargo went: mode banners (framing / drawing) + import toasts. Canvas-toned
      (it belongs to the canvas region), a soft accent left-rule marks it live. */
   .status-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .status-strip.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
   .status-strip .ss-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
   .status-strip .ss-msg { color: var(--ink-canvas-primary); }
   .status-strip .ss-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
@@ -2977,10 +2994,7 @@
   .status-strip .ss-cancel { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-2); transition: background 160ms ease; }
   .status-strip .ss-cancel:hover { background: var(--surface-canvas-overlay); }
   .status-strip .ss-cancel kbd { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-canvas-muted); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
-  .status-strip .ss-import { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; overflow-wrap: anywhere; }
-  .status-strip .ss-note { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; overflow-wrap: anywhere; }
-  .status-strip .ss-note-x { flex-shrink: 0; cursor: pointer; background: none; border: none; color: var(--ink-canvas-muted); font-size: var(--text-ui-xs); padding: 0 var(--space-1); }
-  .status-strip .ss-note-x:hover { color: var(--ink-canvas-primary); }
+  .status-strip .ss-import { display: inline-flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
   .status-strip .ss-merge { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 
   /* Two labeled SCOPE zones (Archie-5e96): "Exhibit" over "This object", each with a sticky header that

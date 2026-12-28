@@ -773,10 +773,10 @@
          "Undo import" (removes exactly the created slugs) when the batch committed anything. -->
     {@const s = importPhase.summary}
     <div class="head chooser-head">
-      <h2>{s.tone === "success" ? "Import complete" : s.tone === "cancelled" ? "Import cancelled" : s.tone === "fatal" ? "Import stopped" : "Import finished"}</h2>
+      <h2>{s.title}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
-    <p class="import-summary" class:is-error={s.tone === "fatal"}>{s.headline}</p>
+    <p class="import-summary" class:is-error={s.tone === "fatal" || (s.tone === "partial" && s.createdCount === 0)}>{s.headline}</p>
     {#snippet lineList(lines: string[], overflow: number)}
       <ul class="import-failures">
         {#each lines as line}<li>{line}</li>{/each}
@@ -791,6 +791,8 @@
     <div class="path-actions">
       {#if s.createdCount > 0 && onundoimport}
         <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
+      {:else if s.createdCount === 0}
+        <button type="button" class="btn btn-ghost" onclick={() => (importPhase = { kind: "idle" })}>Back to the list</button>
       {/if}
       <button type="button" class="btn btn-primary" onclick={close}>Done</button>
     </div>

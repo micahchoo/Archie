@@ -8,7 +8,7 @@
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
 import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectIn, removeObjectsIn, type ExhibitMetaPatch } from "./library-meta-reducers";
 import { parkLibrary, unparkLibrary } from "./parked-library";
-import { enqueueSave } from "./save-queue.svelte";
+import { enqueueSave, saveStatus } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
 
 /** Tell a same-origin Viewer's live source the library structure changed (exhibit added/removed, or another library
@@ -19,6 +19,14 @@ export function signalLibraryChanged(): void {
   bc.postMessage({ type: "library-changed" });
   bc.close();
 }
+
+/** Something that was added is not in the store, so a reload loses it. Its message tells a person that, and what
+ *  to do. An import that did not hear of this said "Import complete" on a full device. */
+export class NotStoredError extends Error {
+  override name = "NotStoredError";
+  constructor(what: string) { super(`${what} ${saveStatus.error ?? ""}`.trim()); }
+}
+const ADDED_NOT_STORED = "What you added is on the screen, but it is not stored: a reload loses it.";
 
 /**
  * What changed in the Library on a mutation (spike-0002) — the studio maps this to the incremental
@@ -87,8 +95,10 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
     },
     patchObject(slug: string, objId: string, fields: Partial<ObjectMeta>) { s.meta = patchObjectIn(s.meta, slug, objId, fields); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
 
-    // Awaitable — for the sites that `await persistLibrary()` before navigating.
-    async appendObject(slug: string, obj: ObjectMeta) { s.meta = appendObjectIn(s.meta, slug, obj); opts.onDirty?.({ kind: "exhibit-assets", slug }); await persist(); },
+    // Awaitable — for the sites that `await persistLibrary()` before navigating. The adding ones throw
+    // NotStoredError when the write failed. Added media stays on screen: it may carry notes by then, and the
+    // next save that succeeds stores it.
+    async appendObject(slug: string, obj: ObjectMeta) { s.meta = appendObjectIn(s.meta, slug, obj); opts.onDirty?.({ kind: "exhibit-assets", slug }); if (!(await persist())) throw new NotStoredError(ADDED_NOT_STORED); },
     /** Bulk append (ingest-batch scale-fix) — append N objects to ONE exhibit in ONE meta mutation + ONE
      *  awaited persist, never the N sequential full-library.json rewrites appendObject drove (the O(N²)
      *  ingest blocker: every imported object serialized the whole library). Folds through appendObjectIn —
@@ -106,9 +116,19 @@ export function createLibraryStore(initial: LibraryMeta, opts: { onAfterPersist?
       for (const obj of objects) next = appendObjectIn(next, slug, obj);
       s.meta = next;
       opts.onDirty?.({ kind: "exhibit-assets", slug });
-      await persist();
+      if (!(await persist())) throw new NotStoredError(ADDED_NOT_STORED);
     },
-    async addExhibit(ex: ExhibitMeta) { s.meta = addExhibitIn(s.meta, ex); opts.onDirty?.({ kind: "exhibit-assets", slug: ex.slug }); await persist(); signalLibraryChanged(); },
+    /** An exhibit that could not be stored is taken away again: nobody has opened it, so nothing is lost. */
+    async addExhibit(ex: ExhibitMeta) {
+      s.meta = addExhibitIn(s.meta, ex);
+      opts.onDirty?.({ kind: "exhibit-assets", slug: ex.slug });
+      if (!(await persist())) {
+        s.meta = removeExhibitsIn(s.meta, [ex.slug]);
+        opts.onDirty?.({ kind: "exhibit-removed", slug: ex.slug });
+        throw new NotStoredError(`“${ex.title}” wasn't created.`);
+      }
+      signalLibraryChanged();
+    },
 
     // Destructive removes (Archie-3f4c) — meta-only; the caller tombstones/clears annotations separately
     // (object → session.deleteNote per note; exhibit → clearExhibitAnnotations) before navigating away.

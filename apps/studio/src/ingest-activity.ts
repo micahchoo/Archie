@@ -4,8 +4,8 @@
 // addUrlObjects/addFiles/newExhibitFromFolder/importManifestObjects) and cleared in their `finally` blocks — but its only renderer lived inside App's
 // editor-branch status strip, so an import started from the OVERVIEW's own Add-media affordances
 // (ExhibitOverview `.tb-add` / `.plate.add` / `.li-add` → onaddobject) showed the user nothing at all.
-// This module folds App's three separate signals — in-flight run count, the per-item tick, and the
-// terminal `importNote` — into ONE discriminated union the overview band renders directly.
+// This module folds three separate signals — in-flight run count, the per-item tick, and the terminal
+// note — into ONE discriminated union. exhibit-messages.svelte.ts keeps them for each exhibit.
 //
 // It is a PURE function on purpose. ExhibitOverview.svelte and App.svelte carry no unit coverage (only
 // the extracted reducers overview-move-mode.ts / overview-selection.ts do), so the ordering rules below
@@ -19,12 +19,14 @@ export type IngestStatus = { name: string; index: number; total: number };
  *  composes its note and then RESOLVES normally, so "the promise rejected" is not the signal. */
 export type ImportTone = "ok" | "problem";
 
-/** The terminal message a flow composes when it finishes (App's `importNote` channel). */
+/** The terminal message a flow composes when it finishes. */
 export type IngestNote = {
   message: string;
   /** False for a refusal, a partial loss, or a throw. The producing flow declares it through
    *  ImportTone, because a refusal resolves normally. Drives the ✓-vs-⚠ glyph on the outcome line. */
   ok: boolean;
+  /** For a refusal: whether its reason still holds. The message leaves when it does not. */
+  stands?: () => boolean;
 };
 
 export type IngestActivity =
@@ -44,9 +46,7 @@ export type IngestActivity =
  * Precedence is deliberate:
  *  1. `status` wins over everything — a live tick is the most specific thing we know.
  *  2. `busy` without a tick is the discovery lead-in (spinner, not bar).
- *  3. `note` shows only once nothing is in flight. This suppresses a STALE note from a previous import:
- *     App's runIngest clears `importNote`, but the create-exhibit flows run outside it, and a flow can
- *     also set a note mid-run (the large-AV nudge).
+ *  3. `note` shows only once nothing is in flight.
  *
  * @param busy   count of ingest runs currently in flight (App increments around each flow call)
  * @param status the latest per-item tick, or null between runs

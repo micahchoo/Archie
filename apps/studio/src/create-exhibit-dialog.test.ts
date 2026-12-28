@@ -427,6 +427,16 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(s.overflow).toBe(0);
   });
 
+  it("the title says whether anything came in, and is 'complete' only when nothing is missing", () => {
+    const skipped = [{ id: "https://x/m2", reason: "boom" }];
+    const leftOut = { canvases: 1, extras: 0, unadjusted: 0, notes: 0, noteLists: 0 };
+    expect(summarizeImport(outcome({ createdSlugs: ["a"] }), 1).title).toBe("Import complete");
+    expect(summarizeImport(outcome({ createdSlugs: ["a"], incomplete: [{ title: "A", leftOut }] }), 1).title).toBe("Import finished");
+    expect(summarizeImport(outcome({ createdSlugs: ["a"], skipped }), 2).title).toBe("Import finished");
+    expect(summarizeImport(outcome({ skipped }), 1)).toMatchObject({ title: "Nothing was imported", headline: "Archie couldn't import this exhibit:" });
+    expect(summarizeImport(outcome({ skipped, fatal: "quota" }), 1).title).toBe("Import stopped");
+  });
+
   it("truncates the failure list past the cap and reports the overflow count (…and N more)", () => {
     const skipped = Array.from({ length: 14 }, (_, i) => ({ id: `https://x/m${i}`, reason: "boom" }));
     const s = summarizeImport(outcome({ createdSlugs: ["a"], skipped }), 15);

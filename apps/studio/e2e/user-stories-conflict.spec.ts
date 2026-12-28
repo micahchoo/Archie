@@ -26,11 +26,17 @@ test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ 
   }, { slug, coreUrl: CORE_URL });
   await page.reload();
   await expect(page.getByRole('button', { name: /Review/ })).toBeVisible({ timeout: 10000 });
+  // A removal is refused while the conflict stands. The refusal leaves with its reason.
+  const refusal = page.getByText(/Open Review to settle it first/);
+  await page.locator('.danger .remove').click();
+  await page.locator('.danger .remove').click();
+  await expect(refusal).toBeVisible();
   await page.getByRole('button', { name: /Review/ }).click();
   const review = page.getByRole('dialog', { name: 'Review conflicting notes' });
   await expect(review).toContainText('Two people edited this note');
   await review.getByRole('button', { name: /mine/ }).click();
   await expect(review).toHaveCount(0);
+  await expect(refusal).toHaveCount(0);
   await page.reload();
   const notes = page.getByRole('list', { name: 'Notes on this object' });
   await expect(notes.locator('li')).toHaveCount(1);

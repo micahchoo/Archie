@@ -385,6 +385,7 @@ export interface ImportSummary {
   /** success = every selected manifest imported; partial = some skipped; cancelled = user aborted;
    *  fatal = a storage write broke mid-batch and it stopped. Drives the surface's tone. */
   tone: "success" | "partial" | "cancelled" | "fatal";
+  title: string;
   headline: string;
   /** One line per failed manifest (its label, else its URL, + the one-line reason), already truncated to
    *  IMPORT_FAILURE_LIST_CAP. Empty for a clean success. */
@@ -434,6 +435,7 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
     // the 0 exhibits that imported first"; say plainly that nothing landed.
     return {
       tone: "fatal",
+      title: "Import stopped",
       headline: created === 0
         ? "Couldn't save to this device — nothing was imported."
         : `Couldn't save to this device, so the import stopped. Kept the ${created} ${exhibitsWord(created)} that imported first.`,
@@ -443,6 +445,7 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
   if (outcome.cancelled) {
     return {
       tone: "cancelled",
+      title: "Import cancelled",
       headline: `Imported ${created} of ${total} ${exhibitsWord(total)} before cancelling.`,
       failures, overflow, leftOut, createdCount: created,
     };
@@ -450,9 +453,12 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
   if (outcome.skipped.length > 0) {
     return {
       tone: "partial",
-      headline: `Created ${created} ${exhibitsWord(created)}. ${outcome.skipped.length} couldn't be imported:`,
+      title: created === 0 ? "Nothing was imported" : "Import finished",
+      headline: created === 0
+        ? `Archie couldn't import ${total === 1 ? "this exhibit" : `any of the ${total} exhibits`}:`
+        : `Created ${created} ${exhibitsWord(created)}. ${outcome.skipped.length} couldn't be imported:`,
       failures, overflow, leftOut, createdCount: created,
     };
   }
-  return { tone: "success", headline: `Created ${created} ${exhibitsWord(created)}.`, failures: [], overflow: 0, leftOut, createdCount: created };
+  return { tone: "success", title: leftOut ? "Import finished" : "Import complete", headline: `Created ${created} ${exhibitsWord(created)}.`, failures: [], overflow: 0, leftOut, createdCount: created };
 }

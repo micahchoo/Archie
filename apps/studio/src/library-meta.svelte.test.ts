@@ -66,6 +66,25 @@ describe("library-meta store (rune wrapper)", () => {
     expect(onAfterPersist).not.toHaveBeenCalled();
   });
 
+  it("addExhibit that cannot be stored says so, and takes the exhibit away again", async () => {
+    saveLibraryMeta.mockRejectedValueOnce(new Error("quota"));
+    const dirt: unknown[] = [];
+    const lib = createLibraryStore(initial(), { onDirty: (d) => dirt.push(d) });
+    await expect(lib.addExhibit({ id: "e2", slug: "b", title: "B", objects: [] })).rejects.toThrow(/“B” wasn't created.*couldn't be stored/);
+    expect(lib.meta.exhibits.map((e) => e.slug)).toEqual(["a"]);
+    expect(dirt.at(-1)).toEqual({ kind: "exhibit-removed", slug: "b" });
+  });
+
+  it("media that cannot be stored stays on screen, because it may carry notes, and the caller hears of it", async () => {
+    const scan = { id: "o1", source: "scan.jpg", label: "Scan" };
+    const lib = createLibraryStore(initial(), {});
+    saveLibraryMeta.mockRejectedValueOnce(new Error("quota"));
+    await expect(lib.appendObjects("a", [scan])).rejects.toThrow(/not stored/);
+    saveLibraryMeta.mockRejectedValueOnce(new Error("quota"));
+    await expect(lib.appendObject("a", { ...scan, id: "o2" })).rejects.toThrow(/not stored/);
+    expect(lib.meta.exhibits[0]!.objects.map((o) => o.id)).toEqual(["o1", "o2"]);
+  });
+
   it("awaitable addExhibit appends and persists before resolving", async () => {
     const lib = createLibraryStore(initial(), {});
     await lib.addExhibit({ id: "e2", slug: "b", title: "B", objects: [] });

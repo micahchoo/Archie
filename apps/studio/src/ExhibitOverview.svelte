@@ -25,6 +25,7 @@
   import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
   import type { IngestActivity } from "./ingest-activity.js";
+  import ImportNote from "./ImportNote.svelte";
   import Spinner from "./Spinner.svelte";
   import {
     liftRow, moveRow, moveRowTo, indexOfMoving,
@@ -707,10 +708,8 @@
     </div>
   {/if}
 
-  <!-- Ingest feedback — the overview's OWN import surface. App carries the same signals (importStatus /
-       importNote) but renders them only inside its editor-branch status strip, so an import started from
-       THIS screen's Add-media affordances (.tb-add / .plate.add / .li-add → onaddobject) used to show the
-       user nothing at all, for its whole duration.
+  <!-- Ingest feedback for an import started from THIS screen's Add-media affordances (.tb-add / .plate.add /
+       .li-add → onaddobject). App's status strip says the same in the editor.
        Deliberately a real flex child, NOT a modal and NOT an overlay: `.overview` is a fixed-height flex
        column whose only scrolling descendant is `.grid-scroll` / `.list`, so a band here is structurally
        PINNED (it can never scroll away) and takes its height out of the scroller's share rather than
@@ -720,7 +719,7 @@
        OUTSIDE the `objects.length > 0` gates gating the toolbar and narrative strip: the first import into
        an EMPTY exhibit is the longest one a user ever runs, and it is exactly when both of those are absent. -->
   {#if ingest}
-    <div class="ingest-bar" class:settled={ingest.kind === "done"}>
+    <div class="ingest-bar" class:settled={ingest.kind === "done"} class:problem={ingest.kind === "done" && !ingest.ok} role={ingest.kind === "done" ? "status" : undefined}>
       {#if ingest.kind === "running"}
         <!-- role="status" on the TEXT row only, matching the house pattern (CreateExhibitDialog's
              .import-progress, Publish's advanced-publish progress note): the live region announces
@@ -748,15 +747,9 @@
       {:else}
         <!-- Settled. The band PERSISTS rather than vanishing: importStatus alone has no terminal state, so
              a bar that simply disappeared would leave someone who looked away during a 400-file import
-             with no idea whether it worked. Dismissed by hand, like the status strip's note (App's .ss-note-x);
+             with no idea whether it worked. Dismissed by hand;
              a success also leaves when the author goes on (App's goOn). -->
-        <p class="ib-line" role="status">
-          <span class="ib-glyph" class:warn={!ingest.ok} aria-hidden="true">{ingest.ok ? "✓" : "⚠"}</span>
-          <span class="ib-what">{ingest.message}</span>
-          {#if onimportdismiss}
-            <button type="button" class="ib-x" onclick={onimportdismiss} aria-label="Dismiss">✕</button>
-          {/if}
-        </p>
+        <ImportNote message={ingest.message} ok={ingest.ok} ondismiss={onimportdismiss} />
       {/if}
     </div>
   {/if}
@@ -1041,22 +1034,14 @@
      --space-6 gutter, one hairline separator. min-height is set to the TALLEST state (the two-row running
      variant) so the preparing → running → done transitions don't jog the grid below; the band's appearance
      and dismissal are the only two reflows, and both are user-initiated. */
-  .ingest-bar { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-height: 3.25rem; padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); }
+  .ingest-bar { flex: none; display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-height: 3.25rem; padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); box-shadow: inset 3px 0 0 var(--accent); }
   /* Settled: the accent channel goes quiet — it's a record of what happened, not something in flight. */
   .ingest-bar.settled { box-shadow: inset 3px 0 0 var(--border-canvas-emphasis); }
+  .ingest-bar.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
   .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); }
   /* The filename is the flexible part and can be arbitrarily long; the count must never wrap or shift. */
   .ib-what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  /* …but a SETTLED message must wrap, not ellipsize. Truncation is fine for a filename (identifying, and
-     the next tick replaces it) and wrong for an outcome, where the actionable half is at the END —
-     "This browser can't store files here — you may be in a private window. Use a normal window to add
-     media." clipped at the em-dash tells the user they have a problem and not what to do about it. */
-  .ingest-bar.settled .ib-what { white-space: normal; overflow: visible; }
   .ib-count { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); letter-spacing: 0.08em; color: var(--ink-canvas-muted); }
-  .ib-glyph { flex: none; color: var(--accent); }
-  .ib-glyph.warn { color: var(--semantic-warning); }
-  .ib-x { flex: none; cursor: pointer; background: none; border: none; padding: 0 var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); }
-  .ib-x:hover { color: var(--ink-canvas-primary); }
   /* The determinate track. appearance:none + BOTH engine pseudo-elements — a native <progress> ignores
      background/color on the element itself, so styling only one engine silently leaves the other default. */
   .ib-track { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 4px; border: none; border-radius: var(--radius-sm); background: var(--accent-muted); color: var(--accent); }
