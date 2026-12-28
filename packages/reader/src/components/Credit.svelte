@@ -4,18 +4,24 @@
   // exhibit · Reader = object). IIIF makes `requiredStatement` a MUST-display. The Viewer reads
   // ALREADY-RESOLVED values (the opt-in cascade collapses at publish) — it never re-runs inheritance.
   import { DEFAULT_ATTRIBUTION_LABEL, isHttpUrl, licenseLabel, type RightsFields } from "@render/core";
+  import { wordsAround } from "../product-copy.js";
   import LinkedText from "./LinkedText.svelte";
 
   let { rights, tone = "paper" }: { rights: RightsFields | undefined; tone?: "paper" | "canvas" } = $props();
   const credit = $derived(rights?.requiredStatement);
+  const licence = $derived(licenseLabel(rights?.rights));
+  // Many credits end with the licence. Then those words are the link to its terms, and it is not said again.
+  const said = $derived(licence && rights?.rights && isHttpUrl(rights.rights) ? wordsAround(credit?.value ?? "", licence) : null);
 </script>
+
+{#snippet terms(name: string)}<a class="licence text-link" rel="license noopener noreferrer" target="_blank" href={rights!.rights}>{name}</a>{/snippet}
 
 {#if credit?.value || rights?.rights}
   <span class="credit {tone}">
-    {#if credit?.value}{#if credit.label && credit.label !== DEFAULT_ATTRIBUTION_LABEL}{credit.label}{": "}{/if}<bdi><LinkedText text={credit.value} /></bdi>{/if}
-    {#if credit?.value && rights?.rights}{"\u00a0· "}{/if}
-    {#if rights?.rights}
-      {#if isHttpUrl(rights.rights)}<a class="licence text-link" rel="license noopener noreferrer" target="_blank" href={rights.rights}>{licenseLabel(rights.rights)}</a>{:else}{rights.rights}{/if}
+    {#if credit?.value}{#if credit.label && credit.label !== DEFAULT_ATTRIBUTION_LABEL}{credit.label}{": "}{/if}<bdi>{#if said}<LinkedText text={said[0]} />{@render terms(said[1])}<LinkedText text={said[2]} />{:else}<LinkedText text={credit.value} />{/if}</bdi>{/if}
+    {#if credit?.value && rights?.rights && !said}{"\u00a0· "}{/if}
+    {#if rights?.rights && !said}
+      {#if isHttpUrl(rights.rights)}{@render terms(licence!)}{:else}{rights.rights}{/if}
     {/if}
   </span>
 {/if}
