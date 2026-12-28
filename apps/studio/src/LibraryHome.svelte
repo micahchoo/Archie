@@ -895,8 +895,8 @@
   }
   /* Two lines at most, like the overview's plate titles, so one long title does not open a hole in its row. */
   .title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; line-height: 1.2; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  /* With no cover the title is at the top, so it keeps clear of the pencil there. */
-  .title:not(.cover + .title) { margin-right: calc(var(--space-3) + 1.85rem); }
+  /* What is at the top of a card keeps clear of the pencil there: a badge, and with no cover the title. */
+  .badge, .title:not(.cover + .title) { margin-right: calc(var(--space-3) + 1.85rem); }
   .meta { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-muted); }
   .hidden-mark { color: var(--ink-canvas-primary); }
   /* Example (template) marker — a quiet warning label (transient, not yours-yet). */
@@ -922,12 +922,13 @@
   .compact { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-3); }
   .compact .card { min-height: 0; gap: var(--space-1); padding: var(--space-2); }
   .compact .title { font-size: 1rem; }
+  .compact .title:not(.cover + .title) { min-height: 1.85rem; } /* with no cover, the count starts below the pencil */
   .compact .edit-meta { top: var(--space-2); right: var(--space-2); }
 
   /* List: one short row for each exhibit. The interface face, because names in a list are read, not looked at. */
   .list { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .list .card {
-    display: grid; grid-template-columns: 3rem minmax(0, 3fr) minmax(max-content, 1fr) auto; align-items: center; column-gap: var(--space-4);
+    display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto minmax(max-content, 24%); align-items: center; column-gap: var(--space-4);
     box-sizing: border-box; height: 2.875rem; min-height: 0; padding: 0 3rem 0 var(--space-2); border: 0; border-bottom: 1px solid var(--border-canvas); border-radius: 0;
   }
   .list .card:hover { transform: none; }
@@ -936,9 +937,10 @@
   .list .card:has(.checkbox) { padding-left: 2.25rem; }
   .list .checkbox { top: calc(50% - 0.575rem); }
   .list .cover { margin: 0; width: 2.5rem; }
-  .list .title { grid-column: 2; margin: 0; font-family: var(--font-body); font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; }
-  .list .meta { white-space: nowrap; }
-  .list .badge { grid-area: 1 / 4; }
+  .list .card .title { grid-column: 2; margin: 0; font-family: var(--font-body); font-size: 1rem; -webkit-line-clamp: 1; line-clamp: 1; }
+  .list .meta { grid-column: 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Before the count, whose column then starts at the same place in every row. */
+  .list .badge { grid-area: 1 / 3; align-self: center; justify-self: start; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .list .edit-meta { top: calc(50% - 0.925rem); right: var(--space-2); }
 
   /* Page-level folder drop (Archie-8482 "B's best trait grafted"): a folder dragged anywhere over
@@ -993,9 +995,10 @@
     .sort-field select { flex: 1; min-width: 0; }
     .library-bar:has(.sort-field):not(:has(.views :focus-visible)) { top: calc(-1.75rem - var(--space-2)); }
     /* In a list the count goes below the name, so the name gets the width. */
-    .list .card { grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: var(--space-2); align-content: center; row-gap: 0; }
+    .list .card { grid-template-columns: 3rem minmax(0, max-content) minmax(0, 1fr); column-gap: var(--space-2); align-content: center; row-gap: 0; }
+    .list .card:has(.badge) { grid-template-columns: 3rem minmax(0, max-content) minmax(3rem, 1fr); } /* room for "+12" */
     .list .cover { grid-row: 1 / 3; }
-    .list .title { grid-column: 2 / -1; }
+    .list .card .title { grid-column: 2 / -1; }
     .list .meta { grid-area: 2 / 2; line-height: 1.2; }
     .list .badge { grid-area: 2 / 3; }
     .list .from { display: none; }
