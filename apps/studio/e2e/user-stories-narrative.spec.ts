@@ -29,9 +29,7 @@ test('STU-NAR-001/003A/003B/003C narrative add edit reorder remove', async ({ pa
   await page.getByRole('textbox', { name: 'Section title' }).nth(1).fill('Second beat'); await page.getByRole('textbox', { name: 'Section title' }).nth(1).press('Tab');
   await page.getByRole('button', { name: 'Move up' }).last().click(); await expect(page.getByRole('textbox', { name: 'Section title' }).first()).toHaveValue('Second beat');
   await page.getByRole('button', { name: 'Remove section' }).last().click(); await expect(page.getByRole('textbox', { name: 'Section title' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Remove section' }).click(); await expect(page.getByRole('alert', { name: 'Remove the last section' })).toBeVisible();
-  await page.getByRole('button', { name: 'Keep' }).click(); await expect(page.getByRole('textbox', { name: 'Section title' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Remove section' }).click(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); await expect(page.getByText('Narrative cleared')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove section' }).click(); await expect(page.getByText('The exhibit opens with its media again.')).toBeVisible();
 });
 
 test('going to a section scrolls only the sidebar, and the top bar stays on screen', async ({ page }) => {

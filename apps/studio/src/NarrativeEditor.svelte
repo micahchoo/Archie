@@ -31,8 +31,8 @@
     conflictedIds = new Set<string>(),
     activeSectionId = null,
     framingId = null,
-    cleared = false,
     onchange,
+    onremove,
     onframe,
     oncancelframe,
     onnavigate,
@@ -52,10 +52,9 @@
     activeSectionId?: string | null;
     /** The section whose camera is being framed right now (null = not framing). */
     framingId?: string | null;
-    /** True when the narrative was JUST cleared (last beat removed) — swaps the empty-state copy to the
-     *  reverse-cue "Narrative cleared…" message (staging spec §7), distinct from the never-started copy. */
-    cleared?: boolean;
     onchange: (sections: Section[]) => void;
+    /** Remove a section. Not an `onchange`, because the host offers Undo for it. */
+    onremove: (sectionId: string) => void;
     /** Ask App to frame this section's camera: rail-jumps to its object, then arms the canvas draw. */
     onframe: (sectionId: string) => void;
     /** Exit framing without capturing (the visible counterpart to Esc). */
@@ -107,7 +106,7 @@
     });
   }
 
-  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? id;
+  const objectLabel = (id: string) => objects.find((o) => o.id === id)?.label ?? "a removed item";
   // AV-bound section → its camera is a MOMENT (`t=`), not a spatial region (`xywh=`).
   const avBound = (id: string) => { const m = objects.find((o) => o.id === id)?.mediaType; return m === "sound" || m === "video"; };
   // A human label for a section's framed camera. Empty string = not yet framed.
@@ -118,7 +117,10 @@
   }
 
   function update(i: number, patch: Partial<Section>) { onchange(sections.map((s, j) => (j === i ? { ...s, ...patch } : s))); }
-  function remove(i: number) { onchange(sections.filter((_, j) => j !== i)); }
+  /** Give a section whose item was removed the item in view. The old framed view belonged to the old item. */
+  function showCurrent(i: number) {
+    onchange(sections.map((s, j) => { if (j !== i) return s; const { start: _, ...rest } = s; return { ...rest, objectId: currentObjectId }; }));
+  }
   function move(i: number, dir: -1 | 1) {
     const j = i + dir;
     if (j < 0 || j >= sections.length) return;
@@ -129,13 +131,13 @@
 
   // Empty (0-beat) spine → render RECESSED: a quiet strip subordinate to the object Notes list below, so the
   // not-yet-started narrative never buries the notes the author is actually working in (staging spec §2).
-  // Non-empty → full card weight. `cleared` swaps the strip to the reverse-cue copy (last beat just removed).
+  // Non-empty → full card weight.
   const isEmpty = $derived(sections.length === 0 && objects.length > 0);
   // Item-switch cue (staging spec §5): the author is on an object with NO beats of its own, while the spine
   // DOES hold beats (anchored to OTHER objects). All its cards are dimmed — teach that those beats belong to
   // other items and stay in the spine, and how to bring one here. Only meaningful when the spine is non-empty.
   const onBeatlessObject = $derived(
-    sections.length > 0 && !sections.some((s) => s.objectId === currentObjectId),
+    !sections.some((s) => s.objectId === currentObjectId) && sections.some((s) => objects.some((o) => o.id === s.objectId)),
   );
   // Reorder path preview (staging spec §6): with ≥2 beats, name the walked path so the author grasps that
   // reorder = the visitor's route. "Section 1 → 2 → 3" is the ordinals; "[A] → [B]" the DISTINCT objects in
@@ -155,11 +157,7 @@
     <!-- Recessed empty state (staging spec §2): eyebrow + ONE teaching line (the add CTA now lives in App's
          always-visible .panel-create, outside this collapsing body). Quiet, low weight, hairline frame. -->
     <p class="eyebrow">Exhibit narrative</p>
-    {#if cleared}
-      <p class="empty">Narrative cleared — visitors see the media grid again. Add a section to lead with your writing.</p>
-    {:else}
-      <p class="empty">A section is one passage in this exhibit's narrative, shown with one media item. Your first will be shown with {objectLabel(currentObjectId)}.</p>
-    {/if}
+    <p class="empty">A section is one passage in this exhibit's narrative, shown with one media item. Your first will be shown with {objectLabel(currentObjectId)}.</p>
   {:else}
   <header>
     <p class="eyebrow">Exhibit narrative</p>
@@ -184,13 +182,14 @@
     {#each sections as s, i (s.id)}
       {@const here = s.objectId === currentObjectId}
       {@const conflicted = conflictedIds.has(s.id)}
+      {@const gone = !objects.some((o) => o.id === s.objectId)}
       {@const cam = cameraLabel(s)}
       {@const goLabel = here ? "Center the canvas on this section's framed view" : `Go to ${objectLabel(s.objectId)} and show this section's framed view`}
       <!-- tabindex="-1" + bind:this: a one-shot focus TARGET for the deep-link jump (Archie-696d) — not
            normally tabbable, but reachable via .focus() so a screen reader announces "Section N: title"
            on arrival. aria-label carries that name since the <li> has no other accessible name. -->
-      <li class="card" class:here class:active={activeSectionId === s.id} class:framing={framingId === s.id}
-        class:pulse={pulseId === s.id} bind:this={cardEls[s.id]} tabindex="-1"
+      <li class="card" class:here class:gone class:active={activeSectionId === s.id} class:framing={framingId === s.id}
+        class:pulse={pulseId === s.id} bind:this={cardEls[s.id]} data-section-id={s.id} tabindex="-1"
         aria-label={`Section ${i + 1}${s.title ? `: ${s.title}` : ""}`}>
         <div class="ord">
           <span class="n">{i + 1}</span>
@@ -217,12 +216,19 @@
                counterpart of the viewer's focus={activeSection.start}.
                aria-current marks the section whose frame is currently shown; the action verb lives in the
                accessible name (aria-label), not just the title (which screen readers announce unreliably). -->
+          {#if gone && objects.length > 0}
+            <p class="gone-note">Its media item was removed.</p>
+            <button type="button" class="go-to" onclick={() => showCurrent(i)} disabled={conflicted}>
+              <span class="on-obj">Show {objectLabel(currentObjectId)} instead</span>
+            </button>
+          {:else}
           <button type="button" class="go-to" class:here onclick={() => onnavigate(s.id)}
             aria-current={activeSectionId === s.id ? "true" : undefined}
             title={goLabel} aria-label={goLabel}>
             <span class="go-glyph" aria-hidden="true">{here ? "◎" : "↗"}</span>
             <span class="on-obj">{here ? "Showing" : "Go to"} {objectLabel(s.objectId)}</span>
           </button>
+          {/if}
           <div class="prose-wrap">
             <button type="button" class="cite" onclick={() => citeInto(i, s.id)} disabled={conflicted} title="Cite a note or exhibit (⌘K)"><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button>
             <textarea class="prose" rows="2" bind:this={proseEls[s.id]} value={s.prose ?? ""} placeholder="Write this section…" aria-label="Section prose" disabled={conflicted}
@@ -235,11 +241,11 @@
               <button class="cancel" onclick={oncancelframe}>Cancel</button>
             {:else}
               <span class="cam" class:set={!!cam}>{cam ? (avBound(s.objectId) ? `⏱ ${cam}` : `▭ ${cam}`) : "Whole item shown"}</span>
-              <button class="set-cam" onclick={() => onframe(s.id)} disabled={conflicted}>{cam ? "Change view" : avBound(s.objectId) ? "Set moment" : "Set area"}</button>
+              <button class="set-cam" onclick={() => onframe(s.id)} disabled={conflicted || gone}>{cam ? "Change view" : avBound(s.objectId) ? "Set moment" : "Set area"}</button>
             {/if}
           </div>
         </div>
-        <button class="del" onclick={() => remove(i)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
+        <button class="del" onclick={() => onremove(s.id)} disabled={conflicted} aria-label="Remove section" title="Remove section">✕</button>
       </li>
     {/each}
   </ol>
@@ -284,6 +290,7 @@
   /* A beat dims when it targets another object; lights when it targets the one you're viewing (scale cue).
      The lit state is a quiet signal: a subtle accent left-rule + full opacity, not a loud fill. */
   .card { display: flex; gap: var(--space-2); padding: var(--space-2); background: var(--surface-paper); border: none; border-left: 2px solid transparent; border-radius: var(--radius-md); opacity: 0.55; transition: opacity 160ms ease, border-color 160ms ease; }
+  .card.gone { opacity: 1; } /* it asks for something */
   .card.here { opacity: 1; border-left-color: var(--accent); }
   /* Active = the card whose frame is CURRENTLY shown on the canvas (App.focusSectionId). The amber (--accent-2)
      rule (matching the nav glyph) marks the ONE navigated-to section apart from its object-siblings, which
@@ -324,6 +331,7 @@
      shouting uppercase eyebrow treatment; a proper item name like "Folio 1r" must read as a name. The "Go to" /
      "Showing" verb is sentence-case before it. Stays visually subordinate to the section Title above it. */
   .on-obj { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 500; letter-spacing: 0.01em; min-width: 0; overflow-wrap: anywhere; opacity: 0.7; color: var(--ink-paper-secondary); transition: color 120ms ease, opacity 120ms ease; }
+  .gone-note { margin: 0; font-family: var(--font-body); font-size: 0.85rem; color: var(--ink-paper-primary); }
   .prose-wrap { display: flex; flex-direction: column; gap: var(--space-1); }
   /* ¶ Cite — the SAME affordance the note Comment has; cites a note/exhibit into the prose (ADR-0005 bridge). */
   .prose-wrap .cite { align-self: flex-end; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; background: none; border: none; padding: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; color: var(--accent-2); transition: opacity 120ms ease, color 120ms ease; }

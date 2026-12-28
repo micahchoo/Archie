@@ -80,7 +80,8 @@
     onmarquee,
     onclear,
     onbulkdelete,
-    bulkConfirming,
+    bulkWarning,
+    removed,
     onvisible,
     safety,
     search = $bindable(""),
@@ -154,10 +155,13 @@
     onmarquee: (ids: string[]) => void;
     /** Clear the selection (the "Clear" action + a background click). */
     onclear: () => void;
-    /** Request bulk delete of the selection (two-step inline confirm — arms, then commits). */
+    /** Request bulk delete of the selection (it asks first when a section shows an item of it). */
     onbulkdelete: () => void;
     /** The bulk-delete confirm is armed (second click / Delete commits) — App-owned so keyboard + button share it. */
-    bulkConfirming: boolean;
+    /** The removal is armed: it takes items out of these sections. Null = not armed. */
+    bulkWarning: string | null;
+    /** What was just removed, with its Undo. */
+    removed?: Snippet | undefined;
     /** Report the current VISIBLE (filtered/sorted) object order UP to App, so shift-range and ⌘A operate on
      *  what's on screen — never on filtered-out objects a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -708,6 +712,7 @@
        Placed directly under the toolbar for proximity to the ＋ Add media button that started the run, and
        OUTSIDE the `objects.length > 0` gates gating the toolbar and narrative strip: the first import into
        an EMPTY exhibit is the longest one a user ever runs, and it is exactly when both of those are absent. -->
+  {#if removed}<div class="ingest-bar settled" role="status">{@render removed()}</div>{/if}
   {#if ingest}
     <div class="ingest-bar" class:settled={ingest.kind === "done"}>
       {#if ingest.kind === "running"}
@@ -781,7 +786,7 @@
                 </button>
               {:else}
                 <!-- Requirement 5 (degrade gracefully): the beat's media item was removed but its section
-                     wasn't pruned (deleteObjectNotesAndMeta drops the object, not orphaned sections). No
+                     wasn't pruned (it holds the author's text). No
                      sensible editor target exists for it, so the row goes inert rather than link to a
                      nonexistent object — never a button/link, so it's out of the tab order too. -->
                 <div class="ns-beat ns-beat-gone" title="This section's media item was removed">
@@ -990,21 +995,21 @@
        marquee — background-drag-to-marquee only fires once already in select-mode, so it lands here too)
        shows the tray; Done (same onselectmode as the toolbar toggle) or the app's Esc ladder
        (App.svelte onGlobalKey "Phase 2 rungs": clears the selection first, THEN exits select-mode) leaves
-       it. Two-step inline Remove confirm is unchanged (DetailsEditor idiom — bulkConfirming is App-owned so
-       the keyboard Delete/⌫ path and this button share one guard). role="toolbar" — a labelled control
+       it. Remove acts at once, because it has an Undo; it asks first only when a section shows an item of the
+       selection (the warning is App-owned, so the keyboard ⌫ path shares it). role="toolbar" — a labelled control
        group, not a status announcement (the live count uses aria-live on its own span). -->
   <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): the tray is the
-       two-step Remove confirm's ONLY UI — without it an off-mode ⌫⌫ would bulk-delete with
-       zero visible confirmation. -->
+       only place of that warning. -->
   {#if selectMode || selection.size > 0}
     <div class="selection-tray" role="toolbar" aria-label="Selection actions">
+      {#if bulkWarning}<p class="tray-warning" role="alert">{bulkWarning}</p>{/if}
       <span class="tray-count" aria-live="polite">{selection.size} selected</span>
       <!-- Read-only (O1): Remove joins the existing disabled channel (native disabled — this button already
            used it for the empty-selection case, so the muted :disabled styling and layout hold). -->
-      <button type="button" class="tray-remove" class:confirming={bulkConfirming} onclick={onbulkdelete}
+      <button type="button" class="tray-remove" class:confirming={bulkWarning} onclick={onbulkdelete}
         disabled={selection.size === 0 || !canWrite}
         title={canWrite ? undefined : READ_ONLY_MSG}>
-        {bulkConfirming ? `Confirm — remove ${selection.size} ${selection.size === 1 ? "item" : "items"} & their notes` : `Remove ${selection.size}`}
+        {bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}
       </button>
       <button type="button" class="tray-clear" onclick={onclear} disabled={selection.size === 0}>Clear</button>
       <!-- Off-mode (⌘A / ctrl-click) the tray shows without selectMode: Done then means
@@ -1267,10 +1272,11 @@
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { align-self: center; display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
+  .selection-tray { align-self: center; max-width: min(44rem, 100%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .tray-warning { flex-basis: 100%; margin: 0; text-align: center; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }
-  /* Bulk delete — quiet at rest, warms to the semantic-error fill on the armed second-click guard (DetailsEditor idiom); same two-step semantics as before, just relocated off the toolbar. */
+  /* Bulk delete — quiet at rest, the semantic-error fill when it asks (DetailsEditor idiom). */
   .tray-remove { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-overlay); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: color 160ms ease, background 160ms ease, border-color 160ms ease; white-space: nowrap; }
   .tray-remove:hover:not(:disabled) { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; }
   .tray-remove.confirming { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; font-weight: 600; }

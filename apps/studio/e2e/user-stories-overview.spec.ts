@@ -135,8 +135,6 @@ test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ p
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   const remove = page.getByRole('button', { name: 'Remove 2' });
   await remove.click();
-  await expect(page.getByRole('button', { name: /Confirm — remove 2 items/ })).toBeVisible();
-  await page.getByRole('button', { name: /Confirm — remove 2 items/ }).click();
   const labels = async () => (await storedExhibits(page)).flatMap((e) => e.objects);
   await expect.poll(labels, { intervals: [100], timeout: 15_000 }).not.toContain('article');
   expect(await labels()).not.toContain('balneo logical');

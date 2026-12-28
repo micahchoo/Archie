@@ -32,6 +32,7 @@
     unlisted = false,
     onunlisted,
     onremove,
+    removeWarning,
     readonly = false,
   }: {
     showTitle?: boolean;
@@ -56,6 +57,9 @@
     onunlisted?: (next: boolean) => void;
     /** Destructive remove (Archie-3f4c). Absent → no remove button (e.g. library is not removable). */
     onremove?: () => void;
+    /** What the removal changes elsewhere. Given: the button asks first and shows this. Null: the host offers
+     *  Undo, so the button acts at once. Absent: the removal is final, and the button asks first. */
+    removeWarning?: string | null;
     /** Read-only (writer lock, UX-CRITIQUE O1/B3): every field goes disabled (one <fieldset disabled>
      *  covers title/description/rights without touching RightsEditor) behind a short reason line —
      *  free-text here was the most work-investing affordance a locked tab still invited. Callers
@@ -68,9 +72,11 @@
   // Inline two-step confirm (3f4c): the button morphs in place to a vermillion guard; the SECOND click
   // commits. No window.confirm (off-brand for the study). Blur / leaving the field cancels the arm.
   let confirming = $state(false);
+  let dangerEl = $state<HTMLElement>();
+  $effect(() => { if (confirming) dangerEl?.scrollIntoView({ block: "nearest" }); }); // the warning moves the button down
   const removeLabel = $derived(scope === "object" ? "Remove from exhibit" : "Remove from library");
   function onRemoveClick() {
-    if (!confirming) { confirming = true; return; }
+    if (!confirming && removeWarning !== null) { confirming = true; return; }
     confirming = false;
     onremove?.();
   }
@@ -156,9 +162,11 @@
       </label>
     {/if}
     {#if onremove}
-      <div class="danger">
-        <button type="button" class="remove" class:confirming onclick={onRemoveClick} onblur={() => (confirming = false)}>
-          {confirming ? "Confirm — this can’t be undone" : removeLabel}
+      <div class="danger" bind:this={dangerEl}>
+        {#if confirming && removeWarning}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
+        <button type="button" class="remove" class:confirming onclick={onRemoveClick} onblur={() => (confirming = false)}
+          aria-describedby={confirming && removeWarning ? `${uid}-warning` : undefined}>
+          {!confirming ? removeLabel : removeWarning ? "Remove it anyway" : "Confirm — this can’t be undone"}
         </button>
       </div>
     {/if}
@@ -226,6 +234,7 @@
 
   /* Destructive remove (3f4c): a quiet soft button that warms into a semantic-error fill on the armed second-click guard. */
   .danger { margin-top: var(--space-1); }
+  .remove-warning { margin: 0 0 var(--space-2); font-family: var(--font-body), serif; font-size: 0.85rem; line-height: 1.5; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
   .remove {
     font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm, 0.8125rem);
     text-transform: uppercase; letter-spacing: 0.08em;

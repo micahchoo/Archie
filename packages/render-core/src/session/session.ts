@@ -4,7 +4,7 @@
 // version bumps — distinct from the versioned publish projection), and persist/reload via the
 // Filesystem seam. The Svelte editor is a thin shell binding to this; the logic is here, tested.
 
-import { newRecord, editRecord, deleteRecord } from "../spine/log.js";
+import { newRecord, editRecord, deleteRecord, restoreRecord } from "../spine/log.js";
 import { atom, computed, type Atom, type Computed } from "../state/index.js";
 import { isDegenerateTarget } from "../geometry/selector.js";
 import { HeadIndex } from "../spine/head-index.js";
@@ -253,6 +253,13 @@ export class AnnotationSession {
   deleteNote(logicalId: LogicalId): void {
     const record = deleteRecord(logicalId, { lastEditor: this.stamp() }, this.index.linearHead(logicalId));
     this.advance(record);
+  }
+
+  /** Take a delete back: append the note as it was at `rev`, with the editor and time it had then. */
+  restoreNote(logicalId: LogicalId, rev: RevId): void {
+    const was = this.index.version(logicalId, rev);
+    if (!was) throw new Error(`no such note revision: ${logicalId}/${rev}`);
+    this.advance(restoreRecord(was, this.index.linearHead(logicalId)));
   }
 
   /** The current live notes (head records) — for the sidebar list. Array identity is stable until the next mutation. */

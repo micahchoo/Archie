@@ -29,6 +29,9 @@ export interface UndoWire {
   createNote(input: NewNote): LogicalId;
   editNote(logicalId: LogicalId, changes: NoteEdit): void;
   deleteNote(logicalId: LogicalId): void;
+  /** Delete the live notes of an item that goes. It is part of removing the item, so it is no note change and
+   *  adds nothing to this history. Returns the act that brings them back, in storage and not only on screen. */
+  removeNotes(logicalIds: readonly LogicalId[]): () => void;
   /** Resolve a conflict through the undo history (the `session.resolve(...)` call shape MergeReview uses). */
   resolve(logicalId: LogicalId, choice?: ResolveChoice): void;
   /** Merge a colleague's log — passthrough to `session.importChanges`, then re-baseline the
@@ -74,6 +77,14 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     if (depth === 0) notify();
     return result;
   }
+  /** Change the notes in the session itself. What undo shows or hides stays as it is. */
+  function past(action: (session: AnnotationSession) => void): void {
+    const mgr = manager();
+    typing = null;
+    action(getSession());
+    mgr.resyncLog();
+    notify();
+  }
   const resolve = (id: LogicalId, choice: ResolveChoice = {}) => perform(m => m.resolveNote(id, choice));
   return {
     batch<T>(action: () => T): T {
@@ -100,6 +111,17 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     editNote: (id, changes) => perform(m => m.editNote(id, changes),
       Object.keys(changes).length === 1 && changes.body !== undefined ? id : undefined),
     deleteNote: id => perform(m => m.deleteNote(id)),
+    removeNotes(ids) {
+      const gone = ids.map((id) => ({ id, rev: getSession().conflictHeads(id)[0]!.rev }));
+      past((session) => { for (const { id } of gone) session.deleteNote(id); });
+      return () => past((session) => {
+        for (const { id, rev } of gone) {
+          const heads = session.conflictHeads(id);
+          // A colleague's copy can have brought it back, or made a conflict of it, in the meantime.
+          if (heads.length === 1 && heads[0]!.deleted) session.restoreNote(id, rev);
+        }
+      });
+    },
     resolve,
     importChanges(incoming) {
       const mgr = manager();

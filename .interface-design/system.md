@@ -277,6 +277,11 @@ Author all copy in **curator voice** (name the action + what it produces; no med
 - **Remove from library / remove from exhibit** (seeds `Archie-3f4c`). **Decided 2026-05-29 (grill).**
   Destructive remove buttons in the scoped `DetailsEditor` (+ new `onremove` prop): `scope="exhibit"` →
   "Remove from library"; `scope="object"` → "Remove from exhibit".
+  - **Undo, not a question** (2026-12-27, amends the two lines below for items and sections). Removing media
+    items or a section acts at once, and one line says what went, with **Undo** (also ⌘Z). Undo brings back
+    the place, the notes and the files, and the sections show the item again. The line has no clock: it stays
+    until it is used or dismissed, or the author leaves the exhibit. It asks first only when a section shows the
+    item, because that change is out of sight; the question names the sections. An exhibit has no Undo, so it keeps the two-step.
   - **Confirm = inline two-step** (NOT `window.confirm`): the button morphs in place to a vermillion
     (`--error`) "Confirm — this can't be undone"; the second click is the guard. On-brand for the study.
   - **Object removal tombstones its notes** via `session.deleteNote` (append-only, ADR-0003 — recoverable
