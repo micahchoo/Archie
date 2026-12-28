@@ -205,10 +205,10 @@ export const voynichMediaNotes: VoynichMediaNote[] = [
 ];
 
 // Three rival readings of what Voynichese IS (ADR-0007; 03 §1 / 01 §4). Locked even-handed stance:
-// equal descriptive weight, no hedging on hoax. cipher #3a6b4c (green) / hoax #a3553a (rust) pre-exist;
-// abjad takes a distinct third hue #4c5d8a (slate-blue, the studio palette's next colour).
+// equal descriptive weight, no hedging on hoax. cipher violet, hoax rust,
+// abjad slate-blue: each differs from the others and from the green of general notes.
 export const voynichReadings: Reading[] = [
-  { id: "cipher", name: "Cipher reading", description: "The glyphs encode a real language through a cipher or steganographic scheme — the working assumption of the professional cryptanalysts (Currier, the Friedmans, Tiltman) who studied the manuscript.", colour: "#3a6b4c" },
+  { id: "cipher", name: "Cipher reading", description: "The glyphs encode a real language through a cipher or steganographic scheme — the working assumption of the professional cryptanalysts (Currier, the Friedmans, Tiltman) who studied the manuscript.", colour: "#6F4FD8" },
   { id: "hoax", name: "Hoax reading", description: "The glyphs carry no content: Voynich-like text can be generated mechanically from prefix/stem/suffix tables drawn through a Cardan grille (Rugg 2004; Gaskell & Bowern 2022).", colour: "#a3553a" },
   { id: "abjad", name: "Natural-language reading", description: "The glyphs are a real natural language written plaintext in an invented alphabet — statistically compatible with natural language (Amancio et al. 2013), the basis of Bax's 2014 partial abjad-style reading.", colour: "#4c5d8a" },
 ];
