@@ -62,6 +62,14 @@ const NARRATIVE_STYLES = `
   .nr-stepper button:hover:not(:disabled) { color: var(--accent-2); }
   .nr-stepper button:disabled { opacity: .32; cursor: default; }
   .nr-pos { flex: 1 1 auto; text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); color: var(--ink-paper-muted); }
+  /* Stacked, the height is scarce: the foot is one row when its words fit. */
+  @media (max-width: 720px) {
+    .nr-aside { padding: var(--space-4); }
+    .nr-title { margin-bottom: var(--space-3); }
+    .nr-foot { flex-flow: row wrap; align-items: center; column-gap: var(--space-4); margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-2) var(--space-4); }
+    .nr-foot .nr-index { align-self: center; }
+    .nr-stepper { flex: 1 1 auto; }
+  }
 `;
 
 /**

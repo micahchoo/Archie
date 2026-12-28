@@ -49,7 +49,7 @@ export function buildSingleFileHtml({ bundle, libraryBytes, title }: SingleFileE
 <title>${docTitle}</title>
 <style>
   html, body { margin: 0; height: 100%; background: #f6efe9; }
-  archie-viewer { display: block; height: 100vh; }
+  archie-viewer { display: block; height: 100vh; height: 100dvh; }
   .boot-error { font: 16px/1.5 system-ui, sans-serif; color: #8a2f22; padding: 2rem; }
 </style>
 <archie-viewer offline></archie-viewer>

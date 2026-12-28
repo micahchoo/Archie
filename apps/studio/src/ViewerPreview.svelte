@@ -20,8 +20,9 @@
   //    refused on desktop anyway — the Tauri CSP allows https: on connect-src but not blob:
   //    (.claude/rules/tauri-csp.md).
   //
-  // `offline` is set: a preview must not reach the network for a remote tile, both because the
-  // author may be offline and because silently succeeding here would hide a broken publish.
+  // The reader is online, as a visitor's is: a picture on another server shows, or says that it could not
+  // load. A file that is missing from the tree cannot hide behind the published copy of it: previewTree
+  // gives the tree no web address.
   import type { Filesystem } from "@render/core";
 
   interface Props {
@@ -38,7 +39,7 @@
     previewtree,
     onback,
     target,
-    lede = "This is the finished site, rendered by the same viewer your readers use. Nothing has been published yet.",
+    lede = "Your finished site. Nothing is published yet.",
     backlabel = "← Back",
   }: Props = $props();
 
@@ -60,8 +61,6 @@
         const el = document.createElement("archie-viewer") as HTMLElement & {
           openLibraryFs(fs: Filesystem): Promise<void>;
         };
-        el.setAttribute("offline", "");
-        el.setAttribute("fill", ""); // the reader's own height is a share of the window, and this box is smaller
         if (target) el.setAttribute("target", target);
         // The dialogs' Tab-trap lists only light-DOM controls. Without a stop on the host, Tab never
         // enters the reader's shadow root.
@@ -70,6 +69,7 @@
         el.setAttribute("aria-label", "Preview of the reader");
         el.style.display = "block";
         el.style.height = "100%";
+        el.style.minHeight = "0"; // on a phone on its side this box is lower than the reader's own least height
         mountPoint.replaceChildren(el);
         await el.openLibraryFs(tree.fs);
         if (cancelled) return;
@@ -104,10 +104,20 @@
 </div>
 
 <style>
-  /* The reader needs room — this is the one phase of the Publish surface that is not prose-width. */
-  .stage { position: relative; height: min(56vh, 560px); border: 1px solid #d9cfc4; border-radius: 8px; overflow: hidden; background: var(--paper); }
-  /* A grid, or the reader on a narrow screen, is taller than this box; without a scroll the last rows cannot be reached. */
-  .mount { height: 100%; overflow-y: auto; }
+  /* The reader needs room, so the dialog that holds it takes the window and this box takes what the words leave. */
+  :global(.canvas-dialog):has(> .stage) {
+    display: flex; flex-direction: column;
+    width: min(90rem, calc(100vw - var(--space-8))); height: calc(100dvh - var(--space-8));
+  }
+  .stage { position: relative; flex: 1 0 12rem; border: 1px solid #d9cfc4; border-radius: 8px; overflow: hidden; background: var(--paper); }
+  .lede { margin-bottom: var(--space-3); }
+  @media (max-width: 720px), (max-height: 500px) {
+    :global(.canvas-dialog):has(> .stage) { --dialog-pad: var(--space-3); width: calc(100vw - var(--space-4)); height: calc(100dvh - var(--space-4)); max-height: none; }
+    header > .eyebrow { display: none; }
+  }
+  @media (max-height: 500px) { .lede { display: none; } }
+  /* A grid is taller than this box; without a scroll the last rows cannot be reached. */
+  .mount { position: absolute; inset: 0; overflow-y: auto; }
   .stage.busy .mount { visibility: hidden; }
   .wait, .err { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1rem; text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.85rem); }
   .err { color: #8a2f22; }

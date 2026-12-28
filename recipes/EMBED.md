@@ -60,11 +60,7 @@ The [current element](../packages/archie-viewer/src/element.ts) observes five at
 | `show-unlisted` | Includes unlisted exhibits in the gallery. Without it, direct targets can still open those exhibits. |
 | `iiif-content` | Accepts an encoded IIIF Content State as an alternative to `target`. |
 
-A sixth attribute, `fill`, only changes the style.
-Set it when the page gives the element a height: on a screen wider than 720 px, an open object then fits that height.
-Without it, or without a height from the page, an open object is 70% of the window height.
-
-`offline`, `show-unlisted`, and `fill` are boolean attributes.
+`offline` and `show-unlisted` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
 To disable them, remove the attribute.
 
@@ -109,6 +105,12 @@ These fallbacks concern unresolved addresses.
 When a library, an exhibit, or media does not load, a visitor sees a short notice in its place. The reason is in the browser console.
 The notes and the story do not wait for the image or the recording. A visitor can read them while it loads, and also when it does not load.
 The viewer scrolls only its own list of notes. It never scrolls your page, also when a link or a search opens a note.
+
+## Size
+
+An open object fits the height that your page gives the element, for example `style="display:block;height:600px"`.
+Without a height, the image and the text beside it are 70% of the window height.
+In a window of 720 px or less the text is below the image, and the two are 80% of the window height together.
 
 ## Look
 

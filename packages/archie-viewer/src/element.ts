@@ -27,8 +27,6 @@
 //                   own gallery grid. Only the listing filters: direct opening of an unlisted exhibit via
 //                   `target`/`iiif-content` (or a card click once shown) is UNAFFECTED — reachability is
 //                   unchanged either way.
-//   fill          — BOOLEAN attr (presence = on), read by the stylesheet alone: on a wide screen an open
-//                   object fits the height that the page gave the element. Default (absent): 70vh.
 
 // `validateArchieMarker` is a VALUE import, and safe on the eager path: marker.ts is pure JSON
 // validation with no canvas graph behind it, and @render/core is already statically imported here.
@@ -132,7 +130,11 @@ const TEMPLATE_STYLES = `
      short before it is narrow, and two docked bars come out of the image's height. :empty on both rows
      is what keeps the bill at zero until there is something to show — an object with no readings pays
      nothing for the legend, and the note row exists only while a note is open. */
-  .reader { display: flex; align-items: stretch; width: 100%; height: 70vh; min-height: 320px; }
+  /* An open object takes what the top bar leaves of the height that the page gave the element, so it never runs
+     over the page below. The bar grows with its title and credit, so the layout measures it. The basis is the
+     height when the page gives none. */
+  .wrap:has(> .reader) { display: flex; flex-direction: column; height: 100%; }
+  .reader { display: flex; align-items: stretch; width: 100%; flex: 1 1 max(70vh, 320px); min-height: 0; }
   .reader-stage { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
   .reader-surface { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; background: var(--moss-shadow); }
   .reader-dock { flex: none; }
@@ -143,15 +145,17 @@ const TEMPLATE_STYLES = `
      collapse while empty, so mounting the chrome shrank the canvas and every region overlay jumped —
      measured as a moving hit target (a click computed against the pre-mount layout landed on nothing).
      An unstyled-but-sized pane for one frame is the correct trade against reflowing the image. */
-  .reader-aside { flex: 0 0 clamp(240px, 26%, 360px); overflow-y: auto; background: var(--surface-paper); border-left: 1px solid var(--border-paper); }
-  @media (max-width: 720px) { .reader { flex-direction: column; height: auto; } .reader-stage { height: 60vh; } .reader-aside { flex: none; max-height: 40vh; border-left: none; border-top: 1px solid var(--border-paper); } }
-  /* fill: the page gave the element a height, so the reader takes what the top bar leaves of it. The bar grows
-     with its title and credit, so the layout measures it. Stacked, on a narrow screen, there is no room to share.
-     The basis is the height without fill: a page that gives no height keeps it. */
-  @media (min-width: 721px) {
-    :host([fill]) { min-height: 0; }
-    :host([fill]) .wrap:has(> .reader) { display: flex; flex-direction: column; height: 100%; }
-    :host([fill]) .reader { flex: 1 1 70vh; height: auto; min-height: 0; }
+  .reader-aside { flex: 0 0 clamp(280px, 33%, 460px); overflow-y: auto; background: var(--surface-paper); border-left: 1px solid var(--border-paper); }
+  /* Stacked: the picture and the text share the height, and both stay on the screen. A finger on the picture moves
+     the picture, not the page, so text below a tall one could not be reached. An open note takes its room from
+     the text (apps/viewer stacked.css does the same). */
+  @media (max-width: 720px) {
+    .topbar { flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-inline: var(--space-4); }
+    .topbar .credit.credit { flex-basis: 100%; margin-left: 0; }
+    .reader { flex-direction: column; flex-basis: max(80svh, 420px); }
+    .reader-stage { flex: 9 1 0; }
+    .reader-stage:has(.archie-note-card:not([hidden])) { flex-grow: 20; }
+    .reader-aside { flex: 11 1 0; min-height: 0; border-left: none; border-top: 1px solid var(--border-paper); }
   }
   .notice { padding: var(--space-8); text-align: center; color: var(--ink-canvas-secondary); }
   .reader-surface .notice { color: var(--ink-on-accent); }
@@ -641,7 +645,8 @@ export class ArchieViewerElement extends HTMLElement {
     // onSelect, and it once landed every cited note with an empty card. A row clicked while the script
     // was on its way comes through the same line, and it is newer than the address, so it wins the camera.
     const cited = resolved?.selectId ?? null;
-    if (this.#selected !== null) surface.openNote(this.#selected);
+    // Through #openNote: the open card takes room from the list, so the list brings the row back into view.
+    if (this.#selected !== null) this.#openNote(this.#selected);
     if (this.#selected === cited) this.#applyFragment(surface, resolved);
     await surface.opened;
   }
