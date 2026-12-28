@@ -50,7 +50,7 @@
   let imageIndex = $state<ImageIndex | null>(null); // ADR-0023 wall source; null → Gallery hides the wall
   // Expose the loaded gallery to the cite-card layer (ProseCites) without prop-drilling — a getter ref
   // so consumers re-derive as the library loads. See cite-context.ts.
-  setContext(CITE_GALLERY, { get value() { return gallery; } } satisfies GalleryRef);
+  setContext(CITE_GALLERY, { get value() { return gallery; }, get images() { return imageIndex; } } satisfies GalleryRef);
   let phase = $state<"probing" | "empty" | "ready" | "error" | "unavailable">("probing");
   let errorMsg = $state("");
   let openError = $state(""); // shown in the empty hall when an open attempt fails

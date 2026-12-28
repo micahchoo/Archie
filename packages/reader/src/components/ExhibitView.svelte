@@ -4,7 +4,8 @@
   const { host, library, address, reload, thumbWidths } = thisReader;
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
-  import { flushSync, onDestroy, onMount } from "svelte";
+  import { flushSync, onDestroy, onMount, setContext } from "svelte";
+  import { CITE_EXHIBIT, type OpenExhibit } from "../cite-context.js";
   import {
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, citationFor, encodeContentState,
@@ -365,6 +366,11 @@
   }
 
   // From the published data, which says what kind of media it is.
+  setContext(CITE_EXHIBIT, {
+    get slug() { return slug; },
+    itemOf: (cite) => cite.sectionId ? layout?.sections?.find((s) => s.id === cite.sectionId)?.objectId
+      : cite.noteId && data ? locate(cite.noteId, data, data.objects)?.objectId : undefined,
+  } satisfies OpenExhibit);
   const item = $derived(data?.objects.find((o) => o.id === itemId));
   const isAV = $derived(item?.mediaType === "sound" || item?.mediaType === "video");
   // Canvas IRI from the published manifest (SNAG fix — matches annotation targets for any publish

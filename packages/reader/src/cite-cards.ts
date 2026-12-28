@@ -8,7 +8,7 @@
 // Phase 4 (ADR-0018): promotion is TYPE-AWARE — `classifyCite` sorts each block cite into the ladder
 // (exhibit / object / section / note / region), and ProseCites renders each kind with its own card. External /
 // cross-library / unknown-slug links stay plain html (a plain link).
-import { classifyCite, type ClassifiedCite } from "@render/core";
+import { classifyCite, type ClassifiedCite, type ImageIndexEntry } from "@render/core";
 
 export type ProseSegment =
   | { kind: "html"; html: string }
@@ -21,6 +21,16 @@ export function linksInside(html: string, placeOf: (href: string) => string | nu
     const place = placeOf(href.replace(/&amp;/g, "&"));
     return place === null ? link : `${before}${place.replace(/&/g, "&amp;")}"`;
   });
+}
+
+/** The exhibit that is open: only there is it known which item a section or a note is about. */
+export interface OpenExhibit { slug: string; itemOf(cite: ClassifiedCite): string | undefined }
+
+/** The item that a cite leads to, for its picture. Undefined where that is not known: a card without a picture says
+ *  less, and one with the exhibit's cover says something wrong. */
+export function citedItem(cite: ClassifiedCite, images: readonly ImageIndexEntry[], open?: OpenExhibit | null): ImageIndexEntry | undefined {
+  const id = cite.objectId ?? (open && open.slug === cite.slug ? open.itemOf(cite) : undefined);
+  return id === undefined ? undefined : images.find((i) => i.objectId === id && i.exhibitSlug === cite.slug);
 }
 
 const BR = /<br\s*\/?>/i;
