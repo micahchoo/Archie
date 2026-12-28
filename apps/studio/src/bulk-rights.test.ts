@@ -60,14 +60,14 @@ describe("bulk-rights", () => {
 
     it("a gated-blank credit DROPS requiredStatement on every selected exhibit", () => {
       const patch = buildBulkRightsPatch(form({ changeCredit: true, credit: "   " })); // { requiredStatement: undefined }
-      const next = patchExhibitsIn(meta(), ["a", "b"], patch);
+      const next = patchExhibitsIn(meta(), new Map([["a", patch], ["b", patch]]));
       expect("requiredStatement" in next.exhibits[0]!).toBe(false); // present-undefined → key dropped
       expect(next.exhibits[0]!.rights).toBe("http://old"); // ungated field left untouched
     });
 
     it("a gated license SETS rights across the selection; a gated credit SETS a uniform Attribution stamp", () => {
       const patch = buildBulkRightsPatch(form({ changeLicense: true, license: "http://cc/by", changeCredit: true, credit: "Held by X" }));
-      const next = patchExhibitsIn(meta(), ["a", "b"], patch);
+      const next = patchExhibitsIn(meta(), new Map([["a", patch], ["b", patch]]));
       expect(next.exhibits.map((e) => e.rights)).toEqual(["http://cc/by", "http://cc/by"]);
       // Uniform bulk stamp: the default "Attribution" label REPLACES exhibit a's custom "Source" label.
       expect(next.exhibits[0]!.requiredStatement).toEqual({ label: "Attribution", value: "Held by X" });

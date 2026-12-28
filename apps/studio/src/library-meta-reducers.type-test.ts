@@ -5,7 +5,7 @@
 // `*.test.ts` glob does not pick this file up).
 //
 // The load-bearing property: a present-`undefined` on an OPTIONAL key is a legal CLEAR, but a present-
-// `undefined` on a REQUIRED key must be a compile error — applyExhibitPatch DELETES any undefined-valued
+// `undefined` on a REQUIRED key must be a compile error — applyPatch DELETES any undefined-valued
 // key, so allowing `{ title: undefined }` would let a caller corrupt an exhibit's identity.
 import type { ExhibitMetaPatch } from "./library-meta-reducers.js";
 

@@ -28,13 +28,16 @@
   import type { IngestActivity } from "./ingest-activity.js";
   import ImportNote from "./ImportNote.svelte";
   import Spinner from "./Spinner.svelte";
+  import { lazyComponent } from "./lazy.svelte.js";
+  import { rightsOf } from "./rights-of.js";
+  import type { RightsFieldsPatch } from "./bulk-rights.js";
   import {
     liftRow, moveRow, moveRowTo, indexOfMoving,
     liftAnnouncement, moveAnnouncement, boundaryAnnouncement, dropAnnouncement, cancelAnnouncement,
     type MoveState,
   } from "./overview-move-mode.js";
 
-  type OverviewObject = { id: string; label: string; source: string; mediaType?: "image" | "sound" | "video" };
+  type OverviewObject = RightsFields & { id: string; label: string; source: string; mediaType?: "image" | "sound" | "video" };
 
   /** The no-thumb plate glyph, by the object's ACTUAL media type: video ▶, sound ♪, and image (or
    *  absent mediaType, which means image) ▣ — the app's existing whole-IMAGE glyph (App.svelte's
@@ -83,7 +86,8 @@
     onclear,
     onbulkdelete,
     bulkWarning,
-    removed,
+    undoNote,
+    onbulkrights,
     onvisible,
     safety,
     search = $bindable(""),
@@ -161,8 +165,10 @@
     /** The bulk-delete confirm is armed (second click / Delete commits) — App-owned so keyboard + button share it. */
     /** The removal is armed: it takes items out of these sections. Null = not armed. */
     bulkWarning: string | null;
-    /** What was just removed, with its Undo. */
-    removed?: Snippet | undefined;
+    /** What was just removed or changed, with its Undo. */
+    undoNote?: Snippet | undefined;
+    /** Give every selected item the same license or credit. */
+    onbulkrights: (patch: RightsFieldsPatch) => void;
     /** Report the current VISIBLE (filtered/sorted) object order UP to App, so shift-range and ⌘A operate on
      *  what's on screen — never on filtered-out objects a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -321,6 +327,8 @@
   // The search field is hidden when the exhibit has no media, so a search must not outlive the last item.
   $effect(() => { if (objects.length === 0) search = ""; });
   const noMatch = $derived(searching && displayObjects.length === 0);
+  const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
+  let bulkRightsOpen = $state(false);
   // Keep App's copy of the visible order current (drives shift-range + ⌘A over what's actually on screen).
   // Report ONLY on a real change: onvisible is a fresh arrow each App render, so an unguarded call would
   // loop (report → App re-render → new arrow → effect re-runs → report …). The id-equality guard stops it.
@@ -646,7 +654,7 @@
            retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
            aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
            collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
-      <button class="chip rights" class:set={hasRights} onclick={() => (rightsOpen = true)}
+      <button class="chip rights" data-own-details class:set={hasRights} onclick={() => (rightsOpen = true)}
         title="Details — title, description, credit & license for this exhibit"
         aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
         >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
@@ -702,12 +710,12 @@
            inline "N selected · Remove N · Clear" used to grow here beside Size/Sort). Entering select-mode
            now slides in a DISTINCT bottom tray (.selection-tray below) that carries the bulk actions;
            search/sort/this toggle keep their fixed home regardless of selection state. -->
-      <!-- Read-only (O1): ENTERING select-mode is inert (its only bulk action, Remove, is refused), but a
+      <!-- Read-only (O1): ENTERING select-mode is inert (its bulk actions, Rights and Remove, are refused), but a
            tab already IN select-mode when the lock flips can still leave it — never trap the user. -->
       <button type="button" class="tb-select" class:on={selectMode} class:ro={!canWrite && !selectMode}
         aria-disabled={(!canWrite && !selectMode) || undefined}
         onclick={() => { if (canWrite || selectMode) onselectmode(); }} aria-pressed={selectMode}
-        title={canWrite || selectMode ? "Select several media items to reorder or remove together" : READ_ONLY_MSG}>
+        title={canWrite || selectMode ? "Select several media items to credit, reorder or remove together" : READ_ONLY_MSG}>
         Select
       </button>
       <!-- Persistent add (O7): the growth action stays reachable at 52 items. Last, at the right, where the
@@ -726,7 +734,7 @@
        Placed directly under the toolbar for proximity to the ＋ Add media button that started the run, and
        OUTSIDE the `objects.length > 0` gates gating the toolbar and narrative: the first import into
        an EMPTY exhibit is the longest one a user ever runs, and it is exactly when both of those are absent. -->
-  {#if removed}<div class="ingest-bar settled" role="status">{@render removed()}</div>{/if}
+  {#if undoNote}<div class="ingest-bar settled" role="status">{@render undoNote()}</div>{/if}
   {#if ingest}
     <div class="ingest-bar" class:settled={ingest.kind === "done"} class:problem={ingest.kind === "done" && !ingest.ok} role={ingest.kind === "done" ? "status" : undefined}>
       {#if ingest.kind === "running"}
@@ -1022,18 +1030,31 @@
     <div class="selection-tray" role="toolbar" aria-label="Selection actions">
       {#if bulkWarning}<p class="tray-warning" role="alert">{bulkWarning}</p>{/if}
       <span class="tray-count" aria-live="polite">{selection.size} selected</span>
+      <button type="button" class="tray-quiet" onclick={() => onmarquee(displayObjects.map((o) => o.id))}
+        disabled={displayObjects.every((o) => selection.has(o.id))}>Select all ({displayObjects.length})</button>
+      <button type="button" class="tray-quiet" onclick={onclear} disabled={selection.size === 0}>Clear</button>
+      <button type="button" class="tray-act" onclick={() => (bulkRightsOpen = true)}
+        disabled={selection.size === 0 || !canWrite}
+        title={canWrite ? "Set one credit and license on the selected media items" : READ_ONLY_MSG}>Rights…</button>
       <!-- Read-only (O1): Remove joins the existing disabled channel (native disabled — this button already
            used it for the empty-selection case, so the muted :disabled styling and layout hold). -->
-      <button type="button" class="tray-remove" class:confirming={bulkWarning} onclick={onbulkdelete}
+      <button type="button" class="tray-act remove" class:confirming={bulkWarning} onclick={onbulkdelete}
         disabled={selection.size === 0 || !canWrite}
         title={canWrite ? undefined : READ_ONLY_MSG}>
         {bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}
       </button>
-      <button type="button" class="tray-clear" onclick={onclear} disabled={selection.size === 0}>Clear</button>
       <!-- Off-mode (⌘A / ctrl-click) the tray shows without selectMode: Done then means
            "dismiss this selection" (clear), not "toggle select mode ON". -->
       <button type="button" class="tray-done" onclick={() => (selectMode ? onselectmode() : onclear())}>Done</button>
     </div>
+  {/if}
+  {#if bulkRightsOpen && canWrite && BulkRightsDialogLazy.current}
+    <BulkRightsDialogLazy.current
+      selected={objects.filter((o) => selection.has(o.id)).map(rightsOf)}
+      noun="media item"
+      onapply={onbulkrights}
+      onclose={() => (bulkRightsOpen = false)}
+    />
   {/if}
 </main>
 
@@ -1261,18 +1282,19 @@
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; max-width: min(44rem, 100%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
+  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; max-width: min(44rem, 100% - 2 * var(--space-4)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .tray-warning { flex-basis: 100%; margin: 0; text-align: center; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }
-  /* Bulk delete — quiet at rest, the semantic-error fill when it asks (DetailsEditor idiom). */
-  .tray-remove { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-overlay); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: color 160ms ease, background 160ms ease, border-color 160ms ease; white-space: nowrap; }
-  .tray-remove:hover:not(:disabled) { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; }
-  .tray-remove.confirming { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; font-weight: 600; }
-  .tray-remove:disabled { opacity: 0.4; cursor: default; }
-  .tray-clear { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-2); background: none; border: none; color: var(--ink-canvas-muted); transition: color 160ms ease; }
-  .tray-clear:hover:not(:disabled) { color: var(--accent-2); }
-  .tray-clear:disabled { opacity: 0.4; cursor: default; }
+  /* What happens to the selection. Remove takes the semantic-error fill under the pointer and when it asks. */
+  .tray-act { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-overlay); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: color 160ms ease, background 160ms ease, border-color 160ms ease; white-space: nowrap; }
+  .tray-act:hover:not(:disabled) { color: var(--ink-canvas-primary); border-color: var(--accent); }
+  .tray-act.remove:hover:not(:disabled) { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; }
+  .tray-act.confirming { background: var(--semantic-error); color: var(--ink-on-accent); border-color: transparent; font-weight: 600; }
+  .tray-act:disabled { opacity: 0.4; cursor: default; }
+  .tray-quiet { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-2); background: none; border: none; color: var(--ink-canvas-muted); transition: color 160ms ease; }
+  .tray-quiet:hover:not(:disabled) { color: var(--accent-2); }
+  .tray-quiet:disabled { opacity: 0.4; cursor: default; }
   .tray-done { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--accent-muted); color: var(--ink-canvas-primary); border: 1px solid var(--accent); border-radius: var(--radius-sm); transition: background 160ms ease; }
   .tray-done:hover { background: var(--accent); color: var(--ink-on-accent); }
 
