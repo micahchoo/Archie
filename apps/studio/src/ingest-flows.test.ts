@@ -726,8 +726,8 @@ describe("addFiles — one file rejects mid-batch (code-review defect 1)", () =>
   });
 
   it("folds many failures of one kind into a single clause, not one line per file", async () => {
-    // The guard against a wall of text: 4 undecodable files must read as ONE sentence with a count, and
-    // must NOT name any of them (naming is reserved for the exactly-one case, where it identifies).
+    // The guard against a wall of text: 4 undecodable files must read as ONE sentence, with three
+    // names and a count: who gave Archie fifty scans has to know which ones to scan again.
     const { ctx, notes, exhibits, switchTo } = makeCtx();
     const flows = createIngestFlows(ctx);
     exhibits.push({ id: "ex-b", slug: "b", title: "B", objects: [] } as unknown as ExhibitMeta);
@@ -738,7 +738,7 @@ describe("addFiles — one file rejects mid-batch (code-review defect 1)", () =>
     const summary = notes.at(-1)!;
     expect(summary).toMatch(/Added 1 file/);
     expect(summary).toMatch(/4 images couldn't be read/);
-    expect(summary).not.toMatch(/corrupt-1\.png/); // collapsed to a count, not enumerated
+    expect(summary).toContain("“corrupt-1.png”, “corrupt-2.png”, “corrupt-3.png” and 1 more");
   });
 
   it("reports an unsupported file by its kind, not as an anonymous failure", async () => {
@@ -748,8 +748,7 @@ describe("addFiles — one file rejects mid-batch (code-review defect 1)", () =>
     switchTo("c");
     await flows.addFiles([new File([new Uint8Array([0])], "notes.pdf", { type: "application/pdf" })]);
 
-    expect(notes.at(-1)).toMatch(/Archie can’t open “notes\.pdf”/);
-    expect(notes.at(-1)).toMatch(/images, audio, and video/);
+    expect(notes.at(-1)).toContain("1 file is left out: “notes.pdf”. Archie takes only images, audio and video. To add the PDF, save its pages as images");
   });
 });
 

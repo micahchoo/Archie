@@ -39,7 +39,7 @@
   import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest, TraverseSkip } from "./collection-import.js";
   import { leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
-  import { summarizeFolderFiles, folderGroupCount, flattenedRelativePaths, type FolderSummary } from "./folder-import.js";
+  import { summarizeFolderFiles, folderGroupCount, leftOutMessage, leftOutOf, flattenedRelativePaths, type FolderSummary } from "./folder-import.js";
   import { receiveFolderDrop } from "./folder-drop.js";
   import { withRelativePath } from "./webkit-relative-path.js";
   import { isTauri, pickAndReadTauriFolder } from "./tauri-fs.js";
@@ -138,6 +138,7 @@
   // "From this computer" path: a whole folder or loose files.
   let folderFiles = $state<File[] | null>(null);
   let folderSummary = $state<FolderSummary | null>(null);
+  let leftOutNames = $state.raw<string[]>([]);
   let folderGroups = $state(1);
   let grouping = $state<"per-subfolder" | "flatten">("per-subfolder");
   let dropActive = $state(false);
@@ -478,10 +479,12 @@
     if (await takelibrary(files)) close();
     else applyFolderFiles(files);
   }
-  function applyFolderFiles(files: File[]) {
+  /** `unread`: files that the desktop app saw in the folder and did not read, because Archie does not take them. */
+  function applyFolderFiles(files: File[], unread: string[] = []) {
     clearFolderPick();
     folderFiles = files;
     const picked = pickedFromFiles(files);
+    leftOutNames = [...leftOutOf(picked), ...unread];
     folderSummary = summarizeFolderFiles(picked);
     folderGroups = folderGroupCount(picked);
     grouping = "per-subfolder";
@@ -746,8 +749,8 @@
         return;
       }
       if (picked === null) return; // cancelled — distinct from a folder holding no importable media
-      if (picked.files.length > 0) applyFolderFiles(picked.files);
-      else window.alert("That folder has no images, audio or video in it. If somebody sent you a library, open it from the Library menu.");
+      if (picked.files.length > 0) applyFolderFiles(picked.files, picked.leftOut);
+      else window.alert(["That folder has no images, audio or video in it.", ...(picked.leftOut.length > 0 ? [leftOutMessage(picked.leftOut)] : []), "If somebody sent you a library, open it from the Library menu."].join(" "));
       // Same skip-and-tally surfacing the drop path uses (Archie-bf5b) — an unreadable entry must
       // shrink the import visibly, not silently.
       if (picked.skipped > 0) window.alert(`${picked.skipped} item${picked.skipped === 1 ? "" : "s"} couldn't be added.`);
@@ -886,7 +889,9 @@
         </div>
         {#if folderSummary.total === 0}
           <p class="empty-folder-note">No images, audio, or video found {folderSummary.fromFolder ? "in that folder" : "in those files"}.</p>
-        {:else}
+        {/if}
+        {#if leftOutNames.length > 0}<p class="collection-note">{leftOutMessage(leftOutNames)}</p>{/if}
+        {#if folderSummary.total > 0}
           {#if folderGroups > 1 && scope.kind === "new-exhibit"}
             <!-- Progressive disclosure (Archie-8482): only shown once the folder actually holds
                  media subfolders — a flat folder never sees a choice with nothing to choose between.

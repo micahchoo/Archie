@@ -61,7 +61,7 @@ vi.mock("./store.js", async (importOriginal) => ({
   readAssetBlob: async (slug: string, name: string) => {
     h.assetReads.push(`${slug}/${name}`);
     if (name === h.absent) return null;
-    return name.endsWith(".tif") || name.endsWith(".jpg") || name.endsWith(".wav") ? new Blob([`RAW:${name}`], { type: "" }) : null;
+    return name.endsWith(".tif") || name.endsWith(".jpg") || name.endsWith(".wav") || name.endsWith(".mpg") ? new Blob([`RAW:${name}`], { type: "" }) : null;
   },
   readThumbBytes: async (_slug: string, name: string) => (name.endsWith(".tif") ? new Blob([`THUMB:${name}`], { type: "" }) : null),
 }));
@@ -363,6 +363,15 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     await flows.publish({ owner: "o", repo: "r", token: "t" } as GitHubTarget);
     expect(flows.tierFallbackReasons).toEqual({ "image-encode-failed": 1, "no-audio-encoder": 1 });
     expect(flows.tierRescaled).toEqual([]);
+  });
+
+  it.each(["web", "archival"] as const)("a film that no browser plays is named, and not said to work, at the %s tier", async (tier) => {
+    const film = { id: asObjectId("o4"), source: "/assets/procession.mpg", label: "Procession 1962", format: "video/mpeg", mediaType: "video" };
+    const flows = createPublishFlows(publishDeps(() => ({ ...library, exhibits: [{ ...library.exhibits[0]!, objects: [...library.exhibits[0]!.objects, film] }] }) as unknown as Library));
+    flows.setTier(tier);
+    await publishedFolder(flows);
+    expect(flows.unplayable).toEqual(["Procession 1962"]);
+    expect(flows.tierFallbackReasons).toEqual(tier === "web" ? { "no-audio-encoder": 1 } : {});
   });
 
   it("the object that did NOT move keeps its authored coordinates", async () => {

@@ -4,6 +4,7 @@
 // WHAT order, and what to call the exhibit. Kept DOM-free so it unit-tests without a browser.
 
 import { mimeFromName } from "@render/core";
+import { someNames } from "./file-names.js";
 
 /** The slice of File this module reads — keeps tests free of real File construction. */
 export interface PickedFile {
@@ -34,6 +35,18 @@ export function isHiddenPath(relativePath: string): boolean {
   return relativePath
     .split("/")
     .some((seg) => seg.startsWith(".") || seg === "__MACOSX" || /^(thumbs\.db|desktop\.ini)$/i.test(seg));
+}
+
+/** The names of the files that Archie leaves out of a pick. The files of the system itself are no loss, so they are not told. */
+export function leftOutOf(files: readonly PickedFile[]): string[] {
+  return files.filter((f) => !isHiddenPath(f.relativePath) && !isImportableMedia(f)).map((f) => f.name);
+}
+/** The PDFs are named first: there is something to do about them, and a folder can have a hundred small files of a camera. */
+export function leftOutMessage(files: readonly string[]): string {
+  const isPdf = (n: string) => /\.pdf$/i.test(n), pdfs = files.filter(isPdf).length;
+  const names = [...files.filter(isPdf), ...files.filter((n) => !isPdf(n))];
+  return `${names.length === 1 ? `1 file is left out: ${someNames(names)}` : `${names.length} files are left out: ${someNames(names)}`}. Archie takes only images, audio and video.${
+    pdfs === 0 ? "" : ` To add ${pdfs === 1 ? "the PDF, save its" : "a PDF, save its"} pages as images, and add those.`}`;
 }
 
 /** The picked folder's name — the first path segment webkitdirectory prefixes onto every file.

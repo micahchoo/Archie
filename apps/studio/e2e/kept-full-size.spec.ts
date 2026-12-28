@@ -126,3 +126,20 @@ test("a preview converts a video once for the publish after it, and its poster g
   expect(Object.keys(written).sort()).toEqual([`assets-thumb/${video.slice("assets/".length)}.jpg`, video]);
   expect(written[`assets-thumb/${video.slice("assets/".length)}.jpg`]!.slice(0, 3)).toEqual([0xff, 0xd8, 0xff]); // a JPEG
 });
+
+test("a film that no browser plays is not said to work", async ({ page }) => {
+  const dir = outputFolder("film");
+  writeFileSync(`${dir}/Procession 1962.mpg`, Buffer.from([0, 0, 1, 0xba, 0x44, 0, 4, 0, 4, 1]));
+  copyFileSync("public/voynich/article.png", `${dir}/plate.png`);
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, dir);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.locator("[data-plate-id]")).toHaveCount(2, { timeout: 30_000 });
+  const dialog = await openPublishAtWebQuality(page);
+  await publishToFolder(dialog);
+  const notice = dialog.getByRole("status").filter({ hasText: "Visitors can't play “Procession 1962”" });
+  await expect(notice).toContainText("Make an MP4 of it");
+  if (process.env.SHOT) { await notice.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT}/film.png` }); }
+  await expect(dialog.getByText("still work")).toHaveCount(0);
+});

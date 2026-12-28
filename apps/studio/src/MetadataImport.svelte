@@ -4,7 +4,7 @@
 /**
  * @surface dialog
  * @composes metadata-import, ColumnMapper
- * @variants closed, empty, mapping, preview
+ * @variants closed, no list, mapping, preview
  * @constraint single-scrim invariant: opening REPLACES any prior scrimmed surface; no close-confirmation (nothing is written until Import)
  */
   // Bulk metadata import (Archie-3754) — the door for an institution that arrives with its catalogue in a
@@ -18,13 +18,14 @@
   // conforming sheets: an annotation sheet is authored TO Archie's spec, a catalogue export is not. The
   // reasoning is recorded in the ticket and in metadata-import.ts's header so it is not re-litigated here.
   //
-  // Both doors from the ticket's "BOTH DOORS SHIP IN V1" live in this one surface: the file picker (map
-  // your own export) and the starter spreadsheet (fill in Archie's own shape, which carries the item ids
+  // Both doors from the ticket's "BOTH DOORS SHIP IN V1" live in this one surface: the author's own list, pasted
+  // or from a file (table-source.ts) and the starter spreadsheet (fill in Archie's own shape, which carries the item ids
   // so a re-import matches with no mapping at all).
   //
   // The dialog is a scrimmed surface via the shared modality helper (Archie-5968) — the same
   // scrim-click/Esc dismissal, focus trap and focus return as BulkRightsDialog, whose field/actions dress
   // this reuses rather than inventing a second dialog idiom.
+  import { tick } from "svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import {
     METADATA_TEMPLATE_COLUMNS,
@@ -41,7 +42,7 @@
     type MetadataImportPlan,
     type PlannedUpdate,
   } from "./metadata-import.js";
-  import { parseCsv } from "./csv-import.js";
+  import { NoTableError, tableFromFile, tableFromPaste, type Table } from "./table-source.js";
   import { triggerBlobDownload } from "./binding.js";
   import { setTargetAt, type MapperOption } from "./column-mapper.js";
   import ColumnMapper from "./ColumnMapper.svelte";
@@ -64,19 +65,18 @@
     onclose: () => void;
   } = $props();
 
-  // --- the picked file ---
-  // App mounts this dialog afresh per open, so a previous file's mapping never carries into the next one.
-  let fileName = $state("");
-  let text = $state("");
+  // --- the list ---
+  // App mounts this dialog afresh per open, so a previous list's mapping never carries into the next one.
+  let table = $state.raw<Table | null>(null);
+  let from = $state(""); // what the list is, for the line that says so
   let readError = $state("");
   let targets = $state<string[]>([]);
   let matchKey = $state<MatchKey>("filename");
   let matchColumn = $state(-1);
 
-  const rows = $derived(text === "" ? [] : parseCsv(text));
-  const header = $derived(rows[0] ?? []);
+  const header = $derived(table?.rows[0] ?? []);
   /** The first data row, shown beside each column so the curator maps against real values, not guesses. */
-  const sample = $derived(rows[1] ?? []);
+  const sample = $derived(table?.rows[1] ?? []);
 
   const MATCH_KEYS: { key: MatchKey; label: string; hint: string }[] = [
     { key: "filename", label: "File name", hint: "Matches the name each file had when you added it." },
@@ -103,37 +103,57 @@
     targets = setTargetAt(targets, column, v, header.length);
   }
 
-  async function pickFile(e: Event) {
-    const el = e.currentTarget as HTMLInputElement;
-    const f = el.files?.[0];
-    el.value = "";
-    if (!f) return;
+  let another = $state<HTMLButtonElement>();
+  let pasteBox = $state<HTMLTextAreaElement>();
+  let reading = 0; // a large file can still be read when the next list is there
+  async function take(name: string, read: () => Table | Promise<Table>) {
+    const mine = ++reading;
     readError = "";
-    fileName = f.name;
+    let taken: Table;
     try {
-      text = await f.text();
-    } catch {
-      text = "";
-      readError = `Couldn’t read “${f.name}”. Save it again as a CSV and try once more.`;
+      taken = await read();
+    } catch (e) {
+      if (mine !== reading) return;
+      if (!(e instanceof NoTableError)) console.error("The list could not be read", e);
+      readError = e instanceof NoTableError ? e.message : "Couldn't read that list. Copy the table and paste it here.";
       return;
     }
-    const head = parseCsv(text)[0] ?? [];
-    if (head.length === 0) {
-      readError = `“${f.name}” has no column headings. The first row has to name the columns.`;
-      text = "";
-      return;
-    }
+    if (mine !== reading) return;
+    const head = taken.rows[0]!;
     // Open the step filled in — a guessed mapping the curator corrects beats twenty empty dropdowns.
     targets = suggestMapping(head).map(fieldTargetValue);
     const guessed = MATCH_KEYS.map((k) => ({ key: k.key, column: suggestMatchColumn(head, k.key) })).find((g) => g.column >= 0);
     matchKey = guessed?.key ?? "filename";
     matchColumn = guessed?.column ?? -1;
+    from = name;
+    table = taken;
+    await tick();
+    another?.focus(); // the box that had the focus is gone
+  }
+  function pickFile(e: Event) {
+    const el = e.currentTarget as HTMLInputElement;
+    const f = el.files?.[0];
+    el.value = "";
+    if (f) void take(`“${f.name}”`, () => tableFromFile(f));
+  }
+  /** Anywhere in the dialog, because Ctrl+V does not need a box. A copied file is as good as a chosen one. */
+  function onPaste(e: ClipboardEvent) {
+    const data = e.clipboardData;
+    if (table || !data) return;
+    e.preventDefault();
+    const html = data.getData("text/html"), text = data.getData("text/plain"), file = data.files[0];
+    // Excel also gives a picture of the cells, so a file counts only when there is no text.
+    if (file && html === "" && text === "") void take(`“${file.name}”`, () => tableFromFile(file));
+    else void take("The table that you pasted", () => tableFromPaste(html, text));
+  }
+  async function useAnother() {
+    table = null;
+    await tick();
+    pasteBox?.focus();
   }
 
   const plan = $derived<MetadataImportPlan | null>(
-    text === ""
-      ? null
-      : planMetadataImport(text, { targets: targets.map(parseFieldTargetValue), matchColumn, matchKey }, { objects }),
+    table && planMetadataImport(table.rows, { targets: targets.map(parseFieldTargetValue), matchColumn, matchKey }, { objects, above: table.above }),
   );
   const preview = $derived(plan?.updates.slice(0, 5) ?? []);
   const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0);
@@ -160,33 +180,50 @@
     tabindex="-1"
     use:scrimmed={{ onClose: onclose }}
     onkeydown={trapFocus}
+    onpaste={onPaste}
   >
     <div class="head">
       <h2 id="metadata-import-title">Import metadata</h2>
       <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
     </div>
     <p class="lede">
-      Add titles, dates, creators and rights to the media items in {exhibitName} from a spreadsheet. You
-      say what each column means; Archie only changes the fields you point at, and nothing is written
+      Add titles, dates, creators and rights to the media items in {exhibitName} from a list that you have.
+      You say what each column means. Archie only changes the fields you point at, and nothing is written
       until you choose Import.
     </p>
 
-    <div class="field">
-      <label class="control">
-        <span class="field-head">Spreadsheet</span>
-        <input type="file" accept=".csv,text/csv" onchange={pickFile} />
-      </label>
-      {#if fileName && !readError}<span class="spread">{fileName}</span>{/if}
-      {#if readError}<p class="refusal">{readError}</p>{/if}
-      <button type="button" class="text-link" onclick={downloadTemplate}>
-        Download a starter spreadsheet for this exhibit
-      </button>
-      <span class="note">
-        The starter spreadsheet already lists this exhibit's media items with their ids, so filling it in
-        and adding it back matches every row exactly. Its columns are
-        {METADATA_TEMPLATE_COLUMNS.join(", ")}.
-      </span>
-    </div>
+    {#if table}
+      <div class="field" role="status">
+        <p class="list-from">{from}: {table.rows.length - 1} {table.rows.length === 2 ? "row" : "rows"}, {header.length} columns.</p>
+        {#each table.notes as said (said)}<p class="note">{said}</p>{/each}
+        <button type="button" class="text-link" bind:this={another} onclick={useAnother}>Use another list</button>
+      </div>
+    {:else}
+      <div class="field">
+        <label class="control">
+          <span class="field-head">Paste your table</span>
+          <span class="note">In Excel, Word or a web page, select the table with the row that names the columns. Copy it, and paste it here.</span>
+          <textarea rows="3" bind:this={pasteBox} placeholder="Paste here"></textarea>
+        </label>
+        <label class="control">
+          <span class="field-head">Or choose a file</span>
+          <span class="note">Excel (.xlsx) or CSV.</span>
+          <!-- No `accept`: a picker would grey out a Word file and not say why. Archie says what to do with it. -->
+          <input type="file" onchange={pickFile} />
+        </label>
+        {#if readError}<p class="refusal" role="alert">{readError}</p>{/if}
+      </div>
+      <div class="field">
+        <span class="field-head">No list yet?</span>
+        <button type="button" class="text-link" onclick={downloadTemplate}>
+          Download a starter spreadsheet for this exhibit
+        </button>
+        <span class="note">
+          It already lists this exhibit's media items with their ids, so filling it in and adding it back
+          matches every row exactly. Its columns are {METADATA_TEMPLATE_COLUMNS.join(", ")}.
+        </span>
+      </div>
+    {/if}
 
     {#if header.length > 0}
       <div class="field">
@@ -298,6 +335,7 @@
     gap: var(--space-1);
   }
   select,
+  textarea,
   input[type="file"] {
     width: 100%;
     box-sizing: border-box;
@@ -313,7 +351,11 @@
   select {
     cursor: pointer;
   }
+  textarea {
+    resize: vertical;
+  }
   select:focus,
+  textarea:focus,
   input[type="file"]:focus {
     outline: none;
     border-color: var(--accent);
@@ -328,6 +370,12 @@
     font-family: var(--font-mono);
     font-size: var(--text-ui-xs, 0.7rem);
     color: var(--ink-canvas-secondary);
+  }
+  .list-from {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-sm);
+    overflow-wrap: anywhere;
   }
   .text-link {
     align-self: flex-start;

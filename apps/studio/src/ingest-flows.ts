@@ -30,13 +30,15 @@ import { openLibraryId } from "./open-library.js";
 import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-swap.js";
 import { libraryIsStored, unparkLibrary } from "./parked-library.js";
 import { readIncomingStructure } from "./structure-import.js";
-import { inferredMime, planFolderImportGroups } from "./folder-import.js";
+import { inferredMime, leftOutMessage, leftOutOf, planFolderImportGroups } from "./folder-import.js";
 import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
+import { readText } from "./table-source.js";
 import type { CsvColumnMapping, CsvPendingNote } from "./csv-import.js";
 import { planWadmImport } from "./wadm-import.js";
 import { createImportRunTracker, type ImportTone, type IngestStatus } from "./ingest-activity.js";
 import { collabBreakdown, collabSummaryText } from "./collab.js";
+import { someNames } from "./file-names.js";
 import { recordImportFreshness } from "./import-freshness.js";
 import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 import { rectSel } from "./seed-data.js";
@@ -172,26 +174,19 @@ const versionsHere = (session: Pick<UndoWire, "notes" | "entries">) => {
 };
 const alreadyHere = (n: number) => `${n} ${n === 1 ? "is" : "are"} already here.`;
 
-/** One clause per reason, in both numbers — so a batch that loses 200 files reads as ONE sentence naming
- *  the cause, not 200 stacked notes. Exactly one file gets NAMED (identifying, and short); two or more
- *  collapse to a count, because listing them is the wall of text the band can't show. */
-const REFUSAL_COPY: Record<AddFileRefusal, { one: (name: string) => string; many: (n: number) => string }> = {
-  unsupported: {
-    one: (f) => `Archie can’t open “${f}” — it opens images, audio, and video.`,
-    many: (n) => `${n} files weren't added — Archie opens images, audio, and video.`,
-  },
-  unreadable: {
-    one: (f) => `Couldn't read “${f}” from this device — it may have been moved or renamed since you chose it.`,
-    many: (n) => `${n} files couldn't be read from this device — they may have been moved or renamed since you chose them.`,
-  },
-  undecodable: {
-    one: (f) => `“${f}” isn't a readable image — the file may be damaged, or in a format this browser can't open.`,
-    many: (n) => `${n} images couldn't be read — the files may be damaged, or in a format this browser can't open.`,
-  },
-  storage: {
-    one: (f) => `“${f}” wasn't added, because it couldn't be stored on this device. Free some space, then add it again.`,
-    many: (n) => `${n} files weren't added, because they couldn't be stored on this device. Free some space, then add them again.`,
-  },
+/** One clause per reason, so that a batch which loses 200 files reads as one sentence that names the cause. The files
+ *  are named too, three of them and a number: who gave Archie fifty scans has to know which two to scan again. */
+const REFUSAL_COPY: Record<AddFileRefusal, (names: string[]) => string> = {
+  unsupported: leftOutMessage,
+  unreadable: (f) => f.length === 1
+    ? `Couldn't read ${someNames(f)} from this device — it may have been moved or renamed since you chose it.`
+    : `${f.length} files couldn't be read from this device: ${someNames(f)}. They may have been moved or renamed since you chose them.`,
+  undecodable: (f) => f.length === 1
+    ? `${someNames(f)} isn't a readable image — the file may be damaged, or in a format this browser can't open.`
+    : `${f.length} images couldn't be read: ${someNames(f)}. The files may be damaged, or in a format this browser can't open.`,
+  storage: (f) => f.length === 1
+    ? `${someNames(f)} wasn't added, because it couldn't be stored on this device. Free some space, then add it again.`
+    : `${f.length} files weren't added, because they couldn't be stored on this device: ${someNames(f)}. Free some space, then add them again.`,
 };
 
 /** Fold a batch's per-file refusals into at most three clauses (the file's established `; …` cap idiom).
@@ -199,8 +194,7 @@ const REFUSAL_COPY: Record<AddFileRefusal, { one: (name: string) => string; many
 function refusalSentences(refusals: ReadonlyArray<{ reason: AddFileRefusal; name: string }>): string[] {
   const byReason = new Map<AddFileRefusal, string[]>();
   for (const r of refusals) byReason.set(r.reason, [...(byReason.get(r.reason) ?? []), r.name]);
-  const out = [...byReason].map(([reason, names]) =>
-    names.length === 1 ? REFUSAL_COPY[reason].one(names[0]!) : REFUSAL_COPY[reason].many(names.length));
+  const out = [...byReason].map(([reason, names]) => REFUSAL_COPY[reason](names));
   // Past three distinct reasons the sentence stops being readable; the per-file console.warn each refusal
   // already emits is the full record, so nothing is lost — only the band's rendering is capped.
   return out.length > 3 ? [...out.slice(0, 3), "…"] : out;
@@ -864,7 +858,7 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     const titleOverride = groups.length === 1 && title && title.trim() !== "" ? title.trim() : undefined;
     let failed = 0, imported = 0, notAttempted = 0, exhibitsMade = 0;
-    const refusals: { reason: AddFileRefusal; name: string }[] = [];
+    const refusals: { reason: AddFileRefusal; name: string }[] = leftOutOf(picked).map((name) => ({ reason: "unsupported", name }));
     const run = importRuns.begin();
     const sameLibrary = pinLibrary();
     try {
@@ -1228,7 +1222,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const session = ctx.session();
     const { planCsvImport } = await import("./csv-import.js");
     const plan = planCsvImport(
-      await file.text(),
+      await readText(file),
       {
         objects: ctx.objects().map((o) => ({ id: o.id, label: o.label, ...(o.mediaType ? { mediaType: o.mediaType } : {}) })),
         readings: ctx.currentReadings().map((r) => ({ id: r.id, name: r.name })),
