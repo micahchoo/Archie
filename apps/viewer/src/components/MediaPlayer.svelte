@@ -29,7 +29,7 @@
   import { stacked } from "../stacked.js";
   import { readingColourOf } from "../reading-colour.js";
   import Credit from "./Credit.svelte";
-  import MetadataRun from "./MetadataRun.svelte";
+  import Facts from "./Facts.svelte";
   import NoteOverlays from "./NoteOverlays.svelte";
   import NotePopup from "./NotePopup.svelte";
   import ReadingLegend from "./ReadingLegend.svelte";
@@ -102,8 +102,9 @@
     readingCount?: (id: string | null) => number;
   } = $props();
 
-  // The EXHIBIT-level metadata run, shown beside the credit stack (Archie-36e6).
-  const exhibitMeta = $derived(metadataRows(exhibitRights));
+  // The recording's own facts and the exhibit's, in one fold.
+  const recordingFacts = $derived(metadataRows(rights));
+  const exhibitFacts = $derived(metadataRows(exhibitRights));
 
   let mediaEl = $state<HTMLMediaElement | null>(null);
   let currentTime = $state(0);
@@ -318,7 +319,7 @@
     appliedInitialSeek = initialSeek;
   });
   // A recording with nothing written about it is the player alone.
-  const hasPanel = $derived(isVideo || cues.length > 0 || wholeTrackNotes.length > 0 || exhibitMeta.length > 0 || !!onoverview
+  const hasPanel = $derived(isVideo || cues.length > 0 || wholeTrackNotes.length > 0 || recordingFacts.length > 0 || exhibitFacts.length > 0 || !!onoverview
     || [rights, exhibitRights].some((r) => r?.requiredStatement?.value || r?.rights));
   // V29 — a video that loads fine and shows nothing.
   //
@@ -411,7 +412,6 @@
         </div>
       {:else}
         <div class="audio-stage">
-          <span class="now">Now playing</span>
           <h1>{object.label}</h1>
           <!-- V50: the waveform. It ATTACHES to the <audio> below (WaveSurfer's `media` option) rather
                than owning playback — one media element, one clock, and the native controls keep their
@@ -480,6 +480,11 @@
   {/if}
 
   <aside style:--av-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
+    {#if isVideo}<h1 class="vid-label">{object.label}</h1>{/if}
+    <!-- Outside the fold: a credit is a IIIF requiredStatement, which must be displayed. -->
+    <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel="This recording" tone="paper" /></p>
+    <Facts heading={recordingFacts.length > 0 ? "About this recording" : "About this exhibit"}
+      groups={[{ name: "This recording", rows: recordingFacts }, { name: "Exhibit", rows: exhibitFacts }]} />
     {#if wholeTrackNotes.length > 0}
       <!-- Whole-object Notes (ADR-0018): about the WHOLE recording (no time range) — the AV analogue of
            the image frame-border, always shown above the time-anchored transcript.
@@ -502,10 +507,6 @@
       </div>
     {/if}
     {#if cues.length > 0}<p class="eyebrow">Transcript · {cues.length} {cues.length === 1 ? "line" : "lines"}</p>{/if}
-    {#if isVideo}<h1 class="vid-label">{object.label}</h1>{/if}
-    {#if cues.length > 0}<p class="hint">Select any line to jump there in the recording and open its note. As it plays, the line being spoken lights up.</p>{/if}
-    <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel="This recording" tone="paper" /></p>
-    <MetadataRun rows={exhibitMeta} tone="paper" />
     {#if cues.length > 0}
       <!-- `.active` = the line being SPOKEN (playhead), `aria-current`/`.open` = the note the reader
            OPENED. Two different states on purpose (see `selected` in the script).
@@ -545,6 +546,7 @@
           </li>
         {/each}
       </ol>
+      <p class="hint">Select any line to jump there in the recording and open its note. As it plays, the line being spoken lights up.</p>
     {/if}
     {#if onoverview}
       <SidebarObjectNav {onoverview} />
@@ -588,7 +590,7 @@
      takes the card out of rendering AND the a11y tree without unmounting the ⤢ that `use:dialog` returns
      focus to — the same mechanism, and the same reason, as `Reader.svelte`'s `.note-slot`. */
   .note-slot {
-    flex: none; max-height: 38%; min-height: 0; overflow: auto;
+    flex: none; max-height: 38%; min-height: 0; display: flex; flex-direction: column;
     border-top: 1px solid var(--border-canvas);
   }
   .note-slot.hidden-behind-sheet { display: none; }
@@ -636,7 +638,6 @@
   .tl-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-canvas-secondary); pointer-events: none; }
 
   .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 32rem; text-align: center; }
-  .audio-stage .now { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
   .audio-stage h1 { font-family: var(--font-display); font-weight: 300; font-size: 2.4rem; line-height: 1.15; margin: 0; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .audio-stage audio { width: 100%; margin-top: var(--space-2); }
   /* Reserved height whether or not the waveform draws, so the stage does not jump when it arrives —
@@ -665,8 +666,9 @@
     border-left: 1px solid var(--border-canvas);
   }
   /* Quiet tracked-mono eyebrow via global .eyebrow; kept self-margin only. */
-  .eyebrow { margin: 0; }
-  .vid-label { font-family: var(--font-display); font-weight: 400; font-size: 1.7rem; line-height: 1.15; margin: var(--space-2) 0 0; color: var(--ink-paper-primary); }
+  .eyebrow { margin: 0 0 var(--space-3); }
+  .vid-label { font-family: var(--font-display); font-weight: 400; font-size: 1.7rem; line-height: 1.15; margin: 0 0 var(--space-2); color: var(--ink-paper-primary); }
+  .credit-row { margin: 0 0 var(--space-3); }
   .hint { font-family: var(--font-body); font-size: 0.86rem; line-height: 1.6; letter-spacing: 0; color: var(--ink-paper-secondary); margin: var(--space-3) 0 var(--space-5); }
 
   .cues { list-style: none; margin: 0; padding: 0; }

@@ -7,6 +7,7 @@
 // STATE. The seen-store is injectable so the machine is headless-testable next to those rules.
 import { overlay, colourByAnnotationId, readingMarkerStyle, emphasisOf, selectorOf, isWholeObjectFor, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
 import type { MarkerStyle } from "@render/svelte";
+import { BASE_COLOUR } from "./reading-colour.js";
 import { wallTextFor, wallTextSeenKey } from "./reading-walltext.js";
 
 /** What the session reads off the published exhibit — a structural subset (ExhibitView passes the
@@ -95,9 +96,6 @@ export interface ReadingSession {
   frameFor(objectId: string, w?: number, h?: number): { markId: string; colour: string } | null;
 }
 
-// Forest-green neutral default for reading-less (base) marks (system.md §"Base notes") — same
-// stroke-over-stroke opacities as the reading style, so emphasis modulates a VISIBLE base mark.
-const ACCENT = "#3A8C5D"; // emerald base mark (--accent) — clears ~4.3:1 on the near-black light-table canvas
 const noNotes: W3CAnnotation[] = [];
 
 export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
@@ -172,7 +170,7 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     const annBy = annotationById(objectId);
     const hovered = hoverNote; // captured per mint — the read that re-mints identity
     return (id) =>
-      readingMarkerStyle(colourBy[id] ?? ACCENT, annBy[id] ? emphasisOf(annBy[id]!) : "normal", { highlighted: hovered === id });
+      readingMarkerStyle(colourBy[id] ?? BASE_COLOUR, annBy[id] ? emphasisOf(annBy[id]!) : "normal", { highlighted: hovered === id });
   }
 
   // The frame draws over the light-table canvas (#181714), where the green base is the established
@@ -184,7 +182,7 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     for (const a of annotationsOf(objectId)) {
       if (!a.id) continue;
       if (isWholeObjectFor(selectorOf(a), w ?? 0, h ?? 0, wholeObjectFlagOf(a))) {
-        return { markId: a.id, colour: colourBy[a.id] ?? ACCENT };
+        return { markId: a.id, colour: colourBy[a.id] ?? BASE_COLOUR };
       }
     }
     return null;

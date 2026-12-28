@@ -192,6 +192,12 @@ The Viewer is a published static site (Astro + Svelte islands). Same palette, di
 └─────────────────────────────────────────────┘
 ```
 
+**The notes come first in the panel.** Title, credit, one closed line ("About this image", "About this exhibit"), then the notes. The credit is never in the fold: IIIF says it must show. The facts have one place and one component, `Facts.svelte`; there is no tab for them.
+
+**An open note leads to the others.** Its card has Previous and Next in the order of the list, in the card's lower right corner (beside Close on a phone), so the button stays under the pointer. A change of reading opens what that reading says about the same place. If it says nothing there, a general note stays open.
+
+**A swatch has the colour of its marks**, for General notes too (`BASE_COLOUR`).
+
 ### Narrative View (Phase 3)
 ```
 ┌─ Prose Pane (mini/half/full) ───┬─ Canvas ─┐

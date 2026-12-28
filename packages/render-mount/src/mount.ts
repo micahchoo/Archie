@@ -179,6 +179,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let drawnId: string | undefined;
   annotator.on("selectionChanged", (selected: W3CImageAnnotation[]) => {
     const id = (selected[0] as { id?: string } | undefined)?.id ?? null;
+    // Every report is late by one timer. One that differs from what is selected now is about a selection that
+    // the host has already replaced.
+    if (id !== (annotator.getSelected()[0]?.id ?? null)) return;
     if (id === null ? selectedHasNoMark : id === drawnId) return;
     selectedHasNoMark = false;
     selectedHaloId = id;
@@ -339,6 +342,10 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       // W3CImageAnnotation. setAnnotations accepts Partial<E>[] (replace mode) — a WADM record that
       // omits optional fields is still a valid partial. Narrow to that instead of erasing the type.
       annotator.setAnnotations(ok as Partial<W3CImageAnnotation>[], true);
+      // The annotator forgets its selection when the set is replaced. A note that is in the new set too stays open.
+      if (selectedHaloId !== null && annotator.getSelected().length === 0 && annotator.getAnnotationById(selectedHaloId)) {
+        annotator.setSelected(selectedHaloId);
+      }
       renderNavDots(); // note positions may have moved — reconcile the navigator dots
       // The ring is anchored to a geometry that may have just been replaced or removed. Repaint
       // against the NEW list rather than leaving a halo floating over a mark that no longer exists.

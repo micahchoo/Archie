@@ -51,6 +51,7 @@ const player = (finder: Finder) => mount(MediaPlayer, {
 const reader = (finder: Finder) => mount(Reader, {
   target: document.body,
   props: {
+    slug: "an-exhibit",
     object: { source: "image.jpg", canvasId: "c1", label: "An image" },
     annotations: [NOTE],
     initialSelected: NOTE.id,

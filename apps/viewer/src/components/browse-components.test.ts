@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { asObjectId, metadataRows, readingMarkerStyle, type ExhibitsJson, type W3CAnnotation } from "@render/core";
 import Gallery from "./Gallery.svelte";
 import MediaThumbnail from "./MediaThumbnail.svelte";
+import { BASE_COLOUR } from "../reading-colour.js";
 import MetadataList from "./MetadataList.svelte";
 import ReadingLegend from "./ReadingLegend.svelte";
 import SearchOverlay from "./SearchOverlay.svelte";
@@ -67,7 +68,7 @@ describe("the reading legend's swatches", () => {
       fillOpacity: Number(r.getAttribute("fill-opacity")),
       strokeOpacity: Number(r.getAttribute("stroke-opacity")),
     }));
-    expect(drawn).toEqual(["var(--ink-canvas-muted)", "#4c5d8a", "#a03030"].map((colour) => {
+    expect(drawn).toEqual([BASE_COLOUR, "#4c5d8a", "#a03030"].map((colour) => {
       const mark = readingMarkerStyle(colour, "normal");
       return { fill: mark.fill, fillOpacity: mark.fillOpacity, strokeOpacity: mark.strokeOpacity };
     }));

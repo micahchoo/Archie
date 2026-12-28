@@ -13,26 +13,25 @@
   import SidebarObjectNav from "./SidebarObjectNav.svelte";
   import NotePopup from "./NotePopup.svelte";
   import Credit from "./Credit.svelte";
-  import MetadataRun from "./MetadataRun.svelte";
-  import MetadataList from "./MetadataList.svelte";
-  import { loadAsideWidth, loadAsideCollapsed, saveAside, type AsideState } from "../aside-persistence.js";
+  import Facts from "./Facts.svelte";
+  import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
   import { stacked } from "../stacked.js";
+  import { noteGroups } from "../note-list.js";
   import { metadataRows } from "@render/core";
   import type { MarkerStyle } from "@render/svelte";
   import { commentOfAnnotation as commentOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
   import { createNoteSurface } from "../note-surface.svelte.js";
 
   // Resizable / collapsible reader sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
-  // responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom. Drag math
-  // is headless-tested in @render/core; ResizeDivider is the handle. Collapse = image-first close looking.
+  // responsive clamp() default (null ⇒ default). Drag math is headless-tested in @render/core; ResizeDivider is
+  // the handle. Collapse = image-first close looking, for this exhibit and this visit (aside-persistence.ts): a
+  // panel hidden in one exhibit used to hide the notes of every exhibit the visitor opened later.
   const ASIDE_W_KEY = "archie.readerAsideWidth.v1";
   const ASIDE_COLLAPSED_KEY = "archie.readerAsideCollapsed.v1";
   let asideWidth = $state<number | null>(loadAsideWidth(ASIDE_W_KEY));
-  let asideCollapsed = $state<boolean>(loadAsideCollapsed(ASIDE_COLLAPSED_KEY));
-  // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
-  const asideHidden = $derived(asideCollapsed && !stacked.current);
 
   let {
+    slug,
     object,
     annotations = [],
     readings = [],
@@ -55,6 +54,8 @@
     readingCount,
     onreadinginfo,
   }: {
+    /** The exhibit's slug: the hidden panel is remembered for each exhibit. */
+    slug: string;
     object: { source: string; canvasId: string; label: string; summary?: string; tileSource?: TileSourceDescriptor };
     annotations?: W3CAnnotation[];
     /** The object-level credit/license (Q5; falls back to the exhibit credit upstream). Shown by the label. */
@@ -106,6 +107,16 @@
     onreadinginfo?: () => void;
   } = $props();
 
+  // svelte-ignore state_referenced_locally -- the slug is fixed for a mounted reader
+  const collapsedKey = scopedKey(ASIDE_COLLAPSED_KEY, slug);
+  let asideCollapsed = $state<boolean>(loadSessionCollapsed(collapsedKey));
+  // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
+  const asideHidden = $derived(asideCollapsed && !stacked.current);
+  function setCollapsed(v: boolean) {
+    asideCollapsed = v;
+    saveSessionCollapsed(collapsedKey, v);
+  }
+
   // THE OPEN-NOTE SURFACE — ONE state machine (note-surface.svelte.ts, Phase 5). This reader used
   // to hold `selected`/`readingSheet`/`lightbox` + the current/noteParts/geoCoord derivations + the
   // mount handlers itself (~100 ln duplicated across the three reading hosts). The host keeps only
@@ -118,44 +129,19 @@
   // (prevInitialSelected).
   const surface = createNoteSurface({
     annotations: () => annotations,
+    listed: () => noteGroups(annotations, readings, activeReading).flatMap((g) => g.notes),
     textOf: commentOf,
     eyebrow: () => object.label,
     get onopenfinder() { return onopenfinder; },
     initialSelected,
   });
 
-  // Descriptive metadata (Archie-b50f) — the OBJECT's own entries, projected to display rows. It joins
-  // the sidebar as a TAB beside Notes, not as another stacked slip: the sidebar is already spoken for,
-  // and stacking made an expanded long value push the notes list below the fold. `rights` is the same
-  // prop the credit line reads (metadata rides RightsFields), so this needs no new data path.
-  const metaRows = $derived(metadataRows(rights));
-  // The EXHIBIT run: rendered beside the credit stack, NOT folded into the Details tab — Details is the
-  // object's own record, and mixing levels there is the drift this ticket is fixing.
-  const exhibitMeta = $derived(metadataRows(exhibitRights));
-  const hasDetails = $derived(metaRows.length > 0);
-  // The reader's CHOICE survives stepping to a sibling object (comparing one field across objects is
-  // the reason to open Details at all); `tab` collapses it to Notes whenever this object has no
-  // metadata, so a tab can never be selected while its panel doesn't exist.
-  const TABS = ["notes", "details"] as const;
-  let tabWanted = $state<(typeof TABS)[number]>("notes");
-  const tab = $derived<(typeof TABS)[number]>(hasDetails ? tabWanted : "notes");
-  let tablistEl = $state<HTMLElement | null>(null);
-  // APG tabs, automatic activation: arrows/Home/End move focus AND selection (both panels are cheap
-  // to render, so there's nothing to defer with manual activation). Roving tabindex lives on the
-  // buttons — exactly one tab is in the tab order at a time.
-  function onTabKey(e: KeyboardEvent) {
-    const i = TABS.indexOf(tab);
-    const next =
-      e.key === "ArrowRight" ? (i + 1) % TABS.length
-      : e.key === "ArrowLeft" ? (i - 1 + TABS.length) % TABS.length
-      : e.key === "Home" ? 0
-      : e.key === "End" ? TABS.length - 1
-      : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    tabWanted = TABS[next]!;
-    tablistEl?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-  }
+  // Descriptive metadata (Archie-b50f, Archie-36e6): the image's own facts and the exhibit's, in one fold above
+  // the notes. An exhibit of one image has no grid page, so this is where its facts appear.
+  const imageFacts = $derived(metadataRows(rights));
+  const facts = $derived([{ name: "This image", rows: imageFacts }, { name: "Exhibit", rows: metadataRows(exhibitRights) }]);
+  // Open stays open from item to item: to compare one field across items is the reason to open it.
+  let factsOpen = $state(false);
 
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from Canvas's onzoom. Defaults
   // to 1 (home/fit) — the value it settles back to once the canvas mounts and reports its own home.
@@ -349,12 +335,15 @@
          shadow or a contrast floor against arbitrary imagery (V42/Archie-de08 closes obviated). -->
     <div class="canvas-dock">
       {#if onreading && readings.length > 0}
-        <ReadingLegend {readings} active={activeReading} onselect={onreading} hidden={notesHidden} {onhiddenchange} count={readingCount} oninfo={onreadinginfo} />
+        <ReadingLegend {readings} active={activeReading} onselect={(id) => surface.changeReading(id, onreading)} hidden={notesHidden} {onhiddenchange} count={readingCount} oninfo={onreadinginfo} />
       {:else}
         <span class="dock-spacer"></span>
       {/if}
       <!-- Trailing end of the docked bar: the zoom readout. The items are stepped from the top bar. -->
       <div class="canvas-chrome-right">
+        {#if asideHidden}
+          <button type="button" class="show-notes" title="Show the notes panel" onclick={() => setCollapsed(false)}>Notes · {annotations.length}</button>
+        {/if}
         <ScaleCue ratio={zoomRatio} />
       </div>
     </div>
@@ -370,7 +359,7 @@
     </main>
     {#if surface.current}
       <!-- THE NOTE (shared NotePopup), on ANY marker/note selection — parity with the narrative. It
-           carries no stepper (Archie-01a6).
+           steps through the notes in the order of the list.
 
            DOCKED (2026-07-26). It floated at the canvas's bottom-left, and that is the surface
            Archie-c30a measured clipping a fitted region: `fitBoundsRect`'s reservation slides a region
@@ -417,6 +406,8 @@
         media={surface.noteParts.media}
         tags={surface.tags}
         geoCoord={surface.geoCoord}
+        place={surface.place}
+        onstep={surface.step}
         onclose={surface.close}
         onexpand={surface.expand}
         onopenfinder={surface.openFinder}
@@ -430,7 +421,7 @@
   <!-- min/max match the aside's responsive clamp(320px … 560px) so a resize can't escape the designed
        reading-measure (#14) — the floor and ceiling are the same numbers the CSS clamp uses. -->
   {#if !stacked.current}
-  <ResizeDivider side="right" label="notes" min={320} max={560} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => saveAside(ASIDE_W_KEY, ASIDE_COLLAPSED_KEY, s)} />
+  <ResizeDivider side="right" label="notes" min={320} max={560} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => { saveAsideWidth(ASIDE_W_KEY, s.width); setCollapsed(s.collapsed); }} />
   {/if}
   <!-- Collapsed = the docked note row is the sole note surface (the items are stepped from
        the top bar), so the clipped aside (width:0, overflow:hidden) must leave the a11y
@@ -451,24 +442,6 @@
        reliable probes for `inert`** — they are Playwright's own accessibility model computed over the
        DOM, not a read of the browser's tree, and they do not model it. Don't re-open this on their
        evidence; use the CDP tree. -->
-  <!-- The note list, ONE definition: it renders either inside the Notes tabpanel (this object has
-       metadata) or bare under the plain "Notes · N" heading (it doesn't). A snippet, not a copy —
-       the two branches must never drift. -->
-  {#snippet notesPanel()}
-    {#if annotations.length === 0}
-      <p class="empty">No notes on this image yet.</p>
-    {:else}
-    <!-- Named, so the list is addressable as a list rather than an anonymous group — the embed's note
-         list already carries this exact name (reader-chrome.ts), and ADR-0019's note-list row says the
-         two surfaces are the same capability. It is also what makes Archie-9838's claim MEASURABLE:
-         e2e/inert-a11y.spec.ts reads Chromium's own accessibility tree for this name in both rail
-         states, and an unnamed list gives that probe nothing to find in EITHER state — which reads as
-         a pass. -->
-    <NoteList {annotations} {surface} {readings} {activeReading} label="Notes on this item" {onopenfinder} {onnotehover} />
-    <p class="hint">Select a note, or a marker on the image. Markers stay pinned as you pan and zoom, and selecting one zooms in.</p>
-    {/if}
-  {/snippet}
-
   <aside class:collapsed={asideHidden} inert={asideHidden} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
     {#if onback && !onoverview}
       <button class="exhibit-back soft-btn" onclick={() => onback?.()}>← Back to Exhibit</button>
@@ -478,41 +451,24 @@
          note's list card stays lit (.active) so the open list shows which note the docked card holds. -->
     <h1 class="object-label">{object.label}</h1>
     {#if object.summary}<p class="object-summary">{object.summary}</p>{/if}
-    <!-- The credit sits ABOVE the tab pair, visible from both tabs: the IIIF requiredStatement is a
-         MUST-display, and it must never become a row of the Details list (rights are a typed slot,
-         distinguished by FORM — tracked mono line vs. the list's hanging-key voice). -->
+    <!-- The credit stays outside the fold: it is a IIIF requiredStatement, which must be displayed. -->
     <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel="This image" tone="paper" /></p>
-    <MetadataRun rows={exhibitMeta} tone="paper" />
-    {#if hasDetails}
-      <!-- Real APG tablist (roving tabindex, automatic activation) — not styled divs. -->
-      <div class="tabs" role="tablist" aria-label="About this image" bind:this={tablistEl}>
-        <button type="button" role="tab" id="reader-tab-notes" aria-controls="reader-panel-notes"
-                aria-selected={tab === "notes"} tabindex={tab === "notes" ? 0 : -1}
-                onclick={() => (tabWanted = "notes")} onkeydown={onTabKey}>Notes · {annotations.length}</button>
-        <button type="button" role="tab" id="reader-tab-details" aria-controls="reader-panel-details"
-                aria-selected={tab === "details"} tabindex={tab === "details" ? 0 : -1}
-                onclick={() => (tabWanted = "details")} onkeydown={onTabKey}>Details · {metaRows.length}</button>
-      </div>
-      <!-- tabindex=0 on the panels per APG: the Notes panel holds no focusable element when the object
-           has no notes, and a keyboard reader must still be able to reach what the tab revealed. -->
-      <div role="tabpanel" id="reader-panel-notes" aria-labelledby="reader-tab-notes" tabindex="0" hidden={tab !== "notes"}>
-        {@render notesPanel()}
-      </div>
-      <div role="tabpanel" id="reader-panel-details" aria-labelledby="reader-tab-details" tabindex="0" hidden={tab !== "details"}>
-        <!-- Key on the object (same identity as the canvas key above) so the list REMOUNTS when the
-             carousel steps: MetadataList's per-value expansion is plain $state keyed by row+index, and
-             ExhibitView keys Reader on the EXHIBIT id — so one instance serves every folio. Without this
-             key, expanding Provenance on one folio leaves the next folio's Provenance pre-expanded
-             ("Show less") on a value the reader never opened. The TAB choice deliberately survives the
-             step (it lives in Reader, above this key); the expansion deliberately does not. -->
-        {#key object.canvasId}
-          <MetadataList rows={metaRows} />
-        {/key}
-      </div>
+    <!-- Keyed on the item, as the canvas is: a long value opened on one item must not be open on the next. -->
+    {#key object.canvasId}
+      <Facts heading={imageFacts.length > 0 ? "About this image" : "About this exhibit"} groups={facts} bind:open={factsOpen} />
+    {/key}
+    <h2 class="eyebrow">Notes · {annotations.length}</h2>
+    {#if annotations.length === 0}
+      <p class="empty">No notes on this image yet.</p>
     {:else}
-      <!-- No metadata on this object: no lone tab. The sidebar keeps exactly its pre-b50f shape. -->
-      <h2 class="eyebrow">Notes · {annotations.length}</h2>
-      {@render notesPanel()}
+      <!-- Named, so the list is addressable as a list rather than an anonymous group — the embed's note
+           list already carries this exact name (reader-chrome.ts), and ADR-0019's note-list row says the
+           two surfaces are the same capability. It is also what makes Archie-9838's claim MEASURABLE:
+           e2e/inert-a11y.spec.ts reads Chromium's own accessibility tree for this name in both rail
+           states, and an unnamed list gives that probe nothing to find in EITHER state — which reads as
+           a pass. -->
+      <NoteList {annotations} {surface} {readings} {activeReading} label="Notes on this item" {onopenfinder} {onnotehover} />
+      <p class="hint">Select a note, or a marker on the image. Markers stay pinned as you pan and zoom, and selecting one zooms in.</p>
     {/if}
     {#if onoverview}
       <SidebarObjectNav {onoverview} />
@@ -544,10 +500,16 @@
   .canvas-chrome-right {
     display: flex; align-items: center; gap: var(--space-2);
   }
+  .show-notes {
+    padding: var(--space-2) var(--space-3); border: none; border-radius: var(--radius-md); cursor: pointer;
+    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); white-space: nowrap;
+    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em; transition: color 160ms ease;
+  }
+  .show-notes:hover { color: var(--accent-2); }
   /* The open note's row. Capped so a long note can never squeeze the image to nothing — it scrolls
      inside its own row instead, which is the trade a docked surface makes and a floating one dodged. */
   .note-dock {
-    flex: none; max-height: 38%; min-height: 0; overflow: auto;
+    flex: none; max-height: 38%; min-height: 0; display: flex; flex-direction: column;
     background: var(--surface-canvas); border-top: 1px solid var(--border-canvas);
   }
   /* Reader panel — warm paper, quiet catalog entries; separated from the canvas by a
@@ -565,26 +527,6 @@
   /* The only h2 is the `.eyebrow` — let the global Soft Static eyebrow (tracked mono, low-opacity)
      own its colour/type; just give it bottom rhythm here. */
   aside h2 { margin: 0 0 var(--space-4); }
-
-  /* Notes | Details tab pair (Archie-b50f). It stands exactly where the "Notes · N" eyebrow stood and
-     keeps that voice — tracked uppercase chrome, no pill, no fill. The selected tab is signalled by
-     ink weight PLUS a 2px accent rule, so the state survives greyscale and low contrast; the shared
-     hairline under the pair is what makes the two read as one control rather than two labels. */
-  .tabs { display: flex; gap: var(--space-5); margin: 0 0 var(--space-4); border-bottom: 1px solid var(--border-paper-emphasis); }
-  .tabs button {
-    background: none; border: none; cursor: pointer;
-    padding: 0 0 var(--space-2); margin-bottom: -1px;
-    border-bottom: 2px solid transparent;
-    font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400;
-    letter-spacing: 0.26em; text-transform: uppercase;
-    color: var(--ink-paper-secondary);
-    transition: color 160ms ease, border-color 160ms ease;
-  }
-  .tabs button:hover { color: var(--ink-paper-primary); }
-  .tabs button[aria-selected="true"] { color: var(--ink-paper-primary); border-bottom-color: var(--accent); }
-  /* The panel is focusable (APG) but is not itself an affordance — no focus ring styling beyond the
-     browser default outline, which only shows for keyboard focus. */
-  [role="tabpanel"]:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; border-radius: var(--radius-sm); }
 
   /* Return to the exhibit's object grid (only shown for multi-object exhibits) — quiet soft button
      (composes .soft-btn; just position + size here). */

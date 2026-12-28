@@ -11,31 +11,11 @@ export function loadAsideWidth(key: string): number | null {
   }
 }
 
-/** Read the persisted collapsed flag (default: expanded). */
-export function loadAsideCollapsed(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
-
 /** The aside state ResizeDivider commits (width override + collapsed flag). */
 export interface AsideState { width: number | null; collapsed: boolean }
 
-/** Persist the aside state (width override + collapsed flag). Private-mode throws are swallowed — the
- *  size simply resets next load, harmless. */
-export function saveAside(widthKey: string, collapsedKey: string, s: AsideState): void {
-  saveAsideWidth(widthKey, s.width);
-  try {
-    localStorage.setItem(collapsedKey, s.collapsed ? "1" : "0");
-  } catch {
-    /* private mode — harmless */
-  }
-}
-
-/** Persist ONLY the width override — for a host that scopes its collapsed flag differently
- *  (the narrative: width is a global reading-measure taste, collapse is per-exhibit). */
+/** Persist the width override: one taste for every exhibit, unlike the collapse below. Private-mode throws are
+ *  swallowed, and the size then resets at the next load. */
 export function saveAsideWidth(widthKey: string, width: number | null): void {
   try {
     if (width == null) localStorage.removeItem(widthKey);

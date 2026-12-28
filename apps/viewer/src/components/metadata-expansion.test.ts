@@ -1,4 +1,4 @@
-// Archie-b50f review nit 1: the Details tab's expansion state leaked ACROSS OBJECTS.
+// Archie-b50f review nit 1: the facts' expansion state leaked ACROSS OBJECTS.
 //
 // The bug: MetadataList keeps per-value expansion in component-local `$state`, keyed by row key +
 // value index — but ExhibitView keys Reader on the EXHIBIT id (`activeData.id`), so stepping folios
@@ -42,7 +42,7 @@ const srcOf = (source: string, node: Node): string =>
 const READER = "./Reader.svelte";
 const LIST = "./MetadataList.svelte";
 
-describe("Details-tab expansion does not survive an object change (Archie-b50f nit 1)", () => {
+describe("an expanded fact does not survive an object change (Archie-b50f nit 1)", () => {
   it("MetadataList holds per-value expansion in component-local $state — the state that would leak", () => {
     // The premise of the whole contract. If this ever stops being true (expansion lifted to a prop or
     // to a derived), the call-site key below becomes unnecessary — revisit both together, don't just
@@ -55,23 +55,23 @@ describe("Details-tab expansion does not survive an object change (Archie-b50f n
     expect(stateDecls).toBeGreaterThan(0);
   });
 
-  it("Reader keys the Details MetadataList on the object, so stepping folios remounts it", () => {
+  it("Reader keys the fold with the facts on the object, so stepping folios remounts it", () => {
     const source = read(READER);
     const ast = parse(source, { modern: true, filename: "Reader.svelte" });
     const keyExpressions: string[] = [];
     walk((ast as unknown as { fragment?: unknown }).fragment, (n, ancestors) => {
-      if (n.type !== "Component" || n.name !== "MetadataList") return;
+      if (n.type !== "Component" || n.name !== "Facts") return;
       for (const a of ancestors) {
         if (a.type === "KeyBlock") keyExpressions.push(srcOf(source, a.expression as Node));
       }
     });
-    // Exactly one MetadataList instance, inside exactly one key block, keyed on the object's identity.
+    // Exactly one Facts instance (it holds the lists), inside exactly one key block, keyed on the object's identity.
     // `object.canvasId` is unique per object (ExhibitView passes `canvasIdOf(activeObject.id)`); an
     // exhibit-level or index-level expression here would NOT reset between siblings, which is the bug.
     expect(keyExpressions).toEqual(["object.canvasId"]);
   });
 
-  it("the Details key uses the SAME object identity as the canvas remount key", () => {
+  it("the fold's key uses the SAME object identity as the canvas remount key", () => {
     // Two remount keys on one object in one component must not drift onto different identities — a
     // future rename of the object's identity field has to move both or this fails.
     const source = read(READER);
@@ -82,7 +82,7 @@ describe("Details-tab expansion does not survive an object change (Archie-b50f n
       const key = ancestors.findLast((a) => a.type === "KeyBlock");
       if (key) keyedBy.set(n.name as string, srcOf(source, key.expression as Node));
     });
-    expect(keyedBy.get("MetadataList")).toBe(keyedBy.get("Canvas"));
+    expect(keyedBy.get("Facts")).toBe(keyedBy.get("Canvas"));
     expect(keyedBy.get("Canvas")).toBeDefined();
   });
 });

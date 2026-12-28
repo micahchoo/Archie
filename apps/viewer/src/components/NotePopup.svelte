@@ -13,11 +13,12 @@
   // the eyebrow's CONTENT (object, vs "section · object"), which is data. Pure presentational: the HOST
   // owns selection and expand; this reflects content and calls back.
   //
-  // Archie-01a6 removed the footer stepper. It stepped OBJECTS (grid) or SECTIONS (narrative) — never
-  // notes — so it acted on a different noun than its container, and it existed only while the sidebar
-  // was collapsed. That nav now lives in the canvas chrome of both readers, visible in both states.
+  // The stepper on the card steps NOTES, the noun of its container. (Archie-01a6 removed one that stepped
+  // items or sections from here: those are stepped in the top bar and over the canvas.)
   import ProseCites from "./ProseCites.svelte";
   import NoteMedia from "./NoteMedia.svelte";
+  import CanvasStepper from "./CanvasStepper.svelte";
+  import type { NotePlace } from "../note-surface.svelte.js";
   import { noteSurfaceName } from "../product-copy.js";
   import type { NoteMediaItem } from "@render/core";
 
@@ -28,6 +29,8 @@
     tags = [],
     geoCoord = null,
     size = "card",
+    place = null,
+    onstep,
     onclose,
     onexpand,
     onopenfinder,
@@ -46,6 +49,9 @@
      *  expand-to-read, the focus pull) belongs to the card: at sheet size the shell owns
      *  dismissal and focus, and ⤢ would offer to expand what is already expanded. */
     size?: "card" | "sheet";
+    /** Where this note is in the list. Null ⇒ no Previous and Next. */
+    place?: NotePlace | null;
+    onstep?: (delta: -1 | 1) => void;
     onclose: () => void;
     /** Expand to the centred reading sheet (prose) / lightbox (media-only) — the host decides which. */
     onexpand: () => void;
@@ -70,6 +76,8 @@
   // trap for the initial landing spot, and the "return focus to the trigger" teardown would fire on a
   // trigger the dialog is already restoring.
   let root = $state<HTMLElement | null>(null);
+  let body = $state<HTMLElement | null>(null);
+  $effect(() => { void text; void media; if (body) body.scrollTop = 0; }); // another note starts at its first line
   $effect(() => {
     const el = root;
     if (!el || !isCard) return;
@@ -117,13 +125,18 @@
       </div>
     {/if}
   </header>
-  <div class="np-body">
+  <!-- Live on the card: Previous, Next and a change of reading replace the note while the focus stays on the
+       control that was used. -->
+  <div class="np-body" bind:this={body} aria-live={isCard ? "polite" : undefined}>
     {#if text}<div class="note-body prose-body"><ProseCites {text} /></div>{/if}
     <NoteMedia {media} onopen={(idx) => onmedia?.(idx)} />
     {#if geoCoord}<p class="geo-coord" title="Longitude / latitude">{geoCoord}</p>{/if}
     <!-- Tag chips are clickable (Q-4): open the finder pre-scoped with that tag as a facet. -->
     {#if tags.length}<div class="tags">{#each tags as t}<button type="button" class="tag tag-btn" onclick={() => onopenfinder?.(t)}>#{t}</button>{/each}</div>{/if}
   </div>
+  {#if isCard && place && onstep}
+    <div class="np-steps"><CanvasStepper unit="note" {...place} {onstep} /></div>
+  {/if}
 </div>
 
 <style>
@@ -174,6 +187,21 @@
     padding: var(--space-4) var(--space-5);
     background: var(--surface-canvas-raised);
     border: none; border-left: 2px solid var(--accent);
+  }
+  /* The steps stand beside the text, in the lower corner: they take nothing from the height of the image, and
+     that corner stands still while the card's height follows the text, so Next stays under the pointer. */
+  .note-pop:has(.np-steps) { display: grid; grid-template: "eyebrow actions" auto "body steps" minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  .note-pop:has(.np-steps) .np-head { display: contents; }
+  .np-actions { grid-area: actions; justify-self: end; }
+  .np-body { grid-area: body; }
+  .np-steps { grid-area: steps; align-self: end; margin-right: calc(-1 * var(--space-2)); }
+  /* Where width or height is scarce the steps take the top row, in place of the item's name, which stands
+     above the list. 1099.98 px is where stacked.css gives the canvas controls a row each. */
+  @media (max-width: 1099.98px), (max-height: 640px) {
+    .note-pop:has(.np-steps) { grid-template: "steps actions" auto "body body" minmax(0, 1fr) / 1fr auto; row-gap: var(--space-2); align-items: center; }
+    .note-pop:has(.np-steps) .np-eyebrow { display: none; }
+    .np-steps { align-self: center; margin: 0 0 0 calc(-1 * var(--space-2)); }
+    .np-body { align-self: stretch; }
   }
   /* Header — eyebrow on the left, the ⤢ expand / × close icons on the right (flowed in a row, not
      absolutely positioned over the body's first line). At sheet size the icons are absent and the

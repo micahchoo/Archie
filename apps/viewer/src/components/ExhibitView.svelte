@@ -419,7 +419,7 @@
   // an object should carry its own provenance (each Voynich folio = Beinecke), that lives on the object.
   // Descriptive metadata (Archie-b50f) rides the SAME already-resolved path as credit/license — it is
   // a RightsFields member, so it needs no second fetch and inherits the no-display-time-cascade rule:
-  // the exhibit header shows the exhibit's own entries, the reader's Details tab the object's own.
+  // the exhibit header shows the exhibit's own entries, the reader's fold the object's own too.
   const pick = (r: RightsFields | undefined): RightsFields => ({ ...(r?.rights ? { rights: r.rights } : {}), ...(r?.requiredStatement ? { requiredStatement: r.requiredStatement } : {}), ...(r?.metadata?.length ? { metadata: r.metadata } : {}) });
   const exhibitRights = $derived(pick(data ?? undefined));
   const objectRightsOf = (objectId: string): RightsFields => pick(data?.objects.find((x) => x.id === objectId));
@@ -655,6 +655,7 @@
       {:else}
         {#if ReaderLazy.current}
           <ReaderLazy.current
+            {slug}
             object={{ source: indexObject.source, canvasId: canvasIdOf(indexObject.id), label: indexObject.label, summary: indexData?.summary, ...(indexObject.tileSource ? { tileSource: indexObject.tileSource } : {}) }}
             annotations={reading.annotationsOf(indexObject.id)}
             readings={data.readings}
@@ -729,6 +730,7 @@
   {:else if activeObject}
     {#if ReaderLazy.current}
       <ReaderLazy.current
+        {slug}
         onsettled={stripWaits ? drawStrip : undefined}
         object={{ source: activeObject.source, canvasId: canvasIdOf(activeObject.id), label: activeObject.label, summary: activeData?.summary, ...(activeObject.tileSource ? { tileSource: activeObject.tileSource } : {}) }}
         annotations={reading.annotationsOf(activeObject.id)}

@@ -96,7 +96,8 @@ test.describe("focused user-story baseline", () => {
     // Only the exhibit's own credit is on this screen, so it is not labelled with a level (Archie-36e6).
     await expect(page.locator(".credit .line").first()).toBeVisible();
     await expect(page.locator(".credit .lvl")).toHaveCount(0);
-    await expect(page.locator("dl.run .pair")).not.toHaveCount(0);
+    await page.getByText("About this exhibit", { exact: true }).click();
+    await expect(page.locator(".facts dt").first()).toBeVisible();
     await comfortable.click();
     await expect(comfortable).toHaveAttribute("aria-pressed", "true");
     await page.reload();
