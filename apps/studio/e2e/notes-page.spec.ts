@@ -124,7 +124,7 @@ test("several notes get a reading or a tag, or go, in one act that Undo takes ba
   await expect(rows(page)).toHaveCount(before.length);
 });
 
-// ⌘Z in the editor has older steps than an act on this page. They may take back their own change only.
+// ⌘Z in the editor goes through the acts on this page and the note changes in one order, and each takes back its own change only.
 const comment = (page: Page) => page.locator(".note-editor-region").getByRole("textbox").first();
 async function write(page: Page, id: string, text: string) {
   await list(page).locator(`[data-note-id="${id}"]`).click();
@@ -133,7 +133,7 @@ async function write(page: Page, id: string, text: string) {
   await expect.poll(async () => (await stored(page, [id]))[0]!.text).toBe(text);
 }
 for (const act of ["tag", "reading"] as const) {
-  test(`⌘Z in the editor keeps the ${act} that was given on this page`, async ({ page }) => {
+  test(`⌘Z in the editor takes back the ${act} that was given on this page in its turn, and nothing else of the note`, async ({ page }) => {
     await keepExample(page, "notes");
     const [x, y] = await pick(page, 0, 1);
     await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -146,19 +146,18 @@ for (const act of ["tag", "reading"] as const) {
     await expect.poll(async () => given((await stored(page, [x!]))[0]!)).toBe(true);
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await write(page, y!, "Other text");
-    await page.keyboard.press("ControlOrMeta+z");
-    await page.keyboard.press("ControlOrMeta+z");
-    await page.goBack();
-    await expect(list(page).locator(`[data-note-id="${x}"]`)).not.toContainText("First text"); // both edits are taken back
-    await write(page, x!, "Last text");
-    expect((await stored(page, [x!])).map(given)).toEqual([true]);
+    const now = async () => { const [a, b] = await Promise.all([x!, y!].map(async (id) => (await stored(page, [id]))[0]!)); return [a!.text === "First text", given(a!), b!.text === "Other text"]; };
+    for (const left of [[true, true, false], [true, false, false], [false, false, false]]) {
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(now).toEqual(left);
+    }
     await page.reload();
-    expect((await stored(page, [x!])).map(given)).toEqual([true]);
+    expect(await now()).toEqual([false, false, false]);
   });
 }
 
 for (const act of ["Move to", "Delete"] as const) {
-  test(`the Undo of “${act}” after its reading was removed gives a general note, and the reading takes it back when it returns`, async ({ page }) => {
+  test(`after “${act}” and the removal of its reading, Undo brings the reading back first, and then the note in it`, async ({ page }) => {
     await keepExample(page, "notes");
     await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
     const cipher = (await storedNotes(page)).filter((n) => n.reading === "cipher").map((n) => n.id).sort();
@@ -176,11 +175,10 @@ for (const act of ["Move to", "Delete"] as const) {
     await dialog.getByRole("button", { name: "Remove reading Cipher reading" }).click();
     await dialog.getByRole("button", { name: "Done" }).click();
     await toNotes(page);
+    await expect(page.getByText("Removed the reading “Cipher reading”.")).toBeVisible();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect.poll(async () => { const [n] = await stored(page, [x!]); return n && (n.reading ?? "general"); }).toBe("general");
-
-    await toReadings();
-    await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => (await storedNotes(page)).filter((n) => n.reading === "cipher").map((n) => n.id).sort()).toEqual(cipher.filter((id) => id !== x));
+    await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(async () => (await storedNotes(page)).filter((n) => n.reading === "cipher").map((n) => n.id).sort()).toEqual(cipher);
   });
 }

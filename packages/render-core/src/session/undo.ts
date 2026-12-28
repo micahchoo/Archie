@@ -21,6 +21,16 @@ type Heads = readonly AnnotationRecord[];
 /** What one act did, note by note: the heads before it and after it. */
 export type Step = ReadonlyMap<LogicalId, { readonly was: Heads; readonly wrote: Heads }>;
 
+/** An act on something else than a note: an item that was removed, a description. It has its place in the order of all
+ *  acts, and takes itself back. It cannot be redone. */
+export interface OtherAct {
+  /** What was done, as one sentence. Null: there is nothing left to take back. */
+  readonly message: () => string | null;
+  /** False: it did not work, so the act stays. */
+  readonly undo: () => void | Promise<boolean>;
+}
+const isOther = (act: Step | OtherAct): act is OtherAct => "message" in act;
+
 /** Steps that Undo remembers. More than a visit has, and small in memory: a step refers to records of the log. */
 const DEFAULT_LIMIT = 500;
 
@@ -43,7 +53,8 @@ export class AnnotationUndoManager {
   private isAside = false;
   /** The versions that were written through here. The others came with a colleague's log. */
   private readonly own = new Set<RevId>();
-  private readonly undos: Step[] = [];
+  /** All acts, oldest first. One list: with one for each kind, nobody could say which act is the newest. */
+  private readonly undos: (Step | OtherAct)[] = [];
   private readonly redos: Step[] = [];
   /** The session's revision, if every change of a note came through here. See `observeLog`. */
   private expectedRevision = 0;
@@ -101,18 +112,59 @@ export class AnnotationUndoManager {
     this.pending = new Map();
   }
 
-  undo(): void {
+  /** Take back the newest act of which something is left. Those above it have nothing to take back. A promise: that
+   *  act needs time. */
+  undo(): void | Promise<void> {
     this.mark();
-    const done = this.takeNewest(this.undos);
-    if (done) this.redos.push(done);
+    for (let act = this.undos.pop(); act; act = this.undos.pop()) {
+      if (isOther(act)) {
+        if (act.message() !== null) return this.run(act, this.undos.length);
+        continue;
+      }
+      const done = this.takeBack(act);
+      if (done.size > 0) { this.redos.push(done); return; }
+    }
   }
 
   redo(): void {
-    const done = this.takeNewest(this.redos);
-    if (done) this.pushUndo(done);
+    for (let step = this.redos.pop(); step; step = this.redos.pop()) {
+      const done = this.takeBack(step);
+      if (done.size > 0) return this.pushUndo(done);
+    }
   }
 
-  get canUndo(): boolean { return this.pending.size > 0 || this.undos.length > 0; }
+  /** An act that was just done, on something else than a note. */
+  offer(act: OtherAct): void {
+    this.mark();
+    this.pushUndo(act);
+  }
+
+  /** Take back this one act, also when it is not the newest: its own button names it. */
+  undoOther(act: OtherAct): void | Promise<void> {
+    const at = this.undos.indexOf(act);
+    if (at < 0) return;
+    this.undos.splice(at, 1);
+    return this.run(act, at);
+  }
+
+  /** The acts on other things than notes, oldest first. */
+  others(): OtherAct[] { return this.undos.filter(isOther); }
+
+  forgetOthers(): void {
+    const steps = this.undos.filter((act) => !isOther(act));
+    this.undos.splice(0, Infinity, ...steps);
+  }
+
+  /** What Undo takes back now. */
+  get newest(): OtherAct | "notes" | null {
+    if (this.isLeft(this.pending)) return "notes";
+    for (let i = this.undos.length - 1; i >= 0; i--) {
+      const act = this.undos[i]!;
+      if (isOther(act) ? act.message() !== null : this.isLeft(act)) return isOther(act) ? act : "notes";
+    }
+    return null;
+  }
+  get canUndo(): boolean { return this.newest !== null; }
   get canRedo(): boolean { return this.redos.length > 0; }
 
   /** Take back what is left of a step. Returns the step that this was, so to take that one back is to redo. */
@@ -185,17 +237,12 @@ export class AnnotationUndoManager {
     return versions.slice(versions.findIndex((v) => v.rev === wrote.rev) + 1).some((v) => !this.own.has(v.rev));
   }
 
-  /** Take back the newest step of which something is left. The steps above it have nothing to take back. */
-  private takeNewest(steps: Step[]): Step | null {
-    for (let step = steps.pop(); step; step = steps.pop()) {
-      const done = this.takeBack(step);
-      if (done.size > 0) return done;
-    }
-    return null;
+  private run(act: OtherAct, at: number): void | Promise<void> {
+    return act.undo()?.then((worked) => { if (!worked) this.undos.splice(at, 0, act); });
   }
 
-  private pushUndo(step: Step): void {
-    this.undos.push(step);
+  private pushUndo(act: Step | OtherAct): void {
+    this.undos.push(act);
     if (this.undos.length > this.limit) this.undos.shift();
   }
 

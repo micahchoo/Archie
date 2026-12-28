@@ -18,6 +18,7 @@
   import RightsEditor from "./RightsEditor.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
   import { levelOf } from "./metadata-rows.js";
+  import { undone } from "./undo-line.svelte.js";
 
   let {
     showTitle = true,
@@ -161,12 +162,12 @@
     {#if showTitle}
       <label class="field">
         <span class="field-head">Title</span>
-        <input value={title} placeholder="Name this {scope}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />
+        {#key undone.turn}<input value={title} placeholder="Name this {scope}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />{/key}
       </label>
     {/if}
     <label class="field">
       <span class="field-head">Description</span>
-      <textarea rows="3" value={summary} placeholder="A short description of this {scope}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>
+      {#key undone.turn}<textarea rows="3" value={summary} placeholder="A short description of this {scope}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>{/key}
     </label>
     <RightsEditor value={rights} {scope} onchange={onrights} />
     {#if onunlisted}

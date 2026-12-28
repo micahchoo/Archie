@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { createUndoLine } from "./undo-line.svelte.js";
+import { AnnotationSession, asClientId } from "@render/core";
+import { createExhibitLine, createUndoLine } from "./undo-line.svelte.js";
+import { createUndoWire } from "./undo-wire.js";
 
 it("offers the newest act that still has something to take back, and does not ask the older ones", () => {
   const line = createUndoLine(() => true);
@@ -32,4 +34,39 @@ it("shows nothing after an Undo until the next act, and a key can still take the
   expect(line.message).toBe("third");
   await line.undo();
   expect(line.message).toBe("third"); // it did not work
+});
+
+it("the exhibit's line: an act has its place at once and its line later; the acts outlive the session, and a line that was dismissed", async () => {
+  let session = new AnnotationSession(asClientId("alice"));
+  const wire = createUndoWire(() => session, () => {}), line = createExhibitLine(wire, () => true, () => {});
+  const done: string[] = [];
+  const act = (name: string) => ({ message: () => name, undo: () => { done.push(name); } });
+  let show!: () => void;
+  line.offer(act("first"));
+  line.offer(act("second"), new Promise((resolve) => { show = resolve; }));
+  wire.createNote({ target: "https://example.org/canvas/1" });
+  expect(line.message).toBe("first"); // the author still presses the button
+  show();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(line.message).toBe("second");
+  await line.undoNewest();
+  expect([wire.notes(), done]).toEqual([[], []]);
+  line.offer(act("third"));
+  wire.createNote({ target: "https://example.org/canvas/1" });
+  await line.undo(); // its own button names it, so the newer note stays
+  expect([wire.notes().length, done.splice(0), line.message]).toEqual([1, ["third"], null]);
+  await line.undoNewest();
+  line.offer({ message: () => "fails", undo: async () => false });
+  await line.undo();
+  expect(line.message).toBe("fails");
+  wire.forgetOthers();
+  line.offer(act("first"));
+  line.offer(act("second"));
+  line.dismiss();
+  expect(line.message).toBeNull();
+  session = new AnnotationSession(asClientId("alice"));
+  await line.undoNewest();
+  await line.undoNewest();
+  expect([done, wire.newest]).toEqual([["second", "first"], null]);
 });

@@ -10,6 +10,7 @@
   // only the FIELDS; the host supplies the chrome. Mounted through DetailsEditor (a drawer for Library,
   // Exhibit and Object, plus the inline panel in the object editor). Metadata is edited by DetailsEditor,
   // not here. Copy is CURATOR voice — no "requiredStatement"/"metadata" jargon.
+  import { undone } from "./undo-line.svelte.js";
   import { LICENSES, type RightsFields } from "@render/core";
 
   let {
@@ -48,12 +49,14 @@
 <div class="rights">
   <label class="field">
     <span class="field-head">Attribution / credit</span>
+    {#key undone.turn}
     <textarea
       rows="2"
       placeholder="Who to credit when this {scope} is shown or shared"
       value={creditValue}
       oninput={(e) => setCredit((e.currentTarget as HTMLTextAreaElement).value)}
     ></textarea>
+    {/key}
   </label>
 
   <label class="field">
