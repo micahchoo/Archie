@@ -4,6 +4,7 @@
 // Examples shelf. Kept out of LibraryHome.svelte so the phrasing + collapse rule are unit-testable
 // headless, the same split gallery-data.ts already draws for flatten/cover/filter.
 import type { Binding } from "@render/core";
+import type { LibrarySort } from "./view-prefs.svelte.js";
 
 /**
  * The project bar's ONE-LINE "where does this live" phrase (Archie-2308 / CONTEXT.md → Persistence).
@@ -43,4 +44,12 @@ export function partitionExhibits<T extends { slug: string }>(
   const examples: T[] = [];
   for (const e of exhibits) (isTemplate(e.slug) ? examples : own).push(e);
   return { own, examples };
+}
+
+/** The exhibits in the order the person chose to SEE. A view: the stored library order, which is also the
+ *  published order, never changes. Exhibits that compare equal keep library order. */
+export function sortExhibits<T extends { title: string; objects: ReadonlyArray<unknown> }>(exhibits: ReadonlyArray<T>, sort: LibrarySort): ReadonlyArray<T> {
+  if (sort === "name") return [...exhibits].sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }));
+  if (sort === "items") return [...exhibits].sort((a, b) => b.objects.length - a.objects.length);
+  return exhibits;
 }

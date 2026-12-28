@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { copyFileSync, writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { makeWav } from './wav.js';
 import { chooseFolder } from './from-computer.js';
+import { outputFolder } from './output-folder.js';
 
 // Two seconds of black with silence, H.264 and AAC. Committed, so that no machine needs ffmpeg to run this.
 // Made with ffmpeg 8.0.1:
@@ -20,7 +20,7 @@ function seconds(value: string): number {
 }
 
 async function openAv(page: import('@playwright/test').Page, kind: 'audio' | 'video') {
-  const fixtureDir = mkdtempSync(`${tmpdir()}/archie-av-${kind}-`);
+  const fixtureDir = outputFolder(kind);
   const wavPath = `${fixtureDir}/clip.wav`;
   if (kind === 'audio') writeFileSync(wavPath, makeWav(32_000));
   else copyFileSync(VIDEO_CLIP, `${fixtureDir}/clip.mp4`);

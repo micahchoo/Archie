@@ -296,14 +296,6 @@
     flex-direction: column;
     gap: var(--space-1);
   }
-  .field-head {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-xs, 0.7rem);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--ink-canvas-muted);
-  }
   select,
   input[type="file"] {
     width: 100%;
@@ -384,5 +376,13 @@
     line-height: 1.5;
     color: var(--ink-canvas-secondary);
   }
-
+  /* Four columns do not fit a phone: the item, then under it the field, what it says now, and what it will say. */
+  @media (max-width: 640px) {
+    .preview thead { display: none; }
+    .preview tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-canvas); }
+    .preview :is(th, td) { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
+    .from { max-width: none; white-space: normal; }
+    .from::before { content: "Now: "; }
+    .from + td::before { content: "After: "; }
+  }
 </style>

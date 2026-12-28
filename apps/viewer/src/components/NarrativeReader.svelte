@@ -262,6 +262,7 @@
    *  ceiling at all). With no intent live, this is also where the two column ends are resolved. */
   function onColumnScroll() {
     if (scrollIntent.onScroll()) return; // a live intent still travelling — the observer stays muted
+    if (scrollIntent.holds()) return; // it arrived; the section it was asked for stands, even at an end
     const end = beatAtColumnEnd();
     if (end !== null && end !== activeIndex) goToSection(end, { scroll: false });
   }
@@ -403,7 +404,7 @@
     if (!root || pane !== "sections" || collapsed || n === 0) return;
 
     const io = new IntersectionObserver((entries) => {
-      if (scrollIntent.active()) return; // ← the guard; see the block comment above
+      if (scrollIntent.active() || scrollIntent.holds()) return; // ← the guard; see the block comment above
       // AN END OF THE COLUMN OUTRANKS THE LINE, at both entry points, or the two disagree and the
       // observer wins the argument. Measured (2026-07-26, `voynich-reading`): scrolled hard to the
       // foot, the line sits on beat 4 of 6 while the reader is plainly at beat 5. The scroll handler

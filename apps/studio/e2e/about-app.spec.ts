@@ -1,0 +1,106 @@
+import { resolve } from "node:path";
+import { test, expect, type Page } from "@playwright/test";
+import { serveRosettes } from "./local-rosettes.js";
+
+// The amount in use, and the message that storage is full. A real figure changes from one machine to the
+// next, so the browser's answer is fixed here.
+const useFiveMegabytes = (page: Page) =>
+  page.addInitScript(() => {
+    navigator.storage.estimate = async () => ({ usage: 5 * 1024 ** 2, quota: 10 * 1024 ** 3 });
+  });
+
+const aboutThisApp = async (page: Page) => {
+  await page.getByRole("button", { name: "Help" }).click();
+  const item = page.getByRole("menuitem", { name: "About this app" });
+  await expect(item).toBeInViewport({ ratio: 1 });
+  await item.click();
+  return page.getByRole("dialog", { name: "About this app" });
+};
+
+const createExhibit = async (page: Page) => {
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From this computer", { exact: true }).click();
+  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("button", { name: /^1 article$/ })).toBeVisible();
+  await expect(page.getByText(/^Adding “/)).toHaveCount(0);
+};
+
+test.setTimeout(60_000);
+
+for (const width of [1280, 390]) {
+  test(`the library shows how much is stored in About this app, and not over the page (${width}px)`, async ({ page }) => {
+    await useFiveMegabytes(page);
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/studio/");
+    await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+
+    const about = await aboutThisApp(page);
+    await expect(about.locator(".row", { hasText: "Stored on this device" })).toContainText("5.0 MB");
+
+    // The figure has arrived, so a figure over the page would be there too.
+    await page.keyboard.press("Escape");
+    await expect(about).toBeHidden();
+    await expect(page.getByRole("button", { name: "Help" })).toBeFocused();
+    await expect(page.getByText(/stored on this device/i)).toHaveCount(0);
+  });
+}
+
+test("the Help menu stays on a phone screen when the Help button is at the left edge", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createExhibit(page);
+  // With work to save, the save control is longer and moves Help to a second line.
+  await page.getByRole("button", { name: "Exhibits", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Save to disk/ })).toBeVisible();
+  await expect(await aboutThisApp(page)).toBeVisible();
+});
+
+test("About this app opens from the editor and reports real diagnostics", async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  page.on("pageerror", (e) => consoleErrors.push(String(e)));
+
+  await serveRosettes(page);
+  await page.goto("/studio/#/voynich-rosettes/o/ex-voynich.o9");
+  const about = await aboutThisApp(page);
+
+  // Only the values tell a readout that is wired from one that is not: the labels are there in both.
+  const value = (row: string) => about.locator(".row", { hasText: row }).locator(".r-value");
+  await expect(value("Import workers")).toHaveText(/^\d+$/);
+  await expect(value("Fell back to the slow path")).toHaveText("0"); // nothing has been imported
+  await expect(value("Publish tiling")).toHaveText(/in parallel|one at a time/i);
+
+  // Nothing here edits authored content.
+  await expect(about.getByRole("textbox")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(about).toBeHidden();
+  expect(consoleErrors, "About this app must not log console errors").toEqual([]);
+});
+
+test("when storage is full Archie says so in the overview, and in the editor's status strip", async ({ page }) => {
+  await useFiveMegabytes(page);
+  await page.addInitScript(() => {
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...args) {
+      if ((window as any).deviceFull) throw new DOMException("device full", "QuotaExceededError");
+      return createWritable.apply(this, args);
+    };
+  });
+  await createExhibit(page);
+
+  const full = page.getByText("Storage on this device is full");
+  await expect(full).toHaveCount(0);
+  await page.evaluate(() => { (window as any).deviceFull = true; });
+  await page.getByRole("button", { name: "Add media" }).first().click();
+  await page.getByText("From this computer", { exact: true }).click();
+  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
+  await page.getByRole("button", { name: "Add to exhibit" }).click();
+  await expect(full).toBeVisible();
+  await expect(page.getByText("Archie holds 5.0 MB")).toBeVisible();
+
+  await page.getByRole("button", { name: /^1 article$/ }).click();
+  await expect(page.locator(".status-strip").getByText("Storage on this device is full")).toBeVisible();
+  await expect(full).toHaveCount(1);
+});

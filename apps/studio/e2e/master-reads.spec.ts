@@ -1,8 +1,8 @@
-import { copyFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
+import { outputFolder } from "./output-folder.js";
 
 // Only the editor shows a full-size image. These tests count the reads of full-size files in the
 // browser's private storage, because the $effect that starts them does not run under vitest.
@@ -79,7 +79,7 @@ async function librarySettled(page: Page) {
 
 /** Import three images that are all large enough to get a thumbnail, then start again at the library. */
 async function libraryWithThreeImages(page: Page) {
-  const dir = mkdtempSync(`${tmpdir()}/archie-masters-`);
+  const dir = outputFolder("archie-masters");
   for (const f of ["article.png", "balneological.jpg", "herbal.jpg"]) copyFileSync(resolve(process.cwd(), "public/voynich", f), `${dir}/${f}`);
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();

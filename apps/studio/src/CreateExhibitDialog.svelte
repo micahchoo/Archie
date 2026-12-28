@@ -841,7 +841,7 @@
 
     {#if activePath === "empty"}
       <div class="field">
-        <label class="f-label" for="createTitle">Exhibit title</label>
+        <label class="field-head" for="createTitle">Exhibit title</label>
         <input id="createTitle" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
       </div>
       <div class="path-actions">
@@ -875,7 +875,7 @@
                    planFolderImportGroups().length, which also counts a loose-top-level-files group
                    as one — "N subfolders" over-counts whenever loose media sits alongside a real
                    subfolder. "N exhibits" is unambiguous either way. -->
-              <legend class="f-label">This will create {folderGroups} exhibits</legend>
+              <legend class="field-head">This will create {folderGroups} exhibits</legend>
               <label class="grouping-option">
                 <input type="radio" name="grouping" checked={grouping === "per-subfolder"} onchange={() => (grouping = "per-subfolder")} />
                 One exhibit per subfolder ({folderGroups})
@@ -891,7 +891,7 @@
                  pathFolderHtml) — hidden only in the "one exhibit per subfolder" branch just above, where a
                  single title is semantically inapplicable (folderTitleFieldApplies). -->
             <div class="field">
-              <label class="f-label" for="titleFolder">Exhibit title</label>
+              <label class="field-head" for="titleFolder">Exhibit title</label>
               <input id="titleFolder" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
               {#if folderSummary.name}
                 <span class="f-hint">We used the {folderSummary.fromFolder ? "folder" : "file"}'s name — change it if you like.</span>
@@ -930,7 +930,7 @@
       </div>
     {:else if activePath === "iiif"}
       <div class="field" class:has-success={iiifStatus === "valid"} class:has-error={iiifStatus === "invalid"}>
-        <label class="f-label" for="iiifUrl">IIIF link</label>
+        <label class="field-head" for="iiifUrl">IIIF link</label>
         <input
           id="iiifUrl"
           type="url"
@@ -1004,7 +1004,7 @@
           <!-- Archie-46bf: restores the approved prototype's editable title (prototypes/create-surface/app.js
                pathIiifHtml), prefilled from the validated manifest's label once a check succeeds. -->
           <div class="field">
-            <label class="f-label" for="titleIiif">Exhibit title</label>
+            <label class="field-head" for="titleIiif">Exhibit title</label>
             <input id="titleIiif" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
             <span class="f-hint">We used the manifest's label — change it if you like.</span>
           </div>
@@ -1021,7 +1021,7 @@
            detour (folder-by-URL): one listing fetch, then a picker mirroring the collection picker's
            grammar — see checkLinkFolder/submitLinkFolder above. -->
       <div class="field">
-        <label class="f-label" for="linkUrl">Link</label>
+        <label class="field-head" for="linkUrl">Link</label>
         <input id="linkUrl" type="url" bind:value={linkUrl} oninput={resetLinkPreview} placeholder="https://…/image.jpg" autocomplete="off" />
         <span class="f-hint">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link. Paste a folder address ending in “/” to pick from everything inside it.</span>
       </div>
@@ -1060,7 +1060,7 @@
       {:else}
         {#if !linkIsFolder}
           <div class="field">
-            <label class="f-label" for="linkLabel">Label (optional)</label>
+            <label class="field-head" for="linkLabel">Label (optional)</label>
             <input id="linkLabel" type="text" bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
           </div>
         {/if}
@@ -1079,11 +1079,11 @@
            pan/zoom locator is a pointer-only VISUAL over the real numeric edges below — keyboard users
            set the area via the presets + W/S/E/N inputs, so the locator's svg is aria-hidden decoration. -->
       <div class="field">
-        <label class="f-label" for="mapName">Name</label>
+        <label class="field-head" for="mapName">Name</label>
         <input id="mapName" type="text" bind:value={mapLabel} placeholder={`${BASEMAP.name} map`} autocomplete="off" />
       </div>
       <fieldset class="extent">
-        <legend class="f-label">Area shown to visitors</legend>
+        <legend class="field-head">Area shown to visitors</legend>
         <div class="presets">
           {#each REGIONS as r}<button type="button" onclick={() => applyRegion(r.bounds)}>{r.name}</button>{/each}
           <button type="button" class="preset-action" onclick={selectCurrent} title="Set the area to exactly what the map below shows right now"><span aria-hidden="true">⊡</span> Use view</button>
@@ -1215,13 +1215,6 @@
     flex-direction: column;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
-  }
-  .field .f-label {
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-md);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ink-canvas-muted);
   }
   .field input[type="text"],
   .field input[type="url"] {
@@ -1569,6 +1562,10 @@
     border-radius: var(--radius-md);
     padding: var(--space-3) var(--space-4) var(--space-4);
     margin: 0 0 var(--space-4);
+  }
+  /* The map is 320px wide. A phone has room for it only without the frame. */
+  @media (max-width: 640px) {
+    .extent { min-width: 0; padding-inline: 0; border: 0; }
   }
   .extent legend {
     padding: 0 var(--space-1);

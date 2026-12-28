@@ -769,6 +769,7 @@
            missing handler — an unavailable row still renders, carrying its own reason. -->
       <ExportMenu
         {probe}
+        {tier}
         canFolder={folderSupported}
         {depositing}
         onzip={openZipOptions}
@@ -783,26 +784,29 @@
 
     {:else if menuPhase === "zip-options"}
       <header>
-        <p class="eyebrow">Publish</p>
+        <p class="eyebrow">Export</p>
         <h2>Share a working copy</h2>
         <p class="lede">Name the file and choose what goes in it.</p>
       </header>
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
-          subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy." />
-        <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
-        {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
-        <div class="actions">
-          <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
-          <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
-               must never claim a save the user cancelled. -->
-          <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
-        </div>
+          subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
+          <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
+          {#snippet actions()}
+            {#if destErrorMsg}<p class="err">⚠ {destErrorMsg}</p>{/if}
+            <div class="actions">
+              <button type="button" class="ghost" onclick={backToChooser}>← Back</button>
+              <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
+                   must never claim a save the user cancelled. -->
+              <button class="primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
+            </div>
+          {/snippet}
+        </ZipExportFields>
       </div>
 
     {:else if menuPhase === "done-download"}
       <header>
-        <p class="eyebrow">Publish</p>
+        <p class="eyebrow">Export</p>
         <h2>Share a working copy</h2>
         <p class="lede">A copy of your library, ready to hand off — someone else can open it, add their own notes, and send it back to you.</p>
       </header>
@@ -893,7 +897,7 @@
         {@render linksNotice()}
         {@render keptNotice()}
         {@render placeNotice()}
-        <label>Your bucket
+        <label class="field-head">Your bucket
           <input class="filter" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
             autocomplete="off" spellcheck="false" aria-label="Your rclone remote and bucket" />
         </label>
@@ -1043,7 +1047,7 @@
           <h2>Name your site.</h2>
         </header>
         <div class="stack">
-          <label>Site name<input bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
+          <label class="field-head">Site name<input bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
           {#if machine.nameError}
             <p class="err">{machine.nameError}</p>
           {:else}
@@ -1255,13 +1259,13 @@
             {@render blockerCards()}
             {@render publishFindings()}
             <div class="row">
-              <label>Owner<input bind:value={machine.advOwner} placeholder="your-username" autocomplete="off" /></label>
-              <label>Repository<input bind:value={machine.advRepo} placeholder="my-exhibit" autocomplete="off" /></label>
+              <label class="field-head">Owner<input bind:value={machine.advOwner} placeholder="your-username" autocomplete="off" /></label>
+              <label class="field-head">Repository<input bind:value={machine.advRepo} placeholder="my-exhibit" autocomplete="off" /></label>
             </div>
             {#if machine.advNameError}<p class="err">{machine.advNameError}</p>{/if}
-            <label>Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" /></label>
+            <label class="field-head">Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" /></label>
             <p class="note">Publishing <strong>replaces everything</strong> on this branch with the current library — use a branch you keep for the published site (<code>gh-pages</code> by default).</p>
-            <label>Access token (fine-grained, with Contents and Pages write access)
+            <label class="field-head">Access token (fine-grained, with Contents and Pages write access)
               <input type="password" bind:value={machine.advToken} placeholder="github_pat_…" autocomplete="off" />
             </label>
             <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} />{@render originalsText()}</label>
@@ -1319,7 +1323,7 @@
        merely off-screen. Latent since the surface was built; the chooser crossed the threshold when
        it grew a fourth destination card. Caught by e2e/preview.spec.ts ("element is outside of the
        viewport" with scroll-into-view already attempted), which is the only gate that could see it. */
-    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain;
+    max-height: calc(100vh - var(--space-8)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 10rem;
   }
   header { margin-bottom: var(--space-5); }
   .eyebrow { color: var(--ink-paper-muted); }
@@ -1414,7 +1418,7 @@
   .note.warn { color: var(--ink-paper-secondary); }
   .note a { color: var(--accent-2); }
   /* Checkbox rows (stay-signed-in + citation opt-in). */
-  .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .cb { flex-direction: row; align-items: flex-start; gap: var(--space-2); }
   .cb input { margin-top: 2px; accent-color: var(--accent-2); }
   .cb-text { font-family: var(--font-body); font-size: 0.8125rem; color: var(--ink-paper-primary); }
   .cb-sub { color: var(--ink-paper-secondary); }
@@ -1424,7 +1428,7 @@
   form { display: flex; flex-direction: column; gap: var(--space-3); }
   .row { display: flex; gap: var(--space-3); }
   .row label { flex: 1; }
-  label { display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-ui); font-size: 0.7rem; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-paper-muted); }
+  label { display: flex; flex-direction: column; gap: var(--space-1); }
   input {
     font-family: var(--font-body); font-size: 1rem; padding: var(--space-2) var(--space-3);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);

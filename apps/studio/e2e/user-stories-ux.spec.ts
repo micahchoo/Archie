@@ -181,7 +181,7 @@ test('STU-UX-005 second tab is read-only, then promotes after writer closes', as
   await writer.getByText('Start empty', { exact: true }).click();
   await writer.locator('#createTitle').fill('Two tab probe');
   await writer.getByRole('button', { name: 'Create exhibit', exact: true }).click();
-  await expect(writer.getByRole('group', { name: 'Overview mode' })).toBeVisible(); // the library screen has an "Exhibits" button too
+  await expect(writer.getByRole('heading', { level: 1, name: 'Two tab probe' })).toBeVisible(); // the library screen has an "Exhibits" button too
   await writer.getByRole('button', { name: /Exhibits/ }).first().click();
   await expect(writer.getByRole('button', { name: /Two tab probe 0 media items/ })).toBeVisible();
 

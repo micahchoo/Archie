@@ -172,7 +172,7 @@ describe("a file that needs tiles still gets them", () => {
   it("web: an image whose encode throws ships its original, and the original is tiled", async () => {
     h.encodeThrows = () => true;
     const lib = libraryOf({ name: "plate.jpg", real: [6000, 4000], width: 6000, height: 4000 });
-    expect((await publish(flowsFor(lib), "web")).pyramids).toEqual({ "plate.webp": "6000x4000" });
+    expect((await publish(flowsFor(lib), "web")).pyramids).toEqual({ "plate.jpg": "6000x4000" });
   });
 
   it("an image larger than its declared size is tiled at its real size", async () => {
@@ -195,14 +195,17 @@ describe("a file that needs tiles still gets them", () => {
   it("a later web publish whose encode throws does not reuse it either", async () => {
     const flows = flowsFor(libraryOf({ name: "plate.jpg", real: [6000, 4000], width: 6000, height: 4000 }));
     expect((await publish(flows, "web")).pyramids).toEqual({});
+    h.store["plate.jpg"] = "plate.jpg|16000|4000|img"; // another file: an unchanged one is not converted again
     h.encodeThrows = () => true;
-    expect((await publish(flows, "web")).pyramids).toEqual({ "plate.webp": "6000x4000" });
+    expect((await publish(flows, "web")).pyramids).toEqual({ "plate.jpg": "16000x4000" });
   });
 
-  it("two objects share one file and only one encode succeeds: the original is still tiled", async () => {
-    h.encodeThrows = (call) => call === 2;
-    const plate: Item = { name: "plate.jpg", real: [6000, 4000], width: 6000, height: 4000 };
+  // Two answers for one file would write it twice under one name when the stored file is a .webp already.
+  it("two objects that share one file share one conversion, and one failure", async () => {
+    h.encodeThrows = (call) => call === 1;
+    const plate: Item = { name: "plate.webp", real: [6000, 4000], width: 6000, height: 4000 };
     expect((await publish(flowsFor(libraryOf(plate, plate)), "web")).pyramids).toEqual({ "plate.webp": "6000x4000" });
+    expect(h.encodeCalls).toBe(1);
   });
 
   it("a mixed library gets the same pyramids in both tiers as when every file was decoded", async () => {

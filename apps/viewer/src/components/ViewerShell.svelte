@@ -5,7 +5,7 @@
   // opened `.archie.zip`). Mode is detected at boot: try to load a library; on "no baked tree" (404)
   // show the empty hall; a `?src=` (ADR-0009) opens a hosted zip first. Hash routing = zero per-host config.
   import { onMount, setContext } from "svelte";
-  import { parseRoute, routeToHash, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import {
     loadGallery, loadImageIndex, probeViewerMode, bootErrorMessage, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
@@ -335,7 +335,9 @@
                    OVERVIEW (its natural start). Selection is un-routed, so reset via the lifted callback
                    rather than an href that points at the current hash (which would no-op). -->
               <button type="button" class="text-link crumb-link" onclick={() => carousel?.toOverview?.()}>{c.label}</button>
-            {:else if c.hash === routeToHash(route)}
+            {:else if c.level === "exhibit"}
+              <!-- Not a test against the address: a hosted library adds ?src= to it, and an item link keeps
+                   its item after the reader goes up. -->
               <span class="bar-title" aria-current="page">{c.label}</span>
             {:else}
               <a class="text-link" href={address(c.hash)}>{c.label}</a>
