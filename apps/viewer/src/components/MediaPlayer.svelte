@@ -472,7 +472,7 @@
 
   <!-- min/max are the aside's own floor and ceiling (see its `width` below), so a drag can't escape the
        designed reading measure. `collapsible={false}` — see the
-       ASIDE_W_KEY block in the script for why collapsing it would re-create V65. -->
+       ASIDE_W_KEY block in the script. -->
   {#if hasPanel}
   {#if !stacked.current}
   <ResizeDivider side="right" label="transcript" min={320} max={560} collapsible={false}

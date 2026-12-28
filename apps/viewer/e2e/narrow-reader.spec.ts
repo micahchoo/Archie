@@ -165,3 +165,23 @@ test("at 200% zoom on a small laptop the controls beside the panel stay on the s
   await expect(page.locator(".timeline")).toBeVisible();
   await expect.poll(() => unreachable(page)).toEqual([]); // the player opens before its layout is final
 });
+
+test("opening an image does not scroll a page that shows the Viewer in a frame", async ({ page }) => {
+  await goOffline(page);
+  await page.route("**/host.html", (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<div style="height: 1500px"></div><iframe src="./#/voynich" width="1000" height="700"></iframe>`,
+  }));
+  await page.goto("./host.html");
+  const viewer = page.frameLocator("iframe");
+  // A click by a pointer would scroll the page itself.
+  await viewer.locator("button.object", { hasText: "f68r" }).dispatchEvent("click");
+  const row = viewer.getByRole("radiogroup", { name: "Readings of this source" });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("radio").last().dispatchEvent("click");
+  await viewer.getByRole("button", { name: "Enter reading →", exact: true }).dispatchEvent("click");
+  // The row has scrolled to the chosen reading, so the page had its chance to move.
+  await page.locator("iframe").evaluate((el) => { el.style.width = "390px"; });
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});

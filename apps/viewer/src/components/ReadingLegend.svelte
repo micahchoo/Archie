@@ -38,6 +38,18 @@
     moreBefore = row.scrollLeft > 1;
     moreAfter = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
   }
+  /** Not `scrollIntoView`: that scrolls every ancestor too, and the outermost one can be a page that shows
+   *  the Viewer in a frame. A name wider than the row shows its start. */
+  function showChosen(el: HTMLElement): void {
+    const chosen = el.querySelector('[aria-checked="true"]')?.getBoundingClientRect();
+    if (!chosen) return;
+    const frame = el.getBoundingClientRect();
+    const edge = 4;
+    const before = chosen.left - frame.left - edge;
+    const after = chosen.right - frame.right + edge;
+    if (before < 0) el.scrollLeft += before;
+    else if (after > 0) el.scrollLeft += Math.min(before, after);
+  }
   // The observer also reports once when it starts, so this covers a new choice, a new set of readings, and
   // every change of width (the window, the panel, a font that arrives late).
   $effect(() => {
@@ -45,7 +57,7 @@
     if (!row) return;
     const el = row;
     const watch = new ResizeObserver(() => {
-      el.querySelector('[aria-checked="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      showChosen(el);
       findHidden();
     });
     for (const box of [el, ...el.children]) watch.observe(box);
@@ -139,7 +151,7 @@
      the ordinary tab-bar bargain: an edge that hides a reading fades, and the chosen one is always in view. */
   .opts { display: flex; flex: 1 1 auto; min-width: 0; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--space-1); overflow-x: auto; scrollbar-width: thin; transition: opacity 160ms ease; }
   .opts {
-    --before: 0px; --after: 0px; scroll-padding-inline: var(--space-1);
+    --before: 0px; --after: 0px;
     mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
   }
   .opts.more-before { --before: var(--space-4); }
