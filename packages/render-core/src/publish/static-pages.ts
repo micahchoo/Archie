@@ -182,7 +182,7 @@ function rightsHtml(fields: RightsFields | undefined): string {
   }
   // The SAME `metadataRows` projection the Viewer panel and the embed use — excluded properties, blank
   // values, credit echoes and repeat merging all resolve identically, so the three surfaces cannot
-  // disagree about what this level says. Repeats join with "; " (MetadataRun's delimiter): two values
+  // disagree about what this level says. Repeats join with "; " (MetadataList's delimiter): two values
   // run together read as one.
   const rows = metadataRows(fields);
   if (rows.length > 0) {
