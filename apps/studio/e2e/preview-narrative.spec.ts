@@ -63,9 +63,15 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
   await expect(reader.getByText("Section 2 of 2", { exact: true })).toBeInViewport({ ratio: 1 });
 
   // The height is Studio's request. A page that does not ask for it keeps the reader at 70vh.
-  const height = await reader.evaluate((el) => {
+  // So does a page that asks for it and gives no height: the reader must not shrink to nothing.
+  const [noHeight, noFill] = await reader.evaluate((el) => {
+    const share = () => el.shadowRoot!.querySelector<HTMLElement>(".reader")!.offsetHeight / window.innerHeight;
+    el.style.height = "auto";
+    const noHeight = share();
+    el.style.height = "";
     el.removeAttribute("fill");
-    return el.shadowRoot!.querySelector<HTMLElement>(".reader")!.offsetHeight / window.innerHeight;
+    return [noHeight, share()];
   });
-  expect(height).toBeCloseTo(0.7, 2);
+  expect(noHeight).toBeCloseTo(0.7, 2);
+  expect(noFill).toBeCloseTo(0.7, 2);
 });
