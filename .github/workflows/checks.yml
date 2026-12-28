@@ -16,7 +16,7 @@ concurrency:
 env:
   # The Studio browser specs that e2e-viewer runs, by file name. e2e-studio leaves out exactly these, so
   # every spec runs once. See END-TO-END SUITES below.
-  STUDIO_SPECS_IN_VIEWER_JOB: 'loop\.spec|user-stories-[a-m]'
+  STUDIO_SPECS_IN_VIEWER_JOB: 'loop\.spec|user-stories-|first-author-walk|undo-[a-z-]+\.spec|typed-text-crash'
 
 jobs:
   # FOUR JOBS, NOT ONE PER CHECK. The account runs 20 jobs at a time, shared with other repositories. With
