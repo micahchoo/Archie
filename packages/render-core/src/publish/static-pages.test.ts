@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
-import { exhibitPageHtml, libraryPageHtml, viewerShellHtml, treeViewerBase } from "./static-pages.js";
+import { exhibitPageHtml, libraryPageHtml, readerParts, viewerShellHtml, treeViewerBase, type ReaderParts } from "./static-pages.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { readText } from "../fs/test-read.js";
 import { seedWritableFs } from "../fs/conformance.js";
@@ -579,9 +579,9 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     for (const file of ["archie.json", "exhibits.json"]) expect(head).toContain(`<link rel="preload" href="${file}" as="fetch" crossorigin>`);
   });
 
-  /** Run the page's own script for an address. Returns the preloads it adds, now and on a later hash. */
-  const preloadsFor = (hash: string): string[] => {
-    const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib))![1]!;
+  /** Run the page's own script for an address. Returns the links it adds. */
+  const linksFor = (hash: string, parts?: ReaderParts): Record<string, string>[] => {
+    const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(shellLib, { parts }))![1]!;
     const added: Record<string, string>[] = [];
     const location = { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash };
     const document = {
@@ -590,6 +590,11 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
       head: { appendChild: (l: Record<string, string>) => added.push(l) },
     };
     new Function("document", "location", script)(document, location);
+    return added;
+  };
+  /** The preloads of a page that has no list of scripts: data only. */
+  const preloadsFor = (hash: string): string[] => {
+    const added = linksFor(hash);
     for (const l of added) expect(l).toMatchObject({ rel: "preload", as: "fetch", crossOrigin: "" });
     return added.map((l) => l.href!);
   };
@@ -601,6 +606,35 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   it.each(["", "#", "#/", "#/..%2fx", "#/../x", "#//evil.example/x", "#/https://evil.example", "#/javascript:alert(1)", "#/caf%C3%A9", "#/Voynich", '#/"><img src=x>'])(
     "asks for nothing more when the address is %j", (hash) => { expect(preloadsFor(hash)).toEqual([]); },
   );
+
+  const parts: ReaderParts = { start: ["chunk-S.js"], exhibit: ["ExhibitView-E.js", "chunk-E.js"], item: ["Reader-R.js"] };
+  const scriptsFor = (hash: string) => linksFor(hash, parts).filter((l) => l.rel === "modulepreload").map((l) => l.href);
+  const [exhibit, item] = [parts.exhibit, parts.item].map((names) => names.map((name) => `./_viewer/${name}`)) as [string[], string[]];
+
+  it("names the reader's scripts in the head, before the one that asks for them", () => {
+    const html = viewerShellHtml(shellLib, { parts });
+    const link = '<link rel="modulepreload" href="./_viewer/chunk-S.js">';
+    expect(html.indexOf(link)).toBeGreaterThan(0);
+    expect(html.indexOf(link)).toBeLessThan(html.indexOf('<script type="module"'));
+    expect(html.match(/<link rel="modulepreload"/g)).toHaveLength(1); // the others depend on the address
+    expect(viewerShellHtml(shellLib)).not.toContain("modulepreload"); // no list, no guess
+  });
+
+  it.each(["", "#/", "#/../x", "#//evil.example/o/x", "#/Voynich/o/x"])("asks for no script of an exhibit when the address is %j", (hash) => { expect(scriptsFor(hash)).toEqual([]); });
+  it.each(["#/voynich", "#/voynich/notes", "#/voynich/s/o", "#/voynich/a/n1", "#/voynich/o/", "#/voynich?src=/o/x"])("asks for an exhibit's scripts and not an item's for %s", (hash) => { expect(scriptsFor(hash)).toEqual(exhibit); });
+  it.each(["#/voynich/o/x", "#voynich/o/x", "#/voynich/o/x?src=y"])("asks also for an item's scripts for %s", (hash) => { expect(scriptsFor(hash)).toEqual([...exhibit, ...item]); });
+
+  it("reads the list of scripts from the reader's entry, and takes no list that is damaged", () => {
+    const has = (name: string) => ["chunk-S.js", "ExhibitView-E.js", "chunk-E.js", "Reader-R.js"].includes(name);
+    const read = (list: string) => readerParts(`/*! Archie reader */\n/*parts ${list}*/\nimport"./chunk-S.js";`, has);
+    expect(read(JSON.stringify(parts))).toEqual(parts);
+    expect(readerParts('/*! Archie reader */\nimport"./chunk-S.js";', has)).toBeUndefined();
+    for (const bad of [
+      JSON.stringify(parts).slice(0, -3), "null", "[]", "{}", JSON.stringify({ ...parts, item: undefined }), JSON.stringify({ ...parts, item: "Reader-R.js" }), JSON.stringify({ ...parts, item: [1] }),
+      JSON.stringify({ ...parts, item: ["Reader-GONE.js"] }), // a name that this reader does not have
+    ]) expect(read(bad), bad).toBeUndefined();
+    expect(readerParts(`/*parts ${JSON.stringify({ ...parts, start: ['"><script>.js'] })}*/`, () => true)).toBeUndefined();
+  });
 
   it("escapes the library title into the document title", () => {
     expect(viewerShellHtml(shellLib)).toContain("<title>A &quot;quoted&quot; &lt;library&gt;</title>");

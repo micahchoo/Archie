@@ -248,6 +248,25 @@ export function treeViewerBase(depth: number): string {
 export const TREE_VIEWER_MARK = "/*! Archie reader */";
 /** The one font that the reader's pages need. It goes beside the scripts: no page asks another server for it. */
 export const TREE_VIEWER_FONT = "LARAZ-Regular.woff2";
+
+/** The scripts of the reader that a place needs beside the entry. A browser learns of a script only from the one before
+ *  it, and each of those steps is one more trip, so the page names them all. */
+export interface ReaderParts { start: string[]; exhibit: string[]; item: string[] }
+
+/** The list that packages/archie-viewer/build.mjs wrote into the entry, from the bundler's own facts. Undefined when it is
+ *  not there, is damaged or names a file that this reader does not have: the page then asks for no script early, and works. */
+export function readerParts(entry: string, has: (name: string) => boolean): ReaderParts | undefined {
+  const list = /^\/\*parts (.*)\*\/$/m.exec(entry.slice(0, 10_000))?.[1];
+  if (!list) return undefined;
+  try {
+    const { start, exhibit, item } = JSON.parse(list) as ReaderParts;
+    const good = [start, exhibit, item].every((names) => Array.isArray(names) && names.every((name) => /^[\w.-]+\.js$/.test(name) && has(name)));
+    return good ? { start, exhibit, item } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** For the page that holds the reader: a shadow root cannot declare a font, but it can use the page's. */
 export const readerFontFace = (url: string): string =>
   `@font-face{font-family:"LARAZ";font-weight:400 700;font-display:swap;src:url(${url}) format("woff2")}`;
@@ -270,6 +289,9 @@ export const readerFontFace = (url: string): string =>
  * each preload match the element's own fetch, so the file is downloaded once, and so does `generation`: the reader puts
  * it in the address of every file but `archie.json`, which tells it.
  *
+ * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of an exhibit and of an
+ * item only when the address names one. A name that is gone from the server costs nothing but that request.
+ *
  * `version` changes with the entry's content. A host can let a browser keep the entry for minutes, and after a new
  * publish an old entry asks for parts that are gone. The new page then asks for the new entry, not for the kept one.
  *
@@ -277,7 +299,7 @@ export const readerFontFace = (url: string): string =>
  *
  * The height is `dvh`, with `vh` for an older browser: on a phone `vh` counts the part behind the address bar.
  */
-export function viewerShellHtml(library: Library, { version, generation, font = false }: { version?: string; generation?: string; font?: boolean } = {}): string {
+export function viewerShellHtml(library: Library, { version, generation, font = false, parts }: { version?: string; generation?: string; font?: boolean; parts?: ReaderParts | undefined } = {}): string {
   const g = generation ? `?g=${encodeURIComponent(generation)}` : ""; // as the reader asks for them
   const title = esc(library.title ?? "Library");
   return `<!DOCTYPE html>
@@ -289,7 +311,7 @@ export function viewerShellHtml(library: Library, { version, generation, font = 
 <link rel="preload" href="archie.json" as="fetch" crossorigin>
 <link rel="preload" href="exhibits.json${g}" as="fetch" crossorigin>
 ${font ? `<link rel="preload" href="./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}" as="font" type="font/woff2" crossorigin>\n` : ""}<style>${font ? readerFontFace(`./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}`) : ""}html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh;height:100dvh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
-<script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}${version ? `?v=${version}` : ""}"></script>
+${(parts?.start ?? []).map((name) => `<link rel="modulepreload" href="./${TREE_VIEWER_DIR}/${name}">\n`).join("")}<script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}${version ? `?v=${version}` : ""}"></script>
 </head>
 <body>
 <archie-viewer whole-page></archie-viewer>
@@ -310,7 +332,12 @@ ${font ? `<link rel="preload" href="./${TREE_VIEWER_DIR}/${TREE_VIEWER_FONT}" as
     var l = document.createElement("link");
     l.rel = "preload"; l.as = "fetch"; l.crossOrigin = ""; l.href = slug[1] + "/" + f${g ? ` + ${JSON.stringify(g)}` : ""};
     document.head.appendChild(l);
-  });
+  });${parts ? `
+  if (slug) ${JSON.stringify(parts.exhibit)}.concat(/^#\\/?[^\\/?]+\\/o\\/[^\\/?]/.test(location.hash) ? ${JSON.stringify(parts.item)} : []).forEach(function (f) {
+    var l = document.createElement("link");
+    l.rel = "modulepreload"; l.href = "./${TREE_VIEWER_DIR}/" + f;
+    document.head.appendChild(l);
+  });` : ""}
 })();
 </script>
 </body>

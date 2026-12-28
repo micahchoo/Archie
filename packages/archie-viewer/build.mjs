@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { drawingInputs, eagerOutputs } from "./bundle-facts.mjs";
+import { drawingInputs, eagerOutputs, partsByPlace } from "./bundle-facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const READER = join(HERE, "../reader");
@@ -81,6 +81,12 @@ async function bundle(entry, options) {
 
 const site = await bundle("index.ts", { format: "esm", splitting: true, outdir: join(HERE, "dist"), entryNames: "archie-viewer" });
 const one = await bundle("single.ts", { format: "iife", outfile: join(HERE, "dist-single/archie-viewer.single.js") });
+
+// The list goes into the entry itself, on the line after the mark, where `readerParts` of static-pages.ts reads it. So it
+// always travels with the reader that it describes, and nothing that copies the reader has one more file to know about.
+const entry = site.files.get("archie-viewer.js").toString("utf8");
+if (!entry.startsWith(`${MARK}\n`)) throw new Error("the entry does not begin with the mark");
+site.files.set("archie-viewer.js", Buffer.from(`${MARK}\n/*parts ${JSON.stringify(partsByPlace(site.metafile))}*/${entry.slice(MARK.length)}`));
 
 const gz = (files) => +(files.reduce((sum, bytes) => sum + gzipSync(bytes).length, 0) / 1024).toFixed(1);
 const sizes = {

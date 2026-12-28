@@ -28,7 +28,7 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_FONT, TREE_VIEWER_MARK, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, isOwnNotFoundPage, TREE_VIEWER_DIR, TREE_VIEWER_FONT, TREE_VIEWER_MARK, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE } from "./static-pages.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
 import { writeJson } from "../spine/page-store.js";
@@ -437,8 +437,9 @@ async function writeTreeViewer(root: FsDirectory, files: ViewerBundleFiles, libr
   for (const [name, content] of files) if (name !== TREE_VIEWER_ENTRY) await writeFile(dir, name, content);
   const entry = files.get(TREE_VIEWER_ENTRY)!;
   await writeFile(dir, TREE_VIEWER_ENTRY, entry); // after the parts it asks for
-  const version = generationHash([typeof entry === "string" ? entry : await new Blob([entry]).text()]);
-  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, font: files.has(TREE_VIEWER_FONT) }));
+  const code = typeof entry === "string" ? entry : await new Blob([entry]).text();
+  const version = generationHash([code]);
+  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, font: files.has(TREE_VIEWER_FONT), parts: readerParts(code, (name) => files.has(name)) }));
   // Jekyll off. Empty file; its NAME is the whole signal.
   await writeFile(root, ".nojekyll", "");
 

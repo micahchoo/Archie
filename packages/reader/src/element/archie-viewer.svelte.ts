@@ -169,6 +169,7 @@ export class ArchieViewerElement extends HTMLElement {
     };
     let done!: () => void;
     const session = { opened: false, shown: new Promise<void>((shown) => { done = shown; }), again: () => this.#open(open, fixed, link) } as Session;
+    const asked = this.#asks();
     const given: GivenLibrary = {
       ...(open ? { open: (library) => { session.library = library; return open(library); } } : {}),
       start: (library) => {
@@ -177,16 +178,22 @@ export class ArchieViewerElement extends HTMLElement {
         return this.#place(library);
       },
       fixed,
+      likely: open && asked ? parseRoute(asked) : undefined, // with no library, there is nothing that needs the code
     };
     this.#session = session;
     session.shell = mount(ViewerShell, { target: this.#fill, props: { host, given, onready: done } }) as unknown as Shell;
     return session.shown;
   }
 
+  /** The address that the page's own address or `target` gives. */
+  #asks(): string | null {
+    const here = this.wholePage ? pageHost().read().hash : "";
+    return here.length > 1 ? here : this.target;
+  }
+
   /** The place that the page asks for. Null when its link leads past what the library holds. */
   async #place(library: OpenLibrary): Promise<ViewerRoute | null> {
-    const here = this.wholePage ? pageHost().read().hash : "";
-    const asked = here.length > 1 ? here : this.target;
+    const asked = this.#asks();
     if (asked) {
       const { src: _another, ...place } = parseRoute(asked);
       return place;
