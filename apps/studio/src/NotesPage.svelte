@@ -62,7 +62,10 @@
     if (look.reading && !kinds.has(look.reading)) look.reading = "";
     if (look.itemId && !withNotes.has(look.itemId)) look.itemId = "";
   });
-  function showAll() { look.search = look.reading = look.itemId = ""; }
+  function showAll() {
+    look.search = look.reading = look.itemId = "";
+    void tick().then(() => list?.querySelector<HTMLElement>("[data-note-id]")?.focus()); // the button is gone
+  }
 
   // --- The way back: the same place, and the keyboard on the row that was opened ---
   let list = $state<HTMLElement>();
