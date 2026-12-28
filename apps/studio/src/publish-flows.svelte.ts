@@ -851,9 +851,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // the intra-Library link index (publishLibrary) validates cross-exhibit archie: cites against EVERY log.
   //
   // `plan.reuse` never narrows WHICH exhibits are written, only which images. An exhibit can be stale for
-  // a reason its own edits do not show: a cite into an exhibit that was deleted. All JSON and HTML is cheap,
-  // so all of it is rewritten. An address change alters the images' URLs, so that write is full. See
-  // docs/spikes/spike-0002-incremental-folder-autosave.md.
+  // a reason its own edits do not show: a cite into an exhibit that was deleted. All JSON and HTML is cheap
+  // to make, so all of it is made again, and what the folder does not have yet is written. An address change alters the
+  // images' URLs, so that write is full. See docs/spikes/spike-0002-incremental-folder-autosave.md.
   let fullWrites = 0;
   async function writeToFolder(fs: Filesystem, plan: FolderWritePlan = {}): Promise<SinkResult & { receipt: FolderReceipt | null }> {
     const { reuse, ...removals } = plan;

@@ -7,7 +7,8 @@
 //
 // publishLibrary writes and deletes only through this Filesystem, so no call can forget to ask:
 //   - what is on the list is written again, also when the person changed it: a page that stays could show what they
-//     deleted in Archie since. The caller gets its name.
+//     deleted in Archie since. The caller gets its name. With `leavesSame`, a file that has the new text already is
+//     left as it is, and counts as written.
 //   - what is on the list is deleted only while it has a size that Archie gave it. Else somebody put another one there.
 //   - every other file stays, and the caller gets its name.
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
@@ -116,12 +117,16 @@ export class OwnFiles implements Filesystem {
   private listIsTheirs = false;
   private journal: boolean;
 
-  private constructor(private readonly top: FsDirectory, private readonly disk: FsDirectory, once: boolean) { this.journal = !once; }
+  private constructor(private readonly top: FsDirectory, private readonly disk: FsDirectory, once: boolean, private readonly leavesSame: boolean) { this.journal = !once; }
 
   /** `sink` is the tree itself, and `fs` the same one with the layers that see what is written. The second list goes to
-   *  `sink`, because it is not part of the tree. */
-  static async open(fs: Filesystem, sink: Filesystem): Promise<OwnFiles> {
-    const own = new OwnFiles(await fs.root(), await sink.root(), sink.writeOnce === true);
+   *  `sink`, because it is not part of the tree.
+   *
+   *  `leavesSame`: do not write a text that the file on the disk has already. On a slow drive a write costs far more than
+   *  a read. It reads the file at each save and remembers nothing, so a file that something else changed, also to the same
+   *  size or with an old time, is written. */
+  static async open(fs: Filesystem, sink: Filesystem, { leavesSame = false }: { leavesSame?: boolean } = {}): Promise<OwnFiles> {
+    const own = new OwnFiles(await fs.root(), await sink.root(), sink.writeOnce === true, leavesSame);
     let empty = true;
     for await (const { name } of own.top.entries()) if (!SYSTEM_FILE.test(name)) { empty = false; break; }
     own.isNew.set("", Promise.resolve(empty));
@@ -470,7 +475,8 @@ export class OwnFiles implements Filesystem {
   }
   /** `there`: a file that perhaps is not Archie's. `make`: opens the file, or makes it. */
   private file(there: FsFile | null, path: string, make = async (): Promise<FsFile> => there!): FsFile {
-    const open = async () => there ?? await make();
+    let opened: Promise<FsFile> | undefined; // once: each time is a question to the drive
+    const open = () => opened ??= there ? Promise.resolve(there) : make();
     return {
       ...(there?.resolveUrl ? { resolveUrl: () => there.resolveUrl!() } : {}), // callers look if it is there
       readable: async () => (await open()).readable(),
@@ -489,11 +495,21 @@ export class OwnFiles implements Filesystem {
           if (isChanged || !this.knows(path, first)) { this.plan(path, first); if (!AFTER_LIST.has(path)) await this.announce(); }
           return (known ?? await open()).writable();
         };
+        const put = async (data: string | Blob | ArrayBuffer) => { to ??= await start(sizeOf(data)); await to.write(data); };
+        let waits: string | null = null; // the first text, until it is known if the file has it already
         return {
-          write: async (data) => { to ??= await start(sizeOf(data)); size += sizeOf(data); await to.write(data); },
+          write: async (data) => {
+            size += sizeOf(data);
+            if (this.leavesSame && !to && waits === null && typeof data === "string") { waits = data; return; }
+            if (waits !== null) { const first = waits; waits = null; await put(first); }
+            await put(data);
+          },
           close: async () => {
-            to ??= await start(0);
-            await to.close();
+            if (waits === null || !this.knows(path, size) || !await holds(await open(), waits)) {
+              if (waits !== null) await put(waits);
+              to ??= await start(0);
+              await to.close();
+            }
             const tile = asTile(path);
             if (tile) return this.putGrid(this.gridsNow, tile.pyramid, tile.grid);
             this.put(path, [size]);
@@ -505,6 +521,15 @@ export class OwnFiles implements Filesystem {
   }
 }
 
+/** Has the file these bytes now? One that cannot be read has not. */
+async function holds(file: FsFile, text: string): Promise<boolean> {
+  try {
+    const now = await file.getFile(), want = new TextEncoder().encode(text);
+    if (now.size !== want.length) return false;
+    const has = new Uint8Array(await now.arrayBuffer());
+    return has.length === want.length && has.every((byte, i) => byte === want[i]);
+  } catch { return false; }
+}
 async function isEmpty(dir: FsDirectory): Promise<boolean> { for await (const _ of dir.entries()) return false; return true; }
 async function hasFiles(dir: FsDirectory): Promise<boolean> {
   for await (const { name, kind } of dir.entries()) if (kind === "file" ? !SYSTEM_FILE.test(name) : await hasFiles(await dir.getDirectory(name))) return true;

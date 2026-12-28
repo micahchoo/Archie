@@ -143,10 +143,11 @@ export interface PublishOptions {
   /**
    * Incremental scope (spike-0002 / SCALE-GALLERY Phase 1.1) — restrict which exhibits this publish
    * (re)writes (the folder-autosave hot path). ABSENT = full projection: the zip / GitHub / preview
-   * paths pass nothing and stay byte-identical. PRESENT: only `exhibits` slugs are (re)written; within
+   * paths pass nothing, write every file, and stay byte-identical. PRESENT: a text that the file on the
+   * disk has already is not written again; only `exhibits` slugs are (re)written; within
    * those, the expensive asset-copy + DZI-tiling + thumbnail BYTE passes run only for `reassets` slugs —
    * others recover their published object projection from the existing manifest (bytes untouched).
-   * Library-global projections (collection/exhibits/index/sitemaps) are ALWAYS rewritten regardless —
+   * Library-global projections (collection/exhibits/index/sitemaps) are ALWAYS made again regardless —
    * they are cheap (ADR-0023).
    */
   incremental?: IncrementalScope;
@@ -696,7 +697,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // With `fixity` unset this is `null` and `fs` IS the sink: zero wrapper, zero cost, byte-identical.
   const hashing = opts.fixity === true ? new HashingFilesystem(sink) : null;
   // Every write and every removal below goes through it, so each file that Archie did not make stays (ADR-0029).
-  const own = await OwnFiles.open(hashing ?? sink, sink);
+  // An autosave leaves each text that the folder has already. Not with checksums: a file that is not written gets no sum.
+  const own = await OwnFiles.open(hashing ?? sink, sink, { leavesSame: inc !== undefined && !hashing });
   const fs: Filesystem = own;
   const src = fsJsonSource(fs); // for the incremental recover-from-existing-manifest path
   const root = await fs.root();
