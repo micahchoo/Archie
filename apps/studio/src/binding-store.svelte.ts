@@ -12,7 +12,7 @@ import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFo
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
 import { isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
-import { changedText, inTheWayText, takenFoldersText } from "./export-surface.js";
+import { changedText, inTheWayText, takenFoldersText } from "./folder-texts.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
 export type LoadedLibrary = Awaited<ReturnType<typeof import("./library-tree.js").loadLibrary>>;

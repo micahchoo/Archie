@@ -43,9 +43,10 @@
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
+  import { changedText, inTheWayText, leftExhibitsText, olderSiteText, takenFoldersText, unprovenText } from "./folder-texts.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
   import {
-    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, changedText, inTheWayText, leftExhibitsText, olderSiteText, singleFileTooLargeText, takenFoldersText, unprovenText, RCLONE_REMOTE_PLACEHOLDER,
+    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, singleFileTooLargeText, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
   } from "./export-surface.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";

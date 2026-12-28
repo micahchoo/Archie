@@ -1,7 +1,8 @@
 import { render } from "svelte/server";
 import { expect, it } from "vitest";
 import ExportMenu from "./ExportMenu.svelte";
-import { changedText, inTheWayText, leftExhibitsText, singleFileTooLargeText, takenFoldersText, unprovenText } from "./export-surface.js";
+import { singleFileTooLargeText } from "./export-surface.js";
+import { changedText, inTheWayText, leftExhibitsText, takenFoldersText, unprovenText } from "./folder-texts.js";
 import type { ArchiveProbe } from "./archive-probe.js";
 
 const MB = 1024 * 1024;
