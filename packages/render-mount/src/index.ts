@@ -10,7 +10,7 @@
 // you must add one, list its file under `sideEffects`, as render-core does for text/sanitize.ts.
 
 // The imperative mount-surface contract (declared in ./surface to avoid a circular import).
-export type { MountSurface, SelectionId, DrawTool, MarkerStyle, FrameOverlay } from "./surface.js";
+export type { MountSurface, ReadSurface, SelectionId, DrawTool, MarkerStyle, FrameOverlay } from "./surface.js";
 
 // Real OSD + Annotorious wiring (P1-2).
 export { createMount } from "./mount.js";
@@ -20,9 +20,8 @@ export { createMount } from "./mount.js";
 // contract the studio implements.
 export { type NativeFetch } from "./osd-open.js";
 
-// Read-only OSD mount (ADR-0019 keystone): OSD kept, NO Annotorious/PixiJS, DOM-SVG overlay, no
-// unsafe-eval. Additive — the editor `createMount` seam above is untouched (Phase 0 boundary).
-export { createReadOnlyMount, type ReadOnlyMountSurface } from "./read-mount.js";
+// The read-only mount is NOT here: an app that only shows notes imports `@render/mount/read` (read.ts), which
+// cannot reach the drawing code above.
 
 // Scale cue (Archie-93fd): the "3.2×" zoom-magnitude formatter, paired with MountSurface.getZoomRatio
 // (surface.ts) — the ONE place both apps' canvas chrome derive the SAME text for the SAME ratio.

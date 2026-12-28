@@ -4,7 +4,7 @@
   // NotePopup. Reads the published heads-page form (toHeadsPage) exactly as a consumer would — no editing.
   // Object-parameterized (Phase-2 Grid): the parent (ExhibitView) supplies which object to read
   // and that object's projected annotations; `onback` returns to the exhibit's object grid.
-  import Canvas from "@render/svelte/Canvas.svelte";
+  import Canvas from "@render/svelte/ReadCanvas.svelte";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import type { FrameOverlay } from "@render/svelte";
   import NoteList from "./NoteList.svelte";
@@ -173,10 +173,7 @@
   // object — the marks briefly emphasize, then settle to their quiet resting weight. Answers "where
   // do I start, what's here?" and gives touch readers (no hover-discovery) a way in.
   //
-  // Archie-a6fb: this used to be a CSS breathe on `main.arrival .a9s-annotation`, but Annotorious 3
-  // renders marks to a WebGL canvas with no per-shape SVG node — that selector matched nothing for a
-  // month (probe 2026-07-19). Reimplemented through the SAME style channel the reading colours ride:
-  // a decaying pulse intensity (arrivalPulseIntensity) drives withArrivalPulse over the base styleOf,
+  // Archie-a6fb: it goes through the SAME style channel the reading colours ride, not through CSS: a decaying pulse intensity (arrivalPulseIntensity) drives withArrivalPulse over the base styleOf,
   // re-minting the styleOf identity each frame so Canvas re-applies it (setStyle) and the sweep shows.
   let pulseIntensity = $state(0);
   let pulseRaf = 0;
@@ -362,7 +359,7 @@
       <!-- Key on the object so the OSD viewer REMOUNTS (loads the new image) when the carousel switches
            objects — Canvas creates the viewer once in onMount, so without this only annotations swap. -->
       {#key object.canvasId}
-        <Canvas source={object.source} tileSource={object.tileSource} canvasId={object.canvasId} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />
+        <Canvas source={object.source} tileSource={object.tileSource} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />
       {/key}
     </main>
     {#if surface.current}

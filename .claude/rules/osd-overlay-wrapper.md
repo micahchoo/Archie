@@ -17,7 +17,7 @@ This silently defeats any pointer-events discipline written on the element itsel
 
 ## What it actually broke (V68, fixed 2026-07-25, Archie-64ef)
 
-Both DOM overlay layers were written correctly and both were defeated:
+Both DOM overlay layers of that time were written correctly and both were defeated:
 
 - `read-overlay.ts` sets the per-region `<svg>` to `none` and only the geometry to `all`, so the image
   stays draggable between regions. Each wrapper re-covered its whole box, so one region's wrapper
@@ -33,25 +33,14 @@ Measured: the region's bbox was byte-identical after one click and after two, zo
 **The diagnostic signature:** `shadowRoot.elementFromPoint(cx, cy)` over a region returns a bare
 unnamed `DIV`. If you see that, a wrapper is shielding the geometry.
 
-**Scope: that signature is the DOM-overlay renderer's (`read-mount` — the embed). It does NOT hold on
-the viewer's Annotorious/WebGL renderer (`createMount`).** Measured 2026-07-25 against the built
-viewer bundle with `neutraliseOverlayWrapper` forced to write `pointer-events: auto`:
-`elementsFromPoint` over a mark returns `CANVAS.a9s-gl-canvas > DIV. > DIV. > DIV.openseadragon-canvas`
-— Annotorious paints to a WebGL canvas that stacks **above** OSD's overlay wrappers, so on that
-renderer no wrapper can become the topmost hit target and the bare-`DIV` signature can never appear.
-A reader who runs the hit test on the viewer and sees the geometry would wrongly conclude "no wrapper
-bug here" from a probe that is structurally incapable of reporting one.
+**Scope.** The marks themselves are no longer OSD overlays: `read-overlay.ts` draws all of them in one
+`<svg>` that it appends to OSD's canvas element, and takes a tap from OSD instead of a `click` (2026-12-27; an
+OSD overlay per mark also doubled the work of a frame at 300 notes). The selection ring and the object frame
+still are OSD overlays, in the embed, the Viewer and Studio, so the rule holds for those two, and for any new
+one. In Studio the marks are on Annotorious's WebGL canvas, which lies above the wrappers: there a hit test
+cannot show the fault, and only the computed style of the wrapper can.
 
-`neutraliseOverlayWrapper` is still called on the viewer and is still correct — a wrapper left at
-`auto` is a latent lid if the stacking ever changes — but the thing that *proves* it there is the
-**computed style** of `#overlay-wrapper-archie-selection-halo` (`apps/viewer/e2e/selection.spec.ts`, "a note is ringed, gives its height back when dismissed, and a REAL mouse click on its mark opens it again"),
-not a hit test. Making the GL layer itself `pointer-events: none` is likewise a no-op on the viewer:
-Annotorious binds to an ancestor and hit-tests in its own geometry model, so a real click still lands
-on the right mark. (Measured — an injection doing exactly that stayed green, correctly: it has no
-user-visible effect. What *does* go red when the click seam is genuinely cut is
-that same test's click.)
-
-So: **`recipes/smoke.mjs` for the embed, the wrapper's computed style for the viewer.**
+So: **`recipes/smoke.mjs` for the embed, `apps/viewer/e2e/selection.spec.ts` for the Viewer.**
 
 ## Two halves, and each fails alone
 
@@ -72,8 +61,7 @@ Half 1 alone: click still swallowed. Half 2 alone: click still swallowed. Both: 
 
 OSD names the wrapper `overlay-wrapper-<element.id>`, and falls back to the bare literal
 `overlay-wrapper` when the element has none (the `else` at `:19051`). Without ids, **N overlays share
-one id** — invalid HTML and unaddressable. Current ids: `archie-region-<n>` (per region, ordinal —
-annotation ids are full URLs here) and `archie-object-frame`.
+one id** — invalid HTML and unaddressable. Current ids: `archie-selection-halo` and `archie-object-frame`.
 
 `clear()` must also remove the wrapper if `removeOverlay` threw: `element.remove()` only detaches
 *your* element and would leave an empty div behind on every `setAnnotations`.

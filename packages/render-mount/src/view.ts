@@ -1,0 +1,102 @@
+// The camera over ONE opened image or map, the same for both mounts: the drawing one (mount.ts) and the
+// read-only one (read-mount.ts). What the camera shows and how it moves does not depend on who draws the marks.
+
+import OpenSeadragon from "openseadragon";
+import { regionPixelRect, selectorBBox, selectorOf, zoomBand, type AnnotationLike, type Box, type TileSource, type W3CSelector } from "@render/core";
+import { applyFitBounds, clampViewportToRegion, dispatchFitBounds, openedContentSize, type ClampViewportLike, type ContentSize, type FitOptions, type ViewportLike } from "./fitbounds.js";
+import type { ScreenRect } from "./marker-dots.js";
+
+export interface View {
+  /** Current zoom / home zoom: the ratio that `zoomBand` bands. NaN is possible before the first layout. */
+  zoomRatio(): number;
+  /** Fit the mark of one note. A note without a region moves nothing. */
+  fitNote(annotations: readonly AnnotationLike[], id: string): void;
+  /** Fit a region fragment that is not a note. A temporal `t=` moves nothing. */
+  fitRegion(fragment: string): void;
+  /** The marks' rectangles on the page (for `position: fixed`). An id with no region maps to null. */
+  screenRects(annotations: readonly AnnotationLike[], ids: readonly string[]): Record<string, ScreenRect | null>;
+  /** Called in each frame in which the view was drawn. Returns an unsubscribe function. */
+  onChange(cb: () => void): () => void;
+}
+
+export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement, ts: TileSource): View {
+  const viewport = viewer.viewport;
+
+  // Bounded Map extent (ADR-0015, Option A): the tile source is the whole world; constrain the VIEWPORT to
+  // the authored region so the reader opens framed and can't pan/zoom out past `bounds`. World pixels are
+  // bounds-independent, so annotation pixel selectors never move when the extent changes.
+  // In VIEWPORT coords (null = unbounded image/world map → plain fit). A fit gets the same region, so a note
+  // lands inside it in one motion; the settle clamp alone used to pull the camera off a note just fitted.
+  let mapRegion: Box | null = null;
+  if (ts.kind === "xyz" && ts.bounds) {
+    const r = regionPixelRect(ts); // region rectangle in WORLD image pixels
+    const rect = viewport.imageToViewportRectangle(new OpenSeadragon.Rect(r.x, r.y, r.w, r.h));
+    const region = mapRegion = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+    viewport.fitBounds(rect, true); // open framed on the region
+    const minZoom = viewport.getZoom(true); // the region-fit zoom = the floor for zooming out
+    // Once a gesture settles, floor the zoom and nudge the centre back. It acts only when out of bounds, so it
+    // converges (no event loop).
+    viewer.addHandler("animation-finish", () =>
+      clampViewportToRegion(viewport as unknown as ClampViewportLike, region, minZoom),
+    );
+  }
+
+  const zoomRatio = (): number => viewport.getZoom(true) / viewport.getHomeZoom();
+
+  // Worklist 1.1 (scale-aware marks): stamp the coarse zoom band on the container so CSS can read it.
+  const updateZoomBand = (): void => {
+    const band = zoomBand(zoomRatio());
+    if (container.dataset.archieZoom !== band) container.dataset.archieZoom = band;
+  };
+  viewer.addHandler("zoom", updateZoomBand);
+  updateZoomBand();
+
+  // Quick path to fit (zoom level 0): five consecutive zoom-OUT wheel notches snap the viewport home.
+  // OSD's canvas-scroll `scroll` is the wheel delta (positive = zoom in, negative = zoom out; it normalizes
+  // rapid devices via minScrollDeltaTime, so one event ≈ one notch). A zoom-IN notch breaks the streak, so
+  // it only fires on a deliberate run of scroll-outs. For a bounded map, "home" is the authored region.
+  let outNotches = 0;
+  viewer.addHandler("canvas-scroll", (e: { scroll?: number }) => {
+    if ((e.scroll ?? 0) >= 0) { outNotches = 0; return; } // zoom-in (or a no-op) resets the streak
+    if (++outNotches < 5) return;
+    outNotches = 0;
+    if (mapRegion) viewport.fitBounds(new OpenSeadragon.Rect(mapRegion.x, mapRegion.y, mapRegion.w, mapRegion.h), false);
+    else viewport.goHome(false);
+  });
+
+  // A bounded map keeps the view inside its region, edge to edge; an image keeps it inside the image itself.
+  const fitArgs = (): [FitOptions, ContentSize | undefined] =>
+    mapRegion ? [{ region: mapRegion, margin: 0 }, undefined] : [{}, openedContentSize(viewer)];
+  const target = viewport as unknown as ViewportLike;
+
+  return {
+    zoomRatio,
+    fitNote(annotations, id) {
+      dispatchFitBounds(target, annotations, id, ...fitArgs());
+    },
+    fitRegion(fragment) {
+      applyFitBounds(target, { type: "FragmentSelector", value: fragment } as W3CSelector, ...fitArgs());
+    },
+    screenRects(annotations, ids) {
+      // ONE offset read + ONE pass over the notes for ALL requested marks: this runs per frame (worklist 2.1).
+      const out: Record<string, ScreenRect | null> = {};
+      for (const id of ids) out[id] = null;
+      if (ids.length === 0) return out;
+      const o = viewer.element.getBoundingClientRect();
+      for (const a of annotations) {
+        if (a.id === undefined || !(a.id in out)) continue;
+        const selector = selectorOf(a);
+        const box = selector && selectorBBox(selector);
+        if (!box) continue;
+        const tl = viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(box.x, box.y));
+        const br = viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(box.x + box.w, box.y + box.h));
+        out[a.id] = { left: tl.x + o.left, top: tl.y + o.top, right: br.x + o.left, bottom: br.y + o.top };
+      }
+      return out;
+    },
+    onChange(cb) {
+      viewer.addHandler("update-viewport", cb);
+      return () => viewer.removeHandler("update-viewport", cb);
+    },
+  };
+}

@@ -4,7 +4,7 @@
   // section's `objectId` object and fits its `start` region (a media fragment) — NOT coupled to annotation
   // order (the old section-i↔note-i index coupling is gone). An AV-object section renders the temporal
   // MediaPlayer instead of the OSD canvas. Markers shown = the active object's notes (progressive = v1.1).
-  import Canvas from "@render/svelte/Canvas.svelte";
+  import Canvas from "@render/svelte/ReadCanvas.svelte";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
   import CanvasStepper from "./CanvasStepper.svelte";
@@ -45,7 +45,6 @@
   let {
     slug = "",
     objects = [],
-    canvasIdOf,
     annotationsByObject = {},
     readingAnnotationsByObject = {},
     annotationsOf,
@@ -71,8 +70,6 @@
     /** The exhibit's slug — scopes the per-exhibit collapse key (Archie-c5cb). */
     slug?: string;
     objects: AObject[];
-    /** Resolve an object id to its published canvas IRI (the Viewer owns the slug). */
-    canvasIdOf: (objectId: string) => string;
     annotationsByObject?: Record<string, W3CAnnotation[]>;
     /** Per object id → per reading id → that reading's notes (ADR-0007). */
     readingAnnotationsByObject?: Record<string, Record<string, W3CAnnotation[]>>;
@@ -587,7 +584,6 @@
           <Canvas
             source={activeObject.source}
             tileSource={activeObject.tileSource}
-            canvasId={canvasIdOf(activeObject.id)}
             annotations={canvasNotes}
             styleOf={activeStyleOf}
             frame={canvasFrame}

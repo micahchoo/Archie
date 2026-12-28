@@ -6,6 +6,19 @@ import svelte from "@astrojs/svelte";
 const base = process.env.SITE_BASE ?? "/";
 const externalStyleComponents = new Set(["ViewerShell.svelte", "Gallery.svelte", "GridToolbar.svelte", "EmptyHall.svelte", "Credit.svelte", "LinkedText.svelte", "StaticGallery.svelte", "Status.svelte"]);
 
+/** The packages that DRAW notes. A visitor only reads, so none of their code may be in the build (ADR-0019): they
+ *  are most of a megabyte, and PixiJS compiles code from text, which needs `unsafe-eval`. The embed has the same check
+ *  (packages/archie-viewer/build.mjs). It asks the bundler which modules it used, so no name in a text can fool it. */
+const DRAWING_PACKAGE = /node_modules\/(@annotorious|@pixi|pixi[^/]*)\//;
+const noDrawingCode = {
+  name: "archie:no-drawing-code",
+  apply: "build",
+  generateBundle(_, bundle) {
+    const found = Object.values(bundle).flatMap((chunk) => Object.keys(chunk.modules ?? {})).filter((id) => DRAWING_PACKAGE.test(id));
+    if (found.length) this.error(`the Viewer carries drawing code: ${found[0]} and ${found.length - 1} more. Show notes with @render/svelte/ReadCanvas.svelte and import from @render/mount/read.`);
+  },
+};
+
 export default defineConfig({
   output: "static",
   base,
@@ -26,6 +39,7 @@ export default defineConfig({
   // fail loudly instead.
   server: { port: 4321 },
   vite: {
+    plugins: [noDrawingCode],
     server: { strictPort: true },
     // The Svelte islands import fflate (zip.ts) / isomorphic-dompurify + snarkdown
     // (sanitize.ts) by bare name through the linked @render/* workspace packages.
@@ -34,14 +48,12 @@ export default defineConfig({
     // bare names — so the optimized chunk is "fflate.js", matching the bare import.
     // minisearch is imported directly by src/lib/search-index.ts; pre-bundling it
     // at startup avoids a mid-session re-optimization (which 504s already-open tabs).
-    // The canvas trio (openseadragon + @annotorious/*, reached only through the lazy
-    // ExhibitView import via @render/mount) must be pre-bundled for the same reason,
-    // plus a worse one: unlike plain Vite (studio), Astro has no index.html crawl, so
-    // a dep absent from this list is optimized only on the FIRST exhibit visit of a
-    // server run — and any sibling instance booting against the shared
-    // node_modules/.vite/deps then rewrites the cache WITHOUT the trio, wedging the
-    // running server into serving transforms whose ?v= hash it 504s (surfaces in
-    // Firefox as NS_ERROR_CORRUPTED_CONTENT on the three dep URLs, dead canvas).
+    // openseadragon (reached only through the lazy ExhibitView import via @render/mount/read) must be
+    // pre-bundled for the same reason, plus a worse one: unlike plain Vite (studio), Astro has no
+    // index.html crawl, so a dep absent from this list is optimized only on the FIRST exhibit visit of a
+    // server run — and any sibling instance booting against the shared node_modules/.vite/deps then
+    // rewrites the cache WITHOUT it, wedging the running server into serving transforms whose ?v= hash
+    // it 504s (surfaces in Firefox as NS_ERROR_CORRUPTED_CONTENT on the dep URL, dead canvas).
     optimizeDeps: {
       include: [
         "fflate",
@@ -49,8 +61,6 @@ export default defineConfig({
         "snarkdown",
         "minisearch",
         "openseadragon",
-        "@annotorious/openseadragon",
-        "@annotorious/plugin-tools",
         // wavesurfer is reached only through MediaPlayer's LAZY import, which is exactly the case
         // viewer-optimizedeps-bare-includes.md says still needs an entry: Astro's dev server has no
         // index.html crawl, so anything absent from this list is discovered mid-session and bumps the

@@ -21,7 +21,7 @@ const requestsFor = (page: Page, url: RegExp): string[] => {
   page.on("request", (r) => { if (url.test(r.url())) seen.push(r.url()); });
   return seen;
 };
-const EXHIBIT_CODE = /\/exhibit-entry\.[^/]*\.js/;
+const EXHIBIT_CODE = /\/ExhibitView\.[^/]*\.js/;
 const MARKER = /\/published\/archie\.json/;
 
 test("a link to an exhibit asks for the exhibit's code before the library list has arrived", async ({ page }) => {

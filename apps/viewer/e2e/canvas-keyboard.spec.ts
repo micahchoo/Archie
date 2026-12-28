@@ -6,11 +6,8 @@ import { CANVAS, aHaloNote, goOffline, openPaintedNarrative, openPaintedNote } f
 // The ticket asks for two assertions that regress the moment someone adds an unnamed control: the
 // tab-stop COUNT and that every stop has an accessible name. Both are here.
 //
-// V45's half lives in packages/render-mount (read-overlay.test.ts): the two consumers were measured
-// disagreeing about whether a mark is a control, and the reconciliation is a GUARANTEE — every note
-// reachable and named — reached by different mechanisms, because Annotorious 3 paints to WebGL and
-// has no per-shape node to focus. The shell's route is the notes list; the embed's is the region
-// overlay, now one tab stop with roving arrows rather than one stop per region.
+// V45's half, the marks as one tab stop with roving arrows, is in read-canvas.spec.ts, and its logic in
+// packages/render-mount (read-overlay.test.ts).
 
 /** Every element in the page's tab sequence, with whatever name it would announce. */
 const tabStops = (page: import("@playwright/test").Page) =>

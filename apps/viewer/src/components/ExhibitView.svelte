@@ -697,7 +697,6 @@
         <NarrativeReaderLazy.current
           slug={slug}
           objects={data.objects}
-          canvasIdOf={canvasIdOf}
           annotationsByObject={data.annotationsByObject}
           readingAnnotationsByObject={data.readingAnnotationsByObject}
           annotationsOf={reading.annotationsOf}
