@@ -30,9 +30,9 @@ export interface StaticPageOptions {
   ownReader?: true;
   /** Markdown → SAFE html. Default escapes everything (entity-encoded, paragraph breaks only). */
   renderBody?: (md: string) => string;
-  /** The artifact's true publish time (ISO 8601). Threaded into JSON-LD `datePublished`/`dateModified`
-   *  and the sitemap `<lastmod>`. Absent = those fields are omitted (the honest default). */
-  publishedAt?: string;
+  /** The year in which the site was published: in the citation and in JSON-LD. Only the year, because a day would
+   *  make each page of the site a new one at each publish. Absent: the pages say none. */
+  publishedYear?: string;
   /**
    * A note's BIOGRAPHY: logicalId → every deduped record for it, oldest first (Archie-a1d4). Exactly
    * what `recordsByLogicalId` returns and what the JSON history sidecar is built from — one grouping,
@@ -416,7 +416,7 @@ export function sitemapTxt(library: Library, baseUrl: string): string {
 
 /** sitemap.xml — the same page set as sitemapTxt, in the sitemaps.org 0.9 schema so crawlers ingest
  *  it directly (ABSOLUTE `<loc>`s, library first then exhibits in order). `lastmod` carries the
- *  publish timestamp when known. */
+ *  year of the publish when known. */
 export function sitemapXml(library: Library, baseUrl: string, lastmod?: string): string {
   const urls = pageUrls(library, baseUrl);
   const lm = lastmod ? `\n    <lastmod>${esc(lastmod)}</lastmod>` : "";
@@ -472,7 +472,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
       ...(e.summary ? { description: e.summary } : {}),
     })),
   };
-  const csl = cslItemFor({ title, url: `${opts.baseUrl}index.html`, rights: library, id: String(library.id), type: "webpage", ...(opts.publishedAt ? { publishedAt: opts.publishedAt } : {}) });
+  const csl = cslItemFor({ title, url: `${opts.baseUrl}index.html`, rights: library, id: String(library.id), type: "webpage", ...(opts.publishedYear ? { publishedAt: opts.publishedYear } : {}) });
   const meta: PageMeta = {
     title,
     ...(library.summary ? { description: library.summary } : {}),
@@ -644,7 +644,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     rights: exhibit,
     id: exhibit.slug,
     type: "webpage",
-    ...(opts.publishedAt ? { publishedAt: opts.publishedAt } : {}),
+    ...(opts.publishedYear ? { publishedAt: opts.publishedYear } : {}),
   });
   parts.push(citeBlock(exhibitCsl));
 
@@ -659,7 +659,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     ...(exhibit.summary ? { description: exhibit.summary } : {}),
     ...(exhibit.rights ? { license: exhibit.rights } : {}),
     ...(exhibit.requiredStatement ? { creditText: exhibit.requiredStatement.value } : {}),
-    ...(opts.publishedAt ? { datePublished: opts.publishedAt, dateModified: opts.publishedAt } : {}),
+    ...(opts.publishedYear ? { datePublished: opts.publishedYear, dateModified: opts.publishedYear } : {}),
     ...(images.length === 1 ? { image: images[0] } : images.length > 1 ? { hasPart: images } : {}),
   };
   const meta: PageMeta = {

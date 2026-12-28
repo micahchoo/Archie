@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
 import { exhibitPageHtml, libraryPageHtml, readerParts, viewerShellHtml, treeViewerBase, type ReaderParts } from "./static-pages.js";
+import { collectFiles } from "./snapshot.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { readText } from "../fs/test-read.js";
 import { seedWritableFs } from "../fs/conformance.js";
@@ -180,7 +181,7 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(ld["name"]).toBe("Exhibit Alpha");
     expect(ld["license"]).toBe("https://creativecommons.org/licenses/by/4.0/");
     expect(ld["creditText"]).toBe("Alpha exhibit credit");
-    expect(ld["datePublished"]).toBe("2026-06-20T00:00:00.000Z");
+    expect(ld["datePublished"]).toBe("2026");
     expect(ld).not.toHaveProperty("author");
     const img = (ld["image"] ?? (ld["hasPart"] as unknown[])?.[0]) as Record<string, unknown>;
     expect(img["@type"]).toBe("ImageObject");
@@ -198,6 +199,19 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     }
     expect(JSON.parse(await readText(dated, ["archie.json"])).publishedAt).toBe("2026-06-20T00:00:00.000Z");
     expect(JSON.parse(await readText(undated, ["archie.json"]))).not.toHaveProperty("publishedAt");
+  });
+
+  it("a second publish in the same year changes only the date in archie.json", async () => {
+    const { library, getLog } = fixture();
+    const tree = async (publishedAt: string) => {
+      const fs = new MemoryFilesystem();
+      await publishLibrary(fs, library, getLog, { baseUrl: BASE, publishedAt });
+      return collectFiles(await fs.root());
+    };
+    const first = await tree("2026-01-02T10:00:00.000Z"), second = await tree("2026-12-28T10:00:00.000Z"), next = await tree("2027-01-01T00:00:00.000Z");
+    const differ = (a: typeof first, b: typeof first) => Object.keys(a).filter((path) => JSON.stringify(a[path]) !== JSON.stringify(b[path]));
+    expect(differ(first, second)).toEqual(["archie.json"]);
+    expect(differ(first, next)).toEqual(expect.arrayContaining(["index.html", "a/index.html"]));
   });
 
   // Archie-5a15 defect 1. The page and the manifest are two projections of ONE exhibit, and they were
@@ -262,7 +276,7 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
     expect(locs).toEqual([`${BASE}index.html`, `${BASE}a/index.html`, `${BASE}b/index.html`]);
-    expect(xml).toContain("<lastmod>2026-06-20T00:00:00.000Z</lastmod>");
+    expect(xml).toContain("<lastmod>2026</lastmod>");
   });
 });
 

@@ -125,16 +125,15 @@ export interface PublishOptions {
    */
   renderBody?: (md: string) => string;
   /**
-   * The artifact's true publish time (ISO 8601, Q-8) — the static pages' JSON-LD `datePublished`/
-   * `dateModified`, the sitemap `<lastmod>`, and the year of each citation, for which `archie.json` holds it too. App-supplied (the publish step's timestamp); absent =
-   * those fields are omitted (no fabricated date). Idempotency note: passing a fixed value keeps the
-   * pages byte-stable across republish; omitting it keeps the pre-Q-8 byte output.
+   * When this site is published (ISO 8601). App-supplied; absent = nothing says a date (no fabricated one).
+   * `archie.json` holds all of it. The pages and the sitemap hold only the year, for the citations: so a publish
+   * changes the pages whose content changed, and not every page of the site.
    */
   publishedAt?: string;
   /**
    * Publish-generation id (STALENESS / Issue 24), stamped into the root `archie.json` marker (the LAST
    * write = commit point). App-supplied for full control; ABSENT = derived deterministically from the
-   * authored library, annotation histories, image projection and optional `publishedAt`. Identical
+   * authored library, annotation histories, image projection and the year of `publishedAt`. Identical
    * content is deterministic; note-only changes invalidate hosted caches even without a timestamp.
    * The Viewer keys hosted fetches on `?g=<generation>`.
    */
@@ -686,6 +685,7 @@ function isOwnPyramid(ts: TileSourceDescriptor, name: string): boolean {
  */
 export async function publishLibrary(sink: Filesystem, library: Library, getLog: LogLookup, opts: PublishOptions = {}): Promise<PublishResult> {
   const baseUrl = opts.baseUrl ?? "";
+  const publishedYear = opts.publishedAt?.slice(0, 4);
   const inc = opts.incremental; // spike-0002: present = incremental (dirty-set) publish; absent = full
   // FIXITY (Archie-039e). The decorator goes on HERE, around the sink, so every write below — every
   // write site in this file, plus writeStructure's in another module — is hashed without knowing it.
@@ -1190,7 +1190,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const historyByLogical = recordsByLogicalId(log);
     // An exhibit page sits ONE directory below the root, so its link to the tree's own viewer is
     // `../viewer.html` (Archie-e09d). Without a tree viewer this is `opts.viewerBase`, unchanged.
-    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   });
   const served: Library = instead.size === 0 ? library
     : { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map((o) => instead.get(o) ?? o) })) };
@@ -1212,7 +1212,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     yield JSON.stringify(served);
     yield JSON.stringify(exhibitsJson);
     yield JSON.stringify(imageIndex);
-    yield opts.publishedAt ?? "";
+    yield publishedYear ?? "";
     for (const slug of Object.keys(logsBySlug).sort()) {
       yield slug;
       for (const record of logsBySlug[slug]!) yield JSON.stringify(record);
@@ -1223,7 +1223,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // cannot exist without it, and well before the archie.json commit marker.
   if (viewerFiles) await writeTreeViewer(own, root, viewerFiles, library, generation);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
-  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
@@ -1235,7 +1235,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
   // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
   await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
-  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
+  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
   if (!hashing) await putOrRemove(own, root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
   // The folder of a website is online, so what the last publish left and this one does not have must go (ADR-0028):
   // pictures of another quality, files of removed items, histories. Only now, when the whole new site is there: a write
