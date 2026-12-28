@@ -2211,21 +2211,22 @@
     <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
-    <h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}<span class="sub">Studio</span>
-    <span class="spacer"></span>
+    <div class="place"><h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}</div>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
          ("New note" in the notes pane, or narrative camera framing). -->
-    {@render safetyState()}
-    <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
-         first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
-         which is what made that surface unreadable. -->
-    <div class="publish-entry">
-      <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
-      <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
-        onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
+    <div class="hdr-actions">
+      {@render safetyState()}
+      <!-- ONE entry point, two verbs (Q-15): the primary publishes the library to its home (or runs the
+           first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
+           which is what made that surface unreadable. -->
+      <div class="publish-entry">
+        <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
+        <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
+          onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
+      </div>
+      <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
+        onsettings={() => (settingsOpen = true)} />
     </div>
-    <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
-      onsettings={() => (settingsOpen = true)} />
   </header>
 
   {#if readingsOpen && ReadingsModalLazy.current}
@@ -2318,7 +2319,9 @@
     </div>
   {/if}
 
-  <div class="body">
+  <!-- reading-flow: on a narrow screen the parts are stacked in another order; Tab follows it. Here, because the
+       CSS check does not know the property yet. -->
+  <div class="body" style:reading-flow="flex-visual">
     <!-- ONE WADM form definition (ADR-0006) — never forked. The inspector's selected note card expands in
          place by {@render}-ing this snippet (Archie-d48e). Declared at .body scope so the inspector site can
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
@@ -2536,24 +2539,22 @@
                fires immediately (no armed draw mode). (Converting an EXISTING note is the Scope control in the
                note form, not here.) -->
           <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
-          <span class="ts-right">
-            <!-- Filing-into indicator: the destination reading (the pen is set in the navigator's Readings
-                 panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
-                 so keeping this would double it (review nit Archie-d48e). -->
-            {#if !vs.creating}
-              <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
-            {/if}
-            <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
-                 the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
-                 strip itself follows). aria-live so a screen-reader user can hear the zoom level change
-                 without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
-                 is the one place "3.2×" gets built, so the two surfaces read the number identically.
-                 Note undo/redo (Archie-9da0) shares the row's right edge — the strip is the notes-action
-                 surface — and the disclosure states the session-scope limit (the Archie-69a6 decision)
-                 in the surface itself. -->
-            <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
-            <span class="ts-zoom" aria-live="polite"><span class="ts-zoom-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
-          </span>
+          <!-- Filing-into indicator: the destination reading (the pen is set in the navigator's Readings
+               panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
+               so keeping this would double it (review nit Archie-d48e). -->
+          {#if !vs.creating}
+            <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+          {/if}
+          <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
+               the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
+               strip itself follows). aria-live so a screen-reader user can hear the zoom level change
+               without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
+               is the one place "3.2×" gets built, so the two surfaces read the number identically.
+               Note undo/redo (Archie-9da0) shares the row's right edge — the strip is the notes-action
+               surface — and the disclosure states the session-scope limit (the Archie-69a6 decision)
+               in the surface itself. -->
+          <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
+          <span class="ts-zoom" aria-live="polite"><span class="ts-zoom-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
         </div>
       {/if}
       <div class="canvas-plate">
@@ -2859,11 +2860,15 @@
 
   /* Header — a soft warm-paper band, separated by tone + a whisper-soft border (no hard frame) */
   header {
-    display: flex; align-items: baseline; gap: var(--space-3);
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
     padding: var(--space-3) var(--space-5);
     background: var(--surface-canvas-raised);
     border-bottom: 1px solid var(--border-canvas);
   }
+  /* Exhibit and object share the room that the controls leave. When that is less than the basis, the row wraps. */
+  .place { flex: 1 1 14rem; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .place h1 { display: inline; }
+  .hdr-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
   /* Fixed: the author may have scrolled far down to the card that opens. */
@@ -2872,10 +2877,9 @@
   @keyframes opening-late { from { opacity: 0; } }
   h1.wordmark { font-weight: 300; color: var(--ink-canvas-primary); text-shadow: var(--shadow-text-haze); }
   .sub { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-canvas-muted); }
-  .spacer { flex: 1; }
   /* Vertically centres the full-width ~80vh overview band (breathing room above/below; no frame). */
-  .overview-stage { min-height: 100vh; display: flex; align-items: center; background: var(--surface-canvas); }
-  .exhibit-back { background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
+  .overview-stage { flex: none; min-height: 100vh; display: flex; align-items: center; background: var(--surface-canvas); }
+  .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
   .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
@@ -2942,17 +2946,15 @@
      text at AA (≈5:1; the base --accent-2 fill only reached 3.6:1). Reinforces the status strip's mode banner. */
   .tool-strip .ts-tool.armed { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); border-color: var(--accent-2-paper-hover); }
   .tool-strip .ts-tool.armed:hover { border-color: var(--accent-2); }
-  /* Filing-into echo (read-only) — the destination reading, right-aligned; the pen itself is in the Readings panel. */
-  /* Right-aligned group (review Archie-93fd): the filing-into echo AND the scale cue share the strip's
-     trailing edge — one auto-margin group instead of two competing ones. */
-  .tool-strip .ts-right { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-3); }
-  .tool-strip .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
+  /* Filing-into echo (read-only) — the destination reading; the pen itself is in the Readings panel. It and the
+     scale cue end the rows they fall on. Each part wraps whole, so a narrow strip never breaks a word. */
+  .tool-strip .ts-into { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
   .tool-strip .ts-rd { font-weight: 500; letter-spacing: 0; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); padding: 1px var(--space-2); }
   .tool-strip .ts-rd .ts-rd-num { font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
   /* Scale cue (Archie-93fd) — quiet: small mono figure, muted ink (not the strip's ink-primary text),
      no border/fill/shadow. Deliberately the LEAST visually weighted thing on the strip — it answers a
      question ("how far in?") nobody has to ask most of the time. */
-  .tool-strip .ts-zoom { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.02em; color: var(--ink-canvas-muted); white-space: nowrap; }
+  .tool-strip .ts-zoom { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.02em; color: var(--ink-canvas-muted); white-space: nowrap; }
   .tool-strip .ts-zoom-label { font-family: var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; }
 
   /* Navigator accordion row (Archie-d48e) — a collapsed panel header that toggles open: the ▸ caret, the
@@ -3194,6 +3196,16 @@
   }
   /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
   .sidebar.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
+  /* The two panels take about 620px. Below 900px the picture between them would be the narrowest of the three,
+     so the parts stack: picture, notes, exhibit. The page scrolls. */
+  @media (max-width: 899.98px) {
+    .app:has(> .body) { height: auto; min-height: 100vh; }
+    .body { flex-direction: column; }
+    .body > :global(:is(.resize-divider, .marginalia-rail)) { display: none; }
+    main { flex: none; height: max(24rem, 60vh); }
+    .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
+    .sidebar { order: 1; }
+  }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is
      natural height (no nested 45vh scroll) and the expanded in-place editor is never boxed into a sub-pane. */

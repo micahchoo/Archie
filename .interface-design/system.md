@@ -133,6 +133,8 @@ Three zones, left-to-right:
 └────────────────────────────────┴───────────────────────┘
 ```
 
+**Narrow screens** (below 900px, or a desktop window at 200% zoom): headers wrap, and the zones stack in one scrolling page — canvas, notes, then the exhibit sidebar. The page never scrolls sideways, because fixed dialogs are placed against the page width.
+
 **Header:** Breadcrumb back to Library, exhibit title (wordmark), tool palette (Select | Rect | Polygon), layer filter dropdown, save state + action buttons (Save, Import, Download, Publish).
 
 **Object rail:** Horizontal scroll of object thumbnails with labels + note counts. Active object gets the accent border. "+ Object" dashed affordance at the end. Drop zone for image files.

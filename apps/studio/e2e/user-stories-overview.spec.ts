@@ -243,3 +243,51 @@ test('cards, plates and rows have designed edges, one left edge, and an open slo
   await expect(page.locator('button.card').first()).toBeVisible();
   expect(await rawButtons()).toEqual([]);
 });
+
+test('at 390 px and at 200% zoom every control and dialog of an exhibit is on the screen', async ({ page }) => {
+  test.setTimeout(60_000);
+  const LONG = 'Textile Oral History Portraits, collected by the Neighbourhood Archive Project (second accession)';
+  /** Controls with an edge off the screen. The filmstrip scrolls by itself, so its thumbnails do not count. */
+  const offScreen = () => page.locator('button, select, input, textarea').evaluateAll((controls) => controls
+    .filter((c) => c.checkVisibility() && !c.closest('.objects'))
+    .filter((c) => { const { left, right, width } = c.getBoundingClientRect(); return width > 1 && (left < 0 || right > innerWidth); })
+    .map((c) => c.getAttribute('aria-label') ?? c.textContent!.trim()));
+  const fits = async () => {
+    expect(await offScreen()).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  };
+
+  await local(page);
+  await page.getByRole('button', { name: /^Details — voynich/i }).click();
+  const details = page.getByRole('dialog', { name: 'Exhibit details' });
+  await details.getByPlaceholder('Name this exhibit').fill(LONG);
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+
+  for (const size of [{ width: 390, height: 844 }, { width: 720, height: 450 }]) {
+    await page.setViewportSize(size);
+    await fits();
+    expect((await page.getByRole('button', { name: /Exhibits/ }).boundingBox())!.y + await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(8); // nothing is cut at the top
+    // The bars above the media do not squeeze them out: a whole row of media still shows.
+    expect((await page.getByRole('group', { name: 'Media items — reading order' }).boundingBox())!.height).toBeGreaterThan(200);
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await expect(page.locator('.list')).toBeVisible();
+    await fits();
+    await page.getByRole('button', { name: 'Grid', exact: true }).click();
+
+    await page.getByRole('button', { name: /Add media/ }).first().click();
+    await page.getByRole('dialog').getByText('A map', { exact: true }).click();
+    await expect(page.getByRole('application', { name: /Region locator/ })).toBeVisible();
+    await fits();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^1 article$/ }).click();
+    const canvas = page.locator('.canvas-plate');
+    await expect(canvas).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+    await fits();
+    expect((await canvas.boundingBox())!.width).toBe(size.width); // the picture is not a strip between two panels
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  }
+});
