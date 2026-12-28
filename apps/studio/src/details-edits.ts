@@ -15,7 +15,8 @@ export interface DetailsOf {
   put(patches: DetailsPatches): void;
   /** “media items”, for a sentence about many. Not given = the library, which has no other beside it. */
   many?: string;
-  offer(act: Act): void;
+  /** `later`: the act is made, and the line that names it waits until then. */
+  offer(act: Act, later?: Promise<void>): void;
   /** After an Undo: bring these things into view. */
   show(ids: readonly string[]): void;
 }
@@ -67,11 +68,11 @@ export function createDetailsEdits(win: Window) {
   for (const start of ["pointerdown", "mousedown"]) win.addEventListener(start, () => { pressed = true; }, true);
   for (const end of ["pointerup", "pointercancel", "mouseup"]) win.addEventListener(end, () => setTimeout(() => {
     pressed = false;
-    for (const offer of waiting.splice(0)) offer();
+    for (const show of waiting.splice(0)) show();
   }), true);
 
   function offer(of: DetailsOf, act: Act) {
-    if (pressed) waiting.push(() => of.offer(act));
+    if (pressed) of.offer(act, new Promise((resolve) => waiting.push(resolve)));
     else of.offer(act);
   }
 

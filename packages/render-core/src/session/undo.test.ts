@@ -28,6 +28,52 @@ function fresh(opts?: ConstructorParameters<typeof AnnotationUndoManager>[1]): {
 
 const reopened = (session: AnnotationSession) => new AnnotationSession(alice, JSON.parse(JSON.stringify(session.entries)));
 
+describe("acts on other things than notes are in the same list", () => {
+  function other(name: string, done: string[]) {
+    const act = { left: true, message: () => (act.left ? name : null), undo: (): void | Promise<boolean> => { done.push(name); } };
+    return act;
+  }
+  it("Undo takes the newest act of all, and skips one that has nothing left", () => {
+    const { session, undo } = fresh(), done: string[] = [];
+    const texts = () => session.notes().map(bodyText);
+    const id = undo.createNote({ target: canvas, body: text("one") });
+    const first = other("first", done), empty = other("empty", done), last = other("last", done);
+    undo.offer(first);
+    undo.editNote(id, { body: text("two") }); // no mark: the act between them ends the step
+    undo.offer(empty);
+    undo.offer(last);
+    empty.left = false;
+    expect(undo.newest).toBe(last);
+    void undo.undo();
+    expect([done, texts(), undo.newest]).toEqual([["last"], ["two"], "notes"]);
+    void undo.undo();
+    expect([done, texts(), undo.newest]).toEqual([["last"], ["one"], first]);
+    void undo.undo();
+    undo.redo();
+    expect([done, texts()]).toEqual([["last", "first"], ["two"]]);
+    void undo.undo();
+    void undo.undo();
+    expect([texts(), undo.newest]).toEqual([[], null]);
+  });
+
+  it("one that did not work stays in its place; one with its own button goes alone", async () => {
+    const { session, undo } = fresh(), done: string[] = [];
+    const first = other("first", done), fails = other("fails", done);
+    fails.undo = async () => false;
+    undo.offer(first);
+    undo.offer(fails);
+    await undo.undo();
+    expect(undo.newest).toBe(fails);
+    undo.createNote({ target: canvas });
+    await undo.undoOther(first);
+    await undo.undoOther(first);
+    expect([done, undo.others(), undo.newest, session.notes().length]).toEqual([["first"], [fails], "notes", 1]);
+    undo.forgetOthers();
+    void undo.undo();
+    expect(undo.newest).toBeNull();
+  });
+});
+
 describe("Undo and Redo append versions", () => {
   it("a new note: a tombstone, and the note again", () => {
     const { session, undo } = fresh();
