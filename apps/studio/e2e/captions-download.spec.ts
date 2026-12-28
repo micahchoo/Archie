@@ -30,7 +30,7 @@ test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt wi
   // Before the reload too: a page that closes sets unsaved notes aside, and would hide it as well.
   await expectNoteSaved(page, "Goodbye now");
   await page.getByRole("link", { name: /^Items/ }).click();
-  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("combobox", { name: "View items as" })).toBeVisible({ timeout: 15_000 });
   await page.reload();
   await page.getByRole("button", { name: /^1 clip\b/ }).click();
   await expect(notes.getByRole("listitem")).toHaveCount(2, { timeout: 15_000 });

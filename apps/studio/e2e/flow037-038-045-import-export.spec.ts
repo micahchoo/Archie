@@ -10,7 +10,7 @@ async function openLocalArticle(page: import("@playwright/test").Page) {
   await chooseFolder(page, "public/voynich");
   await expect(page.getByText(/image/).first()).toBeVisible();
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(page.locator(".canvas-plate").first()).toBeVisible({ timeout: 15_000 });
 }
@@ -31,10 +31,10 @@ test("FLOW-037/038 a CSV note survives a reload, and a W3C annotation file adds 
   });
   await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("CSV baseline note", { timeout: 15_000 });
   await page.getByRole("link", { name: /^Items/ }).click();
-  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View items as" })).toBeVisible();
   await expectStored(page, "CSV baseline note");
   await page.reload();
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("CSV baseline note", { timeout: 15_000 });
 

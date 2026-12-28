@@ -16,7 +16,7 @@ const pasteInto = (field: Locator, type: string, data: string) => field.evaluate
   clipboardData.setData(type!, data!);
   el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
 }, [type, data]);
-const onItems = (page: Page) => expect(page.getByRole('combobox', { name: 'View media items as' })).toBeVisible();
+const onItems = (page: Page) => expect(page.getByRole('combobox', { name: 'View items as' })).toBeVisible();
 /** The narrative page of an exhibit of five items, with these sections. */
 async function openNarrative(page: Page, names: string[] = []) {
   await openLocalArticle(page);
@@ -622,7 +622,7 @@ test('a section whose item was removed keeps its text and takes another item', a
   await expect(stage(page)).not.toContainText('Media item removed');
   expect(await titles(page)).toEqual(['Opening']);
   await page.getByRole('link', { name: /^Items/ }).click();
-  await expect(page.getByRole('group', { name: 'Media items — reading order' }).getByRole('button', { name: /^herbal .*Section 1$/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Items — reading order' }).getByRole('button', { name: /^herbal .*Section 1$/ })).toBeVisible();
 });
 
 test('with many items, the chooser starts at the one that is shown and finds another by its title', async ({ page }) => {

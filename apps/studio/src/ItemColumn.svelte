@@ -80,7 +80,7 @@
   .item.on { color: var(--ink-canvas-primary); font-weight: 600; }
   .item.on .thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
   .item.on .count { font-weight: 400; }
-  .item:focus-visible, .add:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .item:focus-visible, .add:focus-visible { outline-offset: -2px; }
   .add { flex: none; min-height: 40px; padding: 0 var(--space-1); cursor: pointer; background: none; border: none; border-top: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .add:hover { color: var(--accent-2); }
 </style>

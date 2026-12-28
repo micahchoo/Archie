@@ -73,7 +73,7 @@ function holdSharp(which = /./): (status?: number) => void {
 }
 
 const plate = (page: Page) => page.locator(".canvas-plate");
-const plates = (page: Page) => page.getByRole("group", { name: "Media items — reading order" });
+const plates = (page: Page) => page.getByRole("group", { name: "Items — reading order" });
 const waiting = (where: Locator) => where.getByText("Loading the image…");
 const halo = (where: Locator) => where.locator("[id^=archie-selection-halo]");
 

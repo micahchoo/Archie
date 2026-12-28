@@ -22,7 +22,7 @@ async function openOverview(page: Page) {
   await expect(card).toBeVisible();
   await card.click();
   // The Overview-mode toggle group is the overview's own marker (navigation.spec.ts).
-  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View items as" })).toBeVisible();
 }
 
 test.describe("bulk metadata import", () => {
@@ -59,7 +59,7 @@ test.describe("bulk metadata import", () => {
     await expect(dialog).toBeHidden();
     await expectStored(page, "A Catalogued Plate");
     await page.reload();
-    await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "View items as" })).toBeVisible();
     await expect(page.locator('button.plate[title="A Catalogued Plate"]')).toBeVisible({ timeout: 15_000 });
   });
 });

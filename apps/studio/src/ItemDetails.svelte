@@ -75,5 +75,4 @@
   .steps { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-paper-secondary); }
   button { width: 2.25rem; height: 2.25rem; padding: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
   button:hover:not(:disabled) { border-color: var(--accent); }
-  button:disabled { opacity: 0.4; cursor: default; }
 </style>

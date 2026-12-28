@@ -67,7 +67,7 @@ async function goToExhibit(page: Page, slug: string): Promise<void> {
 
 async function openExhibit(page: Page, slug: string): Promise<void> {
   await goToExhibit(page, slug);
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible();
 }
 
 /** Go to `slug`, run `duringOpen`, and let the exhibit finish opening only after a folder write has read

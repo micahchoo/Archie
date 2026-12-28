@@ -10,8 +10,8 @@ const picture = readFileSync(resolve(process.cwd(), "public/voynich/script.jpg")
 const items = (page: Page) => page.locator("main [data-plate-id]");
 const item = (page: Page, name: string) => page.locator(`main [data-plate-id][title="${name}"]`);
 const order = (page: Page) => items(page).evaluateAll((all) => all.map((i) => i.getAttribute("title")!));
-const view = (page: Page) => page.getByRole("combobox", { name: "View media items as" });
-const show = (page: Page) => page.getByRole("combobox", { name: "Show media items" });
+const view = (page: Page) => page.getByRole("combobox", { name: "View items as" });
+const show = (page: Page) => page.getByRole("combobox", { name: "Show items" });
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const topOf = (page: Page, name: string) => item(page, name).evaluate((el) => el.getBoundingClientRect().top);
 const names = (n: number) => Array.from({ length: n }, (_, i) => `scan_${String(i + 1).padStart(2, "0")}`);
@@ -93,7 +93,7 @@ test("the chosen items go to a place by its number, on a phone too", async ({ pa
   await expect(page.getByText("2 items moved to place 3.")).toBeVisible();
   await expect(item(page, "scan_20")).toBeInViewport(); // the page goes with them
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-  await page.getByRole("combobox", { name: "Sort media items" }).selectOption("name");
+  await page.getByRole("combobox", { name: "Sort items" }).selectOption("name");
   await expect(acts.getByRole("spinbutton")).toBeDisabled(); // this is a view, and has no places
 });
 
@@ -246,7 +246,7 @@ async function giveDetails(page: Page, columns: string, lines: string[]) {
   await expect(dialog).toHaveCount(0);
 }
 const find = (page: Page) => page.getByRole("searchbox", { name: "Search items" });
-const sort = (page: Page) => page.getByRole("combobox", { name: "Sort media items" });
+const sort = (page: Page) => page.getByRole("combobox", { name: "Sort items" });
 
 test("the search reads the description and the details, and the date gives an order", async ({ page }) => {
   await exhibitOf(page, 5);

@@ -210,7 +210,6 @@
   /* Read-only: the values stay at full strength, because they are there to be read. The fields lose their
      fill, and only the actions dim. */
   .fields:disabled :global(:is(input, textarea, select)) { background: transparent; opacity: 1; }
-  .fields:disabled :global(button) { opacity: 0.6; }
   .panel { min-width: 0; }
   .panel[hidden] { display: none; }
   .in-place { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 34rem)); align-items: start; gap: var(--space-6) var(--space-12); }
@@ -240,7 +239,6 @@
     border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%; box-sizing: border-box;
   }
   textarea { resize: vertical; }
-  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
   /* Gallery-visibility lever (Archie-bdc0): a checkbox row + a demoted mechanic line. The checkbox opts out
      of the full-width text-input rule above (it's not a text field) and sits inline with its label. */

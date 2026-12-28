@@ -85,7 +85,6 @@
   }
   textarea { resize: vertical; min-height: 2.4rem; }
   select { font-family: var(--font-ui); cursor: pointer; }
-  textarea:focus, select:focus { outline: none; border-color: var(--accent); }
   .hint {
     margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6;
     color: var(--ink-paper-muted, var(--ink-paper-secondary));

@@ -1,13 +1,12 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
- * @composes canvas-dialog (atmosphere.css), modality
+ * @composes DialogHead, canvas-dialog (atmosphere.css), modality
  * @constraint it only adds: what an item has stays, and the act has an Undo
  */
   // Tags for all the chosen items. The tags that the exhibit has are one press away, so that one thing gets one word.
   import { onMount } from "svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { tagsFrom } from "./item-tags.js";
 
@@ -35,10 +34,7 @@
 
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="add-tags-title" tabindex="-1" use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
-  <div class="head">
-    <h2 id="add-tags-title">Add tags to {items}</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-  </div>
+  <DialogHead id="add-tags-title" title={`Add tags to ${items}`} {onclose} />
   <form onsubmit={(e) => { e.preventDefault(); if (tags.length > 0 && count > 0) onapply(tags); }}>
     <label>
       <span class="field-head">Tags (comma-separated)</span>
@@ -66,7 +62,6 @@
   .dialog { width: min(480px, 92vw); }
   form { display: flex; flex-direction: column; gap: var(--space-4); }
   label, .known { display: flex; flex-direction: column; gap: var(--space-1); }
-  input { width: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
   .list { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .list button:not(.text-link) { max-width: 100%; min-height: 2rem; padding: 0 var(--space-3); cursor: pointer; overflow-wrap: anywhere; text-align: start; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
   .list button:not(.text-link):hover { border-color: var(--border-canvas-emphasis); }

@@ -15,7 +15,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const commit = (page: Page) => page.getByRole("button", { name: "Set as reading order" });
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
-const sort = (page: Page) => page.getByLabel("Sort media items");
+const sort = (page: Page) => page.getByLabel("Sort items");
 
 async function openFirstExhibit(page: Page): Promise<void> {
   await page.goto("/studio/");

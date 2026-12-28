@@ -6,7 +6,7 @@ import { chooseFolder } from "./from-computer.js";
 
 const PHOTOS = resolve(import.meta.dirname, "../public/voynich");
 const rail = (page: Page) => page.getByRole("navigation", { name: "All items" });
-const overview = (page: Page) => page.getByRole("combobox", { name: "View media items as" });
+const overview = (page: Page) => page.getByRole("combobox", { name: "View items as" });
 
 /** A folder with these photos, and with a file that only has the name of a photo if `torn` is given. */
 async function photoFolder(info: TestInfo, photos: string[], torn?: string): Promise<string> {

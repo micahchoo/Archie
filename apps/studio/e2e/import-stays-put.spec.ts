@@ -55,7 +55,7 @@ test("the page does not say that there are no media while they come in", async (
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await page.evaluate(() => {
     (window as any).saidEmpty = 0;
-    new MutationObserver(() => { if (document.querySelector(".ingest-bar .ib-line") && document.querySelector(".no-media h2")) (window as any).saidEmpty++; }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(() => { if (document.querySelector(".ingest-bar .ib-line") && document.querySelector(".empty-page h2")) (window as any).saidEmpty++; }).observe(document.body, { childList: true, subtree: true, characterData: true });
     (window as any).sawBar = false;
     new MutationObserver(() => { if (document.querySelector("main.overview .ingest-bar .ib-line")) (window as any).sawBar = true; }).observe(document.body, { childList: true, subtree: true });
   });

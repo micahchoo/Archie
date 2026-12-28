@@ -13,7 +13,7 @@
  * @variants grid, list
  * @constraint the page scrolls as a whole; tiles virtualized with content-visibility; spatial-canvas mode retired (SCALE-GALLERY)
  */
-  // The exhibit's Items page: every media item in reading order, with its number of notes and what it still lacks.
+  // The exhibit's Items page: every item in reading order, with its number of notes and what it still lacks.
   // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
@@ -148,7 +148,7 @@
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
-    /** Details for many media items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
+    /** Details for many items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
     onbulkdetails?: (patches: DetailsPatches, said?: string) => void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
@@ -453,7 +453,7 @@
   // The first import takes away the empty exhibit, and with it the Add media button that had the focus. The
   // bar's Add media is the same button in its new place, so the keyboard goes on from there.
   $effect.pre(() => {
-    if (objects.length === 0 || !document.activeElement?.closest(".no-media")) return;
+    if (objects.length === 0 || !document.activeElement?.closest(".empty-page")) return;
     void tick().then(() => document.querySelector<HTMLElement>("main .add-media")?.focus());
   });
 </script>
@@ -469,17 +469,17 @@
 
 {#snippet tools()}
   <label class="sort-field">
-    <select bind:value={sortMode} onchange={fromStart} aria-label="Sort media items">
+    <select bind:value={sortMode} onchange={fromStart} aria-label="Sort items">
       <option value="reading">Reading order</option>
       <option value="name">Name</option>
       <option value="date">Date</option>
       <option value="recent">Recently annotated</option>
     </select>
   </label>
-  <ViewSelect label="View media items as" onview={fromStart} />
+  <ViewSelect label="View items as" onview={fromStart} />
   {#if lack !== "all" || lacking.some((l) => l.n > 0)}
     <label class="sort-field">
-      <select class="show" class:on={lack !== "all"} bind:value={lack} onchange={fromStart} aria-label="Show media items">
+      <select class="show" class:on={lack !== "all"} bind:value={lack} onchange={fromStart} aria-label="Show items">
         <option value="all">All items</option>
         {#each lacking as l (l.id)}{#if l.n > 0 || lack === l.id}<option value={l.id}>{l.option} ({l.n})</option>{/if}{/each}
       </select>
@@ -489,7 +489,7 @@
        can still leave it. -->
   <button type="button" aria-pressed={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
     onclick={() => { if (canWrite || selectMode) onselectmode(); }}
-    title={canWrite || selectMode ? "Select several media items to tag, credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
+    title={canWrite || selectMode ? "Select several items to tag, credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
 {/snippet}
 
 <!-- An import that was started here. In the bar it stays in sight at any depth; the first import has no bar yet. -->
@@ -549,8 +549,8 @@
     {@render importing()}
     <!-- The dashed frame of the viewer's empty hall: one invitation, one action. -->
     {@const coming = !!ingest && ingest.kind !== "done"}
-    <div class="no-media">
-      <div class="no-media-frame">
+    <div class="empty-page">
+      <div>
         {#if !coming}
           <h2>No media yet</h2>
           <p>{canWrite ? "Add images, sound or video from a folder or a link, or add a map." : READ_ONLY_MSG}</p>
@@ -575,9 +575,9 @@
             </form>
           {/if}
           <button type="button" onclick={() => (tagsOpen = true)} disabled={!canWrite}
-            title={canWrite ? "Add tags to the selected media items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
+            title={canWrite ? "Add tags to the selected items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
           <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={!canWrite}
-            title={canWrite ? "Set one credit and license on the selected media items" : READ_ONLY_MSG}>Rights…</button>
+            title={canWrite ? "Set one credit and license on the selected items" : READ_ONLY_MSG}>Rights…</button>
           <button type="button" class="danger" class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
             title={canWrite ? undefined : READ_ONLY_MSG}>{bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}</button>
         </SelectionBar>
@@ -593,7 +593,7 @@
       </p>
     {:else if reorderMessage || sortMode !== "reading" || (showHint && !selectMode)}
       <div class="above-media">
-        <p>{reorderMessage || "Click a media item to open it and add notes."}</p>
+        <p>{reorderMessage || "Click an item to open it and add notes."}</p>
         <!-- Disabled with the reason, not hidden, so that "why can't I?" has an answer where it is asked. -->
         {#if sortMode !== "reading"}
           <button type="button" class="text-link" disabled={!commitSortAvailable} title={commitSortReason} onclick={commitSortAsReadingOrder}>Set as reading order</button>
@@ -605,7 +605,7 @@
       <!-- role="group" (NOT application): docs/research/a11y-interactions.md condemns role="application" here. The marquee
            has a keyboard equivalent (Shift+Arrow on the tiles). -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="grid {viewPrefs.overviewDensity}" role="group" aria-label="Media items — reading order" bind:this={items}
+      <div class="grid {viewPrefs.overviewDensity}" role="group" aria-label="Items — reading order" bind:this={items}
         style:--tile-w={metrics.minCol} style:--tile-h={metrics.intrinsic}
         onpointerdown={onBgPointerDown} onpointermove={onBgPointerMove} onpointerup={onBgPointerUp} onpointercancel={() => (marquee = null)}>
         {#each displayObjects as o (o.id)}
@@ -636,7 +636,7 @@
       {/if}
     {:else if displayObjects.length > 0}
       <!-- The APG Grid triple (docs/research/a11y-interactions.md §1): rows with controls in them are a Grid, not a Listbox. -->
-      <div class="list" class:selecting={selectMode} role="grid" aria-label="Media items — reading order" aria-multiselectable={selectMode ? true : undefined} tabindex="-1"
+      <div class="list" class:selecting={selectMode} role="grid" aria-label="Items — reading order" aria-multiselectable={selectMode ? true : undefined} tabindex="-1"
         bind:this={items} onkeydown={onItemsKeyDown}>
         {#each rows as o (o.id)}
           <div class="row" role="row" tabindex="-1" data-row={o.id} class:dragging={drag.now?.id === o.id} class:selected={selection.has(o.id)}
@@ -676,7 +676,7 @@
     <!-- What can be done next, after the items and not before them. -->
     {#if !narrowed && ingest?.kind !== "running" && canWrite && sortMode === "reading"}
       <div class="below-media">
-        {#if objects.length > 1}<p>Drag {mode === "grid" ? "a media item" : "a row by its handle"} to set the reading order, or select it and give its place.</p>{/if}
+        {#if objects.length > 1}<p>Drag {mode === "grid" ? "an item" : "a row by its handle"} to set the reading order, or select it and give its place.</p>{/if}
         {#if !hasNarrative}
           <p>Guide visitors through the media with your writing. <button type="button" class="text-link" onclick={() => onstartnarrative?.()}>Start the narrative</button></p>
         {/if}
@@ -693,7 +693,7 @@
   {#if bulkRightsOpen && canWrite && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
       selected={selected.map(rightsOf)}
-      noun="media item"
+      noun="item"
       onapply={(patch) => { onbulkrights(patch); bulkRightsOpen = false; }}
       onclose={() => (bulkRightsOpen = false)}
     />
@@ -728,14 +728,10 @@
   .below-media { justify-content: space-between; margin-top: var(--space-8); }
   .above-media p, .below-media p { margin: 0; }
   .to-review { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--edge); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
-  .no-media { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
-  .no-media-frame { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
-  .no-media h2 { margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
-  .no-media p { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
-  .no-media .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
-  .no-media .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
-  .no-media .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
-  @media not ((hover: hover) and (pointer: fine)) { .no-media .drop-hint { display: none; } } /* a finger has nothing to drop */
+  .empty-page .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
+  .empty-page .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
+  .empty-page .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
+  @media not ((hover: hover) and (pointer: fine)) { .empty-page .drop-hint { display: none; } } /* a finger has nothing to drop */
 
   .show { max-width: 9rem; } /* its longest option is much longer than the one that is mostly there */
   form { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
@@ -751,7 +747,6 @@
   .tile { position: relative; content-visibility: auto; contain-intrinsic-size: auto var(--tile-h); overflow-clip-margin: 5px; }
   .plate { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-sm); -webkit-user-drag: none; user-select: none; }
   .plate:hover .name, .open:hover .name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-  .plate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .frame { position: relative; display: flex; align-items: center; justify-content: center; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
   .frame img { width: 100%; height: 100%; object-fit: cover; }
   .missing { padding: var(--space-2); text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-secondary); }
@@ -790,7 +785,7 @@
   .grip[aria-pressed="true"] { color: var(--accent); }
   .grip.off { opacity: 0.3; cursor: default; }
   .open { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-1) 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; }
-  .open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } /* outside, the next row covers it */
+  .open:focus-visible { outline-offset: -2px; } /* outside, the next row covers it */
   .open .order { flex: none; min-width: 2.25rem; text-align: right; }
   .open .frame { width: 2.5rem; }
   .open .frame :global(.word) { display: none; } /* no room */

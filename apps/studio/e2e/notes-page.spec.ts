@@ -298,7 +298,7 @@ test("an exhibit without notes says how to write one; with one note there is not
   await page.getByRole("link", { name: /^Items/ }).click();
   await toPage(page, "Notes");
   await page.getByRole("link", { name: "Open an item to write the first note" }).click();
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible();
   await page.goto(item);
   await page.getByRole("button", { name: /Whole image/ }).click();
   await page.locator(".note-editor-region").getByRole("textbox").first().fill("The only one");

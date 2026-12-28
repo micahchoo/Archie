@@ -40,7 +40,6 @@
     transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
   }
   .selection :global(button:hover:not(:disabled)) { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
-  .selection :global(button:disabled) { opacity: 0.5; cursor: default; }
   .selection :global(button.danger) { color: var(--semantic-error); }
   .selection :global(button.danger:hover:not(:disabled)), .selection :global(button.danger.confirming) { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; }
   @media (max-width: 49rem) {

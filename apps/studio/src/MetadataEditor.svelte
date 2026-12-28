@@ -422,7 +422,6 @@
     background: var(--surface-paper-card); border: 1px solid var(--border-control);
     border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%; box-sizing: border-box;
   }
-  .value:focus, .label-input:focus, .picker-search:focus { outline: none; border-color: var(--accent); }
   .label-input {
     font-family: var(--font-ui); font-size: var(--text-ui-sm);
     padding: 2px var(--space-2);
@@ -452,10 +451,9 @@
     font-family: var(--font-ui); font-size: var(--text-ui-sm, 0.8125rem);
     color: var(--ink-paper-primary);
   }
-  .row-menu button:disabled { opacity: 0.45; cursor: default; }
-  .row-menu button:hover:not(:disabled), .row-menu button:focus-visible { background: var(--surface-paper-hover); color: var(--accent); outline: none; }
+  .row-menu button:hover:not(:disabled) { background: var(--surface-paper-hover); color: var(--accent); }
   .row-menu button.danger { color: var(--semantic-error); }
-  .row-menu button.danger:hover, .row-menu button.danger:focus-visible { color: var(--semantic-error); }
+  .row-menu button.danger:hover { color: var(--semantic-error); }
 
   .add { position: relative; }
   .addfield {
