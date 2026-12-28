@@ -197,7 +197,7 @@
   .np-steps { grid-area: steps; align-self: end; margin-right: calc(-1 * var(--space-2)); }
   /* Where width or height is scarce the steps take the top row, in place of the item's name, which stands
      above the list. 1099.98 px is where stacked.css gives the canvas controls a row each. */
-  @media (max-width: 1099.98px), (max-height: 640px) {
+  @container reader (max-width: 1099.98px) or (max-height: 640px) {
     .note-pop:has(.np-steps) { grid-template: "steps actions" auto "body body" minmax(0, 1fr) / 1fr auto; row-gap: var(--space-2); align-items: center; }
     .note-pop:has(.np-steps) .np-eyebrow { display: none; }
     .np-steps { align-self: center; margin: 0 0 0 calc(-1 * var(--space-2)); }
@@ -205,7 +205,7 @@
   }
   /* In a very short window, as at 200% zoom, a fixed top row would leave one line for the text: the whole card
      scrolls. */
-  @media (max-height: 480px) {
+  @container reader (max-height: 480px) {
     .note-pop { padding-block: var(--space-2); overflow-y: auto; }
     .note-pop:has(.np-steps) { grid-template-rows: auto auto; row-gap: 0; }
     .note-pop .np-body { flex: none; overflow-y: visible; }

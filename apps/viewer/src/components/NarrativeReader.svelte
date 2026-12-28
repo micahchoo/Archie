@@ -18,7 +18,7 @@
   import ProseCites from "./ProseCites.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
-  import { stacked } from "../stacked.js";
+  import { useReader } from "../reader.svelte.js";
   import { noteGroups } from "../note-list.js";
   import { untrack } from "svelte";
   import { commentOfAnnotation as commentOf, metadataRows, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
@@ -116,6 +116,7 @@
      *  that tag as a facet — the narrative's only discovery surface besides the finder itself. */
     onopenfinder?: (tag: string) => void;
   } = $props();
+  const reader = useReader();
 
   // The exhibit-level metadata run (Archie-36e6) — this reader already showed the exhibit CREDIT but
   // never its metadata, so a narrative exhibit dropped creator/date entirely.
@@ -125,12 +126,12 @@
   // svelte-ignore state_referenced_locally -- initial-capture is the contract: the slug is fixed for a
   // mounted narrative (the shell re-keys ExhibitView per route), so this seeds once and the toggle owns
   // it from there.
-  let asideCollapsed = $state<boolean>(loadSessionCollapsed(scopedKey(ASIDE_COLLAPSED_KEY, slug)));
+  let asideCollapsed = $state<boolean>(loadSessionCollapsed(scopedKey(ASIDE_COLLAPSED_KEY, reader.exhibitKey(slug))));
   // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
-  const asideHidden = $derived(asideCollapsed && !stacked.current);
+  const asideHidden = $derived(asideCollapsed && !reader.stacked);
   function setCollapsed(v: boolean) {
     asideCollapsed = v;
-    saveSessionCollapsed(scopedKey(ASIDE_COLLAPSED_KEY, slug), v);
+    saveSessionCollapsed(scopedKey(ASIDE_COLLAPSED_KEY, reader.exhibitKey(slug)), v);
   }
 
   // Deep-link arrival → land on the right section. An explicit section cite (4.6) wins; else land on the
@@ -510,9 +511,9 @@
   let mainEl = $state<HTMLElement | undefined>(undefined);
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={reader.keys(onkey)} />
 
-<div class="narrative" class:stacked={stacked.current}>
+<div class="narrative" class:stacked={reader.stacked}>
   <!-- THE STAGE (ADR-0019 layout row) — canvas chrome bar · canvas · the open note, as ROWS. Same shape
        as Reader.svelte's; see the head comment there. -->
   <div class="stage">
@@ -627,7 +628,7 @@
   <!-- The two halves of this state persist differently now (Archie-c5cb): width globally in
        localStorage, collapsed per-exhibit in sessionStorage. `setCollapsed` rather than a raw write
        so the divider's chevron and the canvas-chrome "Show sections" button commit identically. -->
-  {#if !stacked.current}
+  {#if !reader.stacked}
   <ResizeDivider side="right" label="narrative" min={360} max={620} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => { saveAsideWidth(ASIDE_W_KEY, s.width); setCollapsed(s.collapsed); }} />
   {/if}
   <!-- Collapsed = give the canvas the page. Section nav survives the collapse now (it is canvas chrome —
@@ -721,7 +722,7 @@
 
   aside {
     /* Width = a token: responsive by default (clamp), drag-resizable via --narr-aside-w (Phase 2). */
-    width: var(--narr-aside-w, clamp(360px, 32vw, 620px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
+    width: var(--narr-aside-w, clamp(360px, 32cqw, 620px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
     /* Plain padding: the top bar and finder pill are docked, so there is no fixed band overhead to
        reserve against. */
     padding: var(--space-5) var(--space-5) var(--space-6);

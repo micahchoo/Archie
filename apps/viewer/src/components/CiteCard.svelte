@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { useViewerAddress } from "../viewer-address-context.js";
-  const address = useViewerAddress();
+  import { useReader } from "../reader.svelte.js";
+  const { address } = useReader();
   // A typed cite preview for the non-exhibit ladder rungs (object / section / note / region) — ADR-0018 Phase 4.
   // Sibling to ExhibitCiteCard (which keeps the exhibit cover card). Links via the slug-qualified hash
-  // router so a click routes in-app (ViewerShell listens on hashchange): object → #/<slug>/o/<id>,
+  // router so a click routes in-app (ViewerShell follows it): object → #/<slug>/o/<id>,
   // section → #/<slug>/s/<id>, note → #/<slug>/a/<id>, region → #/<slug>/a/<id>?xywh=…. Carries the load-bearing `cite-card` class
   // so it opts OUT of the prose ¶ link-scent (the readers' :not(.cite-card) selectors) like ExhibitCiteCard.
   // A region cite shows only its kind badge.

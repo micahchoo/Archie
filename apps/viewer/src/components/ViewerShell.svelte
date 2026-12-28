@@ -1,19 +1,17 @@
 <script lang="ts">
-  // The single client-routed shell — "one smart hall". Reads the hash,
-  // routes to the Gallery / an ExhibitView / the empty hall, listens for hashchange. Two data sources
+  // One reader — "one smart hall". Reads the place its host is at, routes to the Gallery / an ExhibitView /
+  // the empty hall, and follows the host when that place changes. Two data sources
   // behind one shell (ADR-0008): HOSTED (baked tree, fetched) auto-detected by presence; PORTABLE (an
   // opened `.archie.zip`). Mode is detected at boot: try to load a library; on "no baked tree" (404)
-  // show the empty hall; a `?src=` (ADR-0009) opens a hosted zip first. Hash routing = zero per-host config.
+  // show the empty hall; a `?src=` (ADR-0009) opens a hosted zip first.
+  // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
   import { onMount, setContext } from "svelte";
+  import { on } from "svelte/events";
   import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
-  import {
-    loadGallery, loadImageIndex, probeViewerMode, bootErrorMessage, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
-    initLiveSource, isPortable, openExhibitWasReplaced,
-  } from "../published.js";
-  import { viewerAddress } from "../viewer-address.js";
-  import { rememberOwnLibrary } from "../own-library.js";
-  import { VIEWER_ADDRESS } from "../viewer-address-context.js";
+  import { bootErrorMessage } from "../published.js";
+  import type { ReaderHost } from "../reader-host.js";
+  import { createReader, provideReader } from "../reader.svelte.js";
   import { stepObjectId } from "../exhibit-nav.js";
   import CanvasStepper from "./CanvasStepper.svelte";
   import type { NavUnit } from "../product-copy.js";
@@ -23,12 +21,25 @@
   // @render/svelte → @render/mount/read) pulls OpenSeadragon, which the gallery landing does not need.
   // Static-importing it here forced that chunk onto the highest-traffic page.
   import Status from "@render/svelte/Status.svelte";
-  import { EXHIBIT_FAILED, OPENING_EXHIBIT, RELOAD } from "../status-copy.js";
+  import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
   import EmptyHall from "./EmptyHall.svelte";
 
-  let activeSource = $state<string | undefined>();
-  const address = viewerAddress(() => activeSource);
-  setContext(VIEWER_ADDRESS, address);
+  let { host, onready, onownlibrary, siteAddressMismatch = false }: {
+    host: ReaderHost;
+    /** There is something to show: the library, the empty hall, or what went wrong. */
+    onready?: () => void;
+    /** Whether this browser's own Studio library is in the gallery. Not told for a library from a link. */
+    onownlibrary?: (here: boolean) => void;
+    /** The site is not at the address that it was published for. */
+    siteAddressMismatch?: boolean;
+  } = $props();
+  // svelte-ignore state_referenced_locally -- a reader has one host for its life
+  const reader = provideReader(createReader(host));
+  const {
+    loadGallery, loadImageIndex, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
+    initLiveSource, isPortable, openExhibitWasReplaced, dispose,
+  } = reader.library;
+  const { address, reload } = reader;
   let route = $state<ViewerRoute>({ view: "gallery" });
   let gallery = $state<ExhibitsJson | null>(null);
   let imageIndex = $state<ImageIndex | null>(null); // ADR-0023 wall source; null → Gallery hides the wall
@@ -64,6 +75,7 @@
   let carousel = $state<CarouselNav | null>(null);
 
   let galleryPlace = $state(galleryStart());
+  let frame = $state<HTMLElement>();
   let routeElement = $state<HTMLElement>();
   let exhibit = $state<{ goTo: (next: ViewerRoute) => boolean }>();
   /** Call before anything takes the gallery off the page: after that, its scroll position is gone. */
@@ -72,10 +84,10 @@
   }
 
   function sync() {
-    const next = parseRoute(location.hash);
-    // A source change replaces the entire library session. Reload also cancels all old readers
-    // and makes browser Back use exactly the same path as a copied address.
-    if (next.src !== activeSource) { location.reload(); return; }
+    const next = parseRoute(host.read().hash);
+    // A source change replaces the entire library session. A new start also cancels everything that is
+    // under way, and makes Back use exactly the same path as a copied address.
+    if (next.src !== reader.source) { host.restart(); return; }
     degradeNotice = ""; // a fresh navigation supersedes any previous degrade announcement
     if (exhibit?.goTo(next)) return;
     keepGalleryScroll();
@@ -87,8 +99,20 @@
     if (phase === "ready") choosing = false;
   }
 
+  /** A link to a place in this reader. The host may not know such an address, so the browser does not follow it.
+   *  With a key held down it does: the visitor asks for another tab. */
+  function followLink(e: MouseEvent) {
+    const link = (e.target as Element).closest?.("a");
+    const hash = link?.getAttribute("href");
+    if (!hash?.startsWith("#/") || link!.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (hash === host.read().hash) return;
+    host.push({ hash, state: null });
+    sync();
+  }
+
   // Cold-arrival (§96): a deep-link to an exhibit/note landed, but no library is open here.
-  const coldArrival = $derived(phase === "empty" && route.view === "exhibit" && !activeSource);
+  const coldArrival = $derived(phase === "empty" && route.view === "exhibit" && !reader.source);
 
   /** A library is available (hosted tree or an opened zip) — load the gallery + collapse if single. */
   async function loadAndShow(): Promise<boolean> {
@@ -127,12 +151,10 @@
     // V3: SAY SO. This rung degraded silently, while the object/note/section rungs each announced
     // themselves — a reader who followed a link to one exhibit landed on a gallery of six and was told
     // nothing. The notice component existed and worked; this rung just wasn't using it.
-    // V4: normalize the address with replaceState, NOT `location.hash =`. Two reasons: assigning the hash
-    // fires `hashchange` → `sync()`, which would immediately wipe the notice we just set; and replaceState
-    // doesn't add a history entry, so Back still goes where the reader came from rather than bouncing off
-    // the dead target. Same policy now applies on the note/object/section rungs inside ExhibitView.
+    // V4: normalize the address with `replace`: it adds no history entry, so Back still goes where the visitor
+    // came from rather than bouncing off the dead target. Same policy now applies on the note/object/section rungs inside ExhibitView.
     const want = address(route);
-    if (location.hash !== want) history.replaceState(null, "", want);
+    if (host.read().hash !== want) host.replace({ hash: want, state: null });
   }
 
   // Live refresh (no reload): re-probe the working store + reload the gallery IN PLACE so a newly-
@@ -142,7 +164,7 @@
   // the empty hall a signal may mean a first library now exists — re-boot to pick it up.
   let refreshing = false;
   async function refreshLive(): Promise<void> {
-    if (refreshing || isPortable() || activeSource) return;
+    if (refreshing || isPortable() || reader.source) return;
     refreshing = true;
     try {
       if (phase === "ready") {
@@ -150,7 +172,7 @@
         gallery = await loadGallery();
         imageIndex = await loadImageIndex();
         if (route.view === "exhibit" && openExhibitWasReplaced()) {
-          const here = parseRoute(location.hash); // the place inside the exhibit, which `route` does not follow
+          const here = parseRoute(host.read().hash); // the place inside the exhibit, which `route` does not follow
           route = here.view === "exhibit" ? here : { ...route };
           galleryPlace = galleryStart();
           degradeNotice = "Another library was opened in Studio, so this exhibit was opened again";
@@ -166,14 +188,14 @@
   }
 
   async function boot() {
-    route = parseRoute(location.hash);
-    activeSource = route.src;
+    route = parseRoute(host.read().hash);
+    reader.source = route.src;
     // The exhibit's code does not depend on the library, so it does not wait for it. The exhibit block
     // below imports it again, gets this same module, and is the one that tells the reader of a failure.
     if (route.view === "exhibit") import("./ExhibitView.svelte").catch(() => {});
     // Live source (Q-3): probe the same-origin Studio working store BEFORE the gallery load so an
     // authored exhibit appears with no publish step. Quiet no-op everywhere it can't apply.
-    if (!activeSource) rememberOwnLibrary(await initLiveSource());
+    if (!reader.source) { const here = await initLiveSource(); onownlibrary?.(here); }
     // ?src= (ADR-0009): open the hosted library first, then apply the rest of the route. Since
     // Archie-6d85 the src may be a `.archie.zip` OR a published TREE BASE — openLibraryFromSrc
     // dispatches on the extension, so nothing here needs to know which.
@@ -214,10 +236,10 @@
       openError = `“${file.name}” couldn’t be opened. ${reason}`;
       return;
     }
-    activeSource = undefined;
+    reader.source = undefined;
     galleryPlace = galleryStart();
     route = { view: "gallery" };
-    history.replaceState(null, "", address(route));
+    host.replace({ hash: address(route), state: null });
     if (!(await loadAndShow())) {
       closePortableLibrary();
       openError = `“${file.name}” couldn’t be opened. Choose a file that ends in .archie.zip.`;
@@ -256,15 +278,18 @@
   }
 
   onMount(() => {
-    // Until this event the page shows its own body (ViewerApp.astro).
-    void boot().finally(() => window.dispatchEvent(new Event("archie:viewer-ready")));
-    window.addEventListener("hashchange", sync);
+    void boot().finally(() => {
+      onready?.();
+      reader.measure(); // the app's page hides the reader until now
+    });
+    const stopListening = host.listen(sync);
+    const offLinks = on(frame!, "click", followLink);
     // V1: Escape dismisses the chooser — the ratified dismissal contract (Archie-389f: Esc ladder, focus
     // return, no close-confirms). Registered at window level because the hall replaces the view rather
     // than layering over it, so there's no scrim element to own the key.
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = reader.keys((e) => {
       if (e.key === "Escape" && canCancelChoosing) { e.preventDefault(); cancelChoosing(); }
-    };
+    });
     window.addEventListener("keydown", onKey);
     // Live refresh triggers: tab regains focus (separate-tab flow) OR Studio broadcasts a structural
     // change (side-by-side / instant). Same-origin, so the channel reaches a backgrounded Viewer too.
@@ -276,10 +301,12 @@
       bc.onmessage = (e) => { if ((e.data as { type?: string } | null)?.type === "library-changed") void refreshLive(); };
     }
     return () => {
-      window.removeEventListener("hashchange", sync);
+      stopListening();
+      offLinks();
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("visibilitychange", onVisible);
       bc?.close();
+      dispose();
     };
   });
 
@@ -301,22 +328,7 @@
     if (phase !== "ready" || !gallery) return;
     const library = gallery.library.title ?? "Gallery";
     const here = crumbs[1]?.label;
-    document.title = here ? `${here} — ${library}` : library;
-  });
-
-  // Origin-drift observability (ADR-0013): canonical builds bake the expected origin
-  // (PUBLIC_CANONICAL_ORIGIN, set only by build-gh-pages.sh); if this build serves from anywhere
-  // else, the config and the deploy have drifted — every minted ?src=/og/sitemap URL is breaking.
-  // Third-party publishes don't bake the var and never see this.
-  // Passed by ViewerApp.astro's frontmatter (where build-time env exists) — Vite does not
-  // define-replace import.meta.env.PUBLIC_* inside client islands, so a prop carries it.
-  let { expectedBase }: { expectedBase?: string } = $props();
-  let originDrift = $state(false);
-  $effect(() => {
-    if (expectedBase && !window.location.href.startsWith(expectedBase)) {
-      originDrift = true;
-      console.warn(`Archie: this canonical build expects to serve at ${expectedBase} but is at ${window.location.href} — minted absolute URLs (share links, og:image, sitemap) are broken. Update archie.config.json and redeploy.`);
-    }
+    host.title(here ? `${here} — ${library}` : library);
   });
 
   // The three-zone bar shows whenever a library is loaded (same gate as the old open-another chrome).
@@ -334,8 +346,8 @@
      chrome recedes — the image is the star. -->
 <!-- Origin-drift badge renders UNGATED (review r8): the worst drift case — the old host gone,
      the library failing to load — is exactly when it must still surface. -->
-<div class="shell">
-{#if originDrift}
+<div class="shell" bind:this={frame} use:reader.frame>
+{#if siteAddressMismatch}
   <span class="drift" title="This site is loading from a different web address than the one it was published for, so share links and link previews won’t work. The exhibits still read fine here; whoever published this site can fix the links by publishing again from its current address.">Site address mismatch</span>
 {/if}
 
@@ -401,10 +413,10 @@
 {:else if phase === "empty" || choosing}
   <!-- `choosing` renders the hall OVER a still-loaded library (V1): gallery, portable fs and route are all
        intact behind it, so oncancel simply stops showing it. -->
-  <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={activeSource ? RELOAD : undefined}
+  <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={reader.source ? reload : undefined}
              oncancel={canCancelChoosing ? cancelChoosing : undefined} />
 {:else if phase === "error"}
-  <Status error text={errorMsg} action={RELOAD} />
+  <Status error text={errorMsg} action={reload} />
 {:else if route.view === "exhibit"}
   <!-- Lazy ExhibitView: its subtree pulls OpenSeadragon, so it's fetched only on the
        exhibit route, not the gallery landing. The {#key} sits inside :then so switching object/exhibit
@@ -434,7 +446,7 @@
       />
     {/key}
   {:catch}
-    <Status error text={EXHIBIT_FAILED} action={RELOAD} />
+    <Status error text={EXHIBIT_FAILED} action={reload} />
   {/await}
 {:else if gallery}
   <Gallery {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} />
@@ -451,13 +463,18 @@
      can be `background-color: transparent` without a legibility problem: nothing is behind it.
      `min-height: 0` on `.route` is what lets the routed view actually shrink to the space left over
      instead of overflowing it (the default `min-height: auto` on a flex item). */
-  /* `height`, not `min-height`. A DEFINITE height here is what makes `height: 100%` resolve all the
+  /* THE READER'S OWN BOX. Everything below is sized by it and not by the window: `container` is what the
+     `@container reader` rules and the cqw and cqh units measure. `contain: layout` makes it the box that
+     `position: fixed` counts from, so a dialog covers this reader and not the page around it. Browsers do
+     not agree on whether `container-type` alone does that, so it is said here.
+
+     `height`, not `min-height`. A DEFINITE height here is what makes `height: 100%` resolve all the
      way down the chain (`.exhibit` → `.reader` → `.stage` → the canvas); with `min-height` the column
      is content-sized, the percentages resolve to `auto`, and a tall child grows the page instead of
      scrolling inside it. Measured while docking: the narrative's spine (1847px of section cards) took
      `.narrative` to 2239px in an 800px viewport, which pushed the docked chrome bar off the bottom of
      the screen and left the reader scrolling the whole app. */
-  .shell { display: flex; flex-direction: column; height: 100dvh; }
+  .shell { container: reader / size; contain: layout; display: flex; flex-direction: column; height: 100%; }
   /* The routed view gets whatever the bars leave. It is a plain block, not a flex parent: a routed
      component emits SEVERAL root elements (ExhibitView emits its strips and its reader), so a
      `flex: 1` on every child would stretch a status strip to fill the page. Each view fills the row
@@ -544,11 +561,11 @@
     padding: var(--space-2) 0; /* 24px+ hit box (Fitts) */
   }
 
-  @media (min-width: 768px) {
+  @container reader (min-width: 768px) {
     .topbar:has(:global(.canvas-nav)) { grid-template-columns: minmax(0, 1fr) auto 1fr; } /* the stepper is centred */
   }
-  /* A phone (the `narrow` break of stacked.ts): the way up reads as "back". */
-  @media (max-width: 767.98px) {
+  /* A phone (the `narrow` break of reader.svelte.ts): the way up reads as "back". */
+  @container reader (max-width: 767.98px) {
     .crumbs > a:first-child::before { content: "‹ " / ""; }
     .crumbs .sep { display: none; }
     .crumbs { gap: var(--space-4); }

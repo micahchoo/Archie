@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Someone's page</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 0; padding: 24px; }
+      .readers { display: flex; gap: 32px; }
+      #narrow { width: 380px; height: 700px; }
+      #wide { width: 960px; height: 700px; }
+    </style>
+  </head>
+  <body>
+    <h1>Two letters from the same desk</h1>
+    <div class="readers"><div id="narrow"></div><div id="wide"></div></div>
+    <p style="height: 600px">The page goes on below its readers.</p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

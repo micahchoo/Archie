@@ -53,7 +53,7 @@
   .wall-scrim::before { content: ""; position: absolute; inset: 0; background: var(--scrim-dim); }
   .wall {
     position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(92vw, 560px); max-height: 82vh; box-sizing: border-box;
+    width: min(92cqw, 560px); max-height: 82cqh; box-sizing: border-box;
     display: flex; flex-direction: column; gap: var(--space-3);
     padding: var(--space-6);
     background: var(--surface-paper); color: var(--ink-paper-primary);

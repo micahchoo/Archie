@@ -175,8 +175,8 @@ export interface OverlayLayer<T> {
 }
 
 interface OverlayLayerBaseOptions<T> {
-  /** Layer identity — the element's id when the builder didn't set one (OSD names its injected
-   *  wrapper after the element's id; see overlay-wrapper.ts). */
+  /** Layer identity — the start of the element's id when the builder didn't set one. A number follows, because
+   *  a page can show several images (OSD names its injected wrapper after the element's id; see overlay-wrapper.ts). */
   id: string;
   /** Content builder: input → fully-built SVG element (children, per-overlay styles, keyboard
    *  wiring). The core applies the base style, focus ring, a11y attributes and the id fallback on
@@ -240,6 +240,9 @@ function applyA11y<T>(el: SVGSVGElement, input: T, a11y: OverlayLayerA11y<T> | u
   if (a11y.ariaHidden === true) el.setAttribute("aria-hidden", "true");
 }
 
+/** Counts the overlays of the whole page. */
+let seq = 0;
+
 /**
  * Create an OSD overlay layer bound to an OSD-like `viewer`: the single home of the overlay
  * lifecycle. `draw` queues until the image opens, builds the content, applies the base style +
@@ -270,7 +273,7 @@ export function createOverlayLayer<T>(
     Object.assign(el.style, BASE_SVG_STYLE);
     if (opts.focusable) addFocusRing(el);
     applyA11y(el, input, opts.a11y);
-    if (!el.id) el.id = opts.id;
+    if (!el.id) el.id = `${opts.id}-${seq++}`;
     const location = opts.locationFor ? opts.locationFor(input, viewer) : defaultLocation(input, viewer, opts.shapeOf);
     viewer.addOverlay({ element: el, location });
     // OSD's injected wrapper is an opaque div at the default pointer-events:auto — an invisible

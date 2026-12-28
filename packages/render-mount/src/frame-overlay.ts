@@ -30,7 +30,7 @@ export interface FrameOverlayController {
  */
 export function createFrameOverlay(viewer: OverlayViewerLike): FrameOverlayController {
   return createOverlayLayer<FrameOverlay>(viewer, {
-    id: "archie-object-frame", // also names OSD's wrapper: overlay-wrapper-archie-object-frame
+    id: "archie-object-frame", // also names OSD's wrapper: overlay-wrapper-archie-object-frame-<n>
     // One frame at a time — draw replaces (even across a queued wait for first paint).
     single: true,
     focusable: true,

@@ -58,7 +58,7 @@
   .sheet-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
   .sheet {
     position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(92vw, 680px); max-height: 86vh; box-sizing: border-box;
+    width: min(92cqw, 680px); max-height: 86cqh; box-sizing: border-box;
     display: flex; flex-direction: column;
     padding: var(--space-6);
     background: var(--surface-paper); color: var(--ink-paper-primary);

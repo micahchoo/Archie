@@ -23,7 +23,7 @@ test.describe("the selection ring means something (V43)", () => {
     // about geometry — it is about whether a real pointer reaches the mark — so it now derives the
     // mark's post-dismissal position instead of asserting the old one.
     //
-    // The reference is `#archie-object-frame`: a DOM overlay anchored to the IMAGE that survives
+    // The reference is the object frame: a DOM overlay anchored to the IMAGE that survives
     // deselection, so the shift it undergoes is the shift the mark undergoes.
     //
     // ARCHIE-06FB, 2026-07-27 — THE TWO PARAGRAPHS THAT USED TO BE HERE WERE BOTH WRONG, and this
@@ -76,7 +76,7 @@ test.describe("the selection ring means something (V43)", () => {
       const w = el.parentElement!;
       return { id: w.id, pointerEvents: getComputedStyle(w).pointerEvents };
     });
-    expect.soft(wrapper).toEqual({ id: "overlay-wrapper-archie-selection-halo", pointerEvents: "none" });
+    expect.soft(wrapper).toEqual({ id: expect.stringMatching(/^overlay-wrapper-archie-selection-halo/), pointerEvents: "none" });
 
     const rowH = (await boxOf(page, ".note-dock"))!.height;
     const canvasOpen = (await boxOf(page, CANVAS))!;

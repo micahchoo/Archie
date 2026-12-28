@@ -5,6 +5,9 @@
   import ProseCites from "./ProseCites.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
   import type { NoteMediaItem } from "@render/core";
+  import { useReader } from "../reader.svelte.js";
+
+  const reader = useReader();
 
   let {
     media = [],
@@ -33,7 +36,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={reader.keys(onkey)} />
 
 <div class="lb-scrim" role="presentation" onclick={onclose}></div>
 <!-- Dialog a11y (Q-5): `use:dialog` traps Tab inside the lightbox, focuses the close button on open,
@@ -76,7 +79,7 @@
   .lb {
     position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
     display: flex; flex-direction: column; gap: var(--space-4);
-    width: min(92vw, 1100px); max-height: 92vh; box-sizing: border-box; padding: var(--space-4);
+    width: min(92cqw, 1100px); max-height: 92cqh; box-sizing: border-box; padding: var(--space-4);
   }
   .lb-close {
     position: absolute; top: -2px; right: -2px; z-index: 62;
@@ -86,9 +89,9 @@
   .lb-close:hover { color: var(--ink-canvas-primary); }
 
   .lb-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; flex: 1; }
-  .lb-stage img, .lb-stage video { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
+  .lb-stage img, .lb-stage video { max-width: 100%; max-height: 72cqh; object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
 
-  .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(40rem, 80vw); }
+  .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(40rem, 80cqw); }
   .audio-stage .now { font-family: var(--font-ui, monospace); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-canvas-secondary); opacity: 0.6; }
   .audio-stage audio { width: 100%; }
 
@@ -113,7 +116,7 @@
   }
 
   .lb-text {
-    flex-shrink: 0; max-height: 24vh; overflow: auto;
+    flex-shrink: 0; max-height: 24cqh; overflow: auto;
     font-family: var(--font-body, serif); font-size: 1.0625rem; line-height: 1.65; color: var(--ink-canvas-primary);
     background: var(--surface-canvas-raised); border-left: 3px solid var(--accent);
     border-radius: var(--radius-md); box-shadow: var(--shadow-lift-low); padding: var(--space-3) var(--space-4);

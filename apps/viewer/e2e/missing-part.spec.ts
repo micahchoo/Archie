@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { canvasInk, goOffline } from "./offline.js";
+import { HALO, canvasInk, goOffline } from "./offline.js";
 
 // Each deploy replaces every script file, so a page that stayed open cannot load the parts it had not
 // loaded yet. The reader must be told, and must keep what did load.
@@ -50,7 +50,7 @@ test("a search that cannot load says so and leaves the exhibit in place", async 
 
 test("a gallery whose app cannot load says so, and its links stay", async ({ page }) => {
   await goOffline(page);
-  await withoutPart(page, "ViewerShell");
+  await withoutPart(page, "AppWindow");
   await page.goto("./");
   await expect(page.getByRole("alert")).toContainText("couldn’t be loaded");
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
@@ -64,7 +64,7 @@ for (const [asked, hash, said, cards] of [
 ] as const) {
   test(`a link to ${asked} whose app cannot load says what did not open`, async ({ page }) => {
     await goOffline(page);
-    await withoutPart(page, "ViewerShell");
+    await withoutPart(page, "AppWindow");
     await page.goto(`./${hash}`);
     await expect(page.getByRole("alert")).toContainText(said);
     await expect(page.locator('a.card[href$="/voynich/"]')).toHaveCount(cards);
@@ -115,7 +115,7 @@ test("an image whose picture cannot load says so, keeps its notes, and can be tr
   const said = page.getByRole("alert");
   await expect(said).toContainText("This image couldn’t be loaded.");
   await page.locator('[id^="archie-region-"]').first().click();
-  await expect(page.locator("#archie-selection-halo")).toBeAttached();
+  await expect(page.locator(HALO)).toBeAttached();
   const viewers = page.locator(".archie-canvas .openseadragon-canvas");
   const before = await viewers.count();
   broken = false;

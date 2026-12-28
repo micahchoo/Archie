@@ -17,7 +17,7 @@
   let { label, link, citation, contentState, onclose }: {
     /** What is being cited, in words — the dialog's accessible name and its heading. */
     label: string;
-    /** The address for the current rung. READ from `location.hash` by the caller, never re-derived
+    /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
     link: string;
     /** The rendered reference (render-core `citationFor`). */
@@ -96,7 +96,7 @@
   .cite-scrim { position: fixed; inset: 0; background: var(--scrim-dim); backdrop-filter: blur(3px); z-index: 60; }
   .cite {
     position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: min(44rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow: auto;
+    width: min(44rem, calc(100cqw - 2rem)); max-height: calc(100cqh - 4rem); overflow: auto;
     display: flex; flex-direction: column; gap: var(--space-4);
     padding: var(--space-5); border-radius: var(--radius-lg);
     background: var(--surface-paper-card); color: var(--ink-paper-primary); box-shadow: var(--shadow-lift-mid);
@@ -108,7 +108,7 @@
   .close:hover { color: var(--accent); }
   /* Equal weight, literally: one column each at the same width, so no grain reads as the default. */
   .grains { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-  @media (min-width: 46rem) { .grains { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
+  @container reader (min-width: 46rem) { .grains { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
   .grains li { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .head { display: flex; flex-direction: column; gap: 2px; }
   .name { font-family: var(--font-ui), monospace; font-size: 0.68rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }

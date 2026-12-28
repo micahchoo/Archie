@@ -167,7 +167,10 @@ describe("createSelectionHalo — decorative and inert", () => {
   it("carries an id so OSD's wrapper is addressable rather than the bare shared literal", () => {
     const v = fakeViewer();
     createSelectionHalo(v).show(RECT, "#1a5cb3");
-    expect(svgOf(v).id).toBe("archie-selection-halo");
+    expect(svgOf(v).id).toMatch(/^archie-selection-halo-\d+$/);
+    const other = fakeViewer(); // a second image on the page
+    createSelectionHalo(other).show(RECT, "#1a5cb3");
+    expect(svgOf(other).id).not.toBe(svgOf(v).id);
   });
 });
 

@@ -186,8 +186,8 @@ export async function mountEmbed(page: Page): Promise<Locator> {
 }
 
 export const CANVAS = ".openseadragon-canvas";
-export const HALO = "#archie-selection-halo";
-export const FRAME = "#archie-object-frame";
+export const HALO = '[id^="archie-selection-halo"]';
+export const FRAME = '[id^="archie-object-frame"]';
 
 /**
  * Open a `screenshots` address and wait until the deep-zoom canvas has actually PAINTED.

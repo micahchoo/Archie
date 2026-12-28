@@ -1,19 +1,7 @@
-<script module lang="ts">
-  // The thumbnail width each exhibit's strip uses, by slug. It lives outside the component because the
-  // shell remounts this view when a link changes the hash, and the browser's cache outlives that.
-  const stripWidths = new Map<string, number>();
-
-  /** The first surface to draw an exhibit's thumbnails decides; later calls return that answer. */
-  function stripWidthFor(slug: string, wanted: number): number {
-    const width = stripWidths.get(slug) ?? wanted;
-    stripWidths.set(slug, width);
-    return width;
-  }
-</script>
-
 <script lang="ts">
-  import { useViewerAddress } from "../viewer-address-context.js";
-  const address = useViewerAddress();
+  import { useReader } from "../reader.svelte.js";
+  const thisReader = useReader();
+  const { host, library, address, reload, stripWidths } = thisReader;
   // Exhibit-layout orchestrator (v1: Single + Grid + Narrative). Loads the exhibit from the PUBLISHED
   // form (published.ts: publish → read back as a consumer) — so the Viewer renders what the publish
   // pipeline emits. The layout DECISION comes from `@render/core` `resolveLayout`: sections ⇒
@@ -25,12 +13,11 @@
     logicalIdOf, citationFor, encodeContentState,
     type Exhibit, type LayoutDescriptor, type RightsFields, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
-  import { loadPublishedExhibit, type PublishedExhibit } from "../published.js";
+  import type { PublishedExhibit } from "../published.js";
   import { canvasIdFor } from "../published-base.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
-  import { narrow } from "../stacked.js";
   import ObjectGrid from "./ObjectGrid.svelte";
   import Filmstrip from "./Filmstrip.svelte";
   import { lazyComponent } from "../lib/lazy.svelte.js";
@@ -47,10 +34,12 @@
   const CitePanelLazy = lazyComponent(() => import("./CitePanel.svelte"));
   const ReadingWallTextLazy = lazyComponent(() => import("./ReadingWallText.svelte"));
   import { foundItems, stepObjectId } from "../exhibit-nav.js";
-  import { addItemEntry, gridHere, itemFrom, keepGrid, type GridPlace } from "../exhibit-place.js";
+  import { exhibitPlace, type GridPlace } from "../exhibit-place.js";
   import type { NavUnit } from "../product-copy.js";
   import Status from "@render/svelte/Status.svelte";
-  import { EXHIBIT_FAILED, OPENING_EXHIBIT, RELOAD } from "../status-copy.js";
+  import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
+
+  const { addItemEntry, gridHere, itemFrom, keepGrid } = exhibitPlace(host);
 
   // `onnav` (dba2): publishes the object-nav snapshot up to ViewerShell, which renders the carousel in
   // the persistent top bar. `selectedObjectId` stays the source of truth here; ViewerShell only reflects
@@ -106,7 +95,7 @@
   // `openReading`, by design).
   // svelte-ignore state_referenced_locally -- initial-capture is the contract: `slug` is fixed for a
   // mounted exhibit (the shell re-keys ExhibitView per route); it only scopes the wall-text seen key.
-  const reading = createReadingSession({ slug, data: () => data });
+  const reading = createReadingSession({ slug: thisReader.exhibitKey(slug), data: () => data });
   // Grid-index escape (ADR-0016 keystone): when a narrative LEADS, the object grid stays reachable BEHIND
   // it as an index (§137 precision-in/escape-out; §223 anti-trap) — not a dead-end takeover. `narrativeIndex`
   // opens that grid over the read; `indexObjectId` is an object opened FROM the index (its own Reader).
@@ -138,7 +127,7 @@
 
   onMount(async () => {
     try {
-      const d = await loadPublishedExhibit(slug);
+      const d = await library.loadPublishedExhibit(slug);
       const secs = d.sections; // narrative spine round-tripped from the published manifest
       const exhibit: Exhibit = {
         id: asExhibitId(`ex-${slug}`), slug, title: d.title, objects: d.objects,
@@ -149,7 +138,7 @@
       data = d;
       layout = l;
       // Collapsed where the authored read leads, and where the strip's height comes out of a small screen.
-      filmstripCollapsed = l.type === "narrative" || narrow.current;
+      filmstripCollapsed = l.type === "narrative" || thisReader.narrow;
       // Narrative owns its own object model (indexObjectId / the spine's internal activeIndex) — seeding
       // selectedObjectId here (as grid/single do) would make an AV objects[0] hijack the top-level
       // `isAV && activeData` branch before the narrative branch is ever reached (MF-2: dead-end trap,
@@ -184,8 +173,7 @@
       }
       status = "ready";
 
-      // deep-link arrival (§82/§124): the shell parses #/<slug>/a/<id> and passes the note id here
-      // (the hash is slug-qualified now, so ExhibitView no longer reads location.hash itself). Same
+      // deep-link arrival (§82/§124): the shell parses #/<slug>/a/<id> and passes the note id here. Same
       // path the search overlay (Q-4) and keyboard index activation (Q-5) take — see arriveAtNote.
       // The xywh sub-region (4.2) rides along so the camera fits the cited region, not the note's bounds.
       if (noteId && arriveAtNote(noteId, xywh)) {
@@ -205,14 +193,13 @@
    * who copied the URL propagated the broken link they'd just been rescued from, and every reload re-fired
    * the notice. Normalize to the exhibit actually landed on.
    *
-   * `replaceState`, NOT `location.hash =`, for two reasons: assigning the hash fires `hashchange`, which
-   * remounts this component through the shell's `{#key}` and would wipe the very notice being raised; and
-   * replaceState leaves no history entry, so Back returns where the reader came from instead of bouncing
-   * off the dead target. The shell's slug rung (`degradeToGallery`) uses the same policy.
+   * `replace`, for two reasons: a new place would remount this component through the shell's `{#key}` and
+   * wipe the very notice being raised; and `replace` leaves no history entry, so Back returns where the
+   * visitor came from instead of bouncing off the dead target. The shell's slug rung (`degradeToGallery`) uses the same policy.
    */
   function normalizeAddressToExhibit() {
     const want = address({ view: "exhibit", slug });
-    if (location.hash !== want) history.replaceState(null, "", want);
+    if (host.read().hash !== want) host.replace({ hash: want, state: null });
   }
 
   /** V4 — announce a missed cite target and drop its dead id from the address. */
@@ -234,7 +221,7 @@
    *         no address ever carried `t=`. Working code with no way in.
    *   V106 — the finder can only show a result's address once every result HAS one.
    *
-   * `replaceState`, never `pushState`. Escape and browser Back both already mean "up a level"; a
+   * `replace`, never `push`. Escape and browser Back both already mean "up a level"; a
    * history entry per selection would redefine Back as "the previous note", which is a different and
    * worse contract. Opening an item from the grid or the story is one level down, so that one does add an
    * entry (`openItem`), and stepping from item to item stays in it.
@@ -271,7 +258,8 @@
     // target was missing, `normalizeAddressToExhibit` owns the bar. Re-asserting a locus here would
     // race it and could restore the dead address the reader was just rescued from (V4).
     if (locus === null || linkMissing || objectMissing) return;
-    if (location.hash !== locus) history.replaceState(history.state, "", locus);
+    const { hash, state } = host.read();
+    if (hash !== locus) host.replace({ hash: locus, state });
   });
 
   // The cite panel (V102/V106, Archie-3ea1). Opens over whatever rung is current; the panel itself is
@@ -322,7 +310,7 @@
     const s = citeSubject;
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
     // drift, and then one of them is wrong. `locus` is what was just written there.
-    const url = location.href;
+    const url = host.link();
     const { text } = citationFor({
       title: s.title,
       ...(s.type !== "webpage" && data?.title ? { containerTitle: data.title } : {}),
@@ -468,12 +456,12 @@
     forgetArrival();
     reader.set(null);
   }
-  let goingBack = false; // history.back() takes a moment, and a second Escape in it would leave the exhibit
+  let goingBack = false; // going back takes a moment, and a second Escape in it would leave the exhibit
   /** Out of the open item, by a control on the page. Where that is where Back goes, it is the same step. */
   function leaveItem() {
     if (goingBack) return;
     goingBack = itemFrom() !== undefined;
-    if (goingBack) history.back();
+    if (goingBack) host.back();
     else closeItem();
   }
 
@@ -526,13 +514,20 @@
     return () => clearTimeout(limit);
   });
 
+  /** The first surface to draw an exhibit's thumbnails decides; later calls return that answer. It is kept
+   *  with the reader, because the shell remounts this view for a link, and the browser's cache outlives that. */
+  function stripWidthFor(wanted: number): number {
+    const width = stripWidths.get(slug) ?? wanted;
+    stripWidths.set(slug, width);
+    return width;
+  }
   // The strip's plate is 84 px, so 240 px is enough. But a reader who came through the grid already has
   // its 480 px set, and a second size would be a second download. A collapsed strip draws nothing, so it
   // decides nothing. `$effect.pre`: the width must be settled before the strip's first <img> exists.
   let stripWidth = $state(240);
   $effect.pre(() => {
-    if (showingGrid) stripWidth = stripWidthFor(slug, 480);
-    else if (showFilmstrip && !filmstripCollapsed && !stripWaits) stripWidth = stripWidthFor(slug, 240);
+    if (showingGrid) stripWidth = stripWidthFor(480);
+    else if (showFilmstrip && !filmstripCollapsed && !stripWaits) stripWidth = stripWidthFor(240);
   });
 
   // The one honest arrival line — note/object/section misses each say what wasn't found and where we
@@ -584,10 +579,10 @@
   });
 </script>
 
-<svelte:window onkeydown={onWindowKey} />
+<svelte:window onkeydown={thisReader.keys(onWindowKey)} />
 
 {#snippet waitFor(part: { failed: boolean })}
-  {#if part.failed}<Status error text={EXHIBIT_FAILED} action={RELOAD} />{:else}<Status text={OPENING_EXHIBIT} />{/if}
+  {#if part.failed}<Status error text={EXHIBIT_FAILED} action={reload} />{:else}<Status text={OPENING_EXHIBIT} />{/if}
 {/snippet}
 
 <!-- THE EXHIBIT FRAME (ADR-0019 layout row). A flex column: status strip · the reading surface ·
@@ -602,11 +597,11 @@
          to load — a transient 5xx / torn file, NOT a genuine absence. A quiet, non-blocking status strip so
          the exhibit is never presented as complete when part of it silently dropped. `incomplete` is set by
          readExhibitTree's per-layer degrade across all three read surfaces. -->
-    <Status strip error text="Some notes couldn’t be loaded. The others are here." action={RELOAD} />
+    <Status strip error text="Some notes couldn’t be loaded. The others are here." action={reload} />
   {/if}
   <!-- A panel over the exhibit is missing, not the exhibit: name it and leave the reading alone. -->
   {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The citation panel"], [ReadingWallTextLazy, "The text about this reading"]] as const as [panel, name] (name)}
-    {#if panel.failed}<Status strip error text={`${name} couldn’t be loaded.`} action={RELOAD} />{/if}
+    {#if panel.failed}<Status strip error text={`${name} couldn’t be loaded.`} action={reload} />{/if}
   {/each}
   {#if isAV && activeData && layout.type !== "narrative"}
     <!-- Key on the object so the player REMOUNTS when stepping between AV siblings (R4) — MediaPlayer's
@@ -907,7 +902,7 @@
   .finder-trigger .kbd { font-family: var(--font-mono), monospace; font-size: 0.65rem; letter-spacing: 0.1em; color: var(--ink-canvas-muted); }
 
   /* On a phone the label takes two lines and the keyboard hint goes, so the item strip keeps its room. */
-  @media (max-width: 600px) {
+  @container reader (max-width: 600px) {
     .cite-trigger { min-width: 8.5em; padding-inline: var(--space-2); text-align: left; }
     .cite-trigger .lbl { width: min-content; }
     .finder-trigger .kbd { display: none; }
