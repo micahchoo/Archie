@@ -16,6 +16,11 @@ test.beforeEach(async ({ page }) => {
       if ((window as any).deviceFull && path?.[0] !== "my-files") throw new DOMException("device full", "QuotaExceededError");
       return open.apply(this, args);
     };
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if ((window as any).parkingFull) throw new DOMException("full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    };
     (window as any).showSaveFilePicker = async () =>
       (await (await navigator.storage.getDirectory()).getDirectoryHandle("my-files", { create: true })).getFileHandle("copy.archie.zip", { create: true });
   });
@@ -98,6 +103,25 @@ test("a note that could not be stored is there when the author comes back to the
   await page.reload(); // which also gives the device its space back
   await expect(notes.getByText("Written on a full disk")).toBeVisible();
   await expect(notes.getByText("Stored at once")).toBeVisible();
+  await expectStored(page, "Written on a full disk");
+});
+
+test("a reload keeps a note that could not be stored, and when the browser cannot keep it at all, it asks first", async ({ page }) => {
+  await openLocalArticle(page);
+  await deviceFull(page, true);
+  await page.evaluate(() => { (window as any).parkingFull = true; });
+  await addNote(page, "Written on a full disk");
+  await expect(problem(page)).toHaveCount(1);
+  const reload = () => page.evaluate(() => { location.reload(); });
+  await reload();
+  await expect.poll(() => native.length).toBe(1); // the question, which the author answers with Stay
+  native.length = 0;
+  const note = page.getByRole("list", { name: "Notes on this object" }).getByText("Written on a full disk");
+  await expect(note).toBeVisible();
+
+  await page.evaluate(() => { (window as any).parkingFull = false; });
+  await Promise.all([page.waitForEvent("load"), reload()]); // with no question. It also gives the device its space back
+  await expect(note).toBeVisible();
   await expectStored(page, "Written on a full disk");
 });
 

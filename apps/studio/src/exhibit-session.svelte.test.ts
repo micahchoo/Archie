@@ -414,6 +414,49 @@ describe("parkPending — the page may be closing", () => {
     expect(hasParkedNotes("A")).toBe(false);
   });
 
+  it("a note whose save failed is parked at once, and the next save that works lets it go", async () => {
+    const { s, dir, edit, stored } = await opened();
+    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const refused = edit();
+    await s.save("A");
+    expect(parkedText("A")).toContain(refused); // the page can go now, with no other chance to keep it
+    noSpace.mockRestore();
+    await s.save("A");
+    expect(await stored()).toEqual([refused]);
+    expect(hasParkedNotes("A")).toBe(false);
+  });
+
+  it("the browser asks before the page goes only when neither store has a note", async () => {
+    const page = new EventTarget();
+    vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+    const asks = () => !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const { s, dir, edit } = await opened({ isTemplate: (slug) => slug === "example" });
+    expect(asks()).toBe(false); // all is stored
+    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    edit();
+    await s.save("A");
+    expect(asks()).toBe(false); // the second store has it
+    const parkingFull = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    edit();
+    expect(asks()).toBe(true);
+
+    setWriterGate(() => false);
+    expect(asks()).toBe(false); // a read-only tab: its edits are refused on purpose
+    setWriterGate(null);
+    noSpace.mockRestore();
+    await s.save("A");
+    expect(asks()).toBe(false); // stored after all
+
+    edit();
+    s.forgetCurrent(); // another library took the place of this one
+    expect(asks()).toBe(false);
+    await s.open("A", { slug: "example", resolveAssets: async () => {} });
+    edit();
+    expect(asks()).toBe(false); // an example keeps nothing
+    parkingFull.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("Try again after the author left the exhibit also lets go of its parked notes and tells the bound copy", async () => {
     const markExhibitDirty = vi.fn();
     const { s, dir, edit, stored } = await opened({ markExhibitDirty });
