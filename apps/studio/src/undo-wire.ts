@@ -15,6 +15,7 @@ import {
   type NoteEdit,
   type LogicalId,
   type Reading,
+  type OtherAct,
   recordsToWorking,
 } from "@render/core";
 import { matches, typingInField } from "./shortcuts.js";
@@ -58,8 +59,15 @@ export interface UndoWire {
   /** Merge a colleague's log — passthrough to `session.importChanges`, then re-baseline the
    *  bypass tripwire (the merge's revisions are the ONE by-design bypass) and pulse `notify`. */
   importChanges(incoming: AnnotationLog): LogicalId[];
-  undo(): void;
+  undo(): void | Promise<void>;
   redo(): void;
+  /** An act on something else than a note, in its place among the note changes. They outlive the session. */
+  offer(act: OtherAct): void;
+  undoOther(act: OtherAct): void | Promise<void>;
+  others(): readonly OtherAct[];
+  forgetOthers(): void;
+  /** What `undo` takes back now. */
+  readonly newest: OtherAct | "notes" | null;
   // ── What the editor reads (the shape editor-model's deps accept) ──
   /** The stored notes, each in a reading that exists. */
   notes(): AnnotationRecord[];
@@ -89,14 +97,16 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     if (heads.length === 1 && isGone(heads[0]!.reading)) mgr.editNote(id, { reading: null });
   }
   let current: AnnotationSession | null = null;
-  let currentMgr: AnnotationUndoManager;
+  let currentMgr: AnnotationUndoManager | undefined;
   let depth = 0;
   let typing: { id: LogicalId; at: number } | null = null;
   const manager = (): AnnotationUndoManager => {
     const session = getSession();
-    if (session !== current) {
+    if (session !== current || !currentMgr) {
       current = session;
+      const others = currentMgr?.others() ?? [];
       currentMgr = new AnnotationUndoManager(session, { asStored });
+      for (const act of others) currentMgr.offer(act);
       currentMgr.resyncLog();
       typing = null;
     }
@@ -196,7 +206,12 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       notify();
       return ids;
     },
-    undo() { typing = null; manager().undo(); notify(); },
+    undo() { typing = null; const wait = manager().undo()?.then(notify); notify(); return wait; },
+    offer(act) { typing = null; manager().offer(act); notify(); },
+    undoOther(act) { typing = null; const wait = manager().undoOther(act)?.then(notify); notify(); return wait; },
+    others: () => manager().others(),
+    forgetOthers() { manager().forgetOthers(); notify(); },
+    get newest() { return manager().newest; },
     redo() { typing = null; manager().redo(); notify(); },
     notes,
     workingAnnotations: () => recordsToWorking(notes()),

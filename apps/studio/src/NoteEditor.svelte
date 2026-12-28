@@ -23,6 +23,7 @@
  } from "@render/core";
  import { readingBadge } from "./reading-index.js";
  import { matches } from "./shortcuts.js";
+ import { undone } from "./undo-line.svelte.js";
  import { parseClock } from "./typed-time.js";
 
  interface Props {
@@ -93,6 +94,7 @@
   if (typed || comment || !matches(e, "⌘Z")) return;
   e.preventDefault();
   undo();
+  void tick().then(() => commentEl?.focus()); // it is a new field
  }
 
  // Scope (ADR-0018): a note is a "region" if its target carries a selector, else it's whole-object.
@@ -183,6 +185,7 @@
     ><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button
    ></span
   >
+  {#key undone.turn}
   <textarea
    bind:this={commentEl}
    id="note-comment-{editing}"
@@ -193,14 +196,15 @@
    onchange={(e) =>
     applyForm((e.currentTarget as HTMLTextAreaElement).value, tags)}
   ></textarea>
+  {/key}
  </div>
  <label class="field-head"
-  >Tags (comma-separated)<input
+  >Tags (comma-separated){#key undone.turn}<input
    data-draft="note {editing} tags"
    value={tags}
    onchange={(e) =>
     applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
-  /></label
+  />{/key}</label
  >
  {#if trange}
   <fieldset class="time">

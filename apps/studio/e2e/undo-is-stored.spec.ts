@@ -10,7 +10,7 @@ import { trackErrors } from "./track-errors.js";
 
 test.setTimeout(90_000);
 
-const history = (page: Page) => page.getByRole("group", { name: "Note history" });
+const history = (page: Page) => page.getByRole("group", { name: "Edit history" });
 const undo = (page: Page) => history(page).getByRole("button", { name: "Undo note change", exact: true });
 const redo = (page: Page) => history(page).getByRole("button", { name: "Redo note change", exact: true });
 const list = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
