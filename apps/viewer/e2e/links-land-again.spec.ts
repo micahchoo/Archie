@@ -85,3 +85,27 @@ test("a note found by search does not take over the region of the link before it
   await page.locator("button.result", { hasText: other.words }).first().click();
   await expect.poll(() => hash(page)).toBe(`#/geo-map/a/${other.ulid}`);
 });
+
+test("Back from a link in a section returns to that section, also when another one was open", async ({ page, baseURL }) => {
+  await goOffline(page);
+  await page.route(/\/published\/screenshots\/manifest\.json/, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.structures[1].summary = { none: ["See [the other](#/voynich-rosettes)."] };
+    await route.fulfill({ response, json });
+  });
+  await page.goto("./#/screenshots");
+  await beats(page).nth(2).locator(".num").click();
+  await expect.poll(() => hash(page)).toMatch(/^#\/screenshots\/s\//);
+  const third = await hash(page);
+  await beats(page).nth(1).locator(".num").click();
+  await expect.poll(() => hash(page)).not.toBe(third);
+  const second = await hash(page);
+  await beats(page).nth(2).locator(".num").click();
+  await expect.poll(() => hash(page)).toBe(third);
+
+  await beats(page).nth(1).getByRole("link", { name: "the other" }).click();
+  await expect.poll(() => hash(page)).toMatch(/^#\/voynich-rosettes/);
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe(second);
+});
