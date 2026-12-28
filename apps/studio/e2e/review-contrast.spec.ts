@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { openLocalArticle } from "./local-article.js";
 
 const require = createRequire(import.meta.url);
 
@@ -27,6 +28,16 @@ async function paintedContrast(text: Locator): Promise<number> {
   }, png);
 }
 
+/** What axe finds below the WCAG 1.4.3 contrast, in the page or in one part of it. */
+async function contrastFailures(page: Page, within = "html") {
+  await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+  return page.evaluate(async (selector) => {
+    const axe = (window as unknown as { axe: typeof import("axe-core") }).axe;
+    const result = await axe.run(selector, { runOnly: ["color-contrast"] });
+    return result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }));
+  }, within);
+}
+
 test("sample overview text has sufficient contrast and identifies authored titles", async ({ page }) => {
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -45,13 +56,35 @@ test("sample overview text has sufficient contrast and identifies authored title
   expect(titleSize.height).toBeGreaterThan(titleSize.lineHeight * 1.9);
   expect(titleSize.height).toBeLessThanOrEqual(titleSize.lineHeight * 2 + 1);
 
-  await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
-  const failures = await page.evaluate(async () => {
-    const axe = (window as unknown as { axe: typeof import("axe-core") }).axe;
-    const result = await axe.run(document, { runOnly: ["color-contrast"] });
-    return result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }));
-  });
-  expect(failures).toEqual([]);
+  expect(await contrastFailures(page)).toEqual([]);
+});
+
+test("the names of the fields in the details form can be read", async ({ page }) => {
+  await page.goto("/studio/");
+  await page.locator(".librights").click();
+  const drawer = page.getByRole("dialog", { name: "Library details" });
+  await expect(drawer.getByText("Your name", { exact: true })).toBeVisible();
+  expect(await contrastFailures(page, "[role=dialog]")).toEqual([]);
+
+  await drawer.getByRole("tab", { name: /Metadata/ }).click();
+  await drawer.getByRole("button", { name: "Add a field" }).click();
+  await expect(drawer.getByText("dcterms:accessRights")).toBeVisible();
+  expect(await contrastFailures(page, "[role=dialog]")).toEqual([]);
+});
+
+test("a section can be read when another media item is in view", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: /Narrative Not started/ }).click();
+  await expect(page.getByText(/^A section is one passage/)).toBeVisible();
+  expect(await contrastFailures(page, ".spine")).toEqual([]);
+
+  await page.getByTitle("Add a new section to this exhibit's narrative").click();
+  await page.getByRole("textbox", { name: "Section title" }).fill("Letters from the coast");
+  expect(await contrastFailures(page, ".spine")).toEqual([]);
+
+  await page.getByRole("navigation", { name: "Exhibit objects" }).getByRole("button", { name: /0 notes/ }).nth(1).click();
+  await expect(page.getByText(/^Go to /)).toBeVisible();
+  expect(await contrastFailures(page, ".spine")).toEqual([]);
 });
 
 test("the page glow does not fade the text in the middle of the library", async ({ page }) => {

@@ -51,7 +51,8 @@ export function createViewState(deps: ViewStateDeps) {
     currentObjectId: string;
     selected: string | null; // the canvas/inspector selection cursor (ambient; ADR-0011)
     editing: string | null; // FOLLOWS `selected` on real selections, held across Annotorious' null churn (P2-5)
-    creating: DrawTool | null; // the transient armed state for a NEW NOTE (null = not drawing)
+    creating: DrawTool | null; // the shape the next draw makes (null = not drawing)
+    redrawing: string | null; // the note whose region that draw replaces (null = it makes a NEW note)
     hoverNote: string | null; // per-note solo: the note momentarily lit on the canvas (list / marginalia hover)
   }>({
     view: "library",
@@ -60,6 +61,7 @@ export function createViewState(deps: ViewStateDeps) {
     selected: null,
     editing: null,
     creating: null,
+    redrawing: null,
     hoverNote: null,
   });
 
@@ -85,6 +87,12 @@ export function createViewState(deps: ViewStateDeps) {
     s[part] = to;
   }
 
+  /** Arm, reshape or disarm the draw. A redraw lives only as long as its draw, so no way out can leave it behind. */
+  function setCreating(shape: DrawTool | null) {
+    s.creating = shape;
+    if (shape === null) s.redrawing = null;
+  }
+
   // Which object of the exhibit the editor shows. Switching resets the selection cursor + the armed gesture;
   // early-returns (no-op, INCLUDING skipping the onObjectSwitch reset) when already on that object.
   function switchObject(id: string) {
@@ -92,7 +100,7 @@ export function createViewState(deps: ViewStateDeps) {
     move("currentObjectId", id);
     s.selected = null;
     s.editing = null;
-    s.creating = null; // cancel any armed new-note gesture when changing objects
+    setCreating(null); // cancel any armed draw when changing objects
     deps.onObjectSwitch(); // …and any armed pending-placement + narrative frame focus (App-owned transients)
   }
 
@@ -110,7 +118,8 @@ export function createViewState(deps: ViewStateDeps) {
     get editing(): string | null { return s.editing; },
     set editing(v: string | null) { move("editing", v); },
     get creating(): DrawTool | null { return s.creating; },
-    set creating(v: DrawTool | null) { s.creating = v; },
+    set creating(v: DrawTool | null) { setCreating(v); },
+    get redrawing(): string | null { return s.redrawing; },
     get hoverNote(): string | null { return s.hoverNote; },
     set hoverNote(v: string | null) { s.hoverNote = v; },
     // — derivations riding the cursor (live getters over the module-local `$derived`) —
@@ -124,6 +133,8 @@ export function createViewState(deps: ViewStateDeps) {
     canvasIdOf(objId: string): string { return canvasIdFor(deps.baseUrl, s.currentSlug, objId); },
     // — transitions —
     switchObject,
+    /** The next draw replaces this note's region (ADR-0018). A box at first; `creating` can still change the shape. */
+    redraw(noteId: string) { s.redrawing = noteId; setCreating("rectangle"); },
   };
 }
 export type ViewState = ReturnType<typeof createViewState>;

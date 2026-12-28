@@ -32,6 +32,7 @@
     border-radius: 6px;
     padding: 0.2rem 0.55rem;
     font: inherit;
+    white-space: nowrap;
     cursor: pointer;
   }
   button:disabled {

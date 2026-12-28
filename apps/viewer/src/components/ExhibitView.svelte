@@ -30,6 +30,7 @@
   import { locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
+  import { narrow } from "../stacked.js";
   import ObjectGrid from "./ObjectGrid.svelte";
   import Filmstrip from "./Filmstrip.svelte";
   import { lazyComponent } from "../lib/lazy.svelte.js";
@@ -133,7 +134,8 @@
       const l = resolveLayout(exhibit); // sections ⇒ narrative; >1 object ⇒ grid; one ⇒ single
       data = d;
       layout = l;
-      filmstripCollapsed = l.type === "narrative"; // authored narrative read leads → strip starts collapsed
+      // Collapsed where the authored read leads, and where the strip's height comes out of a small screen.
+      filmstripCollapsed = l.type === "narrative" || narrow.current;
       // Narrative owns its own object model (indexObjectId / the spine's internal activeIndex) — seeding
       // selectedObjectId here (as grid/single do) would make an AV objects[0] hijack the top-level
       // `isAV && activeData` branch before the narrative branch is ever reached (MF-2: dead-end trap,
