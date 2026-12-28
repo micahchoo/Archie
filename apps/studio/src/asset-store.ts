@@ -11,7 +11,7 @@
 // and takes no memory. Two things are still copied into memory. Everything on the desktop, because a File made
 // from a native path has no bytes of its own (fs/lazy-file.ts). And thumbnails: they are small, and a grid of
 // copies stays whole when the library under it is removed. The publish, size and original readers are lazy too.
-import { ASSET_PREFIX, canRead, isNotFound, mimeFromName, thumbFileName, thumbMime, type FsDirectory, type FsFile } from "@render/core";
+import { ASSET_PREFIX, canRead, isNotFound, mapLimit, mimeFromName, PUBLISH_CONCURRENCY, thumbFileName, thumbMime, type FsDirectory, type FsFile } from "@render/core";
 import { residentProjectDir, residentPeaksDir } from "./resident-store.js";
 
 export { ASSET_PREFIX };
@@ -62,10 +62,14 @@ export async function saveThumbFile(slug: string, name: string, file: Blob): Pro
  await writeInto(await assetsDir(slug, true, "assets-thumb"), name, file);
 }
 
+/** A file above this is copied when no other is: the desktop app holds all of a file in memory while it copies. */
+const COPY_ALONE = 16 * 1024 * 1024;
+
 /**
  * Copy the media of one exhibit from a published tree into the library in `project`. Returns the names of the
  * files that the source could not give; each of them is then absent here. Rejects when this side cannot store
- * a file, or when the source cannot be listed: that is not the same as a source without media.
+ * a file, or when the source cannot be listed: that is not the same as a source without media. Then every copy
+ * that was begun has ended, so the caller can remove `project` and nothing lands in it afterwards.
  */
 export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, slug: string): Promise<string[]> {
  const missing: string[] = [];
@@ -86,9 +90,11 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
   // A folder that an older Archie also wrote can hold a poster twice. The one with a picture's name is good.
   if (sub === "assets-thumb") names = names.filter((name) => thumbFileName(name) === name || !names.includes(thumbFileName(name)));
   const to = await mediaDirIn(project, slug, sub, true);
-  for (const name of names) {
+  const lost = new Set<string>(), large: string[] = [];
+  const copy = async (name: string, alone: boolean): Promise<void> => {
    const own = sub === "assets-thumb" ? storedAs.get(name) ?? name : name;
    const file = await from.getFile(name).then((f) => f.getFile()).catch(() => null);
+   if (!alone && file !== null && file.size > COPY_ALONE) { large.push(name); return; }
    let given = file !== null && file.size > 0;
    if (given) {
     try {
@@ -99,10 +105,19 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
      await to.remove(own).catch(() => {}); // what was begun; an empty file also reads as absent
     }
    }
-   if (given) continue;
-   missing.push(`${slug}/${sub}/${name}`);
+   if (given) return;
+   lost.add(name);
    await (await source.getFile("exhibits.json")).readable(); // rejects when the whole source has gone, not one file
-  }
+  };
+  // mapLimit rejects while other copies are still running, so a failure is held until it resolves.
+  let failure: { error: unknown } | undefined;
+  await mapLimit(names, PUBLISH_CONCURRENCY, async (name) => {
+   if (failure) return;
+   try { await copy(name, false); } catch (error) { failure ??= { error }; }
+  });
+  if (failure) throw failure.error;
+  for (const name of large) await copy(name, true);
+  for (const name of names) if (lost.has(name)) missing.push(`${slug}/${sub}/${name}`);
  }
  return missing;
 }

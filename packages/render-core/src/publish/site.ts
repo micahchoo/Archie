@@ -1366,19 +1366,17 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
   const src = await migratedFsJsonSource(fs); // Archie-69f9: an older tree migrates on read, not refuses
   const ex = await src.get<ExhibitsJson>("exhibits.json");
   const cards = [...ex.exhibits].sort((a, b) => a.order - b.order);
-  const exhibits: Exhibit[] = [];
-  const logs: Record<string, AnnotationLog> = {};
-  for (const card of cards) {
+  // A folder on a network drive answers each question late, so the exhibits do not wait for each other.
+  const read = await mapLimit(cards, PUBLISH_CONCURRENCY, async (card) => {
     const exDir = await root.getDirectory(card.slug);
     const manifest = await src.get<IIIFManifest>(`${card.slug}/manifest.json`);
     const annotations = await readAnnotationsReport(await exDir.getDirectory("annotations"), "published");
     // Adoption must not replace working data with a silently partial archive. Recovery callers
     // can use the reporting reader on the original filesystem without modifying its bytes.
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);
-    logs[card.slug] = annotations.log;
     const sections = await authoredSections(src, card.slug, manifest);
     const readings = readReadings(await src.getOptional<Reading[]>(`${card.slug}/readings.json`));
-    exhibits.push({
+    const exhibit: Exhibit = {
       id: asExhibitId(card.slug),
       slug: card.slug,
       title: card.title,
@@ -1389,11 +1387,12 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
       ...(card.cover !== undefined ? { cover: card.cover } : {}),
       ...(card.unlisted ? { unlisted: true } : {}), // the UNLISTED lever round-trips via the card (Archie-77b2)
       ...rightsFromIIIF(manifest), // exhibit-level credit/license round-trips via the manifest
-    });
-  }
+    };
+    return { exhibit, log: annotations.log };
+  });
   const library: Library = {
     id: asLibraryId(ex.library.id),
-    exhibits,
+    exhibits: read.map(({ exhibit }) => exhibit),
     ...(ex.library.title !== undefined ? { title: ex.library.title } : {}),
     ...(ex.library.summary !== undefined ? { summary: ex.library.summary } : {}),
     // Library-level credit/license round-trips via exhibits.json (the friendly model shape lives there).
@@ -1403,6 +1402,7 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
     // untrusted read boundary; skip malformed entries per-item, never throw).
     ...(() => { const md = sanitizeMetadataEntries(ex.library.metadata); return md ? { metadata: md } : {}; })(),
   };
+  const logs: Record<string, AnnotationLog> = Object.fromEntries(read.map(({ exhibit, log }) => [exhibit.slug, log]));
   return { library, logs };
 }
 
