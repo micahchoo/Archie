@@ -76,4 +76,10 @@
     nav { gap: var(--space-4); }
     nav a { gap: var(--space-1); }
   }
+  /* The names stay whole. With very large numbers or large letters they take a second line, and the page never scrolls sideways. */
+  @media (max-width: 380px) {
+    nav { flex-wrap: wrap; column-gap: var(--space-2); justify-content: space-between; }
+    nav a { font-size: 0.875rem; }
+    .count { font-size: 0.7rem; }
+  }
 </style>

@@ -82,7 +82,7 @@
   // Note undo/redo (Archie-9da0): the ONE mutation seam — every sess.session note mutation routes
   // through the wire so it lands in the projection-overlay history, plus the ⌘Z/⇧⌘Z window binding
   // (registry rows in shortcuts.ts) and the tool-strip affordance (UndoControls).
-  import { createUndoWire, installUndoKeyboard } from "./undo-wire.js";
+  import { createUndoWire, installUndoKeyboard, type NotesChange } from "./undo-wire.js";
   import type { NoteActsDeps } from "./note-acts.js";
   import type { NotesLook } from "./note-rows.js";
   import { bindingLocationLabel, type LibraryPlace } from "./library-home.js";
@@ -700,6 +700,12 @@
     exhibitActs.offer(act);
     notesAtAct = epochTick;
   }
+  /** For acts of the exhibit that is open now. One can come late: the text of a field is stored on the way out, when
+   *  the next exhibit has taken over already, and that one must not offer it. */
+  function offerUndoHere(): (act: Act) => void {
+    const slug = vs.currentSlug, turn = libraryTurn;
+    return (act) => { if (vs.currentSlug === slug && libraryTurn === turn) offerUndo(act); };
+  }
   function undoAct() {
     void exhibitActs.undo();
     notesAtAct = epochTick;
@@ -847,7 +853,7 @@
       sections: () => (isOpen() && vs.currentExhibit?.sections) || [],
       objects: () => (isOpen() ? vs.OBJECTS : []),
       write: (sections) => { if (isOpen()) setSections(sections); },
-      offerUndo: (act) => { offerUndo(act); focusUndo(); }, // the button that was pressed is often gone
+      offerUndo: (act) => { if (isOpen()) { offerUndo(act); focusUndo(); } }, // the button that was pressed is often gone
       show: (id) => { if (vs.view === "narrative") { vs.sectionId = null; void tick().then(() => { vs.sectionId = id; }); } },
     };
   };
@@ -855,7 +861,7 @@
   const noteStore: NoteActsDeps = {
     wire: { notes: () => undoWire.notes(), changeNotes: (ids, change) => undoWire.changeNotes(ids, change), removeNotes: (ids) => undoWire.removeNotes(ids) },
     offerUndo: (act) => offerUndo(act),
-    show: (id) => { if (vs.view === "notes") focusOn(`[data-note-id="${CSS.escape(id)}"]`); },
+    show: (id) => { if (vs.view === "notes") void tick().then(() => (document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus()); },
   };
   // The narrative shows one item at a time: the one of the section at work. Everything that serves the item in
   // view (its master image, its notes) follows the object cursor, so that is what moves.
@@ -1485,19 +1491,19 @@
     lib.patchExhibit(vs.currentSlug, { readings });
   }
   /** The last reading that was removed here, with the notes that moved to general notes: what Undo puts back. */
-  let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; noteIds: readonly LogicalId[]; chosen: boolean } | null>(null);
+  let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; notes: NotesChange; chosen: boolean } | null>(null);
   function removeReading(reading: Reading) {
-    const noteIds = undoWire.moveReading(reading.id, null);
-    removedReading = { slug: vs.currentSlug, reading, at: currentReadings.findIndex((r) => r.id === reading.id), noteIds, chosen: rdg.active === reading.id };
+    const notes = undoWire.clearReading(reading.id);
+    removedReading = { slug: vs.currentSlug, reading, at: currentReadings.findIndex((r) => r.id === reading.id), notes, chosen: rdg.active === reading.id };
     setReadings(currentReadings.filter((r) => r.id !== reading.id));
   }
   // A new reading of the same name takes the same id, and then there is no place to put the old one back.
   const removedHere = $derived(removedReading?.slug === vs.currentSlug && !currentReadings.some((r) => r.id === removedReading?.reading.id) ? removedReading : null);
   function undoRemoveReading() {
     if (!removedHere) return;
-    const { reading, at, noteIds, chosen } = removedHere;
+    const { reading, at, notes, chosen } = removedHere;
     setReadings([...currentReadings.slice(0, at), reading, ...currentReadings.slice(at)]);
-    undoWire.moveReading(null, reading.id, noteIds);
+    notes.undo();
     if (chosen) rdg.setActive(reading.id); // new notes went there
     removedReading = null;
   }
@@ -1521,7 +1527,7 @@
       many: "media items",
       now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
       put: (patches) => lib.patchObjects(slug, patches),
-      offer: offerUndo,
+      offer: offerUndoHere(),
       show: (ids) => {
         if (vs.view === "editor" && !ids.includes(vs.currentObjectId)) vs.switchObject(ids[0]!);
         focusOn(ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`).join());
@@ -1529,13 +1535,15 @@
     };
   }
   function exhibitDetails(): DetailsOf {
-    const inLibrary = vs.view === "library";
+    // An exhibit is a thing of the library, so the library offers the act too, also after the author went back there.
+    // It is one act in two lines: taken back in one, it has nothing left to say in the other.
+    const turn = libraryTurn, here = vs.view === "library" ? undefined : offerUndoHere();
     return {
       many: "exhibits",
       now: () => new Map(lib.meta.exhibits.map((e) => [e.slug, e])),
       put: (patches) => lib.patchExhibits(patches),
-      offer: inLibrary ? libraryActs.offer : offerUndo,
-      show: (slugs) => focusOn(inLibrary ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
+      offer: (act) => { if (libraryTurn === turn) { libraryActs.offer(act); here?.(act); } },
+      show: (slugs) => focusOn(vs.view === "library" ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
     };
   }
   const libraryDetails: DetailsOf = {
@@ -1664,7 +1672,10 @@
       resync(); // no log write happened — force the re-read so the dragged marker snaps back to the log's truth
       return;
     }
-    undoWire.editNote(a.id as LogicalId, { target: oneTarget(a.target), ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
+    const target = oneTarget(a.target), shown = undoWire.notes().find((r) => r.logicalId === a.id);
+    // The canvas also reports a shape that was only opened and closed. That is no edit, and no step for ⌘Z.
+    if (shown && srcOf(shown.target) === srcOf(target) && selectorValue(shown) === selectorValue({ target })) return;
+    undoWire.editNote(a.id as LogicalId, { target, ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
   };
   const ondelete = (id: string) => {
     // Same gate as onUpdate: deleteNote resolves the linear head and throws on plural heads.

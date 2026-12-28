@@ -20,6 +20,10 @@ async function pick(page: Page, ...at: number[]): Promise<string[]> {
   for (const i of at) { await rows(page).nth(i).click(); ids.push((await rows(page).nth(i).getAttribute("data-note-id"))!); }
   return ids;
 }
+async function toNotes(page: Page) {
+  await page.evaluate(() => { location.hash = `#/${location.hash.split("/")[1]}/notes`; });
+  await expect(rows(page).first()).toBeVisible();
+}
 const stored = async (page: Page, ids: readonly string[]) => (await storedNotes(page)).filter((n) => ids.includes(n.id));
 
 test("a word finds a note on any item, one press opens it there, and Back leads to its row", async ({ page }) => {
@@ -119,6 +123,89 @@ test("several notes get a reading or a tag, or go, in one act that Undo takes ba
   await expect(rows(page)).toHaveCount(before.length);
 });
 
+// ⌘Z in the editor has older steps than an act on this page. They may take back their own change only.
+const comment = (page: Page) => page.locator(".note-editor-region").getByRole("textbox").first();
+async function write(page: Page, id: string, text: string) {
+  await list(page).locator(`[data-note-id="${id}"]`).click();
+  await comment(page).fill(text);
+  await comment(page).blur();
+  await expect.poll(async () => (await stored(page, [id]))[0]!.text).toBe(text);
+}
+for (const act of ["tag", "reading"] as const) {
+  test(`⌘Z in the editor keeps the ${act} that was given on this page`, async ({ page }) => {
+    await keepExample(page, "notes");
+    const [x, y] = await pick(page, 0, 1);
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await write(page, x!, "First text");
+    await page.goBack();
+    await pick(page, 0);
+    if (act === "tag") { await tagField(page).fill("harbour"); await page.keyboard.press("Enter"); }
+    else { await tray(page).getByRole("button", { name: "Move to a reading" }).click(); await page.getByRole("menuitem", { name: /Hoax reading/ }).click(); }
+    const given = (n: { tags: string[]; reading?: string }) => (act === "tag" ? n.tags.includes("harbour") : n.reading === "hoax");
+    await expect.poll(async () => given((await stored(page, [x!]))[0]!)).toBe(true);
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await write(page, y!, "Other text");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.goBack();
+    await expect(list(page).locator(`[data-note-id="${x}"]`)).not.toContainText("First text"); // both edits are taken back
+    await write(page, x!, "Last text");
+    expect((await stored(page, [x!])).map(given)).toEqual([true]);
+    await page.reload();
+    expect((await stored(page, [x!])).map(given)).toEqual([true]);
+  });
+}
+
+for (const act of ["Move to", "Delete"] as const) {
+  test(`the Undo of “${act}” does not store a reading that was removed in the meantime`, async ({ page }) => {
+    await keepExample(page, "notes");
+    await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
+    const [x] = await pick(page, 0);
+    if (act === "Delete") await tray(page).getByRole("button", { name: "Delete" }).click();
+    else { await tray(page).getByRole("button", { name: "Move to a reading" }).click(); await page.getByRole("menuitem", { name: /Hoax reading/ }).click(); }
+    await expect.poll(async () => (await stored(page, [x!]))[0]?.reading).not.toBe("cipher");
+    await page.evaluate(() => { location.hash = location.hash.replace("/notes", ""); });
+    await page.locator("[data-plate-id]").first().click();
+    await page.getByRole("button", { name: /Manage readings/i }).click();
+    const dialog = page.getByRole("dialog", { name: "Readings" });
+    await dialog.getByRole("button", { name: "Remove reading Cipher reading" }).click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await toNotes(page);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => { const [n] = await stored(page, [x!]); return n && (n.reading ?? "general"); }).toBe("general");
+  });
+}
+
+test("the Undo of a tag is no edit: the note keeps its editor and its time", async ({ page }) => {
+  await keepExample(page, "notes");
+  const before = await storedNotes(page);
+  const ids = await pick(page, 0, 3);
+  await tagField(page).fill("harbour");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await stored(page, ids)).every((n) => n.tags.includes("harbour"))).toBe(true);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => storedNotes(page)).toEqual(before);
+});
+
+test("the keyboard stays on the page when an act takes the last row out of the list", async ({ page }) => {
+  await keepExample(page, "notes");
+  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
+  const count = await rows(page).count();
+  const move = async (at: number[]) => {
+    const ids = await pick(page, ...at);
+    await tray(page).getByRole("button", { name: "Move to a reading" }).click();
+    await page.getByRole("menuitem", { name: /Hoax reading/ }).click();
+    await expect.poll(async () => (await stored(page, ids)).every((n) => n.reading === "hoax")).toBe(true);
+  };
+  await move([0]);
+  await expect(rows(page)).toHaveCount(count - 1);
+  await expect(rows(page).first()).toBeFocused();
+  await move([...Array(count - 1).keys()]);
+  await expect(page.getByRole("button", { name: "Show all notes" })).toBeFocused();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(rows(page).first()).toBeFocused();
+});
+
 test("a filter takes hidden notes out of the selection, so Delete never removes one that is not on the screen", async ({ page }) => {
   await keepExample(page, "notes");
   const before = (await storedNotes(page)).length;
@@ -204,6 +291,16 @@ test("on a phone the header is one row, the list starts near the top, and Back f
   expect(new Set(links.map(([top]) => top)).size).toBe(1);
   expect(Math.max(...links.map(([, right]) => right!))).toBeLessThanOrEqual(390);
   expect((await rows(page).first().boundingBox())!.y).toBeLessThan(844 / 4);
+  for (const width of [390, 320]) { // each filter says what it is, in full
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.locator(".choices select").evaluateAll((all) => all.filter((s) => {
+      const select = s as HTMLSelectElement, css = getComputedStyle(select), pen = document.createElement("canvas").getContext("2d")!;
+      pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const arrow = 20;
+      return pen.measureText(select.selectedOptions[0]!.text).width > select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - arrow;
+    }).map((s) => (s as HTMLSelectElement).selectedOptions[0]!.text)), `at ${width} px`).toEqual([]);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   const far = rows(page).nth(30);
   await far.scrollIntoViewIfNeeded();
   await far.click();

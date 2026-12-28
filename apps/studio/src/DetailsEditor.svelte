@@ -113,6 +113,18 @@
   }
 </script>
 
+{#snippet danger()}
+  {#if onremove}
+    <div class="danger" bind:this={dangerEl}>
+      {#if confirming}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
+      <button type="button" class="remove" class:confirming disabled={readonly} onclick={onRemoveClick} onblur={() => (confirming = false)}
+        aria-describedby={confirming ? `${uid}-warning` : undefined}>
+        {confirming ? "Remove it anyway" : removeLabel}
+      </button>
+    </div>
+  {/if}
+{/snippet}
+
 <div class="details" class:in-place={inPlace}>
   {#if readonly && readonlyWhy}
     <p class="ro-note">{readonlyWhy}</p>
@@ -169,15 +181,7 @@
         <span class="hint">People with the direct link can still open it — it just won’t appear in the gallery, the all-images wall, or the sitemap.</span>
       </label>
     {/if}
-    {#if onremove}
-      <div class="danger" bind:this={dangerEl}>
-        {#if confirming}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
-        <button type="button" class="remove" class:confirming onclick={onRemoveClick} onblur={() => (confirming = false)}
-          aria-describedby={confirming ? `${uid}-warning` : undefined}>
-          {confirming ? "Remove it anyway" : removeLabel}
-        </button>
-      </div>
-    {/if}
+    {#if !inPlace}{@render danger()}{/if}
   </fieldset>
   </div>
   <div
@@ -192,6 +196,7 @@
       <MetadataEditor {entries} {scope} level={levelOf(scope)} onchange={onmetadata} />
     </fieldset>
   </div>
+  {#if inPlace}{@render danger()}{/if}
 </div>
 
 <style>
@@ -206,7 +211,7 @@
   .panel { min-width: 0; }
   .panel[hidden] { display: none; }
   .in-place { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 34rem)); align-items: start; gap: var(--space-6) var(--space-12); }
-  .in-place > .ro-note { grid-column: 1 / -1; }
+  .in-place > :is(.ro-note, .danger) { grid-column: 1 / -1; }
   .in-place .fields { gap: var(--space-5); }
   .in-place .remove { width: auto; }
   h2 { margin: 0 0 var(--space-3); font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; line-height: 1.2; }

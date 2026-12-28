@@ -153,6 +153,39 @@ test("the license, the gallery and Undo work in place, and there is no dialog", 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("a change that is stored on the way to another exhibit is not offered there, and in the library it can be taken back", async ({ page }) => {
+  await keepExample(page, "about");
+  const { title } = await storedFacts(page);
+  await box("Title")(page).fill("Renamed");
+  await expect(box("Title")(page)).toBeFocused();
+  await goTo(page, "voynich-rosettes/about");
+  await expect(page.getByRole("heading", { level: 1, name: "The Rosettes" })).toBeVisible();
+  await expect(box("Title")(page)).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await storedFacts(page)).title).toBe("Renamed");
+  await page.waitForTimeout(700); // the title is stored after a delay, so a wrong Undo would come now
+  expect((await storedFacts(page)).title).toBe("Renamed");
+
+  await page.getByRole("button", { name: /Exhibits/ }).click();
+  await expect(page.getByText(`Changed the title of “${title}”.`)).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await storedFacts(page)).title).toBe(title);
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+});
+
+test("the details of an item that are stored on the way out are not offered in the next exhibit", async ({ page }) => {
+  await keepExample(page, "about");
+  await goTo(page, COPY);
+  await page.locator("[data-plate-id]").first().click();
+  await page.getByRole("textbox", { name: "Description" }).fill("Of this item");
+  await goTo(page, "voynich-rosettes/about");
+  await expect(page.getByRole("heading", { level: 1, name: "The Rosettes" })).toBeVisible();
+  await expect(box("Title")(page)).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+});
+
 test("the pencil on a card leads to the page, and Back to the card", async ({ page }) => {
   await keepExample(page, "about");
   await page.getByRole("button", { name: /Exhibits/ }).click();
@@ -178,4 +211,29 @@ test("on a phone the header is one row and the form fits", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   expect((await box("Title")(page).boundingBox())!.y).toBeLessThan(844 / 4);
+});
+
+test("Delete is the last thing on the page, at every width", async ({ page }) => {
+  await keepExample(page, "about");
+  for (const width of [1440, 800, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [last, others] = await page.locator("main").evaluate((main) => {
+      const all = [...main.querySelectorAll("button, input, textarea, select")].filter((c) => c.checkVisibility());
+      const end = all.at(-1)!, top = end.getBoundingClientRect().top;
+      return [end.textContent!.trim(), all.slice(0, -1).filter((c) => c.getBoundingClientRect().bottom > top).length] as const;
+    });
+    expect([last, others], `at ${width} px`).toEqual(["Delete exhibit…", 0]);
+  }
+});
+
+test("at 320 px no page of an exhibit scrolls sideways", async ({ page }) => {
+  await keepExample(page, "about");
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const name of ["About", "Items", "Notes", "Narrative"] as const) {
+    await toPage(page, name);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBe(320);
+    const links = await tabs(page).getByRole("link").evaluateAll((all) => all.map((a) => a.getBoundingClientRect()).map((r) => [r.left, r.right]).flat());
+    expect(Math.min(...links)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...links)).toBeLessThanOrEqual(320);
+  }
 });

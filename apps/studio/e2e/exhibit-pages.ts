@@ -31,12 +31,12 @@ export const storedElsewhere = (page: Page, slug = COPY): Promise<string> => rea
   return JSON.stringify({ ...meta, exhibits: meta.exhibits.filter((e: any) => e.slug !== slug) });
 }, slug));
 
-export interface StoredNote { id: string; text: string; tags: string[]; reading?: string }
+export interface StoredNote { id: string; text: string; tags: string[]; reading?: string; by: string; at: string }
 export const storedNotes = (page: Page, slug = COPY): Promise<StoredNote[]> => readStored(() => page.evaluate(async ([slug, coreUrl]) => {
   const store = await import("/studio/src/store.ts" as string);
   const { AnnotationSession, commentTextOf, tagsOf } = await import(/* @vite-ignore */ coreUrl!);
   const session = await AnnotationSession.load(await store.openExhibitAnnotationsDir(slug), "verifier");
-  return session.notes().map((r: any) => ({ id: r.logicalId, text: commentTextOf(r) ?? "", tags: tagsOf(r), ...(r.reading ? { reading: r.reading } : {}) }));
+  return session.notes().map((r: any) => ({ id: r.logicalId, text: commentTextOf(r) ?? "", tags: tagsOf(r), by: r.lastEditor, at: r.modifiedAt, ...(r.reading ? { reading: r.reading } : {}) }));
 }, [slug, CORE_URL]));
 
 /** From the library to the facts of one exhibit, by the pencil on its card, and back. */

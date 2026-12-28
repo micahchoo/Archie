@@ -44,7 +44,8 @@ carry forward from the head unless the input overrides them; for `reading`/`emph
 normalizes to `true | undefined` (`false`/`null` clear it). An edit never carries `mergeParents` —
 a named `{drop}` in the `_editCarry` sentinel (`log.ts:145-161`; see C14). Editing a tombstoned
 note throws (`log.ts:170-172`; resurrection is undefined in v1). The one way back is `restoreRecord`: it takes the delete itself back, as a
-new version with the content, editor and time from before it.
+new version with the content, editor and time from before it. An edit is taken back the same way (`put-back.ts`): only
+what it changed, and without what somebody changed since.
 
 ### C3 — A delete is a tombstone version, never a removal
 `appendDelete` (`log.ts:229-245`) appends `deleted: true`, `version: head.version + 1`,

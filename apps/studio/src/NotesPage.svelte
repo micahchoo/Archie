@@ -115,7 +115,18 @@
     acts.tag(chosen, field.value);
     field.value = "";
   }
-  const moves = $derived([...kinds].map(([id, k]) => ({ label: `${k.badge} ${k.name}`, run: () => acts.move(chosen, readings.find((r) => r.id === id) ?? null) })));
+  /** An act can take notes out of a filtered list, and with them the control that had the keyboard. It goes to the row
+   *  that took the place of the first one, or to what is there when no row is left. */
+  function move(to: Reading | null) {
+    const at = listed.findIndex((r) => r.id === chosen[0]);
+    acts.move(chosen, to);
+    void tick().then(() => {
+      if (chosen.length > 0) return;
+      const next = listed[Math.min(at, listed.length - 1)];
+      ((next && rowOf(next.id)) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus();
+    });
+  }
+  const moves = $derived([...kinds].map(([id, k]) => ({ label: `${k.badge} ${k.name}`, run: () => move(readings.find((r) => r.id === id) ?? null) })));
   $effect(() => { if (!canWrite && selecting) untrack(() => select(false)); });
 
   function onKey(e: KeyboardEvent) {
@@ -152,26 +163,26 @@
         <div class="search-field">
           <label>
             <span class="glass" aria-hidden="true">⌕</span>
-            <input type="search" placeholder="Search notes and tags" aria-label="Search notes and tags" autocomplete="off" bind:value={look.search} oninput={fromTop} />
+            <input type="search" placeholder="Search notes and tags" aria-label="Search notes and tags" autocomplete="off" data-notes-rest={listed.length > 0 || undefined} bind:value={look.search} oninput={fromTop} />
           </label>
           {#if look.search}<button type="button" class="clear" onclick={() => { look.search = ""; fromTop(); }} aria-label="Clear search" title="Clear search">✕</button>{/if}
         </div>
         <div class="sort-field choices">
           {#if readings.length > 0}
             <select bind:value={look.reading} onchange={fromTop} aria-label="Show notes of">
-              <option value="">All readings</option>
+              <option value="">{narrow.current ? "Readings" : "All readings"}</option>
               {#each kinds as [id, k] (id)}<option value={id}>{k.badge} {k.name}</option>{/each}
             </select>
           {/if}
           {#if withNotes.size > 1}
             <select bind:value={look.itemId} onchange={fromTop} aria-label="Show notes on">
-              <option value="">All items</option>
+              <option value="">{narrow.current ? "Items" : "All items"}</option>
               {#each objects as o (o.id)}{#if withNotes.has(o.id)}<option value={o.id}>{o.label}</option>{/if}{/each}
             </select>
           {/if}
           <select bind:value={look.order} onchange={fromTop} aria-label="Sort notes">
-            <option value="newest">Newest first</option>
-            <option value="item">In item order</option>
+            <option value="newest">{narrow.current ? "Newest" : "Newest first"}</option>
+            <option value="item">{narrow.current ? "Item order" : "In item order"}</option>
           </select>
         </div>
         <span class="found" role="status">{filtered ? `${listed.length} of ${rows.length}` : ""}</span>
@@ -180,7 +191,7 @@
     {/if}
 
     {#if listed.length === 0}
-      <p class="none">No notes match. <button type="button" class="text-link" onclick={showAll}>Show all notes</button></p>
+      <p class="none">No notes match. <button type="button" class="text-link" data-notes-rest onclick={showAll}>Show all notes</button></p>
     {/if}
     <ul class="list" class:plain={readings.length === 0} aria-label="Notes of this exhibit" bind:this={list}>
       {#each listed as r (r.id)}
@@ -284,8 +295,8 @@
     .page { --row: 6.25rem; flex: none; min-height: 100vh; }
     .tools { flex-wrap: wrap; gap: var(--space-2); padding-inline: var(--space-4); }
     .search-field { flex: 1; width: auto; min-width: 0; min-height: 36px; }
-    .choices { order: 3; flex: 1 0 100%; }
-    .choices select { flex: 1; min-height: 36px; }
+    .choices { order: 3; flex: 1 0 100%; flex-wrap: wrap; }
+    .choices select { flex: 1 1 6.5rem; min-height: 36px; }
     .found:empty { display: none; }
     .pick { margin: 0; }
     .list { flex: 1 0 auto; overflow: visible; }

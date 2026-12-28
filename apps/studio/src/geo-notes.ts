@@ -10,7 +10,7 @@ import {
 } from "@render/core";
 
 /** The selector `value` string off a record's target (xywh / polygon fragment), or "" if absent. */
-export const selectorValue = (r: AnnotationRecord): string =>
+export const selectorValue = (r: Pick<AnnotationRecord, "target">): string =>
   ((r.target as { selector?: { value?: string } } | undefined)?.selector?.value) ?? "";
 
 // Geo readout (geo-annotation, Q5): the region's CENTRE lng/lat. Prefer the stored geo-truth (archie:geo,
