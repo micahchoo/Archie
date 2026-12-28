@@ -392,7 +392,6 @@ test("an item shows its own credit and licence, and an exhibit its own", async (
   await expect(page.locator(".overview")).toContainText("Beinecke Rare Book and Manuscript Library");
   await page.locator("archie-viewer").evaluate((el) => el.setAttribute("target", "#/voynich/o/ex-voynich.o12"));
   await expect(page.locator(".player")).toContainText("Elias Schwerdtfeger");
-  await page.locator(".player summary").first().click();
   await expect(page.locator('.player a[href*="creativecommons.org"]').first()).toBeVisible();
 });
 

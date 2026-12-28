@@ -66,12 +66,7 @@
   .meta { margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
   .row { display: flex; flex-direction: column; gap: 2px; }
 
-  /* The key: tracked uppercase chrome, quiet. */
-  dt {
-    font-family: var(--font-ui), monospace; font-size: 0.62rem; font-weight: 500;
-    letter-spacing: 0.18em; text-transform: uppercase;
-    color: var(--ink-paper-muted);
-  }
+  dt { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   dd { margin: 0; font-family: var(--font-body), sans-serif; font-size: 0.86rem; line-height: 1.6; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
 
   /* Repeat delimiter: a middot in its own fixed gutter, the value block beside it. Because the value

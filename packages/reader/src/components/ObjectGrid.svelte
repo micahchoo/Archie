@@ -5,9 +5,8 @@
   // Selecting a card opens its Reader.
   import { onMount, tick } from "svelte";
   import { useReader } from "../reader.svelte.js";
-  import { metadataRows, type AObject, type RightsFields } from "@render/core";
+  import type { AObject, RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
-  import Facts from "./Facts.svelte";
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import GridToolbar from "./GridToolbar.svelte";
@@ -87,11 +86,6 @@
       if (!scroller) return; // the visitor has already gone on
     }
   });
-
-  // EXHIBIT-level descriptive metadata (Archie-b50f), folded under the credit. Object
-  // metadata is deliberately NOT surfaced here: it belongs to the object you opened, and a per-card
-  // "Details" affordance would compete with the one job of this surface (choose something to read).
-  const exhibitMeta = $derived(metadataRows(rights));
 </script>
 
 <main class="overview" bind:this={scroller} use:natural>
@@ -100,7 +94,6 @@
     <h1>{title}</h1>
     {#if summary}<p class="summary">{summary}</p>{/if}
     <p class="credit-row"><Credit {rights} tone="canvas" /></p>
-    <Facts heading="About this exhibit" groups={[{ name: "Exhibit", rows: exhibitMeta }]} />
   </header>
 
   {#if objects.length === 0}

@@ -55,21 +55,12 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
     await expect(page.locator(".choice button", { hasText: /Notes/ })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("the credit is always shown; only the metadata folds", async ({ page }) => {
+  test("the credit is always shown, and the other facts of the exhibit are on its About page", async ({ page }) => {
     // The MUST-display half. This must be visible with no interaction at all.
     await expect(page.locator(".credit-row")).toBeVisible();
     await expect(page.locator(".credit .line").first()).toBeVisible();
-
-    const fold = page.locator("details.facts");
-    await expect(fold).toBeVisible();
-    // Closed by default — that is the header-shrinking half of the fix.
-    await expect(fold).not.toHaveAttribute("open", /.*/);
-    await expect(fold.locator("dl")).toBeHidden();
-
-    // Non-vacuity: the fixture must actually carry rows, or "hidden" says nothing. voynich-reading
-    // carries three dcterms entries and none of them echoes the credit, so none is demoted away.
-    await fold.locator("summary").click();
-    await expect(fold).toHaveAttribute("open", /.*/);
-    await expect(fold.locator("dl .row")).toHaveCount(3);
+    await page.getByRole("link", { name: "About", exact: true }).click();
+    // voynich-reading carries three dcterms entries and none of them echoes the credit, so none is left out.
+    await expect(page.locator(".about-page dl .row")).toHaveCount(3);
   });
 });
