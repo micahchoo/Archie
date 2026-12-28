@@ -117,7 +117,7 @@ test("a reload keeps a note that could not be stored, and when the browser canno
   await reload();
   await expect.poll(() => native.length).toBe(1); // the question, which the author answers with Stay
   native.length = 0;
-  const note = page.getByRole("list", { name: "Notes on this object" }).getByText("Written on a full disk");
+  const note = page.getByRole("list", { name: "Notes on this item" }).getByText("Written on a full disk");
   await expect(note).toBeVisible();
 
   await page.evaluate(() => { (window as any).parkingFull = false; });
