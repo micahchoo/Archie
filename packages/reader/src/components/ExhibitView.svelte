@@ -58,10 +58,10 @@
     t?: string;
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
      *  so the shell falls back to the Gallery / the single exhibit. */
-    ondegrade: () => void;
+    ondegrade: (slug: string) => boolean;
   } = $props();
 
-  let status = $state<"loading" | "ready">("loading");
+  let status = $state<"loading" | "ready" | "failed">("loading");
   let data = $state<PublishedExhibit | null>(null);
   let layout = $state<LayoutDescriptor | null>(null);
   const objects = $derived(layout?.objects ?? []);
@@ -127,7 +127,9 @@
     finderOpen = true;
   }
 
-  onMount(async () => {
+  onMount(load);
+  async function load() {
+    status = "loading";
     try {
       const d = await library.loadPublishedExhibit(slug);
       const secs = d.sections; // narrative spine round-tripped from the published manifest
@@ -169,10 +171,10 @@
     } catch {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
       // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit,
-      // never a dead full-screen error.
-      ondegrade();
+      // never a dead full-screen error. An exhibit that the library does hold stays here, and says so.
+      if (!ondegrade(slug)) status = "failed";
     }
-  });
+  }
 
   /**
    * V4 (Archie-4635): a missed target degraded the VIEW but left the dead address in the bar — so a reader
@@ -577,6 +579,8 @@
 <div class="exhibit" onscrollcapture={keepSoon} oninput={keepSoon} onchange={keepSoon}>
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
+{:else if status === "failed"}
+  <Status error text="This exhibit couldn’t be loaded. The site that holds it may not answer, or its data may be damaged." action={{ label: "Try again", run: load }} />
 {:else if data && layout}
   {#if data.incomplete}
     <!-- Issue 23 (READPOLICY): an authored layer (a base/per-reading note sidecar, or readings.json) FAILED

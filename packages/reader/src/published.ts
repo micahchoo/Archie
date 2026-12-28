@@ -9,7 +9,7 @@ import {
   loadPortableExhibit, loadPortableGallery, readExhibitTree,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
-  openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
+  FailedReadError, openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
   migratingJsonSource, validateArchieMarker,
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
@@ -155,6 +155,13 @@ export function bootErrorMessage(mode: Exclude<ViewerMode, "portable">): string 
     case "broken":
       return "This library’s data couldn’t be read — the site looks broken, not your connection. Reload to try again; if it keeps failing, whoever published this site needs to publish it again.";
   }
+}
+
+/** The same words for a library that a page chose, from the error of opening it. A fetch that got no answer throws
+ *  a TypeError, or a DOMException when it waited too long. */
+export function libraryFailure(e: unknown): string {
+  const cause = e instanceof FailedReadError ? e.cause : e;
+  return bootErrorMessage(cause instanceof TypeError || cause instanceof DOMException ? "offline" : "broken");
 }
 
 /**

@@ -124,3 +124,26 @@ test("an image whose picture cannot load says so, keeps its notes, and can be tr
   await expect(page.getByText("Loading the image…")).toHaveCount(0);
   expect(await viewers.count(), "the first viewer is gone").toBe(before);
 });
+
+for (const [fault, answer] of [["does not answer", { status: 500 }], ["is damaged", { status: 200, body: '{"items": [' }]] as const)
+  for (const many of [true, false])
+    test(`an exhibit whose data ${fault} says so, in a library of ${many ? "many" : "one"}`, async ({ page }) => {
+      await goOffline(page);
+      if (!many) await page.route("**/published/exhibits.json*", async (route) => {
+        const library = await (await route.fetch()).json() as { exhibits: { slug: string }[] };
+        return route.fulfill({ json: { ...library, exhibits: library.exhibits.filter((e) => e.slug === "voynich") } });
+      });
+      let asked = 0;
+      await page.route("**/published/voynich/manifest.json*", (route) => { asked += 1; return route.fulfill(answer); });
+      await page.goto("./#/voynich");
+      const said = page.getByRole("alert");
+      await expect(said).toContainText("This exhibit couldn’t be loaded.");
+      await expect(page.getByText("isn’t in this library")).toHaveCount(0);
+      expect(asked).toBe(1);
+      await expect(page).toHaveURL(/#\/voynich$/);
+      if (many) await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveAttribute("href", "#/");
+      await page.unroute("**/published/voynich/manifest.json*");
+      await said.getByRole("button", { name: "Try again" }).click();
+      await expect(page.locator("button.object").first()).toBeVisible();
+      await expect(said).toHaveCount(0);
+    });

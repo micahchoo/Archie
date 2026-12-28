@@ -2,8 +2,8 @@
 // switches the Viewer's read path to the in-memory Filesystem (core's loadPortableExhibit) with media
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
-import { createOpenLibrary, modeFromProbe, bootErrorMessage, mergeGalleries, type HomeLibrary } from "./published.js";
+import { FailedReadError, MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
+import { createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, mergeGalleries, type HomeLibrary } from "./published.js";
 
 /** What Archie's own site gives its reader; this browser has no Studio library. */
 const CANONICAL_BASE = "https://archie.example/viewer/published/";
@@ -198,6 +198,18 @@ describe("bootErrorMessage — offline vs deploy-problem copy (Archie-a2b9)", ()
     // boot() reaches bootErrorMessage with "hosted" when exhibits.json probes fine yet loadGallery threw
     // (NotAnArchieLibraryError from a wrong-version archie.json marker) — same republish-to-fix copy.
     expect(bootErrorMessage("hosted")).toBe(bootErrorMessage("broken"));
+  });
+});
+
+describe("libraryFailure — why the library that a page chose does not open", () => {
+  it("blames the connection only when nothing answered", () => {
+    expect(libraryFailure(new FailedReadError("archie.json", new TypeError("Failed to fetch")))).toBe(bootErrorMessage("offline"));
+    expect(libraryFailure(new FailedReadError("archie.json", new DOMException("timed out", "TimeoutError")))).toBe(bootErrorMessage("offline"));
+    expect(libraryFailure(new TypeError("Failed to fetch"))).toBe(bootErrorMessage("offline"));
+  });
+  it("says that the site is broken when it answered with something else than a library", () => {
+    for (const e of [new SyntaxError("Unexpected token <"), new Error("no such file: exhibits.json"), new FailedReadError("exhibits.json", new Error("HTTP 500"), { status: 500 })])
+      expect(libraryFailure(e)).toBe(bootErrorMessage("broken"));
   });
 });
 

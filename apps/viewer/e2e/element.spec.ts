@@ -149,12 +149,22 @@ test.describe("what the page asks for", () => {
     await expect(heading(page, "Archie Library")).toBeVisible();
     await expect(viewer(page).getByRole("button", { name: "Open another library" })).toHaveCount(0);
     await set(page, "src", "/viewer/nowhere/");
-    await expect(viewer(page).getByRole("alert")).toHaveText("This library can’t be shown right now.");
+    await expect(viewer(page).getByRole("alert")).toContainText("This library’s data couldn’t be read");
     await expect(viewer(page).locator('input[type="file"], a.card')).toHaveCount(0);
     await set(page, "src", "published/"); // relative to the page
     await expect(viewer(page).locator("a.card")).toHaveCount(6);
     await set(page, "src", null);
     await expect(viewer(page).locator('input[type="file"]')).toHaveCount(1);
+  });
+
+  test("a library whose list is damaged says why, and Reload opens it once it is whole", async ({ page }) => {
+    await page.route(/\/published\/exhibits\.json/, (route) => route.fulfill({ body: "<html>" }));
+    await openPage(page, `<archie-viewer ${PUBLISHED}></archie-viewer>`);
+    const said = viewer(page).getByRole("alert");
+    await expect(said).toContainText("This library’s data couldn’t be read");
+    await page.unroute(/\/published\/exhibits\.json/);
+    await said.getByRole("button", { name: "Reload" }).click();
+    await expect(viewer(page).locator("a.card")).toHaveCount(6);
   });
 
   test("a file: from the page, from the visitor, and one that is no library", async ({ page }) => {
