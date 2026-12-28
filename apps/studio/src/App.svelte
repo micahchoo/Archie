@@ -165,12 +165,19 @@
   // lands with OTHERS' notes in it, or the first share/publish action — never at boot, always skippable.
   // `pendingAfterIdentity` lets a trigger resume its own action (e.g. opening Publish) once the prompt
   // closes, whether the user named themselves or skipped — skip does NOT persist (identity stays null),
-  // so the same trigger asks again next time (the "gentle re-prompt" the component's header comments).
+  // so the next visit asks again (the "gentle re-prompt" the component's header comments).
   let identityPromptOpen = $state(false);
   let pendingAfterIdentity: (() => void) | null = null;
+  let identitySkipped = false; // this visit only: gone when the page reloads
   function maybePromptIdentity(after: () => void) {
     if (identity === null) { pendingAfterIdentity = after; identityPromptOpen = true; }
     else after();
+  }
+  /** Publish and Export are repeated in one sitting, so a skip answers them until the next visit.
+   *  Another person's library does not use this: its notes are a new reason to want a name. */
+  function maybePromptIdentityOnce(after: () => void) {
+    if (identitySkipped) after();
+    else maybePromptIdentity(after);
   }
   function resumePendingIdentity() {
     identityPromptOpen = false;
@@ -183,7 +190,8 @@
     resumePendingIdentity();
   }
   function onIdentitySkip() {
-    resumePendingIdentity(); // identity stays null — nothing persisted, so the next trigger asks again
+    identitySkipped = true; // identity stays null — nothing persisted, so the next visit asks again
+    resumePendingIdentity();
   }
   /** Permanent identity edit from Library Details (the other 2bf1 surface) — an explicit name/clear,
    *  distinct from skip: clearing here writes "" (anonymous), same as IDENTITY_KEY's existing semantics,
@@ -2177,9 +2185,9 @@
          first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
          which is what made that surface unreadable. -->
     <div class="publish-entry">
-      <button class="publish-signal" onclick={() => maybePromptIdentity(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
+      <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
       <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
-        onclick={() => maybePromptIdentity(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
+        onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
     </div>
     <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
       onsettings={() => (settingsOpen = true)} />
