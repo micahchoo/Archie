@@ -23,6 +23,7 @@
   // The reader is online, as a visitor's is: a picture on another server shows, or says that it could not
   // load. A file that is missing from the tree cannot hide behind the published copy of it: previewTree
   // gives the tree no web address.
+  import { untrack } from "svelte";
   import type { Filesystem } from "@render/core";
 
   interface Props {
@@ -56,7 +57,9 @@
     void (async () => {
       try {
         // Both halves in parallel: the element module and the tree projection are independent.
-        const [, tree] = await Promise.all([import("@render/archie-viewer"), previewtree()]);
+        // Untracked: building the tree stores the edits that are not stored yet, and so writes the state that it
+        // reads. This effect would then run again for its own save, without end, and the preview would never show.
+        const [, tree] = await Promise.all([import("@render/archie-viewer"), untrack(previewtree)]);
         if (cancelled) return;
         const el = document.createElement("archie-viewer") as HTMLElement & {
           openLibraryFs(fs: Filesystem): Promise<void>;
