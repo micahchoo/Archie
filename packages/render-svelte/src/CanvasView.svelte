@@ -7,7 +7,7 @@
   // the surface to $state and lifecycle callbacks.
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
-  import { rectCenter, type FrameOverlay, type MarkerStyle, type ReadSurface, type ScreenRect } from "@render/mount/read";
+  import { rectCenter, type FrameOverlay, type MarkerStyle, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
   import { dotsVisibleForBand, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
   import { createCanvasController, createDotLayer, type CanvasController, type DotLayer } from "./controller.js";
@@ -19,6 +19,7 @@
     locator = false,
     source,
     tileSource,
+    small,
     annotations = [],
     selected = $bindable<string | null>(null),
     focus = null,
@@ -27,12 +28,12 @@
     styleOf,
     frame,
     onzoom,
-    onfail,
+    onsettled,
     onpicture,
     dots,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
-    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; onPicture: (arrived: boolean) => void }) => Promise<ReadSurface>;
+    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void }) => Promise<ReadSurface>;
     /** True while a change of `selected` must not move the view. */
     keepView?: () => boolean;
     /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
@@ -43,6 +44,9 @@
     /** A structured tile-source descriptor (geo-annotation extension) — when set, mounts a slippy-map
      *  basemap surface instead of the `source` image/IIIF string. */
     tileSource?: TileSourceDescriptor;
+    /** A small copy of the picture that the browser probably has: it is in the picture's place until that is drawn.
+     *  Only for a mount that can do this: the read-only one. */
+    small?: SmallPicture | undefined;
     annotations?: W3CAnnotation[];
     selected?: string | null;
     /** A region fragment to fit the viewport to, independent of selection — a narrative Section's camera
@@ -65,9 +69,9 @@
      *  artefact" vs. the viewer's canvas-corner overlays are contradictory idioms; see App.svelte /
      *  Reader.svelte for where each surface actually renders the cue). */
     onzoom?: (ratio: number) => void;
-    /** The media could not be opened. The canvas says so itself; this is for a host that waits for it. */
-    onfail?: () => void;
-    /** Whether there is a picture to see. A host that draws over the picture must not draw over what the canvas says
+    /** The picture has arrived or has failed, for a host that waits for it. Can be called more than once. */
+    onsettled?: (() => void) | undefined;
+    /** Whether there is a picture to see, the small copy included. A host that draws over the picture must not draw over what the canvas says
      *  in its place. */
     onpicture?: (here: boolean) => void;
     /** LOD reading aid (Archie-c1d9): a location dot per note. At the FAR band a small dot is drawn at
@@ -129,7 +133,9 @@
   let status = $state<"loading" | "ready" | "error">("loading");
   // An open viewer is blank until the first part of the picture is here.
   let picture = $state<"waiting" | "here" | "failed">("waiting");
-  $effect(() => onpicture?.(picture === "here"));
+  let smallHere = $state(false);
+  const seen = $derived(status === "ready" && (smallHere || picture === "here"));
+  $effect(() => onpicture?.(seen));
   const what = $derived(tileSource ? "map" : "image");
   const failure = $derived(`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`);
 
@@ -138,12 +144,14 @@
     close(); // "Try again" can follow a viewer that did open
     status = "loading";
     picture = "waiting";
+    smallHere = false;
     try {
-      surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), onPicture: (arrived) => { picture = arrived ? "here" : "failed"; } });
+      surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), ...(small ? { small } : {}),
+        onPicture: (arrived) => { picture = arrived ? "here" : "failed"; onsettled?.(); },
+        onSmall: (here) => { smallHere = here; if (!here) place(); },
+      });
       if (destroyed) { surface.destroy(); surface = undefined; return; } // unmounted mid-mount (remount race) — tear down here; onDestroy's controller was still undefined
-      surface.setAnnotations(annotations);
       if (styleOf) surface.setStyle(styleOf);
-      if (frame !== undefined) surface.setFrame(frame);
       controller = createCanvasController(surface, { zoomOnSurfaceSelect: zoomOnSelect });
       controller.onSelectChange((id) => {
         selected = id;
@@ -151,13 +159,7 @@
       // Far-band dot solver: solved frames (band + rects) flow into the template's $state.
       dotLayer = createDotLayer(surface, () => dots);
       offDots = dotLayer.onSolve(({ band, rects }) => { dotBand = band; dotRects = rects; dotOrigin = el.getBoundingClientRect(); });
-      if (selected !== null) controller.select(selected);
-      // Mount-gap catch-up for the focus region (a narrative Section.start, ADR-0005): the focus
-      // $effect below only fires on focus CHANGES, but a REMOUNT (switching objects via {#key canvasId}) sets
-      // `focus` BEFORE this async mount resolves — surface was undefined when the effect first ran, and it
-      // is not reactive, so it never re-fires. Fit it once here, or a cross-object navigate (studio's
-      // narrative card → another object, and the viewer's cross-object section) never frames its region.
-      if (focus) surface.fitRegion(focus);
+      place();
       // Re-read everything that depends on the viewport as it moves: marginalia rects, zoom cue, far-band dots.
       offViewport = surface.onViewportChange(() => { emitRects(); emitZoom(); dotLayer?.requestSolve(); });
       emitRects();
@@ -169,8 +171,21 @@
       if (destroyed) return; // the visitor left while it opened, and that took its file away: nothing failed
       console.error("Archie: the canvas could not open —", e);
       status = "error";
-      onfail?.();
+      onsettled?.();
     }
+  }
+  /** Put on the picture what lies on it, and the camera where it belongs. */
+  function place() {
+    if (!surface || !controller) return;
+    surface.setAnnotations(annotations);
+    if (frame !== undefined) surface.setFrame(frame);
+    if (selected !== null) controller.select(selected);
+    // Mount-gap catch-up for the focus region (a narrative Section.start, ADR-0005): the focus
+    // $effect below only fires on focus CHANGES, but a REMOUNT (switching objects via {#key canvasId}) sets
+    // `focus` BEFORE this async mount resolves — surface was undefined when the effect first ran, and it
+    // is not reactive, so it never re-fires. Fit it once here, or a cross-object navigate (studio's
+    // narrative card → another object, and the viewer's cross-object section) never frames its region.
+    if (focus) surface.fitRegion(focus);
   }
 
   // Read the reactive props FIRST, before any `surface?.`/`if (surface)` guard — otherwise the
@@ -223,8 +238,9 @@
   {#if status === "error"}
     <div class="overlay"><Status error text={failure} action={{ label: "Try again", run: open }} /></div>
   {:else if picture === "waiting"}
-    <!-- Once the viewer is open the notes can be used, so this takes no clicks. -->
-    <div class="overlay" class:through={status === "ready"}><Status text={`Loading the ${what}…`} /></div>
+    <!-- Once the viewer is open the notes can be used, so this takes no clicks. With the small copy in view it is a
+         note in the corner: the same words in the same element, so a screen reader hears nothing new. -->
+    <div class="overlay" class:through={status === "ready"} class:quiet={smallHere}><Status text={`Loading the ${what}…`} /></div>
   {:else if picture === "failed"}
     <!-- The canvas stays: its notes still work, and a part can still arrive at another zoom. -->
     <div class="above"><Status error strip text={failure} action={{ label: "Try again", run: open }} /></div>
@@ -255,5 +271,9 @@
   @media (prefers-reduced-motion: reduce) { .marker-dot { transition: none; } }
   .overlay { position: absolute; inset: 0; }
   .through { pointer-events: none; }
+  /* Not for a picture that is here in a moment: that would be a flash. */
+  .quiet { inset: auto auto var(--space-3) var(--space-3); animation: appear 200ms 400ms both; }
+  .quiet :global(.status) { height: auto; padding: var(--space-1) var(--space-3); border-radius: 999px; font-size: var(--text-note); }
+  @keyframes appear { from { opacity: 0; } }
   .above { position: absolute; inset: 0 0 auto; }
 </style>

@@ -3,6 +3,7 @@
 import { getContext, setContext } from "svelte";
 import { createOpenLibrary, type HomeLibrary, type OpenLibrary } from "./published.js";
 import { ResourcePolicy } from "./resource-policy.js";
+import { createThumbWidths } from "./thumb-widths.js";
 import { watchHeight } from "./view-height.js";
 import type { ReaderHost } from "./reader-host.js";
 import { viewerAddress } from "./viewer-address.js";
@@ -16,8 +17,7 @@ export interface Reader {
   readonly address: ReturnType<typeof viewerAddress>;
   /** Names an exhibit in what the browser remembers for this visit: two libraries can hold the same slug. */
   exhibitKey(slug: string): string;
-  /** The thumbnail width that each exhibit's strip uses, by slug (ExhibitView). */
-  readonly stripWidths: Map<string, number>;
+  readonly thumbWidths: ReturnType<typeof createThumbWidths>;
   /** For a message about code or a library that did not arrive. A browser that failed to load a file of code
    *  answers the same until the page is new. */
   readonly reload: { label: string; run: () => void };
@@ -77,7 +77,7 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     set source(next) { source = next; },
     address: viewerAddress(() => source),
     exhibitKey: (slug) => (source ? `${slug} ${source}` : slug),
-    stripWidths: new Map(),
+    thumbWidths: createThumbWidths((url) => resources.allows(url)),
     reload: { label: "Reload", run: host.restart },
     get root() { return root; },
     get narrow() { return width < 768; },

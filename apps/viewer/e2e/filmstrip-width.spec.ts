@@ -147,6 +147,9 @@ const withoutTheLimit = (page: Page) => page.addInitScript(() => {
   const real = window.setTimeout;
   window.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => ((ms ?? 0) >= 5000 ? 0 : real(f, ms, ...rest))) as typeof window.setTimeout;
 });
+/** The small picture that the canvas shows of an open item: at the strip's size, so the strip asks for no other. */
+const ownOf = (service: string) => `https://collections.library.yale.edu/iiif/2/${service}/full/240,/0/default.jpg`;
+const O3 = ownOf("1006123"), O5 = ownOf("1006194");
 /** The strip is on the page, and so is the reader that asks for the image. */
 async function stripWaits(page: Page, picture: { asked: Promise<unknown> }) {
   await expect(page.locator("button.frame")).toHaveCount(12);
@@ -155,13 +158,13 @@ async function stripWaits(page: Page, picture: { asked: Promise<unknown> }) {
 }
 
 for (const how of ["opens", "fails"] as const) {
-  test(`a link to one image asks for no thumbnail until that image ${how}`, async ({ page }) => {
+  test(`a link to one image asks for no thumbnail but its own until that image ${how}`, async ({ page }) => {
     await withoutTheLimit(page);
     const net = await routeImages(page);
     const picture = await holdPicture(page);
     await page.goto("./#/voynich/o/ex-voynich.o3");
     await stripWaits(page, picture);
-    expect([...net.urls]).toEqual([]);
+    expect([...net.urls]).toEqual([O3]);
     picture.answer(how);
     await stripDrawn(page, 11);
   });
@@ -173,7 +176,7 @@ test("when the image never answers, the strip fills after 5 s", async ({ page })
   const picture = await holdPicture(page);
   await page.goto("./#/voynich/o/ex-voynich.o3");
   await stripWaits(page, picture);
-  expect([...net.urls]).toEqual([]);
+  expect([...net.urls]).toEqual([O3]);
   await page.clock.fastForward(5000);
   await stripDrawn(page, 11);
 });
@@ -188,7 +191,7 @@ test("a link followed while the strip waits does not end the wait", async ({ pag
   await page.evaluate(() => { location.hash = "#/voynich/o/ex-voynich.o5"; });
   await next;
   await expect(page.locator("button.frame").nth(4)).toHaveClass(/current/);
-  expect([...net.urls]).toEqual([]);
+  expect([...net.urls]).toEqual([O3, O5]);
   picture.answer("opens");
   await stripDrawn(page, 11);
 });
@@ -209,7 +212,7 @@ test("a recording does not hold the strip, and an image opened after it does not
   const picture = await holdPicture(page);
   await page.goto("./#/voynich/o/ex-voynich.o3");
   await stripWaits(page, picture);
-  expect([...net.urls]).toEqual([]);
+  expect([...net.urls]).toEqual([O3]);
   await page.locator("button.frame").last().click(); // the recording
   await stripDrawn(page, 11);
   await page.locator("button.frame").nth(4).click();

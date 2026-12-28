@@ -96,3 +96,34 @@ export async function readerContractFixture() {
   await writer.close();
   return { fs, wholeId, readingId, mediaId, nearId, farId, layerId, earlyId, lateId, longIds, overleafId, besideId };
 }
+
+/** Pictures on the image server `at`, each with one note. `odd` says another size than its server does. */
+export async function picturesFixture(at: string) {
+  const baseUrl = "https://library.test/";
+  const note = (item: string, xywh: string) => {
+    const { log, record } = appendNew(notes, {
+      target: { type: "SpecificResource", source: `${baseUrl}pictures/canvas/${item}`, selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=${xywh}` } } as never,
+      body: { type: "TextualBody", purpose: "commenting", value: `Note on ${item}` },
+      lastEditor: asClientId("author"), modifiedAt: "2026-12-28", now: notes.length + 1,
+    });
+    notes = log;
+    return record.logicalId;
+  };
+  let notes: AnnotationLog = [];
+  const iiif = (id: string, width: number, height: number) => ({ id: asObjectId(id), label: id, source: `${at}/${id}/info.json`, width, height });
+  const ids = { wide: note("wide", "600,300,240,240"), tall: note("tall", "200,600,240,240"), own: note("own", "600,300,240,240"), odd: note("odd", "600,300,240,240") };
+  const fs = new MemoryFilesystem();
+  await publishLibrary(fs, {
+    id: asLibraryId("pictures"), title: "Pictures",
+    exhibits: [{
+      id: asExhibitId("pictures"), slug: "pictures", title: "Pictures",
+      objects: [
+        iiif("wide", 2400, 1200), iiif("tall", 800, 2400),
+        { id: asObjectId("own"), label: "own", source: `${at}/own.svg`, thumbnail: `${at}/assets-thumb/own.svg`, width: 2400, height: 1200 },
+        iiif("odd", 1200, 900),
+        { id: asObjectId("map"), label: "map", source: `${at}/map/{z}/{x}/{y}.png`, width: 256, height: 256, tileSource: { kind: "xyz", template: `${at}/map/{z}/{x}/{y}.png`, minZoom: 0, maxZoom: 2, attribution: "" } as never },
+      ],
+    }],
+  }, () => notes, { baseUrl });
+  return { fs, ...ids };
+}
