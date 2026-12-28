@@ -159,7 +159,7 @@ test("in the library: the rights of many exhibits, and the details of one", asyn
   await page.keyboard.press("ControlOrMeta+z");
   await expect(card.locator(".title")).toHaveText(title);
   await expect(undo(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Done", exact: true }).click(); // a card has no pencil while cards are chosen
+  await page.getByRole("button", { name: "Done", exact: true }).click(); // while cards are chosen, a press does not open one
   await openAbout(page, title);
   await expect(credit(page)).toHaveValue("");
 });

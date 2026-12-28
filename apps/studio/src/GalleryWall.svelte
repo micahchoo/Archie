@@ -23,7 +23,7 @@
 </script>
 
 {#if images.length === 0}
-  <p class="wall-empty">{query.trim() ? "No media matches your search." : "No media in this library yet."}</p>
+  <p class="wall-empty">{query.trim() ? "No images match your search." : "No images in this library yet."}</p>
 {:else}
   <ul class="wall">
     <!-- Key by slug+id: legacy composed ids repeat their ordinal tail across exhibits, and pre-migration
@@ -49,20 +49,15 @@
      with GalleryThumb's IntersectionObserver mint — content-visibility bounds paint, the observer bounds
      the blob-URL minting. `auto` remembers each tile's real height so the scrollbar never jumps. */
   .wall > li { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+  @media (max-width: 600px) { .wall { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-4) var(--space-3); } }
   .tile {
-    display: flex; flex-direction: column; gap: var(--space-2); width: 100%; padding: var(--space-2); cursor: pointer; text-align: left;
-    background: var(--surface-canvas-raised); color: inherit; border: none; border-radius: var(--radius-md);
-    transition: transform 160ms ease;
+    display: flex; flex-direction: column; gap: var(--space-2); width: 100%; padding: 2px; cursor: pointer; text-align: left;
+    background: none; color: inherit; border: none; border-radius: var(--radius-sm);
   }
-  /* No lift on a tile (Archie-1244 / 5c1d Option C — a grid tile sits ON the wall, it does not float
-     above it). The raised fill separates it at rest and the 2px rise is the hover affordance; both
-     were already here, with the shadow layered on top as a third cue. */
-  .tile:hover { transform: translateY(-2px); }
-  /* The lift is gone but the FOCUS RING must not be — it was the second layer of this same
-     box-shadow, and dropping the whole declaration would silently delete keyboard focus. */
+  .tile:hover .t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
   .tile:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
-  .cap { display: flex; flex-direction: column; gap: 1px; padding: 0 var(--space-1) var(--space-1); }
+  .cap { display: flex; flex-direction: column; gap: 1px; }
   .cap .t { font-family: var(--font-body); font-size: 0.875rem; line-height: 1.3; color: var(--ink-canvas-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cap .ex { font-family: var(--font-mono); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-canvas-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap .ex { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wall-empty { margin: var(--space-8) 0; font-family: var(--font-body); font-size: 1.05rem; color: var(--ink-canvas-secondary); text-align: center; }
 </style>

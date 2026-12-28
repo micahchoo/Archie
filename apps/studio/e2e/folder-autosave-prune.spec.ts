@@ -65,7 +65,7 @@ test("autosave removes a deleted item's files, then a deleted exhibit's director
 
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await page.getByRole("button", { name: "Select", exact: true }).click();
-  await page.getByRole("button", { name: /^voynich 4 media items/i }).click();
+  await page.getByRole("button", { name: /^voynich 4 items/i }).click();
   await page.getByRole("button", { name: "Delete 1…" }).click();
   await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
   await expect

@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { replaceQuestion } from "./replace-answer.js";
 import { expectStored } from "./stored-text.js";
+import { libraryMenu } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
 let native: string[];
@@ -94,7 +95,7 @@ test("Stop saving to this file says where the work is from now on", async ({ pag
   await addNote(page, "After the save");
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
-  await page.getByRole("button", { name: "Stop saving to this file" }).click();
+  await libraryMenu(page, "Stop saving to this file");
   await expect(page.getByRole("status").filter({ hasText: "kept only in this browser" })).toContainText("does not have your last changes");
   await expect(page.getByText(/Saved · only in this browser/)).toBeVisible();
 });

@@ -46,7 +46,7 @@ test.describe("FLOW-035 IIIF Collection import", () => {
     await expect(page.getByRole("button", { name: "Create 1 exhibit", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Create 1 exhibit", exact: true }).click();
     await expect(page.getByText("1 exhibit came in without everything. Left out: 1 canvas with nothing Archie can show.")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole("button", { name: /Selected Member 1 media item/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: /Selected Member 1 item/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: /Unselected Member/ })).toHaveCount(0);
   });
 });

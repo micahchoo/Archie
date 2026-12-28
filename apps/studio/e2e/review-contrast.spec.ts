@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { libraryMenu } from "./exhibit-pages.js";
 import { toNarrative, writeSection } from "./narrative-page.js";
 
 const require = createRequire(import.meta.url);
@@ -62,7 +63,7 @@ test("sample overview text has sufficient contrast and identifies authored title
 
 test("the names of the fields in the details form can be read", async ({ page }) => {
   await page.goto("/studio/");
-  await page.locator(".librights").click();
+  await libraryMenu(page, "Library details…");
   const drawer = page.getByRole("dialog", { name: "Library details" });
   await expect(drawer.getByText("Your name", { exact: true })).toBeVisible();
   expect(await contrastFailures(page, "[role=dialog]")).toEqual([]);

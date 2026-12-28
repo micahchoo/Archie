@@ -5,7 +5,7 @@ import { drawBox } from './draw-box.js';
 import { chooseFiles } from './from-computer.js';
 import { expectNoteSaved } from './persisted-targets.js';
 import { expectStored, storedExhibits } from './stored-text.js';
-import { backToLibrary, openAbout } from './exhibit-pages.js';
+import { backToLibrary, libraryMenu, openAbout } from './exhibit-pages.js';
 
 const voynich = resolve(process.cwd(), 'public/voynich');
 
@@ -16,7 +16,7 @@ async function createEmpty(page: import('@playwright/test').Page, title: string)
   await page.getByRole('button', { name: 'Create exhibit', exact: true }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await page.getByRole('button', { name: /Exhibits/ }).first().click();
-  await expect(page.getByRole('button', { name: new RegExp(`^${title} \\d+ media items`) })).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(`^${title} \\d+ items`) })).toBeVisible();
 }
 
 async function seedThree(page: import('@playwright/test').Page) {
@@ -26,8 +26,20 @@ async function seedThree(page: import('@playwright/test').Page) {
   await createEmpty(page, 'Gamma');
 }
 
+/** Twelve more exhibits, so that the page is long. Dated before those of the test, or after them. */
+async function addTwelve(page: import('@playwright/test').Page, when: 'before' | 'after') {
+  await page.evaluate(async (at) => {
+    const store = await import('/studio/src/store.ts' as string);
+    const meta = await store.loadLibraryMeta();
+    const more = Array.from({ length: 12 }, (_, i) => ({ id: `more-${i}`, slug: `more-${i}`, title: `More ${i}`, changedAt: at, objects: [] }));
+    await store.saveLibraryMeta({ ...meta, exhibits: [...meta.exhibits, ...more] });
+  }, when === 'before' ? '2020-01-01T00:00:00.000Z' : new Date(Date.now() + 1000).toISOString());
+  await page.reload();
+  await expect(card(page, 'More 11')).toBeVisible();
+}
+
 function card(page: import('@playwright/test').Page, title: string) {
-  return page.getByRole('button', { name: new RegExp(`^${title} \\d+ media items?`) });
+  return page.getByRole('button', { name: new RegExp(`^${title} \\d+ items?`) });
 }
 
 test('STU-LIB-002/003/009 the chosen view, search, and Select all each cover the right exhibits', async ({ page }) => {
@@ -37,10 +49,10 @@ test('STU-LIB-002/003/009 the chosen view, search, and Select all each cover the
   await expect(allImages).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await expect(allImages).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Exhibits (3)', exact: true }).click();
+  await page.getByRole('button', { name: 'Exhibits 3', exact: true }).click();
   for (const title of ['Alpha', 'Beta', 'Gamma']) await expect(card(page, title)).toBeVisible();
 
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
   await search.fill('Alpha');
   await expect(page.getByText('Exhibits (1)', { exact: true })).toBeVisible();
   await expect(card(page, 'Alpha')).toBeVisible();
@@ -110,17 +122,18 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
 });
 
 test('the library bar stays in reach: one New exhibit, search, and the selection controls, at any scroll position', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 520 }); // a phone: every card is a row, so three exhibits are a long page
+  await page.setViewportSize({ width: 390, height: 520 });
   const newExhibit = page.getByRole('button', { name: /New exhibit/ });
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
   const toEnd = async () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
   };
 
   await page.goto('/studio/');
-  await expect(newExhibit).toHaveCount(1); // no own exhibit yet: the tile invites, and nothing repeats it
+  await expect(newExhibit).toHaveCount(1); // at the same place with and without exhibits, and nothing repeats it
   await seedThree(page);
+  await addTwelve(page, 'before');
 
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await card(page, 'Gamma').click();
@@ -145,6 +158,7 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
 test('the keyboard keeps its place in a scrolled library: a bar control does not move the page, and a card stops below the bar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 440 });
   await seedThree(page);
+  await addTwelve(page, 'before');
   const newExhibit = page.getByRole('button', { name: /New exhibit/ });
   const scrollY = () => page.evaluate(() => window.scrollY);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -157,7 +171,7 @@ test('the keyboard keeps its place in a scrolled library: a bar control does not
   await expect(newExhibit).toBeFocused();
   expect(await scrollY()).toBe(start);
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('searchbox', { name: 'Search exhibits and media' })).toBeFocused();
+  await expect(page.getByRole('searchbox', { name: 'Search exhibits and images' })).toBeFocused();
   expect(await scrollY()).toBe(start);
   // On a phone the view row has scrolled away. The keyboard still reaches it, in view.
   const allImages = page.getByRole('button', { name: 'All images', exact: true });
@@ -174,7 +188,7 @@ test('the keyboard keeps its place in a scrolled library: a bar control does not
 
 test('the library search field does not move when the view changes or a search starts', async ({ page }) => {
   await seedThree(page);
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
   const left = async () => (await search.boundingBox())!.x;
   const allImages = page.getByRole('button', { name: 'All images', exact: true });
   const start = await left();
@@ -212,7 +226,9 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
   await expect(sort).toHaveCount(0); // one exhibit has no order
   await create('Plates 2', 2);
   await create('Atlas', 1);
-  await expect(sort).toHaveValue('library');
+  await expect(sort).toHaveValue('recent');
+  await inOrder('Atlas', 'Plates 2', 'Plates 10'); // the last one worked on is first
+  await sort.selectOption({ label: 'Library order' });
   await inOrder('Plates 10', 'Plates 2', 'Atlas');
 
   // Sort takes room in the bar. At no width does New exhibit fall to a row of its own.
@@ -221,7 +237,7 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
     await page.setViewportSize({ width, height: 720 });
     // On a phone the header becomes one row a moment later, and moves the page.
     await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(width <= 600 ? 1 : 0);
-    const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits and media' })));
+    const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits and images' })));
     expect(Math.abs(gap), `at ${width} px`).toBeLessThan(12);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -240,9 +256,9 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
   await card(page, 'Plates 2').click({ modifiers: ['Shift'] });
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   await expect(card(page, 'Plates 10')).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('searchbox', { name: 'Search exhibits and media' }).fill('Plates');
+  await page.getByRole('searchbox', { name: 'Search exhibits and images' }).fill('Plates');
   await expect(page.getByText('Exhibits (2)', { exact: true })).toBeVisible();
-  await expect(page.locator('.results .card .title')).toHaveText(['Plates 2', 'Plates 10']);
+  await expect(page.locator('main > ul .title')).toHaveText(['Plates 2', 'Plates 10']);
 
   // A sort is a view: what is stored, and so what is published, keeps its order.
   const own = (await storedExhibits(page)).map((e) => e.title).filter((t) => /^(Plates|Atlas)/.test(t));
@@ -268,20 +284,21 @@ test('the library page shows the author\'s own work first, and each card says on
   await page.getByRole('button', { name: /Exhibits/ }).first().click();
   await createEmpty(page, 'Maps');
   await expect(intro).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Exhibits (2)', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exhibits 2', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Details — Library' }).click();
+  await libraryMenu(page, 'Library details…');
   await page.getByRole('dialog').getByPlaceholder('A short description of this library').fill(description);
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('main').getByText(description, { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText(description, { exact: true })).toHaveCount(0); // it is for visitors: Preview has it
 
   await openAbout(page, 'Maps');
   await page.getByRole('checkbox', { name: /Hide this exhibit/ }).check();
   await backToLibrary(page);
-  await expect(page.getByRole('button', { name: 'Maps 0 media items · Hidden from gallery', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Maps 0 items · just now · Hidden from gallery$/ })).toBeVisible();
 
   // The name says it all to a screen reader, and on the screen it takes two lines and its row stays level.
-  const longCard = page.getByRole('button', { name: `${long} 1 media item`, exact: true });
+  const longCard = page.locator('.card').filter({ hasText: long });
+  await expect(longCard).toHaveAccessibleName(`${long} 1 item · just now`);
   const title = await longCard.locator('.title').evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
   expect(Math.round(title)).toBe(2);
   expect((await longCard.boundingBox())!.height).toBe((await card(page, 'Maps').boundingBox())!.height);
@@ -295,9 +312,9 @@ test('the library page shows the author\'s own work first, and each card says on
   await expect(tiles.nth(1)).toContainText('The Rosettes');
   await expect(tiles.first()).toContainText(long);
   await expect(notice).toHaveCount(1);
-  await page.getByRole('searchbox', { name: 'Search exhibits and media' }).fill('e');
-  await expect(page.locator('.results .card .title').first()).toHaveText(long);
-  await expect(page.locator('.results .card').filter({ hasText: 'The Rosettes' })).toContainText('Example');
+  await page.getByRole('searchbox', { name: 'Search exhibits and images' }).fill('e');
+  await expect(page.locator('main > ul .title').first()).toHaveText(long);
+  await expect(page.locator('main > ul .card').filter({ hasText: 'The Rosettes' })).toContainText('Example');
 });
 
 test('the library shows many exhibits at once: more columns on a wide screen, and a list or compact view that is kept', async ({ page }) => {
@@ -333,35 +350,27 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
       expect(box, `row height at ${width} px`).toBeGreaterThanOrEqual(44);
       expect(box, `row height at ${width} px`).toBeLessThanOrEqual(48);
     }
-    const meta = card(page, 'Gamma').locator('.meta'); // the longest text in a row does not go under the pencil
-    await expect(meta).toContainText('Hidden');
-    expect(await meta.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width} px`).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width} px`).toBeLessThanOrEqual(0);
   }
 
-  // After a colleague's second import a row also says what is new. That covers neither the count nor the pencil.
+  // After a colleague's second import a row also says what is new. No part of a card runs into another.
   await page.evaluate(async () => {
     const meta = await (await import('/studio/src/store.ts' as string)).loadLibraryMeta();
     const slug = meta.exhibits.find((e: { title: string }) => e.title === 'Gamma').slug;
     localStorage.setItem(`archie.importFreshness.v1.${slug}`, JSON.stringify({ baseline: 20, delta: 12 }));
   });
   await page.reload();
-  const gamma = page.locator('.card-wrap').filter({ hasText: 'Gamma' });
-  await expect(gamma.getByText('12 new notes')).toBeVisible();
+  const gamma = page.locator('main > ul .card').filter({ hasText: 'Gamma' });
+  await expect(gamma).toContainText('12 new notes · Hidden from gallery');
   for (const mode of ['List', 'Compact', 'Comfortable', 'List']) {
     await view.selectOption({ label: mode });
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       const clashes = await gamma.evaluate((el) => {
-        const box = (s: string) => { // with the text that runs out of it, unless it is cut there
-          const node = el.querySelector(s)!, r = node.getBoundingClientRect();
-          return { left: r.left, top: r.top, bottom: r.bottom, right: getComputedStyle(node).overflowX === 'visible' ? r.left + Math.max(r.width, node.scrollWidth) : r.right };
-        };
-        const badge = box('.badge');
-        return ['.meta', '.title', '.edit-meta'].filter((s) => {
-          const other = box(s);
-          return badge.left < other.right - 1 && other.left < badge.right - 1 && badge.top < other.bottom - 1 && other.top < badge.bottom - 1;
-        });
+        const parts = ['.title', '.count', '.when', '.notes'].map((s) => ({ s, node: el.querySelector(s)! })).filter(({ node }) => node.getClientRects().length > 0)
+          .map(({ s, node }) => ({ s, boxes: [...node.getClientRects()] }));
+        const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 3 && b.top < a.bottom - 3;
+        return parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => a.boxes.some((x) => b.boxes.some((y) => over(x, y)))).map((b) => `${a.s} ${b.s}`));
       });
       expect(clashes, `${mode} at ${width} px`).toEqual([]);
     }
@@ -405,6 +414,7 @@ test('Back in Archie returns to the exhibit, or the image on the wall, that was 
   await createEmpty(page, 'Beta');
   await createEmpty(page, 'Gamma');
   await createEmpty(page, 'Delta');
+  await addTwelve(page, 'after');
 
   const openFrom = async (title: string) => {
     await card(page, title).scrollIntoViewIfNeeded();
@@ -446,8 +456,7 @@ test('"Recently changed" puts the exhibit you worked on last first, also after o
   await createWithPhoto(page, 'Alpha', 'script.jpg');
   await createEmpty(page, 'Beta');
   await createEmpty(page, 'Gamma');
-  await expect(page.locator('main > ul')).not.toContainText('just now'); // the time is said only where it explains the order
-  await sort.selectOption({ label: 'Recently changed' });
+  await expect(sort).toHaveValue('recent');
   await inOrder('Gamma', 'Beta', 'Alpha');
 
   // To look at an exhibit is not to change it.
@@ -468,7 +477,7 @@ test('"Recently changed" puts the exhibit you worked on last first, also after o
   await page.goBack();
   await page.getByRole('button', { name: /Exhibits/ }).first().click();
   await inOrder('Alpha', 'Gamma', 'Beta');
-  await expect(card(page, 'Alpha')).toContainText('1 media item · just now');
+  await expect(card(page, 'Alpha')).toContainText('1 item · just now');
 
   await page.reload();
   await expect(sort).toHaveValue('recent');
@@ -484,23 +493,23 @@ test('search finds an exhibit by its details and by its media, says why, and lea
   await page.getByPlaceholder(/description of this exhibit/).fill('Notes on the script');
   await backToLibrary(page);
 
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
-  const found = page.locator('.results .card').filter({ hasNotText: 'Example' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
+  const found = page.locator('main > ul .card').filter({ hasNotText: 'Example' });
   await search.fill('script');
-  await expect(found.locator('.title')).toHaveText(['Beta', 'Transcript', 'Alpha']); // library order, and media last
+  await expect(found.locator('.title')).toHaveText(['Beta', 'Transcript', 'Alpha']); // by their own words first, and by an image last
   await expect(found.nth(0)).toContainText('found in its details');
   await expect(found.nth(1)).not.toContainText('found');
-  await expect(found.nth(2)).toContainText('1 media item · 1 found');
+  await expect(found.nth(2)).toContainText('1 item · 1 image found');
 
-  // However many exhibits there are, one press leads to the media.
+  // However many exhibits there are, one press leads to the images.
   await page.setViewportSize({ width: 390, height: 520 });
-  const media = page.getByRole('heading', { name: /^Media/ });
-  await expect(media).not.toBeInViewport();
-  await page.getByRole('group', { name: 'Search results' }).getByRole('button', { name: 'Media' }).click();
-  await expect(media).toBeFocused();
-  await expect(media).toBeInViewport({ ratio: 1 });
+  const images = page.getByRole('heading', { name: /^Images/ });
+  await expect(images).not.toBeInViewport();
+  await page.getByRole('group', { name: 'Search results' }).getByRole('button', { name: 'Images' }).click();
+  await expect(images).toBeFocused();
+  await expect(images).toBeInViewport({ ratio: 1 });
   const bar = (await page.getByRole('button', { name: /New exhibit/ }).boundingBox())!;
-  expect((await media.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
+  expect((await images.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
 
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(search).toBeFocused();

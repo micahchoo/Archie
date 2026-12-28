@@ -53,7 +53,7 @@ can publish, the reason is at the **Publish** button.
 
 ## Export a copy
 
-1. Select **Export…**.
+1. Select **Export…**. On the library page it is in the **Library** menu.
 2. Choose the copy that fits your task.
 
 - **A working copy** produces a `.archie.zip` for exchange, or for later editing in Studio.

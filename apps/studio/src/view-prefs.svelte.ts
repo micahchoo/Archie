@@ -33,6 +33,7 @@ const OVERVIEW_MODE_KEY = "archie.overviewMode.v1";
 const OVERVIEW_DENSITY_KEY = "archie.overviewDensity.v1";
 const GALLERY_VIEW_KEY = "archie.libraryGalleryView.v1";
 const LIBRARY_SORT_KEY = "archie.librarySort.v1";
+const EXAMPLES_HIDDEN_KEY = "archie.examplesHidden.v1";
 // Editor chrome (Archie-c7ef): the filmstrip rail's collapsed state and the inspector panel's width
 // are "how the author likes the editor to look" — persisted view preferences, last-set wins (CONTEXT.md
 // Navigation § "View preference"), never part of a place. Rail default is EXPANDED (Archie-b671
@@ -50,7 +51,8 @@ const LEGACY_DOCK_WIDTH_KEY = "archie.editorDockWidth.v1";
 const overviewModePref = persistedString<OverviewMode>(OVERVIEW_MODE_KEY, ["list"], "grid");
 const overviewDensityPref = persistedString<OverviewDensity>(OVERVIEW_DENSITY_KEY, ["compact"], "comfortable");
 const galleryViewPref = persistedString<GalleryView>(GALLERY_VIEW_KEY, ["wall"], "exhibits");
-const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["recent", "name", "items"], "library");
+const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["library", "name", "items"], "recent");
+const examplesHiddenPref = persistedFlag(EXAMPLES_HIDDEN_KEY);
 const railCollapsedPref = persistedFlag(RAIL_COLLAPSED_KEY);
 
 /** The overview grid metrics for a density: `minCol` feeds `minmax(<minCol>, 1fr)` (the flex-wrap plate
@@ -68,11 +70,12 @@ function loadInspectorWidth(): number | null {
   return v ? (Number(v) || null) : null;
 }
 
-const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity; galleryView: GalleryView; librarySort: LibrarySort; railCollapsed: boolean; inspectorWidth: number | null }>({
+const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity; galleryView: GalleryView; librarySort: LibrarySort; examplesHidden: boolean; railCollapsed: boolean; inspectorWidth: number | null }>({
   overviewMode: overviewModePref.get(),
   overviewDensity: overviewDensityPref.get(),
   galleryView: galleryViewPref.get(),
   librarySort: librarySortPref.get(),
+  examplesHidden: examplesHiddenPref.get(),
   railCollapsed: railCollapsedPref.get(),
   inspectorWidth: loadInspectorWidth(),
 });
@@ -105,6 +108,13 @@ export const viewPrefs = {
     librarySortPref.set(v);
   },
 
+  /** The bundled examples are put away: not on the library page, its wall or its search. */
+  get examplesHidden(): boolean { return s.examplesHidden; },
+  setExamplesHidden(v: boolean) {
+    s.examplesHidden = v;
+    examplesHiddenPref.set(v);
+  },
+
   get railCollapsed(): boolean { return s.railCollapsed; },
   setRailCollapsed(v: boolean) {
     s.railCollapsed = v;
@@ -132,6 +142,7 @@ export function reloadViewPrefsForTests(): void {
   s.overviewDensity = overviewDensityPref.get();
   s.galleryView = galleryViewPref.get();
   s.librarySort = librarySortPref.get();
+  s.examplesHidden = examplesHiddenPref.get();
   s.railCollapsed = railCollapsedPref.get();
   s.inspectorWidth = loadInspectorWidth();
 }
