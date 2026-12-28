@@ -173,6 +173,8 @@ test.describe("focused user-story baseline", () => {
     }
     await nav;
     await expect(page.locator("input.search")).toBeVisible();
+    // What a visitor sees is a drawn frame. "Read more" comes in the same frame as the gallery, but a moment after it.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
     expect([await where("h1"), await where("a.card")], "the title and the cards moved").toEqual(before);
   });
 
