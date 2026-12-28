@@ -296,13 +296,17 @@
     if (sortMode === "recent") return [...filtered].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // MAX modifiedAt desc; "" (none) sorts last
     return filtered; // reading order = canonical
   });
+  const searching = $derived(search.trim() !== "");
+  let searchInput = $state<HTMLInputElement>();
+  function clearSearch() { search = ""; searchInput?.focus(); } // the button that was pressed goes away
+  const noMatch = $derived(searching && displayObjects.length === 0);
   // Keep App's copy of the visible order current (drives shift-range + ⌘A over what's actually on screen).
   // Report ONLY on a real change: onvisible is a fresh arrow each App render, so an unguarded call would
   // loop (report → App re-render → new arrow → effect re-runs → report …). The id-equality guard stops it.
-  let lastReported: string[] = [];
+  let lastReported: string[] | null = null; // null: an exhibit with no media still makes its first report
   $effect(() => {
     const ids = displayObjects.map((o) => o.id);
-    if (ids.length === lastReported.length && ids.every((id, i) => id === lastReported[i])) return;
+    if (lastReported && ids.length === lastReported.length && ids.every((id, i) => id === lastReported![i])) return;
     lastReported = ids;
     onvisible(ids);
   });
@@ -630,10 +634,14 @@
        gallery wall) that replaced Archie-a9fc's removed "Size" slider — a discrete choice, not a slider. -->
   {#if objects.length > 0}
     <div class="toolbar">
-      <label class="tb-search">
-        <span class="glass" aria-hidden="true">⌕</span>
-        <input type="search" placeholder="Search titles" bind:value={search} aria-label="Search media titles" />
-      </label>
+      <div class="tb-search">
+        <label>
+          <span class="glass" aria-hidden="true">⌕</span>
+          <input type="search" placeholder="Search titles" bind:this={searchInput} bind:value={search} aria-label="Search media titles" />
+        </label>
+        <span class="tb-count" role="status">{searching ? `${displayObjects.length} of ${objects.length}` : ""}</span>
+        {#if search}<button type="button" class="tb-clear" onclick={clearSearch} aria-label="Clear search" title="Clear search">✕</button>{/if}
+      </div>
       <label class="sort-field">
         <span>Sort</span>
         <select bind:value={sortMode} aria-label="Sort media items">
@@ -797,11 +805,13 @@
     {/if}
   {/if}
 
+  <!-- One standing line above the media: the search found nothing, or why reordering is off, or how to reorder. -->
+  {#if noMatch}
+    <p class="grid-hint no-match">No titles match “{search.trim()}”. <button type="button" onclick={clearSearch}>Clear search</button></p>
+  {:else}
+    <p class="grid-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : mode === "grid" ? "Drag a media item to set the reading order." : "Drag a row by its ⠿ handle to set the reading order.")}</p>
+  {/if}
   {#if mode === "grid"}
-    <!-- Reorderability guidance (mirrors .list-hint): the accurate reason drag is blocked (search/sort), or
-         the drag instruction. Always-relevant, so it's a standing line, not first-use chrome — the retired
-         canvas's dismissible pan/zoom legend + separate reorder-state box collapse into this one line. -->
-    <p class="grid-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : "Drag a media item to set the reading order.")}</p>
     <!-- Scrollable, virtualized grid (SCALE-GALLERY): a normal overflow-y scroll region, NOT a pan/zoom
          viewport. The container carries only the marquee pointer handlers (select-mode background
          rubber-band) + the scroll-position report; the roving-tabindex keydown lives on the plate BUTTONS
@@ -877,15 +887,17 @@
               onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); oneditobject(o.id); }}>✎</button>
           </div>
         {/each}
-        <button class="plate add" class:over={overId === END} class:ro={!canWrite}
-          aria-disabled={!canWrite || undefined} title={canWrite ? undefined : READ_ONLY_MSG}
-          ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }}
-          ondrop={(e) => { e.preventDefault(); commit(END); }}
-          ondragleave={() => { if (overId === END) overId = null; }}
-          onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (canWrite) onaddobject(); }}>
-          <span class="frame add-frame"><span class="glyph" aria-hidden="true">{dragId ? "↧" : "+"}</span></span>
-          <span class="caption"><span class="lbl">{dragId ? "Move to end" : "Add media"}</span></span>
-        </button>
+        {#if !searching}
+          <button class="plate add" class:over={overId === END} class:ro={!canWrite}
+            aria-disabled={!canWrite || undefined} title={canWrite ? undefined : READ_ONLY_MSG}
+            ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }}
+            ondrop={(e) => { e.preventDefault(); commit(END); }}
+            ondragleave={() => { if (overId === END) overId = null; }}
+            onpointerdown={(e) => e.stopPropagation()} onclick={() => { if (canWrite) onaddobject(); }}>
+            <span class="frame add-frame"><span class="glyph" aria-hidden="true">{dragId ? "↧" : "+"}</span></span>
+            <span class="caption"><span class="lbl">{dragId ? "Move to end" : "Add media"}</span></span>
+          </button>
+        {/if}
       </div>
 
       <!-- Marquee rubber-band (select-mode background drag). Content-space coords (scrolls with the plates);
@@ -896,13 +908,12 @@
     </div>
     <!-- First-use "click to open" hint (canvas-first-use.ts): teaches the open gesture once, then hides
          permanently after the first plate open. A sibling under the scroll region so it stays visible. -->
-    {#if showHint}
+    {#if showHint && !noMatch}
       <p class="hint">Click a media item to open and add notes</p>
     {/if}
-  {:else}
+  {:else if !noMatch}
     <!-- List mode: the same media in a single vertical column — the most legible place to set sequence, and
          the home of the keyboard move-mode grip. Same drag-to-reorder as the grid. -->
-    <p class="list-hint">{reorderMessage || (hasNarrative ? "Visitors follow your section order — dragging here sets the fallback grid order." : "Drag a row by its ⠿ handle to set the reading order.")}</p>
     <!-- The honest APG Grid triple (docs/research/a11y-interactions.md §1): rows-with-interactive-children
          are a Grid, not a Listbox — this container is role="grid", each media row is role="row", and its
          grip / open-button / pencil sit in role="gridcell" cells. It's a <div> (not <ul>): svelte-a11y
@@ -972,13 +983,15 @@
       <!-- Trailing "add / move-to-end" affordance — a real grid row (role=row > gridcell) rather than a
            role=presentation div holding a focusable button as a direct grid child, so the grid's owned
            structure stays honest (review S3). It doubles as the END drop target for pointer reorder. -->
-      <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commit(END); }} ondragleave={() => { if (overId === END) overId = null; }}>
-        <span role="gridcell" class="cell-main">
-          <button class="li-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
-            title={canWrite ? undefined : READ_ONLY_MSG}
-            onclick={() => { if (canWrite) onaddobject(); }}>{#if dragId}<span aria-hidden="true">↧</span> Move to end{:else}<span aria-hidden="true">+</span> Add media{/if}</button>
-        </span>
-      </div>
+      {#if !searching}
+        <div class="end" role="row" tabindex="-1" class:over={overId === END} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = END; } }} ondrop={(e) => { e.preventDefault(); commit(END); }} ondragleave={() => { if (overId === END) overId = null; }}>
+          <span role="gridcell" class="cell-main">
+            <button class="li-add" class:ro={!canWrite} aria-disabled={!canWrite || undefined}
+              title={canWrite ? undefined : READ_ONLY_MSG}
+              onclick={() => { if (canWrite) onaddobject(); }}>{#if dragId}<span aria-hidden="true">↧</span> Move to end{:else}<span aria-hidden="true">+</span> Add media{/if}</button>
+          </span>
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -1116,11 +1129,13 @@
   /* Flex-wrap of fixed-width plates; --plate-w (density) sets the width, so a Compact column packs more per
      row. flex-start (not centre) reads as a browsable grid, not a small centred cluster. */
   .grid { display: flex; flex-wrap: wrap; gap: var(--space-6); align-content: flex-start; }
-  /* Reorder guidance — a quiet standing line above the grid (mirrors .list-hint); the accurate blocked
+  /* Reorder guidance — a quiet standing line above the grid or the list; the accurate blocked
      reason (search/sort/read-only) or the drag instruction. Replaces the retired canvas legend +
      reorder-state box. INSTRUCTION voice (O8): sentence case in body face, a step up from the caps
      metadata-label voice (eyebrows, counts) — guidance styled as a label doesn't get read. */
   .grid-hint { max-width: 100%; margin: var(--space-4) var(--space-6) 0; padding: 0; font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .no-match { color: var(--ink-canvas-primary); overflow-wrap: anywhere; }
+  .no-match button { margin-left: var(--space-2); padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
 
   .plate { position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: var(--plate-w, 12.5rem); cursor: pointer; text-align: left; padding: var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-md); transition: background 160ms ease; }
   /* No lift: a plate sits ON the overview, it does not float. The raised fill separates it at rest;
@@ -1184,8 +1199,7 @@
      Instruction voice (O8), same treatment as .grid-hint. */
   .hint { margin: var(--space-3) var(--space-6) var(--space-5); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); pointer-events: none; }
 
-  /* List mode. Hint in the instruction voice (O8), mirroring .grid-hint. */
-  .list-hint { max-width: 48rem; margin: var(--space-6) auto 0; padding: 0 var(--space-6); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); }
+  /* List mode. */
   .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-6); overflow-y: auto; flex: 1; max-width: 48rem; }
   .list > div { position: relative; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); } /* relative: anchors the overlaid .cell-edit (O9) */
   /* PERF (SCALE-GALLERY Phase 1.3): skip layout/paint/decode of off-screen rows in a large list — the
@@ -1249,9 +1263,15 @@
 
   /* --- Organizing toolbar (Phase 2) — one quiet row under the header: find · sort · select. --- */
   .toolbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border-canvas); flex-wrap: wrap; }
-  .tb-search { display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
+  .tb-search { display: inline-flex; align-items: center; gap: var(--space-2); width: 17rem; box-sizing: border-box; padding: 4px var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); } /* fixed width: the count and Clear come and go without moving the controls beside it */
+  .tb-search label { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--space-2); }
   .tb-search .glass { color: var(--ink-canvas-muted); font-size: 0.9rem; }
-  .tb-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); width: 11rem; }
+  .tb-search input { background: none; border: none; outline: none; color: var(--ink-canvas-primary); font-family: var(--font-ui); font-size: var(--text-ui-sm); flex: 1; min-width: 0; }
+  .tb-search input::-webkit-search-cancel-button { display: none; } /* it goes away with the focus; .tb-clear stays */
+  .tb-count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
+  .tb-clear { position: relative; flex: none; cursor: pointer; background: none; border: none; padding: 0 var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
+  .tb-clear::after { content: ""; position: absolute; inset: -0.6rem; } /* a larger target than the glyph (O9) */
+  .tb-clear:hover { color: var(--ink-canvas-primary); }
   .tb-search input::placeholder { color: var(--ink-canvas-muted); }
   /* Archie-3b9f: same visual weight as the toolbar's other controls — this is a deliberate action, not
      a primary call to action, so it must not out-shout the sort it sits beside. */
