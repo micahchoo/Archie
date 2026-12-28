@@ -120,7 +120,7 @@ test('STU-NAR-004 a section made from a note keeps all of its text, with its par
   await editor.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: /Narrative Not started/ }).click();
   // The list of notes stays a short, plain preview.
-  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'The scribe left this margin empty on pur' });
+  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'The scribe left this margin empty on pur…' });
   await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue(comment);
 });
 

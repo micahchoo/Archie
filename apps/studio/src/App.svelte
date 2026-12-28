@@ -74,7 +74,6 @@
   import { readingBadge, readingNumber } from "./reading-index.js";
   import { editorLabel, attributionChip } from "./collab-attribution.js";
   import { loadImportFreshness, freshnessBadgeText } from "./import-freshness.js";
-  import { roveIndex } from "./roving.js";
   // The editor view-model (Archie P8): the notes/annotations derivation cluster + marginalia rail + LOD
   // dots + co-located-note stack — ONE factory over App's reactive primitives (constructed below, after
   // commentOf). The pure helpers it owns and App still calls directly are imported from the same module.
@@ -85,6 +84,7 @@
   import { createUndoWire, installUndoKeyboard } from "./undo-wire.js";
   import { bindingLocationLabel } from "./library-home.js";
   import UndoControls from "./UndoControls.svelte";
+  import Filmstrip from "./Filmstrip.svelte";
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   // Persisted editor-chrome view preferences (Archie-c7ef): the filmstrip's collapsed state + the
   // inspector panel's width. Same module the overview Grid/List + library lens live in.
@@ -1028,6 +1028,11 @@
     narrativeOpen = true;
     asideCollapsed = false;
   }
+  async function showReadings() {
+    asideCollapsed = false;
+    await tick();
+    document.getElementById(`new-notes-${rdg.active}`)?.focus();
+  }
 
   // Resizable / collapsible sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE
   // of the responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom
@@ -1036,10 +1041,23 @@
   const ASIDE_COLLAPSED_KEY = "archie.notesAsideCollapsed.v1";
   const asideCollapsedFlag = persistedFlag(ASIDE_COLLAPSED_KEY);
   let asideWidth = $state<number | null>(Number(safeGet(ASIDE_W_KEY)) || null);
-  let asideCollapsed = $state<boolean>(asideCollapsedFlag.get());
+  // Between this width and the stacked layout, two open panels leave the image about a third of the window. There the
+  // sidebar starts as its edge tab, until the author opens or hides it: that choice is stored, and it wins.
+  const twoPanelsCrowd = window.matchMedia("(max-width: 1199.98px)");
+  let asideCollapsed = $state<boolean>(safeGet(ASIDE_COLLAPSED_KEY) === null ? twoPanelsCrowd.matches : asideCollapsedFlag.get());
+  twoPanelsCrowd.onchange = (e) => { if (safeGet(ASIDE_COLLAPSED_KEY) === null) asideCollapsed = e.matches; };
+  let asideEl = $state<HTMLElement | null>(null);
+  let asideTab = $state<HTMLElement | null>(null);
   function persistAside(s: { width: number | null; collapsed: boolean }) {
     if (s.width == null) safeRemove(ASIDE_W_KEY); else safeSet(ASIDE_W_KEY, String(Math.round(s.width)));
     asideCollapsedFlag.set(s.collapsed);
+    if (s.collapsed) void tick().then(() => asideTab?.focus()); // the button that hid it is gone
+  }
+  async function openAside() {
+    asideCollapsed = false;
+    asideCollapsedFlag.set(false);
+    await tick();
+    asideEl?.focus();
   }
 
   // "Done" on the note editor: deselect → the note's inspector card collapses back to its header. The cursor
@@ -1377,39 +1395,6 @@
     o.tileSource ? thumbnailUrl(o.tileSource, 240) // a Map → its z0 world tile (thumbnailUrl handles the descriptor)
     : isAsset(o.source) ? assets.thumbFor(o.id) : thumbnailUrl(o.source, 240)
   );
-  // Keep the ACTIVE rail tile on screen at scale: narrative jumps, [ / ] stepping, and wall click-through
-  // all move currentObjectId without a rail click, and at 100+ objects the tile is usually off-screen.
-  // $effect runs post-DOM-update, so .obj.on is already the new tile.
-  let railEl = $state<HTMLElement | null>(null);
-  $effect(() => {
-    void vs.currentObjectId;
-    const tile = railEl?.querySelector(".obj.on")?.getBoundingClientRect();
-    if (!railEl || !tile) return;
-    // Not scrollIntoView: that scrolls the page too where the parts stack, away from the section at work.
-    const rail = railEl.getBoundingClientRect();
-    railEl.scrollBy({ left: tile.left + tile.width / 2 - rail.left - rail.width / 2, behavior: "smooth" });
-  });
-
-  // --- Filmstrip rail roving tabindex + aria-current (Archie-f260 §2, docs/research/a11y-interactions.md §2).
-  // The rail is the one nav scheme ([ / ] is its keyboard face, Archie-5e96); this adds APG-grid roving so
-  // exactly ONE tile is in the Tab sequence (the current object), and arrows move focus between tiles
-  // (activation stays Enter/Space/click → switchObject). aria-current marks the open object. Works the same in
-  // collapsed slim-tick mode (same buttons, narrower chrome). The tab stop snaps to the current object whenever
-  // it changes (click / [ ] / narrative jump) so tabbing in lands on where you are; arrows then rove freely. ---
-  let railFocusId = $state<string | null>(null);
-  $effect(() => {
-    railFocusId = vs.OBJECTS.some((o) => o.id === vs.currentObjectId) ? vs.currentObjectId : (vs.OBJECTS[0]?.id ?? null);
-  });
-  function onRailKeyDown(e: KeyboardEvent) {
-    const ids = vs.OBJECTS.map((o) => o.id);
-    const cur = railFocusId ? ids.indexOf(railFocusId) : ids.indexOf(vs.currentObjectId);
-    const next = roveIndex(cur, ids.length, e.key);
-    if (next === null) return; // Enter/Space activate the focused tile natively (onclick → switchObject)
-    e.preventDefault();
-    const id = ids[next]!;
-    railFocusId = id;
-    railEl?.querySelector<HTMLElement>(`[data-obj-id="${CSS.escape(id)}"]`)?.focus();
-  }
   // --- pending notes (coordinate-free imports → "Place on image"; Archie-79c0 sub-cycle B) ---
   // This item's own, then the rest as counts per item. A note whose item was removed waits everywhere, so
   // that its text is never out of reach.
@@ -1525,8 +1510,16 @@
       const objectId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
       const start = selectorValue(r);
       const prose = commentOf(r);
-      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: stripMarkdown(prose) || "No text yet" };
+      const text = stripMarkdown(prose) || "No text yet";
+      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: text.length > 40 ? `${text.slice(0, 40)}…` : text };
     });
+  });
+  // In the order of the filmstrip. A note whose item was removed goes last, so that it can still be chosen.
+  const narrativeNoteGroups = $derived.by(() => {
+    const byItem = new Map(vs.OBJECTS.map((o) => [o.id, { id: o.id, label: o.label, notes: [] as typeof narrativeNotes }]));
+    const removed = { id: "", label: "Removed item", notes: [] as typeof narrativeNotes };
+    for (const n of narrativeNotes) (byItem.get(n.objectId) ?? removed).notes.push(n);
+    return [...byItem.values(), removed].filter((g) => g.notes.length > 0);
   });
   // --- Readings (ADR-0007): the exhibit's curated interpretive passes. Persisted on ExhibitMeta,
   // published as a registry + per-reading AnnotationPages. A note belongs to ONE reading or none (base). ---
@@ -2388,7 +2381,7 @@
     <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
-    <div class="place"><h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}</div>
+    <div class="place"><h1 class="wordmark" title={vs.currentExhibit?.title}>{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb" title={vs.current.label}>› {vs.current.label}</span>{/if}</div>
     <!-- ADR-0011: no persistent tool palette. Selection is ambient; drawing arms only from a CREATE act
          ("New note" in the notes pane, or narrative camera framing). -->
     <div class="hdr-actions">
@@ -2412,43 +2405,8 @@
     </div>
   {/if}
 
-  <!-- Filmstrip rail (Archie-5e96) — NAVIGATION ONLY now: pick which object to annotate. The +Media/+Map
-       adders left for the EXHIBIT-zone header (adding media is an exhibit action); the mode/toast
-       banners left for the status strip below. A collapse control shrinks the rail to a slim strip; its
-       collapsed state is a persisted view preference (Archie-c7ef), default EXPANDED (Archie-b671).
-       Horizontal overflow scrolls; a vertical wheel maps onto it. -->
-  <div class="rail-region" class:collapsed={viewPrefs.railCollapsed}>
-    <button type="button" class="rail-collapse" onclick={() => viewPrefs.setRailCollapsed(!viewPrefs.railCollapsed)}
-      aria-label={viewPrefs.railCollapsed ? "Expand the object filmstrip" : "Collapse the object filmstrip"}
-      title={viewPrefs.railCollapsed ? "Expand the filmstrip" : "Collapse the filmstrip"}>
-      <span class="chev" aria-hidden="true">‹</span>
-    </button>
-    <nav class="objects" aria-label="Exhibit objects" bind:this={railEl}
-      onwheel={(e) => { const el = e.currentTarget as HTMLElement; if (el.scrollWidth <= el.clientWidth || e.deltaY === 0) return; el.scrollLeft += e.deltaY; e.preventDefault(); }}>
-      {#if vs.OBJECTS.length === 0}
-        <span class="no-objects">No media yet — add one from the “Exhibit” panel.</span>
-      {/if}
-      {#if vs.OBJECTS.length > 1}
-        <!-- Orientation at scale: sticky, so "where am I" survives scrolling a 100+ rail. -->
-        <span class="rail-pos" aria-live="polite">{vs.currentObjectIndex + 1} / {vs.OBJECTS.length}</span>
-      {/if}
-      {#each vs.OBJECTS as o (o.id)}
-        <button class="obj" class:on={o.id === vs.currentObjectId} data-obj-id={o.id}
-          onclick={() => goToObject(o.id)}
-          onkeydown={onRailKeyDown}
-          onfocus={() => (railFocusId = o.id)}
-          tabindex={o.id === railFocusId ? 0 : -1}
-          aria-current={o.id === vs.currentObjectId ? "true" : undefined}
-          title={o.label}>
-          <span class="obj-thumb" style={`background-image:url(${thumbSrc(o)})`}></span>
-          <span class="obj-meta">
-            <span class="obj-label">{o.label}</span>
-            <span class="obj-count">{model.noteCountOf(o.id)} notes</span>
-          </span>
-        </button>
-      {/each}
-    </nav>
-  </div>
+  <Filmstrip items={vs.OBJECTS} currentId={vs.currentObjectId} collapsed={viewPrefs.railCollapsed} thumbFor={thumbSrc}
+    countOf={model.noteCountOf} onopen={goToObject} onstep={stepObject} oncollapse={viewPrefs.setRailCollapsed} />
 
   <!-- Status strip (Archie-5e96 / Archie-b671) — ABSENT when idle. Between the rail and the canvas: the ONE
        slim bar the rail's non-nav cargo moved into — mode banners (framing / drawing) and import toasts,
@@ -2462,7 +2420,6 @@
       {:else if vs.creating}
         <span class="ss-tag">{redrawn ? "Changing a note" : "New note"}</span>
         <span class="ss-msg">Draw the {vs.creating === "rectangle" ? "box" : "outline"} on the {isMapCurrent ? "map" : "image"} — it becomes {redrawn ? `the new place of “${redrawnName}”` : "your new note’s place"}{isMapCurrent ? ", anchored to its longitude/latitude" : ""}. Drag pans again once you’ve drawn.</span>
-        {#if !redrawn}<span class="ss-into" title="This note goes to the reading you chose in the Readings panel.">Filing into <span class="ss-rd" style={`border-color:${model.activeReadingColour}`}><span class="ss-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>{/if}
         <button type="button" class="ss-cancel" onclick={() => (vs.creating = null)}>Cancel <kbd>Esc</kbd></button>
       {/if}
       {@render exhibitUndo()}
@@ -2486,8 +2443,13 @@
   <!-- reading-flow: on a narrow screen the parts are stacked in another order; Tab follows it. Here, because the
        CSS check does not know the property yet. -->
   <div class="body" style:reading-flow="flex-visual">
+    <!-- Where new notes go. It leads to the choice in the Readings panel, which can be hidden or far down. -->
+    {#snippet readingInUse()}
+      <button type="button" class="ts-rd" style={`border-color:${model.activeReadingColour}`} onclick={() => void showReadings()}
+        title={`New notes go to ${model.activeReadingLabel}. Choose another reading`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> <span class="ts-rd-name">{model.activeReadingLabel}</span></button>
+    {/snippet}
     {#snippet filingInto()}
-      <span class="ts-into" title="New notes go to the reading you chose in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+      <span class="ts-into">filing into {@render readingInUse()}</span>
     {/snippet}
     <!-- ONE WADM form definition (ADR-0006) — never forked. The inspector's selected note card expands in
          place by {@render}-ing this snippet (Archie-d48e). Declared at .body scope so the inspector site can
@@ -2502,7 +2464,7 @@
          always-present) over a "This object" scope zone (readings, notes, detail). Sticky zone headers hold
          the boundary while the object zone scrolls; the object zone re-labels with the active object.
          Resizable / collapsible via the left ResizeDivider (unchanged). -->
-    <aside class="sidebar" class:collapsed={asideCollapsed} style:--studio-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
+    <aside class="sidebar" bind:this={asideEl} tabindex="-1" class:collapsed={asideCollapsed} style:--studio-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
 
       <!-- ── ZONE 1 · EXHIBIT — spans EVERY item; persists across rail switches. The narrative spine is
            ALWAYS mounted (ADR-0016): a narrative exists iff sections.length>0, and adding the first section
@@ -2568,7 +2530,9 @@
                 <select class="from-note" aria-label="Add a section from an existing note" title="Turn an existing note into a new section"
                   onchange={(e) => { const el = e.currentTarget as HTMLSelectElement; const n = narrativeNotes.find((x) => x.id === el.value); if (n) addSectionFromNote(n); el.selectedIndex = 0; }}>
                   <option value="">＋ from a note…</option>
-                  {#each narrativeNotes as n (n.id)}<option value={n.id}>{n.lead.slice(0, 40)}</option>{/each}
+                  {#if narrativeNoteGroups.length > 1}
+                    {#each narrativeNoteGroups as g (g.id)}<optgroup label={g.label}>{#each g.notes as n (n.id)}<option value={n.id}>{n.lead}</option>{/each}</optgroup>{/each}
+                  {:else}{#each narrativeNotes as n (n.id)}<option value={n.id}>{n.lead}</option>{/each}{/if}
                 </select>
               {/if}
             </div>
@@ -2670,7 +2634,11 @@
         </div>
       </section>
     </aside>
-    <ResizeDivider side="left" label="sidebar" min={260} max={760} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={persistAside} />
+    {#if asideCollapsed}
+      <button type="button" class="aside-tab" bind:this={asideTab} onclick={() => void openAside()} aria-label="Show sidebar: Exhibit, readings, details"><span class="aside-tab-chev" aria-hidden="true">›</span> Exhibit, readings, details</button>
+    {:else}
+      <ResizeDivider side="left" label="sidebar" min={260} max={760} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={persistAside} />
+    {/if}
     <main bind:this={mainEl}
       class:drawing={drawArmed}
       class:drag-over={dragOver}
@@ -2684,34 +2652,30 @@
            indicator echoing the pen set in the Readings panel. Image/Map objects only — AV creation is the
            AvEditor's own transport. -->
       {#if vs.current && !isAvCurrent}
-        <div class="tool-strip">
-          <span class="ts-lead">New note</span>
+        <div class="tool-strip"><div class="ts-row">
+          <!-- One sentence: a new note, in this reading, as a box, an outline or the whole image. -->
+          <span class="ts-dest" class:off={!!redrawn}>
+            <span class="ts-lead">New note{currentReadings.length > 0 ? " in" : ""}</span>
+            {#if currentReadings.length > 0}{@render readingInUse()}{/if}
+          </span>
           <!-- Box / Outline ARM a draw mode (aria-pressed reflects it; click again to disarm); the armed tool
                wears a filled amber state so "I'm drawing this shape" reads at a glance. Geo-annotations reuse
                Box/Outline on a Map (no pin tool — 2026-06-18 grilling Q4); geo-truth is captured on draw. -->
-          <button type="button" class="ts-tool" class:armed={vs.creating === "rectangle"} aria-pressed={vs.creating === "rectangle"} onclick={() => (vs.creating = vs.creating === "rectangle" ? null : "rectangle")} title={isMapCurrent ? "Draw a rectangular region on the map" : "Draw a rectangular region"}><span aria-hidden="true">▭</span> Box</button>
-          <button type="button" class="ts-tool" class:armed={vs.creating === "polygon"} aria-pressed={vs.creating === "polygon"} onclick={() => (vs.creating = vs.creating === "polygon" ? null : "polygon")} title={isMapCurrent ? "Trace an irregular region on the map" : "Trace an irregular outline"}><span aria-hidden="true">⬠</span> Outline</button>
+          <button type="button" class="ts-tool" class:armed={vs.creating === "rectangle"} aria-pressed={vs.creating === "rectangle"} onclick={() => (vs.creating = vs.creating === "rectangle" ? null : "rectangle")} title={isMapCurrent ? "Draw a rectangular region on the map" : "Draw a rectangular region"}><span class="ts-glyph" aria-hidden="true">▭</span> Box</button>
+          <button type="button" class="ts-tool" class:armed={vs.creating === "polygon"} aria-pressed={vs.creating === "polygon"} onclick={() => (vs.creating = vs.creating === "polygon" ? null : "polygon")} title={isMapCurrent ? "Trace an irregular region on the map" : "Trace an irregular outline"}><span class="ts-glyph" aria-hidden="true">⬠</span> Outline</button>
           <!-- Whole-object Note (ADR-0018): no region — targets the bare canvas IRI, frames the whole object,
                fires immediately (no armed draw mode). (Converting an EXISTING note is the Scope control in the
                note form, not here.) -->
-          <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
-          <!-- Filing-into indicator: the destination reading (it is chosen in the navigator's Readings
-               panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
-               so keeping this would double it (review nit Archie-d48e). -->
-          {#if !vs.creating}
-            {@render filingInto()}
-          {/if}
+          <button type="button" class="ts-tool" onclick={() => createWholeObjectNote()} title={isMapCurrent ? "Note on the whole map (no region)" : "Note on the whole image (no region)"}><span class="ts-glyph" aria-hidden="true">▣</span> Whole {isMapCurrent ? "map" : "image"}</button>
           <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
                the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
                strip itself follows). aria-live so a screen-reader user can hear the zoom level change
                without it stealing focus; formatZoomRatio (the SAME formatter the viewer reader uses)
                is the one place "3.2×" gets built, so the two surfaces read the number identically.
-               Note undo/redo (Archie-9da0) shares the row's right edge — the strip is the notes-action
-               surface — and the disclosure states the session-scope limit (the Archie-69a6 decision)
-               in the surface itself. -->
+               Note undo/redo (Archie-9da0) shares the row's right edge. -->
           <UndoControls canUndo={notesUndoable} canRedo={notesRedoable} onundo={() => undoWire.undo()} onredo={() => undoWire.redo()} />
-          <span class="ts-zoom" aria-live="polite"><span class="ts-zoom-label">Zoom</span> {formatZoomRatio(zoomRatio)}</span>
-        </div>
+          <span class="ts-zoom" aria-live="polite">Zoom {formatZoomRatio(zoomRatio)}</span>
+        </div></div>
       {/if}
       <div class="canvas-plate">
         <!-- {#key} forces a fresh mount when the object changes: Canvas reads `source` only in
@@ -3049,6 +3013,13 @@
   /* Exhibit and object share the room that the controls leave. When that is less than the basis, the row wraps. */
   .place { flex: 1 1 14rem; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .place h1 { display: inline; }
+  /* One line beside the panels: a rename is stored on the press of the next click, and a header that then loses a line
+     moves the tools from under the pointer. */
+  @media (min-width: 900px) {
+    .place { display: flex; align-items: baseline; }
+    .place > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .place h1 { flex: none; max-width: 60%; } /* a long item title must not squeeze out the exhibit's name */
+  }
   .hdr-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
   /* Wordmark / title → Fraunces, low weight, sentence case (no uppercase, no text-shadow) */
   .wordmark { font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; color: var(--ink-canvas-primary); letter-spacing: 0; margin: 0; }
@@ -3061,7 +3032,6 @@
   .overview-stage { flex: none; min-height: 100vh; display: flex; background: var(--surface-canvas); }
   .exhibit-back { white-space: nowrap; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) 0; /* 24px+ hit box (Fitts) */ font-family: var(--font-ui); font-size: var(--text-ui-md); font-weight: 400; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-canvas-secondary); align-self: center; transition: color 160ms ease; }
   .exhibit-back:hover { color: var(--accent-2); }
-  .no-objects { font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-canvas-secondary); align-self: center; }
   .no-canvas { display: flex; align-items: center; justify-content: center; height: 100%; padding: var(--space-8); text-align: center; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   /* Playground banner — honest ephemerality. Warm clay-tinted card; the keep action stays a
      quiet .soft-btn (signal-orange is rationed to Publish, not spent here). */
@@ -3090,19 +3060,19 @@
 
   /* Breadcrumb crumb — the object level of "Exhibit › Object" (the spine is exhibit-level, notes object-level). */
   .crumb { font-family: var(--font-display); font-size: 1.2rem; font-weight: 300; color: var(--ink-canvas-secondary); margin-left: var(--space-1); }
-  /* New-note tool strip (Archie-d48e / Archie-a9fc) — chrome on the canvas's TOP EDGE (its own row inside
-     <main>, above .canvas-plate — never over the image). Canvas-toned so it belongs to the canvas region:
-     the "New note" eyebrow, the Box/Outline/Whole tools, and a right-aligned "filing into <reading>" echo. */
-  .tool-strip { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); }
-  /* The group label carries a touch more weight — this strip's action group leads the eye (user note). Ink
-     (not the 0.62 secondary) so a bold text-ui-sm eyebrow clears AA on the strip surface (≈10:1). */
-  .tool-strip .ts-lead { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-canvas-primary); }
+  /* New-note tool strip (Archie-d48e / Archie-a9fc): its own row above .canvas-plate, never over the image, and ONE
+     row from 360px up, so the image keeps its height. What gives way when the row is narrow: the reading's name, then its words. */
+  .tool-strip { container: tool-strip / inline-size; border-bottom: 1px solid var(--border-canvas); background: var(--surface-canvas-raised); }
+  .ts-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-4); }
+  .ts-dest { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .ts-dest.off { visibility: hidden; } /* a redraw changes a note and makes none */
+  .ts-lead { flex: none; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   /* New-note tools are the strip's PRIMARY action group — a stronger amber resting affordance (fill tint +
      amber border + weight, a comfortable hit area) than a plain ghost button, so they read as the thing to do
      here. Amber (secondary accent), NOT emerald: the emerald signal stays rationed to Publish. TEXT is ink,
      not amber (the amber lives in the border + tint fill) — the same ink-text-on-amber idiom the .layer chip
      uses to pass AA: ink-on-tint ≈10:1, vs amber-on-tint's 3.3:1 which fails at this size. */
-  .tool-strip .ts-tool { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.04em; padding: var(--space-2) var(--space-3); background: var(--accent-2-muted); color: var(--ink-canvas-primary); border: 1px solid var(--accent-2); border-radius: var(--radius-sm); cursor: pointer; transition: background 160ms ease, border-color 160ms ease; }
+  .tool-strip .ts-tool { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; letter-spacing: 0.04em; flex: none; min-height: 32px; box-sizing: border-box; padding: 0 var(--space-3); background: var(--accent-2-muted); color: var(--ink-canvas-primary); border: 1px solid var(--accent-2); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; transition: background 160ms ease, border-color 160ms ease; }
   .tool-strip .ts-tool:hover { border-color: var(--accent-2-hover); }
   .tool-strip .ts-tool:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
   /* Armed (Box/Outline mid-draw) — a filled amber state, clearly distinct from the outlined resting look, so
@@ -3110,17 +3080,26 @@
      text at AA (≈5:1; the base --accent-2 fill only reached 3.6:1). Reinforces the status strip's mode banner. */
   .tool-strip .ts-tool.armed { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); border-color: var(--accent-2-paper-hover); }
   .tool-strip .ts-tool.armed:hover { border-color: var(--accent-2); }
-  /* Filing-into echo (read-only) — the destination reading; the pen itself is in the Readings panel. It and the
-     scale cue end the rows they fall on. Each part wraps whole, so a narrow strip never breaks a word. */
-  .tool-strip .ts-into { margin-left: auto; }
-  .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
-  .ts-rd { font-weight: 500; letter-spacing: 0; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); padding: 1px var(--space-2); }
-  .ts-rd .ts-rd-num { font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
+  .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
+  .ts-rd { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 2.25rem; max-width: 14rem; min-height: 28px; box-sizing: border-box; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); }
+  .ts-rd:hover { background: var(--surface-canvas-overlay); }
+  .ts-rd:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  .ts-rd-num { flex: none; font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
+  .ts-rd-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Scale cue (Archie-93fd) — quiet: small mono figure, muted ink (not the strip's ink-primary text),
      no border/fill/shadow. Deliberately the LEAST visually weighted thing on the strip — it answers a
      question ("how far in?") nobody has to ask most of the time. */
-  .tool-strip .ts-zoom { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.02em; color: var(--ink-canvas-muted); white-space: nowrap; }
-  .tool-strip .ts-zoom-label { font-family: var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; }
+  .tool-strip .ts-zoom { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); white-space: nowrap; }
+  .tool-strip :global(.undo-controls) { margin-left: auto; }
+  @container tool-strip (max-width: 44rem) { .ts-glyph { display: none; } }
+  @container tool-strip (max-width: 40rem) { .tool-strip .ts-zoom { display: none; } }
+  @container tool-strip (max-width: 30rem) {
+    .ts-row { flex-wrap: wrap; gap: var(--space-1); padding-inline: var(--space-2); } /* a second row only where a tool would leave the screen */
+    .ts-dest { flex: none; }
+    .ts-lead, .ts-rd-name { position: absolute; clip-path: inset(50%); }
+    .ts-rd { justify-content: center; }
+  }
+  @container tool-strip (max-width: 24rem) { .tool-strip .ts-tool { padding-inline: var(--space-2); letter-spacing: 0; } }
 
   /* Navigator accordion row (Archie-d48e) — a collapsed panel header that toggles open: the ▸ caret, the
      panel title, and the count/status. Full-width quiet button; the caret rotates when open. */
@@ -3137,9 +3116,6 @@
   .status-strip.problem { box-shadow: inset 3px 0 0 var(--semantic-warning); }
   .status-strip .ss-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
   .status-strip .ss-msg { color: var(--ink-canvas-primary); }
-  .status-strip .ss-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
-  .status-strip .ss-rd { font-weight: 500; letter-spacing: 0; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); padding: 1px var(--space-2); }
-  .status-strip .ss-rd .ss-rd-num { font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
   .status-strip .ss-cancel { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; letter-spacing: 0.04em; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); display: inline-flex; align-items: center; gap: var(--space-2); transition: background 160ms ease; }
   .status-strip .ss-cancel:hover { background: var(--surface-canvas-overlay); }
   .status-strip .ss-cancel kbd { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-canvas-muted); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
@@ -3217,67 +3193,6 @@
   .nc-dismiss { background: var(--surface-paper); color: var(--accent); border: 1px solid var(--border-paper-emphasis); }
   .nc-dismiss:hover { border-color: var(--accent); }
 
-  /* Filmstrip rail region (Archie-5e96) — the nav-only band: a collapse control + the scrolling object
-     strip. Collapsing (viewPrefs.railCollapsed) shrinks the tiles to slim ticks so the canvas gets the room. */
-  .rail-region { display: flex; align-items: stretch; gap: var(--space-2); padding: var(--space-2) var(--space-5); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); }
-  .rail-collapse { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; cursor: pointer; background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: color 160ms ease; }
-  .rail-collapse:hover { color: var(--ink-canvas-primary); }
-  .rail-collapse .chev { display: inline-block; transition: transform 160ms ease; }
-  .rail-region.collapsed .rail-collapse .chev { transform: rotate(180deg); }
-  /* Object rail — the exhibit's works laid along the table edge; the active one marked by a quiet
-     accent tint + soft lift (not a loud emerald fill — the signal is rationed to Publish). */
-  .objects {
-    display: flex; gap: var(--space-2); align-items: stretch; flex: 1; min-width: 0;
-    overflow-x: auto; /* many objects scroll the rail, not the page (12 plates pushed the page to ~2900px) */
-  }
-  /* Collapsed = a slim strip: the thumbnail + counter shrink to ticks, labels hide (image-first). */
-  .rail-region.collapsed .objects { gap: var(--space-1); }
-  .rail-region.collapsed .obj { max-width: none; padding: var(--space-1); }
-  .rail-region.collapsed .obj-thumb { width: 16px; height: 26px; }
-  .rail-region.collapsed .obj-meta { display: none; }
-  /* Slim strip: the sticky "n / N" counter shrinks to match the ticks, so it doesn't loom oversized. */
-  .rail-region.collapsed .rail-pos { font-size: 0.55rem; padding: 0 var(--space-1); }
-  /* Object tab — a thumbnail + label so you choose visually (P2-6), not by name alone. */
-  .obj {
-    display: flex; align-items: center; gap: var(--space-2); cursor: pointer; text-align: left; max-width: 13rem;
-    /* Never shrink below content: the rail SCROLLS at scale (overflow-x above). Without this, 20+
-       siblings crush each tile to its one-character min-content (overflow-wrap:anywhere) — the
-       ransom-note rail. Label is clamped to 2 lines below; title= carries the full text. */
-    flex-shrink: 0;
-    /* 100+ objects: skip layout/paint for off-screen tiles (the Viewer-grid pattern; estimate ≈ tile box). */
-    content-visibility: auto; contain-intrinsic-size: auto 9rem auto 3.75rem;
-    padding: var(--space-2);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary);
-    border: none; border-radius: var(--radius-sm);
-    transition: color 160ms ease, background 160ms ease;
-  }
-  .obj:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-overlay); }
-  /* Keyboard focus ring for the roving rail (Archie-f260 §2) — arrows move focus between tiles; make it visible. */
-  .obj:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-  .obj.on { background: var(--accent-muted); color: var(--ink-canvas-primary); }
-  /* The IMAGE is the tile's identity (you choose visually, P2-6): thumb leads, caption recedes. */
-  .obj-thumb { flex-shrink: 0; width: 72px; height: 54px; border-radius: var(--radius-sm); background-color: var(--surface-canvas); background-size: cover; background-position: center; box-shadow: var(--shadow-inset-fog); }
-  .obj-meta { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-  .obj-label {
-    font-family: var(--font-ui); font-size: 0.75rem; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere;
-    color: var(--ink-canvas-muted);
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-    max-width: 8rem; /* long filenames get 2 quiet lines + clip; full title in the tooltip */
-  }
-  .obj.on .obj-label, .obj:hover .obj-label { color: var(--ink-canvas-secondary); }
-  .obj-count { font-family: var(--font-mono); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-canvas-muted); white-space: nowrap; }
-  /* Sticky position chip — orientation while scrolling a long rail. */
-  .rail-pos {
-    position: sticky; left: 0; z-index: 1; align-self: center; flex-shrink: 0;
-    padding: var(--space-1) var(--space-2); margin-right: var(--space-1);
-    /* overlay + border so the chip reads as floating ABOVE tiles it scrolls over (raised-on-raised vanished) */
-    background: var(--surface-canvas-overlay); border: 1px solid var(--border-canvas);
-    border-radius: var(--radius-sm); box-shadow: var(--shadow-lift-low);
-    font-family: var(--font-mono); font-size: 0.65rem; letter-spacing: 0.08em; color: var(--ink-canvas-muted);
-    white-space: nowrap;
-  }
-  .obj.on .obj-count { color: var(--accent); }
-
   /* The "+ Add media" affordance in the Exhibit zone header (opens the scoped chooser, Archie-56cf). */
   .add-obj-toggle {
     align-self: center; cursor: pointer; padding: var(--space-2) var(--space-3);
@@ -3313,7 +3228,7 @@
      the notes list with the selected card expanding IN PLACE into the WADM form. Replaces the Archie-b671
      dock. Width is a persisted view preference (--studio-inspector-w, set by the ResizeDivider). */
   .inspector {
-    width: var(--studio-inspector-w, clamp(280px, 22vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
+    width: var(--studio-inspector-w, clamp(280px, 20vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
     padding: 0 var(--space-5); scroll-padding: 6rem 0 4rem; /* clear of the head, and of the form's row with Done */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
@@ -3341,23 +3256,28 @@
   /* Sidebar — the two-zone notebook (warm paper) */
   .sidebar {
     /* Width = a token so it's responsive by default (clamp) AND drag-resizable (Phase 2 sets --studio-aside-w inline). */
-    width: var(--studio-aside-w, clamp(320px, 26vw, 520px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
+    width: var(--studio-aside-w, clamp(300px, 22vw, 420px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
     padding: 0 var(--space-5); /* none above or below: a held row stops at it, and the list would show in the gap */
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
     scroll-padding: 9rem 0 7rem; /* a field that takes the focus, or the line being typed, clears the held header and Add row, which takes two lines when there are notes */
     position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
   }
-  /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
-  .sidebar.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
+  /* Collapsed = give the canvas the whole width (image-first). An edge tab brings it back (system.md, Drawer: mini). */
+  .sidebar.collapsed { display: none; }
+  .sidebar:focus { outline: none; } /* it takes the focus only from its edge tab */
+  .aside-tab { flex: none; width: 28px; padding: var(--space-4) 0; writing-mode: vertical-lr; text-align: left; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-paper-secondary); background: var(--surface-paper); border: none; border-right: 1px solid var(--border-canvas); }
+  .aside-tab-chev { display: inline-block; rotate: -90deg; }
+  .aside-tab:hover { color: var(--ink-paper-primary); background: var(--surface-paper-hover); }
+  .aside-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
   /* The two panels take about 620px. Below 900px the picture between them would be the narrowest of the three,
      so the parts stack: picture, notes, exhibit. The page scrolls. */
   @media (max-width: 899.98px) {
     .app:has(> .body) { height: auto; min-height: 100vh; }
     .body { flex-direction: column; }
-    .body > :global(:is(.resize-divider, .marginalia-rail)) { display: none; }
+    .body > :global(:is(.resize-divider, .marginalia-rail, .aside-tab)) { display: none; }
     main { flex: none; height: max(24rem, 60vh); }
-    .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
+    .inspector, .sidebar, .sidebar.collapsed { display: block; width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
     .sidebar { order: 1; }
     :global(html:has(.inspector-head)) { scroll-padding: 6rem 0 7rem; } /* the page scrolls here, so it does the job of both panels' scroll-padding */
     .inspector { padding-top: 0; } /* its held head brings it */

@@ -7,8 +7,8 @@ const objectId = "ex-voynich.o9";
 const copySlug = "voynich-rosettes-copy";
 const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
 const comment = (page: Page) => page.locator(".note-editor-region textarea").first();
-const undo = (page: Page) => page.getByRole("group", { name: "Note history" }).getByRole("button", { name: "↶ Undo", exact: true });
-const redo = (page: Page) => page.getByRole("group", { name: "Note history" }).getByRole("button", { name: "↷ Redo", exact: true });
+const undo = (page: Page) => page.getByRole("group", { name: "Note history" }).getByRole("button", { name: "Undo note change", exact: true });
+const redo = (page: Page) => page.getByRole("group", { name: "Note history" }).getByRole("button", { name: "Redo note change", exact: true });
 
 async function savedEditor(page: Page) {
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
