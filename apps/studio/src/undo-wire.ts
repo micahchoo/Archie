@@ -1,6 +1,6 @@
 // Studio note commands: each mutation is an undo action; body edits coalesce during a
 // short typing burst and batch() groups synchronous imports/drags. Session replacement
-// resets history. Callers never manage marks or projection reconciliation.
+// and startWith() reset history. Callers never manage marks or projection reconciliation.
 
 import {
   AnnotationUndoManager,
@@ -21,6 +21,9 @@ export type ResolveChoice = Parameters<AnnotationSession["resolve"]>[1];
 export interface UndoWire {
   /** Group synchronous mutations (a completed import or composite gesture) as one action. */
   batch<T>(action: () => T): T;
+  /** Add the notes a new exhibit starts with. They are not a note change the author made, so
+   *  history begins empty after them and undo cannot take them away. */
+  startWith(notes: readonly NewNote[]): void;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   createNote(input: NewNote): LogicalId;
@@ -84,6 +87,12 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
         // Partial synchronous work remains one reversible action if an import throws.
         if (outer) { mgr.mark(`end:${++sequence}`); notify(); }
       }
+    },
+    startWith(notes) {
+      const session = getSession();
+      for (const note of notes) session.createNote(note);
+      current = null; // the next read makes a manager whose history starts here
+      notify();
     },
     get canUndo() { return manager().canUndo; },
     get canRedo() { return manager().canRedo; },
