@@ -22,7 +22,7 @@
   import { moveBlock, marqueeHits, START, END, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
-  import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage } from "./reorder-state.js";
+  import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import { isIdentifierTitle, midEllipsis, splitForMidTruncation } from "./mid-ellipsis.js";
   import type { IngestActivity } from "./ingest-activity.js";
   import Spinner from "./Spinner.svelte";
@@ -83,6 +83,8 @@
     bulkConfirming,
     onvisible,
     safety,
+    search = $bindable(""),
+    sortMode = $bindable("reading"),
     scrollTop = 0,
     onscrolled,
     onscrollflush,
@@ -162,6 +164,9 @@
     /** The shared SafetyState indicator (Archie-c76d) — App owns the save/binding wiring and passes it as a
      *  snippet so it mounts in this header's one save slot, identical to the editor + library headers. */
     safety?: Snippet;
+    /** The title search and the sort. Bindable, so App keeps them while an item is open in the editor. */
+    search?: string;
+    sortMode?: OverviewSortMode;
     // --- Transient screen state (ADR-0024 #6). The GRID's scroll offset is "how the place looks" beyond its
     // address; App remembers it per exhibit within the session and restores it on return (a fresh load
     // resets to 0). This replaces the retired canvas's tx/ty/z pan restore: the grid persists no pan/zoom,
@@ -232,11 +237,9 @@
   // with the spatial canvas; drag-to-reorder guidance is a standing hint line, not first-use chrome.)
   let showHint = $state(!hintSeen());
 
-  // --- Toolbar: search / sort (Phase 2). VIEW-only local $state — these never touch the canonical
-  // `objects` array (sort is a view, never a reorder — plan :21). `displayObjects` folds filter→sort
-  // ONCE; both render blocks iterate it. ---
-  let search = $state("");
-  let sortMode = $state<"reading" | "name" | "recent">("reading");
+  // --- Toolbar: search / sort (Phase 2). the bound `search` and `sortMode` props. VIEW-only — these never
+  // touch the canonical `objects` array (sort is a view, never a reorder — plan :21). `displayObjects`
+  // folds filter→sort ONCE; both render blocks iterate it. ---
   // Eyebrow honesty (O6): the header's last segment names the ACTIVE arrangement — "reading order" only
   // while the view really is reading order; otherwise it echoes the sort dropdown's own label.
   const sortEyebrow = $derived(

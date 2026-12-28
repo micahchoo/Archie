@@ -35,6 +35,7 @@
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
   import { applyClick, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
+  import type { OverviewSortMode } from "./reorder-state.js";
   import { copyOfExample } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
@@ -262,6 +263,11 @@
   let ovScrollInitial = $state(0); // the offset handed DOWN to restore on enter (set only by restoreOverviewScroll)
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
+  // The overview's search and sort last from the overview to an item and back, no longer: a filter that the
+  // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
+  let overviewSearch = $state("");
+  let overviewSort = $state<OverviewSortMode>("reading");
+  function showAllMedia() { overviewSearch = ""; overviewSort = "reading"; }
   // Lazy deep-zoom canvas (OpenSeadragon + Annotorious — the largest dep). Loaded the moment the user
   // enters an exhibit (overview or editor), so it's warm by the time an object opens, while staying OUT
   // of the startup bundle (the library landing parses less JS). The editor's existing "Loading…" branch
@@ -559,6 +565,7 @@
     placingPendingId = null; // drop any armed placement from the outgoing exhibit
     csvMappingSheet = null; // its notes would land in the incoming exhibit
     clearSel(); selectMode = false; // selection is exhibit-scoped (Phase 2) — the incoming exhibit starts clean
+    showAllMedia();
     const pendingLoadGeneration = ++pendingNotesLoadGeneration;
     void loadPendingNotes().then((m) => {
       // The load belongs to the exhibit that started it. A slower read from the outgoing exhibit must
@@ -1168,6 +1175,7 @@
   function runIngest(label: string, start: () => Promise<unknown>, failMessage: string): void {
     importBusy += 1;
     importNote = null;
+    showAllMedia(); // once, at the start: a search typed while a long import runs is the author's own
     start()
       .catch((e) => { console.error(label, e); importNote = { message: failMessage, ok: false }; })
       .finally(() => { importBusy -= 1; });
@@ -1178,6 +1186,7 @@
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
+    showAllMedia();
     // addFiles can reject on an OPFS write failure (e.g. quota).
     flows.addFiles(e.dataTransfer?.files ?? null).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
   }
@@ -2119,6 +2128,8 @@
       onbulkdelete={requestBulkDelete}
       {bulkConfirming}
       onvisible={(ids) => (visibleIds = ids)}
+      bind:search={overviewSearch}
+      bind:sortMode={overviewSort}
       scrollTop={ovScrollInitial}
       onscrolled={rememberOverviewScroll}
       onscrollflush={flushOverviewScroll}
