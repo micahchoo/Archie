@@ -28,6 +28,8 @@
 //   per-element cost is a bare Map iteration — cheap enough to sit under the one-pass bound. It is
 //   the mildest of the regressions here (~0.15 ms/edit at 20k, versus ~15 ms for a full rebuild);
 //   catching it would need operation counting rather than timing.
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, it, expect } from "vitest";
 import { AnnotationSession } from "../session/session.js";
 import { projectHeads, headsByLogicalId } from "./heads.js";
@@ -53,6 +55,10 @@ function singlePassMs(log: readonly { logicalId: string }[], target: string): nu
     if (hit.length < 0) throw new Error("unreachable");
   });
 }
+
+/** Finish any garbage collection that is under way. While one runs, V8 copies an array about four times slower. */
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
 
 /** Median of `reps` timings — one GC pause must not decide a CI run. */
 function medianMs(reps: number, fn: () => void): number {
@@ -112,6 +118,7 @@ describe("HeadIndex scaling gate — an edit must not rebuild the projection", (
       const { s, ids } = seed(n);
       const target = ids[Math.floor(n / 2)]!;
       let i = 0;
+      collectGarbage(); // all 25 edits take 0.25 ms, so a collection left over from the seed would cover them all
       return medianMs(25, () => {
         s.editNote(target, { body: { type: "TextualBody", value: `e${i++}` } });
         s.notes();
