@@ -24,7 +24,9 @@
  *    scroll-intent.test.ts, which fails at 0: the highlight would stay stuck on the activated beat. */
 export const ARRIVE_PX = 2;
 /** The backstop for an intent that never arrives — a target made unreachable by a reflow mid-flight
- *  (prose images landing, the pane toggle) is the realistic path. See the timer in `arm`. */
+ *  (prose images landing, the pane toggle) is the realistic path. It counts from the last step TOWARDS
+ *  the target, not from the press: on a busy machine a smooth scroll outlasts 1500ms, and dropping it
+ *  on the way handed the column's end to the wrong section. See `waitForProgress`. */
 export const INTENT_MAX_MS = 1500;
 
 /** The scroll surface the machine drives — the component's live DOM column, injected so the state
@@ -60,6 +62,10 @@ export interface ScrollIntent {
    *  the intent is live and still travelling (the scroll belongs to the intent; the caller stays out
    *  of the way) and false otherwise — on arrival the intent ends and the caller takes the column back. */
   onScroll(): boolean;
+  /** True while the column still rests where the last intent put it. The section that was asked for
+   *  stands until the column moves away: that rest can be a column END, or leave a neighbour on the
+   *  centre line, and neither is the reader's choice. */
+  holds(): boolean;
   /** Scroll to `top` under a fresh intent. A scroll with nowhere to go (within ARRIVE_PX) arms no
    *  intent — there is nothing to suppress. */
   arm(top: number, behavior: ScrollBehavior): void;
@@ -82,11 +88,15 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
   let intentTop = 0;
   let intentDown = true;
   let intentDeadline = 0;
+  let intentLeft = 0; // the shortest distance to the target so far
   let timer: unknown = undefined;
+  // The target the last intent reached, until the column leaves it.
+  let restTop: number | null = null;
 
   // The ONE exit from a live intent, so the backstop timer can never fire against a later one.
-  function end(): void {
+  function end(reached: number | null = null): void {
     armed = false;
+    restTop = reached;
     cancel(timer);
     timer = undefined;
   }
@@ -119,9 +129,29 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
 
   function onScroll(): boolean {
     if (!active()) return false;
-    if (!arrived()) return true; // still travelling — the caller stays out of the way
-    end();
+    if (!arrived()) {
+      const left = Math.abs(intentTop - surface.readScrollTop());
+      if (left < intentLeft) { intentLeft = left; waitForProgress(); }
+      return true; // still travelling — the caller stays out of the way
+    }
+    end(intentTop);
     return false;
+  }
+
+  function waitForProgress(): void {
+    intentDeadline = now() + INTENT_MAX_MS;
+    // The backstop, armed WITH the intent rather than left for a callback to notice. An intent that
+    // never arrives — a reflow moving the target mid-flight is the realistic way — otherwise wedges the
+    // highlight for as long as nothing else touches the column, because the observer that would have
+    // spotted the expiry is exactly the thing the intent has muted. Re-observing forces a fresh delivery
+    // against wherever the column really is.
+    cancel(timer);
+    timer = schedule(() => { end(); surface.observe(); }, INTENT_MAX_MS);
+  }
+
+  function holds(): boolean {
+    if (restTop !== null && Math.abs(surface.readScrollTop() - restTop) > ARRIVE_PX) restTop = null;
+    return restTop !== null;
   }
 
   /**
@@ -140,22 +170,17 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
    *
    * When an intent ends we deliberately do NOT resync the active section from wherever the line ended
    * up — the column cannot always put the requested beat on the line, and resyncing would undo the
-   * very activation that asked for it. The reader's next real scroll takes ownership back.
+   * very activation that asked for it. The reader's next real scroll takes ownership back (`holds`).
    */
   function arm(top: number, behavior: ScrollBehavior): void {
     const scrollTop = surface.readScrollTop();
-    if (Math.abs(scrollTop - top) <= ARRIVE_PX) { end(); return; }
+    if (Math.abs(scrollTop - top) <= ARRIVE_PX) { end(top); return; }
     end(); // a new intent replaces any old one, timer and all (re-entry)
     armed = true;
     intentTop = top;
     intentDown = top > scrollTop;
-    intentDeadline = now() + INTENT_MAX_MS;
-    // The backstop, armed WITH the intent rather than left for a callback to notice. An intent that
-    // never arrives — a reflow moving the target mid-flight is the realistic way — otherwise wedges the
-    // highlight for as long as nothing else touches the column, because the observer that would have
-    // spotted the expiry is exactly the thing the intent has muted. Re-observing forces a fresh delivery
-    // against wherever the column really is.
-    timer = schedule(() => { end(); surface.observe(); }, INTENT_MAX_MS);
+    intentLeft = Math.abs(top - scrollTop);
+    waitForProgress();
     surface.scrollTo(top, behavior);
   }
 
@@ -187,5 +212,5 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
     end();
   }
 
-  return { active, arrived, onScroll, arm, input, dispose: end };
+  return { active, arrived, onScroll, arm, holds, input, dispose: end };
 }

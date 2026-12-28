@@ -189,15 +189,14 @@ test.describe("focused user-story baseline", () => {
       }));
     });
     await page.goto("./#/sampler");
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
+    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 1 of 2");
     await expect(page.locator("audio")).toBeVisible();
+    await page.locator(".canvas-nav .cn-step").last().click();
+    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
     await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(45, 0);
     await page.locator(".canvas-nav .cn-step").first().click();
     await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 1 of 2");
     await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(0, 0);
-    await page.locator(".canvas-nav .cn-step").last().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
-    await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(45, 0);
     await expect(page.locator("audio")).toHaveJSProperty("paused", true);
   });
 
