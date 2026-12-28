@@ -39,7 +39,7 @@ async function page(library: object, over: object = {}, store: Filesystem = fs) 
   (await import("./save-queue.svelte.js")).setWriterGate(() => true);
   const m = await import("./unused-media.js");
   const now = { ...free };
-  const space = { onScreen: () => [library] as unknown[], openExhibit: () => "a", state: () => now, endUndo: vi.fn(), store: async () => {}, ...over };
+  const space = { onScreen: () => [library] as unknown[], openExhibit: () => "a", titleOf: (slug: string) => (slug === "z" ? "Two" : null), state: () => now, endUndo: vi.fn(), store: async () => {}, ...over };
   const removeAll = async () => m.removeUnusedMedia(await m.findUnusedMedia(space), space);
   return { m, now, space, removeAll };
 }
@@ -216,7 +216,7 @@ describe("between the offer and the answer", () => {
     const fail = async () => { throw new DOMException("full", "QuotaExceededError"); };
     await enqueueSave("ann:z", "Notes", fail);
     const answer = await m.removeUnusedMedia(offer, space);
-    expect("refused" in answer && answer.refused).toContain("not stored yet");
+    expect("refused" in answer && answer.refused).toContain("Open “Two” first, or choose “Try again”");
     expect(await has(D)).toBe(true);
     await enqueueSave("ann:z", "Notes", async () => {});
     await enqueueSave("ann:a", "Notes", fail);

@@ -52,7 +52,7 @@
 </script>
 
 {#snippet button()}
-  <button type="button" class="free" aria-describedby={row ? `${uid}-what` : undefined} onclick={() => onask(found!)}>Free {formatBytes(bytes)}…</button>
+  <button type="button" class="btn btn-ghost free" aria-describedby={row ? `${uid}-what` : undefined} onclick={() => onask(found!)}>Free {formatBytes(bytes)}…</button>
 {/snippet}
 
 {#if row}
@@ -74,10 +74,9 @@
 <style>
   .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); }
   .label { display: flex; flex-direction: column; gap: var(--space-1); }
-  .title { font-family: var(--font-body); font-size: 0.98rem; color: var(--ink-paper-primary); }
-  .desc { font-family: var(--font-body); font-size: 0.85rem; line-height: 1.5; color: var(--ink-paper-secondary); }
-  .value { font-size: 0.98rem; color: var(--ink-paper-secondary); white-space: nowrap; }
-  .free { flex: none; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; padding: var(--space-1) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
-  .free:hover { background: var(--surface-canvas-overlay); }
-  .why { flex-basis: 100%; }
+  .title { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary); }
+  .desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .value { font-size: var(--text-note); color: var(--ink-paper-secondary); white-space: nowrap; }
+  .free { flex: none; padding: 0 var(--space-3); }
+  .why { flex-basis: 100%; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-primary); }
 </style>

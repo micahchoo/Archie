@@ -19,8 +19,10 @@ export interface LibrarySpace {
   store(): Promise<unknown>;
   /** All that is in memory and can name a file. */
   onScreen(): unknown[];
-  /** The exhibit whose notes are on the screen. */
+  /** The exhibit whose notes are on the screen, all of them. */
   openExhibit(): string | null;
+  /** The title of an exhibit that shows its notes when it is opened, also those that are not stored. */
+  titleOf(slug: string): string | null;
   state(): {
     readOnly: boolean;
     /** This page took the writer role from another tab. An Archie from before open-tabs.ts there is seen by nobody. */
@@ -59,10 +61,14 @@ function whyNotNow(space: LibrarySpace, look = false): string | null {
   if (importing) return "An import is not finished yet. Wait until it ends, then try again.";
   if (copying && !look) return "Archie is still making a copy of your library, and the copy can need these files. Wait until it is finished, then try again.";
   if (busy && !look) return "Archie is still reading or writing your folder or file. Wait a moment, then try again.";
-  // The screen has the library with its sections, the notes of one exhibit, and the words that are being typed. A note of another one that could not be
-  // stored is only in the save that failed.
+  // The screen has the library with its sections, the notes of one exhibit, and the words that are being typed. A
+  // note of another exhibit that could not be stored is only in the save that failed. To open that exhibit helps.
   const seen = ["library-meta", TYPING_QUEUE, `ann:${space.openExhibit()}`];
-  if (failedKeys().some((key) => !seen.includes(key) && !key.startsWith("structure:"))) return "Some of your work is not stored yet. Choose “Try again” at the top of the page first.";
+  const unseen = failedKeys().find((key) => !seen.includes(key) && !key.startsWith("structure:"));
+  if (unseen !== undefined) {
+    const title = unseen.startsWith("ann:") ? space.titleOf(unseen.slice("ann:".length)) : null;
+    return `Some of your work is not stored yet. ${title === null ? "Choose “Try again” at the top of the page first." : `Open “${title}” first, or choose “Try again” at the top of the page.`}`;
+  }
   return null;
 }
 

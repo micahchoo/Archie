@@ -63,6 +63,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   let annDir: FsDirectory | null = null;
   let openSlug: string | null | undefined; // the exhibit `session` belongs to; see the getter
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const unparked = new Set<string>(); // left with notes that could be neither stored nor parked: to open one does not bring those back
   let running = 0; // saves started and not finished
   let opens = 0; // every open gets a number, and only the newest may take effect
   let storedRevs = new Set<string>(); // the revisions known to be in annDir
@@ -114,9 +115,9 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   }
   /** Park every revision that is not in the store, whatever this tab may do: for the moment when the writer
    *  role moves. A tab that lost the role parks what it had not saved. A read-only tab parks its notes before
-   *  it reloads to take the role, because taking over means that they are wanted. */
-  function parkUnstored(): void {
-    if (annDir && openSlug) parkNotes(openSlug, unstored());
+   *  it reloads to take the role, because taking over means that they are wanted. False: some could not be. */
+  function parkUnstored(): boolean {
+    return !annDir || !openSlug || parkNotes(openSlug, unstored());
   }
 
   /** Neither store takes these notes: let the browser ask the author before the page goes. */
@@ -132,6 +133,8 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     /** The exhibit `session` belongs to: undefined before the first open, null once it was forgotten. App's
      *  current exhibit moves before the swap, so it can name one whose session is not here yet. */
     get openSlug(): string | null | undefined { return openSlug; },
+    /** Opening `slug` shows all its notes, also those that the store refused. */
+    keptNotes: (slug: string): boolean => !unparked.has(slug),
     get storeReady(): boolean { return s.storeReady; },
     get dirty(): boolean { return s.dirty; },
 
@@ -158,7 +161,8 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       const library = openLibraryId(), turn = ++opens;
       cancelPendingSave();
       await save(prevSlug);
-      if (mayPersist()) parkUnstored(); // that save can fail, and this session is about to go
+      // That save can fail, and this session is about to go.
+      if (mayPersist() && !parkUnstored() && openSlug) unparked.add(openSlug);
       // 2) Resolve the incoming exhibit's eager thumbs (App owns the assets store; awaited so the overview
       //    paints resolved plates — the current object's master is minted on-demand, separately).
       await req.resolveAssets();
