@@ -87,6 +87,7 @@
     onscrollflush,
     canWrite = true,
     ingest = null,
+    freeSpace,
     onimportdismiss,
   }: {
     slug: string;
@@ -162,6 +163,8 @@
     canWrite?: boolean;
     /** Live ingest feedback, folded by ingest-activity.ts from App's run count + per-item tick + terminal note. */
     ingest?: IngestActivity | null;
+    /** Beside a message that the device has no space left. */
+    freeSpace?: Snippet | undefined;
     /** Dismiss the settled outcome line. */
     onimportdismiss?: () => void;
   } = $props();
@@ -478,7 +481,7 @@
         <p class="ib-line" role="status"><Spinner size={13} /> <span class="ib-what">Reading what you added…</span></p>
       {:else}
         <!-- It stays until it is dismissed (a success also goes when the author goes on, App's goOn). -->
-        <ImportNote message={ingest.message} ok={ingest.ok} ondismiss={onimportdismiss} />
+        <ImportNote message={ingest.message} ok={ingest.ok} freeSpace={ingest.full && freeSpace} ondismiss={onimportdismiss} />
       {/if}
     </div>
   {/if}

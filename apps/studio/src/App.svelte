@@ -104,6 +104,8 @@
   // The ingest flows (object-add, exhibit-create, bulk-note import, library-replace) — the DOMINO cut.
   import { onDemand } from "./on-demand.js";
   import type { IngestContext } from "./ingest-flows.js";
+  import { tabIsOpen } from "./open-tabs.js";
+  import type { LibrarySpace, UnusedMedia } from "./unused-media.js";
   import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
   import { createExhibitMessages, type ExhibitRun } from "./exhibit-messages.svelte.js";
   import ImportNote from "./ImportNote.svelte";
@@ -137,6 +139,8 @@
   const AnnotationCsvImportLazy = lazyComponent(() => import("./AnnotationCsvImport.svelte"));
   const ReadingsModalLazy = lazyComponent(() => import("./ReadingsModal.svelte"));
   const AboutAppLazy = lazyComponent(() => import("./AboutApp.svelte"));
+  const UnusedMediaLazy = lazyComponent(() => import("./UnusedMedia.svelte"));
+  const FreeSpaceDialogLazy = lazyComponent(() => import("./FreeSpaceDialog.svelte"));
   const SaveZipDialogLazy = lazyComponent(() => import("./SaveZipDialog.svelte"));
   const CreateExhibitDialogLazy = lazyComponent(() => import("./CreateExhibitDialog.svelte"));
   const DeleteExhibitsDialogLazy = lazyComponent(() => import("./DeleteExhibitsDialog.svelte"));
@@ -433,6 +437,7 @@
   setWriterOtherName(() => writerLock.otherName); // Archie-198c: names the writer in the refusal message
   let takeOver: string | null = null;
   try { takeOver = sessionStorage.getItem(TAKE_OVER_KEY); sessionStorage.removeItem(TAKE_OVER_KEY); } catch { /* storage denied */ }
+  tabIsOpen();
   const roleSettled = writerLock.claim({ steal: takeOver !== null }); // asked now, answered while the page mounts
   // Archie-198c: name the other tab when we know it (rendered via plain text interpolation below, never
   // {@html} — the name is untrusted same-origin text). otherName is null when that tab is anonymous or
@@ -1215,7 +1220,7 @@
     const { calls: flows } = ingestFlows({
       ...ingestContext,
       setImportStatus: (s) => { if (s) run?.tick(s); }, // its end is the end of the run, below
-      setImportNote: (message, tone) => { if (message) run?.say({ message, ok: tone !== "problem" }); },
+      setImportNote: (message, tone) => { if (message) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full" }); },
       newExhibit: async (title) => {
         const made = await createExhibitInLibrary(title);
         run?.end();
@@ -1862,6 +1867,14 @@
   let helpOpen = $state(false); // the `?` shortcuts cheat-sheet
   let tutorialOpen = $state(false); // the onboarding tutorial modal (embeds the learn decks)
   let aboutOpen = $state(false); // About this app (door: the HelpMenu)
+  let freeing = $state.raw<UnusedMedia | null>(null); // the unused media that the open question is about
+  const librarySpace: LibrarySpace = {
+    store: async () => { if (saveStatus.unstored === null) await flushAuthoring().catch(() => {}); }, // a failed save waits for the author's "Try again"
+    onScreen: () => [lib.meta, sess.session.entries, pendingNotes],
+    openExhibit: () => sess.openSlug ?? null,
+    state: () => ({ readOnly: !writerLock.canWrite, importing: messages.importing || runningFlows.calls > 0, busy: bnd.busy }),
+    endUndo: () => { libraryActs.clear(); exhibitActs.clear(); },
+  };
   // Runtime facts About this app READS (diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
@@ -2013,7 +2026,8 @@
     ...(nativeFetch ? { fetchRemoteAsBlobUrl: nativeFetch.toBlobUrl } : {}),
   };
   // They load at the first import, or when the browser is idle, so that opening Studio does not wait for them.
-  const ingestFlows = (context: IngestContext) => onDemand(() => import("./ingest-flows.js").then((m) => m.createIngestFlows(context)));
+  const runningFlows = { calls: 0 }; // `messages.importing` forgets an import whose exhibit was deleted, and an Undo lets it go on
+  const ingestFlows = (context: IngestContext) => onDemand(() => import("./ingest-flows.js").then((m) => m.createIngestFlows(context)), runningFlows);
   const { calls: libraryFlows, preload: preloadIngestFlows } = ingestFlows(ingestContext);
   onMount(() => { (window.requestIdleCallback ?? window.setTimeout)(preloadIngestFlows); });
 
@@ -2183,16 +2197,22 @@
   </div>
 {/if}
 {#if !tabReadOnly && (saveStatus.unstored ?? bnd.error ?? saveStatus.error)}
-  <SaveProblem unstored={saveStatus.unstored} mirror={bnd.error ?? saveStatus.error ?? ""} stopped={bnd.stopped} bound={bnd.binding.kind !== "unbound"}
+  <SaveProblem freeSpace={saveStatus.full && freeSpace} unstored={saveStatus.unstored} mirror={bnd.error ?? saveStatus.error ?? ""} stopped={bnd.stopped} bound={bnd.binding.kind !== "unbound"}
     busy={bnd.busy} onretry={requestSave} ondownload={() => void downloadCopy()}
     onrecover={() => { bnd.closeProject(); void bnd.saveProject(); }}
     ondismiss={saveStatus.error ? undefined : () => bnd.dismissError()} />
 {/if}
 {#if typed.Notice}<typed.Notice />{/if}
+{#snippet unusedMedia(row: boolean)}
+  {#if !isTauri() && storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing]} onask={(offer) => (freeing = offer)} />{/if}
+{/snippet}
+{#snippet freeSpace()}{@render unusedMedia(false)}{/snippet}
+{#snippet unusedMediaRow()}{@render unusedMedia(true)}{/snippet}
+{#if freeing && FreeSpaceDialogLazy.current}<FreeSpaceDialogLazy.current offer={freeing} space={librarySpace} onclose={() => (freeing = null)} />{/if}
 {#each messages.elsewhere as said (said.slug)}
   {@const exhibit = lib.meta.exhibits.find((e) => e.slug === said.slug)}
   <div class="status-strip elsewhere" class:problem={!said.ok} role="status">
-    <ImportNote message={said.message} ok={said.ok} opens={exhibit?.title ?? ""} ondismiss={() => messages.dismiss(said.slug)}
+    <ImportNote message={said.message} ok={said.ok} freeSpace={said.full && freeSpace} opens={exhibit?.title ?? ""} ondismiss={() => messages.dismiss(said.slug)}
       onopen={exhibit ? () => { goOn(); void openExhibit(said.slug); } : undefined} />
   </div>
 {/each}
@@ -2354,7 +2374,7 @@
       onscrolled={rememberOverviewScroll}
       onscrollflush={flushOverviewScroll}
       canWrite={canWriteNow}
-      ingest={ingestActivity}
+      ingest={ingestActivity} {freeSpace}
       onimportdismiss={() => messages.dismiss(vs.currentSlug)}
       onstartnarrative={() => { goOn(); openNarrative(); }}
     />
@@ -2394,7 +2414,7 @@
 {:else if vs.view === "narrative" && vs.currentExhibit}
   {#snippet narrativeStatus()}
     {@render exhibitUndo()}
-    {#if ingestActivity?.kind === "done"}<ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />{/if}
+    {#if ingestActivity?.kind === "done"}<ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />{/if}
   {/snippet}
   {#if NarrativePageLazy.current}
     {#key `${libraryTurn} ${vs.currentSlug}`}
@@ -2534,7 +2554,7 @@
           {#if ingestActivity?.kind === "running"}
             <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
           {:else if ingestActivity?.kind === "done"}
-            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} ondismiss={() => messages.dismiss(vs.currentSlug)} />
+            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />
           {/if}
           {#if model.noteConflicts.length > 0}
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
@@ -2709,7 +2729,7 @@
 {/if}
 <!-- GLOBAL: About this app — the storage in use, and what the app decided at runtime. -->
 {#if aboutOpen && AboutAppLazy.current}
-  <AboutAppLazy.current onclose={() => (aboutOpen = false)} diagnostics={appDiagnostics} />
+  <AboutAppLazy.current onclose={() => (aboutOpen = false)} unusedMedia={unusedMediaRow} diagnostics={appDiagnostics} />
 {/if}
 <!-- GLOBAL: the lazy identity prompt (Archie-2bf1) — opened by openZipFile, never at boot. -->
 {#if identityPromptOpen && IdentityPromptLazy.current}

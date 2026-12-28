@@ -141,7 +141,7 @@ test("with three tabs, each reloads at most once and one of them writes", async 
     return page;
   };
   const a = await open();
-  await expect.poll(() => a.evaluate(async () => (await navigator.locks.query()).held!.length)).toBe(1);
+  await expect.poll(() => a.evaluate(async () => (await navigator.locks.query()).held!.filter((l) => l.name!.startsWith("archie.writer.")).length)).toBe(1);
   const b = await open(), c = await open();
   for (const page of [b, c]) {
     await expect(takeOver(page)).toBeVisible();
@@ -154,7 +154,7 @@ test("with three tabs, each reloads at most once and one of them writes", async 
   const banners = async () => (await banner(b).count()) + (await banner(c).count());
   // Settled: one holds the role, the other waits behind it, and one banner is left.
   const settled = () => expect.poll(async () => [
-    await b.evaluate(async () => { const q = await navigator.locks.query(); return [q.held!.length, q.pending!.length]; }).catch(() => null),
+    await b.evaluate(async () => { const q = await navigator.locks.query(); return [q.held!.filter((l) => l.name!.startsWith("archie.writer.")).length, q.pending!.length]; }).catch(() => null),
     await banners(),
   ], { timeout: 20_000 }).toEqual([[1, 1], 1]);
   await settled();

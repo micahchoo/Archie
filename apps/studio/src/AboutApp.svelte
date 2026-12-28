@@ -6,13 +6,17 @@
  * @constraint modal — focus trap + Esc, on the shared dismissal ladder
  */
   // What Archie reports about itself: the storage it uses and what it decided at runtime. It is not named
-  // Settings, because nothing here can be changed. Nothing here edits authored content either: rights and
+  // Settings, because nothing here can be set. The one act is to remove media that nothing uses. Nothing here edits authored content either: rights and
   // metadata stay on the library and exhibit screens.
   import { scrimmed, trapFocus } from "./modality.svelte";
   import { storageQuota, formatBytes, refreshQuota } from "./storage-quota.svelte.js";
 
+  import type { Snippet } from "svelte";
+
   let {
     onclose,
+    /** The row for the media that nothing uses. Absent where Archie removes none. */
+    unusedMedia,
     /** Diagnostics: READ-ONLY. These are what the app decided at runtime, not knobs.
      *  A slider over `POOL_MAX` invites an author to tune something whose correct value is a
      *  hardware fact, and .claude/rules/perf-measure-the-flow.md is the record of what happens
@@ -20,6 +24,7 @@
     diagnostics,
   }: {
     onclose: () => void;
+    unusedMedia?: Snippet | undefined;
     diagnostics: () => {
       /** Workers this machine will actually use for the ingest bake. */
       bakeWorkers: number;
@@ -56,6 +61,7 @@
         <span class="r-value">{formatBytes(storageQuota.usage)}</span>
       </div>
     {/if}
+    {@render unusedMedia?.()}
 
     <div class="row readonly">
       <div class="r-label">

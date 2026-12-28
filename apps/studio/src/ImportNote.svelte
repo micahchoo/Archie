@@ -1,11 +1,15 @@
 <script lang="ts">
   // How something ended, on one line: a tick or a warning sign, the message in full, and what to do with it.
   // The bar around it is the live region.
+  import type { Snippet } from "svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
-  let { message, ok, opens, act, onopen, ondismiss }: {
+
+  let { message, ok, freeSpace, opens, act, onopen, ondismiss }: {
     message: string;
     ok: boolean;
+    /** For a message that asks for space: how the author can make some. */
+    freeSpace?: Snippet | false | undefined;
     /** The exhibit that the message is about, when it is said somewhere else. */
     opens?: string;
     /** What the button says when it does not open an exhibit. */
@@ -20,6 +24,7 @@
   <span class="body">
     <span class="message">{message}</span>
     {#if onopen}<button type="button" class="open" onclick={onopen}>{act ?? `Open “${opens}”`}</button>{/if}
+    {#if freeSpace}{@render freeSpace()}{/if}
   </span>
   {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}
 </p>

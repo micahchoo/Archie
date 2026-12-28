@@ -32,12 +32,14 @@ export const saveStatus = {
   get unstored(): string | null {
     return Object.entries(s.errors).filter(([key]) => failed.has(key)).at(-1)?.[1] ?? null;
   },
+  /** The reason is that the device has no space left. */
+  get full(): boolean { return this.unstored !== null && ([...failed.values()].at(-1)?.full ?? false); },
   get pending(): number {
     return s.pending;
   },
 };
 /** The saves into Archie's own store that failed and that no later save of the same key has made good. */
-const failed = new Map<string, { label: string; job: () => Promise<void> }>();
+const failed = new Map<string, { label: string; job: () => Promise<void>; full: boolean }>();
 
 // Per-destination tails: jobs with the same key run strictly in order (a failed job does not stall
 // the chain); different keys (library.json vs an exhibit's annotations) stay concurrent.
@@ -116,7 +118,7 @@ export function enqueueSave(key: string, label: string, job: () => Promise<void>
       console.error(`Save failed for "${key}" (${label}):`, err);
       if (told) return false;
       const full = err instanceof DOMException && err.name === "QuotaExceededError";
-      if (key !== FOLDER_QUEUE) failed.set(key, { label, job });
+      if (key !== FOLDER_QUEUE) failed.set(key, { label, job, full });
       s.errors[key] = full
         ? `${label} couldn't be stored, because this device has no space left. Free some space and try again, or download a copy of your library.`
         : `${label} couldn't be stored. Try again, or download a copy of your library.`;
@@ -133,6 +135,14 @@ export async function retryFailedSaves(): Promise<boolean> {
 
 /** Archie's own store refused a save of another key than this one. */
 export function othersFailed(key: string): boolean { return [...failed.keys()].some((k) => k !== key); }
+
+/** The keys whose work is in no store. */
+export const failedKeys = (): string[] => [...failed.keys()];
+
+/** Resolves when the saves into Archie's own store that wait or run now have ended, well or not. */
+export async function savesEnded(): Promise<void> {
+  await Promise.all([...tails].filter(([key]) => key !== FOLDER_QUEUE).map(([, tail]) => tail));
+}
 
 /** The bound folder is another one now, or none: what was said of the last one is over. */
 export function forgetFolderFailure(): void { delete s.errors[FOLDER_QUEUE]; }
