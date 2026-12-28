@@ -18,10 +18,10 @@ import {
   type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
-import { canonicalOrigin, viewerPath } from "../../../archie.config.json";
 
-/** Copies that Archie made before 2026-12-29 lead to this viewer from every link in their texts, wherever the copy is. */
-const CANONICAL_VIEWER = `${canonicalOrigin}${viewerPath}`;
+/** Copies that Archie made before 2026-12-29 lead to this address from every link in their texts, wherever the copy is.
+ *  Not from archie.config.json: that says where Archie is now, and those copies keep the old address when it moves. */
+const OLD_COPIES_VIEWER = "https://micahchoo.github.io/Archie/viewer/";
 
 /** This browser's own Studio library, as an in-memory published tree. */
 export type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string>; store: string | null };
@@ -696,7 +696,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     canvasIdFor: (slug: string, objectId: string): string => canvasIdFor(base ?? "", slug, objectId),
     /** `#/{slug}…` for a link in a text that leads to a place in this library, else null. `viewer`: the page of this reader. */
     placeOf: (href: string, slugs: ReadonlySet<string>, viewer?: string): string | null =>
-      placeInLibrary(href, slugs, [CANONICAL_VIEWER, PUBLISHED, ...(home ? [home.base] : []), ...publishedAt, ...(viewer ? [viewer] : [])]),
+      placeInLibrary(href, slugs, [OLD_COPIES_VIEWER, PUBLISHED, ...(home ? [home.base] : []), ...publishedAt, ...(viewer ? [viewer] : [])]),
     loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
     closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */
