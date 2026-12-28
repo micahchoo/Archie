@@ -1,7 +1,7 @@
 // The section history over the real seams: author A publishes to an `.archie.zip`, author B opens it
 // (openArchieLibrary, loadLibrary, replaceProjectFrom), and the history of A's sections is there. Then: what a
 // publish does with a history that is damaged.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import {
   MemoryFilesystem,
   appendEditSection,
@@ -114,7 +114,7 @@ describe("publish with a torn structure store — parity with the annotation shi
     }
     return dir;
   }
-  const structureWarns = (spy: ReturnType<typeof vi.spyOn>) =>
+  const structureWarns = (spy: MockInstance<typeof console.warn>) =>
     spy.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("structure") || m.includes("section history"));
 
   it("PARTIAL-corrupt: the readable pages ship, the torn page is skipped, and the publish warns", async () => {

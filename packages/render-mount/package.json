@@ -20,6 +20,7 @@
     "@annotorious/plugin-tools": "^1.6.0"
   },
   "devDependencies": {
+    "@types/node": "^25.9.1",
     "@types/openseadragon": "^5.0.2",
     "happy-dom": "^21.0.4"
   }
