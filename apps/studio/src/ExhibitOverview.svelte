@@ -596,30 +596,27 @@
        DOM always (text-toggled, never {#if}-mounted) so AT reliably announces each change (some AT only
        announce a CHANGE to existing content, not a region that appears already-populated). Visually hidden. -->
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
-  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent + the grid/list switch. -->
+  <!-- Exhibit-scale header: where you are + the exhibit's reading-intent. -->
   <header>
     <button class="back" onclick={onback}><span aria-hidden="true">←</span> Exhibits</button>
     <div class="titles">
       <p class="eyebrow">Exhibit · {objects.length} {objects.length === 1 ? "media item" : "media items"} · {sortEyebrow}</p>
-      <h1>{title}</h1>
+      <h1 {title}>{title}</h1>
       <p class="intent">{LAYOUT_INTENT[layout]}</p>
     </div>
-    <span class="spacer"></span>
     <!-- The one save UI (Archie-0b7b / Archie-c76d) — the SAME SafetyState the editor + library headers
          mount, threaded in as a snippet so App keeps the save/binding wiring. Its ⌘S handler is live while
          the overview shows, so ⌘S flushes here too. -->
-    {@render safety?.()}
-    <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
-         retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
-         aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
-         collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
-    <button class="chip rights" class:set={hasRights} onclick={() => (rightsOpen = true)}
-      title="Details — title, description, credit & license for this exhibit"
-      aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
-      >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
-    <div class="viewtoggle" role="group" aria-label="Overview mode">
-      <button class:on={mode === "grid"} onclick={() => viewPrefs.setOverviewMode("grid")} title="Scrollable grid">Grid</button>
-      <button class:on={mode === "list"} onclick={() => viewPrefs.setOverviewMode("list")} title="Plain list">List</button>
+    <div class="hdr-actions">
+      {@render safety?.()}
+      <!-- The ONE "Details" affordance (decision Archie-3e0a, ticket Archie-ebf4): word + ✎, never the
+           retired ⓘ. Title leads with "Details" per the copy rule, then names the scope it opens;
+           aria-label mirrors it (label-in-name: starts with "Details", then the exhibit) so it doesn't
+           collapse to the same accessible name as the per-plate/row pencils elsewhere on this page. -->
+      <button class="chip rights" class:set={hasRights} onclick={() => (rightsOpen = true)}
+        title="Details — title, description, credit & license for this exhibit"
+        aria-label={`Details — ${title && title.trim() ? title : "Exhibit"}`}
+        >✎ Details{#if hasRights}<span class="dot">●</span>{/if}</button>
     </div>
   </header>
 
@@ -630,8 +627,8 @@
     <DetailsEditor title={title} summary={summary ?? ""} rights={rights} scope="exhibit" ontitle={ontitle} onsummary={onsummary} onrights={onrights} {onmetadata} {unlisted} {onunlisted} onremove={canWrite ? onremove : undefined} readonly={!canWrite} />
   </PropsDrawer>
 
-  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · density (grid
-       mode only) · select-mode toggle. When something's selected, a distinct tray carries the bulk actions.
+  <!-- Organizing toolbar (Phase 2): find (search titles) · sort (a VIEW, never a reorder) · grid or list · density
+       (grid mode only) · select-mode toggle. When something's selected, a distinct tray carries the bulk actions.
        The density toggle is the 2-step Comfortable/Compact control (SCALE-GALLERY, mirroring the viewer
        gallery wall) that replaced Archie-a9fc's removed "Size" slider — a discrete choice, not a slider. -->
   {#if objects.length > 0}
@@ -666,11 +663,15 @@
           onclick={commitSortAsReadingOrder}
         >Set as reading order</button>
       {/if}
+      <div class="tb-seg" role="group" aria-label="Overview mode">
+        <button type="button" class:on={mode === "grid"} aria-pressed={mode === "grid"} onclick={() => viewPrefs.setOverviewMode("grid")} title="Scrollable grid">Grid</button>
+        <button type="button" class:on={mode === "list"} aria-pressed={mode === "list"} onclick={() => viewPrefs.setOverviewMode("list")} title="Plain list">List</button>
+      </div>
       {#if mode === "grid"}
         <!-- Density (grid only): a per-device preference driving the plate min-width AND the virtualization
              intrinsic-size in lockstep (view-prefs overviewDensityMetrics). List mode keeps one fixed row
              height, so it hides this control (same as the viewer wall showing density only in wall view). -->
-        <div class="tb-density" role="group" aria-label="Grid density">
+        <div class="tb-seg" role="group" aria-label="Grid density">
           <button type="button" class:on={density === "comfortable"} aria-pressed={density === "comfortable"} onclick={() => viewPrefs.setOverviewDensity("comfortable")}>Comfortable</button>
           <button type="button" class:on={density === "compact"} aria-pressed={density === "compact"} onclick={() => viewPrefs.setOverviewDensity("compact")}>Compact</button>
         </div>
@@ -1032,7 +1033,9 @@
 <style>
   /* The exhibit at the overview scale — plates as soft warm paper on the atmospheric ground (Soft Static). */
   /* Full-width band, vertically centred by .overview-stage (App). */
-  .overview { display: flex; flex-direction: column; height: 92vh; min-height: 36rem; width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
+  /* A minimum, not a height: where the bars above the media take most of a small screen, the media keep 18rem
+     (.grid-scroll, .list) and the page scrolls. */
+  .overview { display: flex; flex-direction: column; min-height: max(92vh, 36rem); width: 100%; box-sizing: border-box; background: var(--surface-canvas); color: var(--ink-canvas-primary); }
 
   /* Ingest band — a pinned chrome band in the same family as .narrative-strip / .toolbar: full-bleed,
      --space-6 gutter, one hairline separator. min-height is set to the TALLEST state (the two-row running
@@ -1096,26 +1099,24 @@
   .ns-beat-gone:hover { background: transparent; border-left-color: transparent; }
   .ns-beat-gone .ns-with { font-style: italic; }
 
-  header { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
+  /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-canvas); }
   /* One quiet chip family; the saturated CTA stays rationed to "Start the narrative". */
   .back, .chip, .tb-add { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); transition: color 160ms ease, border-color 160ms ease; }
   .back:hover, .chip:hover, .tb-add:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
+  .back { white-space: nowrap; }
+  .titles { flex: 1 1 24rem; min-width: 0; }
   .titles .eyebrow { margin: 0; }
-  .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); }
+  .titles h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--ink-canvas-primary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .titles .intent { margin: 4px 0 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-canvas-muted); }
-  .spacer { flex: 1; }
+  .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
   .chip.rights { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chip.rights.set { border-color: var(--accent-2-muted); }
   .chip.rights .dot { color: var(--accent-2); font-size: 0.55rem; }
-  .viewtoggle { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
-  .viewtoggle button { font-family: var(--font-ui); font-size: var(--text-ui-sm); text-transform: uppercase; letter-spacing: 0.14em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; } /* 6px v-pad -> 25px hit box (Fitts) */
-  .viewtoggle button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
-
-  /* Density toggle (grid only) — the 2-step Comfortable/Compact segmented control, matching the .viewtoggle
-     look so the toolbar reads as one family. */
-  .tb-density { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
-  .tb-density button { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
-  .tb-density button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+  /* The two-step segmented control of the toolbar: Grid/List and Comfortable/Compact. */
+  .tb-seg { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }
+  .tb-seg button { font-family: var(--font-ui); font-size: var(--text-ui-xs); text-transform: uppercase; letter-spacing: 0.12em; cursor: pointer; padding: 6px var(--space-3); background: transparent; color: var(--ink-canvas-muted); border: none; transition: color 160ms ease, background 160ms ease; }
+  .tb-seg button.on { background: var(--accent-muted); color: var(--ink-canvas-primary); box-shadow: inset 0 -2px 0 var(--accent); }
 
   /* Grid mode: a plain scrollable region (NOT a pan/zoom viewport) holding plates that flow, wrap, and
      scroll vertically. content-visibility per plate (below) virtualizes off-screen plates so large exhibits
@@ -1127,7 +1128,7 @@
   /* No --focal-bloom here (O10): the raw green radial painted through the card gaps, tinting central
      plates as a false selection/freshness signal that also drifted with scroll — decorative gradients
      don't pass through content cards. The .overview surface shows through instead. */
-  .grid-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: var(--space-6); }
+  .grid-scroll { position: relative; flex: 1 1 0px; min-height: 18rem; overflow-y: auto; overflow-anchor: none; padding: var(--space-6); }
   /* Flex-wrap of fixed-width plates; --plate-w (density) sets the width, so a Compact column packs more per
      row. flex-start (not centre) reads as a browsable grid, not a small centred cluster. */
   .grid { display: flex; flex-wrap: wrap; gap: var(--space-6); align-content: flex-start; }
@@ -1202,7 +1203,7 @@
   .hint { margin: var(--space-3) var(--space-6) var(--space-5); font-family: var(--font-body); font-size: 0.875rem; line-height: 1.5; color: var(--ink-canvas-secondary); pointer-events: none; }
 
   /* List mode. */
-  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-6); overflow-y: auto; flex: 1; max-width: 48rem; }
+  .list { list-style: none; margin: 0; padding: var(--space-4) var(--space-6) var(--space-6); overflow-y: auto; flex: 1 1 0px; min-height: 18rem; max-width: 48rem; }
   .list > div { position: relative; display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); } /* relative: anchors the overlaid .cell-edit (O9) */
   /* PERF (SCALE-GALLERY Phase 1.3): skip layout/paint/decode of off-screen rows in a large list — the
      same treatment the Viewer's ObjectGrid uses (ObjectGrid.svelte). `auto` remembers each row's real
@@ -1286,7 +1287,7 @@
 
   /* Selection tray: a real flex child of .overview, NOT an absolute overlay. .grid-scroll/.list are flex:1,
      so its height comes out of their share; an earlier overlay version covered the last plate row. */
-  .selection-tray { align-self: center; display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
+  .selection-tray { position: sticky; bottom: var(--space-3); z-index: 21; /* above the storage chip */ align-self: center; display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); animation: tray-in 180ms ease; }
   @keyframes tray-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .tray-count { font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* Bulk delete — quiet at rest, warms to the semantic-error fill on the armed second-click guard (DetailsEditor idiom); same two-step semantics as before, just relocated off the toolbar. */

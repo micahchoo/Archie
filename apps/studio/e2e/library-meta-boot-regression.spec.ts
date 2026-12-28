@@ -10,7 +10,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
   await page.getByLabel('Exhibit title').fill(ownedTitle);
   await page.getByRole('button', { name: /Create exhibit/ }).click();
   // The title is on the library screen as well, and so is an "Exhibits" button. Wait for what only one screen has.
-  await expect(page.getByRole('group', { name: 'Overview mode' })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('heading', { level: 1, name: ownedTitle })).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: /Exhibits/ }).first().click();
   await expect(page.getByRole('button', { name: 'Open a library…' })).toBeVisible({ timeout: 10000 });
   const details = page.locator('header').getByRole('button', { name: /Details —/ });
