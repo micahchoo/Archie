@@ -150,8 +150,8 @@ export const SINGLE_FILE_MAX_BYTES = 50 * 1024 * 1024; // ~50 MB in, ~68 MB out,
  *  updated) or a FILE (an artifact you carry away). One entry point, two verbs. */
 export type PublishIntent = "publish" | "export";
 
-/** What the single-file export reports back. `too-large` carries the size so the UI can say the number. */
-export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number };
+/** What the single-file export reports back. `too-large` carries the size and the quality that it has at. */
+export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier };
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -159,7 +159,7 @@ export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large
 type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; unproven: string[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
@@ -167,6 +167,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     corruptLogs: [], // torn annotation/structure stores publishing under-represented (Archie-a690; dialog advisory)
     missingAssets: [], // imported-asset sources whose bytes the store couldn't produce — published dangling (round-trip loss advisory)
     missingOriginals: [], // originals that a shared copy was asked to carry, and the store could not give
+    taken: [], inTheWay: [], unproven: [], // see PublishResult
     leftExhibits: [], // exhibits gone from the library whose folders are still in the site folder
     unplayable: [],
     placeDoubts: [], // files that went out and may still say where they were taken
@@ -764,6 +765,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     s.missingAssets = result.missingAssets;
     s.missingOriginals = result.missingOriginals;
     s.leftExhibits = result.leftExhibits;
+    s.taken = result.taken; s.inTheWay = result.inTheWay;
+    s.unproven = result.unproven.filter((path) => !result.inTheWay.includes(path));
     s.placeDoubts = result.placeDoubts;
     s.tierFallbackReasons = result.tierFallbackReasons;
     s.unplayable = result.unplayable;
@@ -899,6 +902,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     get missingOriginals(): MissingAsset[] { return s.missingOriginals; },
     /** Exhibits that are gone from the library, and whose folders are still in the site folder just written. */
     get leftExhibits(): LeftExhibit[] { return s.leftExhibits; },
+    /** Exhibits and files that the last copy does not have, because the folder has something else with that name. */
+    get taken(): LeftExhibit[] { return s.taken; },
+    get inTheWay(): string[] { return s.inTheWay; },
+    /** Files in Archie's own directories that stay, because nothing proves that Archie made them. */
+    get unproven(): string[] { return s.unproven; },
     /** Files of the last publish or export that may still say where they were taken: damaged, or of a kind
      *  that Archie cannot clean. */
     get placeDoubts(): PlaceDoubt[] { return s.placeDoubts; },
@@ -1062,24 +1070,28 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * exports. `?raw` because the text is data here, not code this app runs.
      *
      * Returns `too-large` with the size when the library is at or over SINGLE_FILE_MAX_BYTES; the
-     * caller must tell the author.
+     * caller must tell the author. The size is that of this copy: at Web quality only the copy itself tells it.
      */
     exportSelfContained: countsAsReader(async (opts?: ZipExportOpts): Promise<SelfContainedResult> => {
       // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES.
-      const bytes = await estimateLibraryBytes(opts?.slugs);
-      if (bytes >= SINGLE_FILE_MAX_BYTES) {
-        return { ok: false, reason: "too-large", mb: Math.round(bytes / (1024 * 1024)) };
-      }
+      const kind = publicCopy(), tier = chosenTier();
+      const tooLarge = (bytes: number): SelfContainedResult => ({ ok: false, reason: "too-large", mb: Math.round(bytes / (1024 * 1024)), tier });
+      // Without a build when the answer is certain: full quality is what is stored. The estimate for Web quality can be
+      // wrong, but not by half, and a conversion of a very large library takes minutes.
+      const known = tier === "archival" ? await estimateLibraryBytes(opts?.slugs) : opts?.slugs ? 0 : (s.probe?.tiers.web.zipBytes ?? 0) / 2;
+      if (known >= SINGLE_FILE_MAX_BYTES) return tooLarge(tier === "archival" ? known : known * 2);
       const [{ buildSingleFileHtml }, bundleMod, fonts, { fs, result }] = await Promise.all([
         neededPart(import("./single-file-export.js")),
         neededPart(import("@render/archie-viewer/single?raw")),
         inlineFonts(),
-        buildZipFs(publicCopy(), opts?.slugs),
+        buildZipFs(kind, opts?.slugs),
       ]);
+      const libraryBytes = fs.toZip();
+      if (libraryBytes.byteLength >= SINGLE_FILE_MAX_BYTES) return tooLarge(libraryBytes.byteLength);
       const html = buildSingleFileHtml({
         bundle: (bundleMod as { default: string }).default,
         fonts,
-        libraryBytes: fs.toZip(),
+        libraryBytes,
         title: deps.buildFullLibrary().title ?? "",
       });
       downloadHtml(html, (opts?.name ?? deps.currentZipName()).replace(/\.archie\.zip$/, "") || "library");

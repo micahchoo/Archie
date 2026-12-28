@@ -1,7 +1,7 @@
 import { render } from "svelte/server";
 import { expect, it } from "vitest";
 import ExportMenu from "./ExportMenu.svelte";
-import { leftExhibitsText } from "./export-surface.js";
+import { inTheWayText, leftExhibitsText, singleFileTooLargeText, takenFoldersText, unprovenText } from "./export-surface.js";
 import type { ArchiveProbe } from "./archive-probe.js";
 
 const MB = 1024 * 1024;
@@ -26,4 +26,18 @@ it("names the exhibits that are gone and still in the folder of the site: at mos
   expect(leftExhibitsText(left.slice(0, 1), "put the site online")).toBe("This folder still has “Old mill”, which is not in your library any more. Delete the folder old-mill before you put the site online.");
   expect(leftExhibitsText(left.slice(0, 2), "run the commands")).toBe("This folder still has “Old mill” (folder old-mill) and “Bridge” (folder bridge). They are not in your library any more. Delete their folders before you run the commands.");
   expect(leftExhibitsText(left, "put the site online")).toContain("“Old mill” (folder old-mill), “Bridge” (folder bridge), “Ferry” (folder ferry) and 2 more. They");
+});
+
+it("names what is not in the folder, and what stays there because nobody knows whose it is", () => {
+  const again = "make the site again", [a, b] = [{ slug: "letters", title: "Letters" }, { slug: "maps", title: "Maps" }];
+  expect(takenFoldersText([a], again)).toBe("“Letters” is not there, because the folder letters already has files that Archie did not make. Rename that folder, then make the site again.");
+  expect(takenFoldersText([a, b], again)).toBe("“Letters” and “Maps” are not there, because the folders letters and maps already have files that Archie did not make. Rename those folders, then make the site again.");
+  expect(inTheWayText(["a/index.html"], again)).toBe("Archie did not write a/index.html, because a file with that name is already there. Rename it, then make the site again.");
+  expect(unprovenText(["a/assets/me.pdf"], "put the site online")).toBe("This file stays in the folder, because Archie can't tell if it made it: a/assets/me.pdf. Delete what nobody should see before you put the site online.");
+  expect(unprovenText(["1", "2", "3", "4", "5"], "run the commands")).toBe("These files stay in the folder, because Archie can't tell if it made them: 1, 2, 3 and 2 more. Delete what nobody should see before you run the commands.");
+});
+
+it("a library that is too large for one file: the size at the chosen quality, and what to do", () => {
+  expect(singleFileTooLargeText(99, "archival", 50)).toMatch(/^At Full quality this library is about 99 MB\. One file can hold about 50 MB.*Choose Web quality and try again, or make the folder/);
+  expect(singleFileTooLargeText(70, "web", 50)).toMatch(/^At Web quality this library is about 70 MB\..*\. Make the folder/);
 });

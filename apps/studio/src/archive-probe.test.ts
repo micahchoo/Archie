@@ -133,9 +133,9 @@ describe("the file-count model reconciles with a measured published tree", () =>
     // That bench published 2 exhibits x 3 objects with tiling off and walked the tree: 31 files.
     const files = Array.from({ length: 6 }, (_, i) => img(i, { bytes: 1 * MB, width: 800, height: 600 }));
     const p = probeArchive(files, { exhibitCount: 2, tileThresholdPx: Infinity });
-    expect(p.tiers.archival.publishedFiles).toBe(31);
+    expect(p.tiers.archival.publishedFiles).toBe(31 + 1);
     // And the constants add up the way the comment in the module claims.
-    expect(PUBLISH_FIXED_FILES + 2 * PUBLISH_FILES_PER_EXHIBIT + 6 * PUBLISH_FILES_PER_OBJECT).toBe(31);
+    expect(PUBLISH_FIXED_FILES + 2 * PUBLISH_FILES_PER_EXHIBIT + 6 * PUBLISH_FILES_PER_OBJECT).toBe(31 + 1); // archie-files.json came after that count
   });
 });
 

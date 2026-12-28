@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
   zip: null as Filesystem | null,
   bag: null as Filesystem | null,
   single: null as Uint8Array | null,
+  stored: 5,
+  photo: new Blob(["photo"], { type: "image/jpeg" }),
+  baked: null as Blob | null,
   picked: null as MemoryFilesystem | null,
   pushed: null as Record<string, FileContent> | null,
 }));
@@ -27,13 +30,13 @@ vi.mock("@render/core", async (importOriginal) => ({
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
-  assetSize: async () => 5,
-  readAssetBlob: async () => new Blob(["photo"], { type: "image/jpeg" }),
+  assetSize: async () => h.stored,
+  readAssetBlob: async () => h.photo,
   readThumbBytes: async () => null,
 }));
 vi.mock("./bake-async.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./bake-async.js")>()),
-  bakeDisplayMasterAsync: async () => { throw new Error("no memory"); },
+  bakeDisplayMasterAsync: async () => { if (!h.baked) throw new Error("no memory"); return { blob: h.baked, width: 2400, height: 1600 }; },
 }));
 vi.mock("./dzi-slice-pool.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./dzi-slice-pool.js")>()),
@@ -122,5 +125,27 @@ describe("a large photo that cannot be converted to Web quality", () => {
     const paths = await write(flows);
     expect(partsOf(paths)).toEqual({ photo: true, tiles });
     expect(paths.filter((p) => p.includes(".webp"))).toEqual([]);
+  });
+});
+
+describe("the limit of the single .html is for the size of that file, at the chosen quality", () => {
+  const MB = 1024 * 1024;
+  beforeEach(() => { h.single = null; h.stored = 99 * MB; });
+  afterEach(() => { h.stored = 5; h.baked = null; h.photo = new Blob(["photo"], { type: "image/jpeg" }); });
+
+  it("99 MB as stored and small at Web quality: Web makes it, Full does not", async () => {
+    h.baked = new Blob(["small"], { type: "image/webp" });
+    const flows = flowsFor(library);
+    expect(await flows.exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 99, tier: "archival" });
+    flows.setTier("web");
+    expect(await flows.exportSelfContained()).toEqual({ ok: true });
+    expect(h.single).not.toBeNull();
+  });
+  it("too large at Web quality as well: refused, with the size that the file has", async () => {
+    h.photo = new Blob([new Uint8Array(51 * MB)], { type: "image/jpeg" }); // it cannot be converted
+    const flows = flowsFor(library);
+    flows.setTier("web");
+    expect(await flows.exportSelfContained()).toMatchObject({ ok: false, mb: 51, tier: "web" });
+    expect(h.single).toBeNull();
   });
 });

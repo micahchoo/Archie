@@ -254,6 +254,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       pagesUrl: string; // visitor-facing URL, returned by publishToGitHub (project- vs user-site aware)
       pagesEnabled: boolean; // false ⇒ the push landed but Pages must be enabled manually
       historyGone: boolean; // the update took earlier versions or deleted notes off the site
+      olderFiles: boolean; // or only an older wording or a file
       error: string;
       progress: PublishProgress | null; // live step from onpublish while publishing
     };
@@ -289,6 +290,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       commitUrl: "",
       pagesUrl: "",
       historyGone: false,
+      olderFiles: false,
       pagesEnabled: false,
       error: "",
       progress: null,
@@ -496,6 +498,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       s.advanced.pagesUrl = res.pagesUrl;
       s.advanced.pagesEnabled = res.pagesEnabled;
       s.advanced.historyGone = res.historyGone === true;
+      s.advanced.olderFiles = res.olderFiles === true;
       s.advanced.phase = "done";
     } catch (e) {
       s.advanced.error = e instanceof Error ? e.message : "Couldn't publish. Check the repository name and that your token has Contents and Pages write access.";
@@ -769,6 +772,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     get advPagesEnabled(): boolean { return s.advanced.pagesEnabled; },
     /** Did the publish that just ended take earlier versions or deleted notes off the site? On either path. */
     get historyGone(): boolean { return s.state === "advanced" ? s.advanced.historyGone : s.result?.historyGone === true; },
+    get olderFiles(): boolean { return s.state === "advanced" ? s.advanced.olderFiles : s.result?.olderFiles === true; },
     get advErrorMsg(): string { return s.advanced.error; },
     /** "" while the field is empty: the button says that the address is missing. */
     get advAddressError(): string {
