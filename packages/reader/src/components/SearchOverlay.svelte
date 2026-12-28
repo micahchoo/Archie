@@ -213,8 +213,8 @@
   /* The section reads as subordinate to the object it sits on — same scale, lighter ink, own marker. */
   .locus-section { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .locus-section::before { content: "§ "; }
-  .locus-reading { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
-  .locus-reading :global(.note-mark) { width: 14px; height: 15px; }
+  .locus-reading { display: inline-flex; align-items: baseline; gap: var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
+  .locus-reading :global(.note-mark) { align-self: center; width: 14px; height: 15px; }
   .result-body { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .result-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
   .tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
