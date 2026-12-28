@@ -180,10 +180,14 @@
   // any real video track, and still 0 afterwards for a file that has none. Checked only once
   // metadata is in, so it can't false-positive on the loading state.
   let noVideoTrack = $state(false);
+  let film = $state<{ width: number; height: number } | null>(null);
   function onMeta() {
     mediaDuration = mediaEl?.duration ?? 0;
     mediaReady = true;
-    if (isVideo) noVideoTrack = (mediaEl as HTMLVideoElement | undefined)?.videoWidth === 0;
+    if (!isVideo) return;
+    const { videoWidth: width, videoHeight: height } = mediaEl as HTMLVideoElement;
+    noVideoTrack = width === 0;
+    film = width && height ? { width, height } : null;
   }
   // Click the bare strip (not a mark) → travel to that point in the recording (scrub the time axis).
   function trackSeek(e: MouseEvent, el: HTMLElement) {
@@ -207,7 +211,7 @@
       {:else if mediaError}
         <Status error text="This recording couldn’t be loaded. The file may be missing, or this browser can’t play its format." action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}
-        <div class="video-wrap">
+        <div class="video-wrap" class:film style:--film-width={film?.width} style:--film-height={film?.height}>
           <!-- V29: the recording plays but has no picture — say so, instead of leaving a black plate
                that is indistinguishable from a broken one. The audio still works, so this is a notice
                beside the media, not the `media-failed` replacement. -->
@@ -291,6 +295,9 @@
   /* The wrap hugs the rendered video so the overlay aligns with the frame (boxes are % of the frame). */
   .video-wrap { position: relative; display: inline-block; max-width: 100%; max-height: 100%; line-height: 0; }
   .video-wrap video { display: block; max-width: 100%; max-height: 78cqh; }
+  /* A small film grows to twice its size: more than that shows its pixels. */
+  .film { width: min(100%, 2px * var(--film-width), 78cqh * var(--film-width) / var(--film-height)); }
+  .film video { width: 100%; max-height: none; }
   .box-overlay { position: absolute; inset: 0; pointer-events: none; }
   .rbox { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent-3); background: var(--accent-3-muted); border-radius: var(--radius-sm); }
   .rbox.active { border-color: var(--accent); background: var(--accent-muted); }

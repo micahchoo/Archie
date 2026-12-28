@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { goOffline } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
+import { fileURLToPath } from "node:url";
 
 /**
  * The AV reading surface (Archie-7b86 / V53) — driven, because nothing cheaper can see this.
@@ -380,3 +381,17 @@ test.describe("the audio stage draws its recording (V50)", () => {
     await expect.poll(contrast).toBeGreaterThan(3);
   });
 });
+
+for (const [width, height, wide] of [[1440, 900, 640], [390, 844, 358]] as const)
+  test(`a film of 320 × 240 is not left small in a stage of a ${width} px window`, async ({ page }) => {
+    await page.route("https://test-videos.co.uk/**", (route) => route.fulfill({ path: fileURLToPath(new URL("../../studio/e2e/media/pattern-1s.webm", import.meta.url)), contentType: "video/webm" }));
+    await page.setViewportSize({ width, height });
+    await page.goto("./#/sampler");
+    await page.locator("button.object").first().click();
+    const film = page.locator(".media-stage video");
+    await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    const { box, frame, own } = await film.evaluate((v: HTMLVideoElement) => ({ box: v.getBoundingClientRect().toJSON(), frame: v.parentElement!.querySelector(".box-overlay")!.getBoundingClientRect().toJSON(), own: v.videoWidth / v.videoHeight }));
+    expect(box.width).toBeCloseTo(wide, 0);
+    expect(box.width / box.height).toBeCloseTo(own, 1);
+    expect(frame).toEqual(box); // the regions of the notes are drawn on the picture
+  });
