@@ -62,4 +62,11 @@ describe("previewTree — the in-Studio preview source", () => {
     // EAGER_ZIP_CEILING_BYTES abort — neither of which a preview has any reason to pay.
     expect(fs).not.toBeInstanceOf(ZipFilesystem);
   });
+
+  it("names no file on the site that is online now, so a missing image cannot load from there", async () => {
+    const { fs } = await createPublishFlows(deps()).previewTree();
+    const files = await collectFiles(await fs.root());
+    const text = Object.values(files).flatMap((f) => ("text" in f ? [f.text] : [])).join("\n");
+    expect(text).not.toContain("u.gh.io");
+  });
 });

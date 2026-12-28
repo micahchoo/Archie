@@ -262,6 +262,9 @@ export function treeViewerBase(depth: number): string {
  * The preloads ask for the viewer's first data files while its code still downloads. Only a name that
  * Studio's `slugify` can make is used, so no other text from the address becomes a request. `crossorigin` makes
  * each preload match the element's own fetch, so the file is downloaded once.
+ *
+ * The height is `dvh`, with `vh` for an older browser: on a phone `vh` counts the part behind the address bar,
+ * and the reader's Prev and Next are at its foot.
  */
 export function viewerShellHtml(library: Library): string {
   const title = esc(library.title ?? "Library");
@@ -273,7 +276,7 @@ export function viewerShellHtml(library: Library): string {
 <title>${title}</title>
 <link rel="preload" href="archie.json" as="fetch" crossorigin>
 <link rel="preload" href="exhibits.json" as="fetch" crossorigin>
-<style>html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
+<style>html,body{margin:0;height:100%;background:#F7F4EC}archie-viewer{display:block;height:100vh;height:100dvh}.fallback{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#1A3C23}.fallback a{color:#2D5F3A}</style>
 <script type="module" src="./${TREE_VIEWER_DIR}/${TREE_VIEWER_ENTRY}"></script>
 </head>
 <body>

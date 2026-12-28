@@ -656,7 +656,49 @@ export async function runReaderContracts() {
       await notice.waitFor({ state: "detached" });
       assert.equal(await loading.count(), 0);
     });
-    console.log(`reader contracts: ${passed}/25 passed`);
+    await cases("an open item stays inside the height that the page gives, and its text is in view on a phone", async page => {
+      const { answer } = await slowPlate(page);
+      answer();
+      await mount(page);
+      await page.evaluate(() => {
+        document.body.style.margin = "16px";
+        document.body.insertAdjacentHTML("beforeend", "<p id=after>The page goes on.</p>");
+      });
+      /** The part of each that a person can see: inside the pane, the element and the window, and not under the foot. */
+      const seen = n => page.waitForFunction(n => {
+        const root = el.shadowRoot, pane = root.querySelector(".reader-aside").getBoundingClientRect();
+        const end = Math.min(pane.bottom, root.querySelector(".nr-foot").getBoundingClientRect().top, innerHeight);
+        const inside = s => {
+          const words = document.createRange();
+          words.selectNodeContents(root.querySelector(`[data-section="${n}"][aria-current="true"] ${s}`));
+          const box = words.getBoundingClientRect();
+          return box.top >= pane.top - 1 && box.bottom <= end + 1;
+        };
+        return inside(".nr-num") && inside(".nr-prose") && root.querySelector(".nr-foot").getBoundingClientRect().bottom <= innerHeight + 1;
+      }, n, { timeout: 3000 });
+      for (const [width, height] of [[390, 844], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        for (const given of ["600px", "420px", "auto"]) {
+          const where = `${width} px wide, height ${given}`;
+          await page.evaluate(given => { el.style.height = given; }, given);
+          await target(page, "#/slow");
+          await target(page, "#/slow/s/near");
+          await page.locator('archie-viewer [data-section="0"][aria-current="true"]').waitFor();
+          await page.evaluate(() => el.scrollIntoView());
+          const over = await page.evaluate(() => {
+            const end = n => n.getBoundingClientRect().bottom;
+            return Math.max(...[...el.shadowRoot.querySelectorAll(".reader, .reader-stage, .reader-aside")].map(end)) - end(el);
+          });
+          assert.ok(over <= 1, `${where}: the reader covers ${Math.round(over)} px of the page below it`);
+          assert.ok(await page.evaluate(() => el.shadowRoot.querySelector(".reader-surface").offsetHeight) >= 120, `${where}: there is room for the picture`);
+          await seen(0).catch(() => assert.fail(`${where}: the first section cannot be read`));
+          await page.locator('archie-viewer [data-act="next-section"]').click();
+          await page.locator('archie-viewer [data-section="1"][aria-current="true"]').waitFor();
+          await seen(1).catch(() => assert.fail(`${where}: the second section cannot be read`));
+        }
+      }
+    });
+    console.log(`reader contracts: ${passed}/26 passed`);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
