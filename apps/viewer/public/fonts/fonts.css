@@ -1,7 +1,6 @@
 /* Self-hosted fonts (ADR-0012). The same file in apps/studio and apps/viewer.
    Archie UI: Source Sans 3. Archie Text: Source Serif 4. Both SIL OFL 1.1; the licences lie beside the files, which are
-   those of the @fontsource-variable packages, not changed. A browser asks only for the part whose letters a page has.
-   LARAZ-Light and Vinque stay in this folder, and no page asks for them. */
+   those of the @fontsource-variable packages, not changed. A browser asks only for the part whose letters a page has. */
 @font-face { font-family: 'FOP VHS';        font-style: normal; font-weight: 400 700; font-display: swap; src: url(./FOPVHS.woff2) format('woff2'); }
 @font-face{font-family:"Archie UI";font-style:normal;font-weight:200 900;font-display:swap;size-adjust:106%;src:url(./source-sans-3-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+20,U+A0,U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}
 @font-face{font-family:"Archie UI";font-style:normal;font-weight:200 900;font-display:swap;size-adjust:106%;src:url(./source-sans-3-cyrillic-ext-wght-normal.woff2) format("woff2");unicode-range:U+20,U+A0,U+462-463,U+472-475,U+492-493,U+496-49B,U+4A0-4A3,U+4AA-4AB,U+4AE-4AF,U+4B2-4B3,U+4B6-4B7,U+4BA-4BB,U+4C0-4C4,U+4C7-4C8,U+4CF-4D1,U+4D4-4D9,U+4E2-4E3,U+4E6-4E9,U+4EE-4EF,U+4F2-4F3,U+4F6-4F7,U+20B4}
