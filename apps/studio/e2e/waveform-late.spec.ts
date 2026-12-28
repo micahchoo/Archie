@@ -82,7 +82,7 @@ test("a waveform that cannot be drawn stops nothing, and says nothing on another
   const { pageErrors } = trackErrors(page);
   await open(page);
   await held(page);
-  await page.getByRole("button", { name: "b", exact: true }).click(); // leaves "a" during its decode
+  await page.getByRole("button", { name: /^b — item/ }).click(); // leaves "a" during its decode
   await expect(page.locator(".time")).toHaveText("0:00 / 0:09");
   await decide(page, false); // "a"
   await held(page);

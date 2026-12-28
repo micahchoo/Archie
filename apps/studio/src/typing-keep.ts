@@ -20,8 +20,6 @@ export function noteLeft(): void {
 export interface DraftDeps {
   /** The exhibit whose fields are on screen, or null for an example, which keeps nothing. */
   exhibit: () => ExhibitMeta | null | undefined;
-  /** The item whose name is on screen. */
-  item: () => string;
   library: () => LibraryMeta;
   /** The store has every edit. */
   stored: () => boolean;
@@ -94,8 +92,7 @@ export function keepDrafts(page: EventTarget, deps: DraftDeps, focused: { el: Ev
   for (const name of ["focusin", "beforeinput"]) page.addEventListener(name, (e) => { const field = e.target as Field; if (field !== el) before = { el: field, text: field.value }; }, true);
   function type(field: Field) {
     const exhibit = deps.exhibit();
-    // App's own field has no mark: the name of the item in view.
-    const name = field.dataset?.draft ?? (field.classList?.contains("zone-name-edit") ? `item ${deps.item()} label` : null);
+    const name = field.dataset?.draft ?? null;
     look ??= setInterval(tend, LOOK);
     if (el && el !== field) left(el);
     if (name === null) {

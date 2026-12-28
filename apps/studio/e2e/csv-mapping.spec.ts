@@ -14,12 +14,12 @@ test("a CSV with unfamiliar column names opens the mapping dialog in the editor 
   const dialog = page.getByRole("dialog", { name: "Map your columns" });
   await expect(dialog).toBeVisible();
   // Still in the editor: the dialog came to the author, not the other way round.
-  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
 
   await dialog.getByLabel("Annotation role for Plate").selectOption({ value: "object" });
   await dialog.getByLabel("Annotation role for Remark").selectOption({ value: "comment" });
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(dialog).toBeHidden();
   // The sheet has no region columns, so the note waits for its box rather than landing on the canvas.
-  await expect(page.getByLabel("Notes inspector")).toContainText("Mapped from the editor");
+  await expect(page.getByLabel("This item and its notes")).toContainText("Mapped from the editor");
 });

@@ -48,9 +48,9 @@ test("an author's exhibit named like a bundled example keeps its notes and stays
   await expectStored(page, "My own note");
 
   await page.reload();
-  await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("My own note");
+  await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("My own note");
   expect(await persistedTargets(page)).toHaveLength(1); // and none of the example's notes
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await exhibits(page).click();
   await page.getByRole("button", { name: /^\W*Examples/ }).click();
   await expect(page.getByText("Sampler", { exact: true })).toHaveCount(1);
@@ -171,7 +171,7 @@ test("text typed just before the page closes also reaches the linked folder at t
   await openLocalArticle(page);
   await page.keyboard.press("Control+s");
   await expect(page.getByText(/Saved · folder/).first()).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await exhibits(page).click();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("archie.activeBinding.v1")!).saved ?? false);
   await expect(libraryButton(page)).toBeVisible();

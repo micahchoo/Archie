@@ -47,7 +47,7 @@ test('STU-VIEW-001/002/003 list and density survive a reload, and search filters
 const find = (page: import('@playwright/test').Page) => page.getByRole('searchbox', { name: 'Search media titles' });
 const sort = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Sort media items' });
 const plates = (page: import('@playwright/test').Page) => page.locator('button.plate[data-plate-id]');
-const itemOpen = (page: import('@playwright/test').Page) => page.getByLabel('Object label');
+const itemOpen = (page: import('@playwright/test').Page) => page.getByLabel('Item name');
 
 test('search and sort are kept while the author looks at each result, and start clean from the library', async ({ page }) => {
   await local(page);
@@ -58,7 +58,7 @@ test('search and sort are kept while the author looks at each result, and start 
 
   await plates(page).nth(0).click();
   await expect(itemOpen(page)).toHaveValue('balneological');
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('link', { name: /^Items/ }).click();
   await expect(find(page)).toHaveValue('logical');
   await expect(sort(page)).toHaveValue('name');
   await expect(plates(page)).toHaveCount(2);
@@ -109,7 +109,7 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await expectStored(page, 'Metadata probe'); // before the rename, so that its save cannot carry the details
 
   await page.getByRole('button', { name: /^1 article$/ }).click();
-  const label = page.getByLabel('Object label');
+  const label = page.getByLabel('Item name');
   await label.fill('Renamed article');
   await label.press('Tab');
   await expectStored(page, 'Renamed article');
@@ -119,7 +119,7 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await page.reload();
   await expect(label).toHaveValue('Renamed article');
 
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('link', { name: /^Items/ }).click();
   await page.getByRole('button', { name: 'Details — Renamed article' }).click();
   const reopened = page.getByRole('dialog', { name: 'Media details' });
   await expect(reopened.getByPlaceholder('A short description of this object')).toHaveValue('A local article description');
@@ -325,12 +325,14 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
     await page.getByRole('button', { name: /^Section 1 article$/ }).click();
     const canvas = page.locator('.canvas-plate');
     await expect(canvas).toBeVisible();
-    if (size.width === 390) await page.getByRole('button', { name: 'More', exact: true }).click(); // one row on a phone
+    await page.getByRole('button', { name: 'More', exact: true }).click(); // one row, so that the picture has the height
     await expect(page.getByRole('button', { name: 'Publish library', exact: true })).toBeVisible();
     await fits();
-    if (size.width === 390) await page.keyboard.press('Escape');
-    expect((await canvas.boundingBox())!.width).toBe(size.width); // the picture is not a strip between two panels
-    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const seen = (await canvas.boundingBox())!;
+    expect(seen.width).toBeGreaterThan(size.width * (size.width === 390 ? 0.99 : 0.5)); // on a low window the one panel is beside it, as for a visitor
+    expect(seen.height).toBeGreaterThan(size.height * 0.35);
+    await page.getByRole('link', { name: /^Items/ }).or(page.getByRole('button', { name: 'Items', exact: true })).click(); // a phone has only the way back
   }
 });
 
@@ -374,7 +376,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
   await expect(clickHint).toHaveCount(0);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.locator('[data-plate-id][title="first"]').click();
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('link', { name: /^Items/ }).click();
   await expect(page.locator('[data-plate-id]')).toHaveCount(1);
   await expect(clickHint).toHaveCount(0);
   await expect(dragHint).toHaveCount(0);

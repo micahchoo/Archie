@@ -9,9 +9,9 @@ import { makeWav } from "./wav.js";
 
 const editor = (page: Page) => page.locator(".note-editor-region");
 const comment = (page: Page) => editor(page).locator("textarea");
-const cards = (page: Page) => page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt");
+const cards = (page: Page) => page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt");
 const done = (page: Page) => editor(page).getByRole("button", { name: "Done" });
-const zoom = (page: Page) => page.locator(".ts-zoom");
+const zoom = (page: Page) => page.locator(".mark-tools .zoom");
 
 /** Draw a small box, and give its middle. */
 async function draw(page: Page): Promise<{ x: number; y: number }> {
@@ -32,6 +32,9 @@ test("draw, then write: the cursor is in Comment, the image stays, and Done is i
   await expect(cards(page)).toHaveCount(9);
   await expect(zoom(page)).toHaveText(/1×/);
 
+  await page.getByRole("button", { name: "Dismiss" }).click(); // the line about the import would leave at the draw, and give its height to the image
+  await page.waitForTimeout(500); // the image goes to its new middle
+
   const middle = await draw(page);
   await expect(comment(page)).toBeFocused();
   await expect(comment(page)).toHaveAccessibleName("Comment");
@@ -39,12 +42,15 @@ test("draw, then write: the cursor is in Comment, the image stays, and Done is i
   const small = (await comment(page).boundingBox())!.height;
   await page.keyboard.type("The scribe drew this flower twice. ".repeat(12));
   await expect(zoom(page)).toHaveText(/1×/); // typing took longer than the old zoom to the box
-  // The line above the canvas that says what to draw leaves now, which moves the image by half its height.
-  const mark = (await page.locator(".marker-dot").last().boundingBox())!;
-  expect(Math.hypot(mark.x + mark.width / 2 - middle.x, mark.y + mark.height / 2 - middle.y)).toBeLessThan(20);
+  const corners = await page.getByRole("button", { name: /^Corner \d of 4 of the outline/ }).all();
+  const at = await Promise.all(corners.map(async (c) => (await c.boundingBox())!));
+  const mean = (of: number[]) => of.reduce((a, b) => a + b, 0) / of.length;
+  expect(Math.hypot(mean(at.map((c) => c.x + c.width / 2)) - middle.x, mean(at.map((c) => c.y + c.height / 2)) - middle.y)).toBeLessThan(5);
 
   expect((await comment(page).boundingBox())!.height).toBeGreaterThan(small);
   await expect(done(page)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Tab");
+  await expect(editor(page).getByRole("combobox", { name: "Reading" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(editor(page).getByLabel("Tags (comma-separated)")).toBeFocused();
   await expect(cards(page).last()).not.toContainText("The scribe"); // the open card does not say it again
@@ -81,18 +87,18 @@ test("a note on the whole image that stays empty leaves nothing, and a drawn reg
   await done(page).click();
   await expect(cards(page)).toHaveCount(0);
   await page.getByRole("button", { name: /Undo/ }).click(); // and it can come back
-  await expect(cards(page)).toHaveText(["No text yet"]);
+  await expect(cards(page).locator(".comment")).toHaveText(["No text yet"]);
 
   await page.getByRole("button", { name: /Whole image/ }).click();
   await page.getByRole("button", { name: /Whole image/ }).click();
   await expect(cards(page)).toHaveCount(2); // the empty one before it is gone
   await page.keyboard.type("Kept");
   await page.keyboard.press("Escape");
-  await expect(cards(page)).toHaveText(["No text yet", "Kept"]);
+  await expect(cards(page).locator(".comment")).toHaveText(["No text yet", "Kept"]);
 
   await draw(page);
   await done(page).click();
-  await expect(cards(page)).toHaveText(["No text yet", "Kept", "No text yet"]);
+  await expect(cards(page).locator(".comment")).toHaveText(["No text yet", "Kept", "No text yet"]);
   await expectNoteSaved(page, "Kept");
   // What Undo brought back is stored too.
   await expect.poll(async () => (await persistedTargets(page)).map((n) => Boolean(n.target?.selector))).toEqual([false, false, true]);

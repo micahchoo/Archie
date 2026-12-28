@@ -35,7 +35,7 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
   const row = rows(page).first(), text = await row.locator(".text").innerText(), item = await row.locator(".item").innerText();
   await row.click();
   await expect(page).toHaveURL(new RegExp(`#/${COPY}/o/`));
-  await expect(page.locator(".place .crumb")).toContainText(item);
+  await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue(item);
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue(new RegExp(text.slice(0, 16)));
   await page.goBack();
   await expect(search(page)).toHaveValue("opening leaf");
@@ -49,7 +49,7 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
   const top = await list(page).evaluate((el) => el.scrollTop);
   expect(top).toBeGreaterThan(500);
   await far.click();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("link", { name: /^Notes/ }).click();
   await expect(far).toBeFocused();
   await expect(far).toBeInViewport();
   expect(Math.abs(await list(page).evaluate((el) => el.scrollTop) - top)).toBeLessThan(3);
@@ -57,7 +57,7 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
 
 test("a note that its item hides is shown when its row is pressed", async ({ page }) => {
   await keepExample(page, "notes");
-  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "③ Hoax reading" });
+  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "Hoax reading" });
   const id = await rows(page).first().getAttribute("data-note-id");
   await rows(page).first().click();
   await page.getByRole("checkbox", { name: "Show Hoax reading notes" }).uncheck();
@@ -80,9 +80,9 @@ test("the list runs from the newest note or by item, and shows one reading or on
   await toPage(page, "Notes");
   expect(runs).toEqual(plates.filter((p) => runs.includes(p))); // and it is still sorted so
 
-  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
+  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "Cipher reading" });
   const names = await rows(page).locator(".kind").evaluateAll((all) => all.map((k) => k.textContent!));
-  expect(new Set(names.map((n) => n.replace(/\s+/g, " ").trim()))).toEqual(new Set(["② Cipher reading"]));
+  expect(new Set(names.map((n) => n.replace(/\s+/g, " ").trim()))).toEqual(new Set(["Cipher reading"]));
   await page.getByRole("combobox", { name: "Show notes on" }).selectOption({ label: runs[0]! });
   await search(page).fill("no note has this");
   await page.getByRole("button", { name: "Show all notes" }).click();
@@ -159,7 +159,7 @@ for (const act of ["tag", "reading"] as const) {
 for (const act of ["Move to", "Delete"] as const) {
   test(`after “${act}” and the removal of its reading, Undo brings the reading back first, and then the note in it`, async ({ page }) => {
     await keepExample(page, "notes");
-    await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
+    await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "Cipher reading" });
     const cipher = (await storedNotes(page)).filter((n) => n.reading === "cipher").map((n) => n.id).sort();
     const [x] = await pick(page, 0);
     if (act === "Delete") await tray(page).getByRole("button", { name: "Delete" }).click();
@@ -196,7 +196,7 @@ test("the Undo of a tag is no edit: the note keeps its editor and its time", asy
 
 test("the keyboard stays on the page when an act takes the last row out of the list", async ({ page }) => {
   await keepExample(page, "notes");
-  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "② Cipher reading" });
+  await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "Cipher reading" });
   const count = await rows(page).count();
   const move = async (at: number[]) => {
     const ids = await pick(page, ...at);
@@ -277,7 +277,7 @@ test("an example shows its four pages to read, and a copy opens on the page wher
 test("an exhibit without notes says how to write one; with one note there is nothing to search", async ({ page }) => {
   await openLocalArticle(page);
   const item = page.url();
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await toPage(page, "Notes");
   await page.getByRole("link", { name: "Open an item to write the first note" }).click();
   await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();

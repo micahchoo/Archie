@@ -8,7 +8,7 @@ import { backToLibrary, openAbout } from "./exhibit-pages.js";
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const plates = (page: Page) => page.locator("[data-plate-id]");
 const names = (page: Page) => plates(page).evaluateAll((all) => all.map((p) => p.getAttribute("title")!));
-const toOverview = (page: Page) => page.getByRole("button", { name: "Overview", exact: true }).click();
+const toOverview = (page: Page) => page.getByRole("link", { name: /^Items/ }).click();
 const drawer = (page: Page, name: string) => page.getByRole("dialog", { name });
 const credit = (page: Page) => page.getByRole("textbox", { name: "Attribution / credit" });
 
@@ -80,7 +80,7 @@ test("all selected items get one credit, and Undo gives each item its own again"
 test("in the editor each field comes back on its own, and the line does not move what is being clicked", async ({ page }) => {
   await openLocalArticle(page);
   const description = page.getByRole("textbox", { name: "Description" });
-  const name = page.getByRole("textbox", { name: "Object label" });
+  const name = page.getByRole("textbox", { name: "Item name" });
   const old = await name.inputValue();
   await description.fill("A first text");
   await description.press("Tab");
@@ -88,9 +88,9 @@ test("in the editor each field comes back on its own, and the line does not move
   await page.getByRole("button", { name: "Dismiss" }).click();
   await description.pressSequentially(" and more");
   await expect(undo(page)).toHaveCount(0); // not while somebody types
-  // The line pushes the panel down. It must wait until the click that ended the typing is over.
-  await page.getByRole("tab", { name: "Metadata" }).click();
-  await expect(page.getByRole("tab", { name: "Metadata" })).toHaveAttribute("aria-selected", "true");
+  // The line must not take away the click that ended the typing.
+  await page.getByText("Import notes…").click();
+  await expect(page.getByRole("button", { name: "From an annotation file" })).toBeVisible();
   await expect(undo(page)).toBeVisible();
   await name.fill("A new name");
   await name.press("Enter");
@@ -98,7 +98,6 @@ test("in the editor each field comes back on its own, and the line does not move
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(name).toHaveValue(old);
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(description).toHaveValue("A first text and more");
   await expect(undo(page)).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
@@ -117,7 +116,7 @@ test("in the editor each field comes back on its own, and the line does not move
 for (const how of ["click", "tap"] as const) {
   test.describe(`with a ${how}`, () => {
     test.use({ hasTouch: how === "tap" });
-    for (const field of ["Object label", "Description"]) {
+    for (const field of ["Item name", "Description"]) {
       test(`a ${how} on a note tool right after typing in “${field}” makes the note`, async ({ page }) => {
         await openLocalArticle(page);
         await page.getByRole("textbox", { name: field }).fill("Harbour, 1948");

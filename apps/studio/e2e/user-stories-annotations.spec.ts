@@ -23,8 +23,8 @@ test('STU-ANN-001 box note: draw, edit, reload', async ({ page }) => {
   await comment.fill('Box persistence probe'); await comment.blur();
   await expectNoteSaved(page, 'Box persistence probe');
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Exhibit objects' })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Box persistence probe');
+  await expect(page.getByRole('navigation', { name: 'All items' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Box persistence probe');
 });
 
 test('STU-ANN-002 polygon note: vertices and finish gesture', async ({ page }) => {
@@ -40,11 +40,11 @@ test('STU-ANN-002 polygon note: vertices and finish gesture', async ({ page }) =
   await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
   await expectNoteSaved(page, 'Polygon persistence probe');
   await page.reload();
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Polygon persistence probe');
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Polygon persistence probe');
   // Targets only: the note's comment also says "Polygon", so matching the body would always pass.
   const storedTargets = (await persistedTargets(page)).map((n) => n.target);
   expect(JSON.stringify(storedTargets)).toMatch(/SvgSelector|polygon/i);
-  await page.getByLabel('Notes inspector').getByRole('button', { name: 'Polygon persistence probe' }).click();
+  await page.getByLabel('This item and its notes').getByRole('button', { name: 'Polygon persistence probe' }).click();
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Polygon persistence probe');
 });
 
@@ -58,16 +58,16 @@ test('STU-ANN-003/004 whole-image note: edit comment/tags and reload', async ({ 
   await expectNoteSaved(page, '"local"'); // the tag, which is saved last
   await page.reload();
   await expect(page.locator('.note-editor-region')).toHaveCount(0);
-  await page.getByRole('list', { name: 'Notes on this object' }).getByText('Whole image persistence probe').click();
+  await page.getByRole('list', { name: 'Notes on this item' }).getByText('Whole image persistence probe').click();
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Whole image persistence probe');
   await expect(page.locator('.note-editor-region').getByLabel('Tags (comma-separated)')).toHaveValue('local, article');
 });
 
 test('a cancelled redraw lets go of the note, and a redraw that changes shape does not', async ({ page }) => {
   await openLocalArticle(page);
-  const strip = page.locator('.status-strip'), editor = page.locator('.note-editor-region');
+  const strip = page.locator('.mark-tools').getByRole('status'), editor = page.locator('.note-editor-region');
   const box = page.getByRole('button', { name: 'Box', exact: true });
-  const rows = page.getByRole('list', { name: 'Notes on this object' }).locator('.note-opt');
+  const rows = page.getByRole('list', { name: 'Notes on this item' }).locator('.note-opt');
   const at = async (x: number, y: number): Promise<[number, number]> => {
     const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
     return [plate.x + plate.width * x, plate.y + plate.height * y];
@@ -88,12 +88,12 @@ test('a cancelled redraw lets go of the note, and a redraw that changes shape do
 
   const cancels = [
     ['Esc', () => page.keyboard.press('Escape')],
-    ['Cancel', () => strip.getByRole('button', { name: 'Cancel' }).click()],
+    ['Cancel', () => page.getByRole('button', { name: /^Cancel/ }).click()],
     ['the armed tool', () => box.click()],
   ] as const;
   for (const [i, [name, cancel]] of cancels.entries()) await test.step(`cancelled with ${name}`, async () => {
     await rows.filter({ hasText: 'Finished work' }).click();
-    await editor.getByRole('button', { name: 'Redraw bounds' }).click();
+    await editor.getByRole('button', { name: 'Draw it again' }).click();
     await expect(strip).toContainText('“Finished work”');
     await cancel();
     await expect(strip).toHaveCount(0);
@@ -106,7 +106,7 @@ test('a cancelled redraw lets go of the note, and a redraw that changes shape do
 
   // From box to outline is still the same redraw.
   await rows.filter({ hasText: 'Finished work' }).click();
-  await editor.getByRole('button', { name: 'Redraw bounds' }).click();
+  await editor.getByRole('button', { name: 'Draw it again' }).click();
   await page.getByRole('button', { name: 'Outline', exact: true }).click();
   await expect(strip).toContainText('“Finished work”');
   for (const [x, y] of [[.45, .7], [.55, .7], [.55, .8]] as const) await page.mouse.click(...await at(x, y));
@@ -120,14 +120,14 @@ test('a draw makes a new note when the note to redraw is deleted first', async (
   await openLocalArticle(page);
   const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
   const draw = (y: number) => drawBox(page, [plate.x + plate.width * .45, plate.y + plate.height * y], [plate.x + plate.width * .55, plate.y + plate.height * (y + .1)]);
-  const rows = page.getByRole('list', { name: 'Notes on this object' }).locator('.note-opt');
+  const rows = page.getByRole('list', { name: 'Notes on this item' }).locator('.note-opt');
   await page.getByRole('button', { name: 'Box', exact: true }).click();
   await draw(.2);
-  await page.getByRole('button', { name: 'Redraw bounds' }).click();
-  await expect(page.locator('.status-strip')).toContainText('“Untitled note”');
+  await page.getByRole('button', { name: 'Draw it again' }).click();
+  await expect(page.locator('.mark-tools')).toContainText('“Untitled note”');
   await page.keyboard.press('Backspace');
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('.status-strip')).toContainText('for your new note');
+  await expect(page.locator('.mark-tools')).toContainText('for your new note');
   await draw(.5);
   await expect(rows).toHaveCount(1);
 });

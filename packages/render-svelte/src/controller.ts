@@ -4,7 +4,7 @@
 // "valuable shared thing is logic, not components" premise holds. CanvasView.svelte is a thin reactive
 // shell that wires this to Svelte $state.
 
-import { dotsVisibleForBand, zoomBand, type ZoomBand } from "@render/core";
+import { dotsVisibleForBand, PIN_RADIUS, zoomBand, type MarkerPin, type Point, type ZoomBand } from "@render/core";
 import type { ReadSurface, ScreenRect, SelectionId } from "@render/mount/read";
 
 export interface CanvasController {
@@ -85,8 +85,8 @@ export interface DotLayerSolved {
   /** The band the last solve landed on — the template's visibility gate reads this. Updated on
    *  EVERY solve (an off-band solve flips the gate off). */
   band: ZoomBand;
-  /** Per-dot screen rects (unresolvable ids → null). STALE on off-band solves: the rect pass is
-   *  skipped entirely (review nit — no O(annotations) read when the {#each} is hidden anyway), so
+  /** Per-dot screen rects (unresolvable ids → null). STALE on off-band solves without pins: the rect pass is
+   *  skipped entirely (review nit — no O(annotations) read when nothing is drawn from it anyway), so
    *  the previous solve's rects ride along until the viewport returns to the far band. */
   rects: Record<string, ScreenRect | null>;
 }
@@ -108,7 +108,7 @@ export interface DotLayerOptions {
 
 export function createDotLayer(
   surface: DotLayerSurface,
-  getDots: () => readonly { id: string }[] | undefined,
+  getDots: () => readonly { id: string; pin?: MarkerPin | undefined }[] | undefined,
   opts: DotLayerOptions = {},
 ): DotLayer {
   const scheduleFrame =
@@ -134,7 +134,7 @@ export function createDotLayer(
         if (!dots || dots.length === 0) return;
         band = zoomBand(surface.getZoomRatio());
         // Off-band the {#each} is gone entirely — flip the gate, skip the rect pass too (review nit).
-        if (!dotsVisibleForBand(band)) { notify({ band, rects }); return; }
+        if (!dotsVisibleForBand(band) && !dots.some((d) => d.pin)) { notify({ band, rects }); return; }
         rects = surface.markerScreenRects(dots.map((d) => d.id));
         notify({ band, rects });
       });
@@ -151,4 +151,37 @@ export function createDotLayer(
       subs.clear();
     },
   };
+}
+
+/** How far the pin of the open note stands from its corner, which has a handle. */
+const BESIDE_HANDLE = 20;
+
+/**
+ * Where each pin stands in the frame: at the top left corner of its mark, or, when that is outside the frame, at the
+ * place on the edge nearest to it. The read-only mount places its pins by the same rules (read-overlay.ts).
+ */
+export function pinPlaces(
+  pins: readonly { id: string; pin?: MarkerPin | undefined }[],
+  rects: Record<string, ScreenRect | null>,
+  origin: { left: number; top: number },
+  open: string | null,
+): Map<string, Point> {
+  const places = new Map<string, Point>();
+  const before: { at: Point; shape: string }[] = [];
+  const start = (from: number, to: number) => (from < PIN_RADIUS && to > 2 * PIN_RADIUS ? PIN_RADIUS + 2 : from);
+  for (const { id, pin } of pins) {
+    const r = rects[id];
+    if (!pin || !r) continue;
+    const beside = id === open ? BESIDE_HANDLE : 0;
+    const at = {
+      x: start(r.left - origin.left - beside, r.right - origin.left),
+      y: start(r.top - origin.top - beside, r.bottom - origin.top),
+    };
+    // Two readings of one place: their pins stand side by side. Within ONE reading a far camera piles many pins up,
+    // and a row of them would lead away from their marks, so those stay.
+    while (before.some((b) => b.shape !== pin.shape && Math.hypot(b.at.x - at.x, b.at.y - at.y) < PIN_RADIUS)) at.x += 2 * PIN_RADIUS + 2;
+    before.push({ at, shape: pin.shape });
+    places.set(id, at);
+  }
+  return places;
 }

@@ -70,6 +70,7 @@ export * from "./av/time.js";
 export * from "./query/filter.js";
 export * from "./query/marker-style.js";
 export * from "./query/zoom-cue.js";
+export * from "./query/reading-look.js";
 // The overlay contrast gate + the reading swatches it guards (Archie-eec7).
 export * from "./query/marker-contrast.js";
 // Published-shape (W3CAnnotation) accessors — the canonical home for the viewer's body/reading/overlay reads.
@@ -107,6 +108,7 @@ export * from "./model/metadata-display.js";
 
 // CLEAN-LIFT pure modules (spike-0001): selector geometry, URL/deep-link, IIIF resolution.
 export * from "./geometry/selector.js";
+export * from "./geometry/picture-of.js";
 export * from "./geometry/geo.js";
 export * from "./geometry/marginalia.js";
 export * from "./geometry/panel-resize.js";

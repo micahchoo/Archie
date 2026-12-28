@@ -58,7 +58,7 @@ function countMasterReads() {
 
 const plates = (page: Page) => page.getByRole("group", { name: "Media items — reading order" }).locator("[data-plate-id]");
 const card = (page: Page) => page.locator("button.card").filter({ hasText: "archie-masters" });
-const toOverview = (page: Page) => page.getByRole("button", { name: "Overview", exact: true });
+const toOverview = (page: Page) => page.getByRole("link", { name: /^Items/ });
 const toLibrary = (page: Page) => page.getByRole("button", { name: "Exhibits", exact: true });
 const loading = (page: Page) => page.locator(".canvas-plate .no-canvas");
 const count = (page: Page, what: "lookups" | "reads" | "thumbReads") => page.evaluate((k) => window.masters[k].length, what);
@@ -139,7 +139,7 @@ test("only opening an image reads its full-size file", async ({ page }) => {
   expect.soft(await count(page, "reads"), "opening the first image").toBe(1);
 
   await forget(page);
-  await page.getByRole("navigation", { name: "Exhibit objects" }).getByRole("button", { name: /balneological/ }).click();
+  await page.getByRole("navigation", { name: "All items" }).getByRole("button", { name: /balneological/ }).click();
   await expect(page).not.toHaveURL(firstImage);
   await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
   await roundTrips(page);

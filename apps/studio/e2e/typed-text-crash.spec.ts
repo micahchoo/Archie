@@ -17,7 +17,7 @@ test.beforeEach(async ({ context }) => {
 
 const status = (page: Page) => page.locator(".safety-state");
 const editor = (page: Page) => page.locator(".note-editor-region");
-const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
+const notes = (page: Page) => page.getByRole("list", { name: "Notes on this item" });
 const lost = (page: Page) => page.getByText(/^Words you typed before Archie closed/);
 const file = (page: Page) => page.evaluate(async () => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
@@ -93,7 +93,7 @@ test("a tab that crashes while a field is in use: the next start has the words i
   const fields: [name: string, open: (page: Page) => Promise<Locator>][] = [
     ["comment", openNote],
     ["tags", async (p) => { await openNote(p); return editor(p).getByRole("textbox", { name: /Tags/ }); }],
-    ["item name", async (p) => p.getByRole("textbox", { name: "Object label" })],
+    ["item name", async (p) => p.getByRole("textbox", { name: "Item name" })],
     ["reading name", readingField("Name")],
     ["wall text", readingField("Wall text")],
   ];
@@ -171,7 +171,7 @@ test("words that Undo took back stay away when the page goes at once; typed agai
   let page = first;
   await openLocalArticle(page);
   const item = page.url();
-  const label = (p: Page) => p.getByRole("textbox", { name: "Object label" });
+  const label = (p: Page) => p.getByRole("textbox", { name: "Item name" });
   const name = await label(page).inputValue();
   await page.getByRole("button", { name: /Whole image/ }).click();
   let comment = editor(page).getByRole("textbox").first();
@@ -228,13 +228,13 @@ test("words whose text was changed since are shown until the person copies them"
     await w.write(JSON.stringify([{ slug: ex.slug, item: o.id, field: `item ${o.id} label`, over: ["An old name"], text: "Typed over it" }]));
     await w.close();
   });
-  const label = await page.getByRole("textbox", { name: "Object label" }).inputValue();
+  const label = await page.getByRole("textbox", { name: "Item name" }).inputValue();
   for (let start = 0; start < 2; start++) {
     await page.reload();
     await expect(lost(page)).toHaveText("Words you typed before Archie closed could not go back to their place: “Typed over it”");
-    await expect(page.getByRole("textbox", { name: "Object label" })).toHaveValue(label);
+    await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue(label);
   }
-  await typeInto(page.getByRole("textbox", { name: "Object label" }), " 2"); // new words do not take their place
+  await typeInto(page.getByRole("textbox", { name: "Item name" }), " 2"); // new words do not take their place
   expect(JSON.parse((await file(page))!)).toHaveLength(2);
   await page.getByRole("button", { name: "Copy the words" }).click();
   await expect(lost(page)).toHaveCount(0);
@@ -242,7 +242,7 @@ test("words whose text was changed since are shown until the person copies them"
   await page.keyboard.press("Tab");
   await expect.poll(() => file(page)).toBeNull();
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Object label" })).toHaveValue(`${label} 2`);
+  await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue(`${label} 2`);
   await expect(lost(page)).toHaveCount(0);
 });
 
@@ -296,7 +296,6 @@ test("the status says where the words in a field are; a word that is being compo
   await page.keyboard.press("Control+z");
   await expect(await openNote(page)).toHaveValue("Start");
 
-  await page.getByRole("tab", { name: /Metadata/ }).click();
   await page.locator(".mrow input.value").first().fill("A value"); // it is given at each key
   await expect(status(page)).not.toHaveText(/^Not saved yet/);
   await page.getByRole("button", { name: "Add a field" }).click();
@@ -320,7 +319,7 @@ test("a normal close after a correction says nothing; an erased letter, Escape a
   await page.getByRole("button", { name: /Whole image/ }).click();
   await editor(page).getByRole("textbox").first().fill("Start");
   await editor(page).getByRole("button", { name: "Done" }).click();
-  const label = page.getByRole("textbox", { name: "Object label" });
+  const label = page.getByRole("textbox", { name: "Item name" });
   for (const open of [openNote, async () => label]) {
     const field = await open(page), was = await field.inputValue();
     await typeInto(field, " wiht");

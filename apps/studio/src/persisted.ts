@@ -41,8 +41,8 @@ export function safeRemove(key: string): void {
 
 /**
  * A boolean flag stored as the literal string `"1"` (true) / anything else (false) — the idiom shared
- * by canvas-first-use's hint-seen cue and view-prefs' railCollapsed. `set` always writes an
- * explicit `"1"`/`"0"` (never removes the key), matching railCollapsed's existing write shape — a caller
+ * by canvas-first-use's hint-seen cue. `set` always writes an
+ * explicit `"1"`/`"0"` (never removes the key) — a caller
  * that only ever marks `true` (canvas-first-use) simply never calls `set(false)`.
  */
 export function persistedFlag(key: string): { get(): boolean; set(v: boolean): void } {

@@ -62,7 +62,7 @@ test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ 
   await expect(review).toHaveCount(0);
   await expect.poll(versions).toEqual(['mine']);
   await page.reload();
-  const notes = page.getByRole('list', { name: 'Notes on this object' });
+  const notes = page.getByRole('list', { name: 'Notes on this item' });
   await expect(notes.locator('li')).toHaveCount(1);
   await expect(notes).toContainText('mine');
   await expect(notes).not.toContainText('theirs');

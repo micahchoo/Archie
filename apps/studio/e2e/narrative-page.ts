@@ -2,8 +2,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /** From an item or from the overview to the narrative of the same exhibit. */
 export async function toNarrative(page: Page): Promise<void> {
-  const overview = page.getByRole("button", { name: "Overview", exact: true });
-  if (await overview.count()) await overview.click();
+  const phone = page.locator("header.row").getByRole("button", { name: "Items", exact: true }); // on a phone an item leads back to the page with the links
+  if (await phone.count()) await phone.click();
   await page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: /^Narrative/ }).click();
   await expect(page.locator(".text")).toBeVisible();
 }

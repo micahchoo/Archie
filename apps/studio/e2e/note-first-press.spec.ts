@@ -7,7 +7,7 @@ import { expectStored } from "./stored-text.js";
 
 const LONG = "The scribe drew this flower twice, and the second time with one more leaf. ".repeat(3).trim();
 const editor = (page: Page) => page.locator(".note-editor-region");
-const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" }).locator(".note-opt");
+const notes = (page: Page) => page.getByRole("list", { name: "Notes on this item" }).locator(".note-opt");
 
 /** Press and release at one point, with the page drawn in between, as it is for a hand. */
 async function pressByHand(page: Page, name: string): Promise<void> {
@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 test("the first press of Done closes a note with a long comment, and keeps the comment", async ({ page }) => {
   await pressByHand(page, "Done");
   await expect(editor(page)).toHaveCount(0);
-  await expect(notes(page)).toHaveText([LONG]);
+  await expect(notes(page).locator(".comment")).toHaveText([LONG]);
   await expectStored(page, LONG);
   expect(errors).toEqual([]);
 });

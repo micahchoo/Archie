@@ -11,6 +11,7 @@
     canvasId,
     tool = "rectangle",
     drawing = false,
+    editable = false,
     oncreate,
     onupdate,
     ondelete,
@@ -21,6 +22,8 @@
     canvasId?: string;
     tool?: DrawTool;
     drawing?: boolean;
+    /** The corners of the open note's outline can be moved. */
+    editable?: boolean;
     oncreate?: (a: W3CAnnotation) => void;
     onupdate?: (a: W3CAnnotation) => void;
     ondelete?: (id: string) => void;
@@ -46,12 +49,14 @@
     // The effects below run on CHANGES only: a state set while the image was opening would be lost.
     surface.setDrawingTool(tool);
     surface.setDrawingEnabled(drawing);
+    surface.setOutlineEditable(editable);
     return surface;
   };
 
   // Read the prop first: `surface` is not reactive (see CanvasView).
   $effect(() => { const t = tool; surface?.setDrawingTool(t); });
   $effect(() => { const d = drawing; surface?.setDrawingEnabled(d); });
+  $effect(() => { const e = editable; surface?.setOutlineEditable(e); });
 </script>
 
 <CanvasView bind:this={shell} {...view} {mount} keepView={() => drawn} bind:selected />

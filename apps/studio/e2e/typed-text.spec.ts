@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const editor = (page: Page) => page.locator(".note-editor-region");
-const notes = (page: Page) => page.getByRole("list", { name: "Notes on this object" });
+const notes = (page: Page) => page.getByRole("list", { name: "Notes on this item" });
 const slugOf = (page: Page) => new URL(page.url()).hash.split("/")[1]!;
 const itemOf = (page: Page) => new URL(page.url()).hash.split("/")[3]!;
 const goTo = (page: Page, place: string) => page.evaluate((p) => { location.hash = p; }, `#/${place}`);
@@ -45,7 +45,6 @@ async function openNote(page: Page): Promise<Locator> {
   return editor(page).getByRole("textbox").first();
 }
 const renameMetadataField = async (page: Page) => {
-  await page.getByRole("tab", { name: /Metadata/ }).click();
   await page.getByRole("button", { name: /^More actions for/ }).first().click();
   await page.getByRole("menuitem", { name: /Rename field/ }).click();
   return page.getByRole("textbox", { name: "Field name" });
@@ -62,7 +61,6 @@ async function setUp(page: Page): Promise<{ slug: string; item: string }> {
   await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
   await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
-  await page.getByRole("tab", { name: /Metadata/ }).click();
   await page.locator(".mrow input.value").first().fill("A value"); // a field without a value is not stored
   return { slug: slugOf(page), item: itemOf(page) };
 }
@@ -72,7 +70,7 @@ async function setUp(page: Page): Promise<{ slug: string; item: string }> {
 const fields: Record<string, (page: Page) => Promise<Locator>> = {
   comment: async (page) => editor(page).getByRole("textbox").first(),
   tags: async (page) => editor(page).getByRole("textbox", { name: /Tags/ }),
-  "item name": async (page) => page.getByRole("textbox", { name: "Object label" }),
+  "item name": async (page) => page.getByRole("textbox", { name: "Item name" }),
   "section title": async (page) => { await toNarrative(page); return titleOf(page, 1); },
   "section text": async (page) => { await toNarrative(page); return passageOf(page, 1); },
   "name of a metadata field": renameMetadataField,

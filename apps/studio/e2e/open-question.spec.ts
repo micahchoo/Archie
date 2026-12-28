@@ -49,7 +49,7 @@ test("an older copy of this library: the question names the note it lacks, and S
   await expect(button(page, "Cancel")).toBeFocused(); // Enter by habit loses nothing
   await page.keyboard.press("Escape");
   await expect(question).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("Only Ben has this");
+  await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("Only Ben has this");
 
   await openFile(page, "from-ada.archie.zip", older);
   const [saved] = await Promise.all([page.waitForEvent("download"), button(page, "Save first").click()]);
@@ -93,7 +93,7 @@ test("Stop saving to this file says where the work is from now on", async ({ pag
   await openLocalArticle(page);
   await saveFile(page);
   await addNote(page, "After the save");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await libraryMenu(page, "Stop saving to this file");
   await expect(page.getByRole("status").filter({ hasText: "kept only in this browser" })).toContainText("does not have your last changes");

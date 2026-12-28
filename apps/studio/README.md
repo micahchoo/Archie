@@ -35,6 +35,8 @@ pnpm --filter @archie/studio build
 | `src/App.svelte` | Application shell and navigation |
 | `src/LibraryHome.svelte` | Library gallery and exhibit creation |
 | `src/ExhibitOverview.svelte` | Object grid, list, selection, and order |
+| `src/ItemPanel.svelte`, `src/NoteEditor.svelte` | The panel of one item: its readings, its notes, the open note, its facts |
+| `src/MarkTools.svelte`, `src/ItemColumn.svelte` | The tools above the picture, and the column of items |
 | `src/editor-model.svelte.ts` | Derived editor state |
 | `src/AvEditor.svelte` | Audio and video annotation |
 | `src/NarrativePage.svelte` | The narrative, written in place beside the item each section shows |

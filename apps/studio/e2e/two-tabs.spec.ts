@@ -46,7 +46,7 @@ async function restarts(page: Page, act: () => Promise<unknown>, writes = true):
 }
 
 async function editLibrary(page: Page, field: string | RegExp, text: string): Promise<void> {
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await libraryMenu(page, "Library details…");
   await page.getByRole("textbox", { name: field }).first().fill(text);
@@ -104,7 +104,7 @@ test("Undo in a tab counts like an edit: a tab that loses the role keeps it, and
   await expect(takeOver(c)).toBeVisible({ timeout: 20_000 });
   await writeNote(c, "not stored");
   await undo(c).click();
-  await expect(c.getByRole("list", { name: "Notes on this object" })).not.toContainText("not stored");
+  await expect(c.getByRole("list", { name: "Notes on this item" })).not.toContainText("not stored");
   await c.waitForTimeout(2_000); // longer than an autosave waits
   expect(await notes(b)).toEqual(["kept"]);
 });
