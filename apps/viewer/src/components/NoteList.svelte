@@ -1,8 +1,9 @@
 <script lang="ts">
   // The sidebar's note INDEX, shared by both readers. It locates a note; NotePopup is where the note is
   // read.
-  import { commentOfAnnotation as commentOf, readingIdOf, tagsOfAnnotation as tagsOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
+  import { commentOfAnnotation as commentOf, tagsOfAnnotation as tagsOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
   import type { NoteSurface } from "../note-surface.svelte.js";
+  import { noteGroups } from "../note-list.js";
   import { noteIndexOpenMark } from "../product-copy.js";
   import { readingColourOf } from "../reading-colour.js";
 
@@ -22,20 +23,7 @@
   } = $props();
 
   const uid = $props.id();
-  /** `start` counts the entries listed above the group, so "Note 3 of 4" matches what the eye counts. */
-  type NoteGroup = { key: string; name?: string; start: number; notes: W3CAnnotation[] };
-  // The chosen reading's notes come first, because they are what the visitor asked for. Only
-  // this list is reordered: the canvas and the whole-object frame read `annotations` general notes first.
-  // The groups are named only when there are two to tell apart.
-  const groups = $derived.by<NoteGroup[]>(() => {
-    const active = readings.find((r) => r.id === activeReading);
-    const own = active ? annotations.filter((a) => readingIdOf(a) === active.id) : [];
-    if (!active || own.length === 0 || own.length === annotations.length) return [{ key: "general", start: 0, notes: annotations }];
-    return [
-      { key: "reading", name: active.name, start: 0, notes: own },
-      { key: "general", name: "General notes", start: own.length, notes: annotations.filter((a) => readingIdOf(a) !== active.id) },
-    ];
-  });
+  const groups = $derived(noteGroups(annotations, readings, activeReading));
 </script>
 
 {#each groups as group (group.key)}

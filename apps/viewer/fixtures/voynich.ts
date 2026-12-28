@@ -36,7 +36,7 @@ export const BEINECKE_RIGHTS = "http://creativecommons.org/publicdomain/mark/1.0
 const BEINECKE_STATEMENT = { label: "Source", value: "Beinecke Rare Book & Manuscript Library, Yale University — MS 408 (public domain)" } as const;
 
 // DESCRIPTIVE METADATA (Archie-b50f) — the seed's dcterms entries, so the shipped sample actually
-// exercises the reader's Details tab and the exhibit header run instead of leaving both invisible.
+// exercises the reader's facts and the exhibit's own instead of leaving both invisible.
 // MS 408 facts (dating, hands, provenance) per docs/exhibits/voynich-rewrite/01; the SET is the
 // object default field list (DEFAULT_METADATA_FIELDS.object) plus the three shapes the panel exists
 // to handle: a REPEAT (two creators), a RELABEL ("Archive" over dcterms:source), a VERBATIM import
@@ -66,7 +66,7 @@ const folioMetadata = (label: string): MetadataEntry[] => {
     // 01-manuscript-foundation §Sources] — the resource the folio images are actually derived from —
     // deliberately NOT the holding institution's name. An institution name here near-matches the
     // requiredStatement credit line above it without exactly echoing it, so the (correct) exact-echo-only
-    // dedupe rule keeps BOTH and every folio's Details tab shows a row restating the credit in a second
+    // dedupe rule keeps BOTH and the facts of every folio show a row restating the credit in a second
     // voice. The rule stays as it is — hiding authored data is the worse failure — but the FLAGSHIP seed
     // shouldn't ship that awkward pair as its default impression. The near-match case is pinned in
     // render-core's metadata-display.test.ts, where it belongs.

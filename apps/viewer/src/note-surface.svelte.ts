@@ -15,6 +15,7 @@
 // `reset()`.
 import {
   splitNoteMedia,
+  stripMarkdown,
   tagsOfAnnotation,
   geoOf,
   geoCenter,
@@ -22,11 +23,15 @@ import {
   type NoteMediaItem,
   type W3CAnnotation,
 } from "@render/core";
+import { noteInReading } from "./note-list.js";
 
 export interface NoteSurfaceDeps {
   /** The host's LIVE note list (a closure over its `annotations` prop). Re-read per render, so the
    *  derived `current` tracks object/reading changes the same way the inline `$derived` did. */
   annotations: () => W3CAnnotation[];
+  /** The same notes in the order of the host's list: Previous and Next follow it. Absent ⇒ no Previous and
+   *  Next (a recording: its lines and its time map are the way through). */
+  listed?: () => W3CAnnotation[];
   /** The note's body text source — commentOfAnnotation (spatial readers) vs transcriptTextOf (AV;
    *  load-bearing there: a transcript-imported cue carries `purpose: "supplementing"`, which
    *  commentOfAnnotation does not match). */
@@ -56,6 +61,14 @@ export interface NoteLightboxState {
   index: number;
 }
 
+/** Where the open note is in the list, and what Previous and Next lead to (undefined at an end). */
+export interface NotePlace {
+  index: number;
+  total: number;
+  prevLabel: string | undefined;
+  nextLabel: string | undefined;
+}
+
 export interface NoteParts {
   media: NoteMediaItem[];
   text: string;
@@ -74,7 +87,13 @@ export interface NoteSurface {
   geoCoord: string | null;
   tags: string[];
   eyebrow: string;
+  /** Null when there is no other note to go to. */
+  place: NotePlace | null;
   // Transitions.
+  /** Open the note before or after this one in the list. */
+  step(delta: -1 | 1): void;
+  /** Change the reading with `change`, and stay at the open note's place: see `noteInReading`. */
+  changeReading(reading: string | null, change: (reading: string | null) => void): void;
   /** Select a note (marker/list click) — applies the host's canvas-binding callback too. */
   open(noteId: string): void;
   /** Dismiss the note (the card's ×). Only the card can reach this: the sheet has its own ×. */
@@ -118,6 +137,13 @@ export function createNoteSurface(deps: NoteSurfaceDeps): NoteSurface {
   });
   const tags = $derived.by(() => (deps.onopenfinder && current ? tagsOfAnnotation(current) : []));
   const eyebrow = $derived.by(() => deps.eyebrow());
+  const listed = $derived.by(() => deps.listed?.() ?? []);
+  const place = $derived.by<NotePlace | null>(() => {
+    const index = listed.findIndex((n) => n.id === selected);
+    if (index < 0 || listed.length < 2) return null;
+    const label = (n: W3CAnnotation | undefined) => n && (stripMarkdown(deps.textOf(n)).slice(0, 80) || "a note without text");
+    return { index, total: listed.length, prevLabel: label(listed[index - 1]), nextLabel: label(listed[index + 1]) };
+  });
 
   return {
     get selected() {
@@ -146,6 +172,18 @@ export function createNoteSurface(deps: NoteSurfaceDeps): NoteSurface {
     },
     get eyebrow() {
       return eyebrow;
+    },
+    get place() {
+      return place;
+    },
+    step(delta) {
+      const next = place && listed[place.index + delta];
+      if (next) selected = next.id;
+    },
+    changeReading(reading, change) {
+      const open = current;
+      change(reading);
+      if (open) selected = noteInReading(open, deps.annotations(), reading)?.id ?? null;
     },
     open(noteId: string) {
       selected = noteId;

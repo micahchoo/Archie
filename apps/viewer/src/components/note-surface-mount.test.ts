@@ -30,7 +30,7 @@ const note = (id: string, value: string, tags: string[] = [], fragment = "xywh=1
 });
 
 const image = (annotations: W3CAnnotation[], more = {}) =>
-  show(Reader, { object: { source: "image.jpg", canvasId: "c1", label: "An image" }, annotations, initialSelected: annotations[0]!.id, ...more });
+  show(Reader, { slug: "an-exhibit", object: { source: "image.jpg", canvasId: "c1", label: "An image" }, annotations, initialSelected: annotations[0]!.id, ...more });
 
 describe("the note list, while a note is open", () => {
   it("marks the open note's position in place of its text, and gives the text back on close", () => {
@@ -92,6 +92,35 @@ describe("the note list, while a reading is chosen", () => {
     image(annotations, { readings, activeReading, initialSelected: null });
     expect(listNames()).toEqual(["Notes on this item"]);
     expect(all(".group-name")).toHaveLength(0);
+  });
+});
+
+describe("Previous and Next on the open note", () => {
+  const readings = [{ id: "cipher", name: "Cipher reading" }];
+  const own = { ...note("c1", "What the cipher reading says"), "archie:reading": "cipher" } as W3CAnnotation;
+  const notes = [note("g1", "The first general note"), note("g2", "The second general note"), own];
+  const steps = () => all(".note-pop .cn-step");
+  const card = () => [one(".note-pop .cn-pos").textContent, one(".note-pop .note-body").textContent?.trim()];
+
+  it("follow the order of the list, say what they lead to, and keep the focus at the end", () => {
+    image(notes, { readings, activeReading: "cipher", initialSelected: "c1" });
+    expect(card()).toEqual(["Note 1 of 3", "What the cipher reading says"]);
+    expect(steps()[0]!.getAttribute("aria-disabled")).toBe("true");
+    expect(steps()[1]!.getAttribute("aria-label")).toBe("Next note: The first general note");
+    steps()[1]!.focus();
+    click(steps()[1]!);
+    expect(card()).toEqual(["Note 2 of 3", "The first general note"]);
+    click(steps()[1]!);
+    click(steps()[1]!); // the end: nothing to go to
+    expect(card()).toEqual(["Note 3 of 3", "The second general note"]);
+    expect(document.activeElement).toBe(steps()[1]);
+    click(steps()[0]!);
+    expect(card()[0]).toBe("Note 2 of 3");
+  });
+
+  it("are absent on the only note", () => {
+    image([note("n1", "The only note")]);
+    expect(steps()).toHaveLength(0);
   });
 });
 

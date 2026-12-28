@@ -6,7 +6,7 @@ import { goOffline } from "./offline.js";
 // The aside IS the scroll container (`aside { overflow: auto }`). The pane toggle is the ONLY listable
 // door to an item's notes, and it used to scroll away with the header — so the further a reader got
 // into a narrative, the more unreachable the notes became. Compounding it, Archie-36e6 added a
-// <MetadataRun> directly above the toggle, which pushed it further down still.
+// the metadata directly above the toggle, which pushed it further down still.
 //
 // Two fixes, and this file gates both:
 //   1. `.pane-toggle` is `position: sticky; top: 0` — it never leaves the scrollport.
@@ -60,16 +60,16 @@ test.describe("the narrative aside's header (Archie-1474)", () => {
     await expect(page.locator(".credit-row")).toBeVisible();
     await expect(page.locator(".credit .line").first()).toBeVisible();
 
-    const fold = page.locator(".meta-fold");
+    const fold = page.locator("details.facts");
     await expect(fold).toBeVisible();
     // Closed by default — that is the header-shrinking half of the fix.
     await expect(fold).not.toHaveAttribute("open", /.*/);
-    await expect(fold.locator("dl.run")).toBeHidden();
+    await expect(fold.locator("dl")).toBeHidden();
 
     // Non-vacuity: the fixture must actually carry rows, or "hidden" says nothing. voynich-reading
     // carries three dcterms entries and none of them echoes the credit, so none is demoted away.
     await fold.locator("summary").click();
     await expect(fold).toHaveAttribute("open", /.*/);
-    await expect(fold.locator("dl.run .pair")).toHaveCount(3);
+    await expect(fold.locator("dl .row")).toHaveCount(3);
   });
 });
