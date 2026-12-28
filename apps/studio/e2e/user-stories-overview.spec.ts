@@ -73,6 +73,45 @@ test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ pag
   await expect(reopened.locator('input.value')).toHaveValue('Metadata probe');
 });
 
+test('search counts its matches, and select all takes only what is shown', async ({ page }) => {
+  await local(page);
+  const plates = page.locator('[data-plate-id]');
+  await expect(plates.nth(2)).toBeVisible(); // more than one item, so a part and the whole differ
+  const all = await plates.count();
+  const field = page.getByRole('searchbox', { name: 'Search media titles' });
+  const addMedia = page.getByRole('button', { name: 'Add media' }); // the toolbar's, and the tile's
+  const selected = (n: number) => page.getByRole('toolbar', { name: 'Selection actions' }).getByText(`${n} selected`, { exact: true });
+  const selectAll = async () => { await field.blur(); await page.keyboard.press('Control+a'); };
+
+  for (const view of ['Grid', 'List']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await expect(addMedia).toHaveCount(2);
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await field.fill('zebra');
+    await expect(plates).toHaveCount(0);
+    await selectAll();
+    await expect(selected(0)).toBeVisible();
+    await expect(page.getByText(`0 of ${all}`, { exact: true })).toBeVisible();
+    await expect(page.getByText('No titles match “zebra”.')).toBeVisible();
+    await expect(addMedia).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Clear search', exact: true }).last().click();
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    await expect(plates).toHaveCount(all);
+
+    await field.fill('article');
+    await expect(page.getByText(`1 of ${all}`, { exact: true })).toBeVisible();
+    await selectAll();
+    await expect(selected(1)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Clear search', exact: true }).click(); // it stays when the field has no focus
+    await selectAll();
+    await expect(selected(all)).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+  }
+});
+
 test('STU-OBJ-005 bulk remove selected media keeps unselected media', async ({ page }) => {
   await local(page);
   await page.getByRole('button', { name: 'Select', exact: true }).click();
