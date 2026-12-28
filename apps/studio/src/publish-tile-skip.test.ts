@@ -195,8 +195,9 @@ describe("a file that needs tiles still gets them", () => {
   it("a later web publish whose encode throws does not reuse it either", async () => {
     const flows = flowsFor(libraryOf({ name: "plate.jpg", real: [6000, 4000], width: 6000, height: 4000 }));
     expect((await publish(flows, "web")).pyramids).toEqual({});
+    h.store["plate.jpg"] = "plate.jpg|16000|4000|img"; // another file: an unchanged one is not converted again
     h.encodeThrows = () => true;
-    expect((await publish(flows, "web")).pyramids).toEqual({ "plate.jpg": "6000x4000" });
+    expect((await publish(flows, "web")).pyramids).toEqual({ "plate.jpg": "16000x4000" });
   });
 
   // Two answers for one file would write it twice under one name when the stored file is a .webp already.
