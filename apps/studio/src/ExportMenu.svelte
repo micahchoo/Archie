@@ -97,7 +97,7 @@
     {/if}
     <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
       <span class="x-title">To work on with you: a working copy, one <code>.archie.zip</code> file</span>
-      <span class="x-desc">They open it in Archie, add notes, and send it back. Then Archie shows who added what. You choose if your original photos go in.</span>
+      <span class="x-desc">They open it in Archie, add notes, and send it back. Their copy then takes the place of your library, so do not change yours in the meantime. You choose if your original photos go in.</span>
       {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
     </button>
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
