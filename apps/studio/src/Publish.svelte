@@ -42,7 +42,7 @@
   // The export surface's option set (Archie-c367): ONE FLOW with the probe's recommendation
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
-  import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
+  import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
   import {
     BUCKET_CORS_NOTE, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
@@ -957,7 +957,7 @@
       <header>
         <p class="eyebrow">Export</p>
         <h2>Share a working copy</h2>
-        <p class="lede">Name the file and choose what goes in it.</p>
+        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
       </header>
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
@@ -989,7 +989,6 @@
       </header>
       <div class="result">
         <p class="ok">Downloaded your <code>.archie.zip</code>.</p>
-        {@render keptNotice()}
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         {@render linksNotice()}
@@ -1000,7 +999,7 @@
         {:else}
           <p class="line">For your own backup, use Save. It also holds your original photos and the places where they were taken, which this copy leaves out.</p>
         {/if}
-        <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL:</p>
+        <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL below. Anyone with the link can also get the earlier versions and deleted notes in the file.</p>
         <input class="share-url" type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
         {#if shareLink}
           <pre class="cmd"><code>{shareLink}</code></pre>
@@ -1111,7 +1110,6 @@
         <p class="ok">Saved {depositName || "the deposit copy"}.</p>
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
-        {@render keptNotice()}
         {@render placeNotice()}
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>

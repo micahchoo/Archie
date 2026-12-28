@@ -23,7 +23,7 @@ import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { openLibraryId } from "./open-library.js";
-import { readFolderMarker } from "./mirror-stamp.js";
+import { holdsSavedLibrary, readFolderMarker } from "./mirror-stamp.js";
 import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
@@ -57,7 +57,7 @@ export interface FolderReceipt {
   base: string;
   /** How many full folder writes this session had begun. A later one may have changed this folder. */
   fullWrites: number;
-  /** The folder's `archie.json`. Another tab's publish changes it and nothing in this tab's memory. */
+  /** The folder's `archie.json`. Another tab's save changes it and nothing in this tab's memory. */
   marker: string;
 }
 
@@ -71,11 +71,16 @@ export interface FolderWritePlan {
   removedObjects?: { slug: string; objId: string; assetName?: string; originalName?: string }[];
 }
 
-/** What a written tree is: its quality, and whether it goes to other people. Such a copy does not say where a
- *  photo or a video was taken. Every writer below takes this as a required argument, so a new one has to choose. */
-interface CopyKind { tier: QualityTier; forOthers: boolean }
+/** What a written tree is. Every writer below takes this as a required argument, so a new one has to choose.
+ *  `history`: "all" = earlier versions and deleted notes too, for a copy that somebody works on or keeps. It has the
+ *  places of the marks on the full-size pictures, so such a copy is never made smaller: the type says so.
+ *  "present" = only what a visitor can see (ADR-0028).
+ *  `forOthers`: it goes to other people, so it does not say where a photo or a video was taken. */
+type CopyKind = { history: "all"; tier: "archival"; forOthers: boolean } | { history: "present"; tier: QualityTier; forOthers: true };
 /** The author's library itself. A save always writes this, byte for byte, whatever Publish has selected. */
-const OWN_COPY: CopyKind = { tier: "archival", forOthers: false };
+const OWN_COPY: CopyKind = { history: "all", tier: "archival", forOthers: false };
+/** The library for a colleague who opens it in Archie, and for an archive that keeps it. */
+const WHOLE_COPY: CopyKind = { history: "all", tier: "archival", forOthers: true };
 
 /** The Publish dialog's working-copy export options: a custom `.archie.zip` file name (the OS save
  *  dialog remains the final arbiter) and/or the subset of exhibit slugs to include. Absent field =
@@ -112,6 +117,8 @@ export interface PublishDeps {
   canFolder: () => boolean;
   /** The zip filename for downloads — binding-aware (a file-bound Library keeps its name). */
   currentZipName: () => string;
+  /** Is this folder the one that the library saves to? `key`: what the folder picker gave. */
+  isLinkedFolder: (key: string) => Promise<boolean>;
   /** Show the person a message about a save that went through. It must not interrupt: an autosave calls it. */
   tell: (message: string) => void;
 }
@@ -444,8 +451,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
    *  No cache invalidation is needed on a change: `collectSiteFiles` already compares the cached tree's
    *  tier against this, so a tier switch re-projects by construction (Archie-4b0a). */
   const chosenTier = () => s.tier ?? DEFAULT_TIER;
-  /** Every publish, export and deposit. */
-  const sharedCopy = (): CopyKind => ({ tier: chosenTier(), forOthers: true });
+  /** Every website, preview and single file. */
+  const publicCopy = (): CopyKind => ({ history: "present", tier: chosenTier(), forOthers: true });
 
   /** The browser-side WebP re-encode the web tier needs, reusing the ingest bake's worker pool rather
    *  than opening a second one — `bakeDisplayMasterAsync` already owns a process-wide pool with a
@@ -539,7 +546,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     say();
     return () => { done++; say(); };
   }
-  async function tierRun({ tier, forOthers }: CopyKind, lib: Library) {
+  async function tierRun({ history, tier, forOthers }: CopyKind, lib: Library) {
     resetTierFallbacks();
     const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
@@ -638,7 +645,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const scales = new Map<string, SelectorScale>();
     for (const r of proj.rescaled) scales.set(objectKey(r.slug, r.objectId), selectorScaleOf(r));
     const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(objectKey(slug, objectId)) ?? null;
-    return { library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
+    return { ...(history === "present" ? { presentOnly: true as const } : {}), library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), failedSteps: () => failedSteps };
   }
 
   /** A publish aims at the site of the library that was open when it began. The tree can hold the one opened since. */
@@ -656,8 +663,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const logs = await deps.loadAllLogs();
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
-    const run = await tierRun({ tier, forOthers: true }, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
+    const run = await tierRun({ history: "present", tier, forOthers: true }, deps.buildFullLibrary());
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -718,6 +725,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     }
     return collectFiles(await (await assertPublishable(projected)).root());
   }
+  const presentOnly = (run: Awaited<ReturnType<typeof tierRun>>): Pick<PublishOptions, "presentOnly"> => (run.presentOnly ? { presentOnly: true } : {});
   /** The tiles of large photos. A reader asks for a tile by its address, so only a copy that is served at one
    *  adds these. In a preview, a zip or the single file no tile can load, and the photo would not show; without
    *  tiles the reader shows the photo's own file. The deposit bag is a copy of the site, so it has them too. */
@@ -727,7 +735,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // two byte callbacks come from the caller's `tierRun` so the opts and the library it publishes are
   // built from ONE projection — a `getAsset` from a different run would be handed published names it
   // has no map for and would read straight through, silently un-tiering the bytes.
-  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
+  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), tileRemote, getStructure, ...STATIC_PAGE_OPTS });
   /** Tell the author what the folder or file just written lacks. Every publish and export sink that writes
    *  one ends here, because its result screen reads these fields. A save must not: it is not a publish, and
    *  an autosave would replace what the last publish reported while its screen is still open. */
@@ -890,8 +898,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     /** The tier the next projection will run at — one read for the surface, so it can never disagree
      *  with what the engine resolves. */
     get tier(): QualityTier { return chosenTier(); },
-    /** The author's quality choice (Archie-c367). Every publish and export sink reads it, so this
-     *  one call re-tiers the folder, zip, deposit and GitHub paths alike; the projection cache is keyed on
+    /** The author's quality choice (Archie-c367). Every copy for the public reads it, so this one call
+     *  re-tiers the folder, the single file, the preview and GitHub alike. A working copy and a deposit never do; the projection cache is keyed on
      *  the tier, so the next publish re-projects rather than shipping the old bytes. A save never reads it. */
     setTier(t: QualityTier) { s.tier = t; },
     /** The library on the screen changed: let go of the converted files that are no longer in it. */
@@ -973,7 +981,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (!(await zipSizeOk(opts.slugs))) return { saved: false };
       await deps.flushExhibit();
       const logs = await deps.loadAllLogs();
-      const run = await tierRun(sharedCopy(), libraryForZip(opts.slugs));
+      const run = await tierRun(WHOLE_COPY, libraryForZip(opts.slugs));
       const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
       const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...siteTiles(run) }, {
         // RFC 8493 §2.2.2 wants YYYY-MM-DD. Injected here rather than defaulted inside `bag.ts` so the
@@ -1041,7 +1049,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         neededPart(import("./single-file-export.js")),
         neededPart(import("@render/archie-viewer/single?raw")),
         inlineFonts(),
-        buildZipFs(sharedCopy(), opts?.slugs),
+        buildZipFs(publicCopy(), opts?.slugs),
       ]);
       const html = buildSingleFileHtml({
         bundle: (bundleMod as { default: string }).default,
@@ -1062,7 +1070,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  `supportsStreamingZipSave()` is true). Returns whether a save
      *  actually HAPPENED — done-download must not claim a save the user cancelled. */
     async download(opts?: ZipExportOpts): Promise<boolean> {
-      const zip = await saveProjectZip(sharedCopy(), opts);
+      const zip = await saveProjectZip(WHOLE_COPY, opts);
       if (zip.saved) report(zip.result);
       return zip.saved;
     },
@@ -1136,11 +1144,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       await deps.flushExhibit(); // flush current edits so the published tree is current
       const fb = await pickFolderBinding();
       if (!fb) return null;
-      // This may be the bound folder, or hold it. An autosave can run while this writes, so its receipt
-      // must be void after this ends as well as after it begins.
-      fullWrites++;
-      try { report(await publishInto(fb.fs, sharedCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) }))); }
-      finally { fullWrites++; }
+      // A website has no earlier versions, so writing one here would take them out of the author's own save. And a
+      // linked folder gets them all back with the next save, which would put them on the website.
+      if (await deps.isLinkedFolder(fb.key)) throw new Error(`Nothing was written. “${fb.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
+      if (await holdsSavedLibrary(fb.fs)) throw new Error(`Nothing was written. “${fb.name}” holds a saved Archie library, and the website would replace it. Choose another folder for the website.`);
+      report(await publishInto(fb.fs, publicCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) })));
       return fb.name;
     },
   };

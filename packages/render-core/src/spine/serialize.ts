@@ -347,11 +347,10 @@ export function recordsByLogicalId(log: AnnotationLog): Map<LogicalId, Annotatio
 /**
  * The history sidecar: a per-logicalId AnnotationPage holding the FULL version chain
  * (citation-dereference targets) plus an index mapping logicalId -> page url.
+ * `ids`: the citation ids, for a log that is a part of the one that they were made from.
  */
-export function toHistory(log: AnnotationLog, opts: SerializeOptions = {}): HistoryOutput {
-  const baseUrl = opts.baseUrl ?? "";
+export function toHistory(log: AnnotationLog, opts: SerializeOptions = {}, ids: Map<RevId, string> = citationIds(log, opts.baseUrl ?? "")): HistoryOutput {
   const historyBase = opts.historyBase ?? "annotations/history/";
-  const ids = citationIds(log, baseUrl);
   const byLogical = recordsByLogicalId(log);
   const index: Record<string, string> = {};
   const pages: Record<string, W3CAnnotationPage> = {};

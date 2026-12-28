@@ -95,6 +95,7 @@ describe("publish with a torn structure store — parity with the annotation shi
       buildFullLibrary: () => libraryA,
       canFolder: () => false,
       currentZipName: () => "lib.archie.zip",
+      isLinkedFolder: async () => false,
       tell: () => {},
     };
   }

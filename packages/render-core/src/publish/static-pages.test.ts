@@ -711,3 +711,21 @@ describe("the page-not-found page", () => {
     expect(await readText(fs, "404.html")).toBe("<h1>My own page</h1>");
   });
 });
+
+describe("a site that carries its own reader", () => {
+  const exhibit = { id: asExhibitId("e"), slug: "tea", title: "Tea & cups", objects: [] };
+  const linksOf = (html: string) => [...html.slice(html.indexOf("<body>")).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+
+  it("leads to the reader first, from the front page, from each exhibit's name and from each text page", () => {
+    const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "viewer.html", ownReader: true });
+    expect(linksOf(front)).toEqual(["viewer.html", "viewer.html#/tea", "tea/index.html"]);
+    expect(front).not.toContain("archival text");
+    expect(front).not.toContain("<script src");
+    expect(linksOf(exhibitPageHtml(exhibit, [], { baseUrl: "", viewerBase: "../viewer.html", ownReader: true }))).toEqual(["../viewer.html#/tea", "../index.html"]);
+  });
+
+  it("without one, an exhibit's name leads to its text page: another reader may not have this library", () => {
+    const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "https://v/" });
+    expect(linksOf(front)).toEqual(["https://v/", "tea/index.html"]);
+  });
+});

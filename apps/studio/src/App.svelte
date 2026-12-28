@@ -2082,6 +2082,7 @@
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
       canFolder: () => bnd.canFolder,
+      isLinkedFolder: (key) => isSameFolder(bnd.binding.handleKey, key),
       currentZipName: () => suggestedZipName,
       tell: (message) => messages.say(LIBRARY, { message, ok: false }),
     });

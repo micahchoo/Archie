@@ -19,6 +19,7 @@
 // PURE — no DOM, no fs, no probe. The caller (Publish.svelte) owns the probing; `archive-inventory.ts`
 // owns turning a library into the probe's input.
 
+import { MAX_MASTER_DIM } from "@render/core";
 import {
   humanBytes,
   OBJECT_STORAGE_PRICING,
@@ -57,11 +58,11 @@ const GITHUB_PAGES_BLURB_IN_BROWSER =
 /** The quality tiers, as a fact about the bytes rather than a quality judgement. Archie-4b0a decided the
  *  tier is chosen at publish time; this is the copy for the control. */
 export const TIER_LABEL: Readonly<Record<QualityTier, string>> = {
-  archival: "Full quality: every picture as large as you added it",
+  archival: "Full quality: every picture as large as Archie keeps it",
   web: "Web quality: smaller pictures and recordings",
 };
 export const TIER_BLURB: Readonly<Record<QualityTier, string>> = {
-  archival: "Visitors can zoom in as far as you can. Recordings go as you made them.",
+  archival: `Visitors can zoom in as far as you can. Archie keeps a picture at up to ${MAX_MASTER_DIM.toLocaleString("en-US")} pixels on its longest side, and makes a larger one smaller when you add it. Recordings go as you made them.`,
   web: "Images resized to 2,400 px across and audio compressed. Notes stay on the right spot. Your original files stay on your disk either way.",
 };
 

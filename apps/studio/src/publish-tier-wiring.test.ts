@@ -382,7 +382,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     ].sort());
   });
 
-  it("the HISTORY sidecar keeps master-space coordinates even at the web tier (projection-only)", async () => {
+  it("the history of a site moves with its images too: whoever opens the site gets those images", async () => {
     const flows = createPublishFlows(annotatedDeps());
     flows.setTier("web");
     const fs = await publishedFolder(flows);
@@ -395,8 +395,8 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     });
     expect(values.sort()).toEqual([
       "xywh=pixel:100,100,50,50",
-      "xywh=pixel:1200,800,600,400",
-      `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`,
+      "xywh=pixel:480,320,240,160",
+      `<svg><polygon points="480,320 720,320 600,640" /></svg>`,
     ].sort());
   });
 
@@ -436,11 +436,12 @@ describe("the result screen can name the files that kept their full size, and th
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-  it.each(sinks)("after %s", async (_name, run) => {
+  it.each(sinks)("after %s", async (name, run) => {
     const flows = createPublishFlows(deps());
     flows.setTier("web");
     await run(flows);
-    expect(flows.tierFallbackReasons).toEqual({ "no-audio-encoder": 1 });
+    // A copy with the whole history is at full quality, whatever is chosen: its marks are on the full-size images.
+    expect(flows.tierFallbackReasons).toEqual(/zip|bag/.test(name) ? {} : { "no-audio-encoder": 1 });
 
     flows.setTier("archival");
     await run(flows);
