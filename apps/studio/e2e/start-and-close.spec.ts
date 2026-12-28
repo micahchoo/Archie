@@ -7,6 +7,7 @@ import { persistedTargets } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
 import { chooseFolder } from "./from-computer.js";
 import { answerReplace } from "./replace-answer.js";
+import { passageOf, titleOf, toNarrative, writeSection } from "./narrative-page.js";
 
 test.setTimeout(90_000);
 test.beforeEach(async ({ page }) => {
@@ -119,20 +120,19 @@ test("a library name and description typed just before the page closes are kept"
 
 test("section text still being typed when the page closes is kept, and the next edit does not undo it", async ({ page, context }) => {
   await openLocalArticle(page);
-  await page.getByText("Narrative", { exact: true }).click().catch(() => {});
-  await page.getByRole("button", { name: "Add a section" }).click();
-  await expectStored(page, "Section 1");
+  await toNarrative(page);
+  await writeSection(page, "The opening");
+  await expectStored(page, "The opening");
   const hash = new URL(page.url()).hash;
   await stopClock(page);
-  await page.getByRole("textbox", { name: "Section prose" }).pressSequentially("The last sentence"); // and the field keeps the focus
+  await passageOf(page, 1).pressSequentially("The last sentence"); // and the field keeps the focus
 
   const next = await closeAndStart(page, context, hash);
-  await next.getByText("Narrative", { exact: true }).click().catch(() => {});
-  await expect(next.getByRole("textbox", { name: "Section prose" })).toHaveValue("The last sentence");
-  await next.getByRole("textbox", { name: "Section title" }).fill("A new title");
-  await next.getByRole("textbox", { name: "Section title" }).press("Tab");
+  await expect(passageOf(next, 1)).toHaveText("The last sentence");
+  await titleOf(next, 1).fill("A new title");
+  await titleOf(next, 1).press("Tab");
   await expectStored(next, "A new title");
-  await expect(next.getByRole("textbox", { name: "Section prose" })).toHaveValue("The last sentence");
+  await expect(passageOf(next, 1)).toHaveText("The last sentence");
   await expectStored(next, "The last sentence");
 });
 

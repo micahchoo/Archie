@@ -18,14 +18,19 @@
 
   let {
     entries,
+    purpose = "cite",
     onpick,
     onclose,
   }: {
     entries: CmdEntry[];
+    /** To link to one of them, or to start a section from a note. */
+    purpose?: "cite" | "note";
     onpick: (entry: CmdEntry) => void;
     onclose: () => void;
   } = $props();
 
+  const cites = $derived(purpose === "cite");
+  const noMatch = $derived(cites ? "No notes, objects, or exhibits match — refine the text, or write the link by hand." : "No note matches.");
   let query = $state("");
   let active = $state(0);
   let view = $state<"search" | "browse">("search"); // Search = text list · Browse = thumbnail tiles (one picker, two views)
@@ -51,7 +56,7 @@
 
 <!-- Soft warm scrim over the gallery ground; the drawer itself is warm paper. Click-away closes. -->
 <div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-  <div class="drawer" role="dialog" aria-modal="true" aria-label="Cite a note or exhibit" tabindex="-1"
+  <div class="drawer" role="dialog" aria-modal="true" aria-label={cites ? "Cite a note or exhibit" : "Start a section from a note"} tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
     <div class="search">
       <span class="seal" aria-hidden="true">¶</span>
@@ -59,13 +64,13 @@
         bind:value={query}
         onkeydown={onKeydown}
         type="text"
-        placeholder="Search for a note or exhibit to link to…"
+        placeholder={cites ? "Search for a note or exhibit to link to…" : "Search your notes…"}
         spellcheck="false"
       />
       <kbd>esc</kbd>
     </div>
 
-    <p class="lead">Links to a note, object, or exhibit become clickable when you publish.</p>
+    <p class="lead">{cites ? "Links to a note, object, or exhibit become clickable when you publish." : "The new section shows the note's place and starts with its text. The note stays."}</p>
 
     <!-- One picker, two views: Search finds by text, Browse finds by image. -->
     <div class="views" role="tablist" aria-label="Find a target by">
@@ -76,7 +81,7 @@
     {#if view === "search"}
       <ul class="results">
         {#if filtered.length === 0}
-          <li class="empty">No notes, objects, or exhibits match — refine the text, or write the link by hand.</li>
+          <li class="empty">{noMatch}</li>
         {:else}
           {#each filtered as e, i (e.id)}
             <li>
@@ -94,7 +99,7 @@
         {/if}
       </ul>
     {:else if filtered.length === 0}
-      <p class="empty">No notes, objects, or exhibits match — refine the text, or write the link by hand.</p>
+      <p class="empty">{noMatch}</p>
     {:else}
       <!-- Browse = eyes-first tiles. Thumbs resolve for
            the current exhibit; cross-exhibit targets show a labelled placeholder tile. -->
@@ -108,7 +113,7 @@
       </div>
     {/if}
 
-    <p class="hint"><kbd>↑↓</kbd> move · <kbd>↵</kbd> insert link · it points to the target once you publish</p>
+    <p class="hint"><kbd>↑↓</kbd> move · <kbd>↵</kbd> {cites ? "insert link · it points to the target once you publish" : "start the section"}</p>
   </div>
 </div>
 

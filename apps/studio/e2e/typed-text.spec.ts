@@ -6,6 +6,7 @@ import { openLocalArticle } from "./local-article.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
 import { answerReplace } from "./replace-answer.js";
+import { passageOf, titleOf, toNarrative, writeSection } from "./narrative-page.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -43,21 +44,20 @@ async function openNote(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: /Whole image/ }).click();
   return editor(page).getByRole("textbox").first();
 }
-const addSection = async (page: Page) => {
-  await page.getByText("Narrative", { exact: true }).click();
-  await page.getByRole("button", { name: /Add a section/ }).click();
-};
 const renameMetadataField = async (page: Page) => {
   await page.getByRole("tab", { name: /Metadata/ }).click();
   await page.getByRole("button", { name: /^More actions for/ }).first().click();
   await page.getByRole("menuitem", { name: /Rename field/ }).click();
   return page.getByRole("textbox", { name: "Field name" });
 };
-/** The item in view, with a note, a section, a reading and a metadata field. */
+/** The item in view, with a note, a reading and a metadata field, in an exhibit with a section. */
 async function setUp(page: Page): Promise<{ slug: string; item: string }> {
   await openLocalArticle(page);
+  const at = page.url();
+  await toNarrative(page);
+  await writeSection(page, "Section 1");
+  await page.goto(at);
   await openNote(page);
-  await addSection(page);
   await page.getByRole("button", { name: /NEW READING/i }).click();
   await page.getByRole("textbox", { name: "New reading" }).fill("Colour");
   await page.getByRole("dialog").getByRole("button", { name: /Add/ }).click();
@@ -73,8 +73,8 @@ const fields: Record<string, (page: Page) => Promise<Locator>> = {
   comment: async (page) => editor(page).getByRole("textbox").first(),
   tags: async (page) => editor(page).getByRole("textbox", { name: /Tags/ }),
   "item name": async (page) => page.getByRole("textbox", { name: "Object label" }),
-  "section title": async (page) => page.getByRole("textbox", { name: "Section title" }),
-  "section text": async (page) => page.getByRole("textbox", { name: "Section prose" }),
+  "section title": async (page) => { await toNarrative(page); return titleOf(page, 1); },
+  "section text": async (page) => { await toNarrative(page); return passageOf(page, 1); },
   "name of a metadata field": renameMetadataField,
   "reading text": async (page) => { // last: its dialog stays open over a move
     await page.getByRole("button", { name: /Manage readings/i }).click();
@@ -89,7 +89,6 @@ test("text in any field is kept, where it was typed, when the address changes to
     if (i > 0) {
       await goTo(page, `${slug}/o/${item}`);
       await notes(page).locator(".note-opt").first().click();
-      if (await page.getByRole("textbox", { name: "Section prose" }).count() === 0) await page.getByText("Narrative", { exact: true }).click();
     }
     const field = await fields[name]!(page);
     await field.fill(`typed${i}x`);
@@ -149,24 +148,95 @@ test("a note still being typed when another tab takes over is not lost", async (
   await expectStored(b, "Typed as B took over");
 });
 
-test("text typed in a library while another replaces it does not land in the new one", async ({ page }, info) => {
-  await page.addInitScript(() => { // while `hold` is a promise, every write waits for it
-    const createWritable = FileSystemFileHandle.prototype.createWritable;
-    FileSystemFileHandle.prototype.createWritable = async function (...args) { await (window as any).hold; return createWritable.apply(this, args); };
+test("a section still being typed when another tab takes over is not lost", async ({ page: a, context }) => {
+  await openLocalArticle(a);
+  await toNarrative(a);
+  await writeSection(a, "Opening");
+  const slug = slugOf(a);
+  await expect.poll(async () => (await storedSections(a, slug)).length).toBe(1);
+  const b = await context.newPage();
+  await b.goto(a.url());
+  await typeInto(passageOf(a, 1), "Typed as B took over");
+  await b.getByRole("button", { name: "Take over editing" }).click();
+  await expect(a.getByRole("button", { name: "Take over editing" })).toBeVisible();
+  await expect(passageOf(b, 1)).toHaveText("Typed as B took over"); // or B would write on in the old text
+  await expect.poll(async () => (await storedSections(b, slug))[0]?.prose).toBe("Typed as B took over");
+});
+
+/** The sections of an exhibit in the stored library. Not from the screen: it can show less than what is stored. */
+const storedSections = (page: Page, slug: string): Promise<{ title: string; prose?: string }[]> => readStored(() => page.evaluate(async (slug) =>
+  (await (await import("/studio/src/store.ts" as string)).loadLibraryMeta()).exhibits.find((e: any) => e.slug === slug)?.sections ?? [], slug));
+
+for (const [what, fieldOf] of [["title", titleOf], ["text", passageOf]] as const) {
+  test(`the ${what} of a section typed in a library while another replaces it does not land in the new one`, async ({ page }, info) => {
+    await page.addInitScript(() => { // while `hold` is a promise, every write waits for it
+      const createWritable = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (...args) { await (window as any).hold; return createWritable.apply(this, args); };
+    });
+    await openLocalArticle(page);
+    await toNarrative(page);
+    await writeSection(page, "Opening", "The saved text.");
+    await expectStored(page, "The saved text.");
+    const slug = slugOf(page);
+    await page.keyboard.press("Control+s");
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()]);
+    const zip = info.outputPath("library.archie.zip");
+    await saved.saveAs(zip);
+    await page.evaluate(() => { const w = window as any; w.hold = new Promise<void>((resolve) => { w.release = resolve; }); });
+    await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zip);
+    await answerReplace(page);
+    await typeInto(fieldOf(page, 1), " of the old library");
+    await page.evaluate(() => (window as any).release());
+    await page.locator("button.card").click(); // the new library has this one exhibit
+    await toNarrative(page);
+    await titleOf(page, 1).press("End");
+    await page.keyboard.type("!"); // stored after anything that the old text could still do
+    await page.keyboard.press("Tab");
+    await expect.poll(async () => (await storedSections(page, slug)).map((s) => s.title)).toEqual(["Opening!"]);
+    expect((await storedSections(page, slug)).map((s) => s.prose)).toEqual(["The saved text."]);
   });
-  await openLocalArticle(page);
-  await addSection(page);
-  await expectStored(page, "Section 1");
-  await page.keyboard.press("Control+s");
-  const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()]);
-  const zip = info.outputPath("library.archie.zip");
-  await saved.saveAs(zip);
-  await page.evaluate(() => { const w = window as any; w.hold = new Promise<void>((resolve) => { w.release = resolve; }); });
-  await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zip);
-  await answerReplace(page);
-  await typeInto(page.getByRole("textbox", { name: "Section title" }), " of the old library");
-  await page.evaluate(() => (window as any).release());
-  await page.locator("button.card").click(); // the new library has this one exhibit, and shows its sections as it holds them
-  await expect(page.getByRole("button", { name: /^1 Section 1/ })).toBeVisible();
-  await expect(page.getByText(/of the old library/)).toHaveCount(0);
+}
+
+// A copy has the section ids of the exhibit that it was made from. Chromium sends `blur` to a field that is taken
+// off the page, and by then the cursor is on the other exhibit.
+test("text typed in an exhibit does not land in its copy when Back leaves for the copy", async ({ page }) => {
+  await page.goto("/studio/#/voynich-reading/narrative");
+  await page.getByRole("button", { name: "Keep a copy" }).click();
+  await expect(page).toHaveURL(/#\/voynich-reading-copy\/narrative$/);
+  await passageOf(page, 2).click(); // waits until the copy takes text
+  await passageOf(page, 2).fill("Written in the copy.");
+  await page.keyboard.press("Tab");
+  const copy = async () => (await storedSections(page, "voynich-reading-copy")).map((s) => s.prose);
+  await expect.poll(async () => (await copy())[1]).toBe("Written in the copy.");
+  await goTo(page, "voynich-reading/narrative");
+  await expect(page.getByText("This is a template")).toBeVisible();
+  await typeInto(passageOf(page, 2), "x");
+  await page.goBack();
+  await expect(passageOf(page, 2)).toHaveText("Written in the copy.");
+  await passageOf(page, 1).fill("The first one."); // stored after anything that the example's text could still do
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await copy())[0]).toBe("The first one.");
+  expect((await copy())[1]).toBe("Written in the copy.");
+});
+
+test("what is on the screen when Keep a copy is done is in the copy, also what was typed while it was stored", async ({ page }) => {
+  await page.goto("/studio/#/voynich-reading/narrative");
+  await typeInto(passageOf(page, 2), " Tried.");
+  await page.evaluate(() => { // a slow disk
+    const open = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) { await new Promise((done) => setTimeout(done, 400)); return open.apply(this, args); };
+  });
+  const keep = page.getByRole("button", { name: "Keep a copy" });
+  await keep.click();
+  const at = (await passageOf(page, 2).boundingBox())!;
+  await page.mouse.click(at.x + 60, at.y + 10);
+  await page.keyboard.type("More");
+  expect(page.url()).toMatch(/voynich-reading\/s\//); // still storing
+  const seen = await passageOf(page, 2).innerText();
+  await expect(page).toHaveURL(/#\/voynich-reading-copy\//);
+  await expect.poll(async () => (await storedSections(page, "voynich-reading-copy"))[1]?.prose).toBe(seen);
+  expect(seen).toContain(" Tried.");
+  await typeInto(passageOf(page, 2), " Mine."); // and the page takes text again
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await storedSections(page, "voynich-reading-copy"))[1]?.prose).toBe(`${seen} Mine.`);
 });

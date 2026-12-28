@@ -3,7 +3,7 @@
 
 import OpenSeadragon from "openseadragon";
 import { regionPixelRect, selectorBBox, selectorOf, zoomBand, type AnnotationLike, type Box, type TileSource, type W3CSelector } from "@render/core";
-import { applyFitBounds, clampViewportToRegion, dispatchFitBounds, openedContentSize, type ClampViewportLike, type ContentSize, type FitOptions, type ViewportLike } from "./fitbounds.js";
+import { applyFitBounds, clampViewportToRegion, dispatchFitBounds, openedContentSize, seenRegion, type ClampViewportLike, type ContentSize, type FitOptions, type ViewportLike } from "./fitbounds.js";
 import type { ScreenRect } from "./marker-dots.js";
 
 export interface View {
@@ -13,6 +13,8 @@ export interface View {
   fitNote(annotations: readonly AnnotationLike[], id: string): void;
   /** Fit a region fragment that is not a note. A temporal `t=` moves nothing. */
   fitRegion(fragment: string): void;
+  /** What is on screen now, as a fragment for `fitRegion`. Null when that is the whole media. */
+  viewRegion(): string | null;
   /** The marks' rectangles on the page (for `position: fixed`). An id with no region maps to null. */
   screenRects(annotations: readonly AnnotationLike[], ids: readonly string[]): Record<string, ScreenRect | null>;
   /** Called in each frame in which the view was drawn. Returns an unsubscribe function. */
@@ -76,6 +78,12 @@ export function createView(viewer: OpenSeadragon.Viewer, container: HTMLElement,
     },
     fitRegion(fragment) {
       applyFitBounds(target, { type: "FragmentSelector", value: fragment } as W3CSelector, ...fitArgs());
+    },
+    viewRegion() {
+      const content = openedContentSize(viewer);
+      if (!content) return null;
+      const seen = viewport.viewportToImageRectangle(viewport.getBounds(true));
+      return seenRegion({ x: seen.x, y: seen.y, w: seen.width, h: seen.height }, content);
     },
     screenRects(annotations, ids) {
       // ONE offset read + ONE pass over the notes for ALL requested marks: this runs per frame (worklist 2.1).

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { drawBox } from './draw-box.js';
 import { CORE_URL, expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
+import { passageOf, stage, titleOf, toNarrative } from './narrative-page.js';
 
 async function createWholeNote(page: import('@playwright/test').Page, comment: string) {
   await page.getByRole('button', { name: /Whole image/ }).click();
@@ -91,24 +92,25 @@ test('STU-ANN-008 stacked note navigation', async ({ page }) => {
   await expect(page.locator('.note-editor-region').getByRole('textbox').first()).toHaveValue('Stack first');
 });
 
-test('STU-NAR-002/004/005 a section made from a note takes a view, and its button goes to it', async ({ page }) => {
+/** On the narrative page, start a section from the note with this text. */
+async function fromNote(page: Page, note: string) {
+  await toNarrative(page);
+  const first = page.getByRole('button', { name: 'Start from a note…' });
+  if (await first.count()) await first.click();
+  else {
+    await page.getByRole('button', { name: 'Add a section', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'From a note…' }).click();
+  }
+  await page.getByRole('dialog', { name: 'Start a section from a note' }).getByRole('button', { name: note }).click();
+}
+
+test('STU-NAR-002/004/005 a section made from a note starts with its text, and the cursor is in its title', async ({ page }) => {
   await openLocalArticle(page);
   await createWholeNote(page, 'Narrative seed');
-  await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'Narrative seed' });
-  await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue('Narrative seed');
-  await page.getByRole('button', { name: 'Set area' }).click();
-  await expect(page.getByText('Set the area on the image')).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Set area' })).toBeVisible();
-  await page.getByRole('button', { name: 'Set area' }).click();
-  const plate = await page.locator('.canvas-plate').first().boundingBox();
-  if (!plate) throw new Error('framing canvas has no layout box');
-  await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.16], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.30]);
-  await expect(page.getByRole('button', { name: 'Change view' })).toBeVisible({ timeout: 8000 });
-  const goTo = page.getByRole('button', { name: /Center the canvas on this section|Go to article/ }).first();
-  await goTo.click();
-  await expect(goTo).toHaveAttribute('aria-current', 'true');
+  await fromNote(page, 'Narrative seed');
+  await expect(passageOf(page, 1)).toHaveText('Narrative seed');
+  await expect(titleOf(page, 1)).toBeFocused();
+  await expect(stage(page)).toContainText('Whole image');
 });
 
 test('STU-NAR-004 a section made from a note keeps all of its text, with its paragraphs and links', async ({ page }) => {
@@ -118,21 +120,26 @@ test('STU-NAR-004 a section made from a note keeps all of its text, with its par
   const editor = page.locator('.note-editor-region');
   await editor.getByRole('textbox').first().fill(comment);
   await editor.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  // The list of notes stays a short, plain preview.
-  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'The scribe left this margin empty on pur…' });
-  await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue(comment);
+  await fromNote(page, 'The scribe left this margin');
+  await expect(passageOf(page, 1).getByText('the second leaf')).toBeVisible();
+  const stored = () => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta()).exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]);
+  await expect.poll(async () => (await stored())?.prose).toBe(comment);
+  await passageOf(page, 1).click(); // to go in and out changes nothing
+  await titleOf(page, 1).fill('The margin');
+  await page.keyboard.press('Tab');
+  await expect.poll(async () => (await stored())?.title).toBe('The margin');
+  expect((await stored()).prose).toBe(comment);
 });
 
-test('STU-NAR-004 a section made from a note with no comment starts empty', async ({ page }) => {
+test('STU-NAR-004 a section made from a note with no comment starts empty, with its place as the view', async ({ page }) => {
   await openLocalArticle(page);
   await page.getByRole('button', { name: 'Box', exact: true }).click(); // an empty note stays only when it is a drawn region
   const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
   await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.4], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.5]);
   await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'No text yet' });
-  await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue('');
+  await fromNote(page, '(untitled note)');
+  await expect(passageOf(page, 1)).toHaveText('');
+  await expect(stage(page)).toContainText('Part of the image');
 });
 
 test('STU-VIEW-004 reading filter changes visible notes', async ({ page }) => {

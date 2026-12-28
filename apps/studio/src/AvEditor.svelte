@@ -35,6 +35,7 @@
     marks,
     section = null,
     destination,
+    purpose = "notes",
   }: {
     source: string;
     mediaType?: "image" | "sound" | "video";
@@ -63,7 +64,10 @@
     section?: { start?: string; title: string } | null;
     /** Says which reading a new note or caption goes to. Absent when the exhibit has no readings to choose from. */
     destination?: Snippet | undefined;
+    /** What a mark on the recording makes: a note, or the moment that a section shows. "play" makes nothing. */
+    purpose?: "notes" | "moment" | "play";
   } = $props();
+  const marking = $derived(purpose !== "play");
 
   let mediaEl = $state<HTMLMediaElement | null>(null); // video only
   let waveformEl = $state<HTMLDivElement | null>(null); // audio waveform container
@@ -123,7 +127,7 @@
   // jargon. "0:12 → 0:42" (a span you marked) or "at 0:42" (a moment here); "box · " prefix when a video region is set.
   const addLabel = $derived.by(() => {
     const span = marked && isRange(marked) ? `${formatClock(marked.start)} → ${formatClock(marked.end)}` : `at ${formatClock(currentTime)}`;
-    return `Add note (${isVideo && draftBox ? "box · " : ""}${span})`;
+    return `${purpose === "moment" ? "Set the moment" : "Add note"} (${isVideo && draftBox ? "box · " : ""}${span})`;
   });
 
   // --- VIDEO frame-draw (donor: video-canvas.html). The overlay box is PERCENT of the frame (resolution-
@@ -178,7 +182,7 @@
     if (next) selectNote(next);
   }
   function overlayDown(e: MouseEvent) {
-    if (!overlayEl) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
+    if (!overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
     const r = overlayEl.getBoundingClientRect();
     spatialDrag = { startX: ((e.clientX - r.left) / r.width) * 100, startY: ((e.clientY - r.top) / r.height) * 100 };
     isDragging = true;
@@ -224,6 +228,9 @@
     if (isVideo || !waveformEl || !resolved) return;
     let disposed = false;
     let disableDrag: (() => void) | null = null;
+    // Ours, because WaveSurfer revokes the address of its own element when it goes, and this address belongs to
+    // App: the next player of the same recording gets the same one.
+    const audio = document.createElement("audio");
     const loadUrl = resolved; // already native-resolved (blob: on desktop for remote media)
     const cacheSlug = slug;
     const linked = !assetName;
@@ -244,6 +251,7 @@
       const regions = RegionsPlugin.create();
       const instance = WaveSurfer.create({
         container: waveformEl,
+        media: audio,
         url: loadUrl,
         ...(cached ? { peaks: cached.peaks, duration: cached.duration } : {}),
         height: waveHeight || 96,
@@ -280,7 +288,8 @@
           } catch (e) { console.warn("AV peak export failed:", e); }
         }
         disableDrag?.(); // a second "ready" follows a second decode
-        disableDrag = regions.enableDragSelection({ color: "rgba(154, 123, 57, 0.28)" });
+        const enableDrag = () => regions.enableDragSelection({ color: "rgba(154, 123, 57, 0.28)" });
+        disableDrag = $effect.root(() => { $effect(() => (marking ? enableDrag() : undefined)); });
       });
       instance.on("error", (err: unknown) => { console.error("AV wavesurfer load failed:", err); if (!disposed) status = "failed"; });
       instance.on("timeupdate", (t: number) => { currentTime = t; });
@@ -298,6 +307,10 @@
       disableDrag?.();
       ws?.destroy?.();
       ws = null;
+      audio.pause();
+      if (audio.src.startsWith("blob:") && audio.src !== loadUrl) URL.revokeObjectURL(audio.src); // WaveSurfer's copy
+      audio.removeAttribute("src");
+      audio.load();
     };
   });
 
@@ -327,6 +340,7 @@
     input.value = "";
   }
   function setIn() { if (status === "ready") markedIn = playhead(); }
+  $effect(() => { if (!marking) { markedIn = null; draftBox = null; } });
   // Create a note: time window (start mark → here, or this moment) + the draft frame box (video → spatiotemporal).
   function addNote() {
     if (status !== "ready") return;
@@ -353,6 +367,7 @@
     if (matches(e, "Space")) { if (status === "ready") { e.preventDefault(); togglePlay(); } }
     else if (matches(e, "←")) { e.preventDefault(); stepMarker(-1); }
     else if (matches(e, "→")) { e.preventDefault(); stepMarker(1); }
+    else if (!marking) return;
     else if (matches(e, "I")) { e.preventDefault(); setIn(); }
     else if (matches(e, "N")) { e.preventDefault(); addNote(); }
     else if (matches(e, "B") && isVideo && draftBox) { e.preventDefault(); draftBox = null; } // clear the pending frame box
@@ -419,13 +434,14 @@
       <span class="chip" title="The note will cover this spot on the frame. Drag again to redraw.">box set<button class="x" title="Clear the frame box" aria-label="Clear the frame box" onclick={() => (draftBox = null)}>✕</button></span>
     {/if}
     {#if status === "ready"}
-      <span class="line" title={activeText}>{activeText || (isVideo ? "Drag on the video to draw a box." : "Drag on the waveform to note a stretch of time.")}</span>
+      <span class="line" title={activeText}>{activeText || !marking ? activeText : (isVideo ? "Drag on the video to draw a box." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
     {/if}
   </div>
 
+  {#if marking}
   <div class="markbar">
     <button class="mark" disabled={status !== "ready"} onclick={setIn} title="Marks the start of a time range — the note runs from here to where you are when you add it.">Mark start</button>
-    <button class="add" disabled={status !== "ready"} onclick={addNote} title="Create a note covering this moment">{addLabel}</button>
+    <button class="add" disabled={status !== "ready"} onclick={addNote} title={purpose === "moment" ? "This section plays from here" : "Create a note covering this moment"}>{addLabel}</button>
     {#if oncreatewhole}
       <!-- Whole-object Note (ADR-0018): the whole recording, no time range — the AV analogue of "Whole image". -->
       <button class="mark" onclick={() => oncreatewhole?.()} title="A note about the WHOLE recording — no time range"><span aria-hidden="true">▣</span> Whole recording</button>
@@ -442,6 +458,7 @@
     {/if}
     {@render destination?.()}
   </div>
+  {/if}
 </div>
 
 <style>

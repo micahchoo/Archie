@@ -278,6 +278,7 @@ export async function createReadOnlyMount(
   setNavigatorDots: navigatorDots.set,
   fitBounds: (id) => view.fitNote(current as unknown as AnnotationLike[], id),
   fitRegion: view.fitRegion,
+  viewRegion: view.viewRegion,
   markerScreenRects: (ids) => view.screenRects(current as unknown as AnnotationLike[], ids),
   onViewportChange: view.onChange,
   getZoomRatio: view.zoomRatio,

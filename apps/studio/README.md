@@ -37,7 +37,7 @@ pnpm --filter @archie/studio build
 | `src/ExhibitOverview.svelte` | Object grid, list, selection, and order |
 | `src/editor-model.svelte.ts` | Derived editor state |
 | `src/AvEditor.svelte` | Audio and video annotation |
-| `src/NarrativeEditor.svelte` | Narrative section authoring |
+| `src/NarrativePage.svelte` | The narrative, written in place beside the item each section shows |
 | `src/store.ts`, `src/resident-store.ts` | Working library storage in the browser or native filesystem |
 | `src/binding-store.svelte.ts`, `src/binding.ts` | Save destinations and archive bindings |
 | `src/Publish.svelte`, `src/publish-machine.svelte.ts` | Site publishing and exports |

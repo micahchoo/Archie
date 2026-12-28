@@ -70,9 +70,8 @@ test("all selected items get one credit, and Undo gives each item its own again"
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => stored(page)).toEqual(were);
-  await expect(page.getByText(`Changed the credit of “${first}”.`)).toBeVisible(); // the act before it
-  await undo(page).click();
-  await expect(undo(page)).toHaveCount(0);
+  await expect(undo(page)).toHaveCount(0); // the act before it is for the key only
+  await page.keyboard.press("ControlOrMeta+z");
   await openDetails(page, first!);
   await expect(credit(page)).toHaveValue("");
 });
@@ -100,7 +99,8 @@ test("in the editor each field comes back on its own, and the line does not move
   await expect(name).toHaveValue(old);
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(description).toHaveValue("A first text and more");
-  await undo(page).click();
+  await expect(undo(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(description).toHaveValue("A first text");
   await expect(undo(page)).toHaveCount(0);
 
@@ -148,8 +148,8 @@ test("in the library: the rights of many exhibits, and the details of one", asyn
   await expect(page.getByText("Changed the credit of “Renamed”.")).toBeVisible();
 
   await undo(page).click();
-  await expect(page.getByText(`Changed the title of “${title}”.`)).toBeVisible();
-  await undo(page).click();
+  await expect(undo(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(card.locator(".title")).toHaveText(title);
   await expect(undo(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Done", exact: true }).click(); // a card has no pencil while cards are chosen

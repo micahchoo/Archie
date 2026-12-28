@@ -368,12 +368,12 @@ async function captureStudioStates(browser, viewport) {
     await page.waitForTimeout(600);
   });
 
-  // studio-narrative — the navigator's collapsed Narrative row (`button.nav-row`). Expanding it
-  // reveals the NarrativeEditor section composer.
+  // studio-narrative — the narrative page of the exhibit: from the editor up to the overview, then its
+  // second page.
   await studioEditorOne(browser, viewport, "studio-narrative", async (page) => {
-    const btn = page.getByRole("button", { name: /narrative/i }).first();
-    if (!(await btn.count())) throw new Error("narrative row not found");
-    await btn.click();
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: /^Narrative/ }).click();
+    await page.locator("article[data-section-id]").first().waitFor();
     await page.waitForTimeout(600);
   });
 

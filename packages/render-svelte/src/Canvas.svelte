@@ -31,6 +31,8 @@
 
   let surface: MountSurface | undefined;
   let drawn = false; // the host selects the mark that the author has just drawn: the view must not move under the hand
+  let shell: CanvasView | undefined;
+  export const viewRegion = (): string | null => shell?.viewRegion() ?? null;
 
   const mount: ComponentProps<typeof CanvasView>["mount"] = async (el, opts) => {
     surface = await createMount(el, { ...opts, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
@@ -52,4 +54,4 @@
   $effect(() => { const d = drawing; surface?.setDrawingEnabled(d); });
 </script>
 
-<CanvasView {...view} {mount} keepView={() => drawn} bind:selected />
+<CanvasView bind:this={shell} {...view} {mount} keepView={() => drawn} bind:selected />

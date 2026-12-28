@@ -5,6 +5,7 @@ import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { makeWav } from './wav.js';
 import { chooseFolder } from './from-computer.js';
 import { outputFolder } from './output-folder.js';
+import { toNarrative, writeSection } from './narrative-page.js';
 
 // Two seconds of black with silence, H.264 and AAC. Committed, so that no machine needs ffmpeg to run this.
 // Made with ffmpeg 8.0.1:
@@ -181,19 +182,33 @@ test('a box on a video is measured against the picture, not the space beside it'
   await expect.poll(async () => { const b = (await page.locator('.frame-overlay').boundingBox())!; return b.width / b.height; }).toBeCloseTo(320 / 240, 1);
 });
 
+test('a recording still plays when it is opened again and again from the overview', async ({ page }) => {
+  await openAv(page, 'audio');
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  for (let i = 0; i < 2; i++) { // from the second time on, the waveform comes from the store
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.getByRole('button', { name: /^1 clip$/ }).click();
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  }
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+});
+
 test('the moment of a section shows on the recording as soon as it is set', async ({ page }) => {
   await openAv(page, 'audio');
-  await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  await page.getByRole('button', { name: /Add a section/ }).click();
-  await page.getByRole('button', { name: 'Set moment' }).click();
+  await toNarrative(page);
+  await writeSection(page, 'The first notes');
   await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Add note/ })).toHaveCount(0); // notes are made on the item's own page
+  await page.getByRole('button', { name: 'Set the moment' }).click();
   const wave = (await page.locator('.wave').boundingBox())!;
   await page.mouse.move(wave.x + wave.width * 0.25, wave.y + wave.height / 2);
   await page.mouse.down();
   await page.mouse.move(wave.x + wave.width * 0.75, wave.y + wave.height / 2, { steps: 5 });
   await page.mouse.up();
   const band = page.locator('.stretch.section');
-  await expect(band).toContainText('Section 1');
+  await expect(band).toContainText('The first notes');
+  await expect(page.getByText('Mark start')).toHaveCount(0);
   const shown = (await band.boundingBox())!;
   expect(shown.x).toBeCloseTo(wave.x + wave.width * 0.25, -1);
   expect(Math.abs(shown.width - wave.width * 0.5)).toBeLessThan(8); // wavesurfer starts a drawn region 5 px wide

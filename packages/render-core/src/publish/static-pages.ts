@@ -15,6 +15,7 @@ import { targetSource } from "../spine/serialize.js";
 import { commentOfAnnotation, tagsOfAnnotation } from "../query/published.js";
 import { metadataRows } from "../model/metadata-display.js";
 import { canvasIdFor } from "../iiif/canvasid.js";
+import { sectionName } from "../iiif/manifest.js";
 import { licenseLabel } from "../iiif/rights.js";
 import { routeToHash } from "../url/route.js";
 import { escapeHtml as esc } from "../text/escape.js";
@@ -513,12 +514,12 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   const sections = exhibit.sections ?? [];
   if (sections.length > 0) {
     parts.push(`<h2>The narrative</h2>`);
-    for (const sec of sections) {
+    for (const [i, sec] of sections.entries()) {
       const live = opts.viewerBase ? `${opts.viewerBase}${routeToHash({ view: "exhibit", slug: exhibit.slug, sectionId: sec.id })}` : undefined;
       parts.push(
         [
           `<section id="section-${esc(sec.id)}">`,
-          `<h3>${esc(sec.title)}</h3>`,
+          `<h3>${esc(sectionName(sec, i))}</h3>`,
           ...(sec.prose ? [render(sec.prose)] : []),
           ...(live ? [`<div class="tags"><a href="${esc(live)}">Read this part in the viewer</a></div>`] : []),
           `</section>`,
