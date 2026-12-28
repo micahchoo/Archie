@@ -894,8 +894,9 @@
   /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the cards' room. */
   @media (min-height: 25rem) {
     .library-bar { position: sticky; top: 0; z-index: 10; background: var(--surface-canvas); }
-    /* A focused card is scrolled clear of the bar, never under it. */
-    :global(html:has(.library-bar)) { scroll-padding-top: 12rem; }
+    /* A focused card is scrolled clear of the bar, never under it. On what follows the bar, not as the page's
+       scroll-padding: that also counts for the bar's own controls, and each focus there would move the page. */
+    .library-bar ~ :global(* :is(a, button)) { scroll-margin-top: 12rem; }
   }
   .gallery-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
   .views { display: inline-flex; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); overflow: hidden; }

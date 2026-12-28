@@ -133,6 +133,29 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
   await expect(page.getByRole('dialog').getByText('Start empty', { exact: true })).toBeVisible();
 });
 
+test('the keyboard keeps its place in a scrolled library: a bar control does not move the page, and a card stops below the bar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await seedThree(page);
+  const newExhibit = page.getByRole('button', { name: /New exhibit/ });
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(scrollY).toBeGreaterThan(400);
+  const start = await scrollY();
+
+  await newExhibit.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(newExhibit).toBeFocused();
+  expect(await scrollY()).toBe(start);
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('searchbox', { name: 'Search exhibits and media' })).toBeFocused();
+  expect(await scrollY()).toBe(start);
+
+  await card(page, 'Alpha').focus();
+  const bar = (await newExhibit.boundingBox())!;
+  expect((await card(page, 'Alpha').boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
+});
+
 test('the library search field does not move when the view changes or a search starts', async ({ page }) => {
   await seedThree(page);
   const search = page.getByRole('searchbox', { name: 'Search exhibits and media' });
