@@ -3,6 +3,7 @@ import { drawBox } from './draw-box.js';
 import { CORE_URL, expectNoteSaved, persistedTargets } from './persisted-targets.js';
 import { openLocalArticle } from './local-article.js';
 import { passageOf, stage, titleOf, toNarrative } from './narrative-page.js';
+import { readStored } from './stored-text.js';
 
 async function createWholeNote(page: import('@playwright/test').Page, comment: string) {
   await page.getByRole('button', { name: /Whole image/ }).click();
@@ -120,7 +121,7 @@ test('STU-NAR-004 a section made from a note keeps all of its text, with its par
   await editor.getByRole('button', { name: 'Done' }).click();
   await fromNote(page, 'The scribe left this margin');
   await expect(passageOf(page, 1).getByText('the second leaf')).toBeVisible();
-  const stored = () => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta()).exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]);
+  const stored = () => readStored(() => page.evaluate(async () => (await (await import('/studio/src/store.ts' as string)).loadLibraryMeta()).exhibits.find((e: any) => e.slug === 'voynich-2').sections?.[0]));
   await expect.poll(async () => (await stored())?.prose).toBe(comment);
   await passageOf(page, 1).click(); // to go in and out changes nothing
   await titleOf(page, 1).fill('The margin');

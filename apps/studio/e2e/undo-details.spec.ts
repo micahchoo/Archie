@@ -2,7 +2,7 @@
 // and a field that somebody typed in.
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 import { backToLibrary, openAbout } from "./exhibit-pages.js";
 
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -13,12 +13,12 @@ const drawer = (page: Page, name: string) => page.getByRole("dialog", { name });
 const credit = (page: Page) => page.getByRole("textbox", { name: "Attribution / credit" });
 
 /** The stored details of every item of the open exhibit, without the fields that hold nothing. */
-const stored = (page: Page) => page.evaluate(async () => {
+const stored = (page: Page) => readStored(() => page.evaluate(async () => {
   const slug = location.hash.split("/")[1];
   const meta = await (await import("/studio/src/store.ts" as string)).loadLibraryMeta();
   return meta.exhibits.find((e: any) => e.slug === slug).objects
     .map(({ label, summary, rights, requiredStatement, metadata }: any) => ({ label, summary, rights, requiredStatement, metadata }));
-});
+}));
 
 async function openDetails(page: Page, title: string) {
   await page.getByRole("button", { name: `Details — ${title}`, exact: true }).click();
