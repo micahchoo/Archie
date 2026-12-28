@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   /**
    * @surface dialog
    * @composes column-mapper, ColumnMapper, csv-import
@@ -76,7 +78,7 @@
   >
     <div class="head">
       <h2 id="csv-mapping-title">Map your columns</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
     </div>
     <p class="lede">
       “{file.name}” doesn't use Archie's notes columns, so say what each one holds. Nothing is added

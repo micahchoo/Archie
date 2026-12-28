@@ -27,7 +27,7 @@ test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, a
 
 test('the tutorial can be read to the end and closed with the keyboard alone', async ({ page }) => {
   const { help, tutorial, slides } = await openTutorial(page);
-  const next = slides.getByRole('button', { name: 'Next ›', exact: true });
+  const next = slides.getByRole('button', { name: 'Next', exact: true });
   await tabTo(page, next);
   const heading = slides.locator('.slide.active').getByRole('heading').first();
   await page.keyboard.press('Enter');
@@ -63,7 +63,7 @@ test('the tutorial can be read to the end and closed with the keyboard alone', a
 
 test('Escape inside the tutorial closes an open definition first, then the tutorial', async ({ page }) => {
   const { help, tutorial, slides } = await openTutorial(page);
-  await slides.getByRole('button', { name: 'Next ›' }).click();
+  await slides.getByRole('button', { name: 'Next' }).click();
   const definition = slides.locator('.gloss-pop');
   await slides.locator('.slide.active .term').first().hover();
   await expect(definition).toBeVisible();

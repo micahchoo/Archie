@@ -137,20 +137,19 @@
 
   /* Search row — the manuscript margin where you note a reference */
   .search { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-canvas); }
-  .search .seal { font-family: var(--font-display); font-weight: 400; font-size: 1.2rem; color: var(--accent); }
+  .search .seal { font-family: var(--font-ui); font-weight: 400; font-size: var(--text-lede); color: var(--accent); }
   .search input {
     flex: 1; border: none; background: none; outline: none;
-    font-family: var(--font-body); font-size: 1.0625rem; color: var(--ink-paper-primary);
+    font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary);
   }
   .search input::placeholder { color: var(--ink-paper-muted); }
 
   /* Orienting lead — what Cite does + its outcome, promoted from the easily-missed footer hint so a
      first-time curator knows what picking a row will produce before they commit. */
-  .lead { margin: 0; padding: var(--space-3) var(--space-5) 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.5; color: var(--ink-paper-secondary); }
+  .lead { margin: 0; padding: var(--space-3) var(--space-5) 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
 
   kbd {
     font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary);
-    text-transform: uppercase; letter-spacing: 0.14em;
     background: var(--surface-paper-hover); border-radius: var(--radius-sm);
     padding: 1px var(--space-2);
   }
@@ -167,23 +166,22 @@
   }
   .results button.active { background: var(--accent-muted); border-left-color: var(--accent); }
   .kind {
-    font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.14em;
-    color: var(--accent); text-transform: uppercase; opacity: 0.62;
+    font-family: var(--font-mono); font-size: var(--text-ui-xs);
+    color: var(--accent); opacity: 0.62;
   }
   .kind.exhibit { color: var(--ink-paper-secondary); }
   .label {
-    font-family: var(--font-body); font-size: 1rem; line-height: 1.3;
+    font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .where { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); white-space: nowrap; }
-  .empty { padding: var(--space-5); font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  .empty { padding: var(--space-5); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-secondary); }
 
   /* View tabs — Search vs Browse, the two doors of the one picker (quiet, paper idiom). */
   .views { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-5) 0; }
   .views button {
     background: none; border: none; cursor: pointer; padding: var(--space-1) var(--space-2);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); letter-spacing: 0.08em;
-    text-transform: uppercase; color: var(--ink-paper-muted);
+    font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted);
     border-bottom: 2px solid transparent; transition: color 140ms ease, border-color 140ms ease;
   }
   .views button.on { color: var(--accent); border-bottom-color: var(--accent); }
@@ -207,11 +205,11 @@
   }
   .tile-thumb.empty { background-color: var(--surface-paper-hover); }
   .tile-kind {
-    font-family: var(--font-mono); font-size: var(--text-ui-xs); letter-spacing: 0.12em; text-transform: uppercase;
+    font-family: var(--font-mono); font-size: var(--text-ui-xs);
     color: var(--accent); opacity: 0.7; padding: 2px 5px;
   }
   .tile-label {
-    font-family: var(--font-body); font-size: 0.85rem; line-height: 1.25; color: var(--ink-paper-primary);
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.25; color: var(--ink-paper-primary);
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
   }
 

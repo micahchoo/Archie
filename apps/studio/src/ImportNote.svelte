@@ -1,6 +1,8 @@
 <script lang="ts">
   // How something ended, on one line: a tick or a warning sign, the message in full, and what to do with it.
   // The bar around it is the live region.
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
   let { message, ok, opens, act, onopen, ondismiss }: {
     message: string;
     ok: boolean;
@@ -14,16 +16,16 @@
 </script>
 
 <p class="import-note" class:problem={!ok}>
-  <span class="glyph" aria-hidden="true">{ok ? "✓" : "⚠"}</span>
+  <span class="glyph" aria-hidden="true"><Icon of={ok ? icon.check : icon.alert} /></span>
   <span class="body">
     <span class="message">{message}</span>
     {#if onopen}<button type="button" class="open" onclick={onopen}>{act ?? `Open “${opens}”`}</button>{/if}
   </span>
-  {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss">✕</button>{/if}
+  {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}
 </p>
 
 <style>
-  .import-note { flex: 1; display: flex; align-items: baseline; gap: var(--space-3); margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; color: var(--ink-canvas-primary); }
+  .import-note { flex: 1; display: flex; align-items: baseline; gap: var(--space-3); margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-primary); }
   .glyph { flex: none; color: var(--accent); }
   .problem .glyph { color: var(--semantic-warning); }
   /* Wraps, never cut: what to do about a problem is at the end of its message. */

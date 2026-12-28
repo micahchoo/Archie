@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes standalone
@@ -25,7 +27,7 @@
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
   <div class="head">
     <h2>Keyboard shortcuts</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close">×</button>
+    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </div>
   <div class="groups">
     {#each SHORTCUT_GROUPS as g}
@@ -50,12 +52,12 @@
 
   .groups { margin-top: var(--space-2); display: grid; grid-template-columns: 1fr; gap: var(--space-5); }
   /* Section labels — quiet tracked-mono eyebrows, found not announced */
-  section h3 { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-paper-secondary); }
+  section h3 { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-secondary); }
   dl { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .row { display: flex; align-items: baseline; gap: var(--space-4); }
   dt { flex-shrink: 0; min-width: 5.5rem; display: flex; gap: var(--space-1); }
-  dd { margin: 0; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); }
+  dd { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-secondary); }
   /* Soft rounded warm key caps — quiet mono on warm paper, no hard edge */
-  kbd { font-family: var(--font-mono); font-size: 0.72rem; line-height: 1.4; color: var(--ink-paper-secondary); background: var(--surface-paper-card); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); box-shadow: var(--shadow-lift-low); padding: 1px var(--space-2); text-transform: uppercase; }
-  .foot { margin: var(--space-5) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-paper-muted); }
+  kbd { font-family: var(--font-mono); font-size: 0.72rem; line-height: 1.4; color: var(--ink-paper-secondary); background: var(--surface-paper-card); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); box-shadow: var(--shadow-lift-low); padding: 1px var(--space-2); }
+  .foot { margin: var(--space-5) 0 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
 </style>
