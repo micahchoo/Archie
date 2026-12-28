@@ -27,7 +27,7 @@
   } from "@render/core";
   import { loadPublishedExhibit, type PublishedExhibit } from "../published.js";
   import { canvasIdFor } from "../published-base.js";
-  import { locate, noteById } from "../note-tree.js";
+  import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
   import ObjectGrid from "./ObjectGrid.svelte";
@@ -117,8 +117,11 @@
   // grid AND narrative exhibits. `finderTag` pre-scopes it as a facet when a tag chip opened it; null =
   // opened cold from the chrome affordance / accelerator. The overlay is a PURE finder — selecting a
   // result routes through arriveAtNote (the A0 seam), so it never mutates canvas/reading state itself.
+  const hasNotes = $derived(!!data && flattenNotes(data).length > 0); // without notes there is nothing to find
   let finderOpen = $state(false);
   let finderTag = $state<string | null>(null);
+  // The grid leaves the page while an item is open, so its search is kept here.
+  let itemQuery = $state("");
   function openFinder(tag: string | null = null) { finderTag = tag; finderOpen = true; }
 
   onMount(async () => {
@@ -354,12 +357,12 @@
   // suppressed while typing (input/textarea/select or any contenteditable) so it can't hijack search
   // boxes or note prose. No URL state — the finder is transient (open → find → jump → close).
   function onWindowKey(e: KeyboardEvent) {
-    if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
+    if (hasNotes && (e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       openFinder();
       return;
     }
-    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !finderOpen) {
+    if (hasNotes && e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !finderOpen) {
       const t = e.target as HTMLElement | null;
       const tag = t?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
@@ -606,6 +609,12 @@
         {/if}
       {/if}
     {:else if narrativeIndex}
+      <!-- Escape-out (§137): the index is a side-trip; one quiet step returns to the leading read. -->
+      <div class="index-bar">
+        <button class="to-read" onclick={() => (narrativeIndex = false)}>
+          <span class="back-mark" aria-hidden="true">‹</span>Back to the reading
+        </button>
+      </div>
       <ObjectGrid
         title={data.title}
         summary={data.summary}
@@ -613,11 +622,8 @@
         countOf={(id) => reading.annotationsOf(id).length}
         onselect={(id) => (indexObjectId = id)}
         rights={exhibitRights}
+        bind:query={itemQuery}
       />
-      <!-- Escape-out (§137): the index is a side-trip; one quiet step returns to the leading read. -->
-      <button class="to-read" onclick={() => (narrativeIndex = false)}>
-        <span class="back-mark" aria-hidden="true">‹</span>Back to the reading
-      </button>
     {:else}
       {#if NarrativeReaderLazy.current}
         <NarrativeReaderLazy.current
@@ -687,6 +693,7 @@
       countOf={(id) => reading.annotationsOf(id).length}
       onselect={(id) => (selectedObjectId = id)}
       rights={exhibitRights}
+      bind:query={itemQuery}
     />
   {/if}
 
@@ -720,10 +727,12 @@
 
     <!-- Finder affordance (Q-4): a quiet visible search trigger in the exhibit chrome — the discoverable
          home for the Cmd/Ctrl-K + `/` accelerators, present in BOTH grid and narrative layouts. -->
-    <button class="finder-trigger" onclick={() => openFinder()} aria-label="Find a note (⌘K)">
-      <span class="glass" aria-hidden="true">⌕</span><span class="lbl">Find a note</span>
-      <span class="kbd" aria-hidden="true">⌘K</span>
-    </button>
+    {#if hasNotes}
+      <button class="finder-trigger" onclick={() => openFinder()} aria-label="Find a note (⌘K)">
+        <span class="glass" aria-hidden="true">⌕</span><span class="lbl">Find a note</span>
+        <span class="kbd" aria-hidden="true">⌘K</span>
+      </button>
+    {/if}
   </div>
 
   <!-- The reading's wall text — its full voice at the threshold (single-scrim: opens only from the
@@ -773,7 +782,7 @@
      shrink below its content and pushing the dock off the bottom of the viewport. */
   .exhibit { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .exhibit > :global(*) { flex: 1 1 auto; min-height: 0; }
-  .exhibit > .chrome-dock, .exhibit > .partial-note { flex: none; }
+  .exhibit > .chrome-dock, .exhibit > .partial-note, .exhibit > .index-bar { flex: none; }
 
   /* THE DOCKED CHROME BAR — cite (left) · item strip (centre, flexible) · find (right). */
   .chrome-dock {
@@ -813,14 +822,13 @@
   @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 
   /* Escape-out from the narrative index (§137 precision-in/escape-out, §223 anti-trap) — a quiet step
-     back to the leading read, floating over the dark index grid. Mirrors the breadcrumb up-nav idiom:
-     transparent chrome, canvas inks, amber (--accent-2) hover (the secondary up/nav signal,
+     back to the leading read. Mirrors the breadcrumb up-nav idiom: transparent chrome,
+     canvas inks, amber (--accent-2) hover (the secondary up/nav signal,
      and the green-on-dark contrast rescue) — the rationed emerald stays free for the one focal action. */
+  /* A row of its own above the grid (ADR-0019): over the grid it would cover the toolbar, which stays in
+     reach while the grid scrolls. */
+  .index-bar { padding: var(--space-2) var(--space-5) 0; background: var(--surface-canvas); }
   .to-read {
-    /* The top bar is DOCKED now, so there is no band to clear and no `--topbar-h` to clear it by; this
-       sits at the top-left of the index grid it belongs to. The grid is a scrolling paper column, not a
-       canvas, so this is chrome over a page rather than over an image. */
-    position: absolute; z-index: 30; top: var(--space-3); left: var(--space-5);
     display: inline-flex; align-items: center; gap: var(--space-1);
     background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-1);
     color: var(--ink-canvas-secondary);
