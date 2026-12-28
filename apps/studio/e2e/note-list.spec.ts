@@ -45,6 +45,14 @@ test("notes from one CSV keep the order of the sheet after a reload, and a filte
   await expect(filter).toHaveValue("");
   await expect(filter).toBeFocused();
   await expect(cards(page)).toHaveCount(12);
+
+  // On a phone the page scrolls, not the panel: a card that takes the focus still clears the held heading.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await cards(page).last().focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+Tab");
+  await expect(cards(page).nth(3)).toBeFocused();
+  const [head, card] = [await page.locator(".inspector-head").boundingBox(), await cards(page).nth(3).boundingBox()];
+  expect(card!.y).toBeGreaterThanOrEqual(head!.y + head!.height);
 });
 
 test("notes on a recording run in time order, and each card says when", async ({ page }) => {

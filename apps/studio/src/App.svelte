@@ -3353,7 +3353,8 @@
     main { flex: none; height: max(24rem, 60vh); }
     .inspector, .sidebar, .sidebar.collapsed { width: auto; padding: var(--space-4) var(--space-5); border-left: 0; border-top: 1px solid var(--border-canvas); overflow: visible; }
     .sidebar { order: 1; }
-    :global(html:has(.panel-create)) { scroll-padding: 5rem 0 4.5rem; } /* the page scrolls here, so it does the job of .sidebar's scroll-padding */
+    :global(html:has(.inspector-head)) { scroll-padding: 6rem 0 4.5rem; } /* the page scrolls here, so it does the job of both panels' scroll-padding */
+    .inspector { padding-top: 0; } /* its held head brings it */
   }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The notes list lives in the inspector now (Archie-d48e), which scrolls as one column — so the list is
