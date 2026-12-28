@@ -86,6 +86,10 @@ export const DEFAULT_EXHIBITS: WorkingExhibitMeta[] = [
   { id: "ex-sampler", slug: "sampler", title: samplerTitle, summary: samplerSummary, seedVersion: 1, objects: samplerObjMeta },
 ];
 
+/** By exhibit id, the item that is the cover (coverOf): the first picture of these is the first page of the manuscript
+ *  too. A copy that an author makes has another id, and the usual cover. */
+export const EXAMPLE_COVERS: Readonly<Record<string, string>> = { "ex-voynich-reading": "ex-voynich.o8", "ex-sampler": "ex-sampler.sv1" };
+
 // Seed a default exhibit's notes so it isn't empty on first run (pre-OPFS). Per-slug because the
 // three Voynich exhibits share one seed (the Voynich folios) rendered three ways.
 // Seed the Voynich from the SHARED authored content (../../viewer/fixtures/voynich.ts) — the SAME source the

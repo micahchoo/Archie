@@ -8,6 +8,7 @@
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
 import { foldForSearch, searchFor, searchIn, type Search, type XyzTileSource } from "@render/core";
+import { EXAMPLE_COVERS } from "./seed-data.js";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
 // PERF: image titles are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
@@ -77,10 +78,11 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
  *  object of any kind when no image exists (an all-AV exhibit keeps its honest motif cover), or null when
  *  empty. "Image" uses the same discriminator as the viewer's thumbKind (media-thumb.ts): an `xyz`
  *  tileSource is a map — not an image — otherwise `mediaType ?? "image"` decides. (No explicit-cover field
- *  exists on the working model yet; when one lands, prefer it here — the one place cover choice is decided.) */
+ *  exists on the working model yet; when one lands, prefer it here — the one place cover choice is decided.)
+ *  The examples share their pages, so some of them have a cover that was chosen (EXAMPLE_COVERS). */
 export function coverOf(exhibit: ExhibitMeta): Cover | null {
   const isImage = (o: ObjectMeta): boolean => o.tileSource?.kind !== "xyz" && (o.mediaType ?? "image") === "image";
-  const pick: ObjectMeta | undefined = exhibit.objects.find(isImage) ?? exhibit.objects[0];
+  const pick: ObjectMeta | undefined = exhibit.objects.find((o) => o.id === EXAMPLE_COVERS[exhibit.id]) ?? exhibit.objects.find(isImage) ?? exhibit.objects[0];
   if (!pick) return null;
   return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}), ...mapTiles(pick) };
 }

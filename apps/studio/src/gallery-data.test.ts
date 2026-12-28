@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, whyFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
+import { DEFAULT_EXHIBITS } from "./seed-data.js";
 import type { ExhibitMeta } from "./store.js";
 
 const lib = (): ExhibitMeta[] => [
@@ -66,6 +67,10 @@ describe("coverOf (thumbnail-mitigations gap 5 — first IMAGE object, else firs
   });
   it("omits a sliced image's descriptor, so its cover keeps the full-size source", () => {
     expect(coverOf(only(sliced))).toEqual({ slug: "one", objectId: "d", source: "/assets/d-big.jpg" });
+  });
+  it("gives each example a cover of its own", () => {
+    const covers = DEFAULT_EXHIBITS.map((e) => coverOf(e)!.source);
+    expect(new Set(covers).size).toBe(covers.length);
   });
   it("returns null for an empty exhibit", () => {
     expect(coverOf(lib()[2]!)).toBeNull();
