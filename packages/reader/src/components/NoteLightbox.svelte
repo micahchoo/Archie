@@ -5,6 +5,7 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import ProseCites from "./ProseCites.svelte";
+  import Status from "@render/svelte/Status.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
   import type { NoteMediaItem } from "@render/core";
   import { useReader } from "../reader.svelte.js";
@@ -27,6 +28,7 @@
   // svelte-ignore state_referenced_locally -- initial-capture is the contract: `index` says where the
   // lightbox OPENS; prev/next own `i` from then on.
   let i = $state(index);
+  let failed = $state<string | null>(null); // the address that did not load
   const many = $derived(media.length > 1);
   const cur = $derived(media[i]);
   function prev() { if (media.length) i = (i - 1 + media.length) % media.length; }
@@ -55,17 +57,19 @@
 
       {#if !reader.resources.allows(cur.url)}
         <p>{OFFLINE_ITEM}</p>
+      {:else if failed === cur.url}
+        <div class="failed"><Status error text={`This ${cur.kind === "image" ? "image" : "recording"} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: () => (failed = null) }} /></div>
       {:else if cur.kind === "image"}
         <!-- The author's description, on the element it describes. alt="" here would assert "decorative",
              which is false for an image the author chose to embed and then wrote a caption for. -->
-        <img src={cur.url} alt={cur.alt ?? ""} />
+        <img src={cur.url} alt={cur.alt ?? ""} onerror={() => (failed = cur.url)} />
       {:else if cur.kind === "video"}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video src={cur.url} controls autoplay></video>
+        <video src={cur.url} controls autoplay onerror={() => (failed = cur.url)}></video>
       {:else}
         <div class="audio-stage">
           <span class="now">Audio</span>
-          <audio src={cur.url} controls autoplay></audio>
+          <audio src={cur.url} controls autoplay onerror={() => (failed = cur.url)}></audio>
         </div>
       {/if}
 
@@ -97,6 +101,8 @@
 
   .lb-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; flex: 1; }
   .lb-stage img, .lb-stage video { max-width: 100%; max-height: calc(72cqh - 60px); object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
+
+  .failed { width: min(40rem, 100%); border-radius: var(--radius-md); overflow: hidden; }
 
   .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(40rem, 80cqw); }
   .audio-stage .now { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-canvas-secondary); opacity: 0.6; }

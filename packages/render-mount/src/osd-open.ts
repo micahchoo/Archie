@@ -9,7 +9,7 @@ import OpenSeadragon from "openseadragon";
 import { xyzTileSource } from "./xyz.js";
 import { dziOsdSource } from "./dzi.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
-import { smallTile, type SmallPicture } from "./picture.js";
+import { smallTile, TILE_RETRY, type SmallPicture } from "./picture.js";
 import type { TileSource } from "@render/core";
 
 /** The tileSources shape OpenSeadragon accepts (string URL, a `{type}`/custom config, or a parsed
@@ -152,6 +152,7 @@ export async function openOsdViewer(
     crossOriginPolicy: "Anonymous",
     // Slow institutional IIIF backends were hitting the 30s default and dropping tiles — give them longer.
     timeout: 60000,
+    ...TILE_RETRY,
     showNavigationControl: false,
     gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: false },
     immediateRender: true,
