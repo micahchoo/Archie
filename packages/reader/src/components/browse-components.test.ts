@@ -2,13 +2,15 @@
 //
 // The small components a reader browses with, mounted and clicked. Nothing here needs layout.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asObjectId, metadataRows, readingMarkerStyle, type ExhibitsJson, type W3CAnnotation } from "@render/core";
+import { asObjectId, metadataRows, type ExhibitsJson, type W3CAnnotation } from "@render/core";
 import Credit from "./Credit.svelte";
 import Gallery from "./Gallery.svelte";
 import MediaThumbnail from "./MediaThumbnail.svelte";
 import { BASE_COLOUR } from "../reading-colour.js";
 import MetadataList from "./MetadataList.svelte";
-import ReadingLegend from "./ReadingLegend.svelte";
+import NoteControls from "./NoteControls.svelte";
+import type { NoteSurface } from "../note-surface.svelte.js";
+import { sessionFor } from "./session-for.js";
 import SearchOverlay from "./SearchOverlay.svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
 
@@ -87,25 +89,33 @@ describe("exhibits that are saved only in this browser", () => {
   });
 });
 
-describe("the reading legend's swatches", () => {
-  it("draw the canvas's own mark, for General notes as well as for each reading", () => {
-    show(ReadingLegend, {
-      readings: [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }, { id: "r2", name: "Hoax", colour: "#a03030" }],
-      active: null,
-      onselect: () => {},
-    });
-    const drawn = all(".opt svg.sw rect").map((r) => ({
-      fill: r.getAttribute("fill"),
-      fillOpacity: Number(r.getAttribute("fill-opacity")),
-      strokeOpacity: Number(r.getAttribute("stroke-opacity")),
-    }));
-    expect(drawn).toEqual([BASE_COLOUR, "#4c5d8a", "#a03030"].map((colour) => {
-      const mark = readingMarkerStyle(colour, "normal");
-      return { fill: mark.fill, fillOpacity: mark.fillOpacity, strokeOpacity: mark.strokeOpacity };
-    }));
-    // A mark is an outline with a light fill. A solid chip would promise something the canvas never draws.
-    expect(drawn[0]!.fillOpacity).toBeLessThan(0.5);
-    expect(drawn[0]!.strokeOpacity).toBeGreaterThan(0.5);
+describe("the choice of a reading", () => {
+  const readings = [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }, { id: "r2", name: "Hoax", colour: "#a03030" }];
+  const own = (id: string, reading: string) => ({ id, type: "Annotation", motivation: "commenting", target: "c", body: [], "archie:reading": reading }) as unknown as W3CAnnotation;
+  const surface = { changeReading: (_: string | null, then: (id: string | null) => void) => then(_) } as unknown as NoteSurface;
+  const controls = () => {
+    const session = sessionFor({ o1: [own("a", "r1"), own("b", "r2")] }, readings);
+    show(NoteControls, { session, surface, readings, objectId: "o1" });
+    return session;
+  };
+
+  it("tells the readings apart by a shape as well as by a colour, as their marks do", () => {
+    controls();
+    const drawn = all(".opt path").map((p) => ({ colour: p.getAttribute("stroke"), shape: p.getAttribute("d") }));
+    expect(drawn.map((d) => d.colour)).toEqual([BASE_COLOUR, "#4c5d8a", "#a03030"]);
+    expect(new Set(drawn.map((d) => d.shape)).size).toBe(3);
+  });
+
+  it("starts with none preferred, and offers a second reading only beside a first", () => {
+    const session = controls();
+    expect(one('[aria-checked="true"]').textContent).toContain("General notes");
+    expect(document.querySelector("select")).toBeNull();
+    click(all(".opt")[1]!);
+    const second = one<HTMLSelectElement>("select");
+    expect([...second.options].map((o) => o.text)).toEqual(["nothing", "Hoax"]);
+    second.value = "r2";
+    second.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(session.annotationsOf("o1").map((n) => n.id)).toEqual(["a", "b"]);
   });
 });
 

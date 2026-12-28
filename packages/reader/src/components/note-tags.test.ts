@@ -9,11 +9,12 @@ import MediaPlayer from "./MediaPlayer.svelte";
 import NarrativeReader from "./NarrativeReader.svelte";
 import Reader from "./Reader.svelte";
 import { click, hide, show } from "./mounted.js";
+import { sessionFor } from "./session-for.js";
 
 // Vitest resolves the bare `svelte` import to its server build, which cannot mount. The compiled
 // components already run on the client runtime, so this points the public entry at the same one.
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
-// The image canvas needs a real layout. The note card, the list and their chips are outside it.
+// The image canvas needs a real layout. The list and its chips are outside it.
 vi.mock("@render/svelte/ReadCanvas.svelte", () => ({ default: () => ({}) }));
 
 const NOTE: W3CAnnotation = {
@@ -36,14 +37,15 @@ type Finder = { onopenfinder?: (tag: string) => void };
 const narrative = (finder: Finder) => show(NarrativeReader, {
   objects: [RECORDING],
   sections: [SECTION],
-  annotationsOf: () => [NOTE],
-  readingCountOf: () => () => 1,
+  session: sessionFor({ rec: [NOTE] }),
   ...finder,
 });
-const player = (finder: Finder) => show(MediaPlayer, { object: RECORDING, annotations: [NOTE], ...finder });
+const player = (finder: Finder) => show(MediaPlayer, { slug: "x", object: RECORDING, annotations: [NOTE], session: sessionFor({ rec: [NOTE] }), ...finder });
 const reader = (finder: Finder) => show(Reader, {
   slug: "an-exhibit",
-  object: { source: "image.jpg", canvasId: "c1", label: "An image" },
+  object: { id: asObjectId("img"), source: "image.jpg", label: "An image" },
+  canvasId: "c1",
+  session: sessionFor({ img: [NOTE] }),
   annotations: [NOTE],
   initialSelected: NOTE.id,
   ...finder,
@@ -58,23 +60,24 @@ describe("a tag chip on an open note opens the finder", () => {
   it("on a recording inside a narrative", () => {
     const onopenfinder = vi.fn();
     narrative({ onopenfinder });
-    click(".cues button");
-    click(".note-pop .tag-btn");
+    click(".choice button:last-child");
+    click(".note-row");
+    click(".open-note .tag-btn");
     expect(onopenfinder).toHaveBeenCalledExactlyOnceWith("cipher");
   });
 
   it("on a recording by itself", () => {
     const onopenfinder = vi.fn();
     player({ onopenfinder });
-    click(".cues button");
-    click(".note-pop .tag-btn");
+    click(".note-row");
+    click(".open-note .tag-btn");
     expect(onopenfinder).toHaveBeenCalledExactlyOnceWith("cipher");
   });
 
   it("on an image", () => {
     const onopenfinder = vi.fn();
     reader({ onopenfinder });
-    click(".note-pop .tag-btn");
+    click(".open-note .tag-btn");
     expect(onopenfinder).toHaveBeenCalledExactlyOnceWith("cipher");
   });
 });
@@ -82,24 +85,24 @@ describe("a tag chip on an open note opens the finder", () => {
 describe("a host with no finder shows no tag chips", () => {
   it("on a recording", () => {
     player({});
-    click(".cues button");
-    expect(document.querySelector(".note-pop")).not.toBeNull();
-    expect(chipsIn(".note-pop")).toEqual([]);
+    click(".note-row");
+    expect(document.querySelector(".open-note")).not.toBeNull();
+    expect(chipsIn(".open-note")).toEqual([]);
   });
 
-  it("on a recording inside a narrative, in the card and in the note list", () => {
+  it("on a recording inside a narrative, open or not", () => {
     narrative({});
-    click(".cues button");
-    click(".pane-toggle button:last-child");
-    expect(document.querySelector(".note-pop")).not.toBeNull();
+    click(".choice button:last-child");
+    click(".note-row");
+    expect(document.querySelector(".open-note")).not.toBeNull();
     expect(document.querySelectorAll(".notes-list li")).toHaveLength(1);
     expect(chipsIn("body")).toEqual([]);
   });
 
-  it("on an image, in the card and in the note list", () => {
+  it("on an image, open or not", () => {
     reader({});
-    expect(document.querySelector(".note-pop")).not.toBeNull();
-    expect(document.querySelectorAll("aside li")).toHaveLength(1);
+    expect(document.querySelector(".open-note")).not.toBeNull();
+    expect(document.querySelectorAll(".notes-list li")).toHaveLength(1);
     expect(chipsIn("body")).toEqual([]);
   });
 });

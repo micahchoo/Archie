@@ -49,11 +49,11 @@ async function openAudioObject(page: Page, opts: { media?: boolean } = {}): Prom
   const card = page.locator("button.object", { hasText: "Kryptogramm" });
   await expect(card).toHaveCount(1);
   await card.click();
-  await expect(page.locator(".cues li")).toHaveCount(4); // AV-1…4 (fixtures/voynich.ts §E)
+  await expect(page.locator(".notes-list li")).toHaveCount(5); // AV-1…4 (fixtures/voynich.ts §E)
 }
 
-const cueRow = (page: Page, i: number): Locator => page.locator(".cues li button").nth(i);
-const card = (page: Page): Locator => page.locator(".note-pop");
+const cueRow = (page: Page, i: number): Locator => page.locator(".notes-list").last().locator(".note-row").nth(i);
+const card = (page: Page): Locator => page.locator(".open-note");
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -94,7 +94,7 @@ test.describe("V53 · the note surface the AV reader had no way to reach", () =>
       el.scrollIntoView({ block: "center" });
       const r = el.getBoundingClientRect();
       const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return { ok: !!top?.closest(".cues li button"), at: `${top?.tagName ?? "none"}.${top?.className ?? ""}` };
+      return { ok: !!top?.closest(".note-row"), at: `${top?.tagName ?? "none"}.${top?.className ?? ""}` };
     });
     expect(hit.ok, `the transcript line is covered by ${hit.at} — a click cannot reach it`).toBe(true);
 
@@ -102,14 +102,14 @@ test.describe("V53 · the note surface the AV reader had no way to reach", () =>
     await expect(card(page)).toBeVisible();
     await expect(card(page).locator(".note-body")).toBeVisible();
     // The card carries the OBJECT's identity, same as the image reader's (V64's contract).
-    await expect(card(page).locator(".np-eyebrow")).toContainText("Kryptogramm");
+    await expect(card(page)).toHaveAttribute("aria-label", /Kryptogramm/);
     // The note on the whole recording has no line in the transcript, so its band is the only way to it.
-    await page.locator(".whole-track .wt-note").click();
+    await page.getByRole("list", { name: "About the whole recording" }).getByRole("button").click();
     await expect(card(page).locator(".note-body")).toContainText("about the whole recording");
   });
 
   test("a click on a line moves the recording to it, and the card it opens clears the temporal map", async ({ page }) => {
-    // `.note-pop` anchors to its nearest POSITIONED ancestor. `.player` is positioned and `.timeline`
+    // `.open-note` anchors to its nearest POSITIONED ancestor. `.player` is positioned and `.timeline`
     // is `main`'s last child, so mounting the card under `.player` would park it exactly on the map —
     // V49's defect (the map shipped fully covered) re-created by the fix for V53. The card is mounted
     // inside `.media-region`, which is positioned and sits above the map in the flex column.
@@ -152,7 +152,7 @@ test.describe("V53 · a note's picture, on a TIME-RANGED note", () => {
     await expect(audio).toHaveCount(1);
     await audio.click();
 
-    const rows = page.locator(".cues li button");
+    const rows = page.locator(".note-row");
     await expect(rows).toHaveCount(5);
     await rows.last().click(); // the media-bearing cue, t=240,270 — last by start time
     await expect(card(page)).toBeVisible();
@@ -186,7 +186,7 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     await expect(audio).toHaveCount(1);
     await audio.click();
 
-    const rows = page.locator(".cues li button");
+    const rows = page.locator(".note-row");
     await expect(rows).toHaveCount(5);
     // The tagged cue is `t=180,220` — 4th of five by start time (0,30 · 45,80 · 120,160 · 180,220 ·
     // 240,270). Indexed rather than matched on prose so this does not silently retarget if a fixture
@@ -224,57 +224,45 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
 });
 
 test.describe("V53 · the Escape ladder this surface did not have", () => {
-  test("Escape walks out one rung at a time: sheet → card → the exhibit", async ({ page }) => {
+  test("Escape walks out one rung at a time: note → the exhibit", async ({ page }) => {
     await openAudioObject(page);
     await cueRow(page, 0).click();
-    await card(page).locator("button.expand").click();
-    const sheet = page.locator(".sheet[role='dialog']");
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toHaveAttribute("aria-label", /Kryptogramm/);
-    await expect(page.locator(".note-body:visible")).toHaveCount(1); // the card behind it is hidden (V60)
-
-    // 1. the sheet closes, and it is "read less" — the card is still open behind it
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".sheet[role='dialog']")).toHaveCount(0);
     await expect(card(page)).toBeVisible();
-
-    // 2. the note closes
     await page.keyboard.press("Escape");
     await expect(card(page)).toHaveCount(0);
-
-    // 3. up a level — the player is gone and the object grid is back
-    await expect(page.locator(".cues")).toBeVisible();
+    await expect(page.locator(".player")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("button.object").first()).toBeVisible();
-    await expect(page.locator(".cues")).toHaveCount(0);
+    await expect(page.locator(".player")).toHaveCount(0);
   });
 });
 
-test.describe("V53 · the transcript aside resizes (and deliberately does not collapse)", () => {
-  test("dragging the divider narrows the transcript, and it survives a reload", async ({ page }) => {
+test.describe("V53 · the panel of a recording resizes, as that of an image does", () => {
+  test("dragging the divider narrows the panel, and it survives a reload", async ({ page }) => {
     await openAudioObject(page);
     // `> aside`, not a descendant match: `ReadingLegend`'s own root is an `<aside class="legend">`
     // (its complementary-landmark rule), so since Archie-4524 mounted the legend inside `main` there
     // are TWO asides under `.player` and a descendant selector is a strict-mode violation. The
     // transcript aside is the direct child, and naming it that way is more precise than the selector
     // this replaced rather than a workaround for it.
-    const aside = page.locator(".player > aside");
-    const divider = page.locator(".resize-divider[aria-label='Resize transcript']");
+    const aside = page.locator(".player .panel");
+    const divider = page.locator(".resize-divider[aria-label='Resize notes']");
     await expect(divider).toBeVisible();
     // It resizes and does not collapse: the object nav lives in this aside, because a recording has no
     // canvas chrome to hold it, and a collapse would take the nav away (V65).
-    await expect(divider.locator("button.collapse")).toHaveCount(0);
 
     const before = (await rectOf(aside)).width;
     const d = await rectOf(divider);
     // A real pointer drag, not a keyboard nudge: the divider takes pointer capture on `pointerdown`,
     // and capture behaviour is precisely what a synthetic event would not exercise.
-    await page.mouse.move(d.x + d.width / 2, d.y + d.height / 2);
+    // Beside the button in its middle, which hides the panel.
+    const y = d.y + d.height / 4;
+    await page.mouse.move(d.x + d.width / 2, y);
     await page.mouse.down();
-    await page.mouse.move(d.x + d.width / 2 + 90, d.y + d.height / 2, { steps: 8 });
+    await page.mouse.move(d.x + d.width / 2 + 90, y, { steps: 8 });
     await page.mouse.up();
 
-    await expect.poll(async () => (await rectOf(aside)).width, { message: "the drag did not resize the transcript" })
+    await expect.poll(async () => (await rectOf(aside)).width, { message: "the drag did not resize the panel" })
       .toBeLessThan(before - 40);
     const after = (await rectOf(aside)).width;
 
@@ -287,7 +275,7 @@ test.describe("V53 · the transcript aside resizes (and deliberately does not co
   });
 });
 
-test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () => {
+test.describe("V49 · the temporal map is on the screen, clear of what stands beside it (Archie-b135)", () => {
   // WHAT THIS TICKET ASSUMED, AND WHAT WAS ACTUALLY TRUE. `Archie-b135` was filed as "the seed has no
   // local audio/video, so the AV surface has no offline gate", and proposed committing a small media
   // asset into the seed to get one. The first half is false: this whole file is `goOffline` plus
@@ -310,7 +298,7 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
   // `occlusion.spec.ts` is the sibling file for the image reader; this is the AV column's version, and
   // it lives here because only this file owns the machinery that gives the map a duration to lay out
   // with.
-  test("the transcript's temporal map is on screen on arrival, and not covered by the filmstrip", async ({ page }) => {
+  test("the transcript's temporal map is on screen on arrival, and nothing covers it", async ({ page }) => {
     await openAudioObject(page, { media: true });
     await expect(page.locator(".timeline")).toBeVisible(); // needs a real duration — hence `media: true`
     // On screen on arrival: nothing scrolls first, and that is the claim. A map pushed below the fold
@@ -320,80 +308,40 @@ test.describe("V49 · the temporal map clears the item strip (Archie-b135)", () 
     expect(Math.round(arrived.y), "the map's top edge is above the fold").toBeGreaterThanOrEqual(0);
     expect(Math.round(arrived.y + arrived.height), "the map's bottom edge is below the fold").toBeLessThanOrEqual(page.viewportSize()!.height);
 
-    const strip = page.locator(".filmstrip");
-    await expect(strip).toBeVisible(); // the voynich grid is 12 objects, so the strip is shown
-
-    // Against the STRIP and against every FRAME in it. The band's own box is what `--strip-h` measures,
-    // but a frame that overflows its band would still be the thing sitting on the map.
     const map = await rectOf(page.locator(".tl-track"));
-    const band = await rectOf(strip);
-    expect(
-      overlaps(map, band),
-      `map [${Math.round(map.x)},${Math.round(map.y)} ${Math.round(map.width)}x${Math.round(map.height)}] ` +
-        `vs strip [${Math.round(band.x)},${Math.round(band.y)} ${Math.round(band.width)}x${Math.round(band.height)}]`,
-    ).toBe(false);
-
-    const frames = page.locator(".filmstrip button.frame");
-    const n = await frames.count();
-    expect(n, "no filmstrip frames — this assertion would be vacuous").toBeGreaterThan(0);
-    for (let i = 0; i < n; i++) {
-      const f = await rectOf(frames.nth(i));
-      expect(overlaps(map, f), `frame ${i} sits on the temporal map`).toBe(false);
+    for (const beside of [".item-column", ".panel"]) {
+      await expect(page.locator(beside)).toBeVisible();
+      expect(overlaps(map, await rectOf(page.locator(beside))), `${beside} sits on the temporal map`).toBe(false);
     }
   });
 });
 
-test.describe("Archie-4524 · the reading legend the AV surface did not have", () => {
-  // Needs the `abjad` note of `voynichAvNotes` in fixtures/voynich.ts (guarded by fixtures/fixture-reach.test.ts).
-  //
-  // WHAT THIS ASSERTS THAT "THE LEGEND RENDERS" WOULD NOT. `ReadingLegend` emits nothing at all for
-  // `readings.length === 0`, so `toBeVisible()` on the aside is a real check that SOMETHING arrived —
-  // and it is satisfied by a legend listing only the base layer, which is exactly the empty control the
-  // ticket was filed to prevent. So the radios are asserted BY NAME, and the layer is asserted to change
-  // what the transcript contains. A legend with zero reading entries fails the first; a legend whose
-  // radios do not reach `annotationsOf` fails the second.
-  const legend = (page: Page): Locator => page.locator(".player aside.legend[aria-label='Readings']");
+test.describe("Archie-4524 · the readings of a recording", () => {
+  test("the abjad reading adds its line to the notes, with its own mark", async ({ page }) => {
+    await openAudioObject(page);
+    const legend = page.getByRole("radiogroup", { name: "Readings of this source" });
+    await expect(legend.getByRole("radio")).toHaveText(["General notes5", "Natural-language reading1"]);
+    await expect(legend.getByRole("radio", { checked: true })).toHaveText("General notes5");
+    await expect(page.locator("button.hide-toggle")).toHaveCount(0); // a recording has no marks to hide
 
-  test("the abjad layer adds its line to the transcript, in its own colour", async ({ page }) => {
-    await openAudioObject(page); // asserts 4 cues — the base state
-    // Only the layers with notes on THIS recording, each with its count. The base count is 5 for 4 lines:
-    // the fifth is the note on the whole recording. The base layer is the one chosen (ADR-0007).
-    await expect(legend(page).locator("[role='radio']")).toHaveText(["General notes5", "Natural-language reading1"]);
-    await expect(legend(page).locator("[role='radio'][aria-checked='true']")).toHaveText("General notes5");
-    // No Hide all: the notes here ARE the transcript. The image reader has it (occlusion.spec.ts).
-    await expect(legend(page).locator("button.hide-toggle")).toHaveCount(0);
-
-    await legend(page).locator("[role='radio']", { hasText: "Natural-language reading" }).click();
+    await legend.getByRole("radio", { name: /^Natural-language reading/ }).click();
     await page.getByRole("button", { name: "Enter reading →", exact: true }).click();
-
-    // THE LOAD-BEARING ASSERTION. The reading-bearing AV note was in the published tree and structurally
-    // unreachable before this control existed; this is the first thing that can see it.
-    await expect(page.locator(".cues li")).toHaveCount(5);
-    // Matched on the abjad note's OPENING clause, not on "root-and-pattern morphology" — the base
-    // cue at 45,80 uses that phrase too ("Under the abjad reading this resembles a root-and-pattern
-    // morphology (Bax)").
-    const added = page.locator(".cues li button", { hasText: "Listen to this stretch for word length" });
+    await expect(page.locator(".notes-list li")).toHaveCount(6);
+    const added = page.locator(".note-row", { hasText: "Listen to this stretch for word length" });
     await expect(added).toHaveCount(1);
-    // 165,205 sorts fourth of five (0,30 · 45,80 · 120,160 · 165,205 · 250,296) — asserted so a note
-    // appearing at the wrong moment in the recording is a failure rather than a silent reorder.
-    await expect(added.locator(".t")).toHaveText("2:45");
+    await expect(added.locator(".time")).toHaveText("2:45");
+    // The colour of the reading, and a shape that no general note has.
+    const markOf = (row: Locator) => row.locator(".note-mark path").evaluate((el) => [el.getAttribute("stroke"), el.getAttribute("d")]);
+    const [own, general] = [await markOf(added), await markOf(page.locator(".note-row").nth(1))];
+    expect(own[0]).toBe("#4c5d8a");
+    expect(own[0]).not.toBe(general[0]);
+    expect(own[1]).not.toBe(general[1]);
 
-    // The layer's COLOUR reached the spine, not only the legend. `#4c5d8a` is abjad's own
-    // (`voynichReadings`), taken by `readingIdOf` against the registry — the image note list's
-    // route (`Reader.svelte:172-176`), not a canvas `styleOf`, which this surface has no canvas for.
-    await expect(added).toHaveCSS("border-left-color", "rgb(76, 93, 138)");
-    // And a base cue is untouched: it keeps the border the playhead signal spends.
-    await expect(page.locator(".cues li button").first()).not.toHaveCSS("border-left-color", "rgb(76, 93, 138)");
-
-    // Reversible — picking the base layer back puts the transcript where it was.
-    await legend(page).locator("[role='radio']", { hasText: "General notes" }).click();
-    await expect(page.locator(".cues li")).toHaveCount(4);
+    await legend.getByRole("radio", { name: /^General notes/ }).click();
+    await expect(page.locator(".notes-list li")).toHaveCount(5);
   });
 });
 
-// Archie-7b86 V50 — the audio object was "860x700 of empty cream with a browser-default scrubber".
-// The waveform is the fix. What matters is not that a library loaded but that the surface CARRIES it
-// and that adding it did not cost the reader the working player underneath.
 test.describe("the audio stage draws its recording (V50)", () => {
   test("a sound object renders a waveform canvas, and keeps its native controls", async ({ page }) => {
     // `{ media: true }` is load-bearing, and its absence cost a cycle: these specs run OFFLINE, so
@@ -411,5 +359,20 @@ test.describe("the audio stage draws its recording (V50)", () => {
     await expect(page.locator(".audio-stage .waveform canvas").first()).toBeVisible({ timeout: 15_000 });
     // A picture of the sound. The <audio> element is the control, so assistive tech skips this.
     await expect(page.locator(".audio-stage .waveform")).toHaveAttribute("aria-hidden", "true");
+    // The wave is drawn in ink that shows on the light ground: 3 to 1 at least (WCAG 1.4.11). It was near white.
+    const contrast = () => page.locator(".audio-stage .waveform").evaluate((stage) => {
+      const roots = [stage, ...stage.querySelectorAll("*")].flatMap((el) => (el.shadowRoot ? [el.shadowRoot] : []));
+      const light = ([r, g, b]: number[]) => { const [x, y, z] = [r!, g!, b!].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x! + 0.7152 * y! + 0.0722 * z!; };
+      let ground: Element | null = stage;
+      while (ground && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(ground).backgroundColor)) ground = ground.parentElement;
+      const paper = light(getComputedStyle(ground!).backgroundColor.match(/\d+/g)!.map(Number));
+      for (const root of roots) for (const canvas of root.querySelectorAll("canvas")) {
+        if (!canvas.width || !canvas.height) continue;
+        const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 100) { const ink = light([data[i]!, data[i + 1]!, data[i + 2]!]); return (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05); }
+      }
+      return 0;
+    });
+    await expect.poll(contrast).toBeGreaterThan(3);
   });
 });

@@ -42,7 +42,7 @@ test("a search that cannot load says so and leaves the exhibit in place", async 
   const asked = await withoutPart(page, "SearchOverlay");
   await page.goto("./#/voynich");
   await expect(page.locator("button.object").first()).toBeVisible();
-  await page.getByRole("button", { name: /Find a note/ }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("The note search couldn’t be loaded.");
   await expect(page.locator("button.object").first()).toBeVisible();
   expect(asked(), "the search script was never requested").toBeGreaterThan(0);

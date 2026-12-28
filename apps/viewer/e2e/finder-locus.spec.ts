@@ -120,7 +120,7 @@ test.describe("a finder result says where it lives (V106)", () => {
     // `#/screenshots/o/<id>` (the object's top) are exactly the two wrong answers.
     await expect(page).toHaveURL(new RegExp(`#/screenshots/a/${probe.ulid}(\\?|$)`), { timeout: 30_000 });
     // And the note itself is open, not just addressed.
-    await expect(page.locator(".note-pop")).toContainText(probe.text.slice(0, 40), { timeout: 30_000 });
+    await expect(page.locator(".open-note")).toContainText(probe.text.slice(0, 40), { timeout: 30_000 });
     // The reader chose this note here, so no notice says that a link brought them. One count, not a
     // waiting assertion: the notice fades by itself, and a wait would pass once it had gone.
     expect(await page.locator("button.arrival").count(), "a finder jump is not a followed link").toBe(0);

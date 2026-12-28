@@ -10,7 +10,7 @@
   //
   // A DIALOG, NOT A FLOATING PANEL. Archie-40fe spent a whole ticket getting floating chrome OFF the
   // canvas (V22/V48/V71/V87); a cite panel parked over the image is V48 again under a new name. So
-  // this takes the ReadingSheet shape exactly: scrim + sheet as siblings, `use:dialog` for the focus
+  // this takes the NoteLightbox shape exactly: scrim + sheet as siblings, `use:dialog` for the focus
   // trap / initial focus / focus return, Escape delegated to the caller.
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
@@ -62,7 +62,7 @@
   ]);
 </script>
 
-<!-- Scrim + sheet as SIBLINGS (ReadingSheet/NoteLightbox pattern): clicks inside the sheet don't
+<!-- Scrim + sheet as SIBLINGS (NoteLightbox pattern): clicks inside the sheet don't
      reach the scrim, so no stopPropagation is needed. -->
 <div class="cite-scrim" role="presentation" onclick={onclose}></div>
 <div class="cite" role="dialog" aria-modal={reader.modal} aria-label={`Cite ${label}`} use:dialog={{ onclose }}>

@@ -2,7 +2,7 @@
 // point of the module is that a phrase appearing on two surfaces is ONE call, so the value it returns
 // is the contract, not an implementation detail.
 import { describe, it, expect } from "vitest";
-import { navPosition, navRegionName, navStepName, noteSurfaceName, noteIndexOpenMark } from "./product-copy.js";
+import { navPosition, navRegionName, navStepName, noteSurfaceName } from "./product-copy.js";
 
 describe("navPosition — the stepper speaks its noun (V65)", () => {
   it("names the unit in the VISIBLE label, not just the aria", () => {
@@ -34,19 +34,12 @@ describe("navStepName / navRegionName", () => {
   });
 });
 
-describe("noteSurfaceName — the card and the sheet are the SAME note (V64)", () => {
+describe("noteSurfaceName — the open note says what it is on (V64)", () => {
   it("carries the eyebrow's identity into the name", () => {
     expect(noteSurfaceName("Herbal, f1r")).toBe("Note — Herbal, f1r");
   });
 
   it("degrades to the bare noun when there is no eyebrow to carry", () => {
     expect(noteSurfaceName("")).toBe("Note");
-  });
-});
-
-describe("noteIndexOpenMark — the list marks position, it does not re-read (V60)", () => {
-  it("gives position and state, and no prose", () => {
-    expect(noteIndexOpenMark(3, 7)).toBe("Note 4 of 7 · Open");
-    expect(noteIndexOpenMark(0, 1)).toBe("Note 1 of 1 · Open");
   });
 });

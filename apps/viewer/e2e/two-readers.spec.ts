@@ -41,7 +41,7 @@ async function openBoth(page: Page, baseURL: string, places: Record<Side, string
 const here = (reader: Locator) => reader.getByRole("navigation", { name: "Breadcrumb" }).locator("[aria-current=page]");
 const card = (reader: Locator, title: string) => reader.locator("a.card", { hasText: title });
 const items = (reader: Locator) => reader.locator("button.object");
-const note = (reader: Locator) => reader.locator(".note-pop");
+const note = (reader: Locator) => reader.locator(".open-note");
 const finder = (reader: Locator) => reader.getByRole("dialog").filter({ has: reader.page().getByLabel("Search notes") });
 
 /** What a visitor can tell about a reader: all its words, what is open in it. */
@@ -163,7 +163,7 @@ test("a reader 380 px wide on a wide page has the phone's layout, and its dialog
   const { narrow, wide } = await openBoth(page, baseURL!, { narrow: "#/voynich/o/ex-voynich.o1", wide: "#/voynich/o/ex-voynich.o1" });
   const parts = async (reader: Locator) => {
     await expect(reader.locator(".reader > aside")).toBeVisible();
-    return { stage: (await reader.locator(".reader .stage > main").boundingBox())!, panel: (await reader.locator(".reader > aside").boundingBox())! };
+    return { stage: (await reader.locator(".reader > main").boundingBox())!, panel: (await reader.locator(".reader > aside").boundingBox())! };
   };
   const phone = await parts(narrow);
   expect(phone.stage.width).toBeGreaterThan(370);

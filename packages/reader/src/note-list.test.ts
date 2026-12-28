@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { W3CAnnotation } from "@render/core";
-import { noteInReading } from "./note-list.js";
+import { noteInReading, recordingGroups } from "./note-list.js";
 
 const note = (id: string, place: string | null, reading?: string): W3CAnnotation => ({
   id, type: "Annotation", motivation: "commenting", body: [],
@@ -36,5 +36,15 @@ describe("the note that takes an open note's place when the reading changes", ()
     const half = note("half", box(200, 100, 200, 100), "hoax");
     expect(noteInReading(cipher, [elsewhere, half], "hoax")).toBeUndefined();
     expect(noteInReading(note("p", "xywh=percent:1,1,5,5", "cipher"), [note("q", "xywh=percent:80,80,5,5", "hoax")], "hoax")).toBeUndefined();
+  });
+});
+
+describe("the notes of a recording", () => {
+  it("are what is about all of it, then the rest in the order they are heard", () => {
+    const groups = recordingGroups([note("late", "t=20,30"), note("all", null), note("early", "t=5,8")]);
+    expect(groups.map((g) => [g.name, g.start, g.notes.map((n) => n.id)])).toEqual([
+      ["About the whole recording", 0, ["all"]], ["In the recording", 1, ["early", "late"]],
+    ]);
+    expect(recordingGroups([note("one", "t=1,2")])[0]!.name).toBeUndefined();
   });
 });

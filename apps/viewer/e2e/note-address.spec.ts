@@ -32,7 +32,7 @@ test.describe("a cited note resolves from its address (V100)", () => {
     // The note card carries the cited note's OWN body — not merely "a note is open". Asserting that
     // some card appeared would pass against a resolver that landed on the first note of the exhibit,
     // which is exactly the plausible-looking wrong answer this bug produced.
-    await expect(page.locator(".note-pop")).toContainText(note.text.slice(0, 40), { timeout: 20000 });
+    await expect(page.locator(".open-note")).toContainText(note.text.slice(0, 40), { timeout: 20000 });
   });
 
   test("an unknown or malformed note id degrades honestly instead of throwing (ADR-0003)", async ({ page }) => {

@@ -84,7 +84,7 @@
     node.addEventListener("mouseleave", leave);
     return { destroy() { node.removeEventListener("mouseenter", enter); node.removeEventListener("mouseleave", leave); } };
   }
-  // The card is `position: fixed`, but a transformed ancestor (ReadingSheet / NoteLightbox centre via
+  // The card is `position: fixed`, but a transformed ancestor (NoteLightbox centres via
   // translate) would become its containing block and offset it. Portal to the reader's own element, so that
   // nothing inside can clip or shift it.
   function portal(node: HTMLElement) {

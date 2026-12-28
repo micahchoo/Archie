@@ -1,169 +1,70 @@
 <script lang="ts">
-  import { tick } from "svelte";
-  // Viewer reader island: a note list beside a READ-ONLY OSD canvas, with the open note in a docked
-  // NotePopup. Reads the published heads-page form (toHeadsPage) exactly as a consumer would — no editing.
-  // Object-parameterized (Phase-2 Grid): the parent (ExhibitView) supplies which object to read
-  // and that object's projected annotations; `onback` returns to the exhibit's object grid.
+  // A picture or a map, with the notes on it in the panel beside it. Read-only: it shows the published form
+  // (toHeadsPage) as any consumer would. ExhibitView says which item, and which notes.
   import Canvas from "@render/svelte/ReadCanvas.svelte";
-  import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
-  import type { FrameOverlay } from "@render/svelte";
-  import NoteList from "./NoteList.svelte";
-  import NoteOverlays from "./NoteOverlays.svelte";
-  import ScaleCue from "./ScaleCue.svelte";
-  import ReadingLegend from "./ReadingLegend.svelte";
-  import SidebarObjectNav from "./SidebarObjectNav.svelte";
-  import NotePopup from "./NotePopup.svelte";
-  import Credit from "./Credit.svelte";
-  import Facts from "./Facts.svelte";
-  import { loadAsideWidth, saveAsideWidth, scopedKey, loadSessionCollapsed, saveSessionCollapsed, type AsideState } from "../aside-persistence.js";
-  import { useReader } from "../reader.svelte.js";
-  import { isRemoteSource } from "../resource-policy.js";
-  import { OFFLINE_ITEM } from "../status-copy.js";
   import Status from "@render/svelte/Status.svelte";
+  import type { FrameOverlay, MarkerStyle } from "@render/svelte";
+  import { commentOfAnnotation, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type AObject, type MarkerStyleSpec, type Reading, type RightsFields, type W3CAnnotation } from "@render/core";
   import { focusedIn } from "../lib/focus.js";
   import { noteGroups } from "../note-list.js";
-  import { metadataRows } from "@render/core";
-  import type { MarkerStyle } from "@render/svelte";
-  import { commentOfAnnotation as commentOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
   import { createNoteSurface } from "../note-surface.svelte.js";
+  import { useReader } from "../reader.svelte.js";
+  import type { ReadingSession } from "../reading-session.svelte.js";
+  import { isRemoteSource } from "../resource-policy.js";
+  import { OFFLINE_ITEM } from "../status-copy.js";
+  import type { Steps } from "./CanvasStepper.svelte";
+  import ItemFacts from "./ItemFacts.svelte";
+  import NoteControls from "./NoteControls.svelte";
+  import NoteLightbox from "./NoteLightbox.svelte";
+  import NoteList from "./NoteList.svelte";
+  import Panel, { type HiddenPanel } from "./Panel.svelte";
+  import PanelHead from "./PanelHead.svelte";
 
-  // Resizable / collapsible reader sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
-  // responsive clamp() default (null ⇒ default). Drag math is headless-tested in @render/core; ResizeDivider is
-  // the handle. Collapse = image-first close looking, for this exhibit and this visit (aside-persistence.ts): a
-  // panel hidden in one exhibit used to hide the notes of every exhibit the visitor opened later.
-  const ASIDE_W_KEY = "archie.readerAsideWidth.v1";
-  const ASIDE_COLLAPSED_KEY = "archie.readerAsideCollapsed.v1";
-  let asideWidth = $state<number | null>(loadAsideWidth(ASIDE_W_KEY));
-
-  let {
-    slug,
-    object,
-    annotations = [],
-    readings = [],
-    activeReading = null,
-    onreading,
-    styleOf,
-    frame = null,
-    onback,
-    rights,
-    exhibitRights,
-    initialSelected = null,
-    initialRegion = null,
-    onnotehover,
-    onlocus,
-    onsettled,
-    notesHidden = false,
-    onhiddenchange,
-    onopenfinder,
-    onoverview,
-    readingCount,
-    onreadinginfo,
-  }: {
-    /** The exhibit's slug: the hidden panel is remembered for each exhibit. */
+  let { slug, object, canvasId, annotations, session, readings = [], rights, exhibitRights, items, initialSelected = null, initialRegion = null, onlocus, onsettled, onup, onopenfinder, onzoom, onhidden }: {
     slug: string;
-    object: { source: string; canvasId: string; label: string; summary?: string; tileSource?: TileSourceDescriptor };
-    annotations?: W3CAnnotation[];
-    /** The object-level credit/license (Q5; falls back to the exhibit credit upstream). Shown by the label. */
-    rights?: RightsFields;
-    /** The EXHIBIT's credit/license/metadata (Archie-36e6). A single-object exhibit routes straight
-     *  past the grid to this reader, so without this prop the exhibit's requiredStatement — a IIIF
-     *  MUST-display — was rendered nowhere in the SPA. Always shown, beside the object's own. */
-    exhibitRights?: RightsFields;
-    /** The exhibit's Readings (ADR-0007) — drives the canvas legend. Empty = no legend. */
+    object: AObject;
+    canvasId: string;
+    annotations: W3CAnnotation[];
+    /** The exhibit's reading state: which notes are shown, and how their marks look. */
+    session: ReadingSession;
     readings?: Reading[];
-    activeReading?: string | null;
-    onreading?: (id: string | null) => void;
-    /** Per-marker style by annotation id — colours a marker by its Reading. */
-    styleOf?: (id: string) => MarkerStyle | undefined;
-    /** 7e1f coverage border — the whole-object mark to frame the canvas with (ExhibitView decides
-     *  which mark + colour; this island wires onActivate to its own selection + suppresses the
-     *  framed mark's overlay rect so it isn't double-drawn). null = no frame. */
-    frame?: { markId: string; colour: string } | null;
-    onback?: () => void;
-    initialSelected?: string | null; // deep-link arrival: land selected on this note (→ fitBounds)
-    /** Deep-link sub-region (#/<slug>/a/<id>?xywh=…, Phase 3 / 4.2): the raw xywh fragment VALUE (e.g.
-     *  `pixel:100,50,200,80` or `percent:…`) off the note link. When present the camera fits THIS region
-     *  instead of the note's default mark bounds — a cite can frame a detail tighter than the whole mark.
-     *  null = no region (the note's own bounds drive the camera). */
+    /** The item's own credit, licence and facts, and the exhibit's. An exhibit of one item has no other page for them. */
+    rights?: RightsFields | undefined;
+    exhibitRights?: RightsFields | undefined;
+    /** Where the item is among its siblings. Null: it has none. */
+    items?: Steps | null;
+    /** The note that a link or the finder leads to. A later value is a new arrival. */
+    initialSelected?: string | null;
+    /** The part of the picture in a note's link (`?xywh=`). The camera frames it and not the note's whole mark. */
     initialRegion?: string | null;
-    /** Hovering a note in the list solos its mark on the canvas (the legend's hover affordance,
-     *  per-note). The host owns the state so the styleOf identity re-mints. null = hover ended. */
-    onnotehover?: (id: string | null) => void;
-    /** V101 (Archie-99b1): report the DEEPEST rung open here, so ExhibitView can write the address.
-     *  Reports the note's raw published id — this island stays ignorant of the address grammar; the
-     *  caller converts to a logical id. Null = no note selected (the object itself is the rung). */
+    /** What is open here, for the address: the note's published id. */
     onlocus?: (l: { noteId: string | null; xywh: string | null }) => void;
-    /** The image has opened, or has failed: what waits for it can go on. Can be called more than once. */
-    onsettled?: () => void;
-    /** Hide-all (ReadingLegend declutter): when true the canvas draws no markers — only the SELECTED
-     *  note's mark stays, so picking from the list still shows what you chose. The note list is intact. */
-    notesHidden?: boolean;
-    onhiddenchange?: (hidden: boolean) => void;
-    /** A tag chip was clicked (Q-4): open the mode-independent finder pre-scoped with that tag as a
-     *  facet. The chips become the discovery affordance everywhere they render. */
+    /** The picture has opened, or has failed: what waits for it can go on. Can be called more than once. */
+    onsettled?: (() => void) | undefined;
+    /** Out of the item. Omitted for a single one. */
+    onup?: (() => void) | undefined;
+    /** A tag was clicked: search for it. */
     onopenfinder?: (tag: string) => void;
-    /** Up to the exhibit's items: a "Back to Exhibit" footer in the sidebar. Omitted for a single-object
-     *  exhibit and for an item opened from a narrative's index (`onback` serves that one). */
-    onoverview?: () => void;
-    /** Per-reading note count on THIS object (ExhibitView computes it for the active object) — threaded
-     *  straight to the ReadingLegend so each layer shows how many notes it adds to this image. */
-    readingCount?: (id: string | null) => number;
-    /** Reopen the active reading's wall text — threaded to the legend's (i) (gated on the handler there). */
-    onreadinginfo?: () => void;
+    onzoom?: (ratio: number) => void;
+    onhidden?: (panel: HiddenPanel | null) => void;
   } = $props();
   const reader = useReader();
 
-  // svelte-ignore state_referenced_locally -- the slug is fixed for a mounted reader
-  const collapsedKey = scopedKey(ASIDE_COLLAPSED_KEY, reader.exhibitKey(slug));
-  let asideCollapsed = $state<boolean>(loadSessionCollapsed(collapsedKey));
-  // Stacked, the panel has no divider to bring it back, so a collapse chosen on a wide screen waits.
-  const asideHidden = $derived(asideCollapsed && !reader.stacked);
-  function setCollapsed(v: boolean) {
-    asideCollapsed = v;
-    saveSessionCollapsed(collapsedKey, v);
-  }
-  let panelEl = $state<HTMLElement | null>(null);
-  // The button goes away when it is used: the keyboard continues in the panel that it opened.
-  async function showPanel() {
-    setCollapsed(false);
-    await tick();
-    panelEl?.focus();
-  }
-
-  // THE OPEN-NOTE SURFACE — ONE state machine (note-surface.svelte.ts, Phase 5). This reader used
-  // to hold `selected`/`readingSheet`/`lightbox` + the current/noteParts/geoCoord derivations + the
-  // mount handlers itself (~100 ln duplicated across the three reading hosts). The host keeps only
-  // what is genuinely per-host: the Canvas binding (`bind:selected` + `zoomOnSelect` below — the
-  // surface's `onSelect` stays unset here), the eyebrow (the object label), the tag-chip finder
-  // wiring, and the Escape ladder's up-a-level rung (`onback`). `reset()` is called by the
-  // object-change effect so a carousel step can never leave a sheet or lightbox behind.
-  // svelte-ignore state_referenced_locally -- initial-capture is the contract: `initialSelected` seeds
-  // the surface's selection once; LATER changes are adopted by the re-selection $effect below
-  // (prevInitialSelected).
+  const groups = $derived(noteGroups(annotations, readings, session.chosen));
+  // svelte-ignore state_referenced_locally -- the first note; the effect with `prevInitialSelected` takes later ones
   const surface = createNoteSurface({
     annotations: () => annotations,
-    listed: () => noteGroups(annotations, readings, activeReading).flatMap((g) => g.notes),
-    textOf: commentOf,
+    listed: () => groups.flatMap((g) => g.notes),
+    textOf: commentOfAnnotation,
     eyebrow: () => object.label,
     get onopenfinder() { return onopenfinder; },
     initialSelected,
   });
-
-  // Descriptive metadata (Archie-b50f, Archie-36e6): the image's own facts and the exhibit's, in one fold above
-  // the notes. An exhibit of one image has no grid page, so this is where its facts appear.
-  const imageFacts = $derived(metadataRows(rights));
-  const facts = $derived([{ name: "This image", rows: imageFacts }, { name: "Exhibit", rows: metadataRows(exhibitRights) }]);
   // Open stays open from item to item: to compare one field across items is the reason to open it.
   let factsOpen = $state(false);
-
-  // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from Canvas's onzoom. Defaults
-  // to 1 (home/fit) — the value it settles back to once the canvas mounts and reports its own home.
   let zoomRatio = $state(1);
 
-  // V101 (Archie-99b1): publish the deepest rung upward whenever selection changes, so the address
-  // can follow. Reports the RAW published note id; ExhibitView owns the address grammar. The region
-  // rides along only while the arrival region is still the one being shown — once the reader picks a
-  // different note, the old `?xywh=` no longer describes anything and must not stick to the address.
+  // A link's part of the picture belongs to its own note only.
   $effect(() => {
     onlocus?.({ noteId: surface.selected, xywh: surface.selected !== null && surface.selected === initialSelected ? initialRegion : null });
   });
@@ -208,6 +109,7 @@
   function onCanvasZoom(r: number) {
     onsettled?.();
     zoomRatio = r;
+    onzoom?.(r);
     if (armArrival) { armArrival = false; pulseMarks(); }
   }
 
@@ -215,17 +117,16 @@
   // only re-mints the styleOf identity when the band actually crosses far↔mid↔near (not every zoom
   // frame) — same shape as studio's zoomBandNow.
   const band = $derived(zoomBand(zoomRatio));
-  // Wrap the reading styleOf (from ExhibitView) with the scale-aware weight AND the transient arrival
+  // Wrap the session's style with the scale-aware weight AND the transient arrival
   // emphasis — one style channel, layered: withZoomBand is the RESTING modulation (far → heavier stroke
   // for presence at fit-width, near → recede), withArrivalPulse the transient on top. Order matters: the
   // pulse lerps fillOpacity toward 0.3 for the reveal, and running it LAST keeps the existing comparing
   // transient exactly as it was (withZoomBand leaves an outline-only mark's fill at 0). At rest (intensity
   // 0, mid band) it returns the base styleOf UNCHANGED so the identity stays stable between arrivals.
-  const pulsedStyleOf = $derived.by<((id: string) => MarkerStyle | undefined) | undefined>(() => {
-    const base = styleOf;
+  const pulsedStyleOf = $derived.by<(id: string) => MarkerStyle | undefined>(() => {
+    const base = session.readingStyleOf(object.id);
     const k = pulseIntensity;
     const b = band;
-    if (!base) return base;
     if (k <= 0 && b === "mid") return base; // no modulation active — keep the stable identity
     return (id: string) => {
       const s = base(id);
@@ -239,17 +140,7 @@
   // first run, so a deep-link's initialSelected survives mount.
   let prevCanvas: string | undefined;
   $effect(() => {
-    const c = object.canvasId;
-    // Object actually changed: reset the note surface. (The `stepIntoReading` carry that used to keep
-    // a note open across a popup-stepper step went with the popup stepper — Archie-01a6.)
-    //
-    // `readingSheet` must be cleared with it. The sheet renders under `{#if readingSheet && current}`,
-    // so clearing `selected` alone UNMOUNTS the sheet while leaving the flag true — and the next plain
-    // note selection would then open a reading sheet nobody asked for. Latent rather than shipping
-    // today (the scrim covers every control that could change the object while the sheet is open, and
-    // `use:dialog` traps Tab), but it stops being latent the moment any control lands above z-index 60
-    // or the finder gains a cross-object result. Clear the surface where the selection is cleared, not
-    // where the sheet happens to be unreachable. `surface.reset()` clears the lightbox with them.
+    const c = canvasId;
     if (prevCanvas !== undefined && prevCanvas !== c) surface.reset();
     prevCanvas = c;
     armArrival = true; // every landing (first paint or carousel switch) arms the reveal; the
@@ -281,6 +172,7 @@
   // stop ("View whole object", frame-overlay.ts) — hiding it left a keyboard reader with no way onto
   // the canvas at all. Declutter means "hide the REGION marks", not "remove the keyboard
   // infrastructure"; the dashed border is a hairline and costs the decluttered view almost nothing.
+  const frame = $derived(session.frameFor(object.id, object.width, object.height));
   const canvasFrame = $derived<FrameOverlay | null>(
     frame ? { colour: frame.colour, onActivate: () => (surface.selected = frame.markId) } : null,
   );
@@ -288,21 +180,11 @@
   // Hide-all: the canvas shows ONLY the selected note's mark (or nothing), decluttering the basemap
   // while a list pick still reveals its single pin (the camera fit then centres it).
   const canvasAnnotations = $derived.by(() => {
-    if (notesHidden) { const sel = annotations.find((a) => a.id === surface.selected); return sel ? [sel] : []; }
+    if (session.notesHidden) { const sel = annotations.find((a) => a.id === surface.selected); return sel ? [sel] : []; }
     return frame ? annotations.filter((a) => a.id !== frame.markId) : annotations;
   });
 
-  // Esc closes the open note (#3): the most-travelled loop is open-read-dismiss-next, and until now Esc
-  // worked in the lightbox/reading-sheet but NOT in the note state itself. Guarded so the lightbox/sheet
-  // (which bind their own Esc) own the key while open. Arrow-stepping is intentionally NOT bound here —
-  // OpenSeadragon owns the arrow keys for panning the deep-zoom image, so hijacking them would regress pan.
-  // V26/V25 (Archie-3d55) — an Escape LADDER, not a single binding.
-  //
-  // Escape used to mean exactly one thing here: close the selected note. With no note open it did
-  // nothing at all — measured, still `#/voynich`, still "Object 2 of 12" — and the only way up a
-  // level was the BACK TO EXHIBIT button, which is invisible when the sidebar is collapsed. Same
-  // shape as V1's inert Escape in the empty hall: a binding per surface, no ladder.
-  //
+  // V26/V25 (Archie-3d55) — an Escape LADDER. OpenSeadragon has the arrow keys, to pan the picture.
   // The rungs, innermost first. Each step is the smallest one that changes something, so a reader
   // holding Escape walks out rather than teleporting:
   //   1. a note is open           → close it
@@ -310,7 +192,7 @@
   //      focus is there, and the reader had no announced way to take them back)
   //   3. otherwise                → up a level, to the exhibit
   function onkey(e: KeyboardEvent) {
-    if (surface.lightbox || surface.readingSheet) return; // those surfaces own Esc while open
+    if (surface.lightbox) return; // it has its own Escape
     if (e.key !== "Escape") return;
     if (surface.selected !== null) { surface.close(); e.preventDefault(); return; }
     const active = mainEl && focusedIn(mainEl);
@@ -321,7 +203,7 @@
       e.preventDefault();
       return;
     }
-    if (onback) { onback(); e.preventDefault(); }
+    if (onup) { onup(); e.preventDefault(); }
   }
 
   // Escape's landing place (V25) — the canvas frame itself, so a keyboard reader leaving OSD does not
@@ -332,226 +214,27 @@
 <svelte:window onkeydown={reader.keys(onkey)} />
 
 <div class="reader" class:stacked={reader.stacked}>
-  <!-- THE STAGE (ADR-0019 layout row). A flex COLUMN: the canvas chrome bar · the canvas · the open
-       note. Every one of those used to be `position: absolute` over `main`; now the canvas is one row
-       among siblings and nothing can be on top of it. The nearest corpus shape is clover-iiif's
-       `Main` column, where `<Painting>` (the canvas) and `<MediaWrapper>` (the item strip) are flow
-       siblings (`Content.tsx:128-146`); its `<ViewerHeader>`/`<ViewerContent>`
-       (`Viewer/Viewer.tsx:180-184`) is the same shape. -->
-  <div class="stage">
-    <!-- Canvas chrome — readings (leading) · zoom readout (trailing). One docked row.
-         `.legend` and `.canvas-chrome-right` were separate absolutes at top-left and top-right of the
-         image; they are the two ends of this bar now, which is also why neither needs a plate, a
-         shadow or a contrast floor against arbitrary imagery (V42/Archie-de08 closes obviated). -->
-    <div class="canvas-dock">
-      {#if onreading && readings.length > 0}
-        <ReadingLegend {readings} active={activeReading} onselect={(id) => surface.changeReading(id, onreading)} hidden={notesHidden} {onhiddenchange} count={readingCount} oninfo={onreadinginfo} />
-      {:else}
-        <span class="dock-spacer"></span>
-      {/if}
-      <!-- Trailing end of the docked bar: the zoom readout. The items are stepped from the top bar. -->
-      <div class="canvas-chrome-right">
-        {#if asideHidden}
-          <button type="button" class="show-notes" title="Show the notes panel" onclick={showPanel}>Notes · {annotations.length}</button>
-        {/if}
-        <ScaleCue ratio={zoomRatio} />
-      </div>
-    </div>
-
-    <!-- `tabindex="-1"` so Escape can hand focus back HERE when leaving the canvas (V25) — a landing
-         place inside the reader, never a tab stop of its own. -->
-    <main bind:this={mainEl} tabindex="-1">
-      <!-- Key on the object so the OSD viewer REMOUNTS (loads the new image) when the carousel switches
-           objects — Canvas creates the viewer once in onMount, so without this only annotations swap. -->
-      {#key object.canvasId}
-        {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas source={object.source} tileSource={object.tileSource} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />{/if}
-      {/key}
-    </main>
-    {#if surface.current}
-      <!-- THE NOTE (shared NotePopup), on ANY marker/note selection — parity with the narrative. It
-           steps through the notes in the order of the list.
-
-           DOCKED (2026-07-26). It floated at the canvas's bottom-left, and that is the surface
-           Archie-c30a measured clipping a fitted region: `fitBoundsRect`'s reservation slides a region
-           HORIZONTALLY, so a region tall enough to make the fit height-constrained could not be lifted
-           clear of a card anchored to the bottom — two of `screenshots`' 67 halo notes were in that
-           state on the shipped build, and no amount of tuning could fix it because the model had no
-           vertical axis. As the stage's last ROW it cannot clip anything: the canvas ends where the card
-           begins. That is c30a closing OBVIATED rather than fixed.
-
-           `hidden-behind-sheet` (Archie-dbbc / V60): while the reading sheet is open this card is the same
-           note a second time, sitting legibly behind a scrim — the third copy V60 counted.
-
-           PRIOR ART, and a deliberate deviation from it. anvil solved this with a MOUNT GUARD —
-           `app/src/embed/EmbeddedReader.svelte:670` renders the popup under `… && !detailOpen` and `:689`
-           renders the expanded Sidebar under `… && detailOpen`, so the two can never be mounted at once
-           and there is nothing to leak. That is the stronger form and it was the first choice here.
-
-           It is not available to Archie, because Archie has a focus contract anvil's embed does not:
-           `use:dialog` (dialog-a11y.ts) captures its restore target from the focused element at
-           ACTION MOUNT and restores it on destroy only `if (trigger?.isConnected)`. The
-           trigger is this card's ⤢. Under a mount guard the card unmounts in the same flush the sheet
-           mounts, and the failure is ORDER-INDEPENDENT: unmount-first snapshots `BODY`, action-first
-           snapshots the ⤢ and then finds `isConnected` false by the time it restores. Either way
-           Escape out of the sheet strands a keyboard reader — note.spec.ts's V63 guard, "Escape closes it
-           and returns focus to the ⤢ that opened it". "We'll order the effects correctly" is not an
-           escape hatch; there is no order that works.
-
-           The one form that WOULD work is restore-by-RE-QUERY — an `onrestore` on the shared action plus
-           a host callback focusing the freshly-remounted ⤢ after a `tick()`. A restore-target PARAMETER
-           cannot work: the remounted ⤢ is a different node than the one captured, so no node reference
-           survives the round trip. That is ~10 lines across three files plus a dependence on flush
-           ordering that only a driven browser test can keep honest — to buy an observable guarantee these
-           two CSS lines already deliver.
-
-           So: hidden, and hidden the way that gives the same OBSERVABLE guarantee. `display: none` takes
-           the card out of rendering AND out of the a11y tree — the ticket's defect was "in the DOM and
-           LEGIBLE", and e2e/note-surface.spec.ts asserts the count of VISIBLE `.note-body` elements is
-           exactly one. Hiding the row also returns its height to the canvas while the sheet is up. -->
-
-      <div class="note-slot note-dock" class:hidden-behind-sheet={surface.readingSheet}>
-      <NotePopup
-        eyebrow={surface.eyebrow}
-        text={surface.noteParts.text}
-        media={surface.noteParts.media}
-        tags={surface.tags}
-        geoCoord={surface.geoCoord}
-        place={surface.place}
-        onstep={surface.step}
-        onclose={surface.close}
-        onexpand={surface.expand}
-        onopenfinder={surface.openFinder}
-        onmedia={surface.media}
-      />
-      </div>
-    {/if}
-  </div>
-
-
-  <!-- min/max match the aside's responsive clamp(320px … 560px) so a resize can't escape the designed
-       reading-measure (#14) — the floor and ceiling are the same numbers the CSS clamp uses. -->
-  {#if !reader.stacked}
-  <ResizeDivider side="right" label="notes" min={320} max={560} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => { saveAsideWidth(ASIDE_W_KEY, s.width); setCollapsed(s.collapsed); }} />
-  {/if}
-  <!-- Collapsed = the docked note row is the sole note surface (the items are stepped from
-       the top bar), so the clipped aside (width:0, overflow:hidden) must leave the a11y
-       tree + tab order too: `inert` stops its note list and its "Back to Exhibit" footer being
-       announced or tabbed while invisible. The ResizeDivider is a sibling, so un-collapsing stays
-       reachable.
-
-       BOTH HALVES ARE NOW MEASURED, not assumed (Archie-9838, 2026-07-26). Against Chromium's OWN
-       accessibility tree — `Accessibility.getFullAXTree` over CDP, the tree the browser hands a screen
-       reader — the note list is exposed while the rail is open and absent while it is collapsed; and
-       removing the `inert` attribute at runtime WHILE STILL COLLAPSED brings it back, which is what
-       attributes the guarantee to `inert` rather than to the zero-width box. Tab order was never in
-       doubt. `e2e/inert-a11y.spec.ts` holds the two outcomes, the tree and the tab order; the
-       removal of `inert` was a one-time measurement.
-
-       The reason this needed measuring: the a11y half "did not reproduce" under Playwright's
-       `getByRole`, which still returned the entry. **`getByRole` and `toMatchAriaSnapshot` are not
-       reliable probes for `inert`** — they are Playwright's own accessibility model computed over the
-       DOM, not a read of the browser's tree, and they do not model it. Don't re-open this on their
-       evidence; use the CDP tree. -->
-  <aside bind:this={panelEl} tabindex="-1" class:collapsed={asideHidden} inert={asideHidden} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
-    {#if onback && !onoverview}
-      <button class="exhibit-back soft-btn" onclick={() => onback?.()}>← Back to Exhibit</button>
-    {/if}
-    <!-- The sidebar is ALWAYS the note list now (parity with the narrative spine): selecting a note opens
-         the docked NotePopup rather than swapping this pane to a detail view. The selected
-         note's list card stays lit (.active) so the open list shows which note the docked card holds. -->
-    <h1 class="object-label">{object.label}</h1>
-    {#if object.summary}<p class="object-summary">{object.summary}</p>{/if}
-    <!-- The credit stays outside the fold: it is a IIIF requiredStatement, which must be displayed. -->
-    <p class="credit-row"><Credit {rights} {exhibitRights} objectLevelLabel="This image" tone="paper" /></p>
-    <!-- Keyed on the item, as the canvas is: a long value opened on one item must not be open on the next. -->
-    {#key object.canvasId}
-      <Facts heading={imageFacts.length > 0 ? "About this image" : "About this exhibit"} groups={facts} bind:open={factsOpen} />
+  <!-- Escape leaves the canvas for this element, so it takes focus but is no tab stop (V25). -->
+  <main bind:this={mainEl} tabindex="-1">
+    <!-- The viewer opens its picture once, so another item needs a new one. -->
+    {#key canvasId}
+      {#if reader.resources.offline && isRemoteSource(object)}<Status text={OFFLINE_ITEM} />{:else}<Canvas source={object.source} tileSource={object.tileSource} annotations={canvasAnnotations} styleOf={pulsedStyleOf} frame={canvasFrame} focus={focusRegion} zoomOnSelect locator bind:selected={surface.selected} onzoom={onCanvasZoom} onfail={() => onsettled?.()} />{/if}
     {/key}
-    <h2 class="eyebrow">Notes · {annotations.length}</h2>
-    {#if annotations.length === 0}
-      <p class="empty">No notes on this image yet.</p>
-    {:else}
-      <!-- Named, so the list is addressable as a list rather than an anonymous group — the embed's note
-           list already carries this exact name (reader-chrome.ts), and ADR-0019's note-list row says the
-           two surfaces are the same capability. It is also what makes Archie-9838's claim MEASURABLE:
-           e2e/inert-a11y.spec.ts reads Chromium's own accessibility tree for this name in both rail
-           states, and an unnamed list gives that probe nothing to find in EITHER state — which reads as
-           a pass. -->
-      <NoteList {annotations} {surface} {readings} {activeReading} label="Notes on this item" {onopenfinder} {onnotehover} />
-      <p class="hint">Select a note, or a marker on the image. Markers stay pinned as you pan and zoom, and selecting one zooms in.</p>
-    {/if}
-    {#if onoverview}
-      <SidebarObjectNav {onoverview} />
-    {/if}
-  </aside>
-
-  <NoteOverlays {surface} />
+  </main>
+  <Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
+    <PanelHead title={object.label} {items} {surface} notes={annotations.length}>
+      {#snippet controls()}<NoteControls {session} {surface} {readings} objectId={object.id} marks={annotations.length > 0} />{/snippet}
+    </PanelHead>
+    <NoteList {groups} {surface} {readings} onnotehover={(id) => (session.hoverNote = id)} />
+    <!-- Keyed as the canvas is: a long value opened on one item must not be open on the next. -->
+    {#key canvasId}
+      <ItemFacts what={object.tileSource?.kind === "xyz" ? "map" : "image"} summary={object.summary} {rights} {exhibitRights} bind:open={factsOpen} />
+    {/key}
+  </Panel>
 </div>
+{#if surface.lightbox}<NoteLightbox {...surface.lightbox} onclose={surface.closeLightbox} />{/if}
 
 <style>
-  /* The published reading experience: the object floats on the soft warm ground (left); notes read
-     like quiet catalog entries on warm paper (right); a hushed callout echoes the selection. */
-  .reader { position: relative; display: flex; height: 100%; min-height: 0; background: var(--surface-canvas); }
-  /* THE STAGE — the canvas and its chrome, as ROWS. `min-width: 0` / `min-height: 0` are what let the
-     canvas actually shrink into the space the bars leave rather than overflowing the column. */
-  .stage { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  main { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; background: var(--surface-canvas); }
-  /* The canvas chrome bar: readings at the leading end, the zoom readout at the trailing end. Both
-     were absolutes over the image (`.legend` top-left, this group top-right, each clearing the fixed
-     top bar via `--topbar-h`). As the ends of one docked row they cannot reach the image at all, which
-     is what makes "the image is never obscured by chrome" structural instead of a set of offsets. */
-  .canvas-dock {
-    flex: none; display: flex; align-items: center; justify-content: space-between;
-    gap: var(--space-4); padding: var(--space-2) var(--space-5);
-    background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas);
-  }
-  /* Keeps the trailing group at the trailing end when there is no legend to push it there. */
-  .dock-spacer { flex: 1 1 auto; }
-  .canvas-chrome-right {
-    display: flex; align-items: center; gap: var(--space-2);
-  }
-  .show-notes {
-    padding: var(--space-2) var(--space-3); border: none; border-radius: var(--radius-md); cursor: pointer;
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); white-space: nowrap;
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); letter-spacing: 0.04em; transition: color 160ms ease;
-  }
-  .show-notes:hover { color: var(--accent-2); }
-  /* The open note's row. Capped so a long note can never squeeze the image to nothing — it scrolls
-     inside its own row instead, which is the trade a docked surface makes and a floating one dodged. */
-  .note-dock {
-    flex: none; max-height: 38%; min-height: 0; display: flex; flex-direction: column;
-    background: var(--surface-canvas); border-top: 1px solid var(--border-canvas);
-  }
-  /* Reader panel — warm paper, quiet catalog entries; separated from the canvas by a
-     hair-thin warm border, not a hard rule. */
-  aside {
-    /* Width = a token: responsive by default (clamp), drag-resizable via --reader-aside-w (Phase 2). */
-    width: var(--reader-aside-w, clamp(320px, 27cqw, 560px)); flex-shrink: 0; overflow: auto; box-sizing: border-box;
-    /* Plain padding: the top bar is docked, so there is no fixed band overhead to reserve against. */
-    padding: var(--space-5) var(--space-5) var(--space-6);
-    background: var(--surface-paper); color: var(--ink-paper-primary);
-    border-left: 1px solid var(--border-canvas);
-  }
-  /* Collapsed = give the canvas the whole width (image-first close looking). Divider stays (anti-trap). */
-  aside.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
-  /* The only h2 is the `.eyebrow` — let the global Soft Static eyebrow (tracked mono, low-opacity)
-     own its colour/type; just give it bottom rhythm here. */
-  aside h2 { margin: 0 0 var(--space-4); }
-
-  /* Return to the exhibit's object grid (only shown for multi-object exhibits) — quiet soft button
-     (composes .soft-btn; just position + size here). */
-  .exhibit-back { display: inline-block; margin-bottom: var(--space-5); font-size: var(--text-ui-md); padding: var(--space-2) var(--space-4); }
-  .object-label { font-family: var(--font-display); font-size: 1.7rem; font-weight: 400; line-height: 1.15; color: var(--ink-paper-primary); margin: 0 0 var(--space-2); }
-  .object-summary { font-family: var(--font-body); font-size: 0.95rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0 0 var(--space-2); }
-  .credit-row { margin: 0 0 var(--space-3); }
-
-  .hint { font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-secondary); line-height: 1.6; margin-top: var(--space-5); }
-  .empty { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
-
-  /* The card's slot (Archie-dbbc / V60) IS the docked row now — it used to be `display: contents` so
-     the absolutely-positioned card could keep `.reader` as its containing block, and there is no
-     absolute positioning left to preserve. `display: none` still takes the whole card off screen and
-     out of the a11y tree while the reading sheet — the SAME note, larger — is open, without unmounting
-     the ⤢ that `use:dialog` returns focus to; and now it also gives the height back to the image. */
-  .note-slot.hidden-behind-sheet { display: none; }
+  .reader { display: flex; height: 100%; min-height: 0; background: var(--surface-canvas); }
+  main { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; background: var(--surface-canvas); }
 </style>

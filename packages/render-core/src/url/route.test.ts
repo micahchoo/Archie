@@ -29,6 +29,15 @@ describe("parseRoute", () => {
     expect(parseRoute("#/voynich/s/sec-3")).toEqual({ view: "exhibit", slug: "voynich", sectionId: "sec-3" });
   });
 
+  it("#/<slug>/<page> → that page of the exhibit, and back to the same address", () => {
+    for (const page of ["items", "narrative"] as const) {
+      const route: ViewerRoute = { view: "exhibit", slug: "voynich", page };
+      expect(parseRoute(`#/voynich/${page}`)).toEqual(route);
+      expect(routeToHash(route)).toBe(`#/voynich/${page}`);
+    }
+    expect(parseRoute("#/voynich/nothing-like-it")).toEqual({ view: "exhibit", slug: "voynich" });
+  });
+
   it("empty section id degrades to plain exhibit, never throws", () => {
     expect(parseRoute("#/voynich/s/")).toEqual({ view: "exhibit", slug: "voynich" });
   });

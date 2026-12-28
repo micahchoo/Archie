@@ -83,7 +83,7 @@ export const go = (page: Page, address: string) => page.evaluate((to) => { windo
 export const goToNote = (page: Page, id: string, slug = "contracts") =>
   page.evaluate(([id, slug]) => { window.el.target = `#/${slug}/a/${window.fixture[id!]}`; }, [id, slug] as const);
 
-export const card = (page: Page | Locator, text: string | RegExp = "") => page.locator(".note-pop", { hasText: text });
+export const card = (page: Page | Locator, text: string | RegExp = "") => page.locator(".open-note", { hasText: text });
 export const row = (page: Page | Locator, text: string) => page.locator(".notes-list button", { hasText: text });
 /** The row of the note that is open: it says its place and leaves the words to the note. */
 export const openRow = (page: Page | Locator, place: string) => page.locator('.notes-list [aria-current="true"]', { hasText: place });

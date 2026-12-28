@@ -43,7 +43,7 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./#/voynich/o/ex-voynich.o1");
     await expect(page.locator("button.frame").first()).toBeVisible();
-    const overview = page.locator("aside button.overview");
+    const overview = page.locator(".topbar button.crumb-link");
     await expect(overview).toBeVisible();
     await overview.click();
     await expect(page.locator("button.object").first()).toBeVisible();
@@ -127,7 +127,7 @@ test.describe("focused user-story baseline", () => {
     await goOffline(page);
     await page.goto("./#/voynich");
     await page.locator("button.object").first().click();
-    const pos = page.locator(".topbar .cn-pos");
+    const pos = page.locator(".panel-title .cn-pos");
     await expect(pos).toHaveText("Item 1 of 12");
     await page.keyboard.press("ArrowRight");
     await expect(pos).toHaveText("Item 2 of 12");
@@ -201,13 +201,13 @@ test.describe("focused user-story baseline", () => {
       }));
     });
     await page.goto("./#/sampler");
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 1 of 2");
+    await expect(page.locator(".panes .cn-pos")).toHaveText("Section 1 of 2");
     await expect(page.locator("audio")).toBeVisible();
-    await page.locator(".canvas-nav .cn-step").last().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 2 of 2");
+    await page.locator(".panes .cn-step").last().click();
+    await expect(page.locator(".panes .cn-pos")).toHaveText("Section 2 of 2");
     await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(45, 0);
-    await page.locator(".canvas-nav .cn-step").first().click();
-    await expect(page.locator(".canvas-nav .cn-pos")).toHaveText("Section 1 of 2");
+    await page.locator(".panes .cn-step").first().click();
+    await expect(page.locator(".panes .cn-pos")).toHaveText("Section 1 of 2");
     await expect.poll(() => page.locator("audio").evaluate((el) => (el as HTMLMediaElement).currentTime), { timeout: 30_000 }).toBeCloseTo(0, 0);
     await expect(page.locator("audio")).toHaveJSProperty("paused", true);
   });
@@ -301,7 +301,8 @@ test.describe("focused user-story baseline", () => {
     await expect(page.locator(HALO)).toHaveCount(1);
 
     // Leaving for another section and coming back shows the section's own view, not the region.
-    const sections = page.locator(".sections button");
+    await page.getByRole("button", { name: "Sections", exact: true }).click();
+    const sections = page.locator(".sections h2 button");
     await expect(sections).toHaveCount(21);
     const read = async (i: number) => {
       await sections.nth(i).click();

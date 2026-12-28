@@ -1,13 +1,13 @@
 // Archie-b50f review nit 1: the facts' expansion state leaked ACROSS OBJECTS.
 //
 // The bug: MetadataList keeps per-value expansion in component-local `$state`, keyed by row key +
-// value index — but ExhibitView keys Reader on the EXHIBIT id (`activeData.id`), so stepping folios
-// with the sidebar carousel reuses ONE Reader, and therefore ONE MetadataList. Expand "Provenance"
+// value index — but ExhibitView does not key Reader, so stepping folios
+// reuses ONE Reader, and therefore ONE MetadataList. Expand "Provenance"
 // on f1r, step to f18v, and f18v's Provenance rendered pre-expanded showing "Show less" — an
 // expansion the reader never asked for. It was invisible on the seed only because every folio shared
 // one provenance string; heterogeneous data shows another object's disclosure state.
 //
-// The fix is structural, not a reset: `{#key object.canvasId}` at the call site in Reader.svelte.
+// The fix is structural, not a reset: `{#key canvasId}` at the call site in Reader.svelte.
 // Svelte tears down and recreates the component when the expression changes, so ALL of its local
 // state resets — the leak cannot come back through a newly-added `$state` field the way a hand-rolled
 // "clear the map on object change" effect would let it. It mirrors the canvas key three elements up.
@@ -60,15 +60,15 @@ describe("an expanded fact does not survive an object change (Archie-b50f nit 1)
     const ast = parse(source, { modern: true, filename: "Reader.svelte" });
     const keyExpressions: string[] = [];
     walk((ast as unknown as { fragment?: unknown }).fragment, (n, ancestors) => {
-      if (n.type !== "Component" || n.name !== "Facts") return;
+      if (n.type !== "Component" || n.name !== "ItemFacts") return;
       for (const a of ancestors) {
         if (a.type === "KeyBlock") keyExpressions.push(srcOf(source, a.expression as Node));
       }
     });
-    // Exactly one Facts instance (it holds the lists), inside exactly one key block, keyed on the object's identity.
-    // `object.canvasId` is unique per object (ExhibitView passes `canvasIdOf(activeObject.id)`); an
+    // Exactly one ItemFacts instance (it holds the fold with the lists), inside exactly one key block, keyed on the object's identity.
+    // `canvasId` is unique per object (ExhibitView passes `canvasIdOf(item.id)`); an
     // exhibit-level or index-level expression here would NOT reset between siblings, which is the bug.
-    expect(keyExpressions).toEqual(["object.canvasId"]);
+    expect(keyExpressions).toEqual(["canvasId"]);
   });
 
   it("the fold's key uses the SAME object identity as the canvas remount key", () => {
@@ -82,7 +82,7 @@ describe("an expanded fact does not survive an object change (Archie-b50f nit 1)
       const key = ancestors.findLast((a) => a.type === "KeyBlock");
       if (key) keyedBy.set(n.name as string, srcOf(source, key.expression as Node));
     });
-    expect(keyedBy.get("Facts")).toBe(keyedBy.get("Canvas"));
+    expect(keyedBy.get("ItemFacts")).toBe(keyedBy.get("Canvas"));
     expect(keyedBy.get("Canvas")).toBeDefined();
   });
 });

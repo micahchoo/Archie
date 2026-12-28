@@ -12,7 +12,8 @@ import type { Reading, W3CAnnotation } from "@render/core";
 
 const R = (id: string, extra: Partial<Reading> = {}): Reading => ({ id, name: id, ...extra });
 
-const ann = (id: string): W3CAnnotation => ({ id, type: "Annotation", motivation: "commenting", target: "" });
+const ann = (id: string, reading?: string) =>
+  ({ id, type: "Annotation", motivation: "commenting", target: "", ...(reading ? { "archie:reading": reading } : {}) }) as W3CAnnotation;
 
 function memStore(): WallTextStore & { recorded: string[] } {
   const seen = new Set<string>();
@@ -47,8 +48,8 @@ const EXHIBIT: ReadingSessionData = {
     o2: [],
   },
   readingAnnotationsByObject: {
-    o1: { cipher: [ann("c-1")], hoax: [] },
-    o2: { cipher: [ann("c-2"), ann("c-3")] },
+    o1: { cipher: [ann("c-1", "cipher")], hoax: [ann("h-1", "hoax")] },
+    o2: { cipher: [ann("c-2", "cipher"), ann("c-3", "cipher")] },
   },
 };
 
@@ -160,16 +161,47 @@ describe("the reading projections", () => {
     const countO1 = session.readingCountOf("o1");
     expect(countO1(null)).toBe(2);
     expect(countO1("cipher")).toBe(1);
-    expect(countO1("hoax")).toBe(0);
+    expect(countO1("hoax")).toBe(1);
+    expect(countO1("mute")).toBe(0);
     expect(session.readingCountOf("o2")("cipher")).toBe(2);
   });
 
   it("readingColourById maps each reading note to its reading's colour", () => {
     const { session, load } = make();
     load(EXHIBIT);
-    expect(session.readingColourById("o1")).toEqual({ "c-1": "#B3562C" });
+    expect(session.readingColourById("o1")).toMatchObject({ "c-1": "#B3562C" });
     expect(session.readingColourById("o2")).toEqual({ "c-2": "#B3562C", "c-3": "#B3562C" });
     expect(session.readingColourById("o1")["base-1"]).toBeUndefined(); // base notes never take a hue
+  });
+});
+
+describe("two readings side by side", () => {
+  const open = () => {
+    const { session, load } = make();
+    load(EXHIBIT);
+    session.activeReading = "cipher";
+    session.comparedReading = "hoax";
+    return session;
+  };
+  const ids = (session: ReturnType<typeof open>) => session.annotationsOf("o1").map((a) => a.id);
+
+  it("shows the notes of both, each mark with a number and the shape of its reading", () => {
+    const session = open();
+    expect(ids(session)).toEqual(["base-1", "base-2", "c-1", "h-1"]);
+    const pinOf = (id: string) => session.readingStyleOf("o1")(id)?.pin;
+    // The numbers are those of the list: the chosen readings first, then the general notes.
+    expect(["c-1", "h-1", "base-1", "base-2"].map((id) => pinOf(id)?.text)).toEqual(["1", "2", "3", "4"]);
+    expect(new Set(["c-1", "h-1", "base-1"].map((id) => pinOf(id)?.shape)).size).toBe(3);
+  });
+
+  it("ends when another reading is chosen, and never compares a reading with itself", () => {
+    const session = open();
+    session.activeReading = "hoax";
+    expect(session.comparedReading).toBeNull();
+    session.comparedReading = "hoax";
+    expect(session.comparedReading).toBeNull();
+    session.activeReading = null;
+    expect(ids(session)).toEqual(["base-1", "base-2"]);
   });
 });
 
@@ -177,6 +209,7 @@ describe("style minting", () => {
   it("readingStyleOf colours a reading note by its layer and keeps the base green default", () => {
     const { session, load } = make();
     load(EXHIBIT);
+    session.activeReading = "cipher";
     const style = session.readingStyleOf("o1");
     const readingStyle = style("c-1");
     expect(readingStyle).toBeDefined();
@@ -193,6 +226,7 @@ describe("style minting", () => {
     // adds the highlighted channel to that note's mark.
     const { session, load } = make();
     load(EXHIBIT);
+    session.activeReading = "cipher";
     const before = session.readingStyleOf("o1")("c-1");
     // Resting weight: fill 0.18 / stroke 0.95 / width 2 (readingMarkerStyle's authored numbers).
     expect(before).toMatchObject({ fillOpacity: 0.18, strokeOpacity: 0.95, strokeWidth: 2 });

@@ -1,44 +1,14 @@
 /* The readers (Reader, NarrativeReader, MediaPlayer) when the whole reader is narrow. Classes are doubled to outrank
    the components' own scoped rules. */
 
-/* A narrow stage cannot hold the readings and the steps in one row, stacked or side by side: each gets
-   its own. Words that only describe a control make room for the controls. */
-@container reader (max-width: 1099.98px) {
-  .canvas-dock.canvas-dock { flex-wrap: wrap; gap: var(--space-2); padding-inline: var(--space-3); }
-  .canvas-dock.canvas-dock > :is(.legend, .canvas-chrome-right) { flex: 1 1 100%; white-space: nowrap; }
-  .canvas-dock.canvas-dock > .canvas-chrome-right { justify-content: space-between; }
-  .canvas-dock.canvas-dock:not(:has(button)),
-  .canvas-dock.canvas-dock > .canvas-chrome-right:not(:has(button)),
-  .canvas-dock.canvas-dock .scale-cue,
-  .legend.legend > .title { display: none; }
-}
-
-@container reader (max-width: 767.98px) {
-  .player.player > aside { width: var(--av-aside-w, 320px); }
-  .player.player .media-region { padding: var(--space-4); }
-  .player.player .audio-stage { width: 100%; gap: var(--space-2); }
-  .player.player .audio-stage h1 { font-size: 1.6rem; }
-  .player.player video { max-height: 42cqh; }
-  .player.player .timeline { padding: var(--space-2) var(--space-4) var(--space-4); }
-}
-
 /* The Play button comes before the picture of the sound. */
 @container reader (max-width: 767.98px) and (max-height: 600px) {
-  .player.player .waveform { display: none; }
+  .waveform.waveform { display: none; }
 }
 
-/* `.stacked` (reader.svelte.ts): the stage on top at full width, the panel below it. The picture keeps its
-   share of the height while there is room, so an open note takes its height from the panel. */
+/* `.stacked` (reader.svelte.ts): the picture above at full width, the panel below it. The picture's share is fixed, so
+   an open note changes nothing above it. */
 :is(.reader, .narrative, .player).stacked { flex-direction: column; }
-:is(.reader, .narrative, .player).stacked > :is(.stage, main) { flex: 0 1 auto; }
-:is(.reader, .narrative, .player).stacked > .stage > main { flex: 0 1 42cqh; }
-:is(.reader, .narrative, .player).stacked :is(.note-dock, .note-slot) { flex: 0 1 auto; max-height: 22cqh; }
-:is(.reader, .narrative, .player).stacked > aside {
-  flex: 1 0 4rem; width: auto; min-width: 0; min-height: 0;
-  border-left: 0; border-top: 1px solid var(--border-canvas);
-}
-/* The path at the top already leads back to the exhibit, so this row can scroll with the panel. */
-:is(.reader, .narrative, .player).stacked .object-nav { position: static; }
-/* A recording inside a story has the picture's place. The story's Notes list already holds its notes. */
-:is(.reader, .narrative, .player).stacked .stacked > aside,
-:is(.reader, .narrative, .player).stacked .player.player .waveform { display: none; }
+:is(.reader, .narrative, .player).stacked > main { flex: 0 0 45cqh; }
+.player.stacked > main:not(:has(video)) { flex: 0 1 auto; }
+.panel.panel:is(.stacked > *) { flex: 1 1 0; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border-canvas); }

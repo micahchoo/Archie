@@ -4,7 +4,7 @@
   // panel introduces the interpretation ONCE per visit; after that, chips switch instantly and the
   // legend's (i) reopens it on demand. Prior art: museum wall text, quire exhibition intros.
   //
-  // A SHELL in ReadingSheet's sense (Archie-dbbc): scrim + `role="dialog"` + `use:dialog` (focus
+  // A SHELL like NoteLightbox: scrim + `role="dialog"` + `use:dialog` (focus
   // trap / Esc / focus return) — the prose renders through the same ProseCites every other authored
   // body uses, so cites, hovercards and sanitization stay one pipeline. Single-scrim invariant
   // holds: this opens only from the legend's radios / (i), which live on canvas chrome — never from

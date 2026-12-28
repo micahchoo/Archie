@@ -19,7 +19,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 
     const last = page.locator(".sections button").last();
     await last.click();
-    await expect(last).toHaveClass(/active/);
+    await expect(last).toHaveAttribute("aria-current", "true");
     await expect(last).toBeInViewport();
     await expect(image).toBeInViewport({ ratio: 0.9 });
   });

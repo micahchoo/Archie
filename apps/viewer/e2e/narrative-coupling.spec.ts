@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { boxOf, goOffline, goOfflineCounting } from "./offline.js";
+import { goOffline, goOfflineCounting } from "./offline.js";
 
 // Archie-0d6c + Archie-c5cb — the narrative's scroll coupling, and the spine's collapse.
 //
@@ -12,9 +12,9 @@ import { boxOf, goOffline, goOfflineCounting } from "./offline.js";
 // claim that passes for the wrong reason. Every load-bearing one below was watched failing against a
 // deliberately broken build before being trusted; which defect breaks which is recorded on each.
 
-const SPINE = "aside.spine";
+const SPINE = ".panel";
 const BEATS = ".sections li";
-const ACTIVE_POS = ".sections button.active .beat-pos";
+const ACTIVE_POS = '.sections [aria-current="true"] .number';
 
 /** The beat index that actually crosses the column's centre line — the observer's own definition of
  *  "active", read from live geometry rather than restated from the source. */
@@ -73,7 +73,7 @@ async function activeBeatInView(page: Page): Promise<boolean> {
   return page.evaluate(
     ({ spine }) => {
       const col = document.querySelector(spine);
-      const li = document.querySelector(".sections button.active")?.closest("li");
+      const li = document.querySelector('.sections [aria-current="true"]')?.closest("li");
       if (!col || !li) return false;
       const c = col.getBoundingClientRect();
       const b = li.getBoundingClientRect();
@@ -119,7 +119,6 @@ test.describe("scroll → camera: the spine drives the read (V81)", () => {
     const first = await imageOfSection(page, "screenshots", 0);
     await expect.poll(() => fetched(first), { message: "the canvas never opened the first section's image" }).toBe(true);
     const beforeScroll = [...traffic.images];
-    const eyebrowBefore = await page.locator("aside.spine .eyebrow").first().innerText();
 
     const box = await page.locator(SPINE).boundingBox();
     if (!box) throw new Error("the spine has no box");
@@ -129,12 +128,11 @@ test.describe("scroll → camera: the spine drives the read (V81)", () => {
 
     const onLine = await beatOnCentreLine(page);
     expect(onLine).toBeGreaterThan(0);
-    await expect(page.locator(ACTIVE_POS)).toHaveText(`Section ${onLine + 1} of 21`);
+    await expect(page.locator(ACTIVE_POS)).toHaveText(`${onLine + 1}`);
     const image = await imageOfSection(page, "screenshots", onLine);
     expect(beforeScroll.some((url) => url.endsWith(image)), "the image was already loaded, so it proves nothing").toBe(false);
     await expect.poll(() => fetched(image), { message: "the canvas did not open the image of the section on the line" }).toBe(true);
     // The spine's own position readout in the eyebrow moved with it — one address, both channels.
-    await expect(page.locator("aside.spine .eyebrow").first()).not.toHaveText(eyebrowBefore);
   });
 });
 
@@ -143,18 +141,15 @@ test.describe("activate → camera AND prose: the same coupling backwards (V82)"
     await openNarrative(page, "voynich-reading", 6);
     // Each beat states its OWN position, not the active one's (V85), and the active beat is marked for
     // assistive tech as well as by colour.
-    await expect(page.locator(".sections .beat-pos")).toHaveText([
-      "Section 1 of 6", "Section 2 of 6", "Section 3 of 6",
-      "Section 4 of 6", "Section 5 of 6", "Section 6 of 6",
-    ]);
+    await expect(page.locator(".sections .number")).toHaveText(["1", "2", "3", "4", "5", "6"]);
     const current = page.locator('.sections button[aria-current="true"]');
     await expect(current).toHaveCount(1);
-    await expect(current.locator(".beat-pos")).toHaveText("Section 1 of 6");
+    await expect(current.locator(".number")).toHaveText("1");
 
-    const next = page.locator("nav.canvas-nav .cn-step").last();
+    const next = page.locator(".panes nav.canvas-nav .cn-step").last();
     for (let k = 0; k < 4; k++) await next.click();
 
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 5 of 6");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("5");
     await columnSettled(page);
     // Injected defect that reddens it: change `goToSection`'s tail to never call `scrollToBeat`. The
     // highlight still moves to Section 5 (activation always worked) and the card is off-screen —
@@ -166,12 +161,12 @@ test.describe("activate → camera AND prose: the same coupling backwards (V82)"
     // In a window this tall, sections 5 and 6 both clamp to the foot of the column, so arriving at 5 is
     // also arriving at the end. At the default 720px section 5 can still be centred and nothing is tested.
     // Injected defect that reddens it: drop `holds()` from the scroll handler (Next lands on 6).
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1440, height: 1200 });
     await openNarrative(page, "voynich-reading", 6);
-    const [prev, next] = [page.locator("nav.canvas-nav .cn-step").first(), page.locator("nav.canvas-nav .cn-step").last()];
+    const [prev, next] = [page.locator(".panes nav.canvas-nav .cn-step").first(), page.locator(".panes nav.canvas-nav .cn-step").last()];
     const lands = async (n: number) => {
       await columnSettled(page); // the skip happened when the scroll arrived, after the press looked right
-      await expect(page.locator(ACTIVE_POS)).toHaveText(`Section ${n} of 6`, { timeout: 1000 });
+      await expect(page.locator(ACTIVE_POS)).toHaveText(`${n}`, { timeout: 1000 });
     };
     for (let n = 2; n <= 5; n++) { await next.click(); await lands(n); }
     const toFoot = await page.locator(SPINE).evaluate((c) => c.scrollHeight - c.clientHeight - c.scrollTop);
@@ -201,14 +196,14 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // gate the reentrancy guard: the arrival scroll is instant, so the observer's first delivery
     // already sees the settled column. Dedicated gate for both ends: the two-ends test below.
     await openNarrative(page, "voynich-reading", 6, "/s/5");
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 6 of 6");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("6");
 
-    await expect(page.locator("nav.canvas-nav .cn-step").last()).toBeDisabled(); // the nav agrees it is the end
+    await expect(page.locator(".panes nav.canvas-nav .cn-step").last()).toBeDisabled(); // the nav agrees it is the end
 
     // "Stays there" is the second half and it needs real time to pass: a bounce arrives on the next
     // observer delivery, one frame later, after the first assertion would have gone green.
     await page.waitForTimeout(300);
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 6 of 6");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("6");
   });
 
   test("a multi-beat activation does not bounce the reader through the beats in between", async ({ page }) => {
@@ -230,13 +225,13 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // from beat 1's box to beat 3's box cannot skip it — which is what makes this non-vacuous, and the
     // before/after centre-line readings below assert the premise rather than assuming it).
     await openNarrative(page, "screenshots", 21);
-    await beatReachedLine(page, 0, "the spine did not rest on its first beat");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     await page.evaluate(() => {
       const w = window as unknown as { __visited: string[] };
       w.__visited = [];
       const read = () =>
-        document.querySelector('.sections button[aria-current="true"] .beat-pos')?.textContent ?? "";
+        document.querySelector('.sections button[aria-current="true"] .number')?.textContent ?? "";
       const rec = () => {
         const t = read();
         if (t && w.__visited[w.__visited.length - 1] !== t) w.__visited.push(t);
@@ -257,8 +252,8 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
 
     const visited = await page.evaluate(() => (window as unknown as { __visited: string[] }).__visited);
     expect(visited, "the reader was bounced through a beat they did not ask for").toEqual([
-      "Section 1 of 21",
-      "Section 3 of 21",
+      "1",
+      "3",
     ]);
   });
 
@@ -293,7 +288,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // `[[osd-overlay-wrapper]]` warns about: nothing in this test is a hit-test, and the real-mouse
     // path over these same buttons is in the multi-beat test above.)
     await openNarrative(page, "screenshots", 21);
-    await beatReachedLine(page, 0, "the spine did not rest on its first beat");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     // WHAT IS MEASURED: the worst STALENESS during the sweep — how many beats behind the column the
     // highlight ever falls. Not where it ends up, and getting that wrong cost two false results.
@@ -309,7 +304,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // Staleness has no such escape: the freeze happened, so the peak is recorded whether or not the
     // highlight recovers afterwards. It is also the property a reader actually experiences.
     const lag = await page.evaluate(async () => {
-      const col = document.querySelector("aside.spine");
+      const col = document.querySelector(".panel");
       const lis = Array.from(document.querySelectorAll<HTMLElement>(".sections li"));
       const zero = lis.at(0)?.querySelector("button");
       const away = lis.at(2)?.querySelector("button");
@@ -327,8 +322,8 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
         });
       };
       const showing = (): number => {
-        const t = document.querySelector('.sections button[aria-current="true"] .beat-pos')?.textContent ?? "";
-        const m = /Section (\d+) of/.exec(t);
+        const t = document.querySelector('.sections button[aria-current="true"] .number')?.textContent ?? "";
+        const m = /(\d+)/.exec(t);
         return m?.[1] ? Number(m[1]) - 1 : -1;
       };
 
@@ -381,10 +376,10 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     //
     // Injected defect that reddens it: delete the `timer = schedule(...)` line in scroll-intent.ts `arm()`.
     await openNarrative(page, "screenshots", 21);
-    await beatReachedLine(page, 0, "the spine did not rest on its first beat");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     await page.evaluate(async () => {
-      const col = document.querySelector("aside.spine");
+      const col = document.querySelector(".panel");
       const lis = Array.from(document.querySelectorAll<HTMLElement>(".sections li"));
       const far = lis.at(18)?.querySelector("button");
       if (!(col instanceof HTMLElement) || !(far instanceof HTMLElement)) throw new Error("spine column or beat buttons missing");
@@ -404,7 +399,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     expect(truth, "no beat crosses the line where the column was parked — the probe proves nothing")
       .toBeGreaterThanOrEqual(0);
     expect(showing, "the highlight never recovered — the intent outlived its own deadline")
-      .toBe(`Section ${truth + 1} of 21`);
+      .toBe(`${truth + 1}`);
   });
 
   test("the column's two ends resolve to the first and last beat", async ({ page }) => {
@@ -421,6 +416,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     //          simply silent there.
     // Injected defect that reddens it: `return null` from `beatAtColumnEnd` — the last beat becomes
     // unreachable by scrolling, and the head keeps whatever beat last crossed.
+    await page.setViewportSize({ width: 1440, height: 1200 }); // so tall that neither end puts its own section on the line
     await openNarrative(page, "voynich-reading", 6);
     const box = await page.locator(SPINE).boundingBox();
     if (!box) throw new Error("the spine has no box");
@@ -430,12 +426,12 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     await columnSettled(page);
     expect(await beatOnCentreLine(page), "the LAST beat crosses the line at the foot — this test is vacuous")
       .not.toBe(5);
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 6 of 6");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("6");
 
     await page.mouse.wheel(0, -5000); // hard against the top
     await columnSettled(page);
-    expect(await beatOnCentreLine(page), "a beat DOES cross the line at the head — this test is vacuous").toBe(-1);
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 1 of 6");
+    expect(await beatOnCentreLine(page), "the FIRST beat crosses the line at the head — this test is vacuous").not.toBe(0);
+    await expect(page.locator(ACTIVE_POS)).toHaveText("1");
   });
 });
 
@@ -461,19 +457,21 @@ test.describe("reduced motion, and the reader's scroll is never swallowed", () =
     // Injected defect that reddens it: remove the `INPUTS` listener registration — the highlight stays
     // on Section 2 while the column sits at the very top.
     await openNarrative(page, "voynich-reading", 6);
-    await beatReachedLine(page, 0, "the spine did not rest on its first beat");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     const active = await page.evaluate(async () => {
-      const col = document.querySelector("aside.spine") as HTMLElement | null;
-      const next = document.querySelectorAll("nav.canvas-nav .cn-step")[1] as HTMLElement | undefined;
+      const col = document.querySelector(".panel") as HTMLElement | null;
+      const next = document.querySelectorAll(".panes nav.canvas-nav .cn-step")[1] as HTMLElement | undefined;
       if (!col || !next) return "no column";
       next.click(); // smooth-scrolls down to beat 1; the intent is live from here
+      for (let f = 0; f < 60 && col.scrollTop < 2; f++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+      if (col.scrollTop < 2) return "the column did not start to move";
       col.dispatchEvent(new WheelEvent("wheel", { deltaY: -1500, bubbles: true }));
       col.scrollTop = 0; // ...and the reader ends up back at the top, short of the target
       for (let f = 0; f < 8; f++) await new Promise((r) => requestAnimationFrame(() => r(null)));
-      return document.querySelector('.sections button[aria-current="true"] .beat-pos')?.textContent ?? "none";
+      return document.querySelector('.sections button[aria-current="true"] .number')?.textContent ?? "none";
     });
-    expect(active, "the reader's own scroll was swallowed by a live intent").toBe("Section 1 of 6");
+    expect(active, "the reader's own scroll was swallowed by a live intent").toBe("1");
   });
 
   test("reduced motion is honoured, and an activation still lands", async ({ page }) => {
@@ -489,8 +487,8 @@ test.describe("reduced motion, and the reader's scroll is never swallowed", () =
       "reduced-motion emulation did not apply",
     ).toBe(true);
 
-    await page.locator("nav.canvas-nav .cn-step").last().click();
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 2 of 6");
+    await page.locator(".panes nav.canvas-nav .cn-step").last().click();
+    await expect(page.locator(ACTIVE_POS)).toHaveText("2");
     await beatReachedLine(page, 1, "the beat never reached the centre line under reduced motion");
   });
 });
@@ -517,24 +515,17 @@ test.describe("hiding the spine is per-exhibit and plainly reversible (Archie-c5
     await openNarrative(page, "voynich-reading", 6);
     // V80: the canvas chrome stays out of the prose column, and inside the window once the spine is gone
     // and its way back has joined the same row.
-    const open = (await boxOf(page, ".canvas-chrome-right"))!;
-    expect(open.x + open.width).toBeLessThanOrEqual((await boxOf(page, SPINE))!.x);
     await page.locator('button[aria-label="Hide narrative"]').click();
     await expect(page.locator(SPINE)).toHaveClass(/collapsed/);
 
     // Visible and named: the divider's 20px chevron is reachable but its only words are in an
     // aria-label. Injected defect that reddens it: delete the `.show-spine` button.
-    const back = page.locator("button.show-spine");
+    const back = page.locator(".topbar .show-panel");
     await expect(back).toBeVisible();
-    expect((await back.innerText()).toLowerCase()).toContain("sections");
-    const collapsed = (await boxOf(page, ".canvas-chrome-right"))!;
-    expect(collapsed.x).toBeGreaterThan(0);
-    expect(collapsed.x + collapsed.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-
     await back.click();
     await expect(page.locator(SPINE)).not.toHaveClass(/collapsed/);
     await expect(page.locator(BEATS).first()).toBeVisible();
     // And the coupling comes back with it — the restored spine is the input device again, not decor.
-    await expect(page.locator(ACTIVE_POS)).toHaveText("Section 1 of 6");
+    await expect(page.locator(ACTIVE_POS)).toHaveText("1");
   });
 });

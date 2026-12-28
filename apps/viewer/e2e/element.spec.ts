@@ -66,8 +66,8 @@ test.describe("what the page asks for", () => {
     await set(page, "target", "#/voynich/o/ex-voynich.o2");
     await expect(viewer(page).locator(".reader")).toBeVisible();
     await expect(viewer(page).getByRole("navigation", { name: /item/i }).first()).toContainText("2 of 12");
-    await set(page, "target", "#/screenshots/s/s2-overview");
-    await expect(viewer(page).locator(".narrative .step-count, .narrative").first()).toContainText("2 of 21");
+    await set(page, "target", "#/screenshots/s/sec-2");
+    await expect(viewer(page).locator(".panes")).toContainText("Section 2 of 21");
     await set(page, "target", "#/");
     await expect(heading(page, "Archie Library")).toBeVisible();
     await set(page, "target", "#/nothing-here");
@@ -229,7 +229,7 @@ test.describe("size", () => {
         await expect.poll(async () => (await box(page)).height).toBe(height);
         await set(page, "target", "#/screenshots");
         await expect(viewer(page).locator(".narrative")).toBeVisible();
-        const end = await viewer(page).locator(".chrome-dock").evaluate((n) => n.getBoundingClientRect().bottom);
+        const end = await viewer(page).locator(".narrative").evaluate((n) => n.getBoundingClientRect().bottom);
         const top = await viewer(page).evaluate((n) => n.getBoundingClientRect().top);
         if (style !== "max-height:500px") expect(Math.round(end - top)).toBe(height);
       }
@@ -242,7 +242,7 @@ test.describe("size", () => {
     await expect(viewer(page).locator(".narrative.stacked")).toBeVisible();
     expect(await page.evaluate(() => {
       const el = document.querySelector("archie-viewer")!, right = el.getBoundingClientRect().right;
-      const shown = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".narrative, .chrome-dock, .topbar, .note-pop")];
+      const shown = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".narrative, .topbar, .open-note")];
       return shown.filter((n) => n.getBoundingClientRect().right > right + 1).map((n) => n.className);
     })).toEqual([]);
   });
@@ -273,13 +273,13 @@ test.describe("the page and the element leave each other alone", () => {
     html { font-size: 62.5%; } * { font-family: "Comic Sans MS", cursive; color: red; }
     body { background: #111; color: #cde; font: italic 30px/3 serif; letter-spacing: .3em; word-spacing: 1em; text-align: right; text-transform: uppercase; text-indent: 3em; direction: rtl; white-space: pre; cursor: wait; visibility: visible; }
     :root { --accent: red; --space-4: 90px; --surface-paper: #000; --font-body: cursive; --text-lede: 60px; }
-    button, a, input, p, h1, ul, li, div, .card, .shell, .reader, .note-pop { all: unset !important; display: none !important; }
+    button, a, input, p, h1, ul, li, div, .card, .shell, .reader, .open-note { all: unset !important; display: none !important; }
     .wrap, .fill { background: red !important; }
   </style>`;
   /** What the parts of the reader look like. */
   const look = (page: Page) => page.evaluate(() => {
     const root = document.querySelector("archie-viewer")!.shadowRoot!;
-    return [".narrative", ".topbar a", ".chrome-dock button", ".narrative article, .narrative li", ".pane-toggle button", ".notes-list button", ".note-pop", ".legend button"].map((s) => {
+    return [".narrative", ".topbar a", ".tools button", ".narrative article, .narrative li", ".choice button", ".notes-list button", ".open-note", ".legend button"].map((s) => {
       const n = root.querySelector(s);
       if (!n) return s;
       const c = getComputedStyle(n), { width, height } = n.getBoundingClientRect();
@@ -353,7 +353,7 @@ test.describe("the page and the element leave each other alone", () => {
     await expect(c.getByRole("alert")).toBeVisible();
     await a.locator("a.card", { hasText: "Archie, Annotated" }).click();
     await expect(a.locator(".narrative:not(.stacked)")).toBeVisible();
-    await b.locator(".canvas-nav button").last().click();
+    await b.locator(".panes .canvas-nav button").last().click();
     await expect(b.locator(".canvas-nav").first()).toContainText("2 of 21");
     await expect(a.locator(".canvas-nav").first()).toContainText("1 of 21");
     await page.keyboard.press("/");

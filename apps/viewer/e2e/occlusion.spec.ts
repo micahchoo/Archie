@@ -42,138 +42,67 @@ const describeOverlap = (name: string, a: Rect, b: Rect): string =>
   `${name}: [${Math.round(a.x)},${Math.round(a.y)} ${Math.round(a.width)}x${Math.round(a.height)}] ` +
   `vs [${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}]`;
 
-/**
- * The NAMED SET of persistent docked chrome in the shell, mirroring `recipes/smoke.mjs`'s array for
- * the embed. Naming the set rather than sweeping "everything visible" is deliberate and is documented
- * in ADR-0019's layout row: the OSD locator mini-map is a real, named exception (it is OSD's own
- * navigator and a map OF the image), and a gate that quietly excluded it while claiming to cover
- * everything would be lying about its own scope. Adding a docked surface means adding it here.
- */
-const DOCKED = [
-  ".topbar",          // ViewerShell's bar — breadcrumb | item stepper | open-another
-  ".canvas-dock",     // the reader's own chrome row: legend, object/section nav, zoom readout
-  ".canvas-chrome-right", // the group at that row's end: nav and zoom readout (V40/V80)
-  "aside.legend",     // the reading legend, inside .canvas-dock
-  ".note-dock",       // the open note's row, under the canvas
-  ".chrome-dock",     // ExhibitView's bottom bar: cite · item strip · find
-  ".filmstrip",       // inside .chrome-dock
-  "button.finder-trigger",
-  "button.cite-trigger",
-];
+/** Everything that stays on the screen beside the picture. A new part of the frame is added here. The small map of
+ *  OpenSeadragon is the named exception (ADR-0019, layout row): it is a map OF the image, and lies on it. */
+const FRAME_PARTS = [".topbar", ".panel", ".item-column"];
 
-/**
- * The members that MUST resolve on any reader surface, as opposed to the ones whose presence is
- * conditional on the exhibit (a legend needs readings, a note row needs an open note, a filmstrip needs
- * siblings).
- *
- * WHY THIS EXISTS, because the first version of this file did not have it and was weaker for it: the
- * guard used to be `expect(boxes.length).toBeGreaterThanOrEqual(3)` — a THRESHOLD over the whole list.
- * Renaming `.canvas-dock` to `.canvas-dockZ` left both suites GREEN, because the other named selectors
- * still cleared the bar. A count says "enough things were found"; it never says "the thing I care about
- * was found". Naming the required members is what makes a vanished dock a failure instead of a smaller
- * number. (`recipes/smoke.mjs` carried the identical defect and is fixed the same way.)
- */
-const REQUIRED = [".topbar", ".canvas-dock", ".canvas-chrome-right", ".chrome-dock"];
-
-/** Every REQUIRED selector must resolve to a real, laid-out box — not merely "enough of them did". */
-async function assertRequiredResolve(present: string[]): Promise<void> {
-  const missing = REQUIRED.filter((sel) => !present.includes(sel));
-  expect(
-    missing,
-    `docked chrome that MUST be on screen is absent or has a zero box: ${missing.join(", ")} ` +
-      `(found: ${present.join(", ") || "nothing"}). A renamed or unmounted dock reads exactly like this.`,
-  ).toEqual([]);
-}
-
-/** Every docked element currently on screen, with its overlap against `canvas`. */
-async function dockedBoxes(page: Page, canvas: Rect): Promise<Array<{ sel: string; box: Rect; overlap: number }>> {
-  const out: Array<{ sel: string; box: Rect; overlap: number }> = [];
-  for (const sel of DOCKED) {
+const boxOfEach = async (page: Page, parts: string[]) => {
+  const boxes: Array<{ sel: string; box: Rect }> = [];
+  for (const sel of parts) {
     const box = await rectOf(page.locator(sel));
-    // A zero box is not evidence of clearance — it is an element that is not rendered. Skipping it
-    // (rather than counting it as clear) is what stops "everything is hidden" reading as a pass; the
-    // non-emptiness assertion in each test is the other half of that guard.
-    if (!box || box.width === 0 || box.height === 0) continue;
-    out.push({ sel, box, overlap: Math.round(areaOf(box, canvas)) });
+    // A part that is gone has no overlap either, so its absence must fail by itself.
+    expect((box?.width ?? 0) * (box?.height ?? 0), `${sel} is not on the screen`).toBeGreaterThan(0);
+    boxes.push({ sel, box: box! });
   }
-  return out;
+  return boxes;
+};
+
+/** The whole layout in one statement: the parts and the picture fill the reader and share no pixel. So nothing else
+ *  frames the picture above or below it. */
+async function expectOnlyTheFrame(page: Page, main: string, parts: string[]) {
+  const picture = (await rectOf(page.locator(main)))!;
+  const boxes = await boxOfEach(page, parts);
+  for (const { sel, box } of boxes) expect(areaOf(box, picture), describeOverlap(`${sel} over the picture`, box, picture)).toBe(0);
+  const bar = boxes.find((b) => b.sel === ".topbar")!.box;
+  const { width, height } = page.viewportSize()!;
+  expect(Math.round(picture.y), "something stands between the bar and the picture").toBe(Math.round(bar.y + bar.height));
+  expect(Math.round(picture.y + picture.height), "something stands below the picture").toBe(height);
+  expect(bar.height).toBeLessThanOrEqual(49);
+  // A hit test at the centre: a part can lie elsewhere and still take the clicks through a wrapper (V68).
+  const covered = await page.evaluate(([x, y, parts]) => {
+    const el = document.elementFromPoint(x as number, y as number);
+    return !el || (parts as string[]).some((s) => el.closest(s) !== null);
+  }, [Math.round(picture.x + picture.width / 2), Math.round(picture.y + picture.height / 2), parts] as const);
+  expect(covered, "the centre of the picture is covered").toBe(false);
+  return (picture.width * picture.height) / (width * height);
 }
 
-async function openObjectWithNote(page: Page) {
-  await goOffline(page);
-  await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
-  await expect(page.locator(".reader main")).toBeVisible();
-}
-
-test.describe("the grid reader's chrome docks out of the canvas (ADR-0019 layout row)", () => {
-  test("no docked chrome overlaps the canvas, with a note open", async ({ page }) => {
-    await openObjectWithNote(page);
-    await page.locator("aside li button").first().click();
-    await expect(page.locator(".note-pop")).toBeVisible();
-
-    const canvas = await rectOf(page.locator(".reader main"));
-    expect(canvas, "no canvas box to measure against").not.toBeNull();
-
-    const boxes = await dockedBoxes(page, canvas!);
-    // Every REQUIRED member resolves — not "at least N of the list did". See REQUIRED's header.
-    await assertRequiredResolve(boxes.map((b) => b.sel));
-
-    for (const b of boxes) {
-      expect(b.overlap, describeOverlap(`${b.sel} over the canvas`, b.box, canvas!)).toBe(0);
-    }
-    // V40: the zoom readout belongs to the canvas's own row, and says what it is.
-    const cue = page.locator(".canvas-dock .scale-cue");
-    await expect(cue).toBeVisible();
-    await expect(cue).toHaveText(/Zoom/);
-    // The image reader can hide its marks. The AV reader has none, so it offers no such button (av-surface.spec.ts).
-    await expect(page.locator(".canvas-dock button.hide-toggle")).toHaveCount(1);
-
-    // The boxes above can all be clear while an element that is elsewhere is STILL in the hit path
-    // through a wrapper: that is how V68 shipped (`.claude/rules/osd-overlay-wrapper.md`). Only a hit
-    // test at the canvas centre sees it.
-    const hit = await page.evaluate(
-      ([cx, cy, sels]) => {
-        const el = document.elementFromPoint(cx as number, cy as number);
-        return { tag: el?.tagName.toLowerCase() ?? "nothing", chrome: !el || (sels as string[]).some((s) => el.closest(s) !== null) };
-      },
-      [Math.round(canvas!.x + canvas!.width / 2), Math.round(canvas!.y + canvas!.height / 2), DOCKED] as const,
-    );
-    expect(hit.chrome, `the canvas centre is covered: <${hit.tag}> is inside docked chrome`).toBe(false);
-  });
-});
-
-test.describe("the narrative reader's chrome docks out of the canvas (ADR-0019 layout row)", () => {
-  test("no docked chrome overlaps the narrative's canvas", async ({ page }) => {
-    // V87 lived here: the finder pill floated at the viewport's bottom-right, inside the spine's x
-    // range, and sat on whatever the reader had scrolled to. The spine is a flex sibling of the whole
-    // stage now and the pill is in the bottom bar, so this asserts the general property instead of
-    // that one pair.
+// The shares the first element gave the picture, measured on 2026-12-28 with a note open and at a section: 32.6 % and
+// 54.7 % at 880 x 430. The Viewer gave 41 % and 55 % at 1440 x 900.
+// 640 x 360 is a screen of 1280 x 720 at 200 % zoom, where the Viewer gave 15 % and 19 %: a picture 114 px high.
+for (const [width, height, item, section] of [[1440, 900, 0.58, 0.65], [880, 430, 0.55, 0.55], [844, 390, 0.55, 0.55], [640, 360, 0.42, 0.38]] as const) {
+  test(`one bar, one panel, and the rest is the picture (${width} x ${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
     await goOffline(page);
+    await page.goto("./#/voynich");
+    await page.locator("button.object").first().click();
+    await page.locator(".note-row").first().click();
+    await expect(page.locator(".open-note")).toBeVisible();
+    expect(await expectOnlyTheFrame(page, ".reader > main", width >= 1000 ? FRAME_PARTS : [".topbar", ".panel"])).toBeGreaterThan(item);
     await page.goto("./#/voynich-reading");
-    await expect(page.locator(".narrative main")).toBeVisible();
-
-    const canvas = await rectOf(page.locator(".narrative main"));
-    expect(canvas).not.toBeNull();
-    const boxes = await dockedBoxes(page, canvas!);
-    await assertRequiredResolve(boxes.map((b) => b.sel));
-    for (const b of boxes) {
-      expect(b.overlap, describeOverlap(`${b.sel} over the narrative canvas`, b.box, canvas!)).toBe(0);
-    }
-    await expect(page.locator(".canvas-dock .canvas-chrome-right")).toBeVisible(); // V80
-
-    // The other half of V87: the spine's last section can be scrolled fully into view. If the spine's
-    // column were mis-sized against the docked bars, the last card would be cut off. The whole `<li>`,
-    // not its title: what the pill used to cover was the section's prose, well below the title.
-    const aside = page.locator(".narrative > aside:not(.legend)");
-    const items = aside.locator("ol.sections > li");
-    await expect(items).toHaveCount(6);
-    await aside.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    const last = (await items.last().boundingBox())!;
-    const column = (await aside.boundingBox())!;
-    expect(Math.round(last.y + last.height), "the last section cannot be scrolled fully into view")
-      .toBeLessThanOrEqual(Math.round(column.y + column.height) + 1);
+    await expect(page.locator(".narrative > main")).toBeVisible();
+    expect(await expectOnlyTheFrame(page, ".narrative > main", [".topbar", ".panel"])).toBeGreaterThan(section);
   });
+}
+
+test("the last section can be scrolled fully into view", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-reading");
+  const panel = page.locator(".narrative > .panel");
+  await expect(panel.locator("ol.sections > li")).toHaveCount(6);
+  await panel.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  const last = (await panel.locator("ol.sections > li").last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await panel.boundingBox())!.y + (await panel.boundingBox())!.height + 1);
 });
 
 test.describe("a fitted region is not clipped by chrome (V48)", () => {
@@ -183,8 +112,7 @@ test.describe("a fitted region is not clipped by chrome (V48)", () => {
     // a list of ids would go stale with the next generated tree, and a hand-picked list can be tuned
     // until it is green. The two narrowest are the two that a floating note card used to cover (Archie-c30a).
     //
-    // This is halo against chrome. Chrome against canvas is the two suites at the top of this file: with
-    // `.canvas-dock` made `position: absolute`, those fail and this one does not.
+    // This is halo against chrome. Chrome against canvas is at the top of this file.
     const notes = (await screenshotNotes(baseURL!)).flatMap((n) => (n.halo && n.region ? [{ ...n, region: n.region }] : []));
     expect(notes.length, "not enough halo notes to choose from").toBeGreaterThan(20);
     type Note = (typeof notes)[number];
@@ -216,7 +144,7 @@ test.describe("a fitted region is not clipped by chrome (V48)", () => {
         halo!.x + halo!.width - canvas.x - canvas.width, halo!.y + halo!.height - canvas.y - canvas.height);
       if (past > TOLERANCE) offenders.push(describeOverlap(`${note.ulid} is ${past.toFixed(1)}px outside the canvas`, halo!, canvas));
 
-      for (const sel of ["aside.legend", ".note-pop", ".canvas-dock", ".chrome-dock"]) {
+      for (const sel of [".panel", ".open-note", ".topbar"]) {
         const chrome = await rectOf(page.locator(sel));
         expect(chrome?.width, `${sel} is not on screen, so nothing was compared with it`).toBeGreaterThan(0);
         if (areaOf(halo!, chrome!) > 0) offenders.push(describeOverlap(`${sel} over the region of ${note.ulid}`, chrome!, halo!));

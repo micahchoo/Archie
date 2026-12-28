@@ -33,21 +33,16 @@ test.describe("the read surface", () => {
     expect(fonts.filter((u) => u.includes("VinqueAntique"))).toEqual([]);
   });
 
-  test("an image with no notes does not ask for a note to be selected", async ({ page }) => {
+  test("an image with no notes says so", async ({ page }) => {
     await goOffline(page);
-    const panel = page.locator("aside:not(.legend)");
     // Its notes are all in readings, so the general notes it opens on are none.
     await page.goto("./#/screenshots/o/o3");
-    await expect(panel).toContainText("Notes · 0");
-    await expect(panel).toContainText("No notes on this image yet.");
-    await expect(panel).not.toContainText("Select a note");
-
+    await expect(page.locator(".notes-head")).toHaveText("No notes on this item");
     await page.goto("./#/voynich/o/ex-voynich.o1");
-    await expect(panel).toContainText("Notes · 2");
-    await expect(panel).toContainText("Select a note, or a marker on the image.");
+    await expect(page.locator(".notes-head")).toHaveText("2 notes");
   });
 
-  test.describe("the filmstrip is one stop, not N (V27/V28)", () => {
+  test.describe("the column of items is one stop, not N (V27/V28)", () => {
     test.beforeEach(async ({ page }) => {
       await goOffline(page);
       await page.goto("./#/voynich");
@@ -72,10 +67,10 @@ test.describe("the read surface", () => {
       await frames.first().focus();
       expect(await focused()).toBe(await labelOf(0));
 
-      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowDown");
       expect(await focused()).toBe(await labelOf(1));
 
-      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowUp");
       expect(await focused()).toBe(await labelOf(0));
 
       await page.keyboard.press("End");
