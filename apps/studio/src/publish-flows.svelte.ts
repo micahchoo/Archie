@@ -649,7 +649,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
     const run = await tierRun({ tier, forOthers: true }, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? siteOpts : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -710,12 +710,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     }
     return collectFiles(await (await assertPublishable(projected)).root());
   }
+  /** The tiles of large photos. A reader asks for a tile by its address, so only a copy that is served at one
+   *  adds these. In a preview, a zip or the single file no tile can load, and the photo would not show; without
+   *  tiles the reader shows the photo's own file. The deposit bag is a copy of the site, so it has them too. */
+  const siteTiles = (run: Awaited<ReturnType<typeof tierRun>>): Pick<PublishOptions, "tileObject"> => ({ tileObject: run.tileObject });
   // The publish opts shared by the folder writer, both zip paths and the deposit bag: the SAME projection
-  // (media tiling, baked thumbnails, structure/history sidecars, static pages) the GH sink uses. The tier's
+  // (baked thumbnails, structure/history sidecars, static pages) the GH sink uses, but for its tiles. The tier's
   // two byte callbacks come from the caller's `tierRun` so the opts and the library it publishes are
   // built from ONE projection — a `getAsset` from a different run would be handed published names it
   // has no map for and would read straight through, silently un-tiering the bytes.
-  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, tileObject: run.tileObject, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
+  const publishOpts = (run: Awaited<ReturnType<typeof tierRun>>) => ({ baseUrl: baseFor(), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, tileRemote, getStructure, ...STATIC_PAGE_OPTS });
   /** Tell the author what the folder or file just written lacks. Every publish and export sink that writes
    *  one ends here, because its result screen reads these fields. A save must not: it is not a publish, and
    *  an autosave would replace what the last publish reported while its screen is still open. */
@@ -818,7 +822,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (!matches) fullWrites++;
     const begun = fullWrites;
     const result = await publishInto(fs, OWN_COPY, undefined, (run) => ({
-      ...removals, ...carryOriginals(run), baseUrl: base,
+      ...removals, ...carryOriginals(run), ...siteTiles(run), baseUrl: base,
       ...(matches ? { incremental: { exhibits: new Set(run.library.exhibits.map((e) => e.slug)), reassets: new Set([...reuse.reassets, ...prunedButUsed(run.library, removals.removedObjects)]) } } : {}),
     }));
     tellMissingOriginals(result);
@@ -963,7 +967,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       const logs = await deps.loadAllLogs();
       const run = await tierRun(sharedCopy(), libraryForZip(opts.slugs));
       const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
-      const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], publishOpts(run), {
+      const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...siteTiles(run) }, {
         // RFC 8493 §2.2.2 wants YYYY-MM-DD. Injected here rather than defaulted inside `bag.ts` so the
         // bag's bytes stay a pure function of the library in tests; product code is the one place that
         // is allowed to read the clock.
@@ -987,7 +991,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
 
     /**
      * The published tree, in memory, for an in-Studio preview (archie-ux Q-6) — handed straight to
-     * `<archie-viewer>`'s `openLibraryFs`, never serialized.
+     * `<archie-viewer>`'s `openLibraryFs`, never serialized. It has no tiles: see `siteTiles`.
      *
      * Reuses `projectSite(false)` rather than `buildZipFs` for three reasons: it is the SAME
      * projection the GH-Pages deploy pushes (so a preview is evidence about what readers actually
@@ -1124,7 +1128,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // This may be the bound folder, or hold it. An autosave can run while this writes, so its receipt
       // must be void after this ends as well as after it begins.
       fullWrites++;
-      try { report(await publishInto(fb.fs, sharedCopy(), undefined, () => siteOpts)); }
+      try { report(await publishInto(fb.fs, sharedCopy(), undefined, (run) => ({ ...siteOpts, ...siteTiles(run) }))); }
       finally { fullWrites++; }
       return fb.name;
     },

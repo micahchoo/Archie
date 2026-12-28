@@ -60,7 +60,8 @@
    * The folder row IS greyed, and that is not the same call: `canFolder` is a capability
    * (`folderSinkSupported()`), not an estimate. It cannot be wrong about itself.
    */
-  const totalBytes = $derived(probe?.tiers?.archival?.publishedBytes ?? null);
+  /** The working copy at full quality: `zipBytes`, because a zip has no tiles and a website does. */
+  const totalBytes = $derived(probe?.tiers?.archival?.zipBytes ?? null);
 </script>
 
 <header>

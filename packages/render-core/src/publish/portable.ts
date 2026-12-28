@@ -135,7 +135,11 @@ export async function loadPortableExhibit(fs: Filesystem, slug: string): Promise
         thumb = src;
       }
       if (src === o.source && (thumb === undefined || thumb === o.thumbnail)) return o;
-      return { ...o, source: src, ...(thumb !== undefined ? { thumbnail: thumb } : {}) };
+      const next = { ...o, source: src, ...(thumb !== undefined ? { thumbnail: thumb } : {}) };
+      // Tiles are asked for by address, and nothing answers at a zip's address. The whole photo is in hand,
+      // so it shows from that. A map's tiles (`xyz`) are on the network, and stay.
+      if (src.startsWith("blob:") && next.tileSource?.kind === "dzi") delete next.tileSource;
+      return next;
     },
     note: (n) => rewriteNoteBodyMedia(fs, slug, n, blobUrls),
   };
