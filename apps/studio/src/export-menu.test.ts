@@ -1,7 +1,7 @@
 import { render } from "svelte/server";
 import { expect, it } from "vitest";
 import ExportMenu from "./ExportMenu.svelte";
-import { inTheWayText, leftExhibitsText, singleFileTooLargeText, takenFoldersText, unprovenText } from "./export-surface.js";
+import { changedText, inTheWayText, leftExhibitsText, singleFileTooLargeText, takenFoldersText, unprovenText } from "./export-surface.js";
 import type { ArchiveProbe } from "./archive-probe.js";
 
 const MB = 1024 * 1024;
@@ -33,6 +33,7 @@ it("names what is not in the folder, and what stays there because nobody knows w
   expect(takenFoldersText([a], again)).toBe("“Letters” is not there, because the folder letters already has files that Archie did not make. Rename that folder, then make the site again.");
   expect(takenFoldersText([a, b], again)).toBe("“Letters” and “Maps” are not there, because the folders letters and maps already have files that Archie did not make. Rename those folders, then make the site again.");
   expect(inTheWayText(["a/index.html"], again)).toBe("Archie did not write a/index.html, because a file with that name is already there. Rename it, then make the site again.");
+  expect(changedText(["a/assets/me.jpg"])).toBe("You had changed a/assets/me.jpg. Archie wrote it again, because an old file can show what you deleted. To keep your version of a picture, add it to your library.");
   expect(unprovenText(["a/assets/me.pdf"], "put the site online")).toBe("This file stays in the folder, because Archie can't tell if it made it: a/assets/me.pdf. Delete what nobody should see before you put the site online.");
   expect(unprovenText(["1", "2", "3", "4", "5"], "run the commands")).toBe("These files stay in the folder, because Archie can't tell if it made them: 1, 2, 3 and 2 more. Delete what nobody should see before you run the commands.");
 });

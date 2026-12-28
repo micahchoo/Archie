@@ -2718,7 +2718,7 @@
     incompleteCanvases={p.incompleteCanvases}
     corruptLogs={p.corruptLogs}
     missingAssets={p.missingAssets}
-    leftExhibits={p.leftExhibits} taken={p.taken} inTheWay={p.inTheWay} unproven={p.unproven}
+    leftExhibits={p.leftExhibits} taken={p.taken} inTheWay={p.inTheWay} changed={p.changed} unproven={p.unproven} olderSite={p.olderSite}
     missingOriginals={p.missingOriginals}
     placeDoubts={p.placeDoubts}
     tierFallbackReasons={p.tierFallbackReasons}

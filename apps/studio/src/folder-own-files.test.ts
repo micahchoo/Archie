@@ -25,7 +25,7 @@ async function start(lib: Library) {
   vi.resetModules();
   (await import("./save-queue.svelte.js")).setWriterGate(() => true);
   const { createBindingStore } = await import("./binding-store.svelte.js");
-  const page = { lib, writes: 0, plans: [] as unknown[] };
+  const page = { lib, writes: 0, plans: [] as unknown[], told: [] as string[] };
   const store = createBindingStore({
     flushExhibit: async () => {},
     writeToFolder: async (fs, plan) => {
@@ -33,7 +33,7 @@ async function start(lib: Library) {
       const { reuse: _, ...removals } = plan ?? {};
       return { ...await publishLibrary(fs, page.lib, () => [], { getAsset: async () => new Blob(["img"]), ...removals }), receipt: { base: "", fullWrites: 1, marker: "" } };
     },
-    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => page.lib, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
+    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => page.lib, zipName: () => "l", confirmReplace: async () => true, tell: (message) => { page.told.push(message); },
   });
   store.boot();
   await store.saveProject();
@@ -80,5 +80,14 @@ it("an exhibit whose folder is the person's own is not written there; the rest i
   await page.store.autosaveToFolder();
   expect(page.plans.at(-1)).toEqual(new Set(["letters"])); // with its images, which are not there yet
   expect(await text(`letters/assets/${TWO}-a.jpg`)).toBe("img");
+  expect([page.store.dirty, page.store.error]).toEqual([false, null]);
+});
+
+it("a picture that the person changed in the folder is written again by Save, and they hear it once", async () => {
+  const page = await start(library(exhibit("map", ONE)));
+  await put({ [`map/assets/${ONE}-a.jpg`]: "MY BETTER PICTURE" });
+  for (let n = 0; n < 2; n++) { page.store.markExhibitDirty("map"); await page.store.saveProject(); }
+  expect(await text(`map/assets/${ONE}-a.jpg`)).toBe("img");
+  expect(page.told).toEqual([expect.stringMatching(/^You had changed map\/assets\/.*-a\.jpg\. Archie wrote it again/)]);
   expect([page.store.dirty, page.store.error]).toEqual([false, null]);
 });

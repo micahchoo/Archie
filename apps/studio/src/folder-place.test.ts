@@ -1,7 +1,7 @@
 // The rule for the desktop app as well, which no browser test reaches: both use the same Filesystem seam.
 import { expect, it } from "vitest";
 import { MemoryFilesystem, mintObjectId, publishLibrary, type Library } from "@render/core";
-import { WrongFolderError, folderNameFor, librariesInside, placeInside } from "./folder-place.js";
+import { WrongFolderError, folderNameFor, librariesInside, olderSiteIn, placeInside } from "./folder-place.js";
 import { libraryAmong } from "./library-file.js";
 import { writeMirrorToken } from "./mirror-stamp.js";
 import { withRelativePath } from "./webkit-relative-path.js";
@@ -77,6 +77,19 @@ it("a website and a saved library never share a folder: earlier versions would g
   await expect(placeInside(save, mine, "site", "Docs")).rejects.toThrow("“Docs” holds a saved Archie library");
   expect(await placeInside(site, mine, "site", "Docs")).toBeNull();
   expect(await placeInside(save, mine, "library", "Docs")).toBeNull();
+});
+
+it("finds the website of an older Archie, which keeps its folder and its deleted notes", async () => {
+  const mine = library("Marsh"), fs = new MemoryFilesystem();
+  const inside = async (name: string) => { const dir = await (await fs.root()).getDirectory(name, { create: true }); return { root: async () => dir } as unknown as MemoryFilesystem; };
+  expect(await olderSiteIn(fs, mine)).toBeNull();
+  await publish(await inside("Marsh website"), mine); // a save has no reader
+  expect(await olderSiteIn(fs, mine)).toBeNull();
+  await put(await inside("Marsh website"), "viewer.html", "<!doctype html>");
+  expect([await placeInside(fs, mine, "site"), await olderSiteIn(fs, mine)]).toEqual(["Marsh website 2", "Marsh website"]);
+  await publishLibrary(await inside("Marsh website 2"), mine, () => [], { presentOnly: true });
+  expect([await placeInside(fs, mine, "site"), await olderSiteIn(fs, mine)]).toEqual(["Marsh website 2", "Marsh website"]);
+  expect(await olderSiteIn(fs, library("Marsh", "01KX0000000000000000000009"))).toBeNull(); // another library with the same title
 });
 
 it("a website goes only where a website is for certain: an older Archie could put one over a save", async () => {

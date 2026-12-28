@@ -45,7 +45,7 @@
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
   import {
-    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, inTheWayText, leftExhibitsText, singleFileTooLargeText, takenFoldersText, unprovenText, RCLONE_REMOTE_PLACEHOLDER,
+    BUCKET_CORS_NOTE, DEPOSIT_HOLDS, changedText, inTheWayText, leftExhibitsText, olderSiteText, singleFileTooLargeText, takenFoldersText, unprovenText, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
   } from "./export-surface.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";
@@ -125,7 +125,7 @@
     incompleteCanvases = [],
     corruptLogs = [],
     missingAssets = [],
-    leftExhibits = [], taken = [], inTheWay = [], unproven = [],
+    leftExhibits = [], taken = [], inTheWay = [], changed = [], unproven = [], olderSite = null,
     missingOriginals = [],
     placeDoubts = [],
     tierFallbackReasons = {},
@@ -221,7 +221,7 @@
     missingAssets?: MissingAsset[];
     leftExhibits?: LeftExhibit[];
     /** Exhibits and files that are not in the folder, and files of Archie's directories that it cannot prove to be its own. */
-    taken?: LeftExhibit[]; inTheWay?: string[]; unproven?: string[];
+    taken?: LeftExhibit[]; inTheWay?: string[]; changed?: string[]; unproven?: string[]; olderSite?: string | null;
     /** Original photos that the last working copy was asked to carry, and that could not be read. */
     missingOriginals?: MissingAsset[];
     /** Files of the last publish or export that may still hold private data. */
@@ -756,11 +756,17 @@
     </div>
   {/if}
 {/snippet}
+<!-- The sentence above it names three. Who has to do something with the rest must see their names. -->
+{#snippet allNames(names: readonly string[])}
+  {#if names.length > 3}<details class="tip"><summary>Show all {names.length}</summary><ul>{#each names as name}<li>{name}</li>{/each}</ul></details>{/if}
+{/snippet}
 {#snippet leftNotice(before: string)}
-  {#if leftExhibits.length > 0}<div class="broken" role="status" data-left><p class="b-sub">{leftExhibitsText(leftExhibits, before)}</p></div>{/if}
-  {#if taken.length > 0}<div class="broken" role="status" data-taken><p class="b-sub">{takenFoldersText(taken, "make the site again")}</p></div>{/if}
-  {#if inTheWay.length > 0}<div class="broken" role="status" data-in-the-way><p class="b-sub">{inTheWayText(inTheWay, "make the site again")}</p></div>{/if}
-  {#if unproven.length > 0}<div class="broken" role="status" data-unproven><p class="b-sub">{unprovenText(unproven, before)}</p></div>{/if}
+  {#if leftExhibits.length > 0}<div class="broken" role="status" data-left><p class="b-sub">{leftExhibitsText(leftExhibits, before)}</p>{@render allNames(leftExhibits.map((e) => `${e.title} (folder ${e.slug})`))}</div>{/if}
+  {#if taken.length > 0}<div class="broken" role="status" data-taken><p class="b-sub">{takenFoldersText(taken, "make the site again")}</p>{@render allNames(taken.map((e) => `${e.title} (folder ${e.slug})`))}</div>{/if}
+  {#if inTheWay.length > 0}<div class="broken" role="status" data-in-the-way><p class="b-sub">{inTheWayText(inTheWay, "make the site again")}</p>{@render allNames(inTheWay)}</div>{/if}
+  {#if unproven.length > 0}<div class="broken" role="status" data-unproven><p class="b-sub">{unprovenText(unproven, before)}</p>{@render allNames(unproven)}</div>{/if}
+  {#if changed.length > 0}<div class="broken" role="status" data-changed><p class="b-sub">{changedText(changed)}</p>{@render allNames(changed)}</div>{/if}
+  {#if olderSite}<div class="broken" role="status" data-older-site><p class="b-sub">{olderSiteText(olderSite)}</p></div>{/if}
 {/snippet}
 <!-- Archie does not change the Git history of a person's repository (ADR-0028), so it says what stays there. -->
 {#snippet historyNotice()}

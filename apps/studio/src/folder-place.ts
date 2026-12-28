@@ -76,6 +76,18 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
   }
 }
 
+/** A website that an older Archie made of `library`, in `fs`. It keeps its folder and gets no update, so what the author
+ *  deleted since is still in it. Null = none. */
+export async function olderSiteIn(fs: Filesystem, library: Library): Promise<string | null> {
+  const root = await fs.root(), base = `${folderNameFor(library.title ?? "")} website`;
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base} ${n}`, dir = await root.getDirectory(name).catch(() => null);
+    if (!dir) return null;
+    const there: Filesystem = { root: async () => dir };
+    if (await isCopyOf(dir, library) && await holdsSavedLibrary(there) === "unsure") return name;
+  }
+}
+
 /** What can be opened in a folder that is no library itself. A lone zip with a name of its own can be one too. */
 export async function librariesInside(fs: Filesystem): Promise<{ folders: string[]; files: string[] }> {
   const root = await fs.root();
