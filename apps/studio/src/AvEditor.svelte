@@ -45,7 +45,7 @@
     annotations?: W3CAnnotation[];
     selected?: string | null;
     /** Create a time note (audio/video), optionally with a spatial frame region (video → spatiotemporal). */
-    oncreate: (start: number, end: number, box?: Box) => void;
+    oncreate: (start: number, end?: number, box?: Box) => void;
     /** Create a whole-object Note on this recording — no time range (bare canvas IRI, ADR-0018). */
     oncreatewhole?: () => void;
     onimport?: (text: string) => void;
@@ -314,12 +314,12 @@
     input.value = "";
   }
   function setIn() { if (status === "ready") markedIn = playhead(); }
-  // Create a note: time window (start mark → here, or 5s at the playhead) + the draft frame box (video → spatiotemporal).
+  // Create a note: time window (start mark → here, or this moment) + the draft frame box (video → spatiotemporal).
   function addNote() {
     if (status !== "ready") return;
     const now = playhead();
     const range = stretchTo(now);
-    const { start, end } = range && isRange(range) ? range : { start: now, end: now + 5 };
+    const { start, end } = range && isRange(range) ? range : { start: now, end: undefined };
     markedIn = null;
     const box = isVideo && draftBox ? draftBox : undefined;
     draftBox = null;

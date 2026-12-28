@@ -167,7 +167,7 @@ App.svelte (663 lines) decomposes into:
 Within the Exhibit Workspace, the three actions coexist as modes on the same surface — no page transitions:
 
 - **View media:** Default state. Select tool active. Click a note → fitBounds to its region. Object rail to switch objects.
-- **Annotate media:** Draw tool active (Rect or Polygon). Draw on canvas → creates note → switches to Select mode, selects the new note, opens WADM form in sidebar.
+- **Annotate media:** Draw tool active (Rect or Polygon). Draw on canvas → creates note → switches to Select mode, selects the new note, opens WADM form in sidebar with the cursor in Comment. The view does not move: the region is in view already. Done stays at the bottom edge of the panel.
 - **View annotations:** Sidebar shows the note list. Click a note → fitBounds to its region on canvas, highlight its shape, show popup. WADM form opens for the selected note for editing body/tags/layers.
 
 Narrative (Phase 3) adds a prose pane (drawer, 3-state: mini/half/full) that drives the canvas via scroll-spy + click-to-activate section links, reusing the same OSD mount + fitBounds contract.
@@ -216,7 +216,7 @@ Shown when the Viewer holds no library yet (a deployed shell with no baked tree,
 - Annotation shapes on the canvas use **stroke-over-stroke** (1px light inner + 1px dark outer) for cross-background legibility. No image analysis needed for v1.
 - The popup is NOT a modal — it dismisses on click-away or selecting a different annotation. Selection state IS popup open-state.
 - Long annotation bodies: popup caps at `max-height: 78vh; overflow-y: auto`. Sidebar note cards clamp to 3 lines with `line-clamp`. Full body visible in the WADM form (sidebar) or drawer detail (Viewer).
-- "Lots of annotations" means the sidebar list needs to be fast-scannable: note count eyebrow, layer/tag chips in each card, search/filter planned for v1.1.
+- "Lots of annotations" means the sidebar list needs to be fast-scannable: a head that stays with the count and the named order (oldest first; by time on a recording), the time or map position on each card, layer/tag chips, and a text filter from 8 notes. Notes that wait for a place sit above the list of their own item.
 - The Library-level Gallery and the published Gallery share one data source (`exhibits.json`) but render differently: Studio = dark table, Viewer = warm wall.
 
 ---

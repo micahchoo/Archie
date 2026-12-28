@@ -103,8 +103,7 @@ describe("editor-model — the co-located note stack (NoteEditor's cycler)", () 
     vs.selected = a;
     vs.editing = a;
 
-    // The stack holds exactly the two overlapping notes. `coLocated` preserves objNotes order
-    // (session head order, NOT creation order), so index assertions are derived from the model's own
+    // The stack holds exactly the two overlapping notes. `coLocated` preserves objNotes order, so index assertions are derived from the model's own
     // list rather than assumed — the contract is which notes stack and that cycling visits both.
     const ids = model.coLocated.map((r) => r.logicalId);
     expect(ids.sort()).toEqual([a, b].sort());

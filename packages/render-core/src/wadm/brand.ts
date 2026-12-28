@@ -56,19 +56,32 @@ function encodeRandom(len: number, rng: () => number): string {
   return str;
 }
 
+/** The next ULID up: add one to the last character, and carry. */
+function increment(ulid: string): string {
+  let i = ulid.length - 1;
+  while (ulid[i] === "Z") i--;
+  return ulid.slice(0, i) + ENCODING[ENCODING.indexOf(ulid[i]!) + 1] + "0".repeat(ulid.length - 1 - i);
+}
+
+let lastMinted = "";
+
 /**
  * Mint a fresh raw ULID string (time prefix + random suffix) — the shared core of
- * every branded mint (LogicalId / RevId / ObjectId). `now` (ms) and `rng` are
- * injectable for deterministic tests; defaults use wall-clock + Math.random. The time
- * prefix is big-endian, so larger timestamps sort lexicographically later (ADR-0003 spine).
+ * every branded mint (LogicalId / RevId / ObjectId). The time prefix is big-endian, so
+ * larger timestamps sort lexicographically later (ADR-0003 spine). Ids sort in the order they
+ * were minted, also inside one millisecond (the ULID spec's monotonic rule): an import mints all its
+ * notes at once, and the note list follows id order. Pass `now` (ms) for an id that depends on the
+ * arguments alone, as tests and fixtures need.
  * Callers brand the result to their own id type — see mintLogicalId / mintRevId / mintObjectId.
  */
-export function mintUlid(now: number = Date.now(), rng: () => number = Math.random): string {
-  return encodeTime(now, TIME_LEN) + encodeRandom(RAND_LEN, rng);
+export function mintUlid(now?: number, rng: () => number = Math.random): string {
+  const fresh = encodeTime(now ?? Date.now(), TIME_LEN) + encodeRandom(RAND_LEN, rng);
+  if (now !== undefined) return fresh;
+  return (lastMinted = fresh.slice(0, TIME_LEN) > lastMinted.slice(0, TIME_LEN) ? fresh : increment(lastMinted));
 }
 
 /** Mint a fresh LogicalId (see mintUlid for the injectable clock/rng and time ordering). */
-export function mintLogicalId(now: number = Date.now(), rng: () => number = Math.random): LogicalId {
+export function mintLogicalId(now?: number, rng: () => number = Math.random): LogicalId {
   return mintUlid(now, rng) as LogicalId;
 }
 
@@ -77,7 +90,7 @@ export function mintLogicalId(now: number = Date.now(), rng: () => number = Math
  * distinct brand: every appended record gets its own rev, so the parent pointer is
  * collision-free even when two concurrent edits share a `{logicalId}/v{n}` citation id.
  */
-export function mintRevId(now: number = Date.now(), rng: () => number = Math.random): RevId {
+export function mintRevId(now?: number, rng: () => number = Math.random): RevId {
   return mintUlid(now, rng) as RevId;
 }
 

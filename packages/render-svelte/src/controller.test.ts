@@ -48,6 +48,15 @@ describe("createCanvasController — selection binding (the inversion)", () => {
     expect(c.selected).toBe("note-a");
   });
 
+  it("selects without moving the view when the caller says so (a mark that was just drawn)", () => {
+    const m = mockSurface();
+    const c = createCanvasController(m.surface);
+    c.select("note-a", { fit: false });
+    expect(m.setSelected).toHaveBeenCalledWith("note-a");
+    expect(m.fitBounds).not.toHaveBeenCalled();
+    expect(c.selected).toBe("note-a");
+  });
+
   it("clearing selection (null) calls setSelected(null) but NOT fitBounds", () => {
     const m = mockSurface();
     const c = createCanvasController(m.surface);

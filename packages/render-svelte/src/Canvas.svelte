@@ -4,7 +4,7 @@
   // tested); this component only wires the surface to $state, drawing props, and lifecycle
   // callbacks.
   // NOT in the tsc/test gate (real OSD render = browser verification).
-  import { onMount, onDestroy } from "svelte";
+  import { onMount, onDestroy, tick } from "svelte";
   import { createMount, rectCenter, type ZoomBand, type ScreenRect, type MountSurface, type DrawTool, type MarkerStyle, type FrameOverlay, type NativeFetch } from "@render/mount";
   import { dotsVisibleForBand, type W3CAnnotation, type TileSourceDescriptor } from "@render/core";
   import { createCanvasController, createDotLayer, type CanvasController, type DotLayer } from "./controller.js";
@@ -120,6 +120,7 @@
   let el: HTMLDivElement;
   let surface: MountSurface | undefined;
   let controller: CanvasController | undefined;
+  let drawn = false; // the host selects the mark that the author has just drawn: the view must not move under the hand
   let offViewport: (() => void) | undefined; // unsubscribe from OSD pan/zoom (marginalia rects, zoom cue, dots)
   // Set in onDestroy. The mount is async, so a {#key canvasId} remount can unmount THIS instance before
   // createMount resolves — at which point `controller` (the normal teardown, controller.destroy() →
@@ -137,7 +138,11 @@
       surface.setAnnotations(annotations);
       if (styleOf) surface.setStyle(styleOf);
       if (frame !== undefined) surface.setFrame(frame);
-      if (oncreate) surface.onCreate(oncreate);
+      if (oncreate) surface.onCreate((a) => {
+        drawn = true;
+        oncreate(a);
+        void tick().then(() => { drawn = false; });
+      });
       if (onupdate) surface.onUpdate(onupdate);
       if (ondelete) surface.onDelete(ondelete);
       controller = createCanvasController(surface, { zoomOnSurfaceSelect: zoomOnSelect });
@@ -186,7 +191,7 @@
   $effect(() => { const fr = frame; if (surface && fr !== undefined) surface.setFrame(fr); });
   $effect(() => { const t = tool; if (surface) surface.setDrawingTool(t); });
   $effect(() => { const d = drawing; if (surface) surface.setDrawingEnabled(d); });
-  $effect(() => { const s = selected; if (controller && s !== controller.selected) controller.select(s); });
+  $effect(() => { const s = selected; if (controller && s !== controller.selected) controller.select(s, { fit: !drawn }); });
   // A Section's camera target (not an annotation) → fit the region. Read `focus` first (dep-tracking gotcha).
   $effect(() => { const f = focus; if (f && surface) surface.fitRegion(f); });
 

@@ -10,8 +10,9 @@ import type { MountSurface, ScreenRect, SelectionId, ZoomBand } from "@render/mo
 export interface CanvasController {
   /** The current selection (mirrors the surface). */
   readonly selected: SelectionId | null;
-  /** Programmatic select (sidebar / deep-link): drives the surface + fits the viewport. */
-  select(id: SelectionId | null): void;
+  /** Programmatic select (sidebar / deep-link): drives the surface + fits the viewport.
+   *  `fit: false` leaves the view where it is: for a mark that was just drawn, and so is in view. */
+  select(id: SelectionId | null, opts?: { fit?: boolean }): void;
   /** Subscribe to selection changes (both user-driven and programmatic). Returns unsubscribe. */
   onSelectChange(cb: (id: SelectionId | null) => void): () => void;
   /** Tear down: unsubscribe from the surface and destroy it. */
@@ -45,10 +46,10 @@ export function createCanvasController(surface: MountSurface, opts: ControllerOp
     get selected() {
       return selected;
     },
-    select(id) {
+    select(id, { fit = true } = {}) {
       selected = id;
       surface.setSelected(id);
-      if (id !== null) surface.fitBounds(id);
+      if (id !== null && fit) surface.fitBounds(id);
       notify(id);
     },
     onSelectChange(cb) {

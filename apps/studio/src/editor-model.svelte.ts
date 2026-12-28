@@ -12,7 +12,7 @@
 // (oneTarget / selHasSelector) are exported at module level beside the factory.
 import {
   stripMarkdown, BASE_MARKER, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
-  isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox,
+  isWholeObjectFor, wholeObjectFlagOf, selectorOf, selectorBBox, mediaFragmentOfAnnotation,
   type AnnotationSession, type AnnotationRecord, type W3CAnnotation, type Reading, type Box,
   // Structurally identical to @render/mount's MarkerStyle (core declares the compatibility); the
   // mount's FrameOverlay is a 2-field structural type. Deliberately NOT imported from @render/mount:
@@ -121,7 +121,13 @@ export function createEditorModel(deps: EditorModelDeps) {
   // logicalId-keyed list (and the object-scoped reading counts) are per-NOTE, not per-head. Both sides stay
   // reachable for resolution via session.conflictHeads() (MergeReview); exhibit-wide allNotes is left with
   // all heads on purpose (editor-diversity / attribution legitimately counts every editor's head).
-  const objNotes = $derived(dedupeHeadsByLogicalId(allNotes.filter((r) => srcOf(r.target) === vs.canvasId)));
+  // Order: oldest first, because the log sorts by id and an id begins with its time. A recording runs by
+  // start time instead, like its timeline; a note about the whole recording has no time and leads.
+  const objNotes = $derived.by(() => {
+    const list = dedupeHeadsByLogicalId(allNotes.filter((r) => srcOf(r.target) === vs.canvasId));
+    const start = (r: AnnotationRecord) => mediaFragmentOfAnnotation(r).time?.start ?? -1;
+    return isAvCurrent() ? list.sort((a, b) => start(a) - start(b)) : list;
+  });
   const notes = $derived(
     objNotes.filter((r) => rdg.noteVisible(r) && (s.editorFilter === "all" || String(r.lastEditor ?? "unknown") === s.editorFilter)),
   );

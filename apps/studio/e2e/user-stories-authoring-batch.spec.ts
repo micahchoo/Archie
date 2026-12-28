@@ -126,10 +126,12 @@ test('STU-NAR-004 a section made from a note keeps all of its text, with its par
 
 test('STU-NAR-004 a section made from a note with no comment starts empty', async ({ page }) => {
   await openLocalArticle(page);
-  await page.getByRole('button', { name: /Whole image/ }).click();
+  await page.getByRole('button', { name: 'Box', exact: true }).click(); // an empty note stays only when it is a drawn region
+  const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
+  await drawBox(page, [plate.x + plate.width * 0.45, plate.y + plate.height * 0.4], [plate.x + plate.width * 0.55, plate.y + plate.height * 0.5]);
   await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: /Narrative Not started/ }).click();
-  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: '(untitled)' });
+  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'No text yet' });
   await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue('');
 });
 
