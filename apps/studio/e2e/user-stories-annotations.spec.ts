@@ -205,3 +205,16 @@ test('the lines under a note say where its links go, and take a link out', async
   await expect(lines).toHaveCount(0);
   await expectNoteSaved(page, 'Compare this leaf with the lost one');
 });
+
+test('the first letters go into the note when a person types right after the drawing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'Annotation tester'));
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: 'Box', exact: true }).click();
+  const box = (await page.locator('.canvas-plate').first().boundingBox())!;
+  await drawBox(page, [box.x + box.width * .45, box.y + box.height * .16], [box.x + box.width * .55, box.y + box.height * .30]);
+  await page.keyboard.type('in the leaf bin?');
+  const text = page.locator('.note-editor-region').getByRole('textbox').first();
+  await expect(text).toHaveValue('in the leaf bin?');
+  await text.press('Escape');
+  await expectNoteSaved(page, 'in the leaf bin?');
+});

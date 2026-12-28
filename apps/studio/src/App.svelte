@@ -35,6 +35,7 @@
   import { poolAvailable } from "./dzi-slice-pool.js";
   import { matches, typingInField } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
+  import { catchFirstLetters } from "./first-letters.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
@@ -1701,6 +1702,8 @@
     const r = undoWire.notes().find((n) => n.logicalId === made.id);
     if (r && !commentOf(r).trim() && tagsOf(r).length === 0 && selectorValue(r) === made.place) undoWire.deleteNote(r.logicalId);
   }
+  let firstLetters: ReturnType<typeof catchFirstLetters> | null = null;
+  $effect(() => { const caught = firstLetters = catchFirstLetters(window, () => drawArmed); return () => caught.stop(); });
   /** Open a note to write in it. The cursor goes into its text, or the letters would be shortcuts. With a finger that
    *  raises a keyboard, which would cover an image; a recording has nothing to cover. */
   async function writeNote(id: string, finger = false) {
@@ -1711,7 +1714,10 @@
       await EditorParts.ready(); // the form to focus is in it
       await tick();
     }
-    if (canWriteNow && (finger || window.matchMedia("(pointer: fine)").matches)) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
+    if (canWriteNow && (finger || window.matchMedia("(pointer: fine)").matches) && commentEl) {
+      commentEl.focus({ preventScroll: true }); // the card scrolls itself into view
+      firstLetters?.give(commentEl);
+    }
   }
   const noteRow = (id: string) => `[data-note-id="${CSS.escape(id)}"]`;
   /** Close the note, and give the keyboard its row: the form that had the focus is gone. */
