@@ -31,7 +31,7 @@
 
 <style>
   .selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 2rem; padding: var(--space-1) 0 var(--space-2); }
-  p { flex-basis: 100%; margin: 0; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; }
+  p { flex-basis: 100%; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; overflow-wrap: anywhere; }
   .n { min-width: 6rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
   .acts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .selection :global(button) {

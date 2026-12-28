@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface chrome
  * @variants wide (in the row of the header), narrow (one button, with the same controls below it; the save status stays beside it, on a phone only when work is not safe)
@@ -28,7 +30,7 @@
 </script>
 
 {#if narrow.current}
-  <button type="button" class="more" bind:this={button} aria-label="More" title="More" aria-expanded={open} onclick={() => (asked = !asked)}><span aria-hidden="true">⋯</span></button>
+  <button type="button" class="more" bind:this={button} aria-label="More" title="More" aria-expanded={open} onclick={() => (asked = !asked)}><Icon of={icon.ellipsis} /></button>
 {/if}
 {#if open}
   <div class="backdrop" role="presentation" onclick={close} use:floating={{ onClose: close }}></div>

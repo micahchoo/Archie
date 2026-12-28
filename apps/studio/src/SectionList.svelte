@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface canvas
  * @composes overview-move-mode, overview-selection (moveBlock)
@@ -123,7 +125,7 @@
           onpointerdown={(e) => onGripDown(e, s.id)} onpointermove={onGripMove} onpointerup={onGripUp} onpointercancel={() => (drag = null)}
           onkeydown={(e) => onGripKeyDown(e, s.id)} onblur={onGripBlur}
           title="Drag, or press Enter to move with the keyboard"
-          aria-label={moving ? `Moving ${name} — arrow keys to move, Enter to drop, Escape to cancel` : `Reorder ${name}`}>⠿</button>
+          aria-label={moving ? `Moving ${name} — arrow keys to move, Enter to drop, Escape to cancel` : `Reorder ${name}`}><Icon of={icon.grip} /></button>
       {/if}
       <!-- A link, so that it can be copied. Followed here it stays on the page and adds no step to Back. -->
       <a href={serializePlace({ kind: "narrative", slug, sectionId: s.id })} aria-current={s.id === currentId ? "true" : undefined} title={name}
@@ -145,7 +147,7 @@
   .grip:active { cursor: grabbing; }
   .grip[aria-pressed="true"] { color: var(--accent); }
   .grip:disabled { opacity: 0.3; cursor: default; }
-  a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; font-family: var(--font-body); font-size: 0.95rem; line-height: 1.3; color: var(--ink-canvas-secondary); border-left: 3px solid transparent; border-radius: var(--radius-sm); }
+  a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2); text-decoration: none; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3; color: var(--ink-canvas-secondary); border-left: 3px solid transparent; border-radius: var(--radius-sm); }
   a:hover { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); }
   a[aria-current] { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border-left-color: var(--accent); }
   .n { flex: none; min-width: 1.2em; font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); }

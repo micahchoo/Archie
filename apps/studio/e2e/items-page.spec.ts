@@ -220,7 +220,7 @@ test("a recording says what it is", async ({ page }) => {
   await page.getByRole("button", { name: "Add media" }).click();
   await chooseFiles(page, [{ name: "talk.wav", mimeType: "audio/wav", buffer: wav }]);
   await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
-  await expect(page.locator('[data-row]:has([title="talk"]) .frame')).toHaveText("♪Audio");
+  await expect(page.locator('[data-row]:has([title="talk"]) .frame')).toHaveText("Audio");
   await item(page, "scan_01").click();
-  await expect(page.getByRole("navigation", { name: "All items" }).locator("[title=talk] .thumb")).toHaveText("♪Audio");
+  await expect(page.getByRole("navigation", { name: "All items" }).locator("[title=talk] .thumb")).toHaveText("Audio");
 });

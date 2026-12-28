@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 /**
  * @surface canvas
  * @composes search-field, sort-field (atmosphere.css), SelectionBar
@@ -52,7 +54,7 @@
       <div class="search-field">
         <label><input type="search" value={search} oninput={(e) => onsearch(e.currentTarget.value)} bind:this={input} {placeholder} aria-label={searchLabel} /></label>
         <span class="count" role="status">{count}</span>
-        {#if search}<button type="button" class="clear" onclick={clear} aria-label="Clear search" title="Clear search">✕</button>{/if}
+        {#if search}<button type="button" class="clear" onclick={clear} aria-label="Clear search" title="Clear search"><Icon of={icon.close} /></button>{/if}
       </div>
     {/if}
     <div class="main">{@render main()}</div>
@@ -62,7 +64,8 @@
 
 <style>
   /* Full-bleed, so nothing shows beside it. */
-  .bar { --row: 2.5rem; margin: 0 calc(-1 * var(--edge)) var(--space-5); padding: var(--space-1) var(--edge); background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas); }
+  .bar { --row: 2.5rem; --tool: 2rem; margin: 0 calc(-1 * var(--edge)) var(--space-5); padding: var(--space-1) var(--edge); background: var(--surface-canvas); border-bottom: 1px solid var(--border-canvas); }
+  @media (pointer: coarse) { .bar { --row: 44px; --tool: 44px; } }
   /* Not on a very short screen (a phone on its side, a high zoom): there the bar would take the pictures' room. */
   @media (min-height: 25rem) {
     .bar { position: sticky; top: 0; z-index: 10; }
@@ -74,12 +77,12 @@
   .row > * { flex: none; }
   .views { display: flex; min-width: 12.5rem; margin-right: var(--space-2); } /* the same in a search, so that nothing beside it moves */
   .views > :global(div) { display: flex; gap: var(--space-5); }
-  .views :global(button) { height: var(--row); padding: 3px 0 0; white-space: nowrap; cursor: pointer; font-family: var(--font-ui); font-size: 1rem; color: var(--ink-canvas-secondary); background: none; border: 0; border-bottom: 3px solid transparent; transition: color 160ms ease; }
+  .views :global(button) { height: var(--row); padding: 3px 0 0; white-space: nowrap; cursor: pointer; font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; color: var(--ink-canvas-secondary); background: none; border: 0; border-bottom: 3px solid transparent; transition: color 160ms ease; }
   .views :global(button:hover:not(:disabled)), .views :global(button.on) { color: var(--ink-canvas-primary); }
-  .views :global(button.on) { font-weight: 600; border-bottom-color: var(--accent); }
+  .views :global(button.on) { border-bottom-color: var(--accent); }
   .views :global(button:disabled) { opacity: 0.5; cursor: default; }
   .tools { display: flex; gap: var(--space-2); }
-  .tools :global(:is(select, button)), .search-field, .main :global(button) { box-sizing: border-box; height: 2rem; }
+  .tools :global(:is(select, button)), .search-field, .main :global(button) { box-sizing: border-box; height: var(--tool); }
   .tools :global(button) {
     font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: 0 var(--space-3); color: var(--ink-canvas-primary);
     background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
@@ -106,15 +109,17 @@
   /* A phone, or a narrow window: the views, the arrangement and the search each have a row. The first two scroll away
      and the search stays, with the main button. Keyboard focus in them, or a selection, brings them back. */
   @media (max-width: 49rem) {
-    .views, .tools { flex: 1 0 100%; margin: 0; }
-    .tools :global(.sort-field) { position: relative; flex: 1 1 0; min-width: 0; }
+    .views, .tools { flex: 1 0 100%; min-width: 0; margin: 0; }
+    .tools { gap: 6px; }
+    .tools :global(button) { flex: none; padding: 0 var(--space-2); }
+    .tools :global(.sort-field) { position: relative; flex: 0 1 auto; min-width: 0; }
     /* Three menus and a button in one row: a smaller arrow than the browser's leaves the room to the words. */
-    .tools :global(select) { appearance: none; width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; padding-inline: var(--space-2) 1.1rem; font-size: 0.8125rem; letter-spacing: 0; }
-    .tools :global(.sort-field)::after { content: "▾"; position: absolute; right: 0.4rem; pointer-events: none; font-size: 0.7rem; color: var(--ink-canvas-secondary); }
+    .tools :global(select) { appearance: none; field-sizing: content; width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; padding-inline: 6px 1.2rem; font-size: var(--text-ui-xs); }
+    .tools :global(.sort-field)::after { content: ""; position: absolute; right: 0.3rem; width: 0.85rem; height: 0.85rem; pointer-events: none; color: var(--ink-canvas-secondary); background: currentColor; mask: var(--icon-chevron-down) center / contain no-repeat; }
     .has-search { padding-bottom: var(--space-1); }
     .has-search.has-views { top: calc(-1 * var(--row) - var(--space-1)); }
-    .has-search.has-tools { top: calc(-2rem - var(--space-1)); }
-    .has-search.has-views.has-tools { top: calc(-1 * var(--row) - 2rem - var(--space-1)); }
+    .has-search.has-tools { top: calc(-1 * var(--tool) - var(--space-1)); }
+    .has-search.has-views.has-tools { top: calc(-1 * var(--row) - var(--tool) - var(--space-1)); }
     .has-search:is(.selecting, :has(:is(.views, .tools) :global(:focus-visible))) { top: 0; }
   }
 </style>
