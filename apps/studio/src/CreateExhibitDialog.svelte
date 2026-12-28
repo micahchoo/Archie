@@ -1230,8 +1230,7 @@
     cursor: pointer;
     transition: border-color 160ms ease, transform 160ms ease;
   }
-  .path-card:hover,
-  .path-card:focus-visible {
+  .path-card:hover {
     border-color: var(--accent);
   }
   .path-card .glyph {
@@ -1263,24 +1262,6 @@
     flex-direction: column;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
-  }
-  .field input[type="text"],
-  .field input[type="url"] {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-ui);
-    font-size: var(--text-note);
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    transition: border-color 160ms ease, box-shadow 160ms ease;
-  }
-  .field input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-muted);
   }
   .field .f-hint {
     font-family: var(--font-ui);

@@ -95,6 +95,6 @@ for (const scope of SCOPES) {
     await expect(page.getByRole("dialog").getByText(leftOut, { exact: true })).toBeVisible();
     await create(page);
     await expect(mediaItems(page)).toContainText("Page of gaps", { timeout: 20_000 });
-    await expect(page.getByText(`Added 1 media item. ${leftOut}`)).toBeVisible();
+    await expect(page.getByText(`Added 1 item. ${leftOut}`)).toBeVisible();
   });
 }

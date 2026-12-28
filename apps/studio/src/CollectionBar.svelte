@@ -80,7 +80,6 @@
   .views :global(button) { height: var(--row); padding: 3px 0 0; white-space: nowrap; cursor: pointer; font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; color: var(--ink-canvas-secondary); background: none; border: 0; border-bottom: 3px solid transparent; transition: color 160ms ease; }
   .views :global(button:hover:not(:disabled)), .views :global(button.on) { color: var(--ink-canvas-primary); }
   .views :global(button.on) { border-bottom-color: var(--accent); }
-  .views :global(button:disabled) { opacity: 0.5; cursor: default; }
   .tools { display: flex; gap: var(--space-2); }
   .tools :global(:is(select, button)), .search-field, .main :global(button) { box-sizing: border-box; height: var(--tool); }
   .tools :global(button) {

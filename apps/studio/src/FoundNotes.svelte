@@ -38,7 +38,6 @@
   li { border-bottom: 1px solid var(--border-canvas); }
   button { width: 100%; height: 100%; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; }
   button:hover .text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
   .picture { flex: none; width: 5.75rem; }
   .words { min-width: 0; }
   .text { font-family: var(--font-reading); font-size: var(--text-note); line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: anywhere; }

@@ -195,7 +195,7 @@ describe("importing a manifest the dialog already previewed", () => {
       if (name === "addManifestToExhibit") await ctx.newExhibit("Mine");
       stubSingleFetch({ ...served, items: [...served.items, { type: "Canvas", items: [] }] });
       await run(createIngestFlows(ctx));
-      expect(said).toHaveBeenCalledWith("Added 1 media item. Left out: 1 canvas with nothing Archie can show.", "problem");
+      expect(said).toHaveBeenCalledWith("Added 1 item. Left out: 1 canvas with nothing Archie can show.", "problem");
       said.mockClear();
       await run(createIngestFlows(ctx), structuredClone(previewed));
       expect(said).not.toHaveBeenCalled();

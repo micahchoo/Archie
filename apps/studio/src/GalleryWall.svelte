@@ -75,7 +75,6 @@
     background: none; color: inherit; border: none; border-radius: var(--radius-sm);
   }
   .tile:hover .t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-  .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .cap { display: flex; flex-direction: column; gap: 1px; }
   .cap { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; }
   .cap > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }

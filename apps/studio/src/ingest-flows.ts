@@ -1047,7 +1047,7 @@ export function createIngestFlows(ctx: IngestContext) {
   // exact same derived-name behavior as before.
   // Say what the finished single-manifest import did not bring, in the note the CSV and file imports use.
   function reportLeftOut({ objects, leftOut }: ManifestPlan) {
-    if (leftOut) ctx.setImportNote(`Added ${objects.length} media item${objects.length === 1 ? "" : "s"}. ${leftOutNote(leftOut)}`, "problem");
+    if (leftOut) ctx.setImportNote(`Added ${objects.length} item${objects.length === 1 ? "" : "s"}. ${leftOutNote(leftOut)}`, "problem");
   }
   // `previewed`: the plan the dialog already fetched for this URL. The import takes it over (its `metadata`
   // arrays land on the created objects), so a caller must not pass the same plan twice.
