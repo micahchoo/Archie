@@ -11,6 +11,7 @@
 import { mintLogicalId, mintRevId, type LogicalId, type RevId, type ClientId } from "../wadm/brand.js";
 import type { AnnotationLog, AnnotationRecord, Emphasis, GeoAnchor, IsoDateTime, W3CBody, W3CTarget } from "../wadm/types.js";
 import type { CarryDisposition } from "../model/carry.js";
+import { cmp } from "./compare.js";
 
 /**
  * The record shape the DAG machinery actually walks (PROBE Archie-b766, spine-gate Archie-494c
@@ -340,10 +341,13 @@ export function appendDelete(log: AnnotationLog, logicalId: LogicalId, input: De
   return { log: append(log, record), record };
 }
 
-/** Build the version that takes a delete or a change back: the note as it is in `was`, WITHOUT appending it. Nobody
- *  edited the note, so it keeps its editor and its time. The spread carries every field, also one added later. */
-export function restoreRecord(was: AnnotationRecord, head: AnnotationRecord): AnnotationRecord {
-  if (was.deleted) throw new Error(`nothing to restore: ${head.logicalId}`);
-  const { mergeParents: _, ...content } = was; // this version has one parent: the head
-  return { ...content, rev: mintRevId(), version: head.version + 1, parent: head.rev };
+/** Build the version that takes a change back: the note as it is in `was`, in the place of `heads`, WITHOUT appending
+ *  it. Nobody edited the note, so it keeps its editor and its time. The spread carries every field, also one added later. */
+export function restoreRecord(was: AnnotationRecord, heads: readonly AnnotationRecord[]): AnnotationRecord {
+  const { mergeParents: _, ...content } = was; // its parents are the heads, in the order that resolveConflict gives them
+  const [first, ...others] = heads.map((h) => h.rev).sort(cmp);
+  return {
+    ...content, rev: mintRevId(), version: Math.max(...heads.map((h) => h.version)) + 1, parent: first!,
+    ...(others.length > 0 ? { mergeParents: others } : {}),
+  };
 }

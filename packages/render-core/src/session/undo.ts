@@ -1,437 +1,223 @@
-// AnnotationUndoManager — undo/redo over the PROJECTION, on top of an append-only log.
-// Ported from tldraw's HistoryManager shape (Archie-69a6): two stacks, mark-based, diffs
-// accumulated between marks; `tldraw/tldraw:packages/store/src/lib/RecordsDiff.ts` for the diff
-// primitives, editor `HistoryManager` for marks.
+// Undo and Redo for the notes of one session. The log is append-only (ADR-0003), so nothing is taken out of it: to
+// take a change back, this appends a version that has what was there before. What the author sees is then what is
+// stored, published, exported and given to a colleague.
 //
-// ── The one structural difference from tldraw, and it is the whole point ──
+// tldraw's HistoryManager has the same shape (a pending step that `mark` closes, an undo stack and a redo stack), and
+// its undo writes to its store too. The difference is in how a step is taken back. The records here can have changed
+// since, by an act that has its own Undo or by a colleague's log, so a step takes back only what it changed (`putBack`).
 //
-// tldraw's undo WRITES to its store: `reverseRecordsDiff(entry)` is applied with `store.put`/
-// `store.remove`, so the store is the single source of truth and history is a stack of edits to it.
-// Archie's spine is an append-only version DAG (ADR-0003, keystone) and MUST NOT be rewritten — a
-// record, once appended, stays. So this manager never touches `AnnotationSession`'s log. It keeps an
-// OVERLAY over the session's head projection, and a diff moves the overlay:
-//
-//     session.notes()   the head records the log projects   (grows; never shrinks)
-//     overlay           per-logicalId "show this instead" / "show nothing"
-//     notes()           the two composed — what the editing surface should draw
-//
-// Undoing a create therefore hides the note from the surface while every version of it remains in
-// the log and in `session.entries`. That is the same move Archie already makes for a delete (a
-// tombstone hides a note without erasing its history) — lifted one layer, to the UI.
-//
-// ── Cost ──
-//
-// [[perf-measure-the-flow]] §3: nothing here may add a whole-LOG operation to the per-edit path.
-// Every mutation costs O(1): the pre/post head of the touched logicalId comes from the session's
-// `HeadIndex` (via `conflictHeads`, an O(1) map lookup), and the pending diff gains one entry.
-// `notes()` is O(1) — the session's own memoized array, by identity — while the overlay is empty,
-// which is every moment except after an undo that is still outstanding.
-
-import type { AnnotationRecord, W3CAnnotation } from "../wadm/types.js";
-import type { LogicalId } from "../wadm/brand.js";
+// Cost (.claude/rules/perf-measure-the-flow.md §3): each note of a step costs one append and one read of its own heads.
+// Nothing here grows with the log.
+import type { AnnotationRecord } from "../wadm/types.js";
+import type { LogicalId, RevId } from "../wadm/brand.js";
 import type { AnnotationSession, NewNote, NoteEdit } from "./session.js";
-import { emptyDiff, isEmptyDiff, reverseRecordsDiff, squashRecordDiffsMutable, type RecordsDiff } from "./records-diff.js";
 import { putBack } from "../spine/put-back.js";
-import { cmpRecord } from "../spine/compare.js";
-import { recordsToWorking } from "../spine/serialize.js";
 
-/** A diff over the note projection, keyed by the stable logicalId the surface selects on. */
-export type NoteDiff = RecordsDiff<LogicalId, AnnotationRecord>;
-
-/** The resolution payload `session.resolve` takes — re-derived from the session's own signature,
- *  never re-declared beside it. */
 type ResolveChoice = Parameters<AnnotationSession["resolve"]>[1];
 
-/** Undo-stack contents. A `stop` is tldraw's named mark — a boundary `undo` halts at. */
-type Entry = { type: "stop"; id: string } | { type: "diff"; diff: NoteDiff };
+/** The versions of one note that nothing replaced yet: none before it exists, one as a rule, more in a conflict. */
+type Heads = readonly AnnotationRecord[];
 
-/** What the overlay says about one logicalId: show this record, or show nothing. */
-type Presence = { present: true; record: AnnotationRecord } | { present: false };
+/** What one act did, note by note: the heads before it and after it. */
+export type Step = ReadonlyMap<LogicalId, { readonly was: Heads; readonly wrote: Heads }>;
 
-/** Undo depth, in marked BLOCKS (the freecut ring cap, feasibility rec 1 — `undo-feasibility.md`
- *  "What freecut still supplies"). The prototype's stack was unbounded: a long session accumulates
- *  one entry per mark forever. Each block is a squashed per-id diff, so 500 marked blocks is
- *  orders of magnitude beyond a real session's gesture count while staying a rounding error in
- *  memory (records are structurally shared with the log). Oldest blocks drop first; the trim may
- *  cut a block's stop off with it — that loses undo DEPTH only, never correctness. */
-const DEFAULT_UNDO_LIMIT = 500;
+/** Steps that Undo remembers. More than a visit has, and small in memory: a step refers to records of the log. */
+const DEFAULT_LIMIT = 500;
+
+const isGone = (heads: Heads): boolean => heads.every((h) => h.deleted);
+/** The version that a step wrote, or one that Undo or Redo wrote in its place: those keep its editor and its time. */
+const standsFor = (head: AnnotationRecord, wrote: AnnotationRecord): boolean =>
+  head.rev === wrote.rev || (head.modifiedAt === wrote.modifiedAt && head.lastEditor === wrote.lastEditor && head.deleted === wrote.deleted);
+
+export interface UndoOptions {
+  limit?: number;
+  /** Called with each version that is about to be put back. The answer is what is stored: something that the version
+   *  names can be gone by now. */
+  asStored?: (note: AnnotationRecord) => AnnotationRecord;
+}
 
 export class AnnotationUndoManager {
-  private readonly session: AnnotationSession;
-
-  /** Undo depth cap in blocks — see {@link DEFAULT_UNDO_LIMIT}. */
   private readonly limit: number;
+  private readonly asStored: (note: AnnotationRecord) => AnnotationRecord;
+  private pending: Map<LogicalId, { was: Heads; wrote: Heads }> = new Map();
+  private isAside = false;
+  /** The versions that were written through here. The others came with a colleague's log. */
+  private readonly own = new Set<RevId>();
+  private readonly undos: Step[] = [];
+  private readonly redos: Step[] = [];
+  /** The session's revision, if every change of a note came through here. See `observeLog`. */
+  private expectedRevision = 0;
 
-  /** Mutations since the last mark, squashed as they arrive (tldraw's `pendingDiff`). */
-  private pending: NoteDiff = emptyDiff();
-  private readonly undos: Entry[] = [];
-  /** How many of `undos` are diffs (blocks) — the ring cap counts these, not raw entries. */
-  private depth = 0;
-  private readonly redos: NoteDiff[] = [];
-
-  /**
-   * The bypass tripwire's baseline. Every session mutation bumps `session.revision` exactly once
-   * (`advance` per append, `setLog` for merge/resolve), so the revision delta between two
-   * observations of `notes()` is fully accounted for when every mutation was routed through this
-   * manager. A LARGER delta is a mutation that bypassed it — the edit lands in the log but is
-   * absent from history, which is exactly the silent failure a missed call site produces. The
-   * tripwire makes that loud instead.
-   */
-  private observedRevision = 0;
-  private selfRevisions = 0;
-
-  /**
-   * Per-logicalId projection override. EMPTY is the normal state and the fast path: with nothing
-   * overridden, `notes()` hands back the session's own memoized array, identity and all (the
-   * contract `HeadIndex.heads` documents, which Svelte `$derived` consumers depend on).
-   *
-   * An entry is dropped the moment it agrees with the session again, so a redo that restores the
-   * authored state restores the fast path too — the map cannot silently accumulate no-op entries.
-   */
-  private readonly overlay = new Map<LogicalId, Presence>();
-  /** Memoized composition, valid only against the exact `session.notes()` array it was built from.
-   *  The session hands out a fresh array identity per mutation (HeadIndex.heads), so an identity
-   *  check is exact — a stale composition cannot survive an append the manager did not make. */
-  private composed: AnnotationRecord[] | null = null;
-  private composedBase: readonly AnnotationRecord[] | null = null;
-
-  constructor(session: AnnotationSession, options: { limit?: number } = {}) {
-    this.session = session;
-    this.limit = options.limit ?? DEFAULT_UNDO_LIMIT;
+  constructor(private readonly session: AnnotationSession, options: UndoOptions = {}) {
+    this.limit = options.limit ?? DEFAULT_LIMIT;
+    this.asStored = options.asStored ?? ((note) => note);
   }
 
-  // ── Authoring — every mutation goes through here, not through the session directly ──
+  // ── Changes: every one goes through here, not to the session directly ──
 
   createNote(input: NewNote): LogicalId {
     const id = this.session.createNote(input);
-    this.selfRevisions += 1; // create appends exactly one record (MERGE-CONTRACT C1) — one revision
-    const record = this.headOf(id)!;
-    this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), added: { [id]: record } as Record<LogicalId, AnnotationRecord> });
+    this.changed(id, []);
     return id;
   }
 
   editNote(logicalId: LogicalId, changes: NoteEdit): void {
-    const from = this.shownHead(logicalId);
-    if (!from) throw new Error(`cannot edit a hidden note: ${logicalId}`);
-    this.session.editNote(logicalId, changes, from);
-    this.selfRevisions += 1; // an edit appends exactly one version (C2)
-    const to = this.headOf(logicalId)!;
-    this.overlay.delete(logicalId);
-    this.composed = null;
-    this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), updated: { [logicalId]: [from, to] } as Record<LogicalId, [AnnotationRecord, AnnotationRecord]> });
+    const was = this.session.conflictHeads(logicalId);
+    this.session.editNote(logicalId, changes);
+    this.changed(logicalId, was);
   }
 
   deleteNote(logicalId: LogicalId): void {
-    const from = this.shownHead(logicalId);
-    if (!from) throw new Error(`cannot delete a hidden note: ${logicalId}`);
-    // A restored deletion already has a tombstone in durable history. Deleting the
-    // visible restoration removes that overlay; it does not append a duplicate delete.
-    if (!this.headOf(logicalId)?.deleted) {
-      this.session.deleteNote(logicalId);
-      this.selfRevisions += 1;
-    }
-    this.overlay.delete(logicalId);
-    this.composed = null;
-    // The tombstone is the new head but the projection drops it, so the projection-level change is
-    // a REMOVAL of the record that was live. Undoing it re-shows that record; the tombstone stays
-    // in the log regardless, which is exactly the immutability property this class exists to keep.
-    this.accumulate({ ...emptyDiff<LogicalId, AnnotationRecord>(), removed: { [logicalId]: from } as Record<LogicalId, AnnotationRecord> });
+    const was = this.session.conflictHeads(logicalId);
+    this.session.deleteNote(logicalId);
+    this.changed(logicalId, was);
   }
 
-  /**
-   * Resolve a conflict the way every other mutation is routed — the wrapper for
-   * `session.resolve`. Two reasons this must exist rather than letting Studio call the session:
-   *
-   * 1. A resolution IS a projection change — the plural heads the surface shows collapse into the
-   *    merge node — so it belongs on the undo stack like any other act.
-   * 2. It is the NEWEST word for its logicalId: any outstanding overlay decision for that id is
-   *    void. Without this drop, a stale "show this instead" (an undo still outstanding when the
-   *    colleague's edit arrived) keeps masking the resolved note — the surface silently disagrees
-   *    with the log's single head. Pinned red/green by the undo × resolve tests below.
-   *
-   * The diff records the merge node as the id's new state. What the per-id diff model CANNOT
-   * express is the OTHER competing head: undoing a resolution restores whichever record the
-   * surface showed last, not both plural heads. That approximation is asserted by test, not
-   * silent. Throws (via `session.resolve`) when the id is not actually conflicted.
-   */
+  /** Settle a conflict. Undo opens it again, with both versions. */
   resolveNote(logicalId: LogicalId, choice: ResolveChoice = {}): void {
-    const shown = this.notes().find((n) => n.logicalId === logicalId);
+    const was = this.session.conflictHeads(logicalId);
     this.session.resolve(logicalId, choice);
-    this.selfRevisions += 1; // a resolution appends exactly one merge node (D)
-    const merged = this.headOf(logicalId)!;
-    // Direct delete, NOT setOverlay: the merged head may legitimately differ from everything the
-    // overlay was deciding between, and the drop-agreement check must not resurrect a stale row.
-    this.overlay.delete(logicalId);
-    this.composed = null;
-    this.accumulate({
-      ...emptyDiff<LogicalId, AnnotationRecord>(),
-      ...(shown !== undefined
-        ? { updated: { [logicalId]: [shown, merged] } as Record<LogicalId, [AnnotationRecord, AnnotationRecord]> }
-        : { added: { [logicalId]: merged } as Record<LogicalId, AnnotationRecord> }),
-    });
+    this.changed(logicalId, was);
   }
 
-  // ── Beside the history ──
-  // An act that has an Undo of its own is no step here, or it could be taken back twice. The steps that are here
-  // stay right all the same: `applyDiff` takes back only what a step changed.
-
-  // A note that an undo hides changes too, in the log, and stays hidden.
-
-  /** Edit the note as it is shown. Returns the change, for `putBack`. */
-  editBeside(logicalId: LogicalId, changes: NoteEdit): { was: AnnotationRecord; wrote: AnnotationRecord } {
-    const was = this.shownHead(logicalId) ?? this.headOf(logicalId)!;
-    this.session.editNote(logicalId, changes, was);
-    this.stored(logicalId);
-    return { was, wrote: this.headOf(logicalId)! };
-  }
-
-  /** Delete the note. Returns what was there. */
-  deleteBeside(logicalId: LogicalId): AnnotationRecord {
-    const head = this.headOf(logicalId)!, was = this.shownHead(logicalId) ?? head;
-    if (!head.deleted) this.session.deleteNote(logicalId);
-    this.stored(logicalId, head.deleted ? 0 : 1);
-    return was;
-  }
-
-  /** Store the note as it is in `was`: a change or a delete beside the history is taken back. No edit, so editor and
-   *  time are those of `was`. */
-  restoreBeside(logicalId: LogicalId, was: AnnotationRecord): void {
-    this.session.restoreNote(logicalId, was);
-    this.stored(logicalId);
-  }
-
-  /** The log has the version to show now, but a hidden note stays hidden. */
-  private stored(logicalId: LogicalId, versions = 1): void {
-    this.selfRevisions += versions;
-    if (this.overlay.get(logicalId)?.present) this.overlay.delete(logicalId);
-    this.composed = null;
+  /** Run changes that are one act with an Undo of its own. They are no step here, or they could be taken back twice.
+   *  Give the returned step to `takeBack`. */
+  aside(act: () => void): Step {
+    const pending = this.pending, step = (this.pending = new Map());
+    this.isAside = true;
+    try { act(); } finally {
+      this.pending = pending;
+      this.isAside = false;
+    }
+    return step;
   }
 
   // ── History ──
 
-  /** Name a stopping point. Flushes what has accumulated since the last mark as ONE undo entry.
-   *  Composite-gesture habit (feasibility rec 2): a drag handler marks at gesture START and
-   *  commits once at gesture END, so a 300-move drag is one undo step — the pending diff already
-   *  squashes the moves. This method is also SAFE to call unconditionally: when nothing has
-   *  accumulated since the last stop, the call is a no-op instead of stacking a redundant
-   *  boundary, so an empty gesture (or a double-armed handler) cannot fragment history. */
-  mark(id: string): void {
-    this.flushPending();
-    const top = this.undos[this.undos.length - 1];
-    if (top?.type === "stop") return;
-    this.pushUndo({ type: "stop", id });
+  /** End the step: what comes now is a new one. */
+  mark(): void {
+    if (this.pending.size === 0) return;
+    this.pushUndo(this.pending);
+    this.pending = new Map();
   }
 
-  /** Reverse the most recent block of changes, back to (and consuming) the nearest mark.
-   *  Pushes what it undid onto the redo stack. */
   undo(): void {
-    this.flushPending();
-    const undone = this.popAndReverse();
-    if (undone !== null) this.redos.push(undone);
+    this.mark();
+    const done = this.takeNewest(this.undos);
+    if (done) this.redos.push(done);
   }
 
-  /** Re-apply the most recently undone block. */
   redo(): void {
-    const diff = this.redos.pop();
-    if (diff === undefined) return;
-    this.mark("redo");
-    const done = this.applyDiff(diff);
-    if (!isEmptyDiff(done)) this.pushUndo({ type: "diff", diff: done });
+    const done = this.takeNewest(this.redos);
+    if (done) this.pushUndo(done);
   }
 
-  /** Re-baseline the bypass tripwire after a legitimate LOG-LEVEL mutation that by design does
-   *  not go through this manager: `importChanges` (merge). The studio wrapper calls it right
-   *  after the merge; without it the next `notes()` read would report the merge's revisions as
-   *  bypassed mutations. Undo of a merge is not offered — the overlay's per-id decisions already
-   *  survive one (pinned by test). */
-  resyncLog(): void {
-    this.observedRevision = this.session.revision.get();
-    this.selfRevisions = 0;
+  get canUndo(): boolean { return this.pending.size > 0 || this.undos.length > 0; }
+  get canRedo(): boolean { return this.redos.length > 0; }
+
+  /** Take back what is left of a step. Returns the step that this was, so to take that one back is to redo. */
+  takeBack(step: Step): Step {
+    const done = new Map<LogicalId, { was: Heads; wrote: Heads }>();
+    for (const [id, change] of step) {
+      const back = this.wayBack(id, change);
+      if (!back) continue;
+      const wrote = back.to === "deleted"
+        ? [this.session.deleteNote(id, back.from[0])]
+        : back.to.map((note) => this.session.restoreNote(id, this.asStored(note), back.from));
+      this.expectedRevision += wrote.length;
+      for (const note of wrote) this.own.add(note.rev);
+      done.set(id, { was: back.from, wrote });
+    }
+    return done;
   }
 
-  get canUndo(): boolean {
-    return !isEmptyDiff(this.pending) || this.undos.some((e) => e.type === "diff");
+  /** Is anything of the step there to take back? */
+  isLeft(step: Step): boolean {
+    for (const [id, change] of step) if (this.wayBack(id, change)) return true;
+    return false;
   }
 
-  get canRedo(): boolean {
-    return this.redos.length > 0;
-  }
-
-  // ── Projection ──
-
-  /** The live notes the editing surface should draw — the session's heads with the overlay applied.
-   *  Identical (by identity) to `session.notes()` whenever nothing is undone. */
+  /** The live notes, straight from the session. */
   notes(): AnnotationRecord[] {
     this.observeLog();
-    const base = this.session.notes();
-    if (this.overlay.size === 0) return base;
-    if (this.composed !== null && this.composedBase === base) return this.composed;
-
-    const out: AnnotationRecord[] = [];
-    const seen = new Set<LogicalId>();
-    for (const head of base) {
-      const o = this.overlay.get(head.logicalId);
-      // One decision per logicalId, even against PLURAL heads: a live conflict projects BOTH
-      // competing heads (C6, honest degradation), but an overlay entry is a per-id verdict —
-      // emitting it once per head row would duplicate it. No entry → both heads show, unchanged.
-      if (o !== undefined && seen.has(head.logicalId)) continue;
-      seen.add(head.logicalId);
-      if (o === undefined) out.push(head);
-      else if (o.present) out.push(o.record);
-    }
-    // Records the overlay reinstates that the session no longer projects (an undone delete).
-    for (const [id, o] of this.overlay) {
-      if (o.present && !seen.has(id)) out.push(o.record);
-    }
-    // Re-establish projection order: an overlay can reinstate a record the session no longer emits.
-    out.sort(cmpRecord);
-    this.composed = out;
-    this.composedBase = base;
-    return out;
+    return this.session.notes();
   }
 
-  /** The working (logicalId-keyed) WADM surface, over the undo-aware projection.
-   *  One shared projection with `AnnotationSession.workingAnnotations` — `recordsToWorking`
-   *  (spine/serialize.ts), whose carry sentinel guards both callers. The head source differs:
-   *  this composes `notes()` (session heads + the overlay), so an undone delete re-shows the
-   *  reinstated record. */
-  workingAnnotations(): W3CAnnotation[] {
-    return recordsToWorking(this.notes());
+  /** `importChanges` is the one change that does not come through here. Call this after it, or `notes()` reports it. */
+  resyncLog(): void {
+    this.expectedRevision = this.session.revision.get();
   }
 
   // ── Internals ──
 
-  /** The ring cap lives here, at the only door onto the undo stack. Trim is in BLOCKS (diff
-   *  entries), not raw entries: a stop dropped with its block is depth lost, but a stop kept
-   *  while its block drops would leave leading stops that mean nothing. */
-  private pushUndo(entry: Entry): void {
-    this.undos.push(entry);
-    if (entry.type === "diff") this.depth += 1;
-    while (this.depth > this.limit) {
-      const dropped = this.undos.shift();
-      if (dropped?.type === "diff") this.depth -= 1;
+  /** Which versions to put in place of which, to take one change of one note back. Null when there is nothing to take
+   *  back: somebody deleted the note since, or changed the same thing, or a colleague's text would go with the note. */
+  private wayBack(id: LogicalId, { was, wrote }: { was: Heads; wrote: Heads }): { from: Heads; to: Heads | "deleted" } | null {
+    const heads = this.session.conflictHeads(id);
+    if (wrote.length > 1) {
+      // An Undo had opened a conflict again. Settle it as before, but only if it is still that conflict.
+      const isSame = heads.length === wrote.length && wrote.every((w) => heads.some((h) => standsFor(h, w)));
+      return isSame ? { from: heads, to: was } : null;
     }
+    // A colleague's version can compete with the one from here. Then the step takes back its own side only, and the
+    // colleague's text stays to be chosen.
+    const now = heads.length === 1 ? heads[0]! : heads.find((h) => standsFor(h, wrote[0]!));
+    if (!now) return null;
+    const from = [now];
+    if (isGone(was)) {
+      if (now.deleted || (heads.length === 1 && this.othersWroteSince(id, wrote[0]!))) return null;
+      return { from, to: was.length > 0 ? was : "deleted" };
+    }
+    if (now.deleted) return wrote[0]!.deleted ? { from, to: was } : null;
+    if (wrote[0]!.deleted) return null;
+    if (was.length === 1) {
+      const note = putBack(now, wrote[0]!, was[0]!);
+      return note === now ? null : { from, to: [note] };
+    }
+    // Both versions compete again. What was changed after the choice goes to both of them.
+    const sides = was.map((side) => (side.deleted ? side : putBack(now, wrote[0]!, side)));
+    return sides.every((side) => side === now) ? null : { from, to: sides };
   }
 
-  /** The tripwire read. Runs on every `notes()` — O(1): one atom get and an integer compare,
-   *  nothing that touches the log (reading `entries` here would materialize the session's frozen
-   *  snapshot on the per-edit path, which the head-index work exists to keep off it). */
+  /** O(versions of this note). */
+  private othersWroteSince(id: LogicalId, wrote: AnnotationRecord): boolean {
+    const versions = this.session.versionsOf(id);
+    return versions.slice(versions.findIndex((v) => v.rev === wrote.rev) + 1).some((v) => !this.own.has(v.rev));
+  }
+
+  /** Take back the newest step of which something is left. The steps above it have nothing to take back. */
+  private takeNewest(steps: Step[]): Step | null {
+    for (let step = steps.pop(); step; step = steps.pop()) {
+      const done = this.takeBack(step);
+      if (done.size > 0) return done;
+    }
+    return null;
+  }
+
+  private pushUndo(step: Step): void {
+    this.undos.push(step);
+    if (this.undos.length > this.limit) this.undos.shift();
+  }
+
+  /** One change is in the log. It ends what can be redone, unless it is no step here. */
+  private changed(id: LogicalId, was: Heads): void {
+    this.expectedRevision += 1; // each of the four changes appends one version
+    const wrote = this.session.conflictHeads(id), before = this.pending.get(id)?.was ?? was;
+    this.own.add(wrote[0]!.rev);
+    if (isGone(before) && isGone(wrote)) this.pending.delete(id); // made and deleted in one step
+    else this.pending.set(id, { was: before, wrote });
+    if (!this.isAside) this.redos.length = 0;
+  }
+
+  /** A change that skips this class cannot be undone, and nothing on the screen would say so. O(1). */
   private observeLog(): void {
-    const rev = this.session.revision.get();
-    const delta = rev - this.observedRevision;
-    if (delta > this.selfRevisions) {
-      // The tripwire IS the feature: a bypassed mutation
-      // fails silently on the surface, so it must be loud somewhere.
+    const revision = this.session.revision.get(), extra = revision - this.expectedRevision;
+    this.expectedRevision = revision;
+    if (extra > 0) {
       console.error(
-        `AnnotationUndoManager: ${delta - this.selfRevisions} session mutation(s) did not go through ` +
-        `this manager — the edit(s) are in the log but missing from undo history. Route note ` +
-        `mutations through createNote/editNote/deleteNote/resolveNote, or call resyncLog() after importChanges.`,
+        `AnnotationUndoManager: ${extra} session mutation(s) did not go through this manager, so Undo does not know ` +
+        `them. Route note mutations through createNote/editNote/deleteNote/resolveNote, or call resyncLog() after importChanges.`,
       );
     }
-    this.observedRevision = rev;
-    this.selfRevisions = 0;
-  }
-
-  /** The single head of a logicalId, or undefined when it is absent or conflicted.
-   *  `conflictHeads` is `HeadIndex.headsOf` — an O(1) map read, NOT a log scan. */
-  private headOf(logicalId: LogicalId): AnnotationRecord | undefined {
-    const heads = this.session.conflictHeads(logicalId);
-    return heads.length === 1 ? heads[0] : undefined;
-  }
-
-  /** Authoring follows the displayed revision, with the normal O(1) head fast path. */
-  private shownHead(logicalId: LogicalId): AnnotationRecord | undefined {
-    const shown = this.overlay.get(logicalId);
-    if (shown) return shown.present ? shown.record : undefined;
-    const head = this.headOf(logicalId);
-    return head?.deleted ? undefined : head;
-  }
-
-  /** What is shown, for a step of this history. Of two competing heads neither is it, so then the step decides for
-   *  the whole note, from its own record. */
-  private shownOr(logicalId: LogicalId, own: AnnotationRecord): AnnotationRecord | undefined {
-    const inConflict = !this.overlay.has(logicalId) && this.session.conflictHeads(logicalId).length > 1;
-    return inConflict ? own : this.shownHead(logicalId);
-  }
-
-  /** Record one mutation. A new edit invalidates the redo stack (tldraw's `Recording` mode). */
-  private accumulate(diff: NoteDiff): void {
-    squashRecordDiffsMutable(this.pending, [diff]);
-    this.redos.length = 0;
-  }
-
-  private flushPending(): void {
-    if (isEmptyDiff(this.pending)) return;
-    this.pushUndo({ type: "diff", diff: this.pending });
-    this.pending = emptyDiff();
-  }
-
-  /**
-   * Pop entries off the undo stack, reverse-applying each diff, until a stop is consumed or the
-   * stack runs out. Returns the FORWARD diff of everything undone, for the redo stack — or null
-   * if nothing was undone.
-   */
-  private popAndReverse(): NoteDiff | null {
-    let forward: NoteDiff = emptyDiff();
-    let touched = false;
-    while (this.undos.length > 0) {
-      const entry = this.undos.pop()!;
-      if (entry.type === "stop") {
-        // A mark ENDS the block only once something has been undone. A mark sitting on
-        // top of the stack (mark() called with nothing since) would otherwise make undo() a no-op —
-        // and "I marked, then pressed undo" must still reverse the block before the mark.
-        if (touched) break;
-        continue;
-      }
-      const undone = this.applyDiff(reverseRecordsDiff(entry.diff));
-      if (isEmptyDiff(undone)) continue; // nothing of this step is left, so the press is for the one before it
-      const redo: NoteDiff = emptyDiff();
-      squashRecordDiffsMutable(redo, [reverseRecordsDiff(undone), forward]); // the older step comes first again
-      forward = redo;
-      touched = true;
-    }
-    return touched ? forward : null;
-  }
-
-  /** Move the overlay by one diff, and return what that changed. Never touches the log. A note can have changed
-   *  beside this history since the diff was made, so an update puts back its own fields only (`putBack`), and the
-   *  returned diff has the records that were really shown: the way back must not lose the other change either. */
-  private applyDiff(diff: NoteDiff): NoteDiff {
-    const done: NoteDiff = emptyDiff();
-    for (const k in diff.added) {
-      const id = k as LogicalId, record = diff.added[id]!;
-      if (this.shownHead(id)) continue; // it is back already
-      this.setOverlay(id, { present: true, record });
-      done.added[id] = record;
-    }
-    for (const k in diff.updated) {
-      const id = k as LogicalId, [wrote, was] = diff.updated[id]!;
-      const now = this.shownOr(id, wrote);
-      if (!now) continue; // deleted since
-      const next = putBack(now, wrote, was);
-      if (next === now) continue;
-      this.setOverlay(id, { present: true, record: next });
-      done.updated[id] = [now, next];
-    }
-    for (const k in diff.removed) {
-      const id = k as LogicalId, now = this.shownOr(id, diff.removed[id]!);
-      if (!now) continue;
-      this.setOverlay(id, { present: false });
-      done.removed[id] = now;
-    }
-    this.composed = null;
-    return done;
-  }
-
-  /** Write one overlay decision — or DROP it when it already agrees with what the session projects,
-   *  so an overlay entry exists only where the surface genuinely diverges from the log's heads. */
-  private setOverlay(logicalId: LogicalId, next: Presence): void {
-    const head = this.headOf(logicalId);
-    const sessionShows = head !== undefined && !head.deleted ? head : undefined;
-    if (next.present ? next.record === sessionShows : sessionShows === undefined) {
-      this.overlay.delete(logicalId);
-      return;
-    }
-    this.overlay.set(logicalId, next);
   }
 }
