@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { trackErrors } from "./track-errors.js";
 import { outputFolder } from "./output-folder.js";
+import { answerReplace } from "./replace-answer.js";
 
 // Core-loop gate (Archie-c9ac). Drives the REAL Studio App through a real browser to prove the
 // author's central path end-to-end: CREATE a note → PUBLISH locally → the published ARTIFACT carries
@@ -166,9 +167,11 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
     // Change the default path in both specs, and keep the two in one job.
     await download.saveAs(process.env.ARCHIE_FLOW014_ZIP || join(tmpdir(), "archie-flow014-exported.archie.zip")); // FLOW-014 in the Viewer opens it
     await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles(zipPath!);
-    await expect(page.getByRole("button", { name: /Rosettes/ }).first()).toBeVisible({ timeout: 15_000 });
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: /Rosettes/ }).first().click();
+    await answerReplace(page);
+    // Not the exhibit's name: the library before it has that too, and its note would pass for the reopened one.
+    await expect(page.getByText(/Living in file/)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: /Rosettes \(copy\)/ }).first().click();
+    await page.getByRole("button", { name: /^1 f85v/ }).click();
     await expect(page.getByText(body, { exact: true })).toBeVisible({ timeout: 15_000 });
 
     expect(errs.pageErrors, `uncaught errors: ${errs.pageErrors.join(" | ")}`).toEqual([]);

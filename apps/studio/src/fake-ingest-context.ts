@@ -76,7 +76,7 @@ export function makeCtx(overrides: Partial<IngestContext> = {}) {
     openExhibit: async (slug: string) => { currentSlug = slug; },
     bump: () => {},
     finishReplace: () => {},
-    confirmReplace: () => true,
+    confirmReplace: async () => true,
     alert: (msg: string) => alerts.push(msg),
     ...overrides,
   };

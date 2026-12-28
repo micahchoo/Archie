@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
+import { answerReplace } from "./replace-answer.js";
 
 // THE SPLIT ENTRY POINT (Q-15) — one header control, two verbs.
 //
@@ -59,7 +60,6 @@ test("Publish and Export ask for a name once per visit; another person's library
   const exportCopy = page.locator('[data-action="export-a-copy"]');
   const skip = ask.getByRole("button", { name: "Skip for now" });
 
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.addInitScript(() => { // native pickers cannot be driven; without them Studio downloads and uploads
     delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker;
   });
@@ -99,6 +99,7 @@ test("Publish and Export ask for a name once per visit; another person's library
   await page.keyboard.press("Escape");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), openLibrary.click()]);
   await chooser.setFiles({ name: "ada.archie.zip", mimeType: "application/zip", buffer: adasLibrary });
+  await answerReplace(page);
   await expect(ask).toBeVisible({ timeout: 60_000 });
   await skip.click();
 

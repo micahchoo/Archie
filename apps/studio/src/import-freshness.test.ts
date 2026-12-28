@@ -46,8 +46,8 @@ describe("computeImportFreshness — pure watermark math", () => {
 });
 
 describe("freshnessBadgeText — the badge-render predicate", () => {
-  it("renders '+N since your last import' when a watermark carries a positive delta", () => {
-    expect(freshnessBadgeText({ baseline: 5, delta: 5 })).toBe("+5 since your last import");
+  it("says how many notes are new when a watermark carries a positive delta", () => {
+    expect(freshnessBadgeText({ baseline: 5, delta: 5 })).toBe("5 new notes");
   });
   it("is null with no watermark at all (no import has ever happened)", () => {
     expect(freshnessBadgeText(null)).toBeNull();

@@ -1,4 +1,4 @@
-// Import freshness — the per-exhibit "+N since your last import" library-card badge (Archie-abf9,
+// Import freshness — the per-exhibit "2 new notes" library-card badge (Archie-abf9,
 // decision Archie-d71c part 3c). APP-LOCAL watermark chrome, same posture as collab-attribution.ts's
 // header: it reads only the log's existing `lastEditor` stamps (via collab.ts's collabBreakdown,
 // reused rather than re-implemented — same counting rule the ⑧ summary panel already uses: heads
@@ -33,7 +33,7 @@ export function othersLiveNoteCount(log: AnnotationLog, you: ClientId): number {
 /** Pure: given the previously stored baseline (undefined = no prior import recorded for this exhibit)
  *  and the freshly-imported log's current others'-note count, compute the watermark to store next and
  *  the delta this import's badge should show. A FIRST import establishes the baseline silently
- *  (delta 0): "+N since your last import" presupposes a prior import, so there is nothing truthful
+ *  (delta 0): "new" presupposes a prior import, so there is nothing truthful
  *  to claim yet. */
 export function computeImportFreshness(previousBaseline: number | undefined, currentOthersCount: number): ImportFreshness {
   if (previousBaseline === undefined) return { baseline: currentOthersCount, delta: 0 };
@@ -45,7 +45,7 @@ export function computeImportFreshness(previousBaseline: number | undefined, cur
  *  colleague has happened" AND actually brought something new. */
 export function freshnessBadgeText(freshness: ImportFreshness | null | undefined): string | null {
   if (!freshness || freshness.delta <= 0) return null;
-  return `+${freshness.delta} since your last import`;
+  return `${freshness.delta} new note${freshness.delta === 1 ? "" : "s"}`;
 }
 
 // Private mode or disabled storage reads as "no watermark" (persisted.ts).
