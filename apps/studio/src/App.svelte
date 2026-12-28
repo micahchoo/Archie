@@ -43,11 +43,11 @@
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
-    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, parseTimeFragment, formatClock, matchesTitle, importTranscript, thumbnailUrl,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, formatClock, matchesTitle, importTranscript, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     READING_PALETTE,
     DZI_TILE_SIZE,
-    type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
+    type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import { formatZoomRatio, type DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
@@ -92,7 +92,7 @@
   import { narrativeCueReducer } from "./narrative-cue-reducer.js";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
-  import { DEFAULT_EXHIBITS, seededFor, BASE, timeSel } from "./seed-data.js";
+  import { DEFAULT_EXHIBITS, seededFor, BASE } from "./seed-data.js";
   // Light module by design — reading the remembered deploy URL must not pull the lazy deploy bundle
   // into the startup graph (see deploy/remembered.ts's header).
   import { openLibrarySiteId, publishBaseFor } from "./deploy/remembered.js";
@@ -1626,6 +1626,9 @@
     if (scope === "whole") {
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
+    } else if (isAvCurrent) {
+      const start = avEditor?.playhead() ?? 0;
+      applyTime({ start, end: start + MOMENT_SECONDS });
     } else {
       // "Draw a region" (whole→region) OR "Redraw bounds" (replace a region): arm a draw that re-targets
       // THIS note. Default to a box; the toolbar can switch to Outline before drawing (retarget persists).
@@ -1657,11 +1660,14 @@
     }
     undoWire.deleteNote(id as LogicalId); if (vs.selected === id) vs.selected = null; if (vs.editing === id) vs.editing = null;
   };
+  const MOMENT_SECONDS = 5;
+  const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
+  let avEditor = $state<{ playhead: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
   // Without an `end` the author marked no range: the note is about this moment, and gets five seconds.
   function onCreateTime(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
-    const until = end ?? start + 5;
+    const until = end ?? start + MOMENT_SECONDS;
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
     const value = box ? mediaFragmentValue({ time: { start, end: until }, box, unit: "percent" }) : timeFragmentValue(start, until);
     if (framingSectionId) {
@@ -1671,8 +1677,8 @@
       return;
     }
     closeNote();
-    const target = { type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) };
-    const id = undoWire.createNote({ target, body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing" });
+    const reading = rdg.newNoteReading();
+    const id = undoWire.createNote({ target: recordingTarget(value), body: [{ type: "TextualBody", value: "", purpose: "supplementing" }], motivation: "supplementing", ...(reading !== undefined ? { reading } : {}) });
     if (end === undefined && !box) onePressNote = { id, place: value };
     vs.selected = id;
   }
@@ -1682,9 +1688,10 @@
   function onImportTranscript(text: string) {
     const cued = importTranscript([], text, { source: vs.canvasId, lastEditor: author });
     const n = cued.length;
-    undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}) }); } });
+    const reading = rdg.newNoteReading();
+    undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}), ...(reading !== undefined ? { reading } : {}) }); } });
     if (n > 0) {
-      importNote = { message: `Added ${n} note${n === 1 ? "" : "s"} from your captions.`, ok: true };
+      importNote = { message: `Added ${n} note${n === 1 ? "" : "s"} from your captions${reading === undefined ? "" : ` to “${model.activeReadingLabel}”`}.`, ok: true };
     } else {
       // parseCues found no `-->` cue lines — a malformed file or the wrong format entirely. Without
       // this, an unparseable .vtt/.srt gave zero feedback: no alert, no toast (tend Issue 7, NEGSPACE
@@ -1742,10 +1749,11 @@
     undoWire.editNote(vs.editing as LogicalId, { body }); // reading carries forward; change it via setNoteReading
   }
   // AV note time range (for the WADM form's conditional time fieldset). Null for image (xywh) notes.
-  const timeOf = (r: AnnotationRecord) => parseTimeFragment(selectorValue(r));
-  function applyTime(start: number, end: number) {
-    if (!vs.editing) return;
-    undoWire.editNote(vs.editing as LogicalId, { target: timeSel(vs.canvasId, Math.max(0, start), Math.max(start, end)) });
+  const timeOf = (r: AnnotationRecord) => mediaFragmentOfAnnotation(r).time ?? null;
+  // A note on a video can also have a box, which stays.
+  function applyTime(time: TimeRange) {
+    if (!vs.editing || !model.sel) return;
+    undoWire.editNote(vs.editing as LogicalId, { target: recordingTarget(mediaFragmentValue({ ...mediaFragmentOfAnnotation(model.sel), time })) });
   }
 
   // --- ⌘K intra-Library linking: cite another note/exhibit into the Comment ---
@@ -2364,11 +2372,14 @@
   {/if}
 
   <div class="body">
+    {#snippet filingInto()}
+      <span class="ts-into" title="New notes go to the reading you chose in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+    {/snippet}
     <!-- ONE WADM form definition (ADR-0006) — never forked. The inspector's selected note card expands in
          place by {@render}-ing this snippet (Archie-d48e). Declared at .body scope so the inspector site can
          reach it; a single definition keeps the edit form identical wherever it hosts. -->
     {#snippet noteForm()}
-      <NoteEditor sel={model.sel!} editing={vs.editing!} {currentReadings} bind:commentEl
+      <NoteEditor sel={model.sel!} editing={vs.editing!} recording={isAvCurrent} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf}
         {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} {closeNote} {ondelete} undo={() => undoWire.undo()}
         coLocatedIndex={model.coLocatedIndex} coLocatedCount={model.coLocated.length} cycleCoLocated={model.cycleCoLocated} />
@@ -2585,7 +2596,7 @@
                  panel). Hidden WHILE drawing (creating) — the status strip shows its own "filing into" then,
                  so keeping this would double it (review nit Archie-d48e). -->
             {#if !vs.creating}
-              <span class="ts-into" title="New notes file into the active reading — set the pen (✎) in the Readings panel.">filing into <span class="ts-rd" style={`border-color:${model.activeReadingColour}`}><span class="ts-rd-num" aria-hidden="true">{readingBadge(rdg.active, readingIds)}</span> {model.activeReadingLabel}</span></span>
+              {@render filingInto()}
             {/if}
             <!-- Scale cue (Archie-93fd): HOW FAR IN, the locator's missing companion. Quiet chrome ON
                  the tool strip's own row — never floating over the artefact (Archie-a9fc, same rule this
@@ -2609,9 +2620,10 @@
           <!-- AV object → temporal editor (remount on object switch so the media element reloads). -->
           {#key vs.canvasId}
             {#if AvEditorLazy.current}
-              <AvEditorLazy.current source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
+              <AvEditorLazy.current bind:this={avEditor} source={currentSource} label={vs.current.label} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} bind:selected={vs.selected} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
+                destination={currentReadings.length ? filingInto : undefined}
                 onimporterror={(msg) => (importNote = { message: msg, ok: false })}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
@@ -3007,9 +3019,9 @@
   /* Right-aligned group (review Archie-93fd): the filing-into echo AND the scale cue share the strip's
      trailing edge — one auto-margin group instead of two competing ones. */
   .tool-strip .ts-right { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-3); }
-  .tool-strip .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
-  .tool-strip .ts-rd { font-weight: 500; letter-spacing: 0; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); padding: 1px var(--space-2); }
-  .tool-strip .ts-rd .ts-rd-num { font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
+  .ts-into { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); letter-spacing: 0.04em; color: var(--ink-canvas-secondary); }
+  .ts-rd { font-weight: 500; letter-spacing: 0; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-left-width: 3px; border-radius: var(--radius-sm); padding: 1px var(--space-2); }
+  .ts-rd .ts-rd-num { font-family: var(--font-mono); color: var(--ink-canvas-secondary); }
   /* Scale cue (Archie-93fd) — quiet: small mono figure, muted ink (not the strip's ink-primary text),
      no border/fill/shadow. Deliberately the LEAST visually weighted thing on the strip — it answers a
      question ("how far in?") nobody has to ask most of the time. */

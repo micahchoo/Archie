@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expectNoteSaved, persistedTargets } from './persisted-targets.js';
@@ -73,7 +73,7 @@ test('STU-ANN-013A/D audio seeks and plays, and takes a whole-recording note', a
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Whole recording' }).click();
   const editor = page.locator('.note-editor-region');
-  await expect(editor).toContainText('The whole object (no region)');
+  await expect(editor).toContainText('The whole recording');
   await editor.getByRole('textbox').first().fill('Whole audio persisted');
   await editor.getByRole('button', { name: 'Done' }).click();
   await expectNoteSaved(page, 'Whole audio persisted');
@@ -126,4 +126,81 @@ test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval
   expect(boxValues?.[1]).toBeGreaterThanOrEqual(0);
   expect((boxValues?.[0] ?? 0) + (boxValues?.[2] ?? 0)).toBeLessThanOrEqual(100);
   expect((boxValues?.[1] ?? 0) + (boxValues?.[3] ?? 0)).toBeLessThanOrEqual(100);
+});
+
+const editorOf = (page: Page) => page.locator('.note-editor-region');
+const selectors = async (page: Page) => (await persistedTargets(page)).map((n) => n.target?.selector?.value);
+
+test('every new note on a recording goes to the reading in use, and the player says which one that is', async ({ page }) => {
+  await openAv(page, 'audio');
+  await page.getByRole('button', { name: /NEW READING/i }).click();
+  await page.getByRole('textbox', { name: 'New reading name' }).fill('Oral history');
+  await page.getByRole('dialog').getByRole('button', { name: /Add/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('radio', { name: /Oral history/ }).check();
+  await expect(page.locator('.markbar')).toContainText(/filing into.*Oral history/);
+
+  await page.getByRole('button', { name: /Add note/ }).click();
+  await editorOf(page).getByRole('textbox').first().fill('A moment');
+  await editorOf(page).getByRole('button', { name: 'Done' }).click();
+  await page.locator('.import input[type="file"]').setInputFiles({ name: 'clip.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello there\n') });
+  await expect(page.getByText('Added 1 note from your captions to “Oral history”.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Notes on this object' }).getByText(/Oral history/)).toHaveCount(2);
+});
+
+test('a wrong time is refused with a reason, and the note keeps its time', async ({ page }) => {
+  await openAv(page, 'audio');
+  await page.getByRole('button', { name: /Add note/ }).click();
+  const start = editorOf(page).getByLabel('Start'), end = editorOf(page).getByLabel('End'), reason = editorOf(page).getByRole('alert');
+  await end.fill('0:03.5');
+  await end.press('Tab');
+  await expect(end).toHaveValue('0:03');
+  await start.fill('0:01');
+  await start.press('Tab');
+  await expect.poll(() => selectors(page)).toEqual(['t=1,3.5']);
+
+  for (const [field, typed, kept, why] of [
+    [end, 'abc', '0:03', /Type minutes and seconds, like 1:30\. The end is still 0:03\./],
+    [end, '0:00', '0:03', /The end must be after the start/],
+    [start, '0:04', '0:01', /change the end first\. The start is still 0:01\./],
+  ] as const) {
+    await field.fill(typed);
+    await field.press('Tab');
+    await expect(reason).toHaveText(why);
+    await expect(field).toHaveValue(kept);
+  }
+  // Done takes a time that is still being typed, so it must not close over a refusal.
+  await end.fill('soon');
+  await editorOf(page).getByRole('button', { name: 'Done' }).click();
+  await expect(reason).toHaveText(/The end is still 0:03/);
+  await end.fill('0:02');
+  await expect(end).toBeFocused();
+  await editorOf(page).getByRole('button', { name: 'Done' }).click();
+  await expect(editorOf(page)).toHaveCount(0);
+  await expect.poll(() => selectors(page)).toEqual(['t=1,2']);
+});
+
+test('a video note keeps its box when its time changes, and its place is never asked for on an image', async ({ page }) => {
+  await openAv(page, 'video');
+  const frame = await page.locator('.frame-overlay').boundingBox();
+  if (!frame) throw new Error('video frame overlay has no geometry');
+  await page.mouse.move(frame.x + frame.width * .2, frame.y + frame.height * .2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width * .7, frame.y + frame.height * .7, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: /Add note/ }).click();
+  await expect.poll(() => selectors(page)).toEqual([expect.stringMatching(/^t=0,5&xywh=percent:/)]);
+  const box = (await selectors(page))[0].split('&')[1];
+
+  await editorOf(page).getByLabel('End').fill('0:01');
+  await editorOf(page).getByLabel('End').press('Tab');
+  await expect.poll(() => selectors(page)).toEqual([`t=0,1&${box}`]);
+
+  await expect(editorOf(page).getByRole('button', { name: /Redraw|Draw a region/ })).toHaveCount(0);
+  await editorOf(page).getByRole('button', { name: 'Use the whole recording' }).click();
+  await expect(editorOf(page).getByLabel('Start')).toHaveCount(0);
+  await editorOf(page).getByRole('button', { name: 'Give it a time' }).click();
+  await expect(editorOf(page).getByLabel('Start')).toBeFocused();
+  await expect(page.getByText(/on the image/)).toHaveCount(0);
+  await expect.poll(() => selectors(page)).toEqual(['t=0,5']);
 });

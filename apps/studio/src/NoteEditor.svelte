@@ -13,20 +13,25 @@
  // The textarea element is exposed via `bind:commentEl` so App's ⌘K cite-splice (citeIntoComment) and
  // its commit-on-close can read the live value / caret. The reader helpers (commentOf/tagsOf/timeOf)
  // and the mutating actions arrive as props — this component is presentation, the logic stays in App.
+ import { tick } from "svelte";
  import { formatClock } from "@render/core";
  import type {
   AnnotationRecord,
   Reading,
   Emphasis,
+  TimeRange,
  } from "@render/core";
  import { readingBadge } from "./reading-index.js";
  import { matches } from "./shortcuts.js";
+ import { parseClock } from "./typed-time.js";
 
  interface Props {
   /** The selected record being edited (the WADM form is keyed to it). */
   sel: AnnotationRecord;
   /** The editing logicalId (for the Delete action — non-null while this form shows). */
   editing: string;
+  /** The note is on audio or video: its place is a time, which the fields change, and there is nothing to draw. */
+  recording: boolean;
   /** The exhibit's readings (the Reading <select> options). */
   currentReadings: Reading[];
   /** The comment textarea element — bound out so App's cite-splice + commit-on-close reach it. */
@@ -34,13 +39,14 @@
   // Reader helpers (pure projections off the record) — injected so logic stays in App / core.
   commentOf: (r: AnnotationRecord) => string;
   tagsOf: (r: AnnotationRecord) => string[];
-  timeOf: (r: AnnotationRecord) => { start: number; end?: number } | null;
+  timeOf: (r: AnnotationRecord) => TimeRange | null;
   // Mutating actions (all route through the live session in App).
   applyForm: (comment: string, tagsCsv: string) => void;
-  applyTime: (start: number, end: number) => void;
+  applyTime: (time: TimeRange) => void;
   setNoteReading: (reading: string | null) => void;
   setNoteEmphasis: (emphasis: Emphasis) => void;
-  /** Change this note's scope (ADR-0018): "whole" drops its region → whole-object; "region" arms a draw. */
+  /** Change this note's scope (ADR-0018): "whole" drops its region → whole-object; "region" arms a draw,
+   *  or on a recording gives it a time. */
   setNoteScope: (scope: "whole" | "region") => void;
   /** Co-located note stack (overlapping hitboxes): 0-based index of the open note + total count at this
    *  spot + a cycler — so stacked notes (e.g. the cipher/hoax/abjad reading notes on one region) are reachable. */
@@ -57,6 +63,7 @@
  let {
   sel,
   editing,
+  recording,
   currentReadings,
   commentEl = $bindable(null),
   commentOf,
@@ -100,15 +107,38 @@
  const emphasis = $derived<Emphasis>(sel.emphasis ?? "normal");
  const trange = $derived(timeOf(sel));
 
- // mm:ss → seconds for the AV time fieldset (listening notes are second-precision). Parse is tolerant:
- // "1:30" or bare "90" both work.
- function parseMMSS(v: string): number {
-  const t = v.trim();
-  if (t.includes(":")) {
-   const [m, s] = t.split(":");
-   return (parseInt(m || "0", 10) || 0) * 60 + (parseFloat(s || "0") || 0);
-  }
-  return parseFloat(t) || 0;
+ let startEl = $state<HTMLInputElement | null>(null);
+ let endEl = $state<HTMLInputElement | null>(null);
+ let timeError = $state("");
+ /** Take the time typed in one field. A wrong one is refused: the note and the field keep the old time. */
+ function takeTime(edge: "start" | "end", field: HTMLInputElement | null): boolean {
+  if (!trange || !field) return true;
+  const shown = formatClock(trange[edge] ?? trange.start);
+  if (field.value === shown) return true; // also protects the part of a second that the field does not show
+  const seconds = parseClock(field.value);
+  const next = { ...trange, [edge]: seconds ?? 0 };
+  const fault =
+   seconds === null
+    ? "Type minutes and seconds, like 1:30."
+    : next.end === undefined || next.start < next.end
+      ? ""
+      : edge === "end"
+        ? "The end must be after the start."
+        : "To start after the end, change the end first.";
+  timeError = fault && `${fault} The ${edge} is still ${shown}.`;
+  if (!fault) applyTime(next);
+  field.value = fault ? shown : formatClock(seconds!);
+  return !fault;
+ }
+ // Done takes a time that is still being typed. When it is refused, the form stays, or nobody would read why.
+ function done() {
+  if (takeTime("start", startEl) && takeTime("end", endEl)) closeNote();
+ }
+ async function giveTime() {
+  timeError = "";
+  setNoteScope("region");
+  await tick();
+  startEl?.select();
  }
 </script>
 
@@ -169,30 +199,25 @@
    <legend>Time (m:ss)</legend>
    <label
     >Start<input
+     bind:this={startEl}
      type="text"
-     inputmode="numeric"
      placeholder="m:ss"
      value={formatClock(trange.start)}
-     onchange={(e) =>
-      applyTime(
-       parseMMSS((e.currentTarget as HTMLInputElement).value),
-       trange.end ?? trange.start,
-      )}
+     aria-describedby={timeError ? "note-time-error" : undefined}
+     onchange={(e) => takeTime("start", e.currentTarget)}
     /></label
    >
    <label
     >End<input
+     bind:this={endEl}
      type="text"
-     inputmode="numeric"
      placeholder="m:ss"
      value={formatClock(trange.end ?? trange.start)}
-     onchange={(e) =>
-      applyTime(
-       trange.start,
-       parseMMSS((e.currentTarget as HTMLInputElement).value),
-      )}
+     aria-describedby={timeError ? "note-time-error" : undefined}
+     onchange={(e) => takeTime("end", e.currentTarget)}
     /></label
    >
+   {#if timeError}<p id="note-time-error" role="alert">{timeError}</p>{/if}
   </fieldset>
  {/if}
  <!-- Scope (ADR-0018): the explicit region↔whole-object conversion, on the note it acts on. Eyebrow label
@@ -201,32 +226,44 @@
   <span class="field-head">Scope</span>
   <div class="scope-row">
    <span class="scope-now"
-    >{isRegion
-     ? "A region of this object"
-     : "The whole object (no region)"}</span
+    >{recording
+     ? isRegion
+       ? "A part of the recording"
+       : "The whole recording"
+     : isRegion
+       ? "A region of this object"
+       : "The whole object (no region)"}</span
    >
    {#if isRegion}
     <button
      type="button"
      class="cite"
      onclick={() => setNoteScope("whole")}
-     title="Drop the region — make this note apply to the whole object"
-     ><span aria-hidden="true">▣</span> Make whole-object</button
+     title={recording
+      ? "Drop the time — make this note apply to the whole recording"
+      : "Drop the region — make this note apply to the whole object"}
+     ><span aria-hidden="true">▣</span>
+     {recording ? "Use the whole recording" : "Make whole-object"}</button
     >
+   {/if}
+   {#if recording && !isRegion}
+    <button
+     type="button"
+     class="cite"
+     onclick={giveTime}
+     title="Give this note a time — it starts where the recording is now"
+     ><span aria-hidden="true">◷</span> Give it a time</button
+    >
+   {:else if !recording}
     <button
      type="button"
      class="cite"
      onclick={() => setNoteScope("region")}
-     title="Re-draw this note's region — draw a new box or outline on the object"
-     ><span aria-hidden="true">▭</span> Redraw bounds</button
-    >
-   {:else}
-    <button
-     type="button"
-     class="cite"
-     onclick={() => setNoteScope("region")}
-     title="Give this note a region — draw a box or outline on the object"
-     ><span aria-hidden="true">▭</span> Draw a region</button
+     title={isRegion
+      ? "Re-draw this note's region — draw a new box or outline on the object"
+      : "Give this note a region — draw a box or outline on the object"}
+     ><span aria-hidden="true">▭</span>
+     {isRegion ? "Redraw bounds" : "Draw a region"}</button
     >
    {/if}
   </div>
@@ -266,7 +303,7 @@
    type="button"
    class="save"
    onmousedown={(e) => e.preventDefault()}
-   onclick={closeNote}>Done</button
+   onclick={done}>Done</button
   >
   <button type="button" class="del" onclick={() => ondelete(editing)}
    >Delete note</button
@@ -415,7 +452,8 @@
   border: 1px solid var(--border-paper);
   border-radius: var(--radius-sm);
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
   padding: var(--space-2) var(--space-3);
  }
  /* AV time fieldset — start/end mm:ss inputs (the time note's geometry) */
@@ -428,6 +466,13 @@
   color: var(--ink-paper-primary);
   border: 1px solid var(--border-paper-emphasis);
   border-radius: var(--radius-sm);
+ }
+ .wadm .time p {
+  flex-basis: 100%;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  color: var(--semantic-error);
  }
  .wadm .time input:focus {
   outline: none;

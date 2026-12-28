@@ -10,6 +10,7 @@
   // VIDEO: a plain <video> + a frame-draw OVERLAY — draw a box on a frame (the `xywh`, in PERCENT, donor
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
+  import type { Snippet } from "svelte";
   import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, transcriptTextOf, type Box, type W3CAnnotation, type TimeRange } from "@render/core";
   import { matches, typingInField } from "./shortcuts.js";
   import { modality } from "./modality.svelte";
@@ -31,6 +32,7 @@
     onimport,
     onimporterror,
     ondownloadcaptions,
+    destination,
     onmarkerrect,
   }: {
     source: string;
@@ -55,6 +57,8 @@
     onimporterror?: (msg: string) => void;
     /** Save this item's captions as a file. Absent when it has none, so no control offers an empty file. */
     ondownloadcaptions?: ((format: "vtt" | "srt") => void) | undefined;
+    /** Says which reading a new note or caption goes to. Absent when the exhibit has no readings to choose from. */
+    destination?: Snippet | undefined;
     /** Screen-rect (VIEWPORT coords; host popover is position:fixed) of the selected cue's locus — an audio
      *  waveform region, or a video frame box. Null when nothing's selected / not resolvable (ADR-0006). */
     onmarkerrect?: (rect: { left: number; top: number; right: number; bottom: number } | null) => void;
@@ -190,7 +194,7 @@
   let wsRegions: any = null;
   let addingRegions = false; // guard: ignore `region-created` while we add EXISTING cues programmatically
 
-  const playhead = (): number => (isVideo ? (mediaEl?.currentTime ?? currentTime) : (ws?.getCurrentTime?.() ?? currentTime));
+  export const playhead = (): number => (isVideo ? (mediaEl?.currentTime ?? currentTime) : (ws?.getCurrentTime?.() ?? currentTime));
   function seek(t: number) {
     if (isVideo) { if (mediaEl) mediaEl.currentTime = t; }
     else ws?.setTime?.(t);
@@ -458,6 +462,7 @@
         <button type="button" onclick={() => ondownloadcaptions("srt")} title="SubRip, for video editors and YouTube">.srt</button>
       </span>
     {/if}
+    {@render destination?.()}
     {#if activeText}<span class="active" title={activeText}><span aria-hidden="true">▸</span> {activeText}</span>{/if}
   </div>
 </div>
