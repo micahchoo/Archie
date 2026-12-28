@@ -235,7 +235,12 @@
     reader.source = route.src;
     // The exhibit's code does not depend on the library, so it does not wait for it. The exhibit block
     // below imports it again, gets this same module, and is the one that tells the reader of a failure.
-    if (route.view === "exhibit") import("./ExhibitView.svelte").catch(() => {});
+    // Nor does the code of an item's page wait for the exhibit's.
+    const first = given?.likely ?? route;
+    if (first.view === "exhibit") {
+      import("./ExhibitView.svelte").catch(() => {});
+      if (first.objectId) import("./Reader.svelte").catch(() => {});
+    }
     if (given && !given.open) { phase = "empty"; return; }
     if (given?.open) {
       try {

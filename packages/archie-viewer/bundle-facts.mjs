@@ -33,3 +33,18 @@ export function eagerOutputs(metafile, entryName) {
   walk(Object.keys(outputs).find((path) => basename(path) === entryName));
   return [...reached];
 }
+
+/** The parts that each kind of place needs beside the entry, for the page of a published site to ask for at once. Found by
+ *  source file and not by output name, so a component that moved stops the build and does not only make the page slow. */
+export function partsByPlace(metafile) {
+  const { outputs } = metafile;
+  const needs = (source) => {
+    const found = Object.keys(outputs).find((path) => outputs[path].entryPoint === source);
+    if (!found) throw new Error(`partsByPlace: no part of the reader begins at ${source}`);
+    return eagerOutputs(metafile, basename(found)).map((path) => basename(path));
+  };
+  const [entry, ...start] = needs("packages/archie-viewer/src/index.ts");
+  const exhibit = needs("packages/reader/src/components/ExhibitView.svelte").filter((name) => name !== entry && !start.includes(name));
+  const item = needs("packages/reader/src/components/Reader.svelte").filter((name) => name !== entry && !start.includes(name) && !exhibit.includes(name));
+  return { start, exhibit, item };
+}

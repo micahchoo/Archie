@@ -1,7 +1,8 @@
+import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 import { asLibraryId } from "@render/core";
-import { viewerShellHtml } from "../../../packages/render-core/src/publish/static-pages.js";
+import { readerParts, TREE_VIEWER_ENTRY, viewerShellHtml, type ReaderParts } from "../../../packages/render-core/src/publish/static-pages.js";
 import { goOffline } from "./offline.js";
 
 // What the Viewer asks for when it starts, and what waits for what. Each request that waits for another
@@ -102,3 +103,63 @@ for (const [hash, files] of [
     expect(paths().filter((path) => path !== "images.json")).toEqual(files);
   });
 }
+
+// The scripts of the same page. The bundler wrote their list into the reader's entry, and the page names them, so the
+// browser does not find them one step at a time. What a browser asks for when nobody gives it a list is the truth here.
+const DIST = fileURLToPath(new URL("../../../packages/archie-viewer/dist/", import.meta.url));
+const listOfParts = async (): Promise<ReaderParts> => {
+  const names = await readdir(DIST);
+  const parts = readerParts(await readFile(DIST + TREE_VIEWER_ENTRY, "utf8"), (name) => names.includes(name));
+  if (!parts) throw new Error("the committed reader has no list of its parts");
+  return parts;
+};
+
+/** Open viewer.html of a published site with this list. Returns the names of the scripts it asks for, as they come. */
+async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Promise<void> = Promise.resolve()): Promise<string[]> {
+  await goOffline(page);
+  await page.route("**/published/viewer.html", (route) =>
+    route.fulfill({ contentType: "text/html", body: viewerShellHtml({ id: asLibraryId("l"), title: "Site", exhibits: [] }, { parts }) }));
+  const names = await readdir(DIST);
+  const nameOf = (url: string) => new URL(url).pathname.split("/").pop()!;
+  await page.route("**/published/_viewer/*.js*", async (route) => {
+    const name = nameOf(route.request().url());
+    if (name === TREE_VIEWER_ENTRY) await entry;
+    await (names.includes(name) ? route.fulfill({ path: DIST + name }) : route.fulfill({ status: 404 }));
+  });
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/published/_viewer/")) asked.push(nameOf(r.url())); });
+  await page.goto(`./published/viewer.html${hash}`, { waitUntil: "commit" });
+  return asked;
+}
+
+const PLACES = [
+  ["the gallery", "", "a.card"],
+  ["an exhibit", "#/voynich", "button.object"],
+  ["an item", "#/voynich/o/ex-voynich.o2", ".openseadragon-canvas"],
+] as const;
+for (const [name, hash, shown] of PLACES) {
+  test(`a published site asks for all the code of ${name} before its first script has arrived, each part once, and for no other`, async ({ page, context }) => {
+    const plain = await context.newPage();
+    const needed = await openSite(plain, hash); // one step after the other
+    await expect(plain.locator(`archie-viewer ${shown}`).first()).toBeVisible();
+    await plain.waitForLoadState("networkidle");
+    await plain.close();
+    needed.sort();
+
+    let release!: () => void;
+    const asked = await openSite(page, hash, await listOfParts(), new Promise((resolve) => { release = resolve; }));
+    await expect.poll(() => [...asked].sort()).toEqual(needed);
+    release();
+    await expect(page.locator(`archie-viewer ${shown}`).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect([...asked].sort()).toEqual(needed);
+  });
+}
+
+test("a viewer.html that a browser kept opens with the scripts of a newer site", async ({ page }) => {
+  const parts = await listOfParts();
+  const gone = (names: string[]) => names.map((name) => name.replace(/-[^-]+\.js$/, "-GONE.js"));
+  const asked = await openSite(page, "#/voynich/o/ex-voynich.o2", { start: gone(parts.start), exhibit: gone(parts.exhibit), item: gone(parts.item) });
+  await expect(page.locator("archie-viewer .openseadragon-canvas").first()).toBeVisible();
+  expect(asked).toContain("Reader-GONE.js");
+});

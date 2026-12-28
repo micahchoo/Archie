@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { decodeContentState, encodeContentState } from "@render/core";
 import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
 import { canvasInk } from "./offline.js";
-import { FONT, go, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
+import { FONT, go, hold, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
 
 const viewer = (page: Page) => page.locator("archie-viewer");
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
@@ -70,6 +70,29 @@ test.describe("what the page asks for", () => {
     await set(page, "target", "#/nothing-here");
     await expect(viewer(page).getByRole("status").filter({ hasText: "isn’t in this library" })).toBeVisible();
     await expect(viewer(page).locator("a.card")).toHaveCount(6);
+  });
+
+  test("the code of the place that target names does not wait for the library", async ({ page }) => {
+    const parts: string[] = [];
+    page.on("request", (r) => { if (r.url().includes("/element/")) parts.push(r.url().split("/").pop()!.replace(/-.*/, "")); });
+    const list = await hold(page, "**/published/archie.json*");
+    const open = (attributes: string) => openPage(page, `<archie-viewer ${attributes}></archie-viewer>`);
+    await open(`${PUBLISHED} target="#/voynich/o/ex-voynich.o2"`);
+    await list.asked;
+    await expect.poll(() => parts).toEqual(expect.arrayContaining(["ExhibitView", "Reader"]));
+    list.answer();
+    await expect(viewer(page).locator(".reader")).toBeVisible();
+
+    // An exhibit asks for no item's code, and an element with no library for neither.
+    parts.length = 0;
+    await open(`${PUBLISHED} target="#/voynich"`);
+    await expect(viewer(page).locator("button.object").first()).toBeVisible();
+    expect(parts).toContain("ExhibitView");
+    expect(parts).not.toContain("Reader");
+    parts.length = 0;
+    await open('target="#/voynich/o/ex-voynich.o2"');
+    await expect(viewer(page).getByRole("button", { name: /open a library/i })).toBeVisible();
+    expect(parts).not.toContain("ExhibitView");
   });
 
   test("a link to a missing note opens its exhibit and says so", async ({ page }) => {

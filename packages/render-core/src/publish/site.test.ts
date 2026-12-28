@@ -1160,9 +1160,24 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     expect(shell).toMatch(/<script type="module" src="\.\/_viewer\/archie-viewer\.js\?v=\w+">/);
     expect(shell).toContain("<archie-viewer whole-page></archie-viewer>");
     expect(shell).not.toContain("@font-face"); // no font came with this reader
+    expect(shell).not.toContain("modulepreload"); // nor a list of its scripts
     // GitHub Pages runs Jekyll by default, and Jekyll drops `_`-prefixed directories. Without this
     // file the bundle 404s on Pages ONLY — green everywhere else, which is the worst shape of bug.
     expect(await names(await fs.root())).toContain("file:.nojekyll");
+  });
+
+  it("names the reader's scripts in viewer.html when the reader brings a list of them, and publishes also when it is damaged", async () => {
+    const shellOf = async (list: string, wrap: (entry: string) => string | Blob) => {
+      const fs = new MemoryFilesystem();
+      const files = bundle().set("archie-viewer.js", wrap(`${TREE_VIEWER_MARK}\n/*parts ${list}*/\nimport"./chunk-XY.js";`));
+      await publishLibrary(fs, library, getLog, { baseUrl: BASE, getViewerBundle: async () => files });
+      return readText(fs, "viewer.html");
+    };
+    const list = JSON.stringify({ start: ["chunk-XY.js"], exhibit: [], item: [] });
+    const link = '<link rel="modulepreload" href="./_viewer/chunk-XY.js">';
+    expect(await shellOf(list, (entry) => entry)).toContain(link);
+    expect(await shellOf(list, (entry) => new Blob([entry]))).toContain(link);
+    expect(await shellOf(list.slice(1), (entry) => entry)).not.toContain("modulepreload");
   });
 
   it("re-points every page at the TREE's viewer, overriding a hosted viewerBase", async () => {
