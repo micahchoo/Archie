@@ -6,15 +6,12 @@
   // What was just removed, and the way back. It has no clock: it stays until the author undoes it, dismisses it
   // or leaves the exhibit, because after that nothing brings the thing back.
   let { message, onundo, ondismiss }: { message: string; onundo: () => void; ondismiss: () => void } = $props();
-  // The button that removed the thing is often gone with it, so the keyboard continues here.
-  let undoEl = $state<HTMLButtonElement>();
-  $effect(() => { void message; undoEl?.focus({ preventScroll: true }); });
   const uid = $props.id();
 </script>
 
 <p class="removed">
   <span id="{uid}-what">{message}</span>
-  <button type="button" class="undo" bind:this={undoEl} aria-describedby="{uid}-what" onclick={onundo}>Undo</button>
+  <button type="button" class="undo" data-undo-removal aria-describedby="{uid}-what" onclick={onundo}>Undo</button>
   <button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss" title="Dismiss">✕</button>
 </p>
 

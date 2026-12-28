@@ -136,3 +136,43 @@ test("a removal in one exhibit offers no Undo in the next", async ({ page }) => 
   await createLocalArticle(page, "Another");
   await expect(undo(page)).toHaveCount(0);
 });
+
+test("the keyboard goes to Undo after each removal, and at no other time", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: /^Narrative / }).click();
+  const add = page.getByRole("button", { name: /Add a section/ });
+  for (const count of [1, 2, 3]) {
+    await add.click();
+    await expect(titles(page)).toHaveCount(count);
+  }
+  const remove = page.getByRole("button", { name: "Remove section" });
+  for (const left of [2, 1, 0]) { // the first two say the same: “Section 1”
+    await remove.first().focus();
+    await page.keyboard.press("Enter");
+    await expect(titles(page)).toHaveCount(left);
+    await expect(undo(page)).toBeFocused();
+  }
+  // Another view shows the same line again. An Enter meant for that view must not undo.
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.locator("[data-plate-id]")).toHaveCount(5);
+  await expect(undo(page)).toBeVisible();
+  await expect(undo(page)).not.toBeFocused();
+  await page.locator("[data-plate-id]").first().click();
+  await expect(page.getByRole("navigation", { name: "Exhibit objects" })).toBeVisible();
+  await expect(undo(page)).toBeVisible();
+  await expect(undo(page)).not.toBeFocused();
+});
+
+test("after the last item goes, the overview has the keyboard on Undo", async ({ page }) => {
+  await openLocalArticle(page);
+  const rail = page.getByRole("navigation", { name: "Exhibit objects" }).locator("[data-obj-id]");
+  for (let left = 4; left > 0; left--) {
+    await page.getByRole("button", { name: "Remove from exhibit" }).click();
+    await expect(rail).toHaveCount(left);
+  }
+  await page.getByRole("button", { name: "Remove from exhibit" }).click();
+  await expect(page).not.toHaveURL(/\/o\//);
+  await expect(undo(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-plate-id]")).toHaveCount(1);
+});

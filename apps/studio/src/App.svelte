@@ -688,6 +688,7 @@
     goOn(); // an older success is not about this act
     removals = [...removals, removal];
     notesAtRemoval = epochTick;
+    focusUndo();
   }
   function undoRemoval() {
     const last = lastRemoval;
@@ -696,10 +697,13 @@
     last.undo();
     notesAtRemoval = epochTick;
   }
-  /** The keyboard goes to what came back, if it is on this screen. */
-  function focusRestored(selector: string) {
+  /** Move the keyboard, once the screen shows the change. */
+  function focusOn(selector: string) {
     void tick().then(() => document.querySelector<HTMLElement>(selector)?.focus());
   }
+  /** The button that removed the thing is often gone with it. Here, and not where the line is drawn: the next
+   *  view draws the line again, and must not take the keyboard. */
+  const focusUndo = () => focusOn("[data-undo-removal]");
 
   /** Remove items with their notes: one stored change, and one Undo for all of it. False = refused. */
   async function removeItems(ids: ReadonlySet<string>, refusalSubject: string): Promise<boolean> {
@@ -729,7 +733,7 @@
         restoreNotes();
         const first = gone[0]!.id;
         if (vs.view === "editor") vs.switchObject(first);
-        focusRestored(`[data-plate-id="${CSS.escape(first)}"], [data-obj-id="${CSS.escape(first)}"]`);
+        focusOn(`[data-plate-id="${CSS.escape(first)}"], [data-obj-id="${CSS.escape(first)}"]`);
       },
     });
     await stored;
@@ -738,7 +742,7 @@
   const sectionsLosingItems = (ids: ReadonlySet<string>) => sectionsLosing(ids, vs.currentExhibit?.sections ?? []);
   async function removeCurrentObject() {
     if (!(await removeItems(new Set([vs.currentObjectId]), "This item"))) return;
-    if (vs.OBJECTS.length === 0) { vs.selected = null; vs.editing = null; vs.creating = null; await backToOverview(); } // last object → empty exhibit overview (valid post-e5c0)
+    if (vs.OBJECTS.length === 0) { vs.selected = null; vs.editing = null; vs.creating = null; await backToOverview(); focusUndo(); } // last object → empty exhibit overview (valid post-e5c0)
   }
   // Remove exhibits by slug — the ONE teardown definition (Archie-ddaa), used by singular pencil delete,
   // bulk delete, and undo-import. NOT meta-only: each slug's session + on-disk structure/annotation logs are
@@ -801,7 +805,7 @@
       message: `Removed section “${before[at]!.title || `Section ${at + 1}`}”.${before.length === 1 ? " The exhibit opens with its media again." : ""}`,
       undo: () => {
         setSections(putBack(vs.currentExhibit?.sections ?? [], before, new Set([id])));
-        focusRestored(`[data-section-id="${CSS.escape(id)}"]`);
+        focusOn(`[data-section-id="${CSS.escape(id)}"]`);
       },
     });
   }
