@@ -21,6 +21,7 @@ import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import { openLibraryId } from "./open-library.js";
+import { readFolderMarker } from "./mirror-stamp.js";
 import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
@@ -153,11 +154,6 @@ export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
  *  else tells that tree from a finished one. */
 type SinkResult = PublishResult & { tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
-
-const readMarker = async (fs: Filesystem): Promise<string | null> => {
-  // `readable`, not `getFile().text()`: a desktop file's bytes are only behind the seam's own read.
-  try { return new TextDecoder().decode(await (await (await fs.root()).getFile("archie.json")).readable()); } catch { return null; }
-};
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
   const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; placeDoubts: PlaceDoubt[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
@@ -850,25 +846,21 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const { reuse, ...removals } = plan;
     const base = baseFor();
     const matches = reuse !== undefined && reuse.receipt.base === base
-      && reuse.receipt.marker === await readMarker(fs) && reuse.receipt.fullWrites === fullWrites;
+      && reuse.receipt.marker === await readFolderMarker(fs) && reuse.receipt.fullWrites === fullWrites;
     // Counted before the write: a full write that fails part-way has already changed the folder.
     if (!matches) fullWrites++;
     const begun = fullWrites;
     const result = await publishInto(fs, OWN_COPY, undefined, (run) => ({
       ...removals, ...carryOriginals(run), ...siteTiles(run), baseUrl: base,
-      ...(matches ? { incremental: { exhibits: new Set(run.library.exhibits.map((e) => e.slug)), reassets: new Set([...reuse.reassets, ...prunedButUsed(run.library, removals.removedObjects)]) } } : {}),
+      ...(matches ? { incremental: { exhibits: new Set(run.library.exhibits.map((e) => e.slug)), reassets: new Set(reuse.reassets) } } : {}),
     }));
     tellMissingOriginals(result);
-    const marker = await readMarker(fs);
+    const marker = await readFolderMarker(fs);
     // Not `missingOriginals`: the folder keeps the one it has, and the next Save tries again. A full write at
     // every autosave would not help.
     const whole = result.missingAssets.length === 0 && result.danglingRefs.length === 0 && result.failedSteps === 0;
     return { ...result, receipt: whole && marker !== null ? { base, fullWrites: begun, marker } : null };
   }
-  /** Exhibits where a removed object's file is also a remaining object's file. The prune deletes it, so
-   *  that exhibit's images must be written again. */
-  const prunedButUsed = (library: Library, removed: FolderWritePlan["removedObjects"] = []): string[] =>
-    removed.filter((r) => r.assetName !== undefined && library.exhibits.some((e) => e.slug === r.slug && e.objects.some((o) => o.source === `${ASSET_PREFIX}${r.assetName}`))).map((r) => r.slug);
   /** Save the library as .archie.zip, at full quality. False = the user declined/cancelled. Streams to
    *  disk in bounded memory wherever `supportsStreamingZipSave()` is true; else the size-guarded eager path.
    *  `opts` = the save surfaces' custom name / exhibit subset (ZipExportFields); absent = bound name,

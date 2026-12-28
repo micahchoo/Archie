@@ -17,3 +17,5 @@ Status: implemented capabilities and verification scope, 2026-09-05. This descri
 Evidence is layered. Core tests cover data and filesystem contracts. Studio and Viewer Playwright suites cover real Chromium interactions. Embed recipes exercise built JavaScript in a browser. Desktop verification must state whether it checked Rust compilation, an actual packaged launch, or a complete save/open/publish workflow; these are different claims.
 
 No cross-browser certification, universal offline cache, multi-file atomic folder transaction, or validated large-library memory ceiling is claimed. Local-only work can still be lost when its storage is removed. Export a portable copy when a separate copy is needed.
+
+What an author deletes while a linked folder cannot be reached is removed from the folder later, also after a restart. If the folder was changed elsewhere since Archie last wrote it, those files stay in it.
