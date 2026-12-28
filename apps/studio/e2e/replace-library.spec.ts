@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { CORE_URL } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
+import { answerReplace } from "./replace-answer.js";
 
 const FOLDER = "picked-folder";
 type Notes = { texts: string[]; damaged: number };
@@ -70,7 +71,6 @@ const BROWSER = ["browser 1", "browser 2", "browser 3"];
 /** Save a library whose `x` has the SAVED notes, then give the browser's own `x` the BROWSER notes.
  *  Returns the zip, for a browser that saves as one. */
 async function twoLibraries(page: Page, as: "folder" | "zip"): Promise<string | null> {
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.addInitScript(({ as, folder }) => {
     localStorage.setItem("archie.displayName.v1", "Tester"); // or a colleague's notes make Studio ask for a name
     if (as === "zip") { delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker; return; }
@@ -122,6 +122,7 @@ for (const door of ["folder", "recent", "zip"] as const) {
       const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
       await chooser.setFiles({ name: "saved.archie.zip", mimeType: "application/zip", buffer: readFileSync(zip!) });
     }
+    await answerReplace(page);
     await expect(page.getByText(door === "zip" ? /Living in .*saved\.archie\.zip/ : /Living in folder/)).toBeVisible({ timeout: 60_000 });
     expect(await notesOfX(page)).toEqual({ texts: SAVED, damaged: 0 });
 
@@ -134,6 +135,7 @@ test("the first folder autosave after opening it does not put the old exhibit's 
   await twoLibraries(page, "folder");
   await visitX(page);
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
 
   // A new title is stored and then mirrored. The first mirror of a folder writes all of it.
@@ -171,14 +173,13 @@ const onIncomingWrite = (page: Page, name: string, act: "fail once" | "never end
 const reached = (page: Page) => expect.poll(() => page.evaluate(() => (window as any).__reached), { timeout: 30_000 }).toBe(true);
 
 test("no space for the new library: the old one stays, open and complete, and the person is told", async ({ page }) => {
-  const said: string[] = [];
-  page.on("dialog", (d) => { said.push(d.message()); });
   await twoLibraries(page, "folder");
   await visitX(page);
   await onIncomingWrite(page, "heads.json", "fail once");
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   await reached(page);
-  await expect.poll(() => said).toContainEqual(expect.stringMatching(/not enough space.*Your library was not changed/s));
+  await expect(page.getByRole("status")).toContainText([/not enough space.*Your library was not changed/s]);
   await expect.poll(() => librariesStored(page)).toEqual(["library.json"]);
   expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
   await visitX(page);
@@ -190,6 +191,7 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   await visitX(page);
   await onIncomingWrite(page, "library.json", "never end"); // the last file of the incoming library
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   await reached(page);
   expect(await librariesStored(page)).toHaveLength(2);
 
@@ -201,6 +203,7 @@ test("a reload in the middle of opening a library shows the old one, whole; the 
   expect(await notesOfX(page)).toEqual({ texts: BROWSER, damaged: 0 });
 
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => librariesStored(page)).toEqual([expect.stringMatching(/^lib-/)]); // and now the old one
   await page.reload();
@@ -256,6 +259,7 @@ test("a read-only tab starts again when the other tab opens another library", as
   await expect(reader.getByRole("button", { name: "Take over editing" })).toBeVisible({ timeout: 20_000 });
   await reader.evaluate(() => { (window as any).__before = true; });
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => reader.evaluate(() => (window as any).__before).catch(() => true), { timeout: 20_000 }).toBeUndefined();
   await openX(reader);

@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
+import { answerReplace } from "./replace-answer.js";
 
 test.setTimeout(120_000);
 
 test("FLOW-043 saves a folder binding and manages its recent entry", async ({ page }) => {
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.addInitScript(() => {
     const g = globalThis as typeof globalThis & { FileSystemDirectoryHandle?: { prototype: object } };
     const proto = g.FileSystemDirectoryHandle?.prototype as (object & { queryPermission?: unknown; requestPermission?: unknown }) | undefined;
@@ -34,11 +34,12 @@ test("FLOW-043 saves a folder binding and manages its recent entry", async ({ pa
   await expect(recent).toBeVisible({ timeout: 20_000 });
   const recentName = await recent.locator(".r-name").innerText();
   await recent.click();
+  await answerReplace(page);
   await expect(page.getByText(/Living in folder/)).toBeVisible({ timeout: 60_000 });
   const forget = page.getByRole("button", { name: `Forget ${recentName}` });
   await expect(recent).toBeVisible();
   await expect(forget).toHaveCount(0); // the folder in use: its binding needs the stored handle
-  await page.getByRole("button", { name: /Close/ }).click();
+  await page.getByRole("button", { name: "Stop saving to this folder" }).click();
   await expect(page.getByText(/Living in this browser/)).toBeVisible();
   await forget.click();
   await expect(recent).toHaveCount(0);

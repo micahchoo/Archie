@@ -3,6 +3,7 @@
 // for the picked folder, because the native picker cannot be driven.
 import { expect, test, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
+import { answerReplace, replaceQuestion } from "./replace-answer.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -166,13 +167,11 @@ const copyFolder = (page: Page, to: string) => page.evaluate(async ([from, to]) 
 }, [FOLDER, to]);
 
 test("an empty folder in Recents does not replace the library, and says so", async ({ page }) => {
-  const said: string[] = [];
-  page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
   await savedAs(page, "Nothing in it"); // the bundled examples are not saved, so this library has no exhibits
   await page.getByRole("button", { name: /Recents/ }).click();
   await expect(page.getByRole("button", { name: `Forget ${FOLDER}` })).toHaveCount(0); // the folder in use
   await page.locator("button.recent").click();
-  await expect.poll(() => said).toContainEqual(expect.stringMatching(/no exhibits/));
+  await expect(page.getByText(/no exhibits/)).toBeVisible();
   await expect(page.locator("button.card").first()).toBeVisible();
   await restart(page);
   await expect(page.locator("button.card").first()).toBeVisible();
@@ -188,12 +187,11 @@ async function newExhibit(page: Page): Promise<void> {
 }
 
 test("a folder that cannot be read is refused with the reason, by the picker and from Recents", async ({ page }) => {
-  const said: string[] = [];
-  page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
   await newExhibit(page);
   await savedAs(page, "Mine");
   await copyFolder(page, "other-folder");
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   await expect(page.getByText(/Living in folder .other-folder/)).toBeVisible({ timeout: 30_000 }); // now in Recents
   await page.evaluate((folder) => { (window as any).pickFolder = folder; }, FOLDER);
   await page.evaluate(() => {
@@ -204,12 +202,15 @@ test("a folder that cannot be read is refused with the reason, by the picker and
       return open.call(this, name, ...rest);
     };
   });
-  const refused = /Couldn't open "picked-folder": the disk did not answer\. Your library was not changed/;
+  const refused = page.getByText("Couldn't open “picked-folder”: the disk did not answer. Your library was not changed.");
   await page.getByRole("button", { name: "Open a library…" }).click();
-  await expect.poll(() => said.filter((s) => refused.test(s)).length).toBe(1);
+  await answerReplace(page);
+  await expect(refused).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
   await page.getByRole("button", { name: /Recents/ }).click();
   await page.locator("button.recent").filter({ hasText: FOLDER }).click();
-  await expect.poll(() => said.filter((s) => refused.test(s)).length).toBe(2);
+  await answerReplace(page);
+  await expect(refused).toBeVisible();
   await expect(page.getByText(/Living in folder .other-folder/)).toBeVisible();
   await expect(state(page)).toHaveText(/Saved · folder/);
 });
@@ -227,10 +228,9 @@ test("an open that fails says why, and the library before it goes on to be saved
       throw new DOMException("no space left", "QuotaExceededError");
     };
   });
-  const said: string[] = [];
-  page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
   await page.getByRole("button", { name: "Open a library…" }).click();
-  await expect.poll(() => said, { timeout: 30_000 }).toContainEqual(expect.stringMatching(/other-folder.*not enough space.*Your library was not changed/s));
+  await answerReplace(page);
+  await expect(page.getByText(/other-folder.*not enough space.*Your library was not changed/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Living in folder .picked-folder/)).toBeVisible();
   await rename(page, "Still the whole library");
   await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Still the whole library");
@@ -257,4 +257,21 @@ test("a folder that cannot be reached: Save again keeps the newer work of this b
   await card.getByRole("button", { name: "Save again" }).click();
   await expect.poll(() => file(page, "exhibits.json"), { timeout: 30_000 }).toContain("Newer title");
   await expect(card).toHaveCount(0);
+});
+
+test("when another computer changed the folder, Save first puts this library in a new folder, and the changed one then opens", async ({ page }) => {
+  await newExhibit(page);
+  await savedAs(page, "Mine one");
+  await otherComputerWrites(page, await file(page, "collection.json"));
+  await rename(page, "Mine two");
+  await closeDetails(page);
+  await expect(page.getByRole("alert").filter({ hasText: "changed outside Archie" })).toBeVisible();
+  await page.getByRole("button", { name: "Open a library…" }).click();
+  await expect(replaceQuestion(page)).toContainText("This library has no other copy");
+  await page.evaluate(() => { (window as any).pickFolder = "my-copy"; });
+  await replaceQuestion(page).getByRole("button", { name: "Save first" }).click();
+  await expect(replaceQuestion(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByText(/Living in folder .picked-folder/)).toBeVisible({ timeout: 30_000 });
+  expect(await file(page, "collection.json", "my-copy")).toContain("Mine two");
+  expect(await inFolder(page, "Mine one")).toBe(true);
 });

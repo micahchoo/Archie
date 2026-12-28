@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { forkExample } from "./fork-example.js";
 import { expectStored } from "./stored-text.js";
+import { answerReplace } from "./replace-answer.js";
 
 // THE HOME CARD (Q-15) — the return visit, driven.
 //
@@ -80,7 +81,6 @@ test("Change where this publishes… disowns the home and returns to the destina
 });
 
 test("a library opened from a file is asked where it should live, not offered the site of the last one", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
   await page.addInitScript(() => { delete (window as any).showDirectoryPicker; delete (window as any).showSaveFilePicker; }); // Open and Save use a file
   const dialog = await openPublishOnAFork(page, null);
   await expect(dialog.locator(`[data-home-url="${HOME_URL}"]`)).toBeVisible();
@@ -96,6 +96,7 @@ test("a library opened from a file is asked where it should live, not offered th
   await page.goto("/studio/#/");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a library…" }).click()]);
   await chooser.setFiles({ name: "copy.archie.zip", mimeType: "application/zip", buffer: copy });
+  await answerReplace(page);
   await expect(page.getByText(/Living in .*copy\.archie\.zip/)).toBeVisible({ timeout: 60_000 });
 
   await page.goto("/studio/#/voynich-rosettes-copy/o/ex-voynich.o9"); // only the hash changes, so the page stays

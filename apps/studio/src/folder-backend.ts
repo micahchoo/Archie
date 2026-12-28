@@ -55,6 +55,14 @@ export async function reopenFolderBinding(key: string, name: string, ask: boolea
   return { fs: new FsaFilesystem(handle), name: handle.name, key };
 }
 
+/** Are two remembered folders the same place? In a browser each pick of one folder gets a key of its own. */
+export async function isSameFolder(a: string | undefined, b: string | undefined): Promise<boolean> {
+  if (!a || !b) return false;
+  if (a === b || isTauri()) return a === b;
+  const [x, y] = await Promise.all([getHandle(a), getHandle(b)]);
+  return !!(x && y && await x.isSameEntry(y));
+}
+
 /** Drop a remembered folder's stored handle (browser only; Tauri keeps nothing to forget). */
 export async function forgetFolderBinding(key: string): Promise<void> {
   if (!isTauri()) await deleteHandle(key);

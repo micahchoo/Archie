@@ -30,7 +30,7 @@ function makeStore() {
     writeToFolder: async () => ({ receipt: null }),
     downloadProjectZip,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip",
+    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   return { store, downloadProjectZip };
 }

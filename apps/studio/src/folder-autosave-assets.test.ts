@@ -121,7 +121,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
     writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
     downloadProjectZip: flows.downloadProjectZip,
     replaceProjectFrom: async () => ({ missing: [] }),
-    zipName: () => "lib.archie.zip",
+    zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
   });
   const fs = new WatchedFolder();
   h.picked = fs;
@@ -402,7 +402,6 @@ describe("the next autosave is a full write when", () => {
     const other = new WatchedFolder();
     await createPublishFlows(publishDeps(() => w.lib, { publishBase: () => w.site.base })).writeToFolder(other);
     await writeMirrorToken(other, "an earlier session");
-    vi.stubGlobal("window", { confirm: () => true, alert: () => {} });
     await w.store.openProjectFolder(); // the same folder again: its next autosave is a first one
     let opening!: Promise<void>;
     h.duringWrite = () => { h.picked = other; opening = w.store.openProjectFolder(); }; // it waits for this write

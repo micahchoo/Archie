@@ -340,7 +340,7 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
   });
   await page.reload();
   const gamma = page.locator('.card-wrap').filter({ hasText: 'Gamma' });
-  await expect(gamma.getByText('+12 since your last import')).toBeVisible();
+  await expect(gamma.getByText('12 new notes')).toBeVisible();
   for (const mode of ['List', 'Compact', 'Comfortable', 'List']) {
     await view.selectOption({ label: mode });
     for (const width of [320, 390, 1440]) {

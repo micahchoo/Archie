@@ -5,6 +5,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
 import { CORE_URL } from "./persisted-targets.js";
+import { answerReplace } from "./replace-answer.js";
 
 const FOLDER = "picked-folder";
 const NOTE_A = "Note of the first exhibit";
@@ -169,12 +170,12 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
 
   await goToExhibit(page, "");
   const before = await folderToken(page, OTHER);
-  page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Open a library…" }).click();
+  await answerReplace(page);
   // The confirmed replace ends by naming the opened folder as this library's place.
   await expect(page.getByText(new RegExp(`Living in .*${OTHER}`))).toBeVisible({ timeout: 30_000 });
   // Nothing has changed since, so Save would do nothing. Detached from the folder, it writes all of it again.
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Stop saving to this folder" }).click();
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderToken(page, OTHER), { timeout: 30_000 }).not.toBe(before);
   expect(await notesInFolder(page, [a], OTHER)).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
