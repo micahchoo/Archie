@@ -132,3 +132,13 @@ it("a website written again over one from an older Archie loses that one's histo
   const files = await collectFiles(await h.site.root());
   expect(Object.entries(files).filter(([, c]) => "text" in c && /SECRET/.test(c.text)).map(([path]) => path)).toEqual([]);
 });
+
+it("a website in the same folder at another quality has only the pictures of that quality", async () => {
+  const site = h.site = new MemoryFilesystem(), f = flows();
+  const pictures = async () => Object.keys(await collectFiles(await site.root())).filter((path) => /^a\/(assets|.*_files)/.test(path));
+  for (const [tier, picture] of [["archival", "o1.jpg"], ["web", "o1.webp"], ["archival", "o1.jpg"]] as const) {
+    f.setTier(tier);
+    await f.localPublishFolder();
+    expect(await pictures()).toEqual([`a/assets/${picture}`]);
+  }
+});
