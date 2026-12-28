@@ -158,7 +158,7 @@ test.describe("a gallery of many exhibits", () => {
 // make the published manifest of one of them longer on its way to the page.
 test.describe("an exhibit of many items", () => {
   const items = (page: Page) => page.locator("button.object");
-  const search = (page: Page) => page.getByRole("searchbox", { name: "Search this exhibit by title" });
+  const search = (page: Page) => page.getByRole("searchbox", { name: "Search the items of this exhibit" });
   const findNote = (page: Page) => page.getByRole("button", { name: "Search", exact: true });
 
   async function open(page: Page, slug: string, count: number, notes: boolean) {
@@ -169,7 +169,8 @@ test.describe("an exhibit of many items", () => {
       const first = manifest.items.slice(0, 12);
       manifest.items = Array.from({ length: count }, (_, i) => {
         const canvas = structuredClone(first[i % first.length]);
-        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; }
+        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; delete canvas.summary; delete canvas.metadata; delete canvas.archieMetadata; }
+        if (i === 40) canvas.archieMetadata = [{ property: "dcterms:date", value: "May 1887" }];
         if (!notes || i > 0) for (const annotations of canvas.annotations) annotations.items = [];
         return canvas;
       });
@@ -178,7 +179,7 @@ test.describe("an exhibit of many items", () => {
     await page.goto(`./#/${slug}`);
   }
 
-  test("is searched by title, from any depth, and keeps the search while an item is open", async ({ page }) => {
+  test("is searched from any depth, and keeps the search while an item is open", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 600 });
     await open(page, "voynich", 60, false);
     await expect(items(page)).toHaveCount(60);
@@ -202,6 +203,14 @@ test.describe("an exhibit of many items", () => {
     await expect(page.getByText("No items match “no such title”.")).toBeVisible();
     await search(page).fill("");
     await expect(items(page)).toHaveCount(60);
+  });
+
+  test("an item is found by its details, and says which one", async ({ page }) => {
+    await open(page, "voynich", 60, false);
+    await search(page).fill("1887");
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page)).toContainText("Harbour 40");
+    await expect(items(page)).toContainText("Date: May 1887");
   });
 
   // By its caption: offline, the name of the button also says that the picture is missing.

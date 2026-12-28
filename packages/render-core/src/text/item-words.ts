@@ -1,6 +1,28 @@
+import { dctermsLabel } from "../model/dcterms.js";
+import { foldForSearch, searchFor } from "./match.js";
+
+interface Item { label: string; summary?: string | undefined; metadata?: readonly { property?: string; label?: string; value: string }[] | undefined }
+
 /** What a search in the items reads: the title, the description and every detail value, one on each line. As
  *  written: `searchIn` and `foldForSearch` (match.ts) take away case and accents. Studio and the visitor's page
  *  both use it, so both find an item by the same words. */
-export function itemWords(o: { label: string; summary?: string | undefined; metadata?: readonly { value: string }[] | undefined }): string {
+export function itemWords(o: Item): string {
   return [o.label, o.summary, ...(o.metadata ?? []).map((m) => m.value)].filter(Boolean).join("\n");
+}
+
+/** A long text from a little before the first word that was typed, so that a cut at its end cannot hide that word. */
+function excerpt(text: string, typed: readonly string[]): string {
+  const words = text.trim().split(/\s+/), at = words.findIndex((w) => typed.some((t) => foldForSearch(w).includes(t)));
+  return at > 8 ? `… ${words.slice(at - 5).join(" ")}` : words.join(" ");
+}
+
+/** Which detail of an item has what was typed ("Date: 3 May 1887"), when its title does not show it. Null when the title
+ *  does, and when a typing mistake was forgiven: then no detail has the word as it was typed. */
+export function whereFound(o: Item, query: string): string | null {
+  const title = foldForSearch(o.label), typed = foldForSearch(query).split(/[\s"“”„«»]+/).filter((w) => w && !searchFor(w).finds(title));
+  if (typed.length === 0) return null;
+  const details = [{ name: "Description", value: o.summary ?? "" }, ...(o.metadata ?? []).map((m) => ({ name: m.label ?? dctermsLabel(m.property ?? "") ?? "Details", value: m.value }))]
+    .map((d) => ({ ...d, find: foldForSearch(d.value) }));
+  const hit = details.find((d) => typed.every((w) => d.find.includes(w))) ?? details.find((d) => typed.some((w) => d.find.includes(w)));
+  return hit ? `${hit.name}: ${excerpt(hit.value, typed)}` : null;
 }
