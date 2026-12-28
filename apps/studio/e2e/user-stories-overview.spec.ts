@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { expectStored, storedExhibits } from './stored-text.js';
+import { chooseFolder } from './from-computer.js';
 
 async function local(page: import('@playwright/test').Page) {
   await page.goto('/studio/');
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
-  await page.getByText('From a media folder', { exact: true }).click();
-  await page.getByLabel('Choose a folder of media').setInputFiles(resolve(process.cwd(), 'public/voynich'));
+  await chooseFolder(page, resolve(process.cwd(), 'public/voynich'));
   await expect(page.getByText(/\d+ image/).first()).toBeVisible({ timeout: 15000 });
   const create = page.getByRole('button', { name: /Create exhibit/ });
   await expect(create).toBeEnabled();
@@ -34,6 +34,54 @@ test('STU-VIEW-001/002/003 list and density survive a reload, and search filters
   await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toHaveCount(0);
   await search.fill('');
   await expect(filteredMedia.getByRole('button', { name: /balneo logical/ })).toBeVisible();
+});
+
+const find = (page: import('@playwright/test').Page) => page.getByRole('searchbox', { name: 'Search media titles' });
+const sort = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Sort media items' });
+const plates = (page: import('@playwright/test').Page) => page.locator('button.plate[data-plate-id]');
+const itemOpen = (page: import('@playwright/test').Page) => page.getByLabel('Object label');
+
+test('search and sort are kept while the author looks at each result, and start clean from the library', async ({ page }) => {
+  await local(page);
+  const all = await plates(page).count();
+  await find(page).fill('logical');
+  await sort(page).selectOption('name');
+  await expect(plates(page)).toHaveCount(2);
+
+  await plates(page).nth(0).click();
+  await expect(itemOpen(page)).toHaveValue('balneological');
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(find(page)).toHaveValue('logical');
+  await expect(sort(page)).toHaveValue('name');
+  await expect(plates(page)).toHaveCount(2);
+
+  await plates(page).nth(1).click();
+  await expect(itemOpen(page)).toHaveValue('cosmological');
+  await page.goBack();
+  await expect(find(page)).toHaveValue('logical');
+  await expect(plates(page)).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Exhibits', exact: true }).click();
+  await page.locator('button.card').filter({ hasText: 'voynich' }).first().click();
+  await expect(find(page)).toHaveValue('');
+  await expect(sort(page)).toHaveValue('reading');
+  await expect(plates(page)).toHaveCount(all);
+});
+
+test('media added to a searched exhibit is in view', async ({ page }) => {
+  await page.route('https://example.test/**', (route) => route.fulfill({ path: resolve(process.cwd(), 'public/voynich/herbal.jpg'), headers: { 'access-control-allow-origin': '*' } }));
+  await local(page);
+  await find(page).fill('logical');
+  await sort(page).selectOption('name');
+  await expect(plates(page)).toHaveCount(2);
+  await page.getByRole('button', { name: 'Add media' }).first().click();
+  await page.getByText('From a link', { exact: true }).click();
+  await page.locator('#linkUrl').fill('https://example.test/flower.jpg');
+  await page.locator('#linkLabel').fill('Remote flower');
+  await page.locator('.dialog').getByRole('button', { name: 'Add to exhibit', exact: true }).click();
+  await expect(page.locator('button.plate[title="Remote flower"]')).toBeVisible();
+  await expect(find(page)).toHaveValue('');
+  await expect(sort(page)).toHaveValue('reading');
 });
 
 test('STU-OBJ-002/003 details and a new name persist after reopen', async ({ page }) => {

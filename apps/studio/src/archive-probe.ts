@@ -255,6 +255,8 @@ export interface TierEstimate {
   publishedBytes: number;
   /** Files in that tree. */
   publishedFiles: number;
+  /** Bytes of the same tree in a `.archie.zip`, which has no tiles. Originals excluded here too. */
+  zipBytes: number;
   /** Bytes of the biggest single master in that tree. */
   largestFileBytes: number;
   /** Bytes of `assets-original/` — carried ONLY by destinations that opt in (the zip; a folder with
@@ -484,6 +486,7 @@ function estimateTier(
   const bytesByMedia: Record<MediaKind, number> = { image: 0, audio: 0, video: 0 };
   let objects = 0;
   let tileFiles = 0;
+  let tileBytes = 0;
   let originalBytes = 0;
   let largestFileBytes = 0;
   const addMaster = (kind: MediaKind, bytes: number) => {
@@ -518,7 +521,7 @@ function estimateTier(
           tileFiles += tiles;
           // A DZI pyramid costs ~2.7-3.0x the master's bytes across the whole size range, measured
           // (PROBE-tiling-threshold-2026-07-27.md, "Byte overhead of tiling is a stable ~2.7-3.0x").
-          bytesByMedia.image += masterBytes * 2.9;
+          tileBytes += masterBytes * 2.9;
         }
       }
     } else if (kind === "audio") {
@@ -547,7 +550,9 @@ function estimateTier(
     }
   }
 
-  const publishedBytes = bytesByMedia.image + bytesByMedia.audio + bytesByMedia.video;
+  const zipBytes = bytesByMedia.image + bytesByMedia.audio + bytesByMedia.video;
+  bytesByMedia.image += tileBytes;
+  const publishedBytes = zipBytes + tileBytes;
   const publishedFiles =
     PUBLISH_FIXED_FILES + PUBLISH_FILES_PER_EXHIBIT * Math.max(1, o.exhibitCount) + PUBLISH_FILES_PER_OBJECT * objects + tileFiles;
 
@@ -555,7 +560,7 @@ function estimateTier(
   const top = entries[0];
   const driver = top && publishedBytes > 0 && top[1] / publishedBytes > 0.5 ? top[0] : null;
 
-  return { tier, publishedBytes, publishedFiles, largestFileBytes, originalBytes, bytesByMedia, driver, tileFiles, objects };
+  return { tier, publishedBytes, zipBytes, publishedFiles, largestFileBytes, originalBytes, bytesByMedia, driver, tileFiles, objects };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -678,10 +683,10 @@ function monthlyCost(bytes: number, pricing: StoragePricing): number {
 
 function zipVerdict(t: TierEstimate, limits: ZipFormatLimits): DestinationVerdict {
   // Decision 3 (Archie-34a2): the zip is the one artifact that carries assets-original/ — the only
-  // non-regenerable bytes (`asset-store.ts:86`). So its size is the published tree PLUS every source
-  // file, which is why it is the destination the caps bite first.
-  const bytes = t.publishedBytes + t.originalBytes;
-  const files = t.publishedFiles + t.objects;
+  // non-regenerable bytes (`asset-store.ts:86`). So its size is the published tree without its tiles, PLUS every
+  // source file, which is why it is the destination the caps bite first.
+  const bytes = t.zipBytes + t.originalBytes;
+  const files = t.publishedFiles - t.tileFiles + t.objects;
   const base = {
     destination: "zip" as const,
     tier: t.tier,
@@ -789,12 +794,13 @@ function recommend(
   folder: FolderShape,
   pricing: StoragePricing,
 ): ProbeRecommendation | null {
-  const fileBlowup = tiers.archival.publishedFiles / tiers.web.publishedFiles > ARCHIVAL_FILE_RATIO_CEILING;
   const costsMoney = monthlyCost(tiers.archival.publishedBytes, pricing) > 0 && monthlyCost(tiers.web.publishedBytes, pricing) === 0;
 
   for (const d of DESTINATION_ORDER) {
     const archival = destinations.find((v) => v.destination === d && v.tier === "archival");
     const web = destinations.find((v) => v.destination === d && v.tier === "web");
+    // Per destination: the zip has no tiles.
+    const fileBlowup = !!archival && !!web && archival.estimatedFiles / web.estimatedFiles > ARCHIVAL_FILE_RATIO_CEILING;
     const preferWeb = fileBlowup || costsMoney;
     const chosen = archival?.fits && !preferWeb ? archival : web?.fits ? web : archival?.fits ? archival : null;
     if (!chosen) continue;

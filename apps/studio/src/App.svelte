@@ -35,6 +35,7 @@
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
   import { modality } from "./modality.svelte";
   import { applyClick, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
+  import type { OverviewSortMode } from "./reorder-state.js";
   import { copyOfExample } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
@@ -165,12 +166,19 @@
   // lands with OTHERS' notes in it, or the first share/publish action — never at boot, always skippable.
   // `pendingAfterIdentity` lets a trigger resume its own action (e.g. opening Publish) once the prompt
   // closes, whether the user named themselves or skipped — skip does NOT persist (identity stays null),
-  // so the same trigger asks again next time (the "gentle re-prompt" the component's header comments).
+  // so the next visit asks again (the "gentle re-prompt" the component's header comments).
   let identityPromptOpen = $state(false);
   let pendingAfterIdentity: (() => void) | null = null;
+  let identitySkipped = false; // this visit only: gone when the page reloads
   function maybePromptIdentity(after: () => void) {
     if (identity === null) { pendingAfterIdentity = after; identityPromptOpen = true; }
     else after();
+  }
+  /** Publish and Export are repeated in one sitting, so a skip answers them until the next visit.
+   *  Another person's library does not use this: its notes are a new reason to want a name. */
+  function maybePromptIdentityOnce(after: () => void) {
+    if (identitySkipped) after();
+    else maybePromptIdentity(after);
   }
   function resumePendingIdentity() {
     identityPromptOpen = false;
@@ -183,7 +191,8 @@
     resumePendingIdentity();
   }
   function onIdentitySkip() {
-    resumePendingIdentity(); // identity stays null — nothing persisted, so the next trigger asks again
+    identitySkipped = true; // identity stays null — nothing persisted, so the next visit asks again
+    resumePendingIdentity();
   }
   /** Permanent identity edit from Library Details (the other 2bf1 surface) — an explicit name/clear,
    *  distinct from skip: clearing here writes "" (anonymous), same as IDENTITY_KEY's existing semantics,
@@ -262,6 +271,11 @@
   let ovScrollInitial = $state(0); // the offset handed DOWN to restore on enter (set only by restoreOverviewScroll)
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
+  // The overview's search and sort last from the overview to an item and back, no longer: a filter that the
+  // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
+  let overviewSearch = $state("");
+  let overviewSort = $state<OverviewSortMode>("reading");
+  function showAllMedia() { overviewSearch = ""; overviewSort = "reading"; }
   // Lazy deep-zoom canvas (OpenSeadragon + Annotorious — the largest dep). Loaded the moment the user
   // enters an exhibit (overview or editor), so it's warm by the time an object opens, while staying OUT
   // of the startup bundle (the library landing parses less JS). The editor's existing "Loading…" branch
@@ -559,6 +573,7 @@
     placingPendingId = null; // drop any armed placement from the outgoing exhibit
     csvMappingSheet = null; // its notes would land in the incoming exhibit
     clearSel(); selectMode = false; // selection is exhibit-scoped (Phase 2) — the incoming exhibit starts clean
+    showAllMedia();
     const pendingLoadGeneration = ++pendingNotesLoadGeneration;
     void loadPendingNotes().then((m) => {
       // The load belongs to the exhibit that started it. A slower read from the outgoing exhibit must
@@ -809,6 +824,7 @@
   function navigateToSection(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
     if (!s) return;
+    if (s.objectId !== vs.currentObjectId) goOn();
     // rail-jump to the section's object. switchObject early-returns (no-op, INCLUDING skipping its own
     // focusSectionId reset) when already on that object — harmless here because the next line sets
     // focusSectionId unconditionally regardless of which branch switchObject took.
@@ -827,8 +843,10 @@
   function openBeat(sectionId: string) {
     const s = (vs.currentExhibit?.sections ?? []).find((x) => x.id === sectionId);
     if (!s || !vs.OBJECTS.some((o) => o.id === s.objectId)) return;
+    goOn();
     editingObjectId = null;
     vs.view = "editor";
+    showNarrative();
     navigateToSection(sectionId);
   }
   // STATE → URL. Runs after any SETTLED place change and pushes a NEW history entry (ADR-0024 #3 — including
@@ -927,6 +945,7 @@
   function onLocationChange() {
     const place = parsePlace(location.hash);
     if (serializePlace(place) === committedUrl) return;
+    goOn();
     void applyPlace(place, "silent");
   }
 
@@ -946,9 +965,9 @@
     const secs = vs.currentExhibit?.sections ?? [];
     setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: vs.currentObjectId }]);
   }
-  function addSectionFromNote(n: { objectId: string; start?: string; lead: string }) {
+  function addSectionFromNote(n: { objectId: string; start?: string; prose?: string }) {
     const secs = vs.currentExhibit?.sections ?? [];
-    setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: n.objectId, ...(n.start ? { start: n.start } : {}), prose: n.lead }]);
+    setSections([...secs, { id: newSectionId(), title: `Section ${secs.length + 1}`, objectId: n.objectId, ...(n.start ? { start: n.start } : {}), ...(n.prose ? { prose: n.prose } : {}) }]);
   }
 
   // --- Inspector panel (Archie-d48e navigator/inspector split; supersedes the Archie-b671 dock): the RIGHT
@@ -962,6 +981,12 @@
   // count and expands to reveal the existing create-row + NarrativeEditor. Component state only, never routed
   // to the URL (ADR-0024 #6 — a panel's open/closed is not a place).
   let narrativeOpen = $state(false);
+  // For the two overview controls that ask for the narrative by name. Opening a media item leaves the row
+  // folded. A hidden sidebar comes back until the next reload; the stored preference does not change.
+  function showNarrative() {
+    narrativeOpen = true;
+    asideCollapsed = false;
+  }
 
   // Resizable / collapsible sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE
   // of the responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom
@@ -1075,7 +1100,7 @@
     const copy = copyOfExample(ex, sess.session.notes(), (slug) => lib.meta.exhibits.some((e) => e.slug === slug));
     await lib.addExhibit(copy.exhibit);
     await openExhibit(copy.exhibit.slug); // not a template → persists; seeds empty
-    undoWire.batch(() => { for (const n of copy.notes) undoWire.createNote(n); });
+    undoWire.startWith(copy.notes);
     await save();
     keeping = false;
   }
@@ -1161,16 +1186,25 @@
   function runIngest(label: string, start: () => Promise<unknown>, failMessage: string): void {
     importBusy += 1;
     importNote = null;
+    showAllMedia(); // once, at the start: a search typed while a long import runs is the author's own
     start()
       .catch((e) => { console.error(label, e); importNote = { message: failMessage, ok: false }; })
       .finally(() => { importBusy -= 1; });
   }
   const ingestActivity = $derived(ingestActivityOf(importBusy, importStatus, importNote));
+  /** The author goes on to another screen or item, so the success they could read here has done its work.
+   *  Called from what the AUTHOR does (a click, a key, the browser's back), never from a move the app makes: a
+   *  removed item or an ended import also moves the cursor, and nobody has read the message then. A refusal
+   *  or a loss stays until dismissed. So does a success nobody has seen: the library has no place to show it. */
+  function goOn(): void {
+    if (vs.view !== "library" && ingestActivity?.kind === "done" && ingestActivity.ok) importNote = null;
+  }
   // Drag-and-drop onto the canvas area → the ingest flows' addFiles.
   let dragOver = $state(false);
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
+    showAllMedia();
     // addFiles can reject on an OPFS write failure (e.g. quota).
     flows.addFiles(e.dataTransfer?.files ?? null).catch((err) => { console.error("File add failed", err); window.alert("Couldn't add that file."); });
   }
@@ -1379,12 +1413,16 @@
     const n = updates.length;
     importNote = { message: `Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`, ok: true };
   }
+  function goToObject(objId: string) {
+    if (objId !== vs.currentObjectId) goOn();
+    vs.switchObject(objId);
+  }
   // Step to the previous/next object on the rail ([ / ] shortcuts).
   function stepObject(dir: -1 | 1) {
     if (vs.OBJECTS.length < 2) return;
     const i = vs.OBJECTS.findIndex((o) => o.id === vs.currentObjectId);
     const j = Math.max(0, Math.min(vs.OBJECTS.length - 1, i + dir));
-    if (vs.OBJECTS[j]) vs.switchObject(vs.OBJECTS[j]!.id);
+    if (vs.OBJECTS[j]) goToObject(vs.OBJECTS[j]!.id);
   }
   // Rename an object (its label is authored structure → persist to library.json). Empty = ignored.
   function renameObject(objId: string, label: string) {
@@ -1408,13 +1446,16 @@
   // it from THIS id order (the same order the panel/legend iterate) — no model/persist change.
   const readingIds = $derived(currentReadings.map((r) => r.id));
   // The current exhibit's notes, shaped for the NarrativeEditor's "add section from a Note" shortcut
-  // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment, lead = the prose.
+  // (ADR-0005 mitigation): objectId from the target canvas, start = the selector fragment.
+  // `lead` is the plain preview in the list. `prose` is the comment as written, because a section's prose is
+  // markdown too; an empty note has none.
   const narrativeNotes = $derived.by(() => {
     void epochTick; // re-derive when the log changes (the epoch tick bridges the signals atom)
     return undoWire.notes().filter((r) => !r.deleted).map((r) => {
       const objectId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
       const start = selectorValue(r);
-      return { id: r.logicalId, objectId, ...(start ? { start } : {}), lead: stripMarkdown(commentOf(r)).slice(0, 80) || "(untitled)" };
+      const prose = commentOf(r);
+      return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}), lead: stripMarkdown(prose) || "(untitled)" };
     });
   });
   // --- Readings (ADR-0007): the exhibit's curated interpretive passes. Persisted on ExhibitMeta,
@@ -1775,8 +1816,8 @@
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
       if (vs.view === "overview" && selection.size > 0) { e.preventDefault(); clearSel(); return; }
       if (vs.view === "overview" && selectMode) { e.preventDefault(); selectMode = false; return; }
-      if (vs.view === "editor") { e.preventDefault(); void backToOverview(); return; }
-      if (vs.view === "overview") { e.preventDefault(); void backToLibrary(); return; }
+      if (vs.view === "editor") { e.preventDefault(); goOn(); void backToOverview(); return; }
+      if (vs.view === "overview") { e.preventDefault(); goOn(); void backToLibrary(); return; }
       return;
     }
     // Image-canvas shortcuts — bare letters, so skip while typing / on AV / while framing.
@@ -2092,12 +2133,12 @@
       noteCountOf={model.noteCountOf}
       thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
       sections={vs.currentExhibit.sections ?? []}
-      onopenobject={openObject}
+      onopenobject={(objId) => { goOn(); openObject(objId); }}
       onopenbeat={openBeat}
       oneditobject={(objId) => (editingObjectId = objId)}
       onaddobject={() => (addMediaOpen = true)}
       onimportmetadata={canWriteNow ? () => (metadataImportOpen = true) : undefined}
-      onback={backToLibrary}
+      onback={() => { goOn(); void backToLibrary(); }}
       onreorder={reorderObjects}
       lastAnnotatedOf={model.lastAnnotatedOf}
       {selection}
@@ -2109,13 +2150,15 @@
       onbulkdelete={requestBulkDelete}
       {bulkConfirming}
       onvisible={(ids) => (visibleIds = ids)}
+      bind:search={overviewSearch}
+      bind:sortMode={overviewSort}
       scrollTop={ovScrollInitial}
       onscrolled={rememberOverviewScroll}
       onscrollflush={flushOverviewScroll}
       canWrite={canWriteNow}
       ingest={ingestActivity}
       onimportdismiss={() => (importNote = null)}
-      onstartnarrative={() => openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId)}
+      onstartnarrative={() => { goOn(); openObject(vs.OBJECTS[0]?.id ?? vs.currentObjectId); showNarrative(); }}
       rights={rightsOf(vs.currentExhibit)}
       onrights={setExhibitRights}
       onmetadata={(metadata) => lib.patchExhibit(vs.currentSlug, { metadata })}
@@ -2165,7 +2208,7 @@
   </div>
 {:else}
   <header>
-    <button class="exhibit-back" onclick={backToOverview}><span aria-hidden="true">←</span> Overview</button>
+    <button class="exhibit-back" onclick={() => { goOn(); void backToOverview(); }}><span aria-hidden="true">←</span> Overview</button>
     <!-- Breadcrumb: Exhibit › Object — surfaces the two scales (the spine lives at the exhibit level, notes
          at the object level; the crumb names where you are). -->
     <div class="place"><h1 class="wordmark">{vs.currentExhibit?.title}</h1>{#if vs.current}<span class="crumb">› {vs.current.label}</span>{/if}</div>
@@ -2177,9 +2220,9 @@
            first-run setup); the menu reaches the artifact exports. They were one dialog carrying both,
            which is what made that surface unreadable. -->
       <div class="publish-entry">
-        <button class="publish-signal" onclick={() => maybePromptIdentity(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
+        <button class="publish-signal" onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("publish")))}>Publish</button>
         <button class="publish-more" data-action="export-a-copy" aria-label="Export a copy"
-          onclick={() => maybePromptIdentity(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
+          onclick={() => maybePromptIdentityOnce(() => void ensurePub().then((p) => p.openMenu("export")))}>Export a copy…</button>
       </div>
       <HelpMenu ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)}
         onsettings={() => (settingsOpen = true)} />
@@ -2228,7 +2271,7 @@
       {/if}
       {#each vs.OBJECTS as o (o.id)}
         <button class="obj" class:on={o.id === vs.currentObjectId} data-obj-id={o.id}
-          onclick={() => vs.switchObject(o.id)}
+          onclick={() => goToObject(o.id)}
           onkeydown={onRailKeyDown}
           onfocus={() => (railFocusId = o.id)}
           tabindex={o.id === railFocusId ? 0 : -1}
@@ -2702,7 +2745,7 @@
       ondownload={p.download}
       onenterweb={p.openPublish}
       previewtree={p.previewTree}
-      onexportselfcontained={() => p.exportSelfContained()}
+      onexportselfcontained={(name) => p.exportSelfContained({ name })}
       ondeposit={() => p.depositBag()}
       probe={p.probe}
       probing={p.probing}
@@ -3149,6 +3192,7 @@
     padding: var(--space-5);
     background: var(--surface-paper); color: var(--ink-paper-primary);
     border-left: 1px solid var(--border-canvas);
+    position: relative; /* holds the hidden reading radios; without it they make the page taller than the window */
   }
   /* Collapsed = give the canvas the whole width (image-first). The divider stays (anti-trap: always expandable). */
   .sidebar.collapsed { width: 0; min-width: 0; padding: 0; border-left: 0; overflow: hidden; }
@@ -3189,6 +3233,8 @@
   .note-opt.sel { border-left-color: var(--accent); background: var(--accent-muted); }
   .note-opt.sel[aria-expanded="true"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .comment { font-family: var(--font-body); font-size: var(--text-note); line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  /* The open note has its whole text in the form below. One line here, so that new text does not move the form. */
+  .note-opt.sel[aria-expanded="true"] .comment { -webkit-line-clamp: 1; line-clamp: 1; }
   .meta { margin-top: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
   .tag { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-2); }
   /* Geo-annotation: the pin's lng/lat readout in the note list (derived from its basemap position). */

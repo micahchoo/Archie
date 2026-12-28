@@ -267,9 +267,9 @@ async function run() {
   const emitted: string[] = [];
   await emitTree(await opfs.root(), "", emitted);
 
-  // Leg 2 — the .archie.zip export surface, same library, same options (publish-flows.svelte.ts
-  // `publishOpts` gives the zip the identical option bag). Byte-for-byte agreement between the two is
-  // the check that the export surfaces have not drifted.
+  // Leg 2 — the same library and options into a zip. Studio itself cuts no tiles for a zip
+  // (publish-flows.svelte.ts `siteTiles`); this leg cuts them on purpose, so that byte-for-byte agreement
+  // checks the zip writer on every kind of file.
   step(`emitted ${emitted.length} files; publishing → .archie.zip`);
   const zipFs = new ZipFilesystem();
   await publishLibrary(zipFs, library, getLog, publishOptions(plates, BASE_URL));

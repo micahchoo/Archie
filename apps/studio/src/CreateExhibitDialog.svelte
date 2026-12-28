@@ -126,13 +126,14 @@
   // "Start empty" path.
   let title = $state("");
 
-  // "From a media folder" path.
+  // "From this computer" path: a whole folder or loose files.
   let folderFiles = $state<File[] | null>(null);
   let folderSummary = $state<FolderSummary | null>(null);
   let folderGroups = $state(1);
   let grouping = $state<"per-subfolder" | "flatten">("per-subfolder");
   let dropActive = $state(false);
   let dirEl = $state<HTMLInputElement | null>(null);
+  let filesEl = $state<HTMLInputElement | null>(null);
   // Archie-46bf: whether the folder path's editable title field applies right now — new-exhibit scope,
   // and not the "several exhibits" grouping choice (see folderTitleFieldApplies' docstring).
   const folderTitleApplies = $derived(folderTitleFieldApplies(scope, folderGroups, grouping));
@@ -254,18 +255,15 @@
     close();
   }
 
-  // ── "Map" path (Archie-56cf) — absorbed from the retired AddMapModal.svelte. Pick a CURATED basemap
-  // (terms permit static-site embedding, attribution baked in), set the bounded extent on a pan/zoom
-  // world locator, name it → emits a tileSource descriptor + label to onaddmap (= ingest-flows'
-  // addMapObject, the exact flow AddMapModal's submit used). The locator is a pointer-only VISUAL
+  // ── "Map" path (Archie-56cf) — absorbed from the retired AddMapModal.svelte. Name the map and
+  // set its bounded extent on a pan/zoom world locator → emits a tileSource descriptor + label to
+  // onaddmap (= ingest-flows' addMapObject, the exact flow AddMapModal's submit used). The locator is a pointer-only VISUAL
   // enhancement over the real numeric W/S/E/N inputs + region presets; a11y lives on those (the svg is
   // aria-hidden decoration, its drag dispatched from the role="application" container — no per-svg/rect
   // handlers, so the 3 warnings the old locator carried die with the file rather than being re-absorbed).
-  const PROVIDERS = [
-    { id: "osm", name: "OpenStreetMap", template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors", maxZoom: 19 },
-    { id: "carto-light", name: "Carto — Light (Positron)", template: "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors, © CARTO", maxZoom: 19 },
-    { id: "carto-dark", name: "Carto — Dark (Dark Matter)", template: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors, © CARTO", maxZoom: 19 },
-  ];
+  // The one basemap: its tiles need no key, and its terms permit static-site embedding. A map stores its own
+  // template and credit, so a change here never touches a map that already exists.
+  const BASEMAP = { name: "OpenStreetMap", template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors" };
   const REGIONS: Array<{ name: string; bounds: [number, number, number, number] }> = [
     { name: "Whole world", bounds: [-180, -85, 180, 85] },
     { name: "Europe", bounds: [-11, 35, 32, 60] },
@@ -274,7 +272,6 @@
   ];
   const MAP_DEFAULTS = { west: -0.51, south: 51.28, east: 0.33, north: 51.69, maxZoom: 14, locZoom: 8, locCenter: { lng: -0.09, lat: 51.485 } };
 
-  let providerId = $state(PROVIDERS[0]!.id);
   let mapLabel = $state("");
   let west = $state(MAP_DEFAULTS.west), south = $state(MAP_DEFAULTS.south), east = $state(MAP_DEFAULTS.east), north = $state(MAP_DEFAULTS.north);
   let maxZoom = $state(MAP_DEFAULTS.maxZoom);
@@ -282,7 +279,7 @@
   let customTemplate = $state("");
   let customAttribution = $state("");
 
-  const provider = $derived(PROVIDERS.find((p) => p.id === providerId) ?? PROVIDERS[0]!);
+  const credit = $derived(useCustom ? customAttribution.trim() : BASEMAP.attribution);
   const templateOk = $derived(!useCustom || (/\{z\}/.test(customTemplate) && /\{x\}/.test(customTemplate) && /\{y\}/.test(customTemplate)));
   const mapValid = $derived(east > west && north > south && maxZoom >= 1 && maxZoom <= 22 && templateOk);
 
@@ -301,7 +298,7 @@
   const llToScreen = (lng: number, lat: number) => { const w = llToWorld(lng, lat, origin.z); return { x: w.x - origin.x, y: w.y - origin.y }; };
   const tiles = $derived.by(() => {
     const z = origin.z, n = 2 ** z;
-    const t = useCustom ? customTemplate : provider.template;
+    const t = useCustom ? customTemplate : BASEMAP.template;
     const out: Array<{ key: string; url: string; left: number; top: number }> = [];
     for (let tx = Math.floor(origin.x / 256); tx <= Math.floor((origin.x + S) / 256); tx++) {
       for (let ty = Math.floor(origin.y / 256); ty <= Math.floor((origin.y + S) / 256); ty++) {
@@ -340,20 +337,18 @@
     return inBox ? "move" : "pan";
   }
   // The ONE pointerdown for the whole locator: hit-test which drag mode the press starts (handle / box
-  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die).
-  // Container coords == the inset:0 svg's coords. The zoom buttons AND
-  // the z-level badge (review nit: it sat inside the pan hit area, so a click meant to just read the
-  // current zoom silently started a pan) are excluded — a press there is not a locator gesture.
+  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die). The zoom
+  // buttons are excluded — a press there is not a locator gesture. Container coords == the inset:0 svg's coords.
   function locatorDown(e: PointerEvent): void {
-    if (!locatorEl || (e.target as HTMLElement).closest(".zoom-ctrls, .loc-z")) return;
+    if (!locatorEl || (e.target as HTMLElement).closest(".zoom-ctrls")) return;
     dragDown(hitTest(ptr(e)), e);
   }
   function dragMove(e: PointerEvent): void {
     if (!locatorEl) return;
     if (!drag) {
-      // Not dragging — just update the hover-driven cursor (skip over the zoom controls/z-badge, which
+      // Not dragging — just update the hover-driven cursor (skip over the zoom controls, which
       // have their own default cursor and aren't locator gestures).
-      hoverMode = (e.target as HTMLElement).closest(".zoom-ctrls, .loc-z") ? null : hitTest(ptr(e));
+      hoverMode = (e.target as HTMLElement).closest(".zoom-ctrls") ? null : hitTest(ptr(e));
       return;
     }
     const p = ptr(e);
@@ -390,7 +385,7 @@
   });
   // Zoom keeping the geographic point under (mx,my) fixed on screen — "zoom at mouse", not at centre.
   function zoomAt(mx: number, my: number, d: number): void {
-    const nz = clampN(locZoom + d, 0, Math.min(provider.maxZoom, 18));
+    const nz = clampN(locZoom + d, 0, 18);
     if (nz === locZoom) return;
     const g = screenToLL(mx, my);
     const gw = llToWorld(g.lng, g.lat, nz);
@@ -413,11 +408,12 @@
 
   function submitMap() {
     if (!mapValid) return;
-    const base = { kind: "xyz" as const, tileSize: 256, minZoom: 0, maxZoom, bounds: [west, south, east, north] as [number, number, number, number] };
-    const tileSource: XyzTileSource = useCustom
-      ? { ...base, template: customTemplate.trim(), ...(customAttribution.trim() ? { attribution: customAttribution.trim() } : {}) }
-      : { ...base, template: provider.template, attribution: provider.attribution };
-    onaddmap?.({ label: mapLabel.trim() || `${provider.name} map`, tileSource });
+    const tileSource: XyzTileSource = {
+      kind: "xyz", tileSize: 256, minZoom: 0, maxZoom, bounds: [west, south, east, north],
+      template: useCustom ? customTemplate.trim() : BASEMAP.template,
+      ...(credit ? { attribution: credit } : {}),
+    };
+    onaddmap?.({ label: mapLabel.trim() || `${BASEMAP.name} map`, tileSource });
     close();
   }
 
@@ -450,7 +446,6 @@
     linkLabel = "";
     resetLinkPreview();
     // Map path
-    providerId = PROVIDERS[0]!.id;
     mapLabel = "";
     west = MAP_DEFAULTS.west; south = MAP_DEFAULTS.south; east = MAP_DEFAULTS.east; north = MAP_DEFAULTS.north;
     maxZoom = MAP_DEFAULTS.maxZoom;
@@ -462,15 +457,25 @@
     drag = null;
   }
 
+  function clearFolderPick() {
+    // A title that Archie suggested goes with the pick it came from. A typed one stays.
+    if (folderSummary && title === folderSummary.name) title = "";
+    folderFiles = null;
+    folderSummary = null;
+  }
+
   function applyFolderFiles(files: File[]) {
+    clearFolderPick();
     folderFiles = files;
     const picked = pickedFromFiles(files);
     folderSummary = summarizeFolderFiles(picked);
     folderGroups = folderGroupCount(picked);
     grouping = "per-subfolder";
-    // Archie-46bf: prefill from the folder's name — user edit wins (prefillTitle only overwrites an
-    // EMPTY title), so re-picking a folder after typing a custom title doesn't clobber it.
+    // Archie-46bf: prefill from the pick's name — user edit wins (prefillTitle only overwrites an
+    // EMPTY title), so picking again after typing a custom title doesn't clobber it. Several loose files
+    // have no name, so the title stays empty: it also makes the exhibit's permanent address.
     title = prefillTitle(title, folderSummary.name);
+    void focusFirst(); // the button that was pressed is gone; several loose files need a title next
   }
 
   async function focusFirst() {
@@ -531,6 +536,7 @@
     void focusFirst();
   }
   function backToMenu() {
+    clearFolderPick(); // so that the next visit offers both files and a folder again
     activePath = null;
     void focusFirst();
   }
@@ -711,6 +717,7 @@
   // the user's folder pick arrives as one file (the "Adding … 1 of 1" symptom). Same isTauri() branch
   // folder-backend.ts's pickFolderBinding uses for the project-binding picker; the two folder-picking surfaces
   // reaching for two different mechanisms was the defect.
+  // Loose files use the plain file input everywhere.
   async function pickFolder() {
     if (isTauri()) {
       let picked: Awaited<ReturnType<typeof pickAndReadTauriFolder>>;
@@ -731,7 +738,7 @@
     }
     dirEl?.click();
   }
-  function onDirChange(e: Event) {
+  function onFilesChange(e: Event) {
     const el = e.currentTarget as HTMLInputElement;
     if (el.files?.length) applyFolderFiles(Array.from(el.files));
     el.value = "";
@@ -802,8 +809,8 @@
       {/if}
       <button type="button" class="path-card" onclick={() => selectPath("folder")}>
         <span class="glyph" aria-hidden="true">⌸</span>
-        <span class="p-title">From a media folder</span>
-        <span class="p-desc">Point at a folder of images, audio, or video — each file becomes an object, in folder order.</span>
+        <span class="p-title">From this computer</span>
+        <span class="p-desc">Choose images, audio, or video — or a whole folder. Each file becomes an object.</span>
       </button>
       <button type="button" class="path-card" onclick={() => selectPath("iiif")}>
         <span class="glyph" aria-hidden="true">⇲</span>
@@ -827,7 +834,7 @@
     </div>
   {:else}
     <div class="head chooser-head">
-      <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From a media folder" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
+      <h2>{activePath === "empty" ? "Start empty" : activePath === "folder" ? "From this computer" : activePath === "iiif" ? "From a IIIF link" : activePath === "link" ? "From a link" : "Add a map"}</h2>
       <button type="button" class="close-x" onclick={close} aria-label="Close">×</button>
     </div>
     <button type="button" class="back-link" onclick={backToMenu}><span aria-hidden="true">‹</span> Back</button>
@@ -846,13 +853,17 @@
         <div class="folder-summary">
           <span class="fs-icon" aria-hidden="true">⌸</span>
           <span class="fs-text">
-            <span class="fs-name">{folderSummary.name}</span>
+            <span class="fs-name">{folderSummary.name || `${folderSummary.total} files`}</span>
             <span class="fs-counts">{folderSummary.images} image{folderSummary.images === 1 ? "" : "s"} · {folderSummary.audio} audio · {folderSummary.video} video</span>
           </span>
-          <button type="button" class="text-link fs-change" onclick={pickFolder}>Change folder…</button>
+          {#if folderSummary.fromFolder}
+            <button type="button" class="text-link fs-change" onclick={pickFolder}>Change folder…</button>
+          {:else}
+            <button type="button" class="text-link fs-change" onclick={() => filesEl?.click()}>Change files…</button>
+          {/if}
         </div>
         {#if folderSummary.total === 0}
-          <p class="empty-folder-note">No images, audio, or video found in that folder.</p>
+          <p class="empty-folder-note">No images, audio, or video found {folderSummary.fromFolder ? "in that folder" : "in those files"}.</p>
         {:else}
           {#if folderGroups > 1 && scope.kind === "new-exhibit"}
             <!-- Progressive disclosure (Archie-8482): only shown once the folder actually holds
@@ -882,7 +893,9 @@
             <div class="field">
               <label class="f-label" for="titleFolder">Exhibit title</label>
               <input id="titleFolder" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
-              <span class="f-hint">We used the folder's name — change it if you like.</span>
+              {#if folderSummary.name}
+                <span class="f-hint">We used the {folderSummary.fromFolder ? "folder" : "file"}'s name — change it if you like.</span>
+              {/if}
             </div>
           {/if}
         {/if}
@@ -898,13 +911,19 @@
           ondragleave={() => (dropActive = false)}
           ondrop={onDrop}
         >
-          <span class="dz-title">Drag a folder here</span>
+          <span class="dz-title">Drag images or a folder here</span>
           <span class="dz-or">or</span>
-          <button type="button" class="btn btn-ghost" onclick={pickFolder}>Choose a folder</button>
-          <span class="dz-hint">Archie sorts images, audio, and video into reading order automatically.</span>
+          <span class="dz-choices">
+            <button type="button" class="btn btn-ghost" onclick={() => filesEl?.click()}>Choose images</button>
+            <button type="button" class="btn btn-ghost" onclick={pickFolder}>Choose a folder</button>
+          </span>
+          <span class="dz-hint">You can choose audio and video too. Archie puts the files in reading order automatically.</span>
         </div>
       {/if}
-      <input bind:this={dirEl} type="file" webkitdirectory style="display:none" aria-label="Choose a folder of media" onchange={onDirChange} />
+      <input bind:this={dirEl} type="file" webkitdirectory style="display:none" aria-label="Choose a folder of media" onchange={onFilesChange} />
+      <!-- No `accept`: a system picker that does not know a type (.tiff, .avif, .opus) would hide the file. The
+           summary counts only what can be added, as it does for a folder. -->
+      <input bind:this={filesEl} type="file" multiple style="display:none" aria-label="Choose images" onchange={onFilesChange} />
       <div class="path-actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
         <button type="button" class="btn btn-primary" disabled={!folderPathValid(folderSummary, folderTitleApplies, title)} onclick={submitFolder}>{createActionLabel(scope)}</button>
@@ -1056,19 +1075,12 @@
         </div>
       {/if}
     {:else}
-      <!-- Map path (Archie-56cf, absorbed from AddMapModal). Basemap + name + bounded extent. The
+      <!-- Map path (Archie-56cf, absorbed from AddMapModal). Name + bounded extent. The
            pan/zoom locator is a pointer-only VISUAL over the real numeric edges below — keyboard users
            set the area via the presets + W/S/E/N inputs, so the locator's svg is aria-hidden decoration. -->
-      <div class="field map-basemap">
-        <label class="f-label" for="mapBasemap">Basemap</label>
-        <select id="mapBasemap" bind:value={providerId} disabled={useCustom}>
-          {#each PROVIDERS as p}<option value={p.id}>{p.name}</option>{/each}
-        </select>
-        <span class="f-hint">{useCustom ? (customAttribution || "Add attribution below — most providers require it.") : provider.attribution}</span>
-      </div>
       <div class="field">
         <label class="f-label" for="mapName">Name</label>
-        <input id="mapName" type="text" bind:value={mapLabel} placeholder={`${provider.name} map`} autocomplete="off" />
+        <input id="mapName" type="text" bind:value={mapLabel} placeholder={`${BASEMAP.name} map`} autocomplete="off" />
       </div>
       <fieldset class="extent">
         <legend class="f-label">Area shown to visitors</legend>
@@ -1092,7 +1104,7 @@
             <button type="button" onclick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in">+</button>
             <button type="button" onclick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out">−</button>
           </div>
-          <span class="loc-z">z{locZoom}</span>
+          <span class="loc-z">z{locZoom}{credit && ` · ${credit}`}</span>
         </div>
         <div class="bounds">
           <label>W<input type="number" step="any" bind:value={west} /></label>
@@ -1107,6 +1119,7 @@
         <summary>Advanced: custom tile URL</summary>
         <input bind:value={customTemplate} placeholder={"https://…/{z}/{x}/{y}.png"} />
         <input bind:value={customAttribution} placeholder="Attribution (e.g. © Provider)" />
+        <p class="map-hint">Most providers require an attribution.</p>
       </details>
       <div class="path-actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
@@ -1267,6 +1280,12 @@
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--ink-canvas-muted);
+  }
+  .dropzone .dz-choices {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
   }
   .dropzone .dz-hint {
     font-family: var(--font-body);
@@ -1545,20 +1564,6 @@
   }
 
   /* ── Map path (Archie-56cf, absorbed from AddMapModal) — restyled onto the dialog's canvas palette. */
-  .map-basemap select {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-body);
-    font-size: 1rem;
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-canvas);
-    border-radius: var(--radius-sm);
-  }
-  .map-basemap select:disabled {
-    opacity: 0.5;
-  }
   .extent {
     border: 1px solid var(--border-canvas);
     border-radius: var(--radius-md);
@@ -1652,7 +1657,7 @@
   }
   .loc-z {
     position: absolute;
-    cursor: default; /* press here is inert (excluded from pan-start) — don't promise a grab */
+    pointer-events: none; /* the credit lies over the map — a press here still drags the map or a box corner */
     bottom: 6px;
     left: 6px;
     font: 0.7rem var(--font-mono);

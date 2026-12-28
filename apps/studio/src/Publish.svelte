@@ -129,8 +129,9 @@
      *  host that cannot project a site (no library open) degrades — not a button that errors. */
     previewtree?: () => Promise<{ fs: import("@render/core").Filesystem }>;
     /** Write the self-contained single-file export (publish-flows' exportSelfContained). Optional for
-     *  the same reason previewtree is: a host that can't build one offers no card, never a broken one. */
-    onexportselfcontained?: () => Promise<{ ok: true } | { ok: false; reason: "too-large"; mb: number }>;
+     *  the same reason previewtree is: a host that can't build one offers no card, never a broken one.
+     *  The surface chooses `name`, so the name on the result screen is the name of the file. */
+    onexportselfcontained?: (name: string) => Promise<{ ok: true } | { ok: false; reason: "too-large"; mb: number }>;
     /** Write the library as a BagIt deposit bag (publish-flows' `depositBag`, Archie-039e). Optional
      *  for the same reason the two above are: a host that cannot build one offers no action. */
     ondeposit?: () => Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }>;
@@ -262,6 +263,7 @@
   let menuPhase = $state<MenuPhase>("choose");
   let folderName = $state("");
   let destErrorMsg = $state("");
+  let htmlName = $state("");
   let depositName = $state("");
   let depositFiles = $state(0);
 
@@ -274,7 +276,7 @@
   /** The author's `remote:bucket` for the rclone hand-off. Placeholder until they type their own. */
   let rcloneRemote = $state("");
 
-  const rows = $derived(probe ? rowsFor(probe, tier) : []);
+  const rows = $derived(probe ? rowsFor(probe, tier, { desktop: isTauriEnv }) : []);
   /** Publish is live only on an AVAILABLE destination. A refusal, never a redirect — the greyed row's
    *  own reason is already on screen saying why. */
   const canPublishHere = $derived(!!probe && !!destination && isPublishable(probe, destination, tier) && !blocksPublish(preflight));
@@ -454,7 +456,8 @@
     if (!onexportselfcontained) return;
     menuPhase = "working"; destErrorMsg = "";
     try {
-      const r = await onexportselfcontained();
+      htmlName = `${baseNameOf(suggestedZipName)}.html`;
+      const r = await onexportselfcontained(htmlName);
       if (r.ok) { menuPhase = "done-html"; return; }
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
@@ -847,6 +850,7 @@
       </header>
       <div class="result">
         <p class="ok">Downloaded your library as one <code>.html</code> file.</p>
+        {#if !isTauriEnv}<p class="line">Your browser saved it as <code>{htmlName}</code>, or a similar name if you already had one.</p>{/if}
         {@render keptNotice()}
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
@@ -1213,10 +1217,10 @@
         <header>
           <p class="eyebrow">Publish</p>
           <h2>Share your library.</h2>
-          <p class="lede">GitHub sign-in can't run safely from a browser tab, so the one-button publish lives in the Archie desktop app. From here you can still share your library as a link.</p>
+          <p class="lede">GitHub sign-in can't run safely from a browser tab, so the one-button publish lives in the Archie desktop app. From here you can export a copy and send it to someone.</p>
         </header>
         <div class="stack">
-          <button class="primary" onclick={backToChooser}>Share with a link</button>
+          <button class="primary" onclick={openExportMenu}>Export a copy to send</button>
           <p class="note">Want a permanent site you own? Open Archie on your desktop to publish straight to GitHub Pages.</p>
           <div class="quiet-links">
             <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>I already use GitHub →</button>
@@ -1340,7 +1344,7 @@
     width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 0.8rem;
   }
   .share-actions { justify-content: flex-start; margin: 0; }
-  .line { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; word-break: break-all; }
+  .line { font-family: var(--font-body); font-size: 0.9rem; line-height: 1.6; color: var(--ink-paper-secondary); margin: 0; overflow-wrap: anywhere; }
   .line.muted { color: var(--ink-paper-muted); font-size: 0.82rem; }
   code { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); }
   .cmd { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset-fog); font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); white-space: pre-wrap; word-break: break-all; }

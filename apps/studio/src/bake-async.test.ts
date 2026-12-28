@@ -106,3 +106,119 @@ describe("bake-async thumbnail with the master", () => {
     expect(dom.downscaleIfNeeded).toHaveBeenLastCalledWith(file, 6000, "image/jpeg", 640);
   });
 });
+
+// A publish asks for every photo at once, and each one in progress holds about 65 MB. Without a line, a few
+// hundred photos run the page out of memory.
+describe("bake-async takes one photo per worker at a time", () => {
+  type Bake = typeof import("./bake-async.js");
+  type Msg = { id: number; kind: string };
+  /** Workers that answer only when the test says so. */
+  class HeldWorker {
+    static all: HeldWorker[] = [];
+    static refuse = false;
+    got: Msg[] = [];
+    onmessage: ((e: MessageEvent) => void) | null = null;
+    onmessageerror: (() => void) | null = null;
+    onerror: ((e: unknown) => void) | null = null;
+    terminate = vi.fn();
+    constructor() { HeldWorker.all.push(this); }
+    postMessage(msg: Msg): void {
+      if (HeldWorker.refuse) throw new DOMException("could not be cloned", "DataCloneError");
+      this.got.push(msg);
+    }
+    answer(reply: Record<string, unknown> = { kind: "done", blob: workerMaster }): void {
+      this.onmessage?.({ data: { id: this.got.at(-1)!.id, ...reply } } as MessageEvent);
+    }
+  }
+  const photo = new Blob(["x"], { type: "image/jpeg" });
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const sent = () => HeldWorker.all.map((w) => w.got.length);
+  let bake: Bake;
+  let dom: { bakeDisplayMaster: ReturnType<typeof vi.fn>; bakeThumbnail: ReturnType<typeof vi.fn> };
+  beforeEach(async () => {
+    vi.resetModules();
+    HeldWorker.all = [];
+    HeldWorker.refuse = false;
+    vi.stubGlobal("Worker", HeldWorker);
+    vi.stubGlobal("OffscreenCanvas", class {});
+    vi.stubGlobal("navigator", { hardwareConcurrency: 2 });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    bake = await import("./bake-async.js");
+    dom = (await import("./bake.js")) as unknown as typeof dom;
+    dom.bakeDisplayMaster.mockReset().mockResolvedValue(domMaster);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  /** Answer until all of `jobs` are done, so that a place that was never freed fails here and not by a time-out. */
+  async function drain(jobs: Promise<unknown>[]): Promise<unknown[]> {
+    let done = 0;
+    for (const j of jobs) void j.then(() => done++, () => done++);
+    const answered = new Set<number>();
+    for (let turn = 0; turn < 50 && done < jobs.length; turn++) {
+      for (const w of HeldWorker.all) {
+        const last = w.got.at(-1);
+        if (last && !answered.has(last.id)) { answered.add(last.id); w.answer(); }
+      }
+      await settle();
+    }
+    expect(done, "a job never got its turn").toBe(jobs.length);
+    return Promise.all(jobs);
+  }
+
+  it("all three kinds of job wait in one line, and the worker that is free takes the next", async () => {
+    const jobs = [
+      bake.bakeDisplayMasterAsync(photo), bake.bakeThumbnailAsync(photo, 640, "image/webp"), bake.downscaleIfNeededAsync(photo, 6000, "image/jpeg"),
+      ...Array.from({ length: 7 }, () => bake.bakeDisplayMasterAsync(photo)),
+    ];
+    await settle();
+    expect(sent()).toEqual([1, 1]);
+    HeldWorker.all[1]!.answer();
+    await settle();
+    expect(sent()).toEqual([1, 2]); // the first worker is still busy
+    HeldWorker.all[1]!.answer();
+    await settle();
+    expect(sent()).toEqual([1, 3]);
+    await drain(jobs);
+    expect(sent()[0]! + sent()[1]!).toBe(10);
+
+    const later = Array.from({ length: 4 }, () => bake.bakeDisplayMasterAsync(photo));
+    await settle();
+    expect(sent()[0]! + sent()[1]!, "the limit is still two after the line was empty").toBe(12);
+    await drain(later);
+    expect(bake.bakeFallbackCount()).toBe(0);
+  });
+
+  it.each<[string, () => void]>([
+    ["the worker reports a failure", () => HeldWorker.all[0]!.answer({ kind: "error", message: "could not be decoded" })],
+    ["the worker's answer has no picture", () => HeldWorker.all[0]!.answer({ kind: "done" })],
+    ["the worker's answer cannot be read", () => HeldWorker.all[0]!.onmessageerror?.()],
+    ["the worker is lost", () => HeldWorker.all[0]!.onerror?.({ message: "gone" })],
+  ])("when %s, and the page fails too, the others still get their turn", async (_name, fail) => {
+    dom.bakeDisplayMaster.mockRejectedValueOnce(new Error("no canvas"));
+    const jobs = Array.from({ length: 6 }, () => bake.bakeDisplayMasterAsync(photo).catch((e: Error) => e.message));
+    await settle();
+    fail();
+    const results = await drain(jobs);
+    expect(results.filter((r) => r === "no canvas")).toHaveLength(1);
+  });
+
+  it("a message that cannot be sent frees its place", async () => {
+    HeldWorker.refuse = true;
+    const jobs = Array.from({ length: 6 }, () => bake.bakeDisplayMasterAsync(photo));
+    await settle();
+    HeldWorker.refuse = false;
+    expect(await drain(jobs)).toHaveLength(6);
+    expect(await drain([bake.bakeDisplayMasterAsync(photo), bake.bakeDisplayMasterAsync(photo)])).toHaveLength(2);
+  });
+
+  it("when the workers break, the photos that waited do not all go to the page at once", async () => {
+    let now = 0, most = 0;
+    dom.bakeDisplayMaster.mockImplementation(async () => { most = Math.max(most, ++now); await settle(); now--; return domMaster; });
+    const jobs = Array.from({ length: 10 }, () => bake.bakeDisplayMasterAsync(photo));
+    await settle();
+    HeldWorker.all[0]!.onerror?.({ message: "gone" });
+    await drain(jobs);
+    expect(dom.bakeDisplayMaster).toHaveBeenCalledTimes(10);
+    expect(most).toBe(2);
+  });
+});

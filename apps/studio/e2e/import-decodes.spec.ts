@@ -1,6 +1,7 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { chooseFolder } from "./from-computer.js";
 
 // An imported image is decoded once: the thumbnail comes from the same decode as the display master.
 // Vitest has no image decoder, so only a real browser can count decodes and compare the stored bytes.
@@ -94,8 +95,7 @@ async function watchBakes(page: Page, hooks: Hooks = {}): Promise<string[]> {
 /** Import the folder through the dialog; resolves when every photo is in the exhibit. */
 async function importPhotos(page: Page, dir: string, photos: Photo[]): Promise<void> {
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(dir);
+  await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   for (const p of photos) {
     await expect(page.getByRole("button", { name: `Details — ${stem(p.name)}`, exact: true })).toBeVisible({ timeout: 60_000 });

@@ -689,7 +689,7 @@
     {#if activeNotes.length === 0}
       <p class="empty">No notes on this item yet.</p>
     {/if}
-    <NoteList annotations={activeNotes} {surface} {readings} {onopenfinder} />
+    <NoteList annotations={activeNotes} {surface} {readings} {activeReading} {onopenfinder} />
     {/if}
   </aside>
 

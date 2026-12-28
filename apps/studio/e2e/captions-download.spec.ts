@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 import { parseCues } from "@render/core";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { makeWav } from "./wav.js";
+import { chooseFolder } from "./from-computer.js";
 
 const VTT = "WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello there\n\n00:00:02.000 --> 00:00:03.000\nGoodbye now\n";
 
@@ -12,8 +13,7 @@ test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt wi
   writeFileSync(`${dir}/clip.wav`, makeWav(32_000));
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(dir);
+  await chooseFolder(page, dir);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.getByRole("button", { name: /^1 clip$/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();

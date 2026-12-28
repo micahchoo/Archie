@@ -111,6 +111,28 @@ test('STU-NAR-002/004/005 a section made from a note takes a view, and its butto
   await expect(goTo).toHaveAttribute('aria-current', 'true');
 });
 
+test('STU-NAR-004 a section made from a note keeps all of its text, with its paragraphs and links', async ({ page }) => {
+  await openLocalArticle(page);
+  const comment = 'The scribe left this margin **empty on purpose**, so that a later reader could add what the page does not say.\n\nCompare [the second leaf](https://example.org/leaf-2).';
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  const editor = page.locator('.note-editor-region');
+  await editor.getByRole('textbox').first().fill(comment);
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /Narrative Not started/ }).click();
+  // The list of notes stays a short, plain preview.
+  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: 'The scribe left this margin empty on pur' });
+  await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue(comment);
+});
+
+test('STU-NAR-004 a section made from a note with no comment starts empty', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /Narrative Not started/ }).click();
+  await page.getByRole('combobox', { name: 'Add a section from an existing note' }).selectOption({ label: '(untitled)' });
+  await expect(page.getByRole('textbox', { name: 'Section prose' })).toHaveValue('');
+});
+
 test('STU-VIEW-004 reading filter changes visible notes', async ({ page }) => {
   await openLocalArticle(page);
   await createWholeNote(page, 'Reading filter probe');

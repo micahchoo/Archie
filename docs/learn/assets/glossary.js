@@ -84,7 +84,9 @@ window.ARCHIE_GLOSSARY = {
         if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); show(el); }
       });
     });
-    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hide(); });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && current) { ev.preventDefault(); hide(); } // deck.js: this Escape is spent
+    });
     window.addEventListener("scroll", hide, { passive: true });
     window.addEventListener("resize", hide);
   }

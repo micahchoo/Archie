@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
+import { chooseFolder } from "./from-computer.js";
 
 const editor = (page: Page) => page.locator(".note-editor-region");
 const itemInView = (page: Page) => page.getByRole("textbox", { name: "Object label" });
@@ -31,8 +32,7 @@ test("an import that ends while an author has an item open does not move them to
   });
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
+  await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.getByRole("button", { name: /^1 article$/ }).click();
   await expect(itemInView(page)).toHaveValue("article");

@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
+import { chooseFolder } from "./from-computer.js";
 
 async function openLocalArticle(page: import("@playwright/test").Page) {
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Baseline Tester"));
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
-  await page.getByText("From a media folder", { exact: true }).click();
-  await page.getByLabel("Choose a folder of media").setInputFiles("public/voynich");
+  await chooseFolder(page, "public/voynich");
   await expect(page.getByText(/image/).first()).toBeVisible();
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible({ timeout: 15_000 });
@@ -60,6 +60,7 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
   // The screen names the file that was saved, which is not the working copy.
   expect(download.suggestedFilename()).toMatch(/\.html$/);
   await expect(dialog.locator(".ok")).toContainText(".html");
+  await expect(dialog.getByText(`Your browser saved it as ${download.suggestedFilename()}, or a similar name`)).toBeVisible();
   await expect(dialog).not.toContainText(".archie.zip");
   // Playwright's own temp path has no extension, so Chromium would show the source instead of the page.
   const path = testInfo.outputPath("library.html");

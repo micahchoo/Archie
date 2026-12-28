@@ -8,8 +8,9 @@
   // Identity prompt (CONTEXT invention #6 + UX principle #2 "surface decisions at the moment they
   // acquire meaning"). A local display name, asked lazily — the first time a colleague's copy lands with
   // OTHERS' notes in it, or the first share/publish action — never at launch. Skip → Anonymous (gentle
-  // re-prompt later: identity stays unset, so the same trigger asks again next time). The name becomes
-  // the merge DAG's lastEditor, shown to collaborators in the conflict cards. Browser-only.
+  // re-prompt later: identity stays unset, so Publish and Export ask again on the next visit, and another
+  // person's library asks each time it opens). The name becomes the merge DAG's lastEditor, shown to
+  // collaborators in the conflict cards and published with the notes.
   //
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return route
   // through the same single-scrim contract every other dialog uses (ShortcutsHelp, Publish, …) — skipping
@@ -37,7 +38,7 @@
     <header>
       <p class="eyebrow">Before you sync</p>
       <h2>What name should collaborators see?</h2>
-      <p class="lede">This name marks your edits in the shared history — it stays on this computer, and you can change it any time.</p>
+      <p class="lede">Your name goes on the notes and edits you make from now on. Anyone who gets your work can see it, including on a published site. You can change it any time in Library details.</p>
     </header>
     <form onsubmit={(e) => { e.preventDefault(); save(); }}>
       <!-- svelte-ignore a11y_autofocus -->
