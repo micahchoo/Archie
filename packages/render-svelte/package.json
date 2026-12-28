@@ -12,6 +12,7 @@
     "./Canvas.svelte": "./src/Canvas.svelte",
     "./ReadCanvas.svelte": "./src/ReadCanvas.svelte",
     "./Status.svelte": "./src/Status.svelte",
+    "./NoteMark.svelte": "./src/NoteMark.svelte",
     "./ResizeDivider.svelte": "./src/ResizeDivider.svelte"
   },
   "scripts": {

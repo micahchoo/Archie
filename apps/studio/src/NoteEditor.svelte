@@ -2,12 +2,12 @@
  /**
   * @surface {inline inspector form}
   * @composes {WADM note form}
-  * @variants {region scope, whole-object scope; AV time fieldset visible/hidden; stacked notes co-location stepper}
+  * @variants {on a place, on all of the item; with a time on a recording}
   * @constraint {NOT a modal — expands in place under the selected note; closes on Done}
   */
  // The WADM note-edit form (ADR-0006). App expands it in place under the selected note in the
  // inspector's notes list; this owns the FORM only.
- // Comment + tags + reading + emphasis + (for AV) a mm:ss time fieldset. Edits autosave live via the
+ // The text comes first and has the room; the rest is one quiet row each, named in words. Edits autosave live via the
  // injected `applyForm`/`applyTime`; "Done" commits any uncommitted comment then closes (`closeNote`).
  //
  // The textarea element is exposed via `bind:commentEl` so App's ⌘K cite-splice (citeIntoComment) and
@@ -21,7 +21,6 @@
   Emphasis,
   TimeRange,
  } from "@render/core";
- import { readingBadge } from "./reading-index.js";
  import { matches } from "./shortcuts.js";
  import { undone } from "./undo-line.svelte.js";
  import { parseClock } from "./typed-time.js";
@@ -31,8 +30,10 @@
   sel: AnnotationRecord;
   /** The editing logicalId (for the Delete action — non-null while this form shows). */
   editing: string;
-  /** The note is on audio or video: its place is a time, which the fields change, and there is nothing to draw. */
-  recording: boolean;
+  /** What the note is on. On a recording its place is a time, which the fields change, and there is nothing to draw. */
+  medium: "image" | "map" | "recording";
+  /** Where on the item, in words, when there are better ones than "a place": the coordinates on a map. */
+  place: string | null;
   /** The exhibit's readings (the Reading <select> options). */
   currentReadings: Reading[];
   /** The comment textarea element — bound out so App's cite-splice + commit-on-close reach it. */
@@ -51,11 +52,8 @@
   /** Change this note's scope (ADR-0018): "whole" drops its region → whole-object; "region" arms a draw,
    *  or on a recording gives it a time. */
   setNoteScope: (scope: "whole" | "region") => void;
-  /** Co-located note stack (overlapping hitboxes): 0-based index of the open note + total count at this
-   *  spot + a cycler — so stacked notes (e.g. the cipher/hoax/abjad reading notes on one region) are reachable. */
-  coLocatedIndex: number;
-  coLocatedCount: number;
-  cycleCoLocated: (dir: 1 | -1) => void;
+  /** Make a reading, and put this note in it. */
+  newReading: () => void;
   requestCite: (insert: (md: string) => void) => void;
   citeIntoComment: (md: string) => void;
   closeNote: () => void;
@@ -66,7 +64,8 @@
  let {
   sel,
   editing,
-  recording,
+  medium,
+  place,
   currentReadings,
   commentEl = $bindable(null),
   commentOf,
@@ -83,9 +82,7 @@
   closeNote,
   ondelete,
   undo,
-  coLocatedIndex,
-  coLocatedCount,
-  cycleCoLocated,
+  newReading,
  }: Props = $props();
 
  // After a bad draw the cursor is in an empty box, where the browser has no text to undo: ⌘Z is then for the note.
@@ -103,12 +100,9 @@
    !!(sel.target as { selector?: unknown }).selector,
  );
 
- // The reading number (Archie-f260 §3) — base is ①, then registry order — prefixes the picker options so
- // the same colour-independent number identifies a reading here, in the readings panel, and on the layer chip.
- const readingIds = $derived(currentReadings.map((r) => r.id));
+ const recording = $derived(medium === "recording");
  const comment = $derived(commentOf(sel));
  const tags = $derived(tagsOf(sel).join(", "));
- const reading = $derived(sel.reading ?? null);
  const emphasis = $derived<Emphasis>(sel.emphasis ?? "normal");
  const trange = $derived(timeOf(sel));
 
@@ -142,6 +136,12 @@
  function done() {
   if (takeTime("start", startEl) && takeTime("end", endEl)) closeNote();
  }
+ const NEW = "+new"; // no reading has this id: a slug has no plus
+ function takeReading(field: HTMLSelectElement) {
+  if (field.value !== NEW) return setNoteReading(field.value || null);
+  field.value = sel.reading ?? ""; // until there is one
+  newReading();
+ }
  async function giveTime() {
   timeError = "";
   setNoteScope("region");
@@ -156,60 +156,24 @@
   e.preventDefault();
  }}
 >
- {#if coLocatedCount > 1}
-  <!-- Stacked notes: several notes share this spot (overlapping hitboxes — e.g. rival reading notes on one
-         region) and can't be separated by clicking the canvas, so step between them here. -->
-  <div class="stack-nav" role="group" aria-label="Stacked notes at this spot">
-   <button
-    type="button"
-    onclick={() => cycleCoLocated(-1)}
-    title="Previous note at this spot"
-    aria-label="Previous note here">‹</button
-   >
-   <span>{coLocatedIndex + 1} of {coLocatedCount} here</span>
-   <button
-    type="button"
-    onclick={() => cycleCoLocated(1)}
-    title="Next note at this spot"
-    aria-label="Next note here">›</button
-   >
-  </div>
- {/if}
- <div class="comment-field">
-  <span class="field-head comment-head"
-   ><label for="note-comment-{editing}">Comment</label><button
-    type="button"
-    class="cite"
-    onclick={() => void requestCite(citeIntoComment)}
-    title="Cite a note, object, or exhibit (⌘K) — search by text or browse by image"
-    ><span aria-hidden="true">¶</span> Cite <kbd>⌘K</kbd></button
-   ></span
-  >
-  {#key undone.turn}
-  <textarea
-   bind:this={commentEl}
-   id="note-comment-{editing}"
-   data-draft="note {editing} comment"
-   value={comment}
-   oninput={() => (typed = true)}
-   onkeydown={onCommentKey}
-   onchange={(e) =>
-    applyForm((e.currentTarget as HTMLTextAreaElement).value, tags)}
-  ></textarea>
-  {/key}
- </div>
- <label class="field-head"
-  >Tags (comma-separated){#key undone.turn}<input
-   data-draft="note {editing} tags"
-   value={tags}
-   onchange={(e) =>
-    applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
-  />{/key}</label
- >
+ {#key undone.turn}
+ <textarea
+  bind:this={commentEl}
+  id="note-comment-{editing}"
+  aria-label="Comment"
+  placeholder="What do you want to say about this {isRegion ? (recording ? "moment" : "place") : medium}?"
+  data-draft="note {editing} comment"
+  value={comment}
+  oninput={() => (typed = true)}
+  onkeydown={onCommentKey}
+  onchange={(e) =>
+   applyForm((e.currentTarget as HTMLTextAreaElement).value, tags)}
+ ></textarea>
+ {/key}
  {#if trange}
   <fieldset class="time">
-   <legend class="field-head">Time (m:ss)</legend>
-   <label class="field-head"
+   <legend class="unseen">Time (m:ss)</legend>
+   <label
     >Start<input
      bind:this={startEl}
      type="text"
@@ -219,7 +183,7 @@
      onchange={(e) => takeTime("start", e.currentTarget)}
     /></label
    >
-   <label class="field-head"
+   <label
     >End<input
      bind:this={endEl}
      type="text"
@@ -232,81 +196,59 @@
    {#if timeError}<p id="note-time-error" role="alert">{timeError}</p>{/if}
   </fieldset>
  {/if}
- <!-- Scope (ADR-0018): the explicit region↔whole-object conversion, on the note it acts on. Eyebrow label
-       (like the other fields) over a read-out + contextual action buttons — no overloaded create button. -->
- <div class="scope-field">
-  <span class="field-head">Scope</span>
-  <div class="scope-row">
-   <span class="scope-now"
-    >{recording
-     ? isRegion
-       ? "A part of the recording"
-       : "The whole recording"
-     : isRegion
-       ? "A region of this object"
-       : "The whole object (no region)"}</span
-   >
-   {#if isRegion}
-    <button
-     type="button"
-     class="cite"
-     onclick={() => setNoteScope("whole")}
-     title={recording
-      ? "Drop the time — make this note apply to the whole recording"
-      : "Drop the region — make this note apply to the whole object"}
-     ><span aria-hidden="true">▣</span>
-     {recording ? "Use the whole recording" : "Make whole-object"}</button
-    >
-   {/if}
-   {#if recording && !isRegion}
-    <button
-     type="button"
-     class="cite"
-     onclick={giveTime}
-     title="Give this note a time — it starts where the recording is now"
-     ><span aria-hidden="true">◷</span> Give it a time</button
-    >
-   {:else if !recording}
-    <button
-     type="button"
-     class="cite"
-     onclick={() => setNoteScope("region")}
-     title={isRegion
-      ? "Re-draw this note's region — draw a new box or outline on the object"
-      : "Give this note a region — draw a box or outline on the object"}
-     ><span aria-hidden="true">▭</span>
-     {isRegion ? "Redraw bounds" : "Draw a region"}</button
-    >
-   {/if}
-  </div>
- </div>
- <label class="field-head"
-  >Reading
-  <select
-   value={reading ?? ""}
-   onchange={(e) =>
-    setNoteReading((e.currentTarget as HTMLSelectElement).value || null)}
-  >
-   <option value="">{readingBadge("base", readingIds)} — General notes —</option
-   >
-   {#each currentReadings as r (r.id)}<option value={r.id}
-     >{readingBadge(r.id, readingIds)} {r.name}</option
-    >{/each}
+ <label class="row"
+  ><span>Reading</span>
+  <select value={sel.reading ?? ""} onchange={(e) => takeReading(e.currentTarget)}>
+   <option value="">General notes</option>
+   {#each currentReadings as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+   <option value={NEW}>New reading…</option>
   </select>
  </label>
- <label class="field-head"
-  >Emphasis
+ <label class="row"
+  ><span>Tags</span>{#key undone.turn}<input
+   aria-label="Tags (comma-separated)"
+   placeholder="with commas between them"
+   data-draft="note {editing} tags"
+   value={tags}
+   onchange={(e) =>
+    applyForm(comment, (e.currentTarget as HTMLInputElement).value)}
+  />{/key}</label
+ >
+ <label class="row"
+  ><span>Emphasis</span>
   <select
    value={emphasis}
    onchange={(e) =>
     setNoteEmphasis((e.currentTarget as HTMLSelectElement).value as Emphasis)}
-   title="How much a mark stands out — its weight, not its colour."
+   title="How much the mark stands out: its weight, not its colour."
   >
    <option value="muted">Muted (recede)</option>
    <option value="normal">Normal</option>
    <option value="strong">Strong (stand out)</option>
   </select>
  </label>
+ <!-- Where the note is (ADR-0018): on a place, or on all of the item. -->
+ <div class="row" role="group" aria-label="Place">
+  <span>Place</span>
+  <span class="place">
+   <span title={isRegion && !recording ? "Drag a corner of the outline to correct it" : undefined}
+    >{isRegion ? (place ?? (recording ? "A part of the recording" : "A part of the " + medium)) : "The whole " + medium}</span
+   >
+   {#if recording && !isRegion}
+    <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
+   {:else if !recording}
+    <button type="button" class="text-link" onclick={() => setNoteScope("region")} title="Draw it with Box or Outline">{isRegion ? "Draw it again" : "Draw a place"}</button>
+   {/if}
+   {#if isRegion}
+    <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>
+   {/if}
+  </span>
+ </div>
+ <div class="row">
+  <span>Link</span>
+  <!-- It puts a link in the text where the cursor is. -->
+  <span class="place"><button type="button" class="text-link" onclick={() => void requestCite(citeIntoComment)}>Cite a note, item or exhibit <kbd>⌘K</kbd></button></span>
+ </div>
  <div class="wadm-actions">
   <!-- The press leaves the focus in the field. Otherwise the field gives its text on the press, a
          message can appear above, and Done moves away before the release: no click. closeNote takes the text. Not for
@@ -324,206 +266,35 @@
 </form>
 
 <style>
- /* WADM form — editing on paper. The one focal action (Done) is the signal. */
- .wadm {
-  margin-top: var(--space-5);
-  border-top: 1px solid var(--border-paper);
-  padding-top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+ .wadm { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-paper-primary); }
+ textarea, select, input {
+  box-sizing: border-box; font: inherit; color: inherit; background: var(--surface-paper-card);
+  border: 1px solid var(--border-paper-emphasis); border-radius: var(--radius-sm);
  }
- /* Scope control — a label over a read-out + contextual actions (ADR-0018). */
-  .comment-field,
- .scope-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
- }
- .scope-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  flex-wrap: wrap;
- }
- .scope-row .scope-now {
-  font-family: var(--font-body);
-  font-size: 0.9rem;
-  color: var(--ink-paper-primary);
- }
- /* Stacked-note stepper — reach notes whose hitboxes overlap (can't be separated by clicking the canvas). */
- .stack-nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: calc(-1 * var(--space-1));
-  font-family: var(--font-ui), sans-serif;
-  font-size: var(--text-ui-xs);
-  letter-spacing: 0.04em;
-  color: var(--ink-paper-secondary);
- }
- .stack-nav button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  background: none;
-  border: 1px solid var(--border-paper-emphasis);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  color: var(--accent-2);
-  font-size: 1rem;
-  line-height: 1;
- }
- .stack-nav button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
- }
- .wadm label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
- }
- /* Comment field header: label + the ⌘K "Cite" link affordance (amber link tone). */
- .comment-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
- }
- .wadm .cite {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  cursor: pointer;
-  background: none;
-  border: none;
-  padding: 0;
-  font-family: var(--font-ui);
-  font-size: var(--text-ui-xs);
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  color: var(--accent-2);
- }
- .wadm .cite:hover {
-  color: var(--accent-2-hover);
- }
- .wadm .cite kbd {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  color: var(--ink-paper-muted);
-  background: var(--surface-paper-hover);
-  border: 1px solid var(--border-paper);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-1);
- }
- .wadm textarea,
- .wadm select,
- .wadm input:not([type]) {
-  font-family: var(--font-body);
-  font-size: 1rem;
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-paper-card);
-  color: var(--ink-paper-primary);
-  border: 1px solid var(--border-paper-emphasis);
-  border-radius: var(--radius-sm);
- }
- /* The comment is the primary authoring field: it grows with its text, or by its handle, up to 40vh. */
- .wadm textarea {
-  field-sizing: content;
-  line-height: 1.5;
-  resize: vertical;
-  min-height: 7rem;
-  max-height: 40vh;
- }
- .wadm textarea:focus,
- .wadm select:focus,
- .wadm input:focus {
-  outline: none;
-  border-color: var(--accent-2);
- }
- .wadm fieldset {
-  border: 1px solid var(--border-paper);
-  border-radius: var(--radius-sm);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-3);
- }
- /* AV time fieldset — start/end mm:ss inputs (the time note's geometry) */
- .wadm .time input {
-  width: 6rem;
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-  padding: var(--space-1) var(--space-2);
-  background: var(--surface-paper-card);
-  color: var(--ink-paper-primary);
-  border: 1px solid var(--border-paper-emphasis);
-  border-radius: var(--radius-sm);
- }
- .wadm .time p {
-  flex-basis: 100%;
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: var(--text-ui-sm);
-  color: var(--semantic-error);
- }
- .wadm .time input:focus {
-  outline: none;
-  border-color: var(--accent-2);
- }
- .wadm legend {
-  padding: 0 var(--space-1);
- }
- /* Delete = a quiet destructive-toned soft button (not emerald — the signal is reserved for Done). */
- .del {
-  align-self: flex-start;
-  font-family: var(--font-ui);
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-paper-card);
-  color: var(--semantic-error);
-  border: 1px solid var(--border-paper-emphasis);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease;
- }
- /* Hover was a lift and nothing else; Archie-1244 removed it and left this rule EMPTY, i.e. a
-    destructive button with no hover feedback at all. Restored on the two channels a destructive
-    control should use — a warmer fill and the error hue moving from the ink to the border. */
- .del:hover {
-  background: var(--surface-paper-hover);
-  border-color: var(--semantic-error);
- }
- /* Done and Delete stay at the bottom edge while the form is longer than the panel. The margin covers the
-    padding of the card. */
- .wadm-actions {
-  position: sticky;
-  bottom: 0;
-  margin-bottom: calc(-1 * var(--space-3));
-  padding-block: var(--space-2) var(--space-3);
-  background: var(--surface-paper-card);
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
- }
- /* Done = the ONE focal action in this form → the emerald signal. */
- .save {
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  padding: var(--space-2) var(--space-4);
-  background: var(--accent);
-  color: var(--ink-on-accent);
-  border: none;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-signal-glow);
-  transition: background 160ms ease;
- }
- .save:hover {
-  background: var(--accent-hover);
- }
+ /* The text is what the author came for: it has the size of a visitor's note, and grows with its words up to 40vh. */
+ textarea { width: 100%; field-sizing: content; min-height: 6.5rem; max-height: 40vh; margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); resize: vertical; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; }
+ textarea:focus, select:focus, input:focus { outline: none; border-color: var(--accent-2); }
+ /* One quiet row each: what it is, then what it says now. The field shows its box when it is wanted. */
+ .row { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; min-height: 32px; }
+ .row > span:first-child { font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
+ .row > :is(select, input) { width: 100%; min-height: 32px; padding: 0 var(--space-2); background-color: transparent; border-color: transparent; }
+ .row > input { border-bottom-color: var(--border-paper-emphasis); }
+ .row > :is(select, input):is(:hover, :focus) { background-color: var(--surface-paper-card); border-color: var(--border-paper-emphasis); }
+ .row > :is(select, input):focus { border-color: var(--accent-2); }
+ .place { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: 0 var(--space-2); }
+ .place .text-link { min-height: 28px; font-size: inherit; text-align: start; }
+ kbd { font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-paper-secondary); }
+ .time { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-1); padding: 0; border: 0; }
+ .time label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
+ .time input { width: 5rem; min-height: 32px; padding: 0 var(--space-2); font-size: var(--text-ui-md); font-variant-numeric: tabular-nums; color: var(--ink-paper-primary); }
+ .time p { flex-basis: 100%; margin: 0; font-size: var(--text-ui-sm); color: var(--semantic-error); }
+ .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ /* Done and Delete stay at the bottom edge while the form is longer than the panel. */
+ .wadm-actions { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); background: var(--surface-paper-hover); }
+ .save { min-height: 32px; padding: 0 var(--space-4); cursor: pointer; font: inherit; font-size: var(--text-ui-sm); font-weight: 500; background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm); }
+ .save:hover { background: var(--accent-hover); }
+ .del { min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font: inherit; font-size: var(--text-ui-sm); background: none; color: var(--semantic-error); border: 1px solid transparent; border-radius: var(--radius-sm); }
+ .del:hover { border-color: var(--semantic-error); }
+ .save:focus-visible, .del:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+ @media (max-height: 560px) { textarea { min-height: 4.5rem; } }
 </style>

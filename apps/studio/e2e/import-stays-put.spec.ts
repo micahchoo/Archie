@@ -6,7 +6,7 @@ import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
 import { chooseFolder } from "./from-computer.js";
 
 const editor = (page: Page) => page.locator(".note-editor-region");
-const itemInView = (page: Page) => page.getByRole("textbox", { name: "Object label" });
+const itemInView = (page: Page) => page.getByRole("textbox", { name: "Item name" });
 
 async function wholeImageNote(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: /Whole image/ }).click();

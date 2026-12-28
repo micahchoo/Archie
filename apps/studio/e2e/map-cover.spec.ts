@@ -23,7 +23,7 @@ async function homeWithMapExhibit(context: BrowserContext): Promise<{ home: Page
   await author.getByText("A map", { exact: true }).click();
   await author.locator("#mapName").fill("London map");
   await author.locator(".dialog").getByRole("button", { name: "Add to exhibit", exact: true }).click();
-  await expect(author.getByRole("textbox", { name: "Object label" })).toHaveValue("London map", { timeout: 15_000 });
+  await expect(author.getByRole("textbox", { name: "Item name" })).toHaveValue("London map", { timeout: 15_000 });
   await expectStored(author, "London map");
   await author.close();
 

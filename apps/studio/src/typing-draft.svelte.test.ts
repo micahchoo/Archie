@@ -19,7 +19,7 @@ let page: Awaited<ReturnType<typeof setUp>>;
 async function setUp(loaded = true) {
   const target = new EventTarget(), state = { stored: true, library: {} };
   const exhibit = { slug: "a", objects: [{ id: "o1" }] };
-  const typed = createTypedText(target, { exhibit: () => exhibit, item: () => "o1", library: () => state.library, stored: () => state.stored } as unknown as DraftDeps);
+  const typed = createTypedText(target, { exhibit: () => exhibit, library: () => state.library, stored: () => state.stored } as unknown as DraftDeps);
   if (loaded) await import("./typing-keep.js"); // it loads after the start
   const doc = { activeElement: null as unknown };
   /** Node's EventTarget has no tree, so the field hands its events to the page first, as capture does. */

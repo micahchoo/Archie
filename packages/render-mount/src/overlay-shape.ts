@@ -31,3 +31,11 @@ export function overlayShapeFor(selector: W3CSelector): OverlayShape | null {
   const points = parsePolygonPoints(selector.value);
   return points ? { kind: "polygon", points } : null;
 }
+
+const at = (n: number) => String(Math.round(n * 100) / 100);
+
+/** The selector value that `overlayShapeFor` reads as this shape. The same forms as the drawing engine writes. */
+export function valueOfShape(shape: OverlayShape): string {
+  if (shape.kind === "rect") return `xywh=pixel:${[shape.box.x, shape.box.y, shape.box.w, shape.box.h].map(at).join(",")}`;
+  return `<svg><polygon points="${shape.points.map((p) => `${at(p.x)},${at(p.y)}`).join(" ")}" /></svg>`;
+}

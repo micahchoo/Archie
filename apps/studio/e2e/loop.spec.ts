@@ -54,11 +54,11 @@ const CANVAS_LOAD_NOISE = /Couldn't load this media/i;
 // --- Screen markers (role/label, mirroring navigation.spec.ts) ---
 const marker = (page: Page) => ({
   libraryCard: page.locator("button.card").filter({ hasText: "The Rosettes" }),
-  editorNav: page.getByRole("navigation", { name: "Exhibit objects" }),
+  editorNav: page.getByLabel("This item and its notes"),
   keepCopy: page.getByRole("button", { name: "Keep a copy" }),
   playgroundKeep: page.locator("button.pg-keep"),
   wholeImageTool: page.getByRole("button", { name: /Whole image/ }),
-  notesList: page.getByRole("list", { name: "Notes on this object" }),
+  notesList: page.getByRole("list", { name: "Notes on this item" }),
   // The Comment textarea inside the in-place note editor. The expanded region is app-generated
   // (`.note-editor-region#note-editor-<logicalId>`); the Comment field is its FIRST textbox
   // (NoteEditor.svelte:92, before Tags/Reading) — role + structural scope, no brittle text match.

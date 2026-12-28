@@ -10,7 +10,7 @@
 // is never reassigned, so reads stay live across modules/components. Same localStorage
 // try/catch idiom as App.svelte's FIRST_ADD_KEY — private mode / disabled storage just means the
 // preference resets to default next load, never an error (see persisted.ts).
-import { persistedFlag, persistedString, safeGet, safeSet, safeRemove } from "./persisted.js";
+import { persistedString, safeGet, safeSet, safeRemove } from "./persisted.js";
 
 // Overview mode: the exhibit overview's Grid/List switch, which the library's View control sets too. The old spatial-canvas mode (pan/zoom over a
 // transformed tableau) was retired (SCALE-GALLERY: it persisted NO spatial data and deterred use above
@@ -34,11 +34,8 @@ const OVERVIEW_DENSITY_KEY = "archie.overviewDensity.v1";
 const GALLERY_VIEW_KEY = "archie.libraryGalleryView.v1";
 const LIBRARY_SORT_KEY = "archie.librarySort.v1";
 const EXAMPLES_HIDDEN_KEY = "archie.examplesHidden.v1";
-// Editor chrome (Archie-c7ef): the filmstrip rail's collapsed state and the inspector panel's width
-// are "how the author likes the editor to look" — persisted view preferences, last-set wins (CONTEXT.md
-// Navigation § "View preference"), never part of a place. Rail default is EXPANDED (Archie-b671
-// amendment); the inspector defaults to the CSS clamp() (~320px) until dragged (null = default width).
-const RAIL_COLLAPSED_KEY = "archie.editorRailCollapsed.v1";
+// The width of the editor's panel (Archie-c7ef) is "how the author likes the editor to look": last-set wins, never
+// part of a place. It has the width of the CSS clamp() until it is dragged (null).
 // "dock" retired as a chrome term (Archie-d48e): the right panel is the INSPECTOR now. The width pref is
 // re-keyed to match, but load falls back to the legacy dock key so a user who dragged the old dock keeps
 // their width across the rename; the setter writes only the new key, migrating on the next drag.
@@ -53,7 +50,6 @@ const overviewDensityPref = persistedString<OverviewDensity>(OVERVIEW_DENSITY_KE
 const galleryViewPref = persistedString<GalleryView>(GALLERY_VIEW_KEY, ["wall"], "exhibits");
 const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["library", "name", "items"], "recent");
 const examplesHiddenPref = persistedFlag(EXAMPLES_HIDDEN_KEY);
-const railCollapsedPref = persistedFlag(RAIL_COLLAPSED_KEY);
 
 /** The overview grid metrics for a density: `minCol` feeds `minmax(<minCol>, 1fr)` (the flex-wrap plate
  *  width), `intrinsic` feeds `contain-intrinsic-size: auto <intrinsic>` (the off-screen height estimate the
@@ -70,18 +66,17 @@ function loadInspectorWidth(): number | null {
   return v ? (Number(v) || null) : null;
 }
 
-const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity; galleryView: GalleryView; librarySort: LibrarySort; examplesHidden: boolean; railCollapsed: boolean; inspectorWidth: number | null }>({
+const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity; galleryView: GalleryView; librarySort: LibrarySort; examplesHidden: boolean; inspectorWidth: number | null }>({
   overviewMode: overviewModePref.get(),
   overviewDensity: overviewDensityPref.get(),
   galleryView: galleryViewPref.get(),
   librarySort: librarySortPref.get(),
   examplesHidden: examplesHiddenPref.get(),
-  railCollapsed: railCollapsedPref.get(),
   inspectorWidth: loadInspectorWidth(),
 });
 
-/** The exhibit overview's Grid/List mode and grid density + the library's Exhibits/All-images lens and sort + the editor's
- *  filmstrip-collapsed and inspector-width — persisted, last-set wins, shared across every component that
+/** The exhibit overview's Grid/List mode and grid density + the library's Exhibits/All-images lens and sort + the width of the
+ *  editor's panel — persisted, last-set wins, shared across every component that
  *  reads/writes them (one preference, not per-slug). */
 export const viewPrefs = {
   get overviewMode(): OverviewMode { return s.overviewMode; },
@@ -115,12 +110,6 @@ export const viewPrefs = {
     examplesHiddenPref.set(v);
   },
 
-  get railCollapsed(): boolean { return s.railCollapsed; },
-  setRailCollapsed(v: boolean) {
-    s.railCollapsed = v;
-    railCollapsedPref.set(v);
-  },
-
   get inspectorWidth(): number | null { return s.inspectorWidth; },
   setInspectorWidth(v: number | null) {
     s.inspectorWidth = v;
@@ -143,6 +132,5 @@ export function reloadViewPrefsForTests(): void {
   s.galleryView = galleryViewPref.get();
   s.librarySort = librarySortPref.get();
   s.examplesHidden = examplesHiddenPref.get();
-  s.railCollapsed = railCollapsedPref.get();
   s.inspectorWidth = loadInspectorWidth();
 }

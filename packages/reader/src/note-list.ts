@@ -6,10 +6,6 @@ import { mediaFragmentOfAnnotation, readingIdOf, selectorBBox, selectorOf, whole
  *  `pairs`, each two notes are what two readings say about one place: they open together. */
 export interface NoteGroup { key: string; name?: string; start: number; notes: W3CAnnotation[]; pairs?: true }
 
-/** On a map with many places the numbers would cover it. A note of a chosen reading keeps its own: it tells the note apart. */
-const MANY_MARKS = 60;
-export const hasNumber = (note: W3CAnnotation, among: number): boolean => among <= MANY_MARKS || readingIdOf(note) !== undefined;
-
 /** What opens as one: a note, or the two of a pair. */
 export function opensTogether(groups: readonly NoteGroup[]): W3CAnnotation[][] {
   return groups.flatMap((g) => g.pairs ? g.notes.flatMap((n, i) => (i % 2 ? [] : [[n, g.notes[i + 1]!]])) : g.notes.map((n) => [n]));

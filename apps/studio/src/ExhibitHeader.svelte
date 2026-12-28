@@ -2,16 +2,20 @@
 /**
  * @surface canvas
  * @composes HeaderActions, with the host's save state and actions as snippets
- * @variants one per page of the exhibit
+ * @variants one per page of the exhibit; one row, on the page of one item, where the height is for the picture
  * @constraint the pages are links to places (ADR-0024), the same four in every exhibit
  */
   // The head of every page of an exhibit: which exhibit this is, and its pages side by side.
   import type { Snippet } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import HeaderActions from "./HeaderActions.svelte";
   import { serializePlace } from "./place.js";
 
-  let { page, slug, title, eyebrow = "", itemCount, noteCount, sectionCount, onback, children, safety, actions }: {
-    page: "items" | "notes" | "narrative" | "about";
+  let { page, up, slug, title, eyebrow = "", itemCount, noteCount, sectionCount, onback, children, safety, actions }: {
+    /** Null: below them, on one item. */
+    page: "items" | "notes" | "narrative" | "about" | null;
+    /** On one item: the page that led to it. A phone has room for one way out, so there it is this one. */
+    up?: { label: string; go: () => void };
     slug: string;
     title: string;
     /** What visitors see first, in a few words. */
@@ -32,25 +36,33 @@
     { id: "narrative", label: "Narrative", count: sectionCount, href: serializePlace({ kind: "narrative", slug }) },
     { id: "about", label: "About", count: 0, href: serializePlace({ kind: "about", slug }) },
   ]);
+
+  const phone = new MediaQuery("(max-width: 600px)", false);
+  const back = $derived(up && phone.current ? up : { label: "Exhibits", go: onback });
 </script>
 
-<header>
-  <button class="back" onclick={onback}><span aria-hidden="true">←</span> <span class="to">Exhibits</span></button>
-  <div class="titles">
-    <p class="eyebrow">Exhibit{#if eyebrow}&nbsp;· {eyebrow}{/if}</p>
-    <h1 {title}>{title}</h1>
-  </div>
-  <HeaderActions>
-    {@render safety?.()}
-    {@render children?.()}
-    {@render actions?.()}
-  </HeaderActions>
+{#snippet links()}
   <nav aria-label="Pages of this exhibit">
     {#each pages as p (p.id)}
       <!-- An Undo of a change to the exhibit's facts leads the keyboard to the page that has them. -->
       <a href={p.href} data-own-details={p.id === "about" || undefined} aria-current={p.id === page ? "page" : undefined}>{p.label}{#if p.count > 0}{" "}<span class="count">{p.count}</span>{/if}</a>
     {/each}
   </nav>
+{/snippet}
+
+<header class:row={!!up}>
+  <button class="back" onclick={back.go}><span aria-hidden="true">←</span> <span class="to">{back.label}</span></button>
+  <div class="titles">
+    {#if !up}<p class="eyebrow">Exhibit{#if eyebrow}&nbsp;· {eyebrow}{/if}</p>{/if}
+    <h1 {title}>{title}</h1>
+  </div>
+  {#if up && !phone.current}{@render links()}{/if}
+  <HeaderActions narrowAt={up ? 1240 : 600}>
+    {@render safety?.()}
+    {@render children?.()}
+    {@render actions?.()}
+  </HeaderActions>
+  {#if !up}{@render links()}{/if}
 </header>
 
 <style>
@@ -66,12 +78,20 @@
   nav a:hover { color: var(--ink-canvas-primary); }
   nav a[aria-current] { color: var(--ink-canvas-primary); font-weight: 600; border-bottom-color: var(--accent); }
   .count { font-size: var(--text-ui-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
+  .row { flex-wrap: nowrap; gap: var(--space-4); min-height: 48px; padding: 0 var(--space-4); }
+  .row .back { padding: var(--space-1) var(--space-2); }
+  .row .titles { flex: 1 1 6rem; }
+  .row h1 { margin: 0; font-size: 1.25rem; -webkit-line-clamp: 1; line-clamp: 1; overflow-wrap: normal; }
+  .row nav { order: 0; flex: none; gap: var(--space-4); }
+  .row nav a { box-sizing: border-box; min-height: 48px; }
+  @media (max-width: 1360px) { .row .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* else the actions take a second row */
   @media (max-width: 600px) {
     header { gap: 0 var(--space-2); padding: var(--space-1) var(--space-4) 0; }
     .back { min-width: 44px; min-height: 44px; margin-left: calc(-1 * var(--space-3)); font-size: 1.25rem; background: none; border: none; }
     .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .titles { flex-basis: 0; }
     .eyebrow { display: none; }
+    .row { flex-wrap: wrap; min-height: 44px; padding-top: 0; }
     h1 { margin: 0; font-size: 1.25rem; -webkit-line-clamp: 1; line-clamp: 1; }
     nav { gap: var(--space-4); }
     nav a { gap: var(--space-1); }

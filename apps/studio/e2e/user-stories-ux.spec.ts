@@ -155,7 +155,7 @@ test('a kept copy of an example links to itself, keeps its whole-image notes, an
   expect(JSON.stringify(await persistedTargets(page))).not.toContain('archie:voynich-rosettes/');
 
   await page.goto('/studio/#/voynich-rosettes-copy/o/ex-voynich.o9');
-  await expect(page.getByRole('list', { name: 'Notes on this object' })).toContainText('Of it all');
+  await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Of it all');
   await openExport(page);
   const dialog = page.getByRole('dialog', { name: 'Publish' });
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
@@ -166,7 +166,7 @@ test('a kept copy of an example links to itself, keeps its whole-image notes, an
 
 test('STU-UX-003 rail keyboard activates a media item', async ({ page }) => {
   await openLocalArticle(page);
-  const rail = page.getByRole('navigation', { name: 'Exhibit objects' });
+  const rail = page.getByRole('navigation', { name: 'All items' });
   const article = rail.getByRole('button', { name: /article/ }).first();
   await article.focus();
   await page.keyboard.press('ArrowDown');

@@ -66,7 +66,7 @@ test("an open exhibit comes back with its note, its section and its place, also 
     };
     return walk(dir);
   }, [FOLDER, slug]), { timeout: 20_000 }).toContain("The bath is green");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   const saved = await folderFiles(page);
 
   await toPage(page, "About");
@@ -93,8 +93,8 @@ test("an open exhibit comes back with its note, its section and its place, also 
     await expect(titleOf(page, 1)).toHaveValue("The bath");
     await page.goBack();
     await page.locator("[data-plate-id]").first().click();
-    await expect(page.getByRole("list", { name: "Notes on this object" })).toContainText("The bath is green");
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("The bath is green");
+    await page.getByRole("link", { name: /^Items/ }).click();
   }
 });
 
@@ -129,7 +129,7 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await page.getByRole("button", { name: /Whole image/ }).click();
   await page.locator(".note-editor-region textarea").first().fill("The old note");
   await page.locator(".note-editor-region textarea").first().blur();
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await toLibrary(page);
   await createEmpty(page, "Beta");
   await page.getByRole("button", { name: "Select", exact: true }).click();
@@ -142,7 +142,7 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await createLocalArticle(page); // the same folder, so the same address
   await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
   await expect(page.getByText("The old note")).toHaveCount(0);
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await toLibrary(page);
   await expect(page.getByText("Deleted “Beta”.")).toBeVisible();
   await undo(page).click();
@@ -155,7 +155,7 @@ test("a reload after a delete leaves no part of the exhibit behind for the next 
   await page.locator(".note-editor-region textarea").first().fill("The old note");
   await page.locator(".note-editor-region textarea").first().blur();
   await expectNoteSaved(page, "The old note");
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await toPage(page, "About");
   await page.getByRole("button", { name: "Delete exhibit…" }).click();
   await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
@@ -172,7 +172,7 @@ test("notes that wait for a place go with their exhibit, and come back only with
   await openLocalArticle(page);
   const waiting = page.getByRole("list", { name: "Notes to place on this image" });
   const remove = async () => {
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("link", { name: /^Items/ }).click();
     await toPage(page, "About");
     await page.getByRole("button", { name: "Delete exhibit…" }).click();
     await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
@@ -195,6 +195,6 @@ test("notes that wait for a place go with their exhibit, and come back only with
   await createLocalArticle(page); // the same folder, so the same address
   await page.reload();
   await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
-  await expect(page.getByText("No notes on this media item yet", { exact: false })).toBeVisible();
+  await expect(page.getByText(/^Take Box or Outline/)).toBeVisible();
   await expect(page.getByText("Waits for its box")).toHaveCount(0);
 });

@@ -43,7 +43,7 @@ test("Preview opens at this exhibit's narrative, with edits made a moment ago", 
 
 test("the preview opens with Prev and Next in view, below a credit line", async ({ page }) => {
   await openLocalArticle(page);
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /^Items/ }).click();
   await page.getByRole("button", { name: "Details — article" }).click();
   // The credit line shares the reader's top bar, so its length changes how much height is left.
   const credit = "Beinecke Rare Book and Manuscript Library, Yale University. ".repeat(4).trim();

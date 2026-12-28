@@ -328,10 +328,9 @@ async function captureStudioStates(browser, viewport) {
   });
 
   // The remaining states live in the editor — open it once per state (fresh seed each context).
-  // studio-readings — the readings panel in the navigator's "This object" zone (the floating canvas
-  // rail is retired, Archie-b671); its `button.readings-manage` opens ReadingsModal.
+  // studio-readings — "Manage readings…" in the item's panel opens ReadingsModal.
   await studioEditorOne(browser, viewport, "studio-readings", async (page) => {
-    const manage = page.locator("button.readings-manage").first();
+    const manage = page.getByRole("button", { name: /Manage readings|New reading/ }).first();
     if (!(await manage.count())) throw new Error("readings panel manage button not found");
     await manage.scrollIntoViewIfNeeded().catch(() => {});
     await manage.click();
@@ -341,17 +340,17 @@ async function captureStudioStates(browser, viewport) {
   // studio-narrative — the narrative page of the exhibit: from the editor up to the overview, then its
   // second page.
   await studioEditorOne(browser, viewport, "studio-narrative", async (page) => {
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("link", { name: /^Items/ }).click();
     await page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: /^Narrative/ }).click();
     await page.locator("article[data-section-id]").first().waitFor();
     await page.waitForTimeout(600);
   });
 
   // studio-map — the "A map" path inside the one Add-media chooser (the split +Media/+Map pair is
-  // retired, Archie-beb6/56cf): `button.add-obj-toggle` opens the scoped CreateExhibitDialog; the
+  // retired, Archie-beb6/56cf): "Add media" opens the scoped CreateExhibitDialog; the
   // `.path-card` whose title is "A map" flips it to the map panel (basemap + area picker).
   await studioEditorOne(browser, viewport, "studio-map", async (page) => {
-    const add = page.locator("button.add-obj-toggle").first();
+    const add = page.getByRole("button", { name: "Add media" }).first();
     if (!(await add.count())) throw new Error("+ Add media toggle not found");
     await add.click();
     await page.waitForTimeout(500);
@@ -362,10 +361,10 @@ async function captureStudioStates(browser, viewport) {
   });
 
   // studio-ingest — the one Add-media chooser (folder / IIIF / link / map paths; the old "+ Media"
-  // URL field is retired with the split pair). `button.add-obj-toggle` opens it; the shot anchors
+  // URL field is retired with the split pair). "Add media" opens it; the shot anchors
   // on the path cards themselves — the ingest entry surface.
   await studioEditorOne(browser, viewport, "studio-ingest", async (page) => {
-    const add = page.locator("button.add-obj-toggle").first();
+    const add = page.getByRole("button", { name: "Add media" }).first();
     if (!(await add.count())) throw new Error("+ Add media toggle not found");
     await add.click();
     const cards = page.locator("button.path-card").first();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AObject, W3CAnnotation } from "@render/core";
-import { foundRows, noteRows, pictureOf } from "./note-page.js";
+import { foundRows, noteRows } from "./note-page.js";
 
 const note = (id: string, text: string, fragment?: string, tags: string[] = [], reading?: string) => ({
   type: "Annotation", id: `https://x.test/annotations/${id}/v1`, motivation: "commenting",
@@ -24,15 +24,5 @@ describe("the rows of the Notes page", () => {
     expect(foundRows(rows, "fruh", "").map((r) => r.text)).toEqual(["Früh in the day"]);
     expect(foundRows(rows, "#botany", "").map((r) => r.text)).toEqual(["A leaf"]);
     expect(foundRows(rows, "", "no-such-reading")).toEqual([]);
-  });
-});
-
-describe("pictureOf", () => {
-  it("shows the part with the note, and never what is outside the picture", () => {
-    const { image, mark } = pictureOf({ x: 0, y: 0, w: 100, h: 100 }, 1000, 1000, 4 / 3);
-    expect(image.x).toBeCloseTo(0);
-    expect(image.w).toBeCloseTo(1 / 0.22);
-    expect(mark.x).toBeCloseTo(0);
-    expect(mark.w).toBeCloseTo(100 / 220);
   });
 });

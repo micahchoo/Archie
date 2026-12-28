@@ -1,12 +1,11 @@
 <script lang="ts">
   // Which notes are on the item: the readings (ADR-0007), or two of them to compare. A visit starts with the general
   // notes, so no reading is preferred. What a reading is about can be unfolded here, and stands before nothing.
-  import type { Reading } from "@render/core";
+  import { readingLook, type Reading } from "@render/core";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import type { ReadingSession } from "../reading-session.svelte.js";
   import { opensTogether, type NoteGroup } from "../note-list.js";
-  import { readingLook } from "../reading-colour.js";
-  import NoteMark from "./NoteMark.svelte";
+  import NoteMark from "@render/svelte/NoteMark.svelte";
   import ProseCites from "./ProseCites.svelte";
 
   let { session, surface, readings, groups, objectId }: {
