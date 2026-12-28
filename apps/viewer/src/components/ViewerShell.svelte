@@ -13,6 +13,8 @@
   } from "../published.js";
   import { viewerAddress } from "../viewer-address.js";
   import { VIEWER_ADDRESS } from "../viewer-address-context.js";
+  import { stepObjectId } from "../exhibit-nav.js";
+  import CanvasStepper from "./CanvasStepper.svelte";
   import Gallery from "./Gallery.svelte";
   import { galleryStart } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
@@ -49,7 +51,7 @@
 
   // Object-nav carousel snapshot lifted up from ExhibitView (dba2): the center zone of the persistent top
   // bar. `selectedObjectId` stays owned by ExhibitView; this only reflects it + calls back to navigate.
-  // null whenever the carousel shouldn't show (gallery, grid overview, AV, narrative, single object).
+  // null whenever the carousel shouldn't show (gallery, grid overview, narrative, single object).
   // `toOverview` (R2): the Exhibit breadcrumb's "natural start" is the OVERVIEW for a
   // multi-object exhibit. Object selection is component-local (un-routed by design), so the exhibit
   // crumb can't navigate by hash (it'd point at the current hash → no hashchange → no-op). ExhibitView
@@ -305,10 +307,8 @@
   // Hidden while the chooser is up: its "Open another library" button is the thing that opened it, and the
   // breadcrumb would offer navigation into a view the chooser is covering.
   const showBar = $derived(phase === "ready" && !choosing);
-  // Center-zone carousel geometry (was the in-Reader carousel's derived idx/prev/next, lifted up).
-  const cIdx = $derived(carousel ? carousel.siblings.findIndex((s) => s.id === carousel!.currentId) : -1);
-  const cPrev = $derived(carousel && cIdx > 0 ? carousel.siblings[cIdx - 1] : undefined);
-  const cNext = $derived(carousel && cIdx >= 0 && cIdx < carousel.siblings.length - 1 ? carousel.siblings[cIdx + 1] : undefined);
+  // Where the open item is among its siblings, for the bar's stepper. Below 0 there is nothing to step.
+  const itemIdx = $derived(carousel ? carousel.siblings.findIndex((s) => s.id === carousel!.currentId) : -1);
 </script>
 
 <!-- The persistent top bar (dba2): ONE thin three-zone bar over the dark table — left = breadcrumb /
@@ -355,14 +355,11 @@
         {/if}
       {/if}
     </div>
-    {#if carousel}
-      <div class="zone">
-        <nav class="carousel" aria-label="Media in this exhibit">
-          <button class="cnav" disabled={!cPrev} aria-label={cPrev ? `Previous: ${cPrev.label}` : "This is the first item"} onclick={() => { if (cPrev) carousel?.navigate(cPrev.id); }} title={cPrev ? `Previous: ${cPrev.label}` : "This is the first item"}>‹</button>
-          <span class="cpos" aria-label={`Item ${cIdx >= 0 ? cIdx + 1 : "–"} of ${carousel.siblings.length}`}>{cIdx >= 0 ? cIdx + 1 : "–"} / {carousel.siblings.length}</span>
-          <button class="cnav" disabled={!cNext} aria-label={cNext ? `Next: ${cNext.label}` : "This is the last item"} onclick={() => { if (cNext) carousel?.navigate(cNext.id); }} title={cNext ? `Next: ${cNext.label}` : "This is the last item"}>›</button>
-        </nav>
-      </div>
+    {#if carousel && itemIdx >= 0}
+      {@const { siblings, currentId, navigate } = carousel}
+      <CanvasStepper unit="item" index={itemIdx} total={siblings.length}
+        prevLabel={siblings[itemIdx - 1]?.label} nextLabel={siblings[itemIdx + 1]?.label}
+        onstep={(delta) => { const id = stepObjectId(siblings, currentId, delta); if (id) navigate(id); }} />
     {:else if !showCrumbs}
       <div class="zone">
         <button class="text-link open-another" onclick={openAnother}>Open another library</button>
@@ -487,30 +484,6 @@
      not a link, since there's nothing above to return to). */
   .bar-title { color: var(--ink-canvas-secondary); font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-sm); }
 
-  /* Object carousel — ‹ prev · i/n · next › thin glyph form (dba2: lean, no thumbs/labels, so it
-     doesn't fight crumbs + open-another for width). */
-  .carousel {
-    display: flex; align-items: center; gap: var(--space-1);
-    padding: 2px var(--space-2);
-    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary);
-    border-radius: var(--radius-sm);
-  }
-  .carousel .cnav {
-    /* 1.5rem = 24px: the WCAG 2.2 SC 2.5.8 floor (Archie-cf4a). Was 1.25rem/20px, which beat
-       the shared floor in atmosphere.css on specificity and shipped a 20px-wide arrow on phones. */
-    display: flex; align-items: center; justify-content: center; min-width: 1.5rem;
-    background: none; border: none; color: var(--ink-canvas-secondary); cursor: pointer; font: inherit;
-    font-size: 1.05rem; line-height: 1;
-  }
-  .carousel .cnav:hover:not(:disabled) { color: var(--accent-2); }
-  .carousel .cnav:disabled { opacity: 0.3; cursor: default; }
-  .carousel .cpos {
-    /* Secondary, not muted: the i/n count is the carousel's payload — it read fainter than the ‹ › arrows
-       (also --ink-canvas-secondary) beside it, undercutting the reason the carousel was lifted into the bar. */
-    color: var(--ink-canvas-secondary); font-family: var(--font-mono), monospace;
-    font-variant-numeric: tabular-nums; padding: 0 var(--space-1); letter-spacing: 0.1em;
-  }
-
   /* The slug rung's arrival line (V3). Shares the accent-2 left rule with ExhibitView's `.arrival`; takes
      paper ink because it sits on the Gallery, not over a canvas. */
   .degrade {
@@ -554,13 +527,14 @@
   }
 
   @media (min-width: 768px) {
-    .topbar:has(.carousel) { grid-template-columns: minmax(0, 1fr) auto 1fr; } /* the carousel is centred */
+    .topbar:has(:global(.canvas-nav)) { grid-template-columns: minmax(0, 1fr) auto 1fr; } /* the stepper is centred */
   }
   /* A phone (the `narrow` break of stacked.ts): the way up reads as "back". */
   @media (max-width: 767.98px) {
     .crumbs > a:first-child::before { content: "‹ " / ""; }
     .crumbs .sep { display: none; }
     .crumbs { gap: var(--space-4); }
+    .topbar :global(.canvas-nav) { gap: 0; padding-inline: 0; } /* room for the exhibit's name */
   }
 
   /* Over the gallery wall (light) the bar's canvas inks fail contrast (axe: 2.1) — swap the quiet

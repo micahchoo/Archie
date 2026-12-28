@@ -6,7 +6,6 @@
   import Canvas from "@render/svelte/Canvas.svelte";
   import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   import type { FrameOverlay } from "@render/svelte";
-  import CanvasStepper from "./CanvasStepper.svelte";
   import NoteList from "./NoteList.svelte";
   import NoteOverlays from "./NoteOverlays.svelte";
   import ScaleCue from "./ScaleCue.svelte";
@@ -22,7 +21,6 @@
   import type { MarkerStyle } from "@render/svelte";
   import { commentOfAnnotation as commentOf, arrivalPulseIntensity, withArrivalPulse, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type RightsFields, type W3CAnnotation, type Reading, type TileSourceDescriptor } from "@render/core";
   import { createNoteSurface } from "../note-surface.svelte.js";
-  import { stepObjectId } from "../exhibit-nav.js";
 
   // Resizable / collapsible reader sidebar (Phase-2 expandability). `asideWidth` is a px OVERRIDE of the
   // responsive clamp() default (null ⇒ default); persisted per the archie.*.v1 metadata idiom. Drag math
@@ -53,9 +51,6 @@
     notesHidden = false,
     onhiddenchange,
     onopenfinder,
-    siblings,
-    currentId,
-    onstep,
     onoverview,
     readingCount,
     onreadinginfo,
@@ -101,11 +96,8 @@
     /** A tag chip was clicked (Q-4): open the mode-independent finder pre-scoped with that tag as a
      *  facet. The chips become the discovery affordance everywhere they render. */
     onopenfinder?: (tag: string) => void;
-    /** Multi-object exhibit (R4): the sibling objects + this object's id drive a visible stepper pinned
-     *  to the sidebar foot. Omitted for single-object / narrative-index readers (no sibling stepping). */
-    siblings?: { id: string; label: string }[];
-    currentId?: string;
-    onstep?: (id: string) => void;
+    /** Up to the exhibit's items: a "Back to Exhibit" footer in the sidebar. Omitted for a single-object
+     *  exhibit and for an item opened from a narrative's index (`onback` serves that one). */
     onoverview?: () => void;
     /** Per-reading note count on THIS object (ExhibitView computes it for the active object) — threaded
      *  straight to the ReadingLegend so each layer shows how many notes it adds to this image. */
@@ -131,41 +123,6 @@
     get onopenfinder() { return onopenfinder; },
     initialSelected,
   });
-
-  // Show the sidebar footer only with real siblings AND the wiring to drive it. When present it owns
-  // "back to the overview", so the top "← Back to exhibit" would be redundant — suppressed below.
-  const objectNav = $derived(
-    !!siblings && siblings.length > 1 && !!currentId && !!onstep && !!onoverview,
-  );
-  // Index of the current object among siblings — drives the CANVAS-CHROME object nav below.
-  const navIdx = $derived(siblings ? siblings.findIndex((s) => s.id === currentId) : -1);
-
-  // Archie-01a6 — object nav belongs to the canvas, in BOTH sidebar states.
-  //
-  // Before: `SidebarObjectNav` held the visible stepper, inside the collapsible aside; collapsing the
-  // aside took it away, so a stepper had grown into the NOTE CARD to cover the gap (V65). That control
-  // stepped OBJECTS from inside a note — a different noun than its container — and it was reachable
-  // only from a state most visitors never enter, which is the more serious half of the finding.
-  //
-  // Fixing the cause rather than the label: the nav lives where the thing it navigates lives, so it is
-  // present whether the aside is open or closed and the note card has nothing to cover for. The card's
-  // stepper is gone and `SidebarObjectNav` is now the "Back to Exhibit" footer only — one object nav in
-  // the reader at a time, which is also the half of V23 this ticket can honestly move.
-  //
-  // Stepping here does NOT carry the reading (the old popup stepper's `stepIntoReading` flip-and-read).
-  // A control that steps objects steps objects; auto-opening a note on the object it lands on is the
-  // note surface making a decision on the reader's behalf, and it is exactly what let a nav affordance
-  // and a note card fuse into one thing in the first place.
-  const canvasNav = $derived(!!siblings && siblings.length > 1 && !!currentId && !!onstep && navIdx >= 0);
-  function stepObject(delta: number) {
-    const target = siblings && stepObjectId(siblings, currentId ?? null, delta);
-    if (target) onstep?.(target);
-  }
-  // NOTE (dba2): the prev/next carousel that occluded the image TOP-CENTER stays lifted out into the
-  // persistent top bar (ViewerShell). The canvas nav added here anchors TOP-RIGHT, joining the same
-  // reserved `.canvas-chrome-right` flex row as the scale cue (Archie-40fe's model: chrome that shares
-  // one anchored row stacks by gap and cannot drift onto its neighbour), so it re-creates neither the
-  // top-center occlusion nor a collision with the readout.
 
   // Descriptive metadata (Archie-b50f) — the OBJECT's own entries, projected to display rows. It joins
   // the sidebar as a TAB beside Notes, not as another stacked slip: the sidebar is already spoken for,
@@ -386,7 +343,7 @@
        siblings (`Content.tsx:128-146`); its `<ViewerHeader>`/`<ViewerContent>`
        (`Viewer/Viewer.tsx:180-184`) is the same shape. -->
   <div class="stage">
-    <!-- Canvas chrome — readings (leading) · object nav + zoom readout (trailing). One docked row.
+    <!-- Canvas chrome — readings (leading) · zoom readout (trailing). One docked row.
          `.legend` and `.canvas-chrome-right` were separate absolutes at top-left and top-right of the
          image; they are the two ends of this bar now, which is also why neither needs a plate, a
          shadow or a contrast floor against arbitrary imagery (V42/Archie-de08 closes obviated). -->
@@ -396,19 +353,8 @@
       {:else}
         <span class="dock-spacer"></span>
       {/if}
-      <!-- Trailing end of the docked bar: object nav + the zoom readout. It was an absolutely-positioned
-           group at the canvas's top-right (Archie-93fd/V80 gave it ONE anchor so its two members could not
-           land on each other); docking makes that guarantee structural and extends it to the image. -->
+      <!-- Trailing end of the docked bar: the zoom readout. The items are stepped from the top bar. -->
       <div class="canvas-chrome-right">
-        {#if canvasNav && siblings}
-        <!-- Archie-01a6: the object nav, present in BOTH sidebar states, speaking its noun VISIBLY.
-             It used to read `‹ Prev  2 / 12  Next ›` on screen while announcing "Object 2 of 12" to a
-             screen reader — honest in one channel, mute in the other, beside a filmstrip and a
-             breadcrumb that also count things (V23/V65). Both channels are now the same string, from
-             `product-copy`, so they cannot drift apart again. -->
-        <CanvasStepper unit="object" index={navIdx} total={siblings.length}
-          prevLabel={siblings[navIdx - 1]?.label} nextLabel={siblings[navIdx + 1]?.label} onstep={stepObject} />
-        {/if}
         <ScaleCue ratio={zoomRatio} />
       </div>
     </div>
@@ -424,7 +370,7 @@
     </main>
     {#if surface.current}
       <!-- THE NOTE (shared NotePopup), on ANY marker/note selection — parity with the narrative. It
-           carries no stepper: object nav is canvas chrome now (Archie-01a6).
+           carries no stepper (Archie-01a6).
 
            DOCKED (2026-07-26). It floated at the canvas's bottom-left, and that is the surface
            Archie-c30a measured clipping a fitted region: `fitBoundsRect`'s reservation slides a region
@@ -486,8 +432,8 @@
   {#if !stacked.current}
   <ResizeDivider side="right" label="notes" min={320} max={560} bind:width={asideWidth} bind:collapsed={asideCollapsed} oncommit={(s: AsideState) => saveAside(ASIDE_W_KEY, ASIDE_COLLAPSED_KEY, s)} />
   {/if}
-  <!-- Collapsed = the docked note row is the sole note surface (object nav is canvas chrome in BOTH
-       states now — Archie-01a6), so the clipped aside (width:0, overflow:hidden) must leave the a11y
+  <!-- Collapsed = the docked note row is the sole note surface (the items are stepped from
+       the top bar), so the clipped aside (width:0, overflow:hidden) must leave the a11y
        tree + tab order too: `inert` stops its note list and its "Back to Exhibit" footer being
        announced or tabbed while invisible. The ResizeDivider is a sibling, so un-collapsing stays
        reachable.
@@ -524,7 +470,7 @@
   {/snippet}
 
   <aside class:collapsed={asideHidden} inert={asideHidden} style:--reader-aside-w={asideWidth != null ? `${asideWidth}px` : null}>
-    {#if onback && !objectNav}
+    {#if onback && !onoverview}
       <button class="exhibit-back soft-btn" onclick={() => onback?.()}>← Back to Exhibit</button>
     {/if}
     <!-- The sidebar is ALWAYS the note list now (parity with the narrative spine): selecting a note opens
@@ -568,8 +514,8 @@
       <h2 class="eyebrow">Notes · {annotations.length}</h2>
       {@render notesPanel()}
     {/if}
-    {#if objectNav}
-      <SidebarObjectNav onoverview={() => onoverview?.()} />
+    {#if onoverview}
+      <SidebarObjectNav {onoverview} />
     {/if}
   </aside>
 
@@ -584,7 +530,7 @@
      canvas actually shrink into the space the bars leave rather than overflowing the column. */
   .stage { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   main { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; background: var(--surface-canvas); }
-  /* The canvas chrome bar: readings at the leading end, object nav + readout at the trailing end. Both
+  /* The canvas chrome bar: readings at the leading end, the zoom readout at the trailing end. Both
      were absolutes over the image (`.legend` top-left, this group top-right, each clearing the fixed
      top bar via `--topbar-h`). As the ends of one docked row they cannot reach the image at all, which
      is what makes "the image is never obscured by chrome" structural instead of a set of offsets. */
