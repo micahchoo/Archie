@@ -332,6 +332,34 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width} px`).toBeLessThanOrEqual(0);
   }
 
+  // After a colleague's second import a row also says what is new. That covers neither the count nor the pencil.
+  await page.evaluate(async () => {
+    const meta = await (await import('/studio/src/store.ts' as string)).loadLibraryMeta();
+    const slug = meta.exhibits.find((e: { title: string }) => e.title === 'Gamma').slug;
+    localStorage.setItem(`archie.importFreshness.v1.${slug}`, JSON.stringify({ baseline: 20, delta: 12 }));
+  });
+  await page.reload();
+  const gamma = page.locator('.card-wrap').filter({ hasText: 'Gamma' });
+  await expect(gamma.getByText('+12 since your last import')).toBeVisible();
+  for (const mode of ['List', 'Compact', 'Comfortable', 'List']) {
+    await view.selectOption({ label: mode });
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const clashes = await gamma.evaluate((el) => {
+        const box = (s: string) => { // with the text that runs out of it, unless it is cut there
+          const node = el.querySelector(s)!, r = node.getBoundingClientRect();
+          return { left: r.left, top: r.top, bottom: r.bottom, right: getComputedStyle(node).overflowX === 'visible' ? r.left + Math.max(r.width, node.scrollWidth) : r.right };
+        };
+        const badge = box('.badge');
+        return ['.meta', '.title', '.edit-meta'].filter((s) => {
+          const other = box(s);
+          return badge.left < other.right - 1 && other.left < badge.right - 1 && badge.top < other.bottom - 1 && other.top < badge.bottom - 1;
+        });
+      });
+      expect(clashes, `${mode} at ${width} px`).toEqual([]);
+    }
+  }
+
   // It is one preference with the exhibit's own page, and it survives a reload. Every row still opens and selects.
   await page.reload();
   await expect(view).toHaveValue('list');
