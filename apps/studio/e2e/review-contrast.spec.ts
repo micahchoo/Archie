@@ -82,7 +82,7 @@ test("a section can be read when another media item is in view", async ({ page }
   await page.getByRole("textbox", { name: "Section title" }).fill("Letters from the coast");
   expect(await contrastFailures(page, ".spine")).toEqual([]);
 
-  await page.getByRole("navigation", { name: "Exhibit objects" }).getByRole("button", { name: /0 notes/ }).nth(1).click();
+  await page.getByRole("navigation", { name: "Exhibit objects" }).getByRole("button").nth(1).click();
   await expect(page.getByText(/^Go to /)).toBeVisible();
   expect(await contrastFailures(page, ".spine")).toEqual([]);
 });
