@@ -1035,13 +1035,12 @@
   // The VISIBLE object order (filtered/sorted) as ExhibitOverview renders it — reported up via onvisible.
   // Shift-range + ⌘A run over THIS, not the canonical array, so they never touch objects hidden by the
   // active filter (canonical ranging would silently select filtered-out items a bulk delete then removes
-  // unseen). Falls back to canonical before the overview has reported (e.g. select-all with no toolbar use).
+  // unseen). An empty list means that nothing is shown: the overview always reports when it opens.
   let visibleIds = $state<string[]>([]);
-  const rangeIds = () => (visibleIds.length ? visibleIds : vs.OBJECTS.map((o) => o.id));
   function clearSel() { selection = new Set(); selAnchor = null; bulkConfirming = false; }
   function onOverviewSelect(id: string, mods: ClickMods) {
     bulkConfirming = false; // changing the selection disarms a pending bulk delete
-    const r = applyClick({ selection, anchor: selAnchor }, id, mods, rangeIds());
+    const r = applyClick({ selection, anchor: selAnchor }, id, mods, visibleIds);
     selection = r.selection; selAnchor = r.anchor;
   }
   function onOverviewMarquee(ids: string[]) {
@@ -1051,14 +1050,14 @@
   }
   function selectAllObjects() {
     bulkConfirming = false;
-    const r = selectAllIds(rangeIds()); // all VISIBLE when filtered; the full set when not
+    const r = selectAllIds(visibleIds);
     selection = r.selection; selAnchor = r.anchor;
   }
   // Bulk delete — ONE persist + ONE mirror (spike-0002 dirty-set coalesces N removedObjects): tombstones
   // each object, then batches the meta mutation into the single lib.removeObjects call, instead of N
   // awaited removeObject writes.
   async function bulkRemove(ids: ReadonlySet<string>) {
-    // Canonical order, NOT rangeIds(): a delete must honor the whole selection even when a live
+    // Canonical order, NOT visibleIds: a delete must honor the whole selection even when a live
     // search filter hides some selected plates — visible-order here would silently skip them.
     const present = vs.OBJECTS.map((o) => o.id);
     const list = present.filter((id) => ids.has(id)); // canonical order, only ids still in the exhibit
