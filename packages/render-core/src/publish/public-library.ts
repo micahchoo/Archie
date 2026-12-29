@@ -1,4 +1,5 @@
-// The library as visitors get it: without the items that the author hides (`AObject.hidden`).
+// The library as visitors get it: without the items that the author hides (`AObject.hidden`), and without the names that
+// the author's files had on disk (`AObject.fileName`).
 //
 // One place decides it. What comes after gets a library in which those items were never there, so no writer of a page,
 // an index or a file has to ask, and a new kind of file cannot forget to. `presentLog` does the same for the history.
@@ -53,7 +54,13 @@ function withoutVersions(log: AnnotationLog, isOut: (r: AnnotationRecord) => boo
   });
 }
 
-export function publicLibrary(library: Library, getLog: LogLookup): PublicLibrary {
+function withoutFileNames(library: Library): Library {
+  if (!library.exhibits.some((e) => e.objects.some((o) => o.fileName !== undefined))) return library;
+  return { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map(({ fileName: _authorOnly, ...o }) => o) })) };
+}
+
+export function publicLibrary(whole: Library, getLog: LogLookup): PublicLibrary {
+  const library = withoutFileNames(whole);
   const report: HiddenReport = { items: [], links: [], sections: [], empty: [] };
   if (!library.exhibits.some((e) => e.objects.some((o) => o.hidden))) return { library, getLog, sectionsOf: (_, log) => log, hidden: report };
 

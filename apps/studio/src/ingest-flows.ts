@@ -643,7 +643,8 @@ export function createIngestFlows(ctx: IngestContext) {
     const id = mintObjectId();
     // Queue onto the batch (durable at the next chunk flush) or append-and-persist now — same object either way.
     const place = (made: ObjectMeta, blobUrl?: string): Promise<void> => {
-      const obj = folder ? { ...made, metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : made;
+      const named = { ...made, fileName: file.name };
+      const obj = folder ? { ...named, metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : named;
       return batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, slug);
     };
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");

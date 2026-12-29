@@ -23,6 +23,10 @@ describe("the library that visitors get", () => {
     expect(publicLibrary(l, getLog).library).toBe(l);
   });
 
+  it("has no file name of the author's disk, though nothing is hidden", () => {
+    const l = lib(exhibit("a", [item("1", { fileName: "Visit to the clinic.jpg" })]));
+    expect(JSON.stringify(publicLibrary(l, () => []).library)).not.toContain("clinic");
+  });
   it("has no hidden item, and no note that is on one now", () => {
     const l = lib(exhibit("a", [item("1"), item("2", hidden)]));
     const on = note([], at("a", "2"), "on the hidden one");

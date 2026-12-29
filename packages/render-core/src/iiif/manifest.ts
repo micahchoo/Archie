@@ -22,6 +22,9 @@ const ARCHIE_TILE_SOURCE = "archie:tileSource" as const;
 /** Canvas extension key that names the object's file in `{slug}/assets-original/`. Absent unless that file is in the tree. */
 const ARCHIE_ORIGINAL = "archie:originalName" as const;
 
+/** Canvas extension key with the name that the item's file had on the author's disk. Only in the author's own copies. */
+const ARCHIE_FILE_NAME = "archie:fileName" as const;
+
 /** Canvas extension key of an item that is hidden from visitors. Only the author's own copies have such a canvas. */
 const ARCHIE_HIDDEN = "archie:hidden" as const;
 
@@ -143,6 +146,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   // Map descriptor (geo-annotation, ADR-0015) — emit only when present, byte-stable when absent.
   if (obj.tileSource) (canvas as unknown as Record<string, unknown>)[ARCHIE_TILE_SOURCE] = obj.tileSource;
   if (obj.originalName) (canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL] = obj.originalName;
+  if (obj.fileName) (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME] = obj.fileName;
   if (obj.hidden) (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] = true;
   return canvas;
 }
@@ -181,6 +185,7 @@ const _manifestObjectRecover = {
   thumbnail: "carry", rights: "carry", requiredStatement: "carry",
   metadata: "carry", // recovered from the canvas's archieMetadata extension via rightsFromIIIF (iiif/metadata.ts)
   originalName: "carry",
+  fileName: "carry",
   hidden: "carry",
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
@@ -211,6 +216,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
     const body = canvas.items[0]?.items[0]?.body;
     const tileSource = asTileSourceDescriptor((canvas as unknown as Record<string, unknown>)[ARCHIE_TILE_SOURCE]);
     const originalName = asFileName((canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL]);
+    const fileName = (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME]; // only compared and shown, never a path
     // Recover only a BAKED thumbnail (the `/assets-thumb/` derivative) into the model — a derived
     // IIIF-service thumbnail is recomputed at render time, never persisted, so the round-trip stays
     // byte-stable for IIIF objects (manifest.test.ts pins that emit). Marker, not a stored flag.
@@ -229,6 +235,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(tileSource !== undefined ? { tileSource } : {}), // Map descriptor round-trip (ADR-0015)
       ...(thumbnail !== undefined ? { thumbnail } : {}), // baked-thumbnail round-trip (grid overview perf)
       ...(originalName !== undefined ? { originalName } : {}),
+      ...(typeof fileName === "string" && fileName !== "" ? { fileName } : {}),
       ...(isHidden(canvas) ? { hidden: true as const } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };

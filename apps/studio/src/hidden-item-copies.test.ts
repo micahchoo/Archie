@@ -3,7 +3,7 @@
 // one has to be added to WAYS_OUT, and must then hold the promise as well.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  MemoryFilesystem, ZipFilesystem, appendEdit, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles,
+  MemoryFilesystem, ZipFilesystem, appendEdit, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles, libraryToWorking, loadLibrary, workingToLibrary,
   type FileContent, type Filesystem, type Library,
 } from "@render/core";
 
@@ -47,8 +47,8 @@ const library = (hidden: boolean): Library => ({
   exhibits: [{
     id: asExhibitId("ex"), slug: "plates", title: "Plates", cover: "/assets-thumb/SECRET-file.txt",
     objects: [
-      { id: asObjectId("SECRET-id"), source: "/assets/SECRET-file.txt", thumbnail: "/assets-thumb/SECRET-file.txt", originalName: "SECRET original.txt", label: "SECRET title", summary: "SECRET description", width: 10, height: 10, ...(hidden ? { hidden: true as const } : {}) },
-      { id: asObjectId("o1"), source: "https://img.example/one.jpg", label: "Item one", width: 10, height: 10 },
+      { id: asObjectId("SECRET-id"), source: "/assets/SECRET-file.txt", thumbnail: "/assets-thumb/SECRET-file.txt", originalName: "SECRET original.txt", fileName: "Disk SECRET.txt", label: "SECRET title", summary: "SECRET description", width: 10, height: 10, ...(hidden ? { hidden: true as const } : {}) },
+      { id: asObjectId("o1"), source: "https://img.example/one.jpg", fileName: "Disk name of one.jpg", label: "Item one", width: 10, height: 10 },
     ],
     sections: [{ id: "s", title: "About it", objectId: "SECRET-id", start: "xywh=pixel:1,1,1,1", prose: "Words that stay" }],
   }],
@@ -74,6 +74,8 @@ const WAYS_OUT: [string, (flows: Flows) => Promise<Files>][] = [
 ];
 const withSecret = (files: Files) => Object.entries(files).filter(([path, c]) => /SECRET/.test(path + ("text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")))).map(([path]) => path);
 
+const withDiskName = (files: Files) => Object.entries(files).filter(([path, c]) => /Disk/.test(path + ("text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")))).map(([path]) => path);
+
 beforeEach(() => {
   Object.assign(h, { pushed: null, zip: null, picked: null, html: "", read: [] });
   for (const m of ["warn", "info"] as const) vi.spyOn(console, m).mockImplementation(() => {});
@@ -85,6 +87,10 @@ describe.each(WAYS_OUT)("%s", (_name, make) => {
   it("has the item while it is shown, so this look can find it", async () => {
     const found = withSecret(await make(flowsFor(false)));
     expect(found).toEqual(expect.arrayContaining(["plates/manifest.json", "plates/index.html", "search.json", "images.json", "plates/assets/SECRET-file.txt"]));
+  });
+
+  it("never has the name that a file had on the author's disk, whether items are hidden or not", async () => {
+    for (const hidden of [false, true]) { h.picked = null; expect(withDiskName(await make(flowsFor(hidden)))).toEqual([]); }
   });
 
   it("has nothing of it when it is hidden", async () => {
@@ -127,6 +133,18 @@ describe("the copies that are for the author", () => {
     expect(marked(await filesOf(folder))).toBe(true);
     await flows.download();
     expect(marked(await filesOf(h.zip!))).toBe(true);
+  });
+  it("keep the name that each file had, and it comes back with them; a deposit does not have it", async () => {
+    const flows = flowsFor(true), folder = new MemoryFilesystem();
+    await flows.writeToFolder(folder);
+    await flows.download();
+    for (const fs of [folder, h.zip!]) {
+      expect(withDiskName(await filesOf(fs))).toContain("plates/manifest.json");
+      const back = libraryToWorking((await loadLibrary(fs)).library);
+      expect(back.exhibits[0]!.objects.map((o) => o.fileName)).toEqual(["Disk SECRET.txt", "Disk name of one.jpg"]);
+      expect(workingToLibrary(back).exhibits[0]!.objects.map((o) => o.fileName)).toEqual(["Disk SECRET.txt", "Disk name of one.jpg"]);
+    }
+    for (const hidden of [false, true]) { await flowsFor(hidden).depositBag(); expect(withDiskName(await filesOf(h.zip!))).toEqual([]); }
   });
   it("a deposit has nothing of it, because archives show what they get", async () => {
     await flowsFor(false).depositBag();

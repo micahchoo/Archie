@@ -26,19 +26,20 @@ export const hidePatches = (ids: readonly string[], hide: boolean): DetailsPatch
 /** An exhibit whose title or address, or the title of one of its sections, still is the name of the file of a hidden item.
  *  Archie makes a title from the name of the first file, and the address from that title. */
 export interface NamedAfterHidden { slug: string; title: string; byTitle: boolean; byAddress: boolean; section?: { id: string; title: string } }
-interface NamedParts { slug: string; title: string; objects: readonly { id: string; label?: string; source: string; hidden?: true | undefined }[]; sections?: readonly { id: string; title: string }[] | undefined }
+interface NamedParts { slug: string; title: string; objects: readonly { id: string; label?: string; source: string; fileName?: string; hidden?: true | undefined }[]; sections?: readonly { id: string; title: string }[] | undefined }
 
 /** `also`: items that are hidden now. Null: no name is left. Compared as an address is made, so spaces and capitals do not count. */
 export function namedAfterHidden({ slug, title, objects, sections = [] }: NamedParts, also: readonly string[] = []): NamedAfterHidden | null {
   const asAddress = (name: string) => slugify(name, "");
   const files = new Set<string>(), labels = new Set<string>();
-  for (const { id, label = "", source, hidden } of objects) {
+  for (const { id, label = "", source, fileName: own, hidden } of objects) {
     if (!(hidden || also.includes(id)) || !source.startsWith(ASSET_PREFIX)) continue;
-    const file = fileName(source.slice(ASSET_PREFIX.length)).replace(/\.[^.]*$/, "");
+    const file = (own ?? fileName(source.slice(ASSET_PREFIX.length))).replace(/\.[^.]*$/, "");
+    if (own) labels.add(file.normalize("NFC"));
     if (asAddress(file)) files.add(asAddress(file));
-    else if (file.length === label.length) labels.add(label); // no letter of the name is left, only its length
+    else if (!own && file.length === label.length) labels.add(label.normalize("NFC")); // no letter of the name is left, only its length
   }
-  const is = (name: string) => files.has(asAddress(name)) || labels.has(name), section = sections.find((s) => is(s.title));
+  const is = (name: string) => files.has(asAddress(name)) || labels.has(name.normalize("NFC")), section = sections.find((s) => is(s.title));
   const byTitle = is(title), byAddress = is(slug) || is(slug.replace(/-\d+$/, "")); // a second one of that name has a number
   return byTitle || byAddress || section ? { slug, title, byTitle, byAddress, ...(section ? { section: { id: section.id, title: section.title } } : {}) } : null;
 }

@@ -85,6 +85,9 @@ describe("an exhibit that still has the name of a hidden file", () => {
   it("knows a name in another script, which an import stores as lines, by the title that the item got from it", () => {
     expect(said({ slug: "exhibit", title: "手紙", objects: [{ id: "1", label: "手紙", source: "/assets/1-__.jpg", hidden: true }] })).toBe("The title of “手紙” is still the name of a hidden file. Visitors see it.");
   });
+  it("knows it by the name that the file had, also when the item has another title", () => {
+    expect(said({ slug: "exhibit", title: "手紙", objects: [{ id: "1", label: "Own", source: "/assets/1-__.jpg", fileName: "手紙.jpg", hidden: true }] })).toBe("The title of “手紙” is still the name of a hidden file. Visitors see it.");
+  });
   it("says nothing when no name is left, or when the item is shown or has no file of its own", () => {
     expect(said(made("Post", "post"))).toBeNull();
     expect(said(made("map", "map"))).toBeNull();
