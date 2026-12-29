@@ -124,7 +124,8 @@ for (const how of ["click", "tap"] as const) {
         await page.getByRole("textbox", { name: field }).fill("Harbour, 1948");
         await page.getByRole("button", { name: /Whole image/ })[how]();
         await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toBeVisible();
-        await expect(undo(page)).toBeVisible();
+        await expect(page.getByRole("button", { name: "Undo note change" })).toBeVisible();
+        await expect(undo(page)).toHaveCount(0); // the note is newer than the words
       });
     }
   });

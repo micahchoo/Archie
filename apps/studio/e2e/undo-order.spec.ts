@@ -58,7 +58,7 @@ test("a description that a press on a tool ended is older than what the tool mad
   await description(page).fill("d1");
   await newNote(page);
   await expect(cards(page)).toHaveCount(1);
-  await expect(page.getByText(/^Changed the description of/)).toBeVisible();
+  await expect(page.getByText(/^Changed the description of/)).toHaveCount(0); // the note is newer
   await comment(page).blur();
   await pressUndo(page);
   await expect(cards(page)).toHaveCount(0);

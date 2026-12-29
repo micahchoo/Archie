@@ -242,7 +242,9 @@ test("an item is turned, goes to another exhibit, is turned there too, and comes
   await turn("loose-pages");
   await expect.poll(stands).toBe("loose-pages 2 true");
   await page.goto("/studio/#/");
-  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0); // the turn is newer than the move
+  await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(stands).toBe(`${COPY} 2 true`);
   await page.reload();
   await page.goto(`/studio/#/${COPY}`);

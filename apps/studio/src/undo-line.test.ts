@@ -3,7 +3,7 @@ import { AnnotationSession, asClientId } from "@render/core";
 import { createExhibitLine, createUndoLine, undone } from "./undo-line.svelte.js";
 import { createUndoWire } from "./undo-wire.js";
 
-it("offers the newest act that still has something to take back, and does not ask the older ones", () => {
+it("has the last act only: when nothing of it is left the line goes, and ⌘Z takes the one before", () => {
   const line = createUndoLine(() => true);
   const asked: string[] = [];
   const act = (name: string, live: () => boolean) => ({ message: () => { asked.push(name); return live() ? name : null; }, undo: () => {} });
@@ -14,7 +14,7 @@ it("offers the newest act that still has something to take back, and does not as
   expect(line.message).toBe("third");
   expect(asked).not.toContain("second");
   third = false;
-  expect(line.message).toBe("second");
+  expect([line.message, line.canUndo]).toEqual([null, true]);
   expect(asked).not.toContain("first");
 });
 
@@ -72,10 +72,8 @@ it("the exhibit's line: an act has its place at once and its line later; the act
   await line.undoNewest();
   expect([wire.notes(), done]).toEqual([[], []]);
   line.offer(act("third"));
-  wire.createNote({ target: "https://example.org/canvas/1" });
-  await line.undo(); // its own button names it, so the newer note stays
-  expect([wire.notes().length, done.splice(0), line.message]).toEqual([1, ["third"], null]);
-  await line.undoNewest();
+  await line.undo();
+  expect([done.splice(0), line.message]).toEqual([["third"], null]);
   line.offer({ message: () => "fails", undo: async () => false });
   await line.undo();
   expect(line.message).toBe("fails");
@@ -132,4 +130,76 @@ it("says what was undone, when it is, and nothing when it did not work", async (
   here.offer({ message: () => "fails", undo: async () => false });
   await here.undo();
   expect(undone.said).toBe("");
+});
+
+it("a newer act of any kind ends the line, and the old act keeps its place for ⌘Z", async () => {
+  const session = new AnnotationSession(asClientId("alice")), acted: (() => void)[] = [];
+  const wire = createUndoWire(() => session, () => {}, undefined, () => acted.forEach((f) => f()));
+  const here = createExhibitLine(wire, () => true, () => {}), library = createUndoLine(() => true), done: string[] = [];
+  acted.push(here.passed, library.passed);
+  const act = (name: string) => ({ message: () => name, undo: () => void done.push(name) });
+  const note = () => wire.createNote({ target: "https://example.org/canvas/1" });
+  for (const line of [here, library]) {
+    line.offer(act("title"));
+    note(); // a note
+    expect(line.message).toBeNull();
+    line.offer(act("title"));
+    line.passed(); // a section, a new item: what has no Undo itself
+    expect(line.message).toBeNull();
+    // The press that ends the typing in a field is not over: what it presses must not move away.
+    let over!: () => void;
+    const press = new Promise<void>((resolve) => { over = resolve; });
+    line.offer(act("title"));
+    line.passed(press);
+    expect(line.message).toBe("title");
+    over();
+    await press.then(() => {});
+    expect(line.message).toBeNull();
+  }
+  await library.undo();
+  expect(done).toEqual(["title"]);
+  await here.undoNewest(); // the note
+  await here.undoNewest();
+  expect(done).toEqual(["title", "title"]);
+});
+
+it("an act whose line waits for the end of a press does not take the line of what the press did", async () => {
+  const session = new AnnotationSession(asClientId("alice")), wire = createUndoWire(() => session, () => {});
+  const line = createExhibitLine(wire, () => true, () => {}), id = wire.createNote({ target: "https://example.org/canvas/1" });
+  let over!: () => void;
+  const press = new Promise<void>((resolve) => { over = resolve; });
+  line.offer({ message: () => "title", undo: () => {} }, press);
+  wire.deleteNote(id);
+  line.deleted(id, "Deleted the note “Quay”.");
+  over();
+  await press.then(() => {});
+  expect(line.message).toBe("Deleted the note “Quay”.");
+});
+
+it("a deleted note has a line, whose Undo is the ⌘Z of that moment", async () => {
+  const session = new AnnotationSession(asClientId("alice"));
+  let line!: ReturnType<typeof createExhibitLine>;
+  const wire = createUndoWire(() => session, () => {}, undefined, () => line.passed());
+  line = createExhibitLine(wire, () => true, () => {});
+  line.offer({ message: () => "title", undo: () => {} });
+  const id = wire.createNote({ target: "https://example.org/canvas/1" });
+  wire.deleteNote(id);
+  line.deleted(id, "Deleted the note “Quay”.");
+  expect([line.message, line.deletedNote, line.tells]).toEqual(["Deleted the note “Quay”.", id, false]);
+  const { undoNewest } = line; // as App hands it on
+  await undoNewest();
+  expect([wire.notes().length, line.message, line.deletedNote]).toEqual([1, null, null]);
+  expect(undone.said).toBe("Undone: Deleted the note “Quay”.");
+  line.redo(); // a deletion by ⇧⌘Z is still possible
+  expect(wire.notes()).toEqual([]);
+});
+
+it("what an Undo writes is no newer act", async () => {
+  const wire = createUndoWire(() => new AnnotationSession(asClientId("alice")), () => {});
+  for (const line of [createUndoLine(() => true), createExhibitLine(wire, () => true, () => {})]) {
+    line.offer({ message: () => "title", undo: () => line.passed(Promise.resolve()), kept: () => "“Quay” keeps something." });
+    await line.undo();
+    await Promise.resolve();
+    expect(line.message).toMatch(/“Quay” keeps something\.$/);
+  }
 });

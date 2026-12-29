@@ -830,7 +830,18 @@
   function offerUndo(act: Act, later?: Promise<void>) {
     if (later) void later.then(goOn);
     else goOn(); // an older success is not about this act
+    libraryActs.passed(later);
     exhibitActs.offer(act, later);
+  }
+  function offerInLibrary(act: Act, later?: Promise<void>) {
+    exhibitActs.passed(later);
+    libraryActs.offer(act, later);
+  }
+  /** The author did something that has no line of its own, so a line about an older act ends. */
+  function acted() {
+    const later = details.pressEnd();
+    exhibitActs.passed(later);
+    libraryActs.passed(later);
   }
   /** For acts of the exhibit that is open now. One can come late: the text of a field is stored on the way out, when
    *  the next exhibit has taken over already, and that one must not offer it. */
@@ -838,7 +849,14 @@
     const slug = vs.currentSlug, turn = libraryTurn;
     return (act, later) => { if (vs.currentSlug === slug && libraryTurn === turn) offerUndo(act, later); };
   }
-  const undoAct = () => void exhibitActs.undo().then(followHistory);
+  function undoAct() {
+    const id = exhibitActs.deletedNote;
+    if (!id) return void exhibitActs.undo().then(followHistory);
+    undoNewest();
+    if (vs.view !== "editor") return;
+    vs.selected = id;
+    focusOn(noteRow(id));
+  }
   /** Move the keyboard, once the screen shows the change: to the first of these that can be seen. */
   function focusOn(selector: string) {
     void tick().then(() => [...document.querySelectorAll<HTMLElement>(selector)].find((el) => el.checkVisibility())?.focus());
@@ -941,6 +959,7 @@
   /** What the import made is what an Undo may take. */
   async function remembered<T extends { createdSlugs: string[] }>(run: Promise<T>): Promise<T> {
     const outcome = await run;
+    acted();
     rememberImport(lib.meta.exhibits, outcome.createdSlugs);
     return outcome;
   }
@@ -951,7 +970,7 @@
     const gone = before.filter((e) => putLogsBack.has(e.slug));
     // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
     const undoable = () => gone.filter((e) => !lib.meta.exhibits.some((now) => now.slug === e.slug));
-    libraryActs.offer({
+    offerInLibrary({
       message: () => (undoable().length > 0 ? deletedExhibitsMessage(undoable()) : null),
       undo: async () => {
         const back = undoable();
@@ -986,6 +1005,7 @@
   // Persist the authored narrative spine (the narrative page) → ExhibitMeta.sections → publishes as
   // IIIF Ranges (buildFullLibrary → toRanges). Library STRUCTURE persists ungated (sections aren't notes).
   function setSections(sections: Section[]) {
+    acted();
     lib.patchExhibit(vs.currentSlug, { sections });
     // Flag-ON (Archie-42f3): the committed array ALSO reconciles into the structure rev-log (the
     // appends are the source; the patch above is its snapshot). Inert when the flag is off.
@@ -1253,6 +1273,7 @@
       const { copyOfExample, storeCopy } = await import("./keep-copy.js");
       const copy = copyOfExample(ex, undoWire.notes(), await takenAddresses(`${ex.slug}-copy`));
       const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
+      acted();
       if (stored && committedUrl !== address) return; // Back was pressed: the copy waits in the library
       const from = vs.view;
       suspendSync(); // one step in the history, wherever it ends
@@ -1292,6 +1313,7 @@
     return slug;
   }
   async function newExhibit(title: string) {
+    acted();
     goOn();
     try {
       await openExhibit(await createExhibitInLibrary(title));
@@ -1406,6 +1428,7 @@
    *  It states the one thing that IS certain — whether anything landed and what to do next. Do not add a
    *  window.alert, which would report the same failure twice. */
   async function ingest<T>(slug: string | null, start: (flows: typeof libraryFlows) => Promise<T>, failMessage: string): Promise<T | undefined> {
+    acted();
     let run: ExhibitRun | null = slug === null ? null : messages.begin(slug);
     const { calls: flows } = ingestFlows({
       ...ingestContext,
@@ -1473,7 +1496,7 @@
   // changed. Undo and Redo append versions to the log, so they move session.revision and are saved, published and
   // exported like an edit. notify = resync: some calls change only what can be undone. What can be undone is
   // remembered for this visit to the exhibit (Archie-69a6): the wire mints a FRESH manager per session instance.
-  const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings);
+  const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings, () => acted());
   /** The words of a field are also kept apart from the store (typing-keep.ts). Without this, words that were taken back
    *  come back at the next start. */
   const followHistory = () => typed.follow((field) => {
@@ -1512,7 +1535,7 @@
   $effect(() => installUndoKeyboard({
     undo: () => { if (vs.view === "library") void libraryActs.undo(); else undoNewest(); },
     redo: redoNotes,
-    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.canUndo : typeof undoWire.newest === "object" && undoWire.newest !== null)),
+    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.canUndo : (typeof undoWire.newest === "object" && undoWire.newest !== null) || exhibitActs.deletedNote !== null)),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
@@ -1536,10 +1559,9 @@
   let zoomRatio = $state(1);
   // The note that the next draw changes. A note that is deleted or undone meanwhile is not here, and the draw makes a new one.
   const redrawn = $derived.by(() => { void epochTick; return vs.redrawing === null ? undefined : undoWire.notes().find((r) => r.logicalId === vs.redrawing); });
-  const redrawnName = $derived.by(() => {
-    const text = redrawn ? stripMarkdown(commentOf(redrawn)).trim() : "";
-    return text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text || "Untitled note";
-  });
+  const shortName = (text: string) => (text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text);
+  const nameOfNote = (note: AnnotationRecord | undefined) => shortName(note ? stripMarkdown(commentOf(note)).trim() : "") || "Untitled note";
+  const redrawnName = $derived(nameOfNote(redrawn));
   // Coordinate-free CSV imports (Archie-79c0 sub-cycle B): notes whose TEXT arrived without a region,
   // staged exhibit-scoped (persisted via the pending-notes sidecar) until the author draws each box.
   // `placingPendingId` arms that draw — geometry comes from onCreate.
@@ -1630,7 +1652,7 @@
     return () => setPending(putBack(pendingNotes, before, new Set([id])));
   }
   function removePending(p: PendingNote) {
-    const back = takePending(p.id), words = p.comment.length > 48 ? `${p.comment.slice(0, 47).trimEnd()}…` : p.comment;
+    const back = takePending(p.id), words = shortName(p.comment);
     offerUndo({
       message: () => (pendingNotes.some((n) => n.id === p.id) ? null : `Removed the note “${words}”, which had no place yet.`),
       undo: () => {
@@ -1736,6 +1758,7 @@
   // --- Readings (ADR-0007): the exhibit's curated interpretive passes. Persisted on ExhibitMeta,
   // published as a registry + per-reading AnnotationPages. A note belongs to ONE reading or none (base). ---
   function setReadings(readings: Reading[]) {
+    acted();
     lib.patchExhibit(vs.currentSlug, { readings });
   }
   /** The last reading that was removed here, with the notes that moved to general notes: what Undo puts back. */
@@ -1797,7 +1820,7 @@
     return {
       many: "items",
       now: () => new Map(exhibit()?.objects.map((o) => [o.id, o])),
-      put: (patches) => { const at = exhibit(); if (at) lib.patchObjects(at.slug, patches); },
+      put: (patches) => { acted(); const at = exhibit(); if (at) lib.patchObjects(at.slug, patches); },
       offer,
       show: (ids) => {
         if (vs.view === "editor" && !ids.includes(vs.currentObjectId)) vs.switchObject(ids[0]!);
@@ -1811,21 +1834,21 @@
    *  It is one act in two lines: taken back in one, it has nothing left to say in the other. */
   function offerUndoInBoth(): (act: Act, later?: Promise<void>) => void {
     const turn = libraryTurn, here = vs.view === "library" ? undefined : offerUndoHere();
-    return (act, later) => { if (libraryTurn === turn) { libraryActs.offer(act, later); here?.(act, later); } };
+    return (act, later) => { if (libraryTurn === turn) { if (here) here(act, later); else exhibitActs.passed(later); libraryActs.offer(act, later); } };
   }
   function exhibitDetails(): DetailsOf {
     return {
       many: "exhibits",
       now: () => new Map(lib.meta.exhibits.map((e) => [e.id, e])), // by its id, which stays when the address changes
-      put: (patches) => lib.patchExhibits(new Map(lib.meta.exhibits.flatMap((e) => (patches.has(e.id) ? [[e.slug, patches.get(e.id)!]] : [])))),
+      put: (patches) => { acted(); lib.patchExhibits(new Map(lib.meta.exhibits.flatMap((e) => (patches.has(e.id) ? [[e.slug, patches.get(e.id)!]] : [])))); },
       offer: offerUndoInBoth(),
       show: (ids) => focusOn(vs.view === "library" ? lib.meta.exhibits.filter((e) => ids.includes(e.id)).map((e) => `[data-exhibit="${CSS.escape(e.slug)}"]`).join() : "[data-own-details]"),
     };
   }
   const allItems = libraryItemDetails({
     exhibits: () => lib.meta.exhibits.filter((e) => !isTemplate(e.slug)),
-    patchItems: lib.patchItems,
-    offer: libraryActs.offer,
+    patchItems: (patches) => { acted(); lib.patchItems(patches); },
+    offer: offerInLibrary,
     show: (keys) => focusOn(keys.map((key) => { const at = key.indexOf("/"); return `.tile[data-exhibit="${CSS.escape(key.slice(0, at))}"][data-object="${CSS.escape(key.slice(at + 1))}"]`; }).join()),
   });
   /** The last hide, by its message. What visitors still get comes after that message: the words of a section about one of
@@ -1864,8 +1887,8 @@
   }
   const libraryDetails: DetailsOf = {
     now: () => new Map([["", lib.meta]]),
-    put: (patches) => { for (const patch of patches.values()) lib.patchLibrary(patch); },
-    offer: libraryActs.offer,
+    put: (patches) => { acted(); for (const patch of patches.values()) lib.patchLibrary(patch); },
+    offer: offerInLibrary,
     show: () => focusOn("[data-own-details]"),
   };
   const editObject = (id: string, patch: DetailsPatch) => details.one(mediaDetails(), id, patch);
@@ -2058,7 +2081,9 @@
       return;
     }
     const next = rowBeside(id) || UNDO_BUTTON;
+    const said = `Deleted the note “${nameOfNote(undoWire.notes().find((n) => n.logicalId === id))}”.`;
     undoWire.deleteNote(id as LogicalId); if (vs.selected === id) vs.selected = null; if (vs.editing === id) vs.editing = null;
+    exhibitActs.deleted(id, said);
     focusOn(next);
   };
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
@@ -2246,8 +2271,8 @@
       for (const act of turned) if (!undoWire.others().includes(act)) undoWire.offer(act); // for ⌘Z; the line is for the move
     },
     offer: (act, again) => {
-      if (!again) libraryActs.offer(act);
       if (vs.view !== "library") offerUndo(act);
+      if (!again) libraryActs.offer(act);
       focusUndo();
     },
     show: (items) => focusOn(vs.view === "about" ? "[data-address]" : items.map((i) => `[data-plate-id="${CSS.escape(i.objectId)}"], [data-obj-id="${CSS.escape(i.objectId)}"]`).join() || "[data-own-details]"),
