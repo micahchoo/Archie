@@ -25,7 +25,7 @@ import { overlayBBox, type OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
-import { clipShape, forEngine, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
+import { clipShape, forEngine, inPixels, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
 import { createDrawingGestures } from "./drawing-gestures.js";
 import { shapeContains } from "./read-overlay.js";
 import { createOutlineHandles } from "./outline-handles.js";
@@ -324,7 +324,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
         return false;
       });
       foreign.clear();
-      const shown = ok.flatMap((a) => {
+      // A map is a cut of the world: percent of the world is not the place that was meant.
+      const size = ts.kind === "xyz" ? undefined : openedContentSize(viewer);
+      const shown = ok.map((a) => inPixels(a, size)).flatMap((a) => {
         const form = forEngine(a);
         if (!form) console.warn(`[@render/mount] the place of note ${String(a.id)} cannot be drawn — the note is only in the list`, a);
         else if (form !== a && a.id !== undefined) foreign.set(a.id, (a as W3CImageAnnotation).target);
