@@ -194,4 +194,20 @@ describe("a hidden item", () => {
     await shownSource(counted, await from.get("archie.json")).get("plates/manifest.json");
     expect(paths).toEqual(["plates/manifest.json"]);
   });
+
+  it("asks another site once for the list of its images, also when the reader wants that list itself", async () => {
+    const paths: string[] = [], from = fsJsonSource(await forPublic(new MemoryFilesystem())); let lost = true;
+    const once = async <T>(p: string) => { paths.push(p); if (p === "images.json" && lost) { lost = false; throw new Error("the network changed"); } return from.getOptional<T>(p); };
+    const site = shownSource({ get: from.get, getOptional: once }, null);
+    const asked = () => paths.filter((p) => p === "images.json").length;
+    await expect(site.getOptional("images.json")).rejects.toThrow("the network changed"); // this answer is not kept
+    paths.length = 0;
+    const next = shownSource({ get: from.get, getOptional: once }, null);
+    await next.get("exhibits.json");
+    await next.get("plates/manifest.json");
+    expect(await next.getOptional("images.json")).not.toBeNull();
+    expect(asked()).toBe(1);
+    await next.getOptional("images.json"); // later, when the site can have been published anew
+    expect(asked()).toBe(2);
+  });
 });
