@@ -27,10 +27,10 @@
 // @render/mount directly" (`packages/render-svelte/src/index.ts`). Adding a direct dep for a
 // test would also mean an `optimizeDeps.include` entry
 // (`.claude/rules/viewer-optimizedeps-bare-includes.md`), which is a real cost for a test-only reach.
-// `overlayShapeFor` is `isV1Shape` + `parsePolygonPoints` composed, and both are asserted below; the
-// composition itself is covered by render-mount's own suite.
+// For a plain polygon `overlayShapeFor` gives the points of `parsePolygonPoints`, and both that it is plain and the points
+// are asserted below; render-mount's own suite covers the rest.
 import { describe, it, expect } from "vitest";
-import { selectorOf, selectorBBox, shapeLabel, isWholeObjectFor, wholeObjectFlagOf, isV1Shape, parsePolygonPoints, type W3CAnnotation } from "@render/core";
+import { selectorOf, selectorBBox, shapeLabel, isWholeObjectFor, wholeObjectFlagOf, isPlainShape, parsePolygonPoints, type W3CAnnotation } from "@render/core";
 import { getLog } from "./sample-data.js";
 import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes, voynichReadingNotes } from "./voynich-notes.js";
 
@@ -115,16 +115,13 @@ describe("Archie-f4fb — the seed carries a polygon region, and it renders as o
     expect(box!.h).toBeGreaterThan(0);
   });
 
-  it("passes the v1 shape gate and yields all twelve vertices", () => {
-    // The two halves `overlayShapeFor` composes. `isV1Shape` is the vocabulary gate the overlay applies
-    // ITSELF (rect + polygon only — an ellipse or a path selector returns null and draws nothing), and
-    // `parsePolygonPoints` is the parser that turns the markup into the points the `<polygon>` element
-    // gets. A fixture that lost a vertex, or gained a `<path>`, fails here rather than in front of a
-    // reader.
+  it("is a plain polygon and yields all twelve vertices", () => {
+    // Plain means one outline without a transform, so nothing but the points says where it is. A fixture that lost a vertex,
+    // or gained a `<path>`, fails here rather than in front of a reader.
     // Named, so "twelve" is a claim about the ROSETTE specifically. The o5 wheel has ten, and a
     // positional `.find` would swap them silently if the fixture array were ever reordered.
     const poly = polygonNamed("ex-voynich", polygonOn("ex-voynich.o9"));
-    expect(isV1Shape(poly)).toBe(true);
+    expect(isPlainShape(poly)).toBe(true);
     expect(parsePolygonPoints(poly.value)).toHaveLength(12);
     // The second polygon is real geometry too — asserted here rather than left to the count above.
     expect(parsePolygonPoints(polygonNamed("ex-voynich", polygonOn("ex-voynich.o5")).value)).toHaveLength(10);
