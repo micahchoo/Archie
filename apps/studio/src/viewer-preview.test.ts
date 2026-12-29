@@ -10,10 +10,11 @@
 // The strongest assertion here is the marker check: previewTree's output is fed straight into the
 // element's openLibraryFs, which calls validateArchieMarker. Asserting it passes proves the two
 // halves actually compose, rather than each being green in isolation.
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import {
   ZipFilesystem,
   collectFiles,
+  loadPortableExhibit,
   validateArchieMarker,
   SCHEMA_VERSION,
   asExhibitId,
@@ -24,9 +25,16 @@ import {
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import { publishDeps } from "./fake-publish-deps.js";
 
+const { reads } = vi.hoisted(() => ({ reads: [] as string[] }));
 vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null, // structure persistence not under test (no OPFS)
+  storedThumbNames: async () => new Set(),
+  readOriginalBlob: async () => null,
+  readAssetBlob: async (slug: string, name: string) => {
+    const file = new Blob([`bytes of ${slug}/${name}`]), arrayBuffer = file.arrayBuffer.bind(file), slice = file.slice.bind(file);
+    return Object.assign(file, { arrayBuffer: () => { reads.push(`${slug}/${name}`); return arrayBuffer(); }, slice: (...a: [number, number]) => { reads.push(`${slug}/${name}`); return slice(...a); } });
+  },
 }));
 
 const library: Library = {
@@ -68,5 +76,27 @@ describe("previewTree — the in-Studio preview source", () => {
     const files = await collectFiles(await fs.root());
     const text = Object.values(files).flatMap((f) => ("text" in f ? [f.text] : [])).join("\n");
     expect(text).not.toContain("u.gh.io");
+  });
+});
+
+describe("the media of a preview", () => {
+  // 100 exhibits with 2,000 items took 21 to 48 seconds, for a look at one of them.
+  const stored: Library = { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: [{ ...e.objects[0]!, source: `/assets/${e.slug}.png` }] })) };
+  beforeEach(() => { reads.length = 0; });
+  const slugsRead = () => [...new Set(reads.map((file) => file.split("/")[0]))];
+  it.each(["archival", "web"] as const)("of an exhibit that is not open are not read, until the reader goes there, at %s quality", async (tier) => {
+    const flows = createPublishFlows(publishDeps(() => stored));
+    flows.setTier(tier);
+    const { fs } = await flows.previewTree("herbal");
+    const other = stored.exhibits.find((e) => e.slug !== "herbal")!.slug;
+    expect(slugsRead()).not.toContain(other);
+    for (const slug of ["herbal", other]) {
+      reads.length = 0;
+      const { objects } = (await loadPortableExhibit(fs, slug)).exhibit;
+      expect(objects[0]!.source).toMatch(/^blob:/);
+      expect(await (await fetch(objects[0]!.source)).text()).toBe(`bytes of ${slug}/${slug}.png`);
+      expect(slugsRead().filter((read) => read !== slug)).toEqual([]);
+    }
+    expect(slugsRead()).toEqual([other]);
   });
 });

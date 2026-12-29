@@ -1093,7 +1093,7 @@
       />
 
     {:else if menuPhase === "preview" && previewtree}
-      <ViewerPreview {previewtree} onback={backToChooser} />
+      <ViewerPreview {previewtree} {building} onback={backToChooser} />
 
     {:else if menuPhase === "zip-options"}
       {#if zipIsFor === "visitors"}

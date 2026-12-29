@@ -26,6 +26,7 @@ import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/rememb
 import type { LikeSite } from "./folder-place.js";
 import { shownToo, type ShownToo } from "./same-picture.js";
 import { hiddenFileNames, namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
+import { madeWhenRead } from "./when-read.js";
 import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
 import { readFolderMarker } from "./mirror-stamp.js";
@@ -470,7 +471,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   /** The one way out to the web: show what the projection found, and refuse it when a finding blocks. Both
    *  ways to publish (the desktop deploy and the token form) await this before anything is sent. The
    *  buttons ask the same question, but only a finished preflight can answer it, and a press can come first. */
-  async function assertPublishable({ fs, ...advisories }: Awaited<ReturnType<typeof projectSite>>): Promise<MemoryFilesystem> {
+  async function assertPublishable({ fs, ...advisories }: Awaited<ReturnType<typeof projectSite>>): Promise<Filesystem> {
     Object.assign(s, advisories);
     s.preflight = await runPreflight(fs);
     if (blocksPublish(s.preflight)) throw new Error("Nothing was published. Some images in this library are Git LFS placeholders, not the real files.");
@@ -627,10 +628,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     say();
     return () => { done++; say(); };
   }
-  /** `onlyShown`: for the preview, which sends nothing. A film of the desktop then stays the file on the disk, and is not
+  /** `onlyShown`: for the preview, which sends nothing. `opened`: the exhibits that the reader has opened. A film of the desktop then stays the file on the disk, and is not
    *  read: what a copy for others leaves out of it cannot be seen. What a conversion makes is cleaned as always, because the
    *  publish after this takes it over. */
-  async function tierRun({ history, tier, forOthers }: CopyKind, lib: Library, onlyShown = false) {
+  async function tierRun({ history, tier, forOthers }: CopyKind, lib: Library, onlyShown?: { opened: ReadonlySet<string> }) {
     resetTierFallbacks();
     const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
@@ -674,7 +675,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // name it would go to the video converter.
       const poster = !report && thumbFileName(stored) !== stored;
       // Only the full picture gets its credits back. Thumbnails and tiles lie beside it, are many, and would each grow by 2 to 4 KB.
-      const isFilmOnDisk = onlyShown && report && addressOf(src) !== undefined && /^(audio|video)\//.test(assetMime(stored));
+      const isFilmOnDisk = onlyShown !== undefined && report && addressOf(src) !== undefined && /^(audio|video)\//.test(assetMime(stored));
       const asStored = async () => isFilmOnDisk ? src : outgoing(report ? await credited(src, slug, stored) : src, slug, stored);
       if (tier === "archival" || poster || (!report && unconverted.has(`${slug}/${stored}`))) return asStored();
       // The stored name is the honest MIME source: `Blob.type` is "" for an OPFS read on some
@@ -706,13 +707,27 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       else if (report && drawn) reencoded.add(`${slug}/${published}`);
       return (drawn || isFilmOnDisk) && isAsItWas ? asStored() : out;
     };
+    /** For the preview: a file is cleaned or converted when the reader asks for it, so a visit to one exhibit does not wait
+     *  for all the others. Null: `read` answers now. That is for a file that is not there, for a film or a sound that stays
+     *  as it is, because only a look at its start is needed, and in an exhibit that is `opened` for a file to convert:
+     *  only the conversion tells the name and the size that it goes out with. */
+    const fileLater = async (source: (slug: string, name: string) => Promise<Blob | null>, isThumb: boolean, slug: string, published: string): Promise<Blob | null> => {
+      const stored = proj.stored.get(slug)?.get(published) ?? published, src = await source(slug, stored);
+      if (!src || !onlyShown) return null;
+      const converts = tierDecision(assetMime(stored, src.type || undefined), tier, caps).action !== "passthrough";
+      if (!isThumb && (converts ? onlyShown.opened.has(slug) : !assetMime(stored).startsWith("image/"))) return null;
+      const { readLater } = await neededPart(import("./location/without-private-data.js"));
+      return readLater(published, src.size, async () => new Uint8Array(await (await (isThumb ? readThumb : readMaster)(slug, published) ?? src).arrayBuffer()));
+    };
     const objectKey = (slug: string, id: string) => `${slug}/${id}`; // an object id is only unique within its exhibit
     const authored = new Map(lib.exhibits.flatMap((e) => e.objects.map((o) => [objectKey(e.slug, o.id), o] as const)));
-    const readMaster = read(readAssetBlob, true);
+    const readMaster = read(readAssetBlob, true), readThumb = read(readThumbBytes, false);
     const reading = new Map<string, Promise<Blob | null>>(); // two objects of one file get one answer
     /** The file as the tier made it. One that could not be converted is given as the object the author has:
      *  stored name, type and size. So its notes stay where they were drawn. */
     const getAsset: NonNullable<PublishOptions["getAsset"]> = async (slug, published, { id }) => {
+      const later = onlyShown ? await fileLater(readAssetBlob, false, slug, published) : null;
+      if (later) { itemDone(); return later; }
       const file = `${slug}/${published}`;
       let job = reading.get(file);
       if (!job) reading.set(file, job = readMaster(slug, published).finally(() => reading.delete(file)));
@@ -750,7 +765,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const scales = new Map<string, SelectorScale>();
     for (const r of proj.rescaled) scales.set(objectKey(r.slug, r.objectId), selectorScaleOf(r));
     const scaleSelectors = (slug: string, objectId: string): SelectorScale | null => scales.get(objectKey(slug, objectId)) ?? null;
-    return { ...(history === "present" ? { presentOnly: true as const } : {}), library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: read(readThumbBytes, false), thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), unplayable: () => [...unplayable.values()], failedSteps: () => failedSteps };
+    return { ...(history === "present" ? { presentOnly: true as const } : {}), library: proj.library, rescaled: () => proj.rescaled.filter((r) => scales.has(objectKey(r.slug, r.objectId))), scaleSelectors, getAsset, getThumbnail: onlyShown ? (slug: string, name: string) => fileLater(readThumbBytes, true, slug, name) : readThumb, thumbnailNames, getOriginal, placeDoubts: () => [...doubts.values()], tileObject: tileUnlessReencoded, tierFallbackReasons: () => tally(kept.values()), unplayable: () => [...unplayable.values()], failedSteps: () => failedSteps };
   }
 
   /** A publish aims at the site of the library that was open when it began. The tree can hold the one opened since. */
@@ -759,7 +774,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   }
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
   // uses — different sink.
-  const projectSite = countsAsReader(async (tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[]; unplayable: string[] }> => {
+  const projectSite = countsAsReader(async (tier: QualityTier, baseOverride?: string, asSite = false, first: string | null = null): Promise<{ fs: Filesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[]; unplayable: string[] }> => {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
     // exhibit's section log via this per-run `collect` sink. Combined, they feed the dialog advisory.
@@ -768,10 +783,19 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const logs = await deps.loadAllLogs();
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     // What only the preview reads can stay on the disk: a film goes into memory twice otherwise, and is often larger than that.
-    const fs = new MemoryFilesystem({ keepBlobs: !asSite });
+    const memory = new MemoryFilesystem({ keepBlobs: !asSite, writeOnce: !asSite });
     const shown = forKind({ history: "present", tier, forOthers: true }, partOf(deps.buildFullLibrary(), logs));
-    const run = await tierRun({ history: "present", tier, forOthers: true }, shown.library, !asSite);
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, shown.getLog, { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}) });
+    const { exhibits } = shown.library, opened = new Set(first !== null ? [first] : exhibits.length === 1 ? [exhibits[0]!.slug] : []); // the reader opens an only exhibit at once
+    const run = await tierRun({ history: "present", tier, forOthers: true }, shown.library, asSite ? undefined : { opened });
+    const opts: PublishOptions = { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}) };
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(memory, run.library, shown.getLog, opts);
+    // At Web quality only a conversion tells the size of a photo, so another exhibit goes in when the reader opens it.
+    const late = new Set(exhibits.map((e) => e.slug).filter((slug) => !opened.has(slug)));
+    const fs = asSite || tier === "archival" ? memory : madeWhenRead(memory, late, (slug) => {
+      const one = new Set([slug]);
+      opened.add(slug);
+      return publishLibrary(memory, run.library, shown.getLog, { ...opts, incremental: { exhibits: one, reassets: one } });
+    });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -1220,10 +1244,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * zip path's ~2× memory peak (see the LARGE-MEDIA note at the top of this file) and its
      * EAGER_ZIP_CEILING_BYTES abort — neither of which a preview has any reason to pay.
      *
+     * `first`: the exhibit that it opens with. The media of the others are made when the reader goes there.
+     *
      * No web address (`""`, as for a library that was never published): an image whose bytes are gone would
      * otherwise load from the site that is online now, and the preview would hide what the next publish breaks.
      */
-    previewTree: () => projectSite(chosenTier(), ""),
+    previewTree: (first: string | null = null) => projectSite(chosenTier(), "", false, first),
 
     /**
      * The SELF-CONTAINED export (archie-linkability Q-3): one .html file holding the viewer and the
