@@ -8,8 +8,9 @@ import {
 import { MEDIA_DIRS, copyFiles, eachOf, placeOf } from "./asset-store.js";
 import { moveImportFreshness } from "./import-freshness.js";
 import { openLibraryId } from "./open-library.js";
-import { unparkLibrary } from "./parked-library.js";
+import { libraryIsStored, parkLibrary } from "./parked-library.js";
 import { followParkedNotes, hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
+import { readJson } from "./persisted.js";
 import { assertLibraryStays, residentProjectAtRoot, residentProjectDir } from "./resident-store.js";
 import { FOLDER_QUEUE, assertMayPersist, holdSaves } from "./save-queue.svelte.js";
 import { openExhibitAnnotationsDir, readLibraryText, removeWhenFree, saveLibraryMeta, storedAddresses, type ExhibitMeta, type LibraryMeta, type ObjectMeta, type PendingNote } from "./store.js";
@@ -147,12 +148,10 @@ interface Plan extends Moving {
   /** Files as they are, and pages that change. */
   copies: [from: string, to: string][];
   pages: [from: string, to: string][];
-  /** The items as they are in their new exhibit: a file whose name was taken there has another one. */
-  items: Map<string, ObjectMeta>;
 }
 
 async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryMeta, mixed: Mixed): Promise<Plan> {
-  const made: Plan = { moves: [...moves], arrives: [], made: [], gone: [], notes: {}, mixed, copies: [], pages: [], items: new Map() };
+  const made: Plan = { moves: [...moves], arrives: [], made: [], gone: [], notes: {}, mixed, copies: [], pages: [], items: {}, also: {} };
   const exhibitAt = (slug: string): ExhibitMeta => {
     const exhibit = meta.exhibits.find((e) => e.slug === slug);
     if (!exhibit) throw new Error(`No exhibit has the address "${slug}"`);
@@ -187,7 +186,7 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
       const files = filesOf(object), there = new Set([...await pathsIn(project, `exhibits/${to}`), ...await pathsIn(project, peaksOf(to)), ...made.copies.map(([, at]) => at)]);
       let before = "";
       for (let n = 1; files.some((f) => there.has(f.path(to, before))); n++) before = `${id}-${n > 1 ? `${n}-` : ""}`;
-      made.items.set(id, before === "" ? object : withNames(object, before));
+      made.items[id] = before === "" ? object : withNames(object, before);
       const stored = new Set([...await pathsIn(project, `exhibits/${slug}`), ...await pathsIn(project, peaksOf(slug))]);
       for (const f of files) {
         const path = f.path(slug);
@@ -245,18 +244,52 @@ async function readNotes(project: FsDirectory, annotations: string) {
 }
 
 /** The library after the move. */
-function moved(meta: LibraryMeta, { moves, items }: Plan, relink: Relink): LibraryMeta {
+function moved(meta: LibraryMeta, { moves, items }: Moving, relink: Relink): LibraryMeta {
   const exhibits = meta.exhibits.map((e) => {
     const goes = moves.filter((m) => m.from.slug === e.slug), whole = goes.find(isWhole);
     if (whole) return { ...e, slug: whole.to.slug };
-    const come = moves.filter((m) => m.to.slug === e.slug).map((m) => items.get(m.from.objectId!)!);
+    const come = moves.filter((m) => m.to.slug === e.slug).map((m) => items[m.from.objectId!]!).filter((o) => !e.objects.some((there) => there.id === o.id));
     if (goes.length + come.length === 0) return e;
     return { ...e, objects: [...e.objects.filter((o) => !goes.some((m) => m.from.objectId === o.id)), ...come] };
   });
   return eachText({ ...meta, exhibits }, relink, "library");
 }
 
+/** What `next` has otherwise than `plain`, by exhibit. Null: the field is gone. */
+function fieldsOf(plain: LibraryMeta, next: LibraryMeta): Moving["also"] {
+  return Object.fromEntries(next.exhibits.flatMap((e) => {
+    const was = plain.exhibits.find((p) => p.id === e.id);
+    if (!was || was === e) return [];
+    const fields = [...new Set([...Object.keys(was), ...Object.keys(e)])] as (keyof ExhibitMeta)[];
+    const other = fields.filter((f) => JSON.stringify(was[f]) !== JSON.stringify(e[f]));
+    return other.length > 0 ? [[e.id, Object.fromEntries(other.map((f) => [f, e[f] ?? null]))]] : [];
+  }));
+}
+/** An edit of the library that the page which stopped could not store (parked-library.ts) can have no other copy. It was
+ *  made over the old addresses, so it goes along: it gets the new ones, and waits for the stored library as it is now. */
+function takeParkedAlong(text: string, moving: Moving, relink: Relink): void {
+  const edited = readJson<{ library?: LibraryMeta }>("archie.parkedLibrary")?.library;
+  if (!Array.isArray(edited?.exhibits) || hasArrived(edited, moving)) return;
+  const next = moved(edited, moving, relink);
+  libraryIsStored(text);
+  parkLibrary({ ...next, exhibits: next.exhibits.map((e) => {
+    const { [e.id]: fields } = moving.also;
+    return fields ? Object.fromEntries(Object.entries({ ...e, ...fields }).filter(([, value]) => value !== null)) as unknown as ExhibitMeta : e;
+  }) });
+}
+const hasArrived = (meta: LibraryMeta, { arrives }: Moving): boolean =>
+  arrives.every(({ slug, exhibit, object }) => meta.exhibits.some((e) => e.slug === slug && (exhibit === undefined || e.id === exhibit) && (object === undefined || e.objects.some((o) => o.id === object))));
+
 // --- the move ----------------------------------------------------------------------------------------------------
+
+/** Its message is for the person. The media are here twice for a moment. That there is no room for it shows only when a
+ *  write fails: what a browser says of its free space is not true (persistAsset in ingest-flows.ts has the measurement). */
+export class NoRoomError extends Error {
+  override name = "NoRoomError";
+  constructor(cause: unknown) {
+    super("There is not enough free space: for a moment, this needs room for a second copy of the media. Nothing was changed. Free some space, then try again.", { cause });
+  }
+}
 
 /**
  * Make `moves`: whole exhibits, or items, not both. When it rejects, nothing has moved. `also` is what else changes in the
@@ -281,7 +314,9 @@ export async function moveContent(moves: readonly Move[], library: OpenLibrary, 
     }
     const todo = await plan(project, moves, library.now(), mixed), found: Mixed = {}, relink = relinkerOf(todo, found);
     const both = (changed: string[]) => [...new Set([...earlier?.changed ?? [], ...changed])];
-    const { copies, pages, items: _items, ...record } = todo;
+    const { copies, pages, ...record } = todo;
+    const plain = moved(library.now(), todo, relinkerOf(todo, {}));
+    record.also = fieldsOf(plain, also(plain));
     try {
       await writeText(project, MOVING_FILE, JSON.stringify(record));
       await eachOf(pages, async ([from, to]) => {
@@ -296,7 +331,7 @@ export async function moveContent(moves: readonly Move[], library: OpenLibrary, 
     } catch (e) {
       // The save can have landed and then failed, so library.json says which way it goes.
       const end = await settle(project, relink).catch((again: unknown) => { console.error("[store] a move could not be taken back; the next start does it", again); return null; });
-      if (!end?.arrived) throw e;
+      if (!end?.arrived) throw (e as Error | null)?.name === "QuotaExceededError" ? new NoRoomError(e) : e;
       library.show(also(moved(library.now(), todo, relink)), false);
       return { mixed: found, changed: both(end.changed) };
     }
@@ -330,12 +365,12 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<{ arrive
   if (moving === "torn") { await removePaths(project, [MOVING_FILE]); return null; }
   const meta = await listed(project);
   if (!meta) return null; // damaged: both places stay until the list is back
-  const { moves, arrives, made, gone } = moving;
-  const arrived = arrives.every(({ slug, exhibit, object }) => meta.exhibits.some((e) => e.slug === slug && (exhibit === undefined || e.id === exhibit) && (object === undefined || e.objects.some((o) => o.id === object))));
+  const { moves, made, gone } = moving;
+  const arrived = hasArrived(meta, moving);
   const changed = new Set<string>();
   if (arrived) {
-    unparkLibrary(); // it has the old address, and would put it back
     const relink = relinker ?? relinkerOf(moving, {});
+    takeParkedAlong((await readLibraryText(project))!, moving, relink);
     for (const m of moves) changed.add(m.to.slug);
     for (const m of moves) if (!isWhole(m)) changed.add(m.from.slug);
     for (const { slug } of meta.exhibits) {
