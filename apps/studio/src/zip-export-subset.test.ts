@@ -37,7 +37,7 @@ describe("working-copy export options (rename + exhibit subset)", () => {
   beforeEach(() => { h.captured.length = 0; });
 
   it("no opts: the bound/derived name and the whole library — the pre-chooser contract", async () => {
-    expect(await createPublishFlows(deps()).download()).toBe(true);
+    expect(await createPublishFlows(deps()).download()).not.toBeNull();
     expect(h.captured[0]!.name).toBe("lib.archie.zip");
     const paths = await shippedPaths();
     expect(paths).toContain("herbal/manifest.json");
@@ -45,7 +45,7 @@ describe("working-copy export options (rename + exhibit subset)", () => {
   });
 
   it("opts narrow the zip: custom name reaches the sink, omitted exhibits ship nowhere", async () => {
-    expect(await createPublishFlows(deps()).download({ name: "field-notes.archie.zip", slugs: ["herbal"] })).toBe(true);
+    expect(await createPublishFlows(deps()).download({ name: "field-notes.archie.zip", slugs: ["herbal"] })).not.toBeNull();
     expect(h.captured[0]!.name).toBe("field-notes.archie.zip");
     const paths = await shippedPaths();
     expect(paths).toContain("herbal/manifest.json");

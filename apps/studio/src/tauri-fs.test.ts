@@ -232,7 +232,7 @@ describe("tauri streaming zip — openTauriStreamingZipSave", () => {
   it("streams a publish into a valid archive at the picked path, as raw bytes", async () => {
     h.savePath = "/home/u/exports/lib.archie.zip";
     const target = (await openTauriStreamingZipSave("suggested.archie.zip"))!;
-    expect(target.name).toBe("lib.archie.zip"); // what the dialog actually chose, not the suggestion
+    expect(target.at).toEqual({ name: "lib.archie.zip", folder: "/home/u/exports" }); // what the dialog actually chose, not the suggestion
 
     const image = patterned(5 * MiB); // longer than one slice
     const root = await target.fs.root();

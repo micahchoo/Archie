@@ -158,9 +158,9 @@
     /** Save the library as a portable .archie.zip — a copy to keep, re-open, or hand to someone.
      *  `opts` from the working-copy chooser: a custom file name and/or the exhibit subset to include.
      *  Resolves true only if a save actually happened (false = size-guard declined / picker cancelled). */
-    ondownload: (opts?: { name?: string; slugs?: string[]; originals?: boolean }) => Promise<boolean>;
+    ondownload: (opts?: { name?: string; slugs?: string[]; originals?: boolean }) => Promise<{ at?: SavedAt } | null>;
     /** Save the zip for visitors (publish-flows' `downloadForVisitors`). Resolves as `ondownload` does. Absent: no row. */
-    ondownloadvisitors?: (opts?: { name?: string; slugs?: string[] }) => Promise<boolean>;
+    ondownloadvisitors?: (opts?: { name?: string; slugs?: string[] }) => Promise<{ at?: SavedAt } | null>;
     /** What hidden items and undecided versions do to a copy (publish-flows' `toKnow`). Null until it is known. */
     toKnow?: ToKnow | null;
     /** Of what Export makes a copy: one exhibit, or null for the whole library. A website always has the whole library. */
@@ -349,7 +349,7 @@
   let folderName = $state("");
   let destErrorMsg = $state("");
   let htmlName = $state("");
-  let htmlAt = $state.raw<SavedAt | null>(null); // null: a browser does not say where a download went
+  let fileAt = $state.raw<SavedAt | null>(null); // null: a browser does not say where a download went
   let depositName = $state("");
   let depositFiles = $state(0);
 
@@ -591,6 +591,7 @@
       const r = await ondeposit({ name: copyName, ...part });
       if (!r.saved) return; // guard declined / picker cancelled — say nothing, they already know
       depositName = r.name ?? "";
+      fileAt = null;
       depositFiles = r.payloadFiles ?? 0;
       menuPhase = "done-deposit";
     } catch (e) {
@@ -682,7 +683,7 @@
     try {
       htmlName = `${copyName}.html`;
       const r = await onexportselfcontained({ name: htmlName, ...part });
-      if (r.ok) { htmlAt = r.at ?? null; menuPhase = "done-html"; return; }
+      if (r.ok) { fileAt = r.at ?? null; menuPhase = "done-html"; return; }
       if (r.reason === "dismissed") { menuPhase = workingFrom; return; }
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
@@ -715,10 +716,13 @@
     exporting = true; destErrorMsg = "";
     try {
       if (zipIsFor === "visitors") {
-        if (await ondownloadvisitors?.(exportOpts(exportBase, exportSel, exhibits))) menuPhase = "done-visitors";
+        const saved = await ondownloadvisitors?.(exportOpts(exportBase, exportSel, exhibits));
+        if (saved) { fileAt = saved.at ?? null; menuPhase = "done-visitors"; }
         return;
       }
-      if (!(await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals }))) return;
+      const saved = await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals });
+      if (!saved) return;
+      fileAt = saved.at ?? null;
       menuPhase = "done-download";
       if (askName && ownName.trim()) onname?.(ownName.trim());
     } catch (e) {
@@ -813,7 +817,8 @@
 {/snippet}
 <!-- The system can give the file another name, and does not say so. -->
 {#snippet savedAs(name: string)}
-  <p class="line">The file is <strong>{name}</strong>, if you did not choose another name. A second file of the same name can get a number.</p>
+  {#if fileAt}<p class="line">The file is <strong>{fileAt.name}</strong>{#if fileAt.folder}, in the folder <strong>{fileAt.folder}</strong>{/if}.</p>
+  {:else}<p class="line">The file is <strong>{name}</strong>, if you did not choose another name. A second file of the same name can get a number.</p>{/if}
 {/snippet}
 {#snippet keptNotice()}
   {#if dead}
@@ -1177,9 +1182,7 @@
     {:else if menuPhase === "done-html"}
       <DialogHead title="Your file to read is saved." onclose={close} />
       <div class="result">
-        {#if htmlAt}
-          <p class="line">The file is <strong>{htmlAt.name}</strong>{#if htmlAt.folder}, in the folder <strong>{htmlAt.folder}</strong>{/if}.</p>
-        {:else}{@render savedAs(htmlName)}{/if}
+        {@render savedAs(htmlName)}
         <p class="line">It holds {chosenName ? `the exhibit “${chosenName}”` : "your library"} and a reader together, and opens by double-click.</p>
         {@render keptNotice()}
         {@render placeNotice()}

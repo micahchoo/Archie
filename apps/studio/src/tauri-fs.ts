@@ -119,6 +119,18 @@ function chosenFile(fsp: typeof import("@tauri-apps/plugin-fs"), path: string) {
   };
 }
 
+/** Where the person put a file. No `folder` when the system tells Archie only a stand-in for it. */
+export interface SavedAt { name: string; folder?: string }
+/** A Flatpak gets this path in place of the real one, when the file is where the app may not look by itself:
+ *  https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Documents.html */
+const STAND_IN = /^\/run\/(?:user\/\d+|flatpak)\/doc\//;
+
+/** The place that a person chose in the system's window. */
+export function savedAt(path: string): SavedAt {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return { name: path.slice(cut + 1), ...(STAND_IN.test(path) ? {} : { folder: path.slice(0, cut) || "/" }) };
+}
+
 /**
  * Native "Save As" for a generated file. The desktop replacement for the browser blob-`<a download>`,
  * which a webview has no handler for. The dialog shows files with the ending of `suggestedName`, under
@@ -155,9 +167,11 @@ export async function openTauriStreamingZipSave(suggestedName: string): Promise<
   const { ZipStreamFilesystem } = await import("./library-tree.js");
   const file = chosenFile(await import("@tauri-apps/plugin-fs"), path);
   const fs = new ZipStreamFilesystem(file);
+  const at = savedAt(path);
   return {
     fs,
-    name: path.split("/").pop() || suggestedName,
+    name: at.name || suggestedName,
+    at,
     finish: () => fs.finish(), // drains queued entries + central directory, then closes the file
     abort: file.abort,
   };

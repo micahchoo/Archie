@@ -41,6 +41,10 @@ describe("recordingFailed — why a recording does not play", () => {
     expect(said).toContain("Archie in a web browser may play it");
     expect(said).not.toMatch(/this browser|missing|damaged/);
   });
+  it("in the Flatpak, does not send anybody to the Flatpak", () => {
+    expect(recordingFailed("asset://localhost/%2Fhome%2Fada%2Ftalk.mp4")).toContain("Flatpak");
+    expect(recordingFailed("asset://localhost/%2Fhome%2Fada%2F.var%2Fapp%2Fdigital.compost.archie%2Fdata%2Ftalk.mp4")).toMatch(/Archie in a web browser may play it\.$/);
+  });
   // The error is the same for a file that is gone and for a format that cannot be played, in a browser and in the app.
   it.each(["https://site.org/lib/a/assets/talk.mp4", "blob:tauri://localhost/1", "/assets/talk.mp4"])("of any other file nobody knows which it is: %s", (source) => {
     const said = recordingFailed(source);

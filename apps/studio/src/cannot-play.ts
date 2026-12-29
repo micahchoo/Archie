@@ -17,8 +17,8 @@ export function cannotPlay(titles: readonly string[]): { heading: string; what: 
 
 /** A recording that this browser refused when it was added. That is all Archie knows: the file can be damaged, or another
  *  browser can have what this one lacks. So the file stays. Null when there are none. */
-export function didNotPlay(names: readonly string[]): string | null {
+export function didNotPlay(names: readonly string[], desktop = false): string | null {
   if (names.length === 0) return null;
   const one = names.length === 1;
-  return `Archie could not play ${someNames(names)}. ${one ? "The file is" : "The files are"} damaged, or this browser cannot play ${one ? "its" : "their"} kind. ${one ? "It was" : "They were"} added; try ${one ? "it" : "them"} before you publish.`;
+  return `Archie could not play ${someNames(names)}. ${one ? "The file is" : "The files are"} damaged, or this ${desktop ? "app" : "browser"} cannot play ${one ? "its" : "their"} kind. ${one ? "It was" : "They were"} added; try ${one ? "it" : "them"} before you publish.`;
 }

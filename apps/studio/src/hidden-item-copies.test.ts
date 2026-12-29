@@ -63,7 +63,7 @@ const WAYS_OUT: [string, (flows: Flows) => Promise<Files>][] = [
   ["a website in a folder", async (flows) => { await flows.localPublishFolder(); return filesOf(h.picked!); }],
   ["GitHub, with a token", async (flows) => { await flows.publish(TARGET); return h.pushed!; }],
   ["GitHub, from the desktop app", async (flows) => filesOf(await flows.projectSiteFs("https://o.github.io/r/"))],
-  ["a zip for visitors", async (flows) => { expect(await flows.downloadForVisitors()).toBe(true); return filesOf(h.zip!); }],
+  ["a zip for visitors", async (flows) => { expect(await flows.downloadForVisitors()).not.toBeNull(); return filesOf(h.zip!); }],
   ["the preview", async (flows) => filesOf((await flows.previewTree()).fs)],
   ["the single .html file", async (flows) => {
     expect(await flows.exportSelfContained()).toEqual({ ok: true });

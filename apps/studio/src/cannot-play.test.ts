@@ -15,5 +15,6 @@ it("names them, and says what to do", () => {
 });
 it("says only what is known of a recording that this browser refused", () => {
   expect(didNotPlay([])).toBeNull();
+  expect(didNotPlay(["a.mp4", "b.mp4"], true)).toContain("The files are damaged, or this app cannot play their kind.");
   expect(didNotPlay(["talk.mp3"])).toBe("Archie could not play “talk.mp3”. The file is damaged, or this browser cannot play its kind. It was added; try it before you publish.");
 });

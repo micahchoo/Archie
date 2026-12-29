@@ -248,7 +248,7 @@ type Tally = { added: number; unexplained: number; notAttempted: number; refusal
 const newTally = (): Tally => ({ added: 0, unexplained: 0, notAttempted: 0, refusals: [], advice: [], unplayable: [], mute: [] });
 /** One sentence for each kind of loss, with its cause. Only a failure that nothing could classify is a bare count. */
 function troublesOf(t: Tally): string[] {
-  const film = cannotPlay(t.unplayable), mute = didNotPlay(t.mute);
+  const film = cannotPlay(t.unplayable), mute = didNotPlay(t.mute, isTauri());
   return [
     ...refusalSentences(t.refusals),
     ...(t.notAttempted > 0 ? [STOPPED_EARLY(t.notAttempted)] : []),
