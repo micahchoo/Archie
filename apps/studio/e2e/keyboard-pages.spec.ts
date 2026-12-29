@@ -85,6 +85,24 @@ for (const view of ["grid", "list"]) test(`in Select mode Tab stops at each item
   for (const [n, on] of [[0, "false"], [1, "true"], [2, "true"], [3, "false"]] as const) await expect(plates.nth(n)).toHaveAttribute("aria-pressed", on);
 });
 
+test("with forced colours what is chosen does not look like what is not", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/studio/");
+  /** What is drawn of an element: its lower line, and its ground. */
+  const look = (of: ReturnType<Page["locator"]>) => of.evaluate((n) => { const s = getComputedStyle(n); return `${s.borderBottomColor} ${s.backgroundColor}`; });
+  const lens = (name: RegExp) => page.locator("main").getByRole("button", { name });
+  await expect(lens(/^Exhibits/)).toBeVisible();
+  expect(await look(lens(/^Exhibits/))).not.toBe(await look(lens(/^All items/)));
+  await page.goto("/studio/#/voynich-reading");
+  await expect(tab(page, "Items")).toBeVisible();
+  expect(await look(tab(page, "Items"))).not.toBe(await look(tab(page, "Notes")));
+  expect(await look(tab(page, "Narrative"))).toBe(await look(tab(page, "Notes")));
+  await press(page, page.getByRole("button", { name: "Select", exact: true }));
+  await press(page, page.locator("main [data-plate-id]").first(), "Space");
+  const boxes = page.locator("main .checkbox");
+  expect(await look(boxes.first())).not.toBe(await look(boxes.nth(1)));
+});
+
 test("on the way from an item to another exhibit the tab does not name an item that is not opened", async ({ page }) => {
   await page.goto("/studio/#/voynich-reading");
   const plates = page.locator("main [data-plate-id]"), last = (await plates.last().getAttribute("data-plate-id"))!, name = (await plates.last().getAttribute("title"))!;

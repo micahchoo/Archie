@@ -334,6 +334,9 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas
   :where(.canvas-dialog, .drawer) :where(select, textarea, input) { font-size: var(--text-note); } /* below 16 px, iOS zooms the page in on the field */
 }
 
+/* The tick on a chosen card is drawn with colours alone, so it keeps its own where the system gives the others. */
+@media (forced-colors: active) { .checkbox.checked { forced-color-adjust: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .soft-btn, summary::before { transition: none; }
 }
