@@ -47,6 +47,7 @@
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
   import { changedText, inTheWayText, takenFoldersText } from "./folder-texts.js";
   import { LIKE_SITE_STAYS, leftExhibitsText, likeSiteText, olderSiteText, unprovenText } from "./site-folder-texts.js";
+  import type { SavedAt } from "./binding.js";
   import { SINGLE_FILE_MAX_BYTES, SINGLE_FILE_MAX_OPEN_BYTES, type SelfContainedResult } from "./publish-flows.svelte.js";
   import {
     BUCKET_CORS_NOTE, DEPOSIT_HOLDS, singleFileTooLargeText, RCLONE_REMOTE_PLACEHOLDER,
@@ -336,6 +337,7 @@
   let folderName = $state("");
   let destErrorMsg = $state("");
   let htmlName = $state("");
+  let htmlAt = $state.raw<SavedAt | null>(null); // null: a browser does not say where a download went
   let depositName = $state("");
   let depositFiles = $state(0);
 
@@ -640,7 +642,8 @@
     try {
       htmlName = `${baseNameOf(suggestedZipName)}.html`;
       const r = await onexportselfcontained(htmlName);
-      if (r.ok) { menuPhase = "done-html"; return; }
+      if (r.ok) { htmlAt = r.at ?? null; menuPhase = "done-html"; return; }
+      if (r.reason === "dismissed") { menuPhase = workingFrom; return; }
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
       // route, it just isn't this one.
@@ -1121,7 +1124,9 @@
     {:else if menuPhase === "done-html"}
       <DialogHead title="Your file to read is saved." onclose={close} />
       <div class="result">
-        {@render savedAs(htmlName)}
+        {#if htmlAt}
+          <p class="line">The file is <strong>{htmlAt.name}</strong>{#if htmlAt.folder}, in the folder <strong>{htmlAt.folder}</strong>{/if}.</p>
+        {:else}{@render savedAs(htmlName)}{/if}
         <p class="line">It holds your library and a reader together, and opens by double-click.</p>
         {@render keptNotice()}
         {@render placeNotice()}

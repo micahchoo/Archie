@@ -25,12 +25,26 @@ export async function saveBagZip(bytes: Uint8Array, filename: string): Promise<s
   return name;
 }
 
-/** Download the self-contained export as ONE .html file (archie-linkability Q-3). Same download
- *  mechanism as `saveZipToDisk`; a different type and extension because the artifact is a document the
- *  recipient opens directly, not an archive they feed to something. */
-export function downloadHtml(html: string, filename: string): void {
+/** Where the person put a file. No `folder` when the system tells Archie only a stand-in for it. */
+export interface SavedAt { name: string; folder?: string }
+/** A Flatpak gets this path in place of the real one, when the file is where the app may not look by itself:
+ *  https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Documents.html */
+const STAND_IN = /^\/run\/(?:user\/\d+|flatpak)\/doc\//;
+
+/** Save the self-contained export as ONE .html file (archie-linkability Q-3). Same mechanism as
+ *  `saveBagZip`; a different type and extension because the artifact is a document the recipient opens
+ *  directly, not an archive they feed to something. Null when the native dialog was dismissed. A browser
+ *  does not say where it puts a download, so there `at` is missing. */
+export async function downloadHtml(html: string, filename: string): Promise<{ at?: SavedAt } | null> {
   const name = filename.endsWith(".html") ? filename : `${filename}.html`;
+  if (isTauri()) {
+    const path = await saveTauriFile(name, new TextEncoder().encode(html), "Web page");
+    if (!path) return null;
+    const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+    return { at: { name: path.slice(cut + 1), ...(STAND_IN.test(path) ? {} : { folder: path.slice(0, cut) || "/" }) } };
+  }
   triggerBlobDownload(new Blob([html], { type: "text/html;charset=utf-8" }), name, 60_000);
+  return {};
 }
 
 /** Chromium-class browsers expose `showSaveFilePicker` → a writable file STREAM. This is where the

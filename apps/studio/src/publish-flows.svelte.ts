@@ -19,7 +19,7 @@ import { neededPart } from "./missing-part.svelte.js";
 import { inlineFonts, oneFileReader, readerFiles } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
 import { folderSinkSupported, pickFolderBinding, placeIn, type AskLike } from "./folder-backend.js";
-import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
+import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml, type SavedAt } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
@@ -171,9 +171,9 @@ export const SINGLE_FILE_MAX_OPEN_BYTES = 2 * SINGLE_FILE_MAX_BYTES;
  *  updated) or a FILE (an artifact you carry away). One entry point, two verbs. */
 export type PublishIntent = "publish" | "export";
 
-/** What the single-file export reports back. `too-large` carries the size and the quality that it has at. With `opened`,
+/** What the single-file export reports back. `at` = where the person put it; `dismissed` = they left that window. `too-large` carries the size and the quality that it has at. With `opened`,
  *  the size is that of the unpacked library: that is what is too large, or the packed size is not known. */
-export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier; opened?: true };
+export type SelfContainedResult = { ok: true; at?: SavedAt } | { ok: false; reason: "dismissed" } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier; opened?: true };
 /** Whole MB, but with a decimal just over `max`, so that a refusal never says that 50 MB is over 50 MB. */
 const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
@@ -1228,9 +1228,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         libraryBytes,
         title: deps.buildFullLibrary().title ?? "",
       });
-      downloadHtml(html, (opts?.name ?? deps.currentZipName()).replace(/\.archie\.zip$/, "") || "library");
+      const saved = await downloadHtml(html, (opts?.name ?? deps.currentZipName()).replace(/\.archie\.zip$/, "") || "library");
+      if (saved === null) return { ok: false, reason: "dismissed" };
       report(result);
-      return { ok: true };
+      return { ok: true, ...saved };
     }),
 
     /** Save the library into the bound folder (FSA or Tauri), at full quality. The `receipt` is null when

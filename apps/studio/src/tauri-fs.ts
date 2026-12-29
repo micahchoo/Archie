@@ -120,15 +120,15 @@ function chosenFile(fsp: typeof import("@tauri-apps/plugin-fs"), path: string) {
 }
 
 /**
- * Native "Save As" for a generated file (the .archie.zip export). The desktop replacement for the
- * browser blob-`<a download>`, which a webview has no handler for. Returns the chosen path, or null
- * if the user cancelled.
+ * Native "Save As" for a generated file. The desktop replacement for the browser blob-`<a download>`,
+ * which a webview has no handler for. The dialog shows files with the ending of `suggestedName`, under
+ * the words `kind`. Returns the chosen path, or null if the user cancelled.
  */
-export async function saveTauriFile(suggestedName: string, bytes: Uint8Array): Promise<string | null> {
+export async function saveTauriFile(suggestedName: string, bytes: Uint8Array, kind = "Archie library"): Promise<string | null> {
   const { save } = await import("@tauri-apps/plugin-dialog");
   const path = await save({
     defaultPath: suggestedName,
-    filters: [{ name: "Archie library", extensions: ["zip"] }],
+    filters: [{ name: kind, extensions: [suggestedName.split(".").pop()!] }],
   });
   if (!path) return null;
   const file = chosenFile(await import("@tauri-apps/plugin-fs"), path);
