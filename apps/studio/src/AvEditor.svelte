@@ -245,9 +245,14 @@
     const start = Math.min(at, Math.max(0, last - 1));
     return { start, end: Math.min(start + 5, last) };
   }
+  /** Firefox gives up on a WAV file that is sent to exactly its end ("did not load"), so the player stops this many
+   *  seconds before it. Nobody sees a difference: `shownTime` calls it the end. */
+  const BEFORE_END = 0.05;
+  const shownTime = (t: number): number => (duration > 0 && t >= duration - BEFORE_END - 0.001 ? duration : t);
   function seek(t: number) {
-    if (isVideo) { if (mediaEl) mediaEl.currentTime = t; }
-    else ws?.setTime?.(t);
+    const to = duration > 0 ? Math.max(0, Math.min(t, duration - BEFORE_END)) : t;
+    if (isVideo) { if (mediaEl) mediaEl.currentTime = to; }
+    else ws?.setTime?.(to);
     currentTime = t; // the player tells it later, and a second key counts from here
   }
   // Initialise WaveSurfer for an audio object (dynamic import — never runs for video or during SSR).
@@ -335,7 +340,7 @@
         if (status === "ready" && !audio.error) drawing = "failed"; // the recording plays all the same
         else status = "failed";
       });
-      instance.on("timeupdate", (t: number) => { currentTime = t; });
+      instance.on("timeupdate", (t: number) => { currentTime = shownTime(t); });
       instance.on("play", () => (isPlaying = true));
       instance.on("pause", () => (isPlaying = false));
       instance.on("finish", () => (isPlaying = false));
@@ -442,7 +447,7 @@
                spacebar / Play button below; seeking is the timeline. -->
           <video bind:this={mediaEl} src={resolved || undefined}
             onloadedmetadata={onVideoReady} ondurationchange={readLength} onerror={() => (status = "failed")}
-            ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}
+            ontimeupdate={() => (currentTime = shownTime(mediaEl?.currentTime ?? 0))}
             onplay={() => (isPlaying = true)} onpause={() => (isPlaying = false)}></video>
         {/key}
         <!-- Frame-draw overlay: ALWAYS the draw surface (draw-first) — drag draws a box. Boxes are PERCENT of

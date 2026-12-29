@@ -212,7 +212,7 @@ const WIDE_TEXT = "* { line-height: 1.5 !important; letter-spacing: 0.12em !impo
 test("the words for the tool in the hand are never cut", async ({ page }) => {
   await openLocalArticle(page);
   const say = page.locator(".mark-tools .say"), row = page.locator(".mark-tools");
-  const cut = () => say.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+  const cut = () => say.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 4 // the height of the font, and not of the line, in Firefox
     || el.getBoundingClientRect().bottom > el.parentElement!.getBoundingClientRect().bottom);
   const free = (await row.boundingBox())!.height;
   for (const text of ["as it comes", "wide"]) {
@@ -235,8 +235,8 @@ for (const [name, open] of [["one group of notes", openLocalArticle], ["readings
       await page.setViewportSize({ width, height });
       const box = (await row.boundingBox())!, plate = (await page.locator(".canvas-plate").first().boundingBox())!;
       expect(plate.y, "the row lies over the picture").toBeGreaterThanOrEqual(box.y + box.height - 1);
-      const buttons = row.locator("button:visible:enabled, select");
-      for (const button of await buttons.all()) {
+      for (const button of await row.locator("button:visible, select").all()) {
+        if (await button.isDisabled()) continue; // "Fit", when the new size shows all of it already
         await tabTo(page, button, "Shift+Tab");
         const at = (await button.boundingBox())!, said = `${await button.innerText()} at ${width}`;
         expect(at.x, said).toBeGreaterThanOrEqual(box.x);
