@@ -59,6 +59,15 @@ test("a library that says something of itself still has its page, one step up", 
   await expect(story(page)).toBeVisible();
 });
 
+test("an exhibit that is hidden from the gallery does not open by itself, but by its link", async ({ page }) => {
+  await only(page, [], { title: "Archie Library" }, ["screenshots"]);
+  await page.goto("./");
+  await expect(page.getByText("No exhibits published yet.")).toBeVisible();
+  await expect(story(page)).toHaveCount(0);
+  await page.goto("./#/screenshots");
+  await expect(story(page)).toBeVisible();
+});
+
 for (const [where, open] of [
   ["on a site of its own", async (page: Page) => { await page.goto("./"); }],
   ["in a page of somebody else", async (page: Page) => {

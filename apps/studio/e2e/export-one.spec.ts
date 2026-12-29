@@ -79,7 +79,12 @@ test("an exhibit that is hidden from the public gallery is seen in a copy of it 
   await expect(dialog).toContainText("The first page shows no exhibit, because “Letters to the baker” is hidden from the public gallery.");
   await dialog.screenshot({ path: info.outputPath("window.png") });
   const empty = await opened("whole.html");
+  // The reader opens the only exhibit by itself, but not one that is hidden: that takes the direct link.
+  await expect(empty.getByText("No exhibits published yet.")).toBeVisible();
   await expect(empty.getByText("Letters to the baker")).toHaveCount(0);
+  await empty.goto(`${empty.url().split("#")[0]}#/letters-to-the-baker`);
+  await empty.reload();
+  await expect(empty.getByText("Letters to the baker").first()).toBeVisible();
   await page.keyboard.press("Escape");
 
   await newExhibit(page, "Old cuttings", "mill");
@@ -87,5 +92,7 @@ test("an exhibit that is hidden from the public gallery is seen in a copy of it 
   await openExport(page);
   await expect(dialog.getByRole("radio", { name: "This exhibit: Old cuttings" })).toBeChecked();
   await expect(dialog).not.toContainText("The first page shows no exhibit");
-  await expect((await opened("one.html")).getByText("Old cuttings").first()).toBeVisible();
+  const one = await opened("one.html");
+  await expect(one.getByText("Old cuttings").first()).toBeVisible();
+  await expect(one.locator("a.card"), "it opens by itself").toHaveCount(0);
 });
