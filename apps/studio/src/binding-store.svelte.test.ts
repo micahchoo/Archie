@@ -42,7 +42,7 @@ function makeStore(over: { flushExhibit?: () => Promise<void> } = {}) {
     writeToFolder,
     downloadProjectZip: async () => true,
     replaceProjectFrom: async () => ({ missing: [] }),
-    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, confirmHalf: async () => false, tell: () => {},
   });
   return { store, writeToFolder };
 }
@@ -230,7 +230,7 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     const store = createBindingStore({
       flushExhibit: async () => {},
       writeToFolder: async (sink: Filesystem) => { await publishLibrary(sink, library, () => []); return { receipt: null }; },
-      downloadProjectZip: async () => true, replaceProjectFrom, openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell,
+      downloadProjectZip: async () => true, replaceProjectFrom, openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, confirmHalf: async () => false, tell,
     });
     loadLastBinding.mockReturnValue({ kind: "folder", name: "Docs", handleKey: "k" });
     reopenFolderBinding.mockResolvedValue({ fs, name: "Docs", key: "k" });

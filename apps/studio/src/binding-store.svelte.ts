@@ -62,6 +62,8 @@ export interface BindingDeps {
   /** Ask whether `incoming` may take the place of the library that is here. `from` names what is opened; it has
    *  a `key` when that is a folder. */
   confirmReplace: (incoming: LoadedLibrary, from: { name: string; key?: string; fs: Filesystem }) => Promise<boolean>;
+  /** The folder `name` may not be complete. Ask whether to open it as it is. */
+  confirmHalf: (name: string) => Promise<boolean>;
   /** Open a library file that was found in a chosen folder. */
   openFile: (file: File) => Promise<void>;
   /** The library as it is saved. Its name and its items find its place in a folder. */
@@ -366,23 +368,34 @@ export function createBindingStore(deps: BindingDeps) {
     return names.length > 0;
   }
   /** Replace the library in the browser with the one in a folder, and bind to that folder. The caller holds
-   *  `busy`. */
-  async function openFolder(fb: { fs: Filesystem; name: string; key: string }): Promise<void> {
+   *  `busy`. `asItIs`: the person knows that the folder may not be complete, and opens it. */
+  async function openFolder(fb: { fs: Filesystem; name: string; key: string }, asItIs = false): Promise<void> {
     await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {}); // a write that still runs may be to this very folder
+    // This browser's own save stopped there. It has the rest, so it completes the folder, and there is nothing to ask.
+    if (s.binding.kind === "folder" && !s.binding.saved && s.stopped !== "changed" && await isUnfinishedSave(fb.fs) && await isSameFolder(s.binding.handleKey, fb.key)) {
+      try { await writeBound(fb.fs, { by: "save" }); } catch { return; } // `error` says why
+    }
     const token = await readMirrorToken(fb.fs), marker = await readFolderMarker(fb.fs); // before the content: a change after this must show
     // On its own: a part that did not load must not be read as a folder that is no library.
     const tree = await import("./library-tree.js").catch(() => null);
     if (!tree) { replaceFailed(fb.name, "part of Archie didn't load"); return; }
     let loaded: LoadedLibrary;
+    // After the read: a save that ran meanwhile has changed the marker.
+    const isWhole = async () => await tree.isWholeTree(fb.fs).catch(() => false) && marker === await readFolderMarker(fb.fs);
     try { loaded = await tree.loadLibrary(fb.fs); }
     catch (e) {
       // A disk that did not answer says nothing about what the folder holds. (A desktop file error is a string.)
       const isKnown = refusalIn(e) !== null || (!isNotFound(e) && (e instanceof DOMException || typeof e === "string"));
       if (!isKnown && await openInside(fb)) return;
-      replaceFailed(fb.name, isKnown ? e : new NotAnArchieLibraryError(await isUnfinishedSave(fb.fs)
-        ? "A save to that folder stopped before it was complete. Open Archie in the browser that saved it, wait until it says “Saved”, then try again."
-        : "That folder isn't an Archie library."));
+      replaceFailed(fb.name, isKnown ? e : new NotAnArchieLibraryError(await isWhole()
+        ? "That folder isn't an Archie library."
+        : "A save to that folder has not ended, or not all of its files are here yet. Open Archie on the computer that saved it, wait until it says “Saved”, then try again."));
       return;
+    }
+    const whole = await isWhole();
+    if (!whole && !asItIs) {
+      const opens = await deps.confirmHalf(fb.name).catch((e: unknown) => { replaceFailed(fb.name, e); return false; });
+      return opens ? openFolder(fb, true) : undefined; // read again: the rest can have come while the question was open
     }
     let missing: string[];
     try {
@@ -394,6 +407,11 @@ export function createBindingStore(deps: BindingDeps) {
     if (await isWebsite(fb.fs)) {
       // A save writes earlier versions and deleted notes, and this folder is what goes online.
       deps.tell(`Opened a copy of the website in “${fb.name}”. Your changes do not go to that folder. Save your library in another folder, then publish the website again.`);
+      return;
+    }
+    if (!whole) {
+      // Not linked, so no autosave from here meets the rest of that save, and the computer that has it needs no question.
+      deps.tell(`Opened “${fb.name}” as it is. Archie has not linked your library to that folder, so your changes do not go there. When the folder is complete, open it again.`);
       return;
     }
     bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);

@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { libraryMenu, toPage } from "./exhibit-pages.js";
 import { chooseFiles } from "./from-computer.js";
+import { listAsWritten } from "./own-list.js";
 import { replaceQuestion } from "./replace-answer.js";
 import { expectStored } from "./stored-text.js";
 
@@ -62,6 +63,7 @@ async function begin(page: Page): Promise<Record<string, string>> {
     await edit(root);
     await write(root, ".archie-mirror.json", JSON.stringify({ v: 1, token: "other computer" }));
   }, [HERE, THERE]);
+  await listAsWritten(page, "picked");
   const theirs = await folder(page);
   expect(saysIn(theirs, THERE, `${slug}/`)).toBe(true);
   return theirs;

@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 20_000 });
 let local = new Map<string, string>();
 let folder: Filesystem, granted: Filesystem;
 vi.mock("./folder-backend.js", () => ({
-  placeIn: async (chosen: unknown) => chosen, folderSinkSupported: () => true, forgetFolderBinding: async () => {}, isSameFolder: async () => false,
+  placeIn: async (chosen: unknown) => chosen, folderSinkSupported: () => true, forgetFolderBinding: async () => {}, isSameFolder: async (a?: string, b?: string) => !!a && a === b,
   pickFolderBinding: async () => ({ fs: granted, name: "F", key: "k" }), reopenFolderBinding: async () => ({ fs: granted, name: "F", key: "k" }),
 }));
 
@@ -42,7 +42,8 @@ async function start(disk: Filesystem, alive: (change: string) => void | Promise
       await publishLibrary(fs, page.meta as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]), ...plan });
       return { receipt: null };
     },
-    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
+    downloadProjectZip: async () => true, replaceProjectFrom: async (loaded) => { store.closeProject(); page.meta = loaded.library as unknown as Lib; return { missing: [] }; },
+    confirmHalf: async (name) => { half.push(name); return opensHalf(); },
     openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: (t) => { told.push(t); },
   });
   await store.boot();
@@ -63,6 +64,9 @@ async function start(disk: Filesystem, alive: (change: string) => void | Promise
   });
 }
 const always = () => {};
+/** The question before a folder that may not be complete is opened: when it came, and what the person says. */
+const half: string[] = [];
+let opensHalf: () => boolean | Promise<boolean> = () => false;
 const files = async (fs: Filesystem, path = "") => {
   const out: string[] = [];
   let dir = await fs.root();
@@ -80,7 +84,7 @@ async function copyOf(fs: Filesystem): Promise<Filesystem> { const to = new Memo
 
 let store0: Filesystem, folder0: Filesystem, local0: [string, string][];
 beforeEach(async () => {
-  told.length = 0;
+  told.length = half.length = 0; opensHalf = () => false;
   for (const level of ["error", "warn"] as const) vi.spyOn(console, level).mockImplementation(() => {});
   local = stubLocalStorage(new Map());
   store0 = new MemoryFilesystem(); folder = new MemoryFilesystem();
@@ -151,7 +155,7 @@ it("the first save of a library: the next start knows the folder and completes t
       local = stubLocalStorage(new Map());
       const other = await start(new MemoryFilesystem(), always);
       await other.store.openProjectFolder();
-      expect(told, at).toEqual([expect.stringMatching(/stopped before it was complete.*browser that saved it/)]);
+      expect(told, at).toEqual([expect.stringMatching(/has not ended.*computer that saved it/)]);
     }
     local = stubLocalStorage(new Map());
     const again = await start(disk, always);
@@ -401,4 +405,147 @@ it("a library that is saved as a file stays saved after the update, until an edi
   await rest();
   local = stubLocalStorage(before); // the browser was killed
   expect((await start(store0, always)).store.dirty).toBe(true);
+});
+
+// ——— Another computer opens the folder of a save that did not end ———
+
+const NEXT: Lib = lib("L", exhibit("a", "Alpha", "A1", "B1"), exhibit("b", "Beta, and more", "B2")); // B1 went to another exhibit
+const bytesIn = async (fs: Filesystem) => JSON.stringify(await Promise.all((await files(fs)).map(async (path) => {
+  let dir = await fs.root(); const names = path.split("/"), last = names.pop()!;
+  for (const name of names) dir = await dir.getDirectory(name);
+  return [path, await (await (await dir.getFile(last)).getFile()).text()];
+})));
+/** Studio on a computer that has not seen this folder. */
+const elsewhere = async () => { await rest(); local = stubLocalStorage(new Map()); return start(new MemoryFilesystem(), always); };
+
+it("a folder that is half written: another computer hears it before anything is replaced, and a whole one is not asked about", async () => {
+  let asked = 0, opened = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (_disk, at) => {
+    const was = await bytesIn(folder), isWhole = [asText(BEFORE), asText(NEXT)].includes(await inFolder()) && !(await files(folder)).includes("archie-files-new.json");
+    half.length = 0;
+    const other = await elsewhere();
+    other.meta = { ...BEFORE, title: "The other's own" };
+    await other.store.openProjectFolder();
+    if (half.length > 0) {
+      asked++;
+      expect([other.meta.title, other.store.binding.kind, await bytesIn(folder)], at).toEqual(["The other's own", "unbound", was]);
+    } else {
+      opened++;
+      expect([other.store.binding.kind, other.store.binding.saved], at).toEqual(["folder", true]);
+      expect([asText(BEFORE), asText(NEXT)], at).toContain(asText(other.meta));
+    }
+    if (isWhole) expect(half, at).toEqual([]);
+  });
+  expect(asked).toBeGreaterThan(5);
+  expect(opened).toBeGreaterThan(2);
+});
+
+it("the person opens it as it is: their edits stay out of the folder, the first computer completes it, and then it opens as usual", async () => {
+  let asked = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const ofFirst = [...local0], was = await bytesIn(folder);
+    half.length = told.length = 0; opensHalf = () => true;
+    const other = await elsewhere();
+    await other.store.openProjectFolder();
+    if (half.length === 0) return;
+    asked++;
+    expect([half.length, other.store.binding.kind, told], at).toEqual([1, "unbound", [expect.stringMatching(/not linked/)]]);
+    await other.edit({ ...other.meta!, title: "Mine now" });
+    expect(await bytesIn(folder), at).toBe(was);
+
+    await rest();
+    local = stubLocalStorage(new Map(ofFirst));
+    const first = await start(disk, always);
+    await first.store.autosaveToFolder();
+    expect([first.store.error, first.says(), await inFolder()], at).toEqual([null, "saved", asText(first.meta!)]);
+    half.length = 0;
+    const again = await elsewhere();
+    await again.store.openProjectFolder();
+    expect([half, again.store.binding.kind, asText(again.meta!)], at).toEqual([[], "folder", asText(first.meta!)]);
+  });
+  expect(asked).toBeGreaterThan(5);
+});
+
+it("the person saves what they opened into that folder: the first computer is asked, and still has its work", async () => {
+  let asked = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const ofFirst = [...local0];
+    half.length = 0; opensHalf = () => true;
+    const other = await elsewhere();
+    await other.store.openProjectFolder();
+    if (half.length === 0) return;
+    asked++;
+    await other.edit({ ...other.meta!, title: "Mine now" });
+    await other.store.saveProject(); // the person picks this folder
+    const theirs = await inFolder();
+    expect([other.store.binding.kind, theirs.includes("Mine now")], at).toEqual(["folder", true]);
+
+    await rest();
+    local = stubLocalStorage(new Map(ofFirst));
+    const first = await start(disk, always), had = asText(first.meta!);
+    await first.store.autosaveToFolder();
+    await first.edit({ ...first.meta! });
+    expect([first.store.error, asText(first.meta!), await inFolder()], at).toEqual([expect.stringMatching(/changed outside Archie/), had, theirs]);
+  });
+  expect(asked).toBeGreaterThan(5);
+});
+
+it("the first computer completes the folder while the question is open: what is opened is the complete one, and it is linked", async () => {
+  folder = await copyOf(folder0);
+  const page = await start(await copyOf(store0), (change) => { if (change.includes("exhibits.json") && !change.includes("files")) throw new Error("dead"); });
+  await page.edit(NEXT).catch(() => {});
+  const other = await elsewhere();
+  opensHalf = async () => { await publishLibrary(folder, NEXT as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]) }); return true; };
+  await other.store.openProjectFolder();
+  expect([half.length, other.store.binding.kind, asText(other.meta!)]).toEqual([1, "folder", asText(NEXT)]);
+});
+
+it("a tool that syncs has brought only a part: the question comes until all that the library needs is there", async () => {
+  // The list of files has their sizes, so a file that changed and kept its size is not seen.
+  const NEW: Lib = lib("L", exhibit("a", "Alpha", "A1", "B1", "A30"), exhibit("b", "Beta, and more", "B2")), full = await copyOf(folder0);
+  await publishLibrary(full, NEW as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]) });
+  const names = await files(full);
+  for (const order of [names, [...names].reverse()]) {
+    const synced = await copyOf(folder0);
+    let mixes = 0;
+    for (const path of order) {
+      const part = path.split("/"), last = part.pop()!;
+      let from = await full.root(), to = await synced.root();
+      for (const name of part) { from = await from.getDirectory(name); to = await to.getDirectory(name, { create: true }); }
+      const w = await (await to.getFile(last, { create: true })).writable();
+      await w.write(await (await from.getFile(last)).readable()); await w.close();
+      folder = synced; half.length = 0;
+      const other = await elsewhere();
+      await other.store.openProjectFolder();
+      if (other.store.binding.kind !== "folder") { mixes++; continue; }
+      expect([asText(BEFORE), asText(NEW)], path).toContain(asText(other.meta!));
+    }
+    expect(mixes).toBeGreaterThan(0);
+    expect(half).toEqual([]); // all of it is there now
+  }
+});
+
+it("git gave the files other line ends: no question", async () => {
+  for (const path of (await files(folder)).filter((name) => name.endsWith(".json"))) {
+    const names = path.split("/"), last = names.pop()!;
+    let dir = await folder.root();
+    for (const name of names) dir = await dir.getDirectory(name);
+    const file = await dir.getFile(last), text = await (await file.getFile()).text(), w = await file.writable();
+    await w.write(text.replaceAll("\n", "\r\n")); await w.close();
+  }
+  const other = await elsewhere();
+  await other.store.openProjectFolder();
+  expect([half, other.store.binding.kind]).toEqual([[], "folder"]);
+});
+
+it("the browser that was killed opens its own folder before its save is complete: no question, and its work is there", async () => {
+  let began = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const page = await start(disk, always), had = asText(page.meta!); // access came only with this open, so no autosave ran
+    if (!(await files(folder)).includes("archie-files-new.json")) return; // it is whole, as it was before or after
+    began++;
+    await page.store.openProjectFolder();
+    expect([half, asText(page.meta!), page.says(), await inFolder()], at).toEqual([[], had, "saved", had]);
+  });
+  expect(began).toBeGreaterThan(5);
 });

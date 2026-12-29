@@ -123,7 +123,7 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
       writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
       downloadProjectZip: flows.downloadProjectZip,
       replaceProjectFrom: async () => ({ missing: [] }),
-      openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+      openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, confirmHalf: async () => false, tell: () => {},
     });
     return { flows, store };
   };

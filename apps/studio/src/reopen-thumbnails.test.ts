@@ -87,7 +87,7 @@ const manifestThumbs = async (fs: Filesystem) =>
 const { ctx } = makeCtx();
 const ingest = createIngestFlows(ctx);
 const binding = () => createBindingStore({
-  flushExhibit: async () => {}, writeToFolder: async () => ({ receipt: null }), downloadProjectZip: async () => true, openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
+  flushExhibit: async () => {}, writeToFolder: async () => ({ receipt: null }), downloadProjectZip: async () => true, openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, confirmHalf: async () => false, tell: () => {},
   replaceProjectFrom: ingest.replaceProjectFrom,
 });
 async function openFolder(site: Filesystem) { h.picked = site; await binding().openProjectFolder(); }

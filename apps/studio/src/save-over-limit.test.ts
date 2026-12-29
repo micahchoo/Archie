@@ -62,7 +62,7 @@ it.each([["straight into the folder", ""], ["into a folder of its own inside it"
   h.picked = disk;
   const tell = vi.fn();
   const store = createBindingStore({
-    flushExhibit: async () => {}, writeToFolder: async () => ({ receipt: null }), downloadProjectZip: async () => true, openFile: async () => {}, library: () => workingToLibrary(META), zipName: () => "l", confirmReplace: async () => true, tell,
+    flushExhibit: async () => {}, writeToFolder: async () => ({ receipt: null }), downloadProjectZip: async () => true, openFile: async () => {}, library: () => workingToLibrary(META), zipName: () => "l", confirmReplace: async () => true, confirmHalf: async () => false, tell,
     replaceProjectFrom: ingest.replaceProjectFrom,
   });
   await store.openProjectFolder();

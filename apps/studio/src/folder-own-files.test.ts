@@ -34,7 +34,7 @@ async function start(lib: Library, save = true) {
       const { reuse: _, ...removals } = plan ?? {};
       return { ...await publishLibrary(fs, lib, () => [], { getAsset: async () => new Blob(["img"]), ...removals }), receipt: { base: "", fullWrites: 1, marker: "" } };
     },
-    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => page.lib, zipName: () => "l", confirmReplace: async () => true, tell: (message) => { page.told.push(message); },
+    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => page.lib, zipName: () => "l", confirmReplace: async () => true, confirmHalf: async () => false, tell: (message) => { page.told.push(message); },
   });
   store.boot();
   if (save) await store.saveProject();
