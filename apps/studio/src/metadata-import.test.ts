@@ -450,7 +450,7 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
     );
     expect(plan.updates.map((u) => u.objectId)).toEqual(["o2"]);
     expect(plan.skipped[0]).toMatchObject({ row: 2 });
-    expect(plan.skipped[0]!.reason).toContain("license URL");
+    expect(plan.skipped[0]!.reason).toContain("licence");
   });
 
   it("a name that the list has twice is never matched by itself, whichever row comes first", () => {

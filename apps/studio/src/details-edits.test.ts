@@ -22,7 +22,7 @@ describe("detailsAct", () => {
     const { of, things, shown } = media({ a: { label: "A", rights: CC }, b: { label: "B" } });
     of.put(new Map([["a", { rights: "new" }], ["b", { rights: "new" }]]));
     const act = detailsAct(of, new Map([["a", { rights: CC }], ["b", { rights: undefined }]]))!;
-    expect(act.message()).toBe("Changed the license of 2 media items.");
+    expect(act.message()).toBe("Changed the licence of 2 media items.");
     void act.undo();
     expect([things.get("a")!.rights, things.get("b")!.rights]).toEqual([CC, undefined]);
     expect(shown()).toEqual(["a", "b"]);

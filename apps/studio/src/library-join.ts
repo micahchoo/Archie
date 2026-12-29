@@ -144,7 +144,7 @@ function withNoteIds({ meta, logs, sections }: JoinSide, ids: ReadonlyMap<Logica
 // --- details ------------------------------------------------------------------------------------------------------
 
 type Details = RightsFields & { label?: string; title?: string; summary?: string };
-const NAMES = { label: "title", title: "title", summary: "description", rights: "license" } as const;
+const NAMES = { label: "title", title: "title", summary: "description", rights: "licence" } as const;
 
 type Changes = { filled: string[]; taken: string[]; differs: Pick<Difference, "key" | "field" | "mine" | "theirs">[] };
 /** The key of a detail. An item keeps its id, and an exhibit here its address, from the question to the join. */

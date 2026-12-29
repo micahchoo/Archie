@@ -300,7 +300,7 @@ test("Escape in a small menu of the details closes only that menu", async ({ pag
   await giveDetails(page, "Creator,Rights", ["Anna,https://opendatacommons.org/licenses/odbl/1-0/"]);
   await page.getByRole("button", { name: "Details — scan_01" }).click();
   const drawer = page.getByRole("dialog", { name: "Item details" });
-  await expect(drawer.getByRole("combobox", { name: "License" }).locator("option:checked")).toHaveText("ODbL 1.0"); // not in the menu's own list
+  await expect(drawer.getByRole("combobox", { name: "Licence" }).locator("option:checked")).toHaveText("ODbL 1.0"); // not in the menu's own list
   await expect(drawer.getByPlaceholder("A short description of this item")).toBeVisible();
   await drawer.getByRole("tab", { name: /Metadata/ }).click();
   await drawer.getByRole("button", { name: "Add a field" }).click();

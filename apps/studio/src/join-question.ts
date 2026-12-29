@@ -82,7 +82,7 @@ const LONG = 240;
 export function choicesOf(differs: readonly Difference[]): Choice[] {
   return differs.map((d) => {
     const { key, field } = d;
-    let read = (v: string) => (field === "license" ? LICENSES.find((l) => l.uri === v)?.label ?? v : stripMarkdown(v));
+    let read = (v: string) => (field === "licence" ? LICENSES.find((l) => l.uri === v)?.label ?? v : stripMarkdown(v));
     if (read(d.mine) === read(d.theirs)) read = (v) => v; // only a mark or a link is different
     const mine = read(d.mine), theirs = read(d.theirs), of = `${ownerOf(d)}: ${field}`;
     if (Math.max(mine.length, theirs.length) <= LONG) return { key, field, of, mine, theirs };

@@ -63,12 +63,12 @@ test("all selected items get one credit, and Undo gives each item its own again"
   await page.getByRole("button", { name: "More for the selected items" }).click();
   await page.getByRole("menuitem", { name: "Rights…" }).click();
   const dialog = drawer(page, "Rights — 5 items");
-  await dialog.getByRole("checkbox", { name: "Change license" }).check();
-  await dialog.getByRole("combobox", { name: /License/ }).selectOption({ label: "CC BY 4.0" });
+  await dialog.getByRole("checkbox", { name: "Change licence" }).check();
+  await dialog.getByRole("combobox", { name: /Licence/ }).selectOption({ label: "CC BY 4.0" });
   await dialog.getByRole("checkbox", { name: "Change attribution" }).check();
   await dialog.getByPlaceholder(/credit/i).fill("Harbour Archive");
   await dialog.getByRole("button", { name: "Apply to 5 items" }).click();
-  await expect(page.getByText("Changed the license and credit of 5 items.")).toBeVisible();
+  await expect(page.getByText("Changed the licence and credit of 5 items.")).toBeVisible();
   await expect.poll(async () => (await stored(page)).map((o: any) => o.requiredStatement?.value)).toEqual(Array(5).fill("Harbour Archive"));
 
   await page.keyboard.press("ControlOrMeta+z");

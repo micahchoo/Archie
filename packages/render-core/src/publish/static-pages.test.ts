@@ -394,7 +394,7 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
   it("prints a licence that is no web address as text: a library can come from a stranger", () => {
     const own = { ...(exhibit as unknown as Record<string, unknown>), rights: "javascript:alert(1)", objects: [] } as unknown as Parameters<typeof exhibitPageHtml>[0];
     const h = exhibitPageHtml(own, [], { baseUrl: "https://x/" });
-    expect(h).toContain('<p class="credit">License: javascript:alert(1)</p>');
+    expect(h).toContain('<p class="credit">Licence: javascript:alert(1)</p>');
     expect(h).not.toContain('href="javascript:');
   });
 

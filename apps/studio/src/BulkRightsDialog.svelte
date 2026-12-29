@@ -12,7 +12,7 @@
   // A scrimmed surface via the shared modality helper (Archie-5968, CONTEXT.md → Surfaces): same
   // scrim-click/Esc dismissal + focus trap/return as CreateExhibitDialog. NO close-confirmation — a rights
   // edit has an Undo and autosave makes dismissal lossless. The field set + vocabulary MIRROR the single-exhibit RightsEditor (same `LICENSES` source,
-  // same "License" + "Attribution / credit" labels) — not a second rights idiom; the only bulk-specific
+  // same "Licence" + "Attribution / credit" labels) — not a second rights idiom; the only bulk-specific
   // addition is the per-field "Change …" gate.
   //
   // MIXED-STATE POLICY (bulk-rights.ts): each field is gated by an explicit "Change …" checkbox and its
@@ -80,7 +80,7 @@
     if (spread.kind === "mixed") return "Currently: mixed";
     return `Currently: ${format(spread.value)}`;
   }
-  const licenseHint = $derived(spreadHint(licenseSpread, "no license set", (uri) => licenseLabel(uri) ?? uri));
+  const licenseHint = $derived(spreadHint(licenseSpread, "no licence set", (uri) => licenseLabel(uri) ?? uri));
   const creditHint = $derived(spreadHint(creditSpread, "no credit set", (value) => `“${value}”`));
 
   // LibraryHome can prune the selection to empty while this dialog is open (a card
@@ -108,17 +108,17 @@
 >
   <DialogHead id="bulk-rights-title" title="Rights — {count} {noun}" {onclose} />
   <p class="lede">
-    Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
+    Set the licence and credit for the selected {noun} at once. Anything you leave unchecked keeps each
     {one}'s own value.
   </p>
 
   <div class="field">
     <label class="gate">
       <input type="checkbox" bind:checked={form.changeLicense} />
-      Change license
+      Change licence
     </label>
     <label class="control">
-      <span class="field-head">License</span>
+      <span class="field-head">Licence</span>
       <select bind:value={() => (form.changeLicense ? form.license : KEEP), chooseLicense} aria-describedby="bulk-license-spread">
         <option value={KEEP}>Each {one} keeps its own</option>
         {#each LICENSES as opt (opt.uri)}
@@ -152,8 +152,8 @@
 
   {#if items.length > 0}
     <div class="field">
-      <p class="items" id="bulk-items">Items keep their own, and visitors do not see the license or credit of an exhibit on its items.
-        Of the {itemsOf(items.length)} here, {without.license.toLocaleString()} {without.license === 1 ? "has" : "have"} no license and {without.credit.toLocaleString()} {without.credit === 1 ? "has" : "have"} no credit.</p>
+      <p class="items" id="bulk-items">Items keep their own, and visitors do not see the licence or credit of an exhibit on its items.
+        Of the {itemsOf(items.length)} here, {without.license.toLocaleString()} {without.license === 1 ? "has" : "have"} no licence and {without.credit.toLocaleString()} {without.credit === 1 ? "has" : "have"} no credit.</p>
       {#if without.license + without.credit > 0}
         <label class="gate"><input type="checkbox" bind:checked={alsoItems} aria-describedby="bulk-items" /> Also give it to the items that have none of their own</label>
       {/if}

@@ -37,7 +37,7 @@ describe("what a list leaves out", () => {
 
   it("says one number and each reason", () => {
     const { skipped } = planLibraryImport(rows, mapping, { exhibits });
-    expect(leftOutLine(skipped, "“Fete”")).toBe("Left out 7 rows: 1 names no item; 2 are in the list more than once; 1 has no folder; 1 has a license that Archie can't publish; 1 is about another exhibit or folder: “Fete”; 1 says the same as another row.");
+    expect(leftOutLine(skipped, "“Fete”")).toBe("Left out 7 rows: 1 names no item; 2 are in the list more than once; 1 has no folder; 1 has a licence that Archie can't publish; 1 is about another exhibit or folder: “Fete”; 1 says the same as another row.");
     expect(leftOutLine(skipped.slice(1, 2))).toBe("Left out 1 row: it names no item.");
     expect(leftOutLine([])).toBe("");
   });

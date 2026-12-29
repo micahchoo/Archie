@@ -21,7 +21,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
   await drawer.getByPlaceholder('Name this library').fill('Boot-preserved library');
   await drawer.getByPlaceholder('A short description of this library').fill('Boot summary survives reconciliation');
   await drawer.getByPlaceholder('Who to credit when this library is shown or shared').fill('Boot curator');
-  await drawer.getByRole('combobox', { name: 'License' }).selectOption({ label: 'CC BY 4.0' });
+  await drawer.getByRole('combobox', { name: 'Licence' }).selectOption({ label: 'CC BY 4.0' });
   await drawer.getByRole('tab', { name: 'Metadata' }).click();
   const metadata = drawer.getByRole('tabpanel', { name: 'Metadata' });
   await metadata.getByRole('button', { name: 'Add a field' }).click();
@@ -37,7 +37,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
   await expect(reopened.getByPlaceholder('Name this library')).toHaveValue('Boot-preserved library');
   await expect(reopened.getByPlaceholder('A short description of this library')).toHaveValue('Boot summary survives reconciliation');
   await expect(reopened.getByPlaceholder('Who to credit when this library is shown or shared')).toHaveValue('Boot curator');
-  await expect(reopened.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
+  await expect(reopened.getByRole('combobox', { name: 'Licence' })).toHaveValue(/by/i);
   const identity = reopened.getByRole('textbox', { name: 'Your name' });
   await expect(identity).toHaveValue('Identity tester');
   await identity.fill('');
@@ -77,7 +77,7 @@ test('STU-LIB-006 preserves library details when saved exhibits are empty', asyn
   const drawer = page.getByRole('dialog', { name: 'Library details' });
   await expect(drawer.getByPlaceholder('A short description of this library')).toHaveValue('Empty-store summary');
   await expect(drawer.getByPlaceholder('Who to credit when this library is shown or shared')).toHaveValue('Empty-store credit');
-  await expect(drawer.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
+  await expect(drawer.getByRole('combobox', { name: 'Licence' })).toHaveValue(/by/i);
   await drawer.getByRole('tab', { name: 'Metadata' }).click();
   await expect(drawer.getByRole('tabpanel', { name: 'Metadata' }).locator('input.value')).toHaveValue('Empty-store metadata');
 });

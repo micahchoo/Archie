@@ -212,7 +212,7 @@ function creditHtml(fields: RightsFields | undefined): string {
   const uri = fields?.rights;
   const licence = licenseLabel(uri);
   if (uri && licence) {
-    parts.push(`<p class="credit">License: ${isHttpUrl(uri) ? `<a rel="license" href="${esc(uri.trim())}">${esc(licence)}</a>` : esc(licence)}</p>`);
+    parts.push(`<p class="credit">Licence: ${isHttpUrl(uri) ? `<a rel="license" href="${esc(uri.trim())}">${esc(licence)}</a>` : esc(licence)}</p>`);
   }
   return parts.join("\n");
 }
