@@ -336,6 +336,8 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas
 }
 
 /* The tick on a chosen card is drawn with colours alone, so it keeps its own where the system gives the others. */
+/* The system's colours have no shadow and one ground, so a window needs a line to be told from the page. */
+@media (forced-colors: active) { .canvas-dialog, .drawer, [role="menu"] { border: 1px solid CanvasText; } }
 @media (forced-colors: active) { .checkbox.checked { forced-color-adjust: none; } }
 
 @media (prefers-reduced-motion: reduce) {
