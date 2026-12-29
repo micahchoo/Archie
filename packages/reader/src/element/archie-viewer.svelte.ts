@@ -22,6 +22,9 @@ setPageStyles(tokens + frameCss, atmosphere + stacked);
 /** Archie's own reader: it can open a library from a link, which a file on a server cannot do by itself. */
 declare const ARCHIE_VIEWER_URL: string;
 
+/** How far from the window a library with `loading="lazy"` opens: about one screen before the visitor sees it. */
+const NEAR = "800px";
+
 interface Shell {
   arrive(place: ViewerRoute | null): void;
   openCanvas(): string | null;
@@ -56,6 +59,8 @@ export class ArchieViewerElement extends HTMLElement {
   #natural: number | null = null;
   #size: ResizeObserver | undefined;
   #posted: number | null = null;
+  /** Stops the wait of `loading="lazy"`. Set only while the element waits, so nothing of the library is there then. */
+  #stopWaiting: (() => void) | undefined;
 
   constructor() {
     super();
@@ -87,6 +92,10 @@ export class ArchieViewerElement extends HTMLElement {
   get wholePage(): boolean { return this.hasAttribute("whole-page"); }
   set wholePage(value: boolean) { this.toggleAttribute("whole-page", value); }
 
+  /** `lazy`: the library opens when the visitor comes near the element. Else at once, as for `<img>` and `<iframe>`. */
+  get loading(): "lazy" | "eager" { return this.getAttribute("loading")?.toLowerCase() === "lazy" ? "lazy" : "eager"; }
+  set loading(value: string) { this.#reflect("loading", value); }
+
   #reflect(name: string, value: string | null): void {
     if (value === null || value === undefined) this.removeAttribute(name);
     else this.setAttribute(name, value);
@@ -97,13 +106,49 @@ export class ArchieViewerElement extends HTMLElement {
     const wrap = this.#frame.parentElement!;
     // What the visitor chose as the size of text. `1rem` is what the page chose.
     wrap.style.setProperty("--rem", getComputedStyle(wrap).fontSize);
-    this.#offline = this.offline;
-    this.#showUnlisted = this.showUnlisted;
     if (isFramed(window)) {
       this.#size = new ResizeObserver(() => this.#postHeight());
       this.#size.observe(this);
     }
-    void this.#openSrc();
+    this.#start();
+  }
+
+  /** Open what the attributes name, now or when the visitor comes near. */
+  #start(): void {
+    this.#close();
+    if (this.loading === "lazy" && this.src && !this.wholePage && "IntersectionObserver" in window) this.#wait();
+    else void this.#openSrc();
+  }
+
+  #wait(): void {
+    const near = new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) void this.#openSrc(); },
+      // `rootMargin` does not count in a box of the page that scrolls. A browser without `scrollMargin` leaves it out.
+      { rootMargin: NEAR, scrollMargin: NEAR } as IntersectionObserverInit);
+    // Not in `observedAttributes`: `loading` and `whole-page` count only until the library opens.
+    const changed = new MutationObserver(() => this.#start());
+    // Without this, the Tab key and a screen reader would go past the element, and paper would show an empty box.
+    const box = document.createElement("div"), button = document.createElement("button"), paper = document.createElement("p");
+    box.className = "waiting";
+    button.type = "button";
+    button.textContent = "Open this library";
+    button.onclick = () => void this.#openSrc();
+    const link = viewerOf(this.#address()!);
+    paper.textContent = `This library was not open when the page was printed.${link ? ` It is at ${linkTo(link, this.target ?? "")}` : ""}`;
+    box.append(button, paper);
+    this.#fill.append(box);
+    this.#stopWaiting = () => {
+      near.disconnect();
+      changed.disconnect();
+      // The button goes away under the visitor's keyboard. From here, Tab leads into the reader.
+      if (this.#root.activeElement === button) {
+        this.#fill.tabIndex = -1;
+        this.#fill.addEventListener("blur", () => this.#fill.removeAttribute("tabindex"), { once: true });
+        this.#fill.focus({ preventScroll: true });
+      }
+      box.remove();
+    };
+    near.observe(this);
+    changed.observe(this, { attributeFilter: ["src", "target", "loading", "whole-page"] });
   }
 
   disconnectedCallback(): void {
@@ -131,21 +176,28 @@ export class ArchieViewerElement extends HTMLElement {
     return this.#open((library) => library.openLibraryFs(fs), false, null);
   }
 
-  /** The open item as an IIIF Content State, for another viewer. Null while no item is open. */
+  /** The open item as an IIIF Content State, for another viewer. Null while no item is open. A library that waits for
+   *  the visitor begins to open. */
   currentContentState(): string | null {
+    if (this.#stopWaiting) void this.#openSrc();
     const canvas = this.#session?.shell.openCanvas();
     return canvas ? encodeContentState(canvas, canvas, { type: "FragmentSelector" }) : null;
   }
 
   #openSrc(): Promise<void> {
-    if (!this.src) return this.#open(undefined, false, null);
-    // What is no address goes on as it is: the library then says that it cannot be opened.
-    let src = this.src;
-    try { src = new URL(src, this.ownerDocument.baseURI).href; } catch { /* see above */ }
+    const src = this.#address();
+    if (!src) return this.#open(undefined, false, null);
     return this.#open((library) => library.openLibraryFromSrc(src), true, viewerOf(src));
   }
 
+  /** `src` as a whole address. What is no address stays as it is: the library then says that it cannot be opened. */
+  #address(): string | null {
+    try { return this.src && new URL(this.src, this.ownerDocument.baseURI).href; } catch { return this.src; }
+  }
+
   #close(): void {
+    this.#stopWaiting?.();
+    this.#stopWaiting = undefined;
     this.#asked++;
     if (this.#session) void unmount(this.#session.shell);
     this.#session = undefined;
@@ -153,9 +205,11 @@ export class ArchieViewerElement extends HTMLElement {
 
   #open(open: GivenLibrary["open"], fixed: boolean, link: Viewer | null): Promise<void> {
     this.#close();
+    this.#offline = this.offline;
+    this.#showUnlisted = this.showUnlisted;
     const element = this;
     const places = memoryHost("", () => { void this.#session?.again(); }, link?.viewer ?? "");
-    const elsewhere = (hash: string) => link && (link.src ? withSource(link.viewer + hash, link.src) : link.viewer + hash);
+    const elsewhere = (hash: string) => link && linkTo(link, hash);
     const around: ReaderHost = this.wholePage ? pageHost() : {
       ...places,
       link: () => elsewhere(places.read().hash),
@@ -263,6 +317,9 @@ function viewerOf(src: string): Viewer | null {
   if (/\.zip(\?|#|$)/i.test(src)) return { viewer: ARCHIE_VIEWER_URL, src };
   return { viewer: `${src.replace(/[?#].*$/, "").replace(/\/?$/, "/")}viewer.html` };
 }
+
+/** The address of a place in the library. */
+const linkTo = ({ viewer, src }: Viewer, hash: string): string => (src ? withSource(viewer + hash, src) : viewer + hash);
 
 /** Archie's reader opens the library that a link names. */
 function withSource(link: string, src: string): string {

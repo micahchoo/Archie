@@ -26,6 +26,15 @@
 .fill { position: absolute; inset: 0; overflow: hidden; }
 .wrap .fill .overview { background: transparent; } /* so the page's ground is behind the items too */
 
+.fill:focus { outline: none; } /* it only keeps the visitor's place while the library opens */
+
+/* `loading="lazy"`, before the visitor comes near. */
+.waiting { display: grid; place-content: center; height: 100%; padding: 1rem; box-sizing: border-box; }
+.waiting button { padding: 0.5rem 1rem; font: inherit; color: inherit; background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius); cursor: pointer; }
+.waiting button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.waiting p { display: none; margin: 0; overflow-wrap: anywhere; }
+@media print { .waiting button { display: none; } .waiting p { display: block; } }
+
 /* From @render/core/atmosphere.css, which is for a page. */
 ::selection { background: var(--accent-muted); color: var(--ink-canvas-primary); }
 input, textarea, select {
