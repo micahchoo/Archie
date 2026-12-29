@@ -101,6 +101,8 @@ test("a first publish explains its three steps, and the next one needs only a to
   await expect(upload).toBeVisible();
   github.release();
   await expect(dialog.getByRole("heading", { name: "Published to GitHub Pages." })).toBeVisible({ timeout: 60_000 });
+  await dialog.getByText("If you move the site to another address").click();
+  await expect(dialog.getByText("Links to the new address work. But link previews and search engines may still name this address")).toBeVisible();
   await expect(dialog.locator("[data-history-gone]")).toHaveCount(0); // a first publish took nothing away
   expect(github.pushed.join()).toContain(`${SITE}family-letters/manifest.json`);
   await dialog.getByText("The address says “404”").click();
