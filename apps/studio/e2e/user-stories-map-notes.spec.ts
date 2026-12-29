@@ -114,3 +114,36 @@ test('a map credit that is pasted as HTML is shown as its text', async ({ page }
   await expect(page.locator('.map-credit')).toHaveText('© Stamen & friends', { timeout: 15000 });
   expect(await page.evaluate(() => 'ran' in window)).toBe(false);
 });
+
+test('another area for a map keeps the notes where they are, and the words that are being typed', async ({ page }) => {
+  await openOwnedMap(page);
+  await page.getByRole('button', { name: 'Box', exact: true }).click();
+  const box = (await page.locator('.canvas-plate').first().boundingBox())!;
+  await drawBox(page, [box.x + box.width * .4, box.y + box.height * .4], [box.x + box.width * .6, box.y + box.height * .6]);
+  const words = page.locator('.note-editor-region').getByRole('textbox').first();
+  await words.fill('Before the area');
+  await words.blur();
+  await expectStored(page, 'Before the area');
+  const before = await storedPlace(page, 'Before the area');
+  await words.fill('Before the area, and typed on');
+
+  await page.getByRole('button', { name: 'Change the area…' }).click();
+  if (process.env.SHOT) for (const [w, h] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.getByText('Area shown to visitors').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.SHOT}/map-area-${w}.png` });
+  }
+  const north = page.getByLabel('N', { exact: true });
+  const was = await north.inputValue();
+  await north.fill('55');
+  await page.getByRole('button', { name: 'Use this area' }).click();
+  await expect(words).toHaveValue('Before the area, and typed on');
+  await expectStored(page, 'typed on');
+  expect(await storedPlace(page, 'typed on')).toEqual(before);
+  await expect(page.locator('.canvas-plate canvas').first()).toBeVisible();
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).first().click();
+  await page.getByRole('button', { name: 'Change the area…' }).click();
+  await expect(north).toHaveValue(was);
+  await expect(words).toHaveValue('Before the area, and typed on');
+});

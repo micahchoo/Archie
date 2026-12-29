@@ -32,7 +32,8 @@
   });
 
   // Locator (mini slippy map): pixel↔lng/lat at a chosen zoom; pan + zoom for precise clamping.
-  const S = 320; // locator viewport (px)
+  let room = $state(320);
+  const S = $derived(Math.min(320, room)); // locator viewport (px): the panel of an item can be narrower
   const clampN = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
   const ext = (z: number): { tileSize: number; maxZoom: number } => ({ tileSize: 256, maxZoom: z });
   const llToWorld = (lng: number, lat: number, z: number) => lngLatToPixel({ lng, lat }, ext(z));
@@ -156,12 +157,12 @@
     locZoom = 0;
   }
   function applyRegion(b: Bounds) { [west, south, east, north] = b; fitToBox(); }
-  fitToBox();
+  $effect.pre(() => { void S; untrack(fitToBox); });
 </script>
 
 <fieldset class="extent">
   <legend class="field-head">Area shown to visitors</legend>
-  <div class="presets">
+  <div class="presets" bind:clientWidth={room}>
     {#each REGIONS as r}<button type="button" onclick={() => applyRegion(r.bounds)}>{r.name}</button>{/each}
     <button type="button" class="preset-action" onclick={selectCurrent} title="Set the area to exactly what the map below shows right now"><span aria-hidden="true">⊡</span> Use view</button>
     <button type="button" onclick={fitToBox} title="Recentre the map below so the whole area fits in view">Fit <Icon of={icon.expand} /></button>
