@@ -44,6 +44,54 @@ test.describe("arrival is recoverable", () => {
     await expect(cancel).toHaveCount(0);
   });
 
+  test("Back closes the chooser and keeps the visitor in the library, and so does a way out on the screen", async ({ page }) => {
+    const chooser = page.getByRole("heading", { name: "Open a library" });
+    const openAnother = page.locator("button.open-another");
+    await openAnother.click();
+    await expect(chooser).toBeVisible();
+    await page.goBack();
+    await expect(chooser).toHaveCount(0);
+    await expect(page.locator("a.card").first()).toBeVisible();
+
+    // Forward is the way in again. A way out on the screen is the same step as Back, and leaves none behind.
+    await page.goForward();
+    await expect(chooser).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("a.card").first()).toBeVisible();
+    await openAnother.click();
+    await page.locator("button.cancel").click();
+    await expect(page.locator("a.card").first()).toBeVisible();
+
+    // A reload of the chooser is still the chooser, with the library behind it.
+    await openAnother.click();
+    await page.reload();
+    await expect(chooser).toBeVisible();
+    await page.goBack();
+    await expect(page.locator("a.card").first()).toBeVisible();
+  });
+
+  test("Back from the chooser returns to the section that was open", async ({ page }) => {
+    await page.route(/published\/exhibits\.json/, async (route) => {
+      const response = await route.fetch(), json = await response.json();
+      json.exhibits = json.exhibits.filter((e: { slug: string }) => e.slug === "screenshots");
+      await route.fulfill({ response, json: { ...json, library: { id: json.library?.id } } }); // a copy of one exhibit
+    });
+    await page.reload();
+    const steps = page.locator(".cn-pos").first();
+    await page.getByRole("button", { name: /^Next section/ }).click();
+    await expect(steps).toHaveText(/2 of/);
+    const address = page.url();
+    for (const leave of [() => page.goBack(), () => page.evaluate(() => { // twice, before the first is done
+      for (let i = 0; i < 2; i++) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    })]) {
+      await page.locator("button.open-another").click();
+      await expect(page.getByRole("heading", { name: "Open a library" })).toBeVisible();
+      await leave();
+      await expect(steps).toHaveText(/2 of/);
+      expect(page.url()).toBe(address);
+    }
+  });
+
   test("a cold arrival has no way back, and offers none", async ({ context }) => {
     // With no library open there is nothing to cancel BACK to, so the button must be absent rather
     // than present-and-dead. `oncancel` is passed only while choosing over a loaded library
