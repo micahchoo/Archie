@@ -141,6 +141,13 @@ describe("Previous and Next on the open note", () => {
   });
 });
 
+describe("the player of a recording", () => {
+  it.each(["video", "sound"] as const)("has the name of the recording: %s", (mediaType) => {
+    show(MediaPlayer, { slug: "an-exhibit", object: { id: asObjectId("rec"), label: "A talk", source: "rec.webm", mediaType, duration: 10 }, annotations: [], session: sessionFor({ rec: [] }) });
+    expect(one("video, audio").getAttribute("aria-label")).toBe("A talk");
+  });
+});
+
 describe("the marks of a recording", () => {
   it("have the numbers of the list, on the strip and on the film", () => {
     const notes = [note("late", "Late", [], "t=6,8"), note("boxed", "In the picture", [], "t=0,4&xywh=percent:10,10,20,20"), note("all", "On all of it", [], "")];
