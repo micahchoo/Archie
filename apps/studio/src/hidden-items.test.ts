@@ -3,8 +3,8 @@ import { publicLibrary, asExhibitId, asLibraryId, asObjectId, type Library } fro
 import { detailsAct, type DetailsOf, type DetailsPatches } from "./details-edits.js";
 import { patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta, ObjectMeta } from "./store.js";
-import { hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
-import { depositLeavesOutText, emptyExhibitsText, hiddenStayText, lostLinksText, namedAfterHiddenText, sectionsStayText, stillHasThemText } from "./hidden-texts.js";
+import { hiddenAct, hidePatches, namedAfterHidden, stillNamed } from "./hidden-items.js";
+import { depositLeavesOutText, emptyExhibitsText, hiddenStayText, lostLinksText, sectionsStayText, stillHasThemText } from "./hidden-texts.js";
 
 /** The items of one exhibit, changed by the store's own reducer. */
 function itemsOf(objects: Pick<ObjectMeta, "id" | "label" | "hidden">[]) {
@@ -75,11 +75,11 @@ describe("what a publish says of hidden items", () => {
 describe("an exhibit that still has the name of a hidden file", () => {
   const ID = "01KX0000000000000000000001";
   const made = (title: string, slug: string, more: object = {}) => ({ slug, title, objects: [{ id: ID, source: `/assets/${ID}-Letter_Elm.JPG`, hidden: true as const }, { id: "2", source: "/assets/2-map.png" }], ...more });
-  const said = (e: Parameters<typeof namedAfterHidden>[0], also?: string[]) => { const n = namedAfterHidden(e, also); return n && namedAfterHiddenText(n); };
-  it("says which of its names it is, and what to do about an address", () => {
-    expect(said(made("Letter_Elm", "letter-elm"))).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them. The address stays letter-elm; Archie cannot change it yet.");
+  const said = (e: Parameters<typeof namedAfterHidden>[0], also?: string[]) => { const n = namedAfterHidden(e, also); return n && stillNamed(n); };
+  it("says which of its names it is", () => {
+    expect(said(made("Letter_Elm", "letter-elm"))).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them.");
     expect(said(made("letter elm", "post"))).toBe("The title of “letter elm” is still the name of a hidden file. Visitors see it.");
-    expect(said(made("Post", "letter-elm-2"))).toBe("The address of “Post” is still the name of a hidden file: letter-elm-2. Visitors see it. Archie cannot change it yet.");
+    expect(said(made("Post", "letter-elm-2"))).toBe("The address of “Post” is still the name of a hidden file: letter-elm-2. Visitors see it.");
     expect(said(made("Post", "post", { sections: [{ id: "s", title: "Letter_Elm" }] }))).toBe("The title of the section “Letter_Elm” is still the name of a hidden file. Visitors see it.");
   });
   it("knows a name in another script, which an import stores as lines, by the title that the item got from it", () => {
