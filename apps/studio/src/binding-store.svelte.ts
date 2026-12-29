@@ -96,7 +96,7 @@ export function createBindingStore(deps: BindingDeps) {
 
   // Issue 25 row (c): the recovery copy when the bound folder was written by something other than Archie.
   const EXTERNAL_CHANGE_MSG =
-    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. You can overwrite the folder with your current library. What you deleted here stays in the folder, because it may be someone else's now. Or open the folder again to load its version, which replaces your library in this browser.";
+    "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. You can overwrite the folder with your current library. What you deleted here stays in the folder, because it may be someone else's now. Only the old pages of notes that you moved go: those notes have new pages at their new place. Or open the folder again to load its version, which replaces your library in this browser.";
 
   // At a start the store has not said yet how the copy is. Until then it is not called saved, and no write to it begins.
   let known: Promise<void> | null = null;
