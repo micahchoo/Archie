@@ -296,11 +296,13 @@ export class ArchieViewerElement extends HTMLElement {
   }
 }
 
-/** The page's own address. A `?src=` in it is left out: a site shows its own library, and not one that a link names. */
+/** The page's own address. A `?src=` in it is left out: a site or a file shows its own library, and not one that a link names. */
 function pageHost(): ReaderHost {
   const host = hashHost();
   return {
     ...host,
+    // A file on a disk opens for nobody else, and its address says where the owner keeps it.
+    link: () => (/^https?:$/.test(location.protocol) ? location.href : null),
     read() {
       const { hash, state } = host.read();
       return { hash: hash.replace(/([?&])src=[^&]*(&|$)/, (_all, before: string, after: string) => (after ? before : "")), state };

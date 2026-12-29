@@ -88,6 +88,7 @@ ${libraryParts(libraryBytes)}
   // Made here and not in the page above: a reader with no library asks the visitor for a file.
   var el = document.createElement("archie-viewer");
   el.setAttribute("offline", "");
+  el.setAttribute("whole-page", ""); // so the file opens the place after its "#", and Back works
   var opened = function () { document.querySelector(".opening").remove(); };
   try {
     var parts = [].map.call(document.querySelectorAll(".archie-library"), function (part) {
