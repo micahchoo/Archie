@@ -14,15 +14,12 @@
 // container is never reassigned, so getters stay live across the module boundary. The editor CURSOR
 // (selected / editing / creating / currentObjectId / rev) stays in App — it is `bind:`-bound on the
 // Canvas and mutated per-keystroke, where moving it behind a getter would break two-way binding.
-import { AnnotationSession, readShapesWith, type AnnotationRecord, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
-import { outlineOf } from "@render/core/shapes";
+import { AnnotationSession, readyForShapes, type AnnotationRecord, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
 import { openExhibitAnnotationsDir } from "./store.js";
 import { openLibraryId } from "./open-library.js";
 import { parkNotes, parkedNotes, unparkNotes } from "./parked-notes.js";
 import { enqueueSave, mayPersist } from "./save-queue.svelte.js";
 import { loadNotes } from "./stored-notes.js";
-
-readShapesWith(outlineOf); // a note from a file can come at any time
 
 export interface ExhibitSessionDeps {
   baseUrl: string;
@@ -210,6 +207,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
           if (parked.length > 0) nextSession.importChanges(parked);
         }
       }
+      await readyForShapes(nextSession.entries);
       if (openLibraryId() !== library || turn !== opens) return false;
       // 4) THE SWAP — one synchronous batch, no await between writes. annDir (non-reactive) + the
       //    reactive session/storeReady flip together; a render in between is impossible.

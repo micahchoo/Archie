@@ -12,6 +12,7 @@ import {
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
+import "./foreign-shapes.js"; // before any note is written for another size of picture
 import { probeArchive, probedKind, TILE_MIN_EDGE, type ArchiveProbe, type ProbedFile } from "./archive-probe.js";
 import { headerEdge } from "./image-size.js";
 import { neededPart } from "./missing-part.svelte.js";
