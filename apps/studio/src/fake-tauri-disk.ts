@@ -31,13 +31,19 @@ export function stubPictures(writes: readonly string[] = ["image/png", "image/jp
     if (!what) throw new DOMException("The source image could not be decoded.", "InvalidStateError");
     return { width: Number(width), height: Number(height), what, close() {} };
   });
-  vi.stubGlobal("document", { createElement: () => {
-    let turned = 0;
-    const canvas = {
-      width: 0, height: 0, what: "",
-      getContext: () => ({ translate() {}, scale() {}, setTransform() {}, rotate: (by: number) => { turned = Math.round((by * 180) / Math.PI); }, drawImage: (from: { what: string }) => { canvas.what = from.what; } }),
-      toBlob: (done: (blob: Blob) => void, type: string) => done(new Blob([`${canvas.width}x${canvas.height} ${canvas.what}${turned ? ` turned ${turned}` : ""}`], { type: writes.includes(type) ? type : "image/png" })),
-    };
-    return canvas;
-  } });
+  class Canvas {
+    what = "";
+    turned = 0;
+    constructor(public width = 0, public height = 0) {}
+    getContext() {
+      return { translate() {}, scale() {}, setTransform() {}, rotate: (by: number) => { this.turned = Math.round((by * 180) / Math.PI); }, drawImage: (from: { what: string }) => { this.what = from.what; } };
+    }
+    private written(type: string): Blob {
+      return new Blob([`${this.width}x${this.height} ${this.what}${this.turned ? ` turned ${this.turned}` : ""}`], { type: writes.includes(type) ? type : "image/png" });
+    }
+    toBlob(done: (blob: Blob) => void, type: string) { done(this.written(type)); }
+    async convertToBlob({ type }: { type: string }) { return this.written(type); }
+  }
+  vi.stubGlobal("document", { createElement: () => new Canvas() });
+  vi.stubGlobal("OffscreenCanvas", Canvas);
 }
