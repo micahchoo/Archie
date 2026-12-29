@@ -157,7 +157,7 @@ export async function transcodeVideoInBrowser(src: Blob, opts: BrowserTranscodeO
   }
 
   const mb = await import("./video-muxer.js"); // lazy: a library with no video never downloads the muxer
-  const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(src) });
+  const input = new mb.Input({ formats: mb.VIDEO_FORMATS, source: new mb.BlobSource(src) });
   const output = new mb.Output({
     // `fastStart: 'in-memory'` is the browser spelling of the sidecar's `-movflags +faststart`: the
     // moov atom lands at the FRONT so a reader's browser can start playing before the whole file
