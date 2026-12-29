@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openPage, PUBLISHED } from "./element.js";
 import { goOffline } from "./offline.js";
 
 // The Notes and About pages of an exhibit (ADR-0021, amendment of 2026-12-28).
@@ -131,6 +132,33 @@ test("a search stays through a reload, before and after a note was opened", asyn
   await expect(field).toHaveValue("the");
   await page.reload();
   await expect(field).toHaveValue("the");
+});
+
+/** The boxes around it that a browser cannot break across two sheets: what is past the first sheet is lost there. */
+const cutBy = (within: Locator) => within.evaluate((n) => {
+  const boxes: string[] = [];
+  for (let at = n.parentElement; at && at !== document.body; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    if (style.overflowY !== "visible" || style.position === "absolute" || style.containerType === "size") boxes.push(at.className);
+  }
+  return boxes;
+});
+
+for (const [where, open] of [
+  ["the app", (page: Page, hash: string) => page.goto(`./${hash}`)],
+  ["a website", (page: Page, hash: string) => openPage(page, `<archie-viewer whole-page ${PUBLISHED} target="${hash}" style="height:100vh"></archie-viewer>`)],
+] as const) test(`on paper Items has each item, and Narrative each section, in ${where}`, async ({ page }) => {
+  await goOffline(page);
+  for (const [hash, each] of [["#/screenshots/items", "button.object"], ["#/voynich-reading", ".sections > li"]] as const) {
+    await page.emulateMedia({ media: "screen" });
+    await page.goto("about:blank");
+    await open(page, hash);
+    await expect(page.locator(each).first()).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    expect(await cutBy(page.locator(each).last()), hash).toEqual([]);
+    const sheets = await page.pdf({ format: "A4" });
+    expect(sheets.toString("latin1").match(/\/Type\s*\/Page\b/g)!.length, hash).toBeGreaterThan(1);
+  }
 });
 
 test("on paper Notes and About are whole", async ({ page }) => {

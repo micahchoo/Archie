@@ -51,4 +51,9 @@ input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
   .list, .list > .fill, .list .shell.shell, .list .route.route { display: block; position: static; height: auto; overflow: visible; }
   .list .shell.shell { container-type: inline-size; contain: none; }
 }
+/* The same for a narrative when the reader is the whole page. */
+@media print {
+  .wrap:has(.whole .narrative) { display: block; height: auto; max-height: none; }
+  :is(.frame, .fill):has(.whole .narrative) { display: block; position: static; height: auto; overflow: visible; }
+}
 @media print { :host(:state(list)) { height: auto !important; max-height: none !important; } }

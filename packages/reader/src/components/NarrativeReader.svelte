@@ -597,4 +597,12 @@
     h1 { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
     .sections li { padding-block: var(--space-3); }
   }
+  /* The open picture, then all the words under it. */
+  @media print {
+    :global(.whole) .narrative { display: block; height: auto; }
+    :global(.whole) main { height: 45vh; overflow: hidden; break-inside: avoid; }
+    :global(.whole) .narrative :global(.panel) { width: auto; overflow: visible; border: 0; }
+    :global(.whole) .panes, :global(.whole) .narrative :global(.resize-divider) { display: none; }
+    :global(.whole) h2 { break-after: avoid; }
+  }
 </style>

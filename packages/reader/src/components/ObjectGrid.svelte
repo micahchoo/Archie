@@ -173,4 +173,9 @@
     h1 { font-size: 1.75rem; }
     .grid.compact { gap: var(--space-3); }
   }
+  @media print {
+    .overview { height: auto; overflow: visible; }
+    .items > :global(.toolbar) { display: none; }
+    .grid > li { content-visibility: visible; break-inside: avoid; }
+  }
 </style>
