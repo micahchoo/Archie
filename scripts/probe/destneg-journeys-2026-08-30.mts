@@ -214,16 +214,15 @@ try {
   }
 
   // =============================================================================================
-  // E1 — the learn deck names all four destinations and the object-storage hand-off (finding (a))
+  // E1 — the guide names all four destinations and the object-storage hand-off (finding (a))
   // =============================================================================================
   {
-    // Canonical source is docs/learn (gitignored apps/studio/public/learn is the synced artifact).
-    const deck = await readFile(new URL("../../docs/learn/0007-publish.html", import.meta.url), "utf8");
+    const deck = await readFile(new URL("../../docs/guide/07-publish.md", import.meta.url), "utf8");
     const has = (re: RegExp) => re.test(deck);
     checks.check(
       has(/object storage/i) && has(/rclone/i) && has(/GET and HEAD|CORS/i),
       "E1-deck-covers-object-storage",
-      "0007-publish.html mentions object storage, the rclone hand-off, and the bucket CORS setting",
+      "07-publish.md mentions object storage, the rclone hand-off, and the bucket CORS setting",
     );
   }
 } finally {

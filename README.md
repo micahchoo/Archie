@@ -5,7 +5,7 @@ Annotate images, maps, audio, and video. Publish your notes as a website or shar
 Use **Studio** to import media, mark regions or moments, and write notes. Readers explore the result in **Viewer**.
 An exhibit can present several interpretations of the same source, called **Readings**, or guide readers through a narrative.
 
-![Archie Studio: a manuscript with annotation regions and a note editor](docs/screenshots/auto/studio-editor-image.desktop.png)
+![A page of an old manuscript in Archie, with a box round a flower and a note about it](docs/learn/assets/img/note.webp)
 
 Your notes use W3C Web Annotation, and exhibits use IIIF Presentation 3. The published website needs no application server or database.
 You can host it yourself or share a `.archie.zip` file. Remote images, tiles, and recordings still need a connection.
@@ -34,7 +34,7 @@ For a launcher menu, open `start.cmd` on Windows, `start.command` on macOS, or `
 **Publish** creates a website. **Export…** creates a file you can download and share.
 Storage and publishing options differ between browser and desktop Studio. See the [capability matrix](docs/CAPABILITIES.md).
 
-The [publishing guide](docs/guide/06-publish.md) covers the workflow.
+The [publishing guide](docs/guide/07-publish.md) covers the workflow.
 To put an exhibit inside an existing website, use the [`<archie-viewer>` embed guide](recipes/EMBED.md).
 
 ## Development
