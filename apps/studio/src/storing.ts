@@ -91,6 +91,12 @@ export async function takeStoppedImports(): Promise<Import[]> {
   return taken.map((it) => it.import);
 }
 
+/** The imports that the tab which may write runs now. It reads the file each time, because that tab changes it. */
+export async function importsElsewhere(): Promise<Import[]> {
+  const project = await residentProjectDir(false), all = project && await readRecord<unknown>(project, STORING_FILE);
+  return Array.isArray(all) ? all.filter(isRunning).map((it) => it.import) : [];
+}
+
 /** After a start, in the tab that may write: remove what an earlier page stored and no item got. `library` is what is on
  *  the screen, which can be newer than the store. */
 export async function clearStopped(library: () => unknown): Promise<void> {

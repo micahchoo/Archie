@@ -581,7 +581,7 @@
     const both = before ? { ...outcome, createdSlugs: [...before.outcome.createdSlugs, ...outcome.createdSlugs], incomplete: [...before.outcome.incomplete, ...outcome.incomplete] } : outcome;
     importPhase = {
       kind: "done", summary: summarizeImport(both, total), outcome: both,
-      again: left.length === 0 || !both.inOpenLibrary() ? undefined : {
+      again: left.length === 0 || outcome.takenOver || !both.inOpenLibrary() ? undefined : {
         label: outcome.cancelled ? `Add the other ${left.length}` : `Try ${left.length === 1 ? "it" : `the ${left.length}`} again`,
         run: () => {
           if (both.inOpenLibrary()) void submitCollection(left, { outcome: both, total });
@@ -684,7 +684,7 @@
       {@render lineList(s.leftOut.lines, s.leftOut.overflow)}
     {/if}
     <div class="actions">
-      {#if s.createdCount > 0 && onundoimport}
+      {#if s.createdCount && onundoimport}
         <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
       {:else if s.createdCount === 0}
         <button type="button" class="btn btn-ghost" onclick={() => (importPhase = { kind: "idle" })}>Back</button>

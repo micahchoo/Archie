@@ -47,7 +47,7 @@ import { cannotPlay, didNotPlay, playsNowhere } from "./cannot-play.js";
 import { recordImportFreshness } from "./import-freshness.js";
 import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
 import { rectSel } from "./seed-data.js";
-import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves } from "./save-queue.svelte.js";
+import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves, mayPersist, ReadOnlyTabError } from "./save-queue.svelte.js";
 import { TYPING_QUEUE } from "./typing-draft.svelte.js";
 import { requestPersistence } from "./storage-quota.svelte.js";
 import { NotStoredError, type LibraryStore } from "./library-meta.svelte.js";
@@ -149,13 +149,15 @@ export type CollectionImportOutcome = {
   incomplete: { title: string; leftOut: LeftOut }[];
   cancelled: boolean;
   fatal: string | null;
+  /** Another tab took over editing before the end: what to say. */
+  takenOver?: string;
   /** Ask it at any time: is the library that the exhibits went into still the open one? Undo removes them by
    *  address, and another library can have exhibits at the same addresses. */
   inOpenLibrary: () => boolean;
 };
 
 /** The result of a folder that became several exhibits. Like CollectionImportOutcome, and for the same dialog. */
-export type FolderImportOutcome = Pick<CollectionImportOutcome, "createdSlugs" | "cancelled" | "fatal" | "inOpenLibrary"> & {
+export type FolderImportOutcome = Pick<CollectionImportOutcome, "createdSlugs" | "cancelled" | "fatal" | "takenOver" | "inOpenLibrary"> & {
   /** How many files the exhibits have now. */
   files: number;
   /** One sentence for each kind of thing that went wrong. */
@@ -259,6 +261,10 @@ const filesWord = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
 
 /** The library that the import wrote to is gone, so a count of files in it would mislead. */
 const LIBRARY_REPLACED = "Another library was opened, so the import stopped. Your last library had only a part of the files.";
+
+/** Another tab has the writer role, and every write of this one is refused. Only the other tab knows what is stored. */
+const TAKEN_OVER = "Another tab took over editing, so this import has ended. That tab says how much of it is there. What you see here can be more, and is not stored. Add the rest in the other tab.";
+const isTakenOver = (): boolean => !mayPersist();
 
 /** Everything the ingest flows touch in App.svelte's reactive scope, passed explicitly. Reactive reads
  *  are getters (so the flow sees the live value at call time); mutations are setters/store methods. */
@@ -475,7 +481,9 @@ export function createIngestFlows(ctx: IngestContext) {
       const chunk = pending, named = listed;
       pending = []; listed = [];
       if (!stays()) return;
-      await ctx.lib.appendObjects(slug, chunk);
+      if (isTakenOver()) throw new ReadOnlyTabError(TAKEN_OVER); // or items come on the screen that nobody stores
+      try { await ctx.lib.appendObjects(slug, chunk); }
+      catch (e) { throw isTakenOver() ? new ReadOnlyTabError(TAKEN_OVER) : e; }
       for (const isListed of named) isListed();
     };
     return {
@@ -858,12 +866,13 @@ export function createIngestFlows(ctx: IngestContext) {
     };
   }
   /** Add `files` to one exhibit, and count what came of each. A file that fails does not end the run: a corrupt scan must
-   *  not cost the rest of a folder. A full device does (STOPPED_EARLY), and so does another library that was opened.
+   *  not cost the rest of a folder. A full device does (STOPPED_EARLY), and so does another library that was opened. When another tab
+   *  takes over editing, it throws.
    *  Every file that landed is stored when this returns. `stop` is asked before each file but the first, so that no
    *  exhibit stays empty. `folders` has the name of the folder that each file came from, for its details. */
   async function addAll(files: readonly File[], slug: string, tick: (i: number) => void, stop: () => boolean = () => false, folders: readonly string[] = []): Promise<Tally> {
     const t = newTally(), batch = beginBatch(slug), sameLibrary = pinLibrary(), addFile = addInTurn(files, slug, batch, folders);
-    for (let i = 0; i < files.length && sameLibrary() && (i === 0 || !stop()); i++) {
+    for (let i = 0; i < files.length && sameLibrary() && !isTakenOver() && (i === 0 || !stop()); i++) {
       const name = files[i]!.name;
       tick(i);
       try {
@@ -883,6 +892,7 @@ export function createIngestFlows(ctx: IngestContext) {
       await batch.flushIfDue();
     }
     await batch.flush();
+    if (isTakenOver() && t.added < files.length) throw new ReadOnlyTabError(TAKEN_OVER);
     return t;
   }
   // Accepts a FileList (drag-drop / file-input) OR a File[] (the create dialog's folder path in
@@ -994,7 +1004,7 @@ export function createIngestFlows(ctx: IngestContext) {
    *  keep what is there, and it never throws. */
   async function newExhibitsFromFolder(files: File[], { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {}): Promise<FolderImportOutcome> {
     const sameLibrary = pinLibrary(), createdSlugs: string[] = [], sum = newTally();
-    let cut: FolderImportOutcome["cut"] = null, fatal: string | null = null, cancelled = false;
+    let takenOver: { takenOver?: string } = {}, cut: FolderImportOutcome["cut"] = null, fatal: string | null = null, cancelled = false;
     const stopped = () => signal?.aborted === true;
     const all = { name: folderNameFrom(files.map((f) => ({ name: f.name, relativePath: f.webkitRelativePath || f.name, type: f.type }))), slugs: createdSlugs };
     const left = importStarts({ ...all, total: 0 });
@@ -1027,10 +1037,11 @@ export function createIngestFlows(ctx: IngestContext) {
         if (gi === groups.length - 1) onProgress?.(groups.length, groups.length);
       }
     } catch (e) {
+      if (isTakenOver()) takenOver = { takenOver: TAKEN_OVER };
       console.error("[ingest] a folder of folders stopped", e);
       fatal = e instanceof Error ? e.message : String(e);
     } finally { left.end(); }
-    return { createdSlugs: sameLibrary() ? createdSlugs : [], files: sum.added, troubles: troublesOf(sum), cut, cancelled, fatal, inOpenLibrary: sameLibrary };
+    return { createdSlugs: sameLibrary() ? createdSlugs : [], files: sum.added, troubles: troublesOf(sum), cut, cancelled, fatal, ...takenOver, inOpenLibrary: sameLibrary };
   }
   // Fetch + cap + parse a IIIF manifest into a plan — the SHARED head of both manifest flows (new
   // exhibit vs. add into the current one, Archie-56cf). ONE definition of the fetch/cap/parse so the
@@ -1133,7 +1144,7 @@ export function createIngestFlows(ctx: IngestContext) {
       reportLeftOut(plan);
     } catch (e) {
       console.error("IIIF manifest import failed", e);
-      ctx.alert(e instanceof NotStoredError ? e.message : "Couldn't finish importing that manifest to this device — some of it may not have been added.");
+      ctx.alert(e instanceof NotStoredError || e instanceof ReadOnlyTabError ? e.message : "Couldn't finish importing that manifest to this device — some of it may not have been added.");
     }
   }
   // IIIF manifest URL → append into the CURRENT exhibit (Archie-56cf — the create dialog's IIIF path in
@@ -1246,7 +1257,7 @@ export function createIngestFlows(ctx: IngestContext) {
         while (nextCommit < total && slots[nextCommit]!.settled) {
           if (!sameLibrary()) break;
           if (signal?.aborted) { cancelled = true; break; } // check BEFORE each commit (PLAN §6 cancel)
-          if (fatal) break; // a prior commit hit a storage failure — stop the batch (see `fatal` above)
+          if (fatal || isTakenOver()) break; // a prior commit hit a storage failure — stop the batch (see `fatal` above)
           const i = nextCommit;
           const ref = selected[i]!;
           const { plan, reason } = slots[i]!;
@@ -1283,7 +1294,7 @@ export function createIngestFlows(ctx: IngestContext) {
       while (true) {
         if (!sameLibrary()) return;
         if (signal?.aborted) { cancelled = true; return; } // check BETWEEN jobs (PLAN §6 cancel)
-        if (fatal) return; // a commit hit a fatal storage failure — stop launching new fetches
+        if (fatal || isTakenOver()) return; // a commit hit a fatal storage failure — stop launching new fetches
         const i = cursor++;
         if (i >= total) return;
         const ref = selected[i]!;
@@ -1306,7 +1317,7 @@ export function createIngestFlows(ctx: IngestContext) {
       await drainCommits(); // flush any tail the reentrancy guard deferred (a no-op if the pool already drained)
     } finally { left.end(); }
     // Asked again here: a save that waited for the change-over stored the other library, and reports success.
-    return { createdSlugs: sameLibrary() ? createdSlugs : [], skipped, incomplete, cancelled, fatal, inOpenLibrary: sameLibrary };
+    return { createdSlugs: sameLibrary() ? createdSlugs : [], skipped, incomplete, cancelled, fatal, ...(isTakenOver() && createdSlugs.length + skipped.length - (fatal ? 1 : 0) < total ? { takenOver: TAKEN_OVER } : {}), inOpenLibrary: sameLibrary };
   }
   /** Places in a file are for the picture as it stood when the file was made (ADR-0033). Only the person knows if that was
    *  before a turn. False: they stop, or went to another exhibit while the question was open. */

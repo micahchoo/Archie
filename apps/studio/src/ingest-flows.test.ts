@@ -1,7 +1,9 @@
 // Runs the real createIngestFlows factory (not a reimplementation) against a minimal in-memory IngestContext.
 // "NEGSPACE row N" in a describe title refers to docs/state/NEGSPACE.md.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { summarizeFolderImport } from "./create-exhibit-dialog.js";
 import { createIngestFlows } from "./ingest-flows.js";
+import { setWriterGate } from "./save-queue.svelte.js";
 import { makeCtx } from "./fake-ingest-context.js";
 import { NotStoredError } from "./library-meta.svelte.js";
 import { createUndoWire } from "./undo-wire.js";
@@ -505,6 +507,34 @@ describe("an import of exhibits that a closing page stops", () => {
     const of = (path: string) => Object.defineProperty(new File([new Uint8Array(4)], path.split("/").at(-1)!, { type: "image/jpeg" }), "webkitRelativePath", { value: path });
     await createIngestFlows(ctx).newExhibitsFromFolder([of("top/box-1/a.jpg"), of("top/box-2/b.jpg")]);
     expect(recorded).toEqual([["box-1"], ["box-1", "box-2"]]);
+  });
+});
+
+describe("an import whose tab loses the writer role", () => {
+  afterEach(() => { setWriterGate(() => true); });
+  const photos = (n: number) => Array.from({ length: n }, (_, i) => new File([new Uint8Array(4)], `${i}.jpg`, { type: "image/jpeg" }));
+  const TAKEN = "Another tab took over editing, so this import has ended. That tab says how much of it is there. What you see here can be more, and is not stored. Add the rest in the other tab.";
+  it("ends at once, says why, and does not speak of a full device", async () => {
+    const { ctx, exhibits } = makeCtx();
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [] } as unknown as ExhibitMeta);
+    await ctx.openExhibit("a");
+    let writer = true;
+    setWriterGate(() => writer);
+    vi.mocked(saveAssetFile).mockImplementation(async () => { if (vi.mocked(saveAssetFile).mock.calls.length > 2) writer = false; });
+    vi.mocked(saveAssetFile).mockClear();
+    await expect(createIngestFlows(ctx).addFiles(photos(40))).rejects.toThrow(TAKEN);
+    expect(vi.mocked(saveAssetFile).mock.calls.length).toBeLessThan(5);
+    vi.mocked(saveAssetFile).mockImplementation(async () => {});
+  });
+  it("tells the window that made several exhibits", async () => {
+    const { ctx } = makeCtx();
+    let writer = true;
+    setWriterGate(() => writer);
+    vi.mocked(saveAssetFile).mockImplementationOnce(async () => { writer = false; });
+    const of = (path: string) => Object.defineProperty(new File([new Uint8Array(4)], path.split("/").at(-1)!, { type: "image/jpeg" }), "webkitRelativePath", { value: path });
+    const out = await createIngestFlows(ctx).newExhibitsFromFolder([of("top/box-1/a.jpg"), of("top/box-1/b.jpg"), of("top/box-2/b.jpg")]);
+    expect(out).toMatchObject({ takenOver: TAKEN, createdSlugs: ["box-1"] });
+    expect(summarizeFolderImport(out, 2)).toMatchObject({ tone: "fatal", headline: TAKEN });
   });
 });
 
