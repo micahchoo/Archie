@@ -23,8 +23,15 @@
 // do not author. Every write is idempotent and guarded, so a version bump that renames a class
 // degrades to a no-op rather than throwing.
 
+import type { DrawTool } from "./surface.js";
+
 /** The OSD canvas's accessible name. States the keys BECAUSE the canvas silently owns them (V25). */
 const CANVAS_LABEL = "Deep-zoom image — arrow keys pan, plus and minus zoom";
+
+/** With a tool in the hand the name also tells how to get a place without a mouse. */
+export function nameCanvas(canvas: Element, tool: DrawTool | null): void {
+  canvas.setAttribute("aria-label", CANVAS_LABEL + (tool ? `, Enter puts ${tool === "rectangle" ? "a box" : "an outline with four corners"} in the middle` : ""));
+}
 
 /** Annotorious's own layers. Painted, never operable (WebGL: no per-shape node to focus). */
 const DECORATIVE_LAYER_SELECTORS = [

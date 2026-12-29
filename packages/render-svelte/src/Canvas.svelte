@@ -13,6 +13,7 @@
     drawing = false,
     editable = false,
     oncreate,
+    onplace,
     onupdate,
     ondelete,
     nativeFetch,
@@ -29,6 +30,8 @@
     /** The open note's outline can be moved, as a whole or by a corner. */
     editable?: boolean;
     oncreate?: (a: W3CAnnotation) => void;
+    /** A place that the keyboard asked for, in the middle of the view. Without this there is none. */
+    onplace?: (a: W3CAnnotation) => void;
     onupdate?: (a: W3CAnnotation) => void;
     ondelete?: (id: string) => void;
     /** Desktop-only (Tauri) native-fetch escape hatch, so a remote image / IIIF info.json opens on
@@ -62,17 +65,21 @@
   export const zoomIn = (): void => shell?.zoomIn();
   export const zoomOut = (): void => shell?.zoomOut();
 
+  /** Put a place in the middle of the view, for a person who does not draw it. False: there is no picture yet. */
+  export const placeInMiddle = (how?: DrawTool): boolean => measured && !!surface?.placeInMiddle(how);
   /** Show the whole media again. */
   export const fitAll = (): void => surface?.fitAll();
 
   const mount: ComponentProps<typeof CanvasView>["mount"] = async (el, opts) => {
     measured = settled = false;
     surface = await createMount(el, { ...opts, onSize, ...(canvasId ? { canvasId } : {}), ...(nativeFetch ? { nativeFetch } : {}) });
-    if (oncreate) surface.onCreate((a) => {
+    const still = (tell: (a: W3CAnnotation) => void) => (a: W3CAnnotation) => {
       drawn = true;
-      oncreate(a);
+      tell(a);
       void tick().then(() => { drawn = false; });
-    });
+    };
+    if (oncreate) surface.onCreate(still(oncreate));
+    if (onplace) surface.onPlace(still(onplace));
     if (onupdate) surface.onUpdate(onupdate);
     if (ondelete) surface.onDelete(ondelete);
     // The effects below run on CHANGES only: a state set while the image was opening would be lost.

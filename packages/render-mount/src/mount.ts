@@ -22,10 +22,10 @@ import { openOsdViewer, releaseSources, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import { overlayBBox, type OverlayViewerLike } from "./overlay-core.js";
-import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
+import { applyCanvasA11y, nameCanvas, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
-import { clipShape, forEngine, inPixels, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
+import { clipShape, middlePlace, forEngine, inPixels, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
 import { createDrawingGestures } from "./drawing-gestures.js";
 import { shapeContains } from "./read-overlay.js";
 import { createOutlineHandles } from "./outline-handles.js";
@@ -133,6 +133,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   // event the editor needs (select / create / update / delete) flows OUT through a callback set.
   const selectL = new Set<(id: SelectionId | null) => void>();
   const createL = new Set<(a: W3CImageAnnotation) => void>();
+  const placeL = new Set<(a: W3CImageAnnotation) => void>();
   const updateL = new Set<(a: W3CImageAnnotation) => void>();
   const deleteL = new Set<(id: SelectionId) => void>();
 
@@ -276,16 +277,28 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let selectedHaloId: SelectionId | null = null;
   // The corners of the open note's outline can be moved and so can all of it (outline-handles.ts).
   let editable = false, drawing = false, tool: DrawTool = "rectangle";
+  /** A note on this place, of which the engine knows nothing. */
+  const madeOf = (shape: OverlayShape): W3CImageAnnotation => {
+    const value = valueOfShape(shape);
+    const selector = shape.kind === "rect" ? { type: "FragmentSelector" as const, conformsTo: "http://www.w3.org/TR/media-frags/" as const, value } : { type: "SvgSelector" as const, value };
+    return { "@context": "http://www.w3.org/ns/anno.jsonld", id: `drawn-${Date.now()}`, type: "Annotation", body: [], target: { source: sourceIRI, selector } };
+  };
+  function placeInMiddle(how: DrawTool = tool): boolean {
+    const seen = viewer.viewport.viewportToImageRectangle(viewer.viewport.getBounds(true)), size = openedContentSize(viewer);
+    const place = middlePlace(how, { x: seen.x, y: seen.y, w: seen.width, h: seen.height }, size);
+    if (place) for (const l of placeL) l(madeOf(place));
+    return place !== null && placeL.size > 0;
+  }
   const gestures = createDrawingGestures(viewer, {
     cancelDrawing: () => annotator.cancelDrawing(),
     box: (from, to) => {
       const drawn: OverlayShape = { kind: "rect", box: { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) } };
       const shape = clipShape(drawn, openedContentSize(viewer));
       if (isFlat(shape)) return; // all of it is beside the picture
-      const selector = { type: "FragmentSelector" as const, conformsTo: "http://www.w3.org/TR/media-frags/" as const, value: valueOfShape(shape) };
-      const made: W3CImageAnnotation = { "@context": "http://www.w3.org/ns/anno.jsonld", id: `drawn-${Date.now()}`, type: "Annotation", body: [], target: { source: sourceIRI, selector } };
+      const made = madeOf(shape);
       for (const l of createL) l(made);
     },
+    place: () => void placeInMiddle(),
     press: (x, y) => { const id = opts.numberAt?.(x, y) ?? markAt(x, y); if (id !== null) for (const l of selectL) l(id); return id !== null; },
   });
   const handles = createOutlineHandles({
@@ -308,6 +321,11 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     halo.showFor(annotations(), id, styleForFn?.(id)?.stroke);
   };
 
+  /** Tell the tool to who draws and to who hears the name of the picture. */
+  const handHas = (now: DrawTool | null): void => {
+    gestures.setTool(now);
+    nameCanvas(viewer.canvas, placeL.size > 0 ? now : null);
+  };
   const annotations = () => annotator.getAnnotations() as unknown as AnnotationLike[];
   const navigatorDots = createNavigatorDots(viewer, annotations);
 
@@ -387,17 +405,18 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     setDrawingEnabled(enabled: boolean) {
       annotator.setDrawingEnabled(enabled);
       drawing = enabled;
-      gestures.setTool(drawing ? tool : null);
+      handHas(drawing ? tool : null);
       paintHalo(selectedHaloId);
     },
     setDrawingTool(next) {
       tool = next;
-      gestures.setTool(drawing ? tool : null);
+      handHas(drawing ? tool : null);
       annotator.setDrawingTool(tool);
       // Annotorious defaults a mouse to "click" (corner, then corner), where dragging a box pans the
       // image instead. An outline keeps the default for the device: undefined restores it.
       annotator.setDrawingMode((tool === "rectangle" ? "drag" : undefined) as DrawingMode);
     },
+    placeInMiddle,
     // The PUBLIC annotation list, not Annotorious internals: that store lookup proved fragile.
     markerScreenRects: (ids) => view.screenRects(annotations(), ids),
     onViewportChange: view.onChange,
@@ -413,6 +432,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       navigatorDots.clear();
       selectL.clear();
       createL.clear();
+      placeL.clear();
       updateL.clear();
       deleteL.clear();
       annotator.destroy();
@@ -420,6 +440,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     },
     onSelect: (cb) => subscribe(selectL, cb),
     onCreate: (cb) => subscribe(createL, cb as (a: W3CImageAnnotation) => void),
+    onPlace: (cb) => subscribe(placeL, cb as (a: W3CImageAnnotation) => void),
     onUpdate: (cb) => subscribe(updateL, cb as (a: W3CImageAnnotation) => void),
     onDelete: (cb) => subscribe(deleteL, cb),
   };

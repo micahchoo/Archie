@@ -49,7 +49,8 @@
     onclose: () => void;
     onstep: (dir: -1 | 1) => void;
     onreadings: () => void;
-    onplace: (id: string) => void;
+    /** `byKey`: without a pointer. */
+    onplace: (id: string, byKey: boolean) => void;
     onunplace: () => void;
     ondrop: (note: PendingNote) => void;
     oncsv: (file: File) => void;
@@ -177,7 +178,7 @@
               <span>Draw its box on the {medium}</span>
               <button type="button" class="text-link" onclick={onunplace}>Cancel</button>
             {:else}
-              {#if medium !== "recording"}<button type="button" class="soft-btn" onclick={() => onplace(p.id)}>Place on {medium}</button>{/if}
+              {#if medium !== "recording"}<button type="button" class="soft-btn" onclick={(e) => onplace(p.id, e.detail === 0)}>Place on {medium}</button>{/if}
               <button type="button" class="text-link" onclick={() => ondrop(p)} title="Remove this imported note">Remove</button>
             {/if}
           </div>

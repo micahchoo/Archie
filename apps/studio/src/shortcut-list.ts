@@ -24,6 +24,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Space", label: "Move the image while you hold it and drag, also with Box or Outline", group: "Image" },
   { keys: "⌫", label: "Delete the selected note", group: "Image" },
   { keys: "← → ↑ ↓", label: "Move the image, after a click on it", group: "Image" },
+  { keys: "Enter", label: "Put a place in the middle, with Box or Outline and the focus on the image", group: "Image" },
   { keys: "+ - 0", label: "Zoom in, zoom out, show all of it", group: "Image" },
   { keys: "[ ]", label: "Previous / next item", group: "Image" },
   { keys: "⌘K", label: "Cite a note or exhibit (while editing a note or section)", group: "Image" },

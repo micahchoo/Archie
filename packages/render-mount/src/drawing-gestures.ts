@@ -38,6 +38,8 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   box: (from: Point, to: Point) => void;
   /** A press with Box in the hand, in client pixels. Was there a note? */
   press: (x: number, y: number) => boolean;
+  /** Enter on the picture: who has no mouse asks for a place. */
+  place: () => void;
 }): DrawingGestures {
   let tool: DrawTool | null = null;
   const element = viewer.element as HTMLElement, viewport = viewer.viewport;
@@ -208,15 +210,21 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   }
   const onBlur = () => { keyDown = false; tap = null; keyMoves(); };
 
+  function onPlace(e: KeyboardEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!drag && !e.repeat) on.place();
+  }
   /** As a press on the first corner. The engine closes an outline there from three corners on, and shows a handle. */
   function onKey(e: KeyboardEvent) {
-    if (e.key !== "Enter" || e.isComposing || tool !== "polygon") return;
+    if (e.key !== "Enter" || e.isComposing || tool === null) return;
+    if (tool === "rectangle") return void (e.target === viewer.canvas && onPlace(e));
     // On another control the key is for that one. The pressed button is the tool, which has the focus after a click; a
     // person who came to it with Tab does press it.
     if ((e.target as Element | null)?.closest?.("a, input, textarea, select, [contenteditable], button:not([aria-pressed='true']), button:focus-visible")) return;
     const svg = layer(), shape = svg?.querySelector<SVGPolygonElement>(BEGUN);
     const first = shape?.points[0];
-    if (!svg || !first) return; // nothing is drawn yet
+    if (!svg || !first) return void (e.target === viewer.canvas && onPlace(e)); // nothing is drawn yet
     e.preventDefault(); // or the button lets the tool go
     e.stopPropagation();
     const at = viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(first.x, first.y)), box = element.getBoundingClientRect();
