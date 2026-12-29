@@ -34,7 +34,7 @@ async function photo(page: Page, w: number, h: number, turn: number): Promise<Bu
   return Buffer.concat([jpeg.subarray(0, 2), text, jpeg.subarray(2)]);
 }
 
-/** The files under `top` in the browser's own disk whose path ends so, by their name without the id in front. */
+/** The files under `top` in the browser's own disk whose path ends so, by their name. */
 async function files(page: Page, top: string, folder: string): Promise<Map<string, Buffer>> {
   const found = await page.evaluate(async ([top, folder]) => {
     const out: [string, string][] = [];
@@ -45,7 +45,7 @@ async function files(page: Page, top: string, folder: string): Promise<Map<strin
         const bytes = new Uint8Array(await (await h.getFile()).arrayBuffer());
         let s = "";
         for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        out.push([name.replace(/^[^-]+-/, ""), btoa(s)]);
+        out.push([name, btoa(s)]);
       }
     };
     await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(top!, { create: true }), "/");
@@ -72,7 +72,10 @@ test("a turned photo, a very large one and a TIFF keep their credits in a websit
   for (const name of ["turned", "wide", "scan"]) await expect(page.getByRole("button", { name: `Details — ${name}`, exact: true })).toBeVisible({ timeout: 60_000 });
 
   // The author's own store: the photo from before the turn, byte for byte.
-  expect((await files(page, "archie-demo-project", "assets-original")).get("turned.jpg")!.equals(turned)).toBe(true);
+  const own = [...await files(page, "archie-demo-project", "assets-original")].find(([name]) => name.endsWith("-turned.jpg"))!;
+  expect(own[1].equals(turned)).toBe(true);
+  /** A copy for others has only the id of an item in the name of its file (ADR-0034). */
+  const nameOf = new Map([...(await files(page, "archie-demo-project", "assets")).keys()].map((name) => [name.split("-")[0]!, /-(\w+)\./.exec(name)![1]!]));
 
   for (const quality of ["Full quality", "Web quality"] as const) {
     await page.evaluate((to) => { (window as any).__to = to; }, quality);
@@ -84,7 +87,7 @@ test("a turned photo, a very large one and a TIFF keep their credits in a websit
     await dialog.getByRole("button", { name: /a folder with the reader built in/i }).click();
     await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 60_000 });
     const full = quality === "Full quality";
-    const sent = await files(page, quality, "assets");
+    const sent = new Map([...await files(page, quality, "assets")].map(([name, bytes]) => { const [id, ending] = name.split("."); return [`${nameOf.get(id!)}.${ending}`, bytes]; }));
     const out = outputFolder(full ? "full" : "web");
     for (const [name, bytes] of sent) writeFileSync(`${out}/${name}`, bytes);
     expect([...sent.keys()].sort()).toEqual(full ? ["scan.webp", "turned.jpg", "wide.jpg"] : ["scan.webp", "turned.webp", "wide.webp"]);
