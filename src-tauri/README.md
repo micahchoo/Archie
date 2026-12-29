@@ -33,7 +33,7 @@ The native **View** menu switches between them in the packaged app.
 | `src/github/pack_push.rs` | Site deployment through a `git2` pack push |
 | `src/github/last_publish.rs` | The last publish, remembered so that a republish does not download the site |
 | `src/video.rs` | Native encoder probe and video conversion |
-| `../apps/studio/src/tauri-fs.ts` | Tauri bridge for the shared filesystem interface |
+| `../packages/render-core/src/fs/desktop.ts` | Tauri bridge for the shared filesystem interface, and the place of the library |
 | `../apps/studio/src/resident-store.ts` | Desktop working library location |
 | `../packages/render-core/src/fs/tauri.ts` | Filesystem backend and contained writes |
 

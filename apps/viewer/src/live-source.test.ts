@@ -9,7 +9,7 @@
 // `loadGallery` must hand back a live card whose tree-relative cover was rewritten to a loadable
 // blob URL (Archie-f34b's fix — the assertion that goes red when that rewrite is reverted).
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { WORKING_PROJECT, WORKING_IRI_BASE } from "@render/core";
+import { MemoryFilesystem, WORKING_PROJECT, WORKING_IRI_BASE, appendNew, asClientId, collectFiles, writeAnnotations } from "@render/core";
 import { fakeOpfs, fakeOpfsRoot } from "./fake-opfs.js";
 import { createOpenLibrary } from "@render/reader/library";
 import { HOME } from "./home-library.js";
@@ -86,6 +86,19 @@ describe("initLiveSource end to end over a faked OPFS (Archie-cebf)", () => {
     expect(card!.cover, "cover rewritten onto a blob URL").toMatch(/^blob:/);
     expect(created).toEqual([{ url: expect.stringMatching(/^blob:/), size: JPEG.byteLength }]);
   });
+});
+
+it("shows the notes of an opened website that are still at its address", async () => {
+  const { log } = appendNew([], { target: "https://me.github.io/site/mine/canvas/obj-1", body: { type: "TextualBody", value: "A note from the website" }, lastEditor: asClientId("me") });
+  const at = new MemoryFilesystem(), dir = await at.root();
+  await writeAnnotations(dir, "working", log);
+  const files = await collectFiles(dir);
+  const stored = Object.fromEntries(Object.entries(files).map(([path, c]) => [`${WORKING_PROJECT}/exhibits/mine/annotations/${path}`, (c as { text: string }).text]));
+  vi.stubGlobal("navigator", { storage: { getDirectory: async () => fakeOpfsRoot({ ...WORKING_STORE, ...stored }) } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+  expect(await initLiveSource()).toBe(true);
+  expect(JSON.stringify((await loadPublishedExhibit("mine")).annotationsByObject["obj-1"])).toContain("A note from the website");
+  vi.unstubAllGlobals();
 });
 
 it("removes a formerly live exhibit when the working library becomes empty", async () => {

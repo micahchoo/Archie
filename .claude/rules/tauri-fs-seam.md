@@ -2,7 +2,9 @@
 paths:
   - "packages/render-core/src/fs/tauri.ts"
   - "packages/render-core/src/fs/atomic-writable.ts"
+  - "packages/render-core/src/fs/desktop.ts"
   - "apps/studio/src/tauri-fs.ts"
+  - "apps/viewer/src/desktop-library.ts"
 tags: [durability, security, filesystem, tauri, atomic-write, path-traversal]
 priority: high
 source: hand-written
@@ -39,7 +41,7 @@ temp+rename; `doctor.go` `safeBundleRelative`):
   (slugs, object ids, and archive entry names are untrusted input — same trust boundary as
   [[untrusted-archive-open-seam]]).
 - Adding a method to `TauriFsBridge` (e.g. `rename`) means updating **both** implementers or the
-  build breaks: the real plugin-fs adapter (`apps/studio/src/tauri-fs.ts`) and the node:fs
+  build breaks: the real plugin-fs adapter (`packages/render-core/src/fs/desktop.ts`) and the node:fs
   conformance bridge (`packages/render-core/src/fs/tauri.test.ts`). `tsc --noEmit` is the gate that
   catches a missed one.
 - The conformance suite (`conformance.ts`) proves observable behavior only — it will stay green
@@ -49,3 +51,12 @@ temp+rename; `doctor.go` `safeBundleRelative`):
 The corrupt-sidecar guard is the OPFS-side sibling of the same durability concern — see
 `apps/studio/src/store.ts` `snapshotIfUnparseable` (a corrupt authored sidecar reads as absent and
 would be silently clobbered on the next save).
+
+## The reader only reads (View → Viewer)
+
+The Viewer opens the same folder through `tauriFolderToRead`, which refuses every write and does not make a
+missing folder. Studio alone makes, migrates and repairs the library. So the Viewer never uses
+`TauriFilesystem`, whose `root()` makes the folder. And it never puts a `File` of this backend in a `blob:` URL:
+that `File` is empty inside (`fs/lazy-file.ts`). A full-size file gets its `asset:` address, and a thumbnail is
+copied, because the reader's lists refuse the scheme `asset:` (`packages/reader/src/resource-policy.ts`). They
+show no picture and no error.

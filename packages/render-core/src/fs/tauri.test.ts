@@ -1,6 +1,6 @@
 // TauriFilesystem conformance — binds the path-based TauriFsBridge to node:fs over temp dirs and
 // runs the one shared seam contract (conformance.ts). Green here proves the backend's path / dir /
-// file logic; the production binding (@tauri-apps/plugin-fs, in apps/studio/src/tauri-fs.ts) is a
+// file logic; the production binding (@tauri-apps/plugin-fs, in fs/desktop.ts) is a
 // 1:1 adapter over the same TauriFsBridge surface, so it needs no separate logic test — only the
 // thin plugin wiring is browser/desktop-verified. node:fs is used as the test double because
 // plugin-fs is a structural subset of it (readFile/writeFile/mkdir/readDir/remove/exists).
@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join as nodeJoin } from "node:path";
 import { runConformance } from "./conformance.js";
 import { isNotFound } from "./seam.js";
-import { TauriFilesystem, type TauriFsBridge, type TauriDirEntry } from "./tauri.js";
+import { tauriFolderToRead, TauriFilesystem, type TauriFsBridge, type TauriDirEntry } from "./tauri.js";
 
 const roots: string[] = [];
 
@@ -65,7 +65,7 @@ const nodeBridge: TauriFsBridge = {
     return { size, mtimeMs };
   },
   resolveUrl(path) {
-    // Stand-in for plugin `convertFileSrc` — the real adapter (apps/studio/src/tauri-fs.ts) returns the
+    // Stand-in for plugin `convertFileSrc` — the real adapter (fs/desktop.ts) returns the
     // webview asset URL; the node double just proves the capability threads through the seam.
     return `asset://localhost/${path.replace(/^\/+/, "")}`;
   },
@@ -217,4 +217,32 @@ describe("TauriFilesystem hardening", () => {
 
 afterAll(() => {
   for (const r of roots) rmSync(r, { recursive: true, force: true });
+});
+
+describe("tauriFolderToRead", () => {
+  const folder = (): string => {
+    const root = mkdtempSync(nodeJoin(tmpdir(), "archie-tauri-r-"));
+    roots.push(root);
+    return root;
+  };
+
+  it("reads what is there, and refuses every write", async () => {
+    const path = folder();
+    await fsp.writeFile(nodeJoin(path, "library.json"), "{}");
+    const root = await tauriFolderToRead(nodeBridge, path).root();
+    const file = await root.getFile("library.json");
+    expect(new TextDecoder().decode(await file.readable())).toBe("{}");
+    await expect((async () => { const w = await file.writable(); await w.write("new"); await w.close(); })()).rejects.toThrow("read only");
+    await expect(root.getFile("new.json", { create: true })).rejects.toThrow("read only");
+    await expect(root.getDirectory("new", { create: true })).rejects.toThrow("read only");
+    await expect(root.remove("library.json")).rejects.toThrow("read only");
+    expect(await fsp.readdir(path)).toEqual(["library.json"]);
+    expect(await fsp.readFile(nodeJoin(path, "library.json"), "utf8")).toBe("{}");
+  });
+
+  it("calls a folder that is not there absent, and does not make it", async () => {
+    const path = nodeJoin(folder(), "library");
+    await expect(tauriFolderToRead(nodeBridge, path).root()).rejects.toSatisfy(isNotFound);
+    await expect(fsp.access(path)).rejects.toThrow();
+  });
 });

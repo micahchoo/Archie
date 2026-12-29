@@ -13,6 +13,8 @@
     "./spine": "./src/spine/index.ts",
     "./worker": "./src/worker.ts",
     "./node": "./src/fs/node.ts",
+    "./desktop": "./src/fs/desktop.ts",
+    "./is-tauri": "./src/fs/is-tauri.ts",
     "./tokens.css": "./src/tokens.css",
     "./markers.css": "./src/markers.css",
     "./atmosphere.css": "./src/atmosphere.css"
@@ -22,6 +24,8 @@
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-fs": "^2.5.1",
     "fflate": "^0.8.2",
     "isomorphic-dompurify": "^3.18.0",
     "snarkdown": "^2.0.0"

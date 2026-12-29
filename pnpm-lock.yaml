@@ -212,6 +212,12 @@ importers:
 
   packages/render-core:
     dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.11.1
+        version: 2.11.1
+      '@tauri-apps/plugin-fs':
+        specifier: ^2.5.1
+        version: 2.5.1
       fflate:
         specifier: ^0.8.2
         version: 0.8.3
