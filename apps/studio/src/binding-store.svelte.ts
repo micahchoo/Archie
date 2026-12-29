@@ -12,7 +12,7 @@ import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolder
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
-import { isUnfinishedSave, isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
+import { beforeFolderMarker, isOfNewerArchie, isUnfinishedSave, isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
 import { changedText, inTheWayText, takenFoldersText } from "./folder-texts.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
@@ -31,9 +31,10 @@ interface Mirror {
   owed: Removal[];
   marker: string | null; // the folder's `archie.json` after our last write
   next: string | null; // the token of the next write, stored before that begins (link-record.ts)
+  nextMarker: string | null; // the folder's `archie.json` of the write under way, stored before that file lands
   silent: boolean; // it was asked for its names and has not answered yet: an import must not wait at each exhibit
 }
-const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removals: [], owed: [], marker: null, next: null, silent: false });
+const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removals: [], owed: [], marker: null, next: null, nextMarker: null, silent: false });
 const FOLDER_ANSWERS_MS = 1_500;
 
 /** Why autosave to the bound folder has stopped, until a click repairs it. `unreachable`: the browser gives no
@@ -104,7 +105,7 @@ export function createBindingStore(deps: BindingDeps) {
     const library = openLibraryId(), removals = s.binding.kind === "folder" ? [...mirror.owed, ...mirror.removals] : [];
     saveLastBinding({
       ...s.binding, ...(library !== null ? { library } : {}),
-      ...(mirror.marker !== null ? { folderMarker: mirror.marker } : {}), ...(removals.length > 0 ? { removals } : {}),
+      ...(mirror.marker !== null ? { folderMarker: mirror.marker } : {}), ...(mirror.nextMarker !== null ? { nextMarker: mirror.nextMarker } : {}), ...(removals.length > 0 ? { removals } : {}),
       ...(behind ? { nextToken: mirror.next! } : {}),
     });
   }
@@ -195,18 +196,22 @@ export function createBindingStore(deps: BindingDeps) {
       if (s.running > 0) return false; // a Save writes all of it next, or a replace is about to change the library
       if (s.binding.saved) return true; // a Save that was ahead in the queue wrote it
     }
-    const onDisk = await readMirrorToken(fs);
-    // Also with the token of a write that a crash cut off before this browser knew that it was complete.
-    const isOurs = onDisk !== null && (onDisk === s.binding.mirrorToken || onDisk === m.next);
-    const isTheirs = onDisk !== null && !isOurs;
-    if (!overwrite) {
-      // Issue 25 row (c). An unreadable token says nothing. One that is there while we stored none is not ours.
-      if (isTheirs) {
-        s.stopped = "changed"; s.error = EXTERNAL_CHANGE_MSG;
-        return false;
-      }
+    const onDisk = await readMirrorToken(fs), marker = await readFolderMarker(fs);
+    // Ours: both are as we left them, or as a write of ours that a crash cut off left them. What is there while we stored
+    // none is not ours, and one of ours beside one of somebody else's is a copy that has come in part.
+    const isTheirs = (onDisk !== null && onDisk !== s.binding.mirrorToken && onDisk !== m.next)
+      || (marker !== m.marker && (marker === null ? onDisk !== null : marker !== m.nextMarker));
+    // The writer refuses the folder of a newer Archie and says why. So it does not become the one that we know: after an
+    // update the next write would take its content for ours.
+    const isNewer = isOfNewerArchie(marker);
+    if (isTheirs && !overwrite && !isNewer) { // Issue 25 row (c)
+      s.stopped = "changed"; s.error = EXTERNAL_CHANGE_MSG;
+      return false;
     }
-    if (onDisk !== null && onDisk !== s.binding.mirrorToken) {
+    // Something deleted here goes from the folder only when that is ours. In somebody else's it can be theirs.
+    if (isTheirs) { m.removals = []; m.owed = []; }
+    if (!isNewer) { m.marker = marker; m.nextMarker = null; }
+    if (!isNewer && onDisk !== null && onDisk !== s.binding.mirrorToken) {
       // The folder has the save that was cut off, or one that the person writes over. Until our stamp is there, that
       // token is the known one, so after a crash the next start goes on and does not ask. Another computer may know the
       // token too, so what we write now gets one of its own: with the same one, that computer would take our work for
@@ -215,12 +220,6 @@ export function createBindingStore(deps: BindingDeps) {
       s.binding = { ...s.binding, mirrorToken: onDisk };
     }
     await deps.flushExhibit(); // it can count as an edit, so read the count after it
-    // Somebody else wrote it. What has the name of something deleted here can be theirs, so it stays.
-    if (isTheirs) m.removals = [];
-    if (m.owed.length > 0) {
-      const asWeLeftIt = isOurs && m.marker !== null && m.marker === await readFolderMarker(fs);
-      if (!asWeLeftIt) m.owed = [];
-    }
     // From its first file the folder is not whole, also when a Save writes again what it has. The store knows that first.
     callBehind();
     keepBinding();
@@ -234,7 +233,12 @@ export function createBindingStore(deps: BindingDeps) {
     let written: Awaited<ReturnType<BindingDeps["writeToFolder"]>>;
     try {
       const plan: FolderWritePlan = { ...(by === "autosave" ? { leaveSame: true as const } : {}), ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), removedExhibits, removedObjects };
-      written = await deps.writeToFolder(fs, plan);
+      written = await deps.writeToFolder(beforeFolderMarker(fs, async (text) => {
+        if (m !== mirror) return;
+        m.nextMarker = text;
+        keepBinding();
+        await storedLink();
+      }), plan);
       m.receipt = written.receipt;
       assertMayPersist(); // the writer goes on after an image that it could not store
     } catch (e) {
@@ -249,9 +253,10 @@ export function createBindingStore(deps: BindingDeps) {
     }
     if (m !== mirror) return false;
     const token = m.next ?? newMirrorToken();
-    const stamped = await writeMirrorToken(fs, token), marker = await readFolderMarker(fs);
+    const stamped = await writeMirrorToken(fs, token);
     if (m !== mirror) return false;
-    m.owed = []; m.marker = marker;
+    // What we wrote, and not what is there now: another computer's can have come since.
+    m.owed = []; m.marker = m.nextMarker ?? m.marker; m.nextMarker = null;
     if (stamped) m.next = null;
     m.removals = m.removals.filter((r) => !removals.includes(r)); // what was deleted during the write waits for the next
     s.error = null; s.stopped = null;
@@ -444,12 +449,12 @@ export function createBindingStore(deps: BindingDeps) {
     boot(): Promise<void> {
       s.recents = loadRecents();
       const m = mirror, at = edited;
-      const show = ({ folderMarker, nextToken, removals = [], saved, ...last }: StoredBinding): boolean => {
+      const show = ({ folderMarker, nextMarker, nextToken, removals = [], saved, ...last }: StoredBinding): boolean => {
         // A page can die between a change of library and the binding of the new one. The binding is then of a
         // library that is gone, and autosave would write this one over its only copy.
         const isOfThis = (last.library ?? null) === openLibraryId();
         s.binding = isOfThis ? last : { kind: "unbound" };
-        if (isOfThis) { m.marker = folderMarker ?? null; m.next = nextToken ?? null; m.owed = removals; }
+        if (isOfThis) { m.marker = folderMarker ?? null; m.nextMarker = nextMarker ?? null; m.next = nextToken ?? null; m.owed = removals; }
         return isOfThis && saved === true;
       };
       show(loadLastBinding());

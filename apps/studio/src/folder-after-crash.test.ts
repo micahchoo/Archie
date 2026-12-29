@@ -266,6 +266,27 @@ it("what Studio stores of itself at a start is no edit: the folder stays as it i
   expect(await inFolder()).toContain("Mine");
 });
 
+// A tool that copies the folder brings its files one by one, and the token comes last, or never.
+it.each<[string, (p: Page) => Promise<void>, boolean]>([
+  ["an edit", (p) => p.edit({ ...BEFORE, title: "Mine" }), false],
+  ["an edit, and the tool leaves the token out", (p) => p.edit({ ...BEFORE, title: "Mine" }), true],
+  ["a save over a folder that the person chose", async (p) => { p.store.closeProject(); await p.store.saveProject(); }, false],
+])("the work of another computer came without its token, after a death in %s: it stays, and Archie asks", async (_what, act, noToken) => {
+  await atEachMoment(act, async (disk, at) => {
+    await publishLibrary(folder, { ...BEFORE, title: "Theirs" } as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]) });
+    if (noToken) await (await folder.root()).remove(".archie-mirror.json").catch(() => {});
+    const page = await start(disk, always);
+    const wasBehind = page.store.dirty;
+    await page.store.autosaveToFolder(); // nobody edits
+    expect(await inFolder(), at).toBe(asText({ ...BEFORE, title: "Theirs" }));
+    if (page.store.binding.kind === "unbound") return;
+    if (wasBehind) expect(page.store.error, at).toMatch(/changed outside Archie/);
+    await page.edit({ ...page.meta!, title: "Mine too" });
+    expect(await inFolder(), at).toBe(asText({ ...BEFORE, title: "Theirs" }));
+    expect(page.store.error, at).toMatch(/changed outside Archie/);
+  });
+});
+
 /** What an older Archie leaves: it writes the fields that it knows, and only in localStorage. */
 function olderWrote(change: (record: Record<string, unknown>) => Record<string, unknown> | null) {
   const { noted: _new, nextToken: _next, ...record } = JSON.parse(local.get(LINK) ?? "{}") as Record<string, unknown>;
@@ -297,6 +318,35 @@ it("an older Archie saved the folder in between: no question, and the folder get
   expect(page.store.dirty).toBe(true); // it could have lost its own note in a crash
   await page.edit({ ...BEFORE, title: "Later" });
   expect([page.store.error, page.says(), await inFolder()]).toEqual([null, "saved", asText({ ...BEFORE, title: "Later" })]);
+});
+
+it("the first start after an Archie that did not note archie.json: it asks once, and the folder keeps what it has", async () => {
+  await rest();
+  olderWrote(({ folderMarker: _m, ...r }) => ({ ...r, saved: true }));
+  await (await (await store0.root()).getDirectory("archie-demo-project")).remove(".linked-copy.json");
+  const was = await inFolder();
+  const page = await start(store0, always);
+  await page.edit({ ...BEFORE, title: "Later" });
+  expect([page.store.error, await inFolder()]).toEqual([expect.stringMatching(/changed outside Archie/), was]);
+  await page.store.saveProject();
+  await rest();
+  const last = await start(store0, always);
+  await last.edit({ ...BEFORE, title: "Last" });
+  expect([last.store.error, await inFolder()]).toEqual([null, asText({ ...BEFORE, title: "Last" })]);
+});
+
+it("a folder that a newer Archie saved is refused, and is not taken for ours after an update", async () => {
+  const { writeMirrorToken } = await import("./mirror-stamp.js");
+  const newer = JSON.stringify({ format: "archie-library", version: 99 });
+  const w = await (await (await folder.root()).getFile("archie.json")).writable();
+  await w.write(newer); await w.close();
+  await writeMirrorToken(folder, "token-of-newer");
+  const page = await start(store0, always);
+  await page.edit({ ...BEFORE, title: "Mine" });
+  expect(page.store.error).not.toBeNull();
+  await rest();
+  const { mirrorToken, folderMarker } = JSON.parse(local.get(LINK)!) as Record<string, string>;
+  expect([mirrorToken === "token-of-newer", folderMarker === newer]).toEqual([false, false]);
 });
 
 it("a note that the store never finishes does not hold the library, and the next start does not believe the file", async () => {

@@ -385,7 +385,10 @@ describe("the next autosave is a full write when", () => {
     const w = await savedFolder([exhibit("a", "1"), exhibit("b", "3")]);
     const otherTab = createPublishFlows(publishDeps(() => ({ ...w.lib, title: "As that tab has it" }), { publishBase: () => w.site.base }));
     await otherTab.writeToFolder(w.fs);
-    await expectOneFullWrite(w);
+    expect(await w.editTitle("Second")).toEqual(NONE);
+    expect(w.store.error).toMatch(/changed outside Archie/); // its content is there, and its token is not yet
+    await w.store.saveProject();
+    await w.expectLikeFullWrite();
   });
 
   it("the last write had no bytes for an image", async () => {
