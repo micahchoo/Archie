@@ -74,6 +74,9 @@ export interface FsFile {
    * to a blob: URL when `file.resolveUrl` is absent or resolves to `undefined`.
    */
   resolveUrl?(): Promise<string | undefined>;
+  /** OPTIONAL: false when the bytes are not the ones that were stored. Only a zip knows it, from its checksums. The
+   *  bytes can still be read, and a damaged picture often shows in part, so it is the caller who decides. */
+  intact?(): Promise<boolean>;
 }
 
 export interface FsWritable {

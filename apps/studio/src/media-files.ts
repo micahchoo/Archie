@@ -65,9 +65,10 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
   const lost = new Set<string>(), large: string[] = [];
   const copy = async (name: string, alone: boolean): Promise<void> => {
    const own = nameThere(name)!;
-   const file = await from.getFile(name).then((f) => f.getFile()).catch(() => null);
+   const entry = await from.getFile(name).catch(() => null), file = await entry?.getFile().catch(() => null) ?? null;
    if (!alone && file !== null && file.size > COPY_ALONE) { large.push(name); return; }
-   let given = file !== null && file.size > 0;
+   // A file that was damaged on its way is not a copy of the picture. The one in the source stays, and the person hears of it.
+   let given = file !== null && file.size > 0 && await entry!.intact?.() !== false;
    if (given) {
     try {
      await writeInto(to, own, file!);

@@ -2,12 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { unzipSync } from "fflate";
 import {
   ZipStreamFilesystem,
-  crc32,
   dosDateTime,
   buildLocalHeader,
   buildCentralDirectoryEntry,
   buildEocdTail,
 } from "./zip-stream.js";
+import { crc32 } from "./crc32.js";
 import { ZipFilesystem } from "./zip.js";
 import { seedWritableFs } from "./conformance.js";
 import type { Filesystem } from "./seam.js";

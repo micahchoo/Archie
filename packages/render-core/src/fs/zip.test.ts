@@ -362,3 +362,27 @@ describe("ZipFilesystem.fromZip — hostile/truncated archives (friendly decode 
     );
   });
 });
+
+describe("ZipFilesystem: is a file as it was when the zip was made?", () => {
+  const PICTURE = Uint8Array.from({ length: 700 }, (_, i) => (i * i) % 251);
+  const intact = async (zip: Uint8Array, name: string) => (await (await ZipFilesystem.fromZip(zip).root()).getFile(name)).intact!();
+
+  it("yes for each file of a zip, stored or deflated, with a name in any letters, and before a comment at the end", async () => {
+    const zip = zipSync({ "a.png": [PICTURE, { level: 0 }], "b.png": [PICTURE, { level: 9 }], "Größe–写.png": [PICTURE, { level: 0 }] }, { comment: "made by hand" });
+    for (const name of ["a.png", "b.png", "Größe–写.png"]) expect(await intact(zip, name)).toBe(true);
+  });
+
+  it("no when bytes in it changed, and only for that file", async () => {
+    const zip = zipSync({ "a.png": [PICTURE, { level: 0 }], "b.png": [PICTURE, { level: 0 }] });
+    zip[1000]! ^= 1; // each file is 700 bytes and a short head
+    expect(await intact(zip, "a.png")).toBe(true);
+    expect(await intact(zip, "b.png")).toBe(false);
+  });
+
+  it("yes for a file that was written after the zip was opened", async () => {
+    const root = await ZipFilesystem.fromZip(zipSync({ "a.txt": PICTURE })).root(), file = await root.getFile("a.txt"), w = await file.writable();
+    await w.write("another text");
+    await w.close();
+    expect(await file.intact!()).toBe(true);
+  });
+});

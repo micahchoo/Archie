@@ -25,6 +25,7 @@
 // disk can't queue the whole archive back into RAM) and provides natural backpressure.
 
 import { strToU8 } from "fflate";
+import { crc32 } from "./crc32.js";
 import { bufferedWritable, concat } from "./buffered-writable.js";
 import { hasPath, joinRelative, listChildren } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
@@ -80,28 +81,6 @@ const ZIP64_EXTRA_TAG = 0x0001;
  * for how the injected-tiny-threshold tests stay under this ceiling on purpose, so all four readers
  * (including fflate's own) can still validate them.
  */
-
-/** IEEE 802.3 CRC-32 (the zip/gzip standard) — single-shot, since every entry here is a fully-
- *  materialized `Uint8Array` at commit time (no incremental/streaming variant is needed). Verified
- *  against the canonical check value in the test file: `crc32(ascii "123456789") === 0xcbf43926`. */
-let crc32Table: Uint32Array | undefined;
-function getCrc32Table(): Uint32Array {
-  if (crc32Table) return crc32Table;
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  crc32Table = t;
-  return t;
-}
-export function crc32(bytes: Uint8Array): number {
-  const t = getCrc32Table();
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = t[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 /** DOS date+time, packed into one 32-bit field (APPNOTE 4.4.6) — mirrors fflate's own packing formula
  *  (`esm/index.mjs:1902-1905`) exactly, but CLAMPS rather than throwing: this timestamp is synthetic

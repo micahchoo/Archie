@@ -3,9 +3,10 @@
 // (fflate). On non-Chromium the zip IS the canonical file: explicit Save = download the zip,
 // Open = pick it (the "Word-doc 2003" model). Directories are implicit (zip path prefixes).
 
-import { zipSync, unzipSync, type Unzipped, type Zippable, type UnzipFileInfo, type ZipOptions } from "fflate";
+import { strFromU8, zipSync, unzipSync, type Unzipped, type Zippable, type UnzipFileInfo, type ZipOptions } from "fflate";
 /** Unpack deflated bytes that have no header. For Studio's TIFF reader (tiff-inflate.ts there). */
 export { inflateSync as inflateRaw } from "fflate";
+import { crc32 } from "./crc32.js";
 import { bufferedWritable } from "./buffered-writable.js";
 import { hasPath, joinRelative, listChildren } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
@@ -161,6 +162,8 @@ function zipFormatError(limits: ZipFormatLimits): Error {
  */
 class ZipStore {
   readonly files = new Map<string, Uint8Array>();
+  /** What the opened zip says of its files. Not for one that was written since. */
+  sums = new Map<string, number>();
   private total = 0;
   constructor(private readonly maxBytes?: number) {}
   set(path: string, bytes: Uint8Array): void {
@@ -176,6 +179,7 @@ class ZipStore {
       }
     }
     this.files.set(path, bytes);
+    this.sums.delete(path);
   }
   delete(path: string): void {
     if (this.maxBytes !== undefined) this.total -= this.files.get(path)?.byteLength ?? 0;
@@ -203,6 +207,10 @@ class ZipFile implements FsFile {
   }
   async size(): Promise<number> {
     return this.store.files.get(this.path)?.byteLength ?? 0;
+  }
+  async intact(): Promise<boolean> {
+    const sum = this.store.sums.get(this.path), bytes = this.store.files.get(this.path);
+    return sum === undefined || bytes === undefined || crc32(bytes) === sum;
   }
 }
 
@@ -254,6 +262,28 @@ function zipDecodeError(detail: string): Error {
     `That file couldn't be opened: this doesn't look like a valid .archie.zip (${detail}). ` +
       `Choose a published .archie.zip exported from Archie.`,
   );
+}
+
+/** The checksum of each file, from the central directory (APPNOTE 4.3.12 and 4.3.14). fflate reads them and checks none
+ *  (its `unzipSync` says nothing of a file that changed). Empty when the directory is not where it should be. */
+function checksums(zip: Uint8Array): Map<string, number> {
+  const sums = new Map<string, number>(), v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  try {
+    let end = zip.length - 22; // a comment of up to 65,535 bytes can come after it
+    while (v.getUint32(end, true) !== 0x06054b50) end--;
+    let count = v.getUint16(end + 10, true), at = v.getUint32(end + 16, true);
+    if ((count === 0xffff || at === 0xffffffff) && v.getUint32(end - 20, true) === 0x07064b50) {
+      const large = Number(v.getBigUint64(end - 12, true));
+      count = Number(v.getBigUint64(large + 32, true));
+      at = Number(v.getBigUint64(large + 48, true));
+    }
+    for (; count > 0 && v.getUint32(at, true) === 0x02014b50; count--) {
+      const name = v.getUint16(at + 28, true);
+      sums.set(strFromU8(zip.subarray(at + 46, at + 46 + name), !(v.getUint16(at + 8, true) & 0x800)), v.getUint32(at + 16, true));
+      at += 46 + name + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+    }
+  } catch { /* past the end: what was read is good */ }
+  return sums;
 }
 
 export class ZipFilesystem implements Filesystem {
@@ -382,6 +412,7 @@ export class ZipFilesystem implements Filesystem {
       }
       fs.store.set(k, v);
     }
+    fs.store.sums = checksums(bytes);
     return fs;
   }
 }
