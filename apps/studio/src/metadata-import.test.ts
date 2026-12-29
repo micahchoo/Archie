@@ -15,6 +15,7 @@ import {
   resolveLicense,
   suggestMapping,
   suggestMatchColumn,
+  tagSeparatorsIn,
   type ColumnMapping,
   type FieldTarget,
   type ImportObject,
@@ -356,15 +357,18 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
     expect(plan.skipped[0]!.reason).toContain("license URL");
   });
 
-  it("a second row for an object already updated is skipped, naming the line that won", () => {
-    const plan = planMetadataImport(
-      "file,Object Title\nplate-01,First\nplate-01.jpg,Second\n",
-      mapping,
-      { objects: OBJECTS },
-    );
-    expect(plan.updates).toHaveLength(1);
-    expect(plan.updates[0]!.patch.label).toBe("First");
-    expect(plan.skipped[0]!.reason).toContain("line 2");
+  it("a name that the list has twice is never matched by itself, whichever row comes first", () => {
+    const plan = planMetadataImport("file,Object Title\nplate-01,First\nplate-02,Two\nplate-01.jpg,Second\n", mapping, { objects: OBJECTS });
+    expect(plan.updates.map((u) => u.patch.label)).toEqual(["Two"]);
+    expect(plan.repeated).toEqual({ rows: 2, items: 1 });
+    expect(plan.skipped.map((s) => s.row)).toEqual([2, 4]);
+    expect(plan.skipped[0]!.reason).toContain("lines 2 and 4");
+  });
+
+  it("two rows that say the same about an item are no question", () => {
+    const plan = planMetadataImport("file,Object Title\nplate-01,First\nplate-01.jpg,First\n", mapping, { objects: OBJECTS });
+    expect(plan.updates.map((u) => u.patch.label)).toEqual(["First"]);
+    expect(plan.repeated).toBeUndefined();
   });
 });
 
@@ -537,7 +541,7 @@ describe("the starter CSV round-trips through the planner", () => {
     it("takes a new value at the end, beside the others", () => {
       const [u] = withSubject(tagged("harbour"), (c) => `${c}|boats`).updates;
       expect(u!.patch.metadata!.map((e) => e.value)).toEqual(["harbour", "boats"]);
-      expect(u!.changes).toEqual([{ field: "Subject", from: "harbour", to: "harbour | boats" }]);
+      expect(u!.changes).toEqual([{ field: "Subject", from: "harbour", to: "harbour | boats", values: ["harbour", "boats"] }]);
     });
 
     it("says what goes, when the cell has fewer than the item: an old list had only the first", () => {
@@ -576,3 +580,120 @@ describe("the starter CSV round-trips through the planner", () => {
 function METADATA_TEMPLATE_HEADER(): string[] {
   return buildMetadataCsvTemplate([]).trim().split(",");
 }
+
+// --- a list of the whole archive ---------------------------------------------------------------
+
+describe("a list for many exhibits, where every folder has an IMG_001", () => {
+  const PHOTOS = [1, 2].map((n) => obj({ id: `p${n}`, source: `/assets/p${n}-IMG_00${n}.jpg`, label: `IMG_00${n}` }));
+  const exhibit = { title: "1961 Choir Outing", slug: "1961-choir-outing" };
+  const plan = (csv: string, over: { exhibit?: typeof exhibit } = { exhibit }) => {
+    const rows = parseCsv(csv), header = rows[0]!;
+    return planMetadataImport(rows, { targets: suggestMapping(header), matchColumn: suggestMatchColumn(header, "filename"), matchKey: "filename" }, { objects: PHOTOS, ...over });
+  };
+  const LIST = (head: string, folder = (f: string) => f) => `${head},File name,Title
+${folder("1922 First Communion")},IMG_001.jpg,Communion one
+${folder("1922 First Communion")},IMG_002.jpg,Communion two
+${folder("1961 Choir Outing")},IMG_001.jpg,Choir one
+${folder("1961 Choir Outing")},IMG_002.jpg,Choir two
+${folder("1979 Fair")},IMG_003.jpg,Fair three
+`;
+  const titles = (p: ReturnType<typeof plan>) => p.updates.map((u) => u.patch.label);
+
+  it.each([
+    ["the exhibit's title", LIST("Folder")],
+    ["a path that ends in it", LIST("Path", (f) => `D:\\Scans\\${f}`)],
+    ["its address", LIST("Exhibit", (f) => f.toLowerCase().replaceAll(" ", "-"))],
+    ["a column with any name", LIST("Occasion")],
+  ])("uses the rows of this exhibit: %s", (_, csv) => {
+    const p = plan(csv);
+    expect(titles(p)).toEqual(["Choir one", "Choir two"]);
+    expect(p.chosen).toMatchObject({ rows: 2, others: 3 });
+    expect(p.skipped).toEqual([]);
+    expect(p.repeated).toBeUndefined();
+  });
+
+  it("the folder can stand before the file name in the same cell", () => {
+    const p = plan("File name,Title\n1922/IMG_001.jpg,Communion one\n1961 Choir Outing/IMG_001.jpg,Choir one\n");
+    expect(titles(p)).toEqual(["Choir one"]);
+    expect(p.chosen).toEqual({ rows: 1, others: 1, column: "File name", value: "1961 Choir Outing" });
+  });
+
+  it("without a column that names it, the repeated names are left out", () => {
+    for (const p of [plan(LIST("Folder"), {}), plan(LIST("Folder"), { exhibit: { title: "The coach trip", slug: "coach-trip" } })]) {
+      expect(p.updates).toEqual([]);
+      expect(p.repeated).toEqual({ rows: 4, items: 2 });
+      expect(p.chosen).toBeUndefined();
+    }
+  });
+
+  it("a name that comes once, but in the folder of another exhibit, is not for this item", () => {
+    const p = plan("Folder,File name,Title\n1922,IMG_001.jpg,Communion one\n1961 Choir Outing,IMG_002.jpg,Choir two\n");
+    expect(titles(p)).toEqual(["Choir two"]);
+  });
+
+  it("a word that is by chance the title takes no rows away when no name comes twice", () => {
+    const p = plan("File name,Title,Type\nIMG_001.jpg,One,1961 choir outing\nIMG_002.jpg,Two,Photo\n");
+    expect(titles(p)).toEqual(["One", "Two"]);
+  });
+
+  it("a row with no folder is not counted for another exhibit", () => {
+    const p = plan("Folder,File name,Title\n1961 Choir Outing,IMG_001.jpg,One\n,IMG_002.jpg,Two\n");
+    expect(titles(p)).toEqual(["One"]);
+    expect(p.chosen).toBeUndefined();
+    expect(p.skipped).toEqual([{ row: 3, reason: "“Folder” is empty" }]);
+  });
+});
+
+describe("several tags in one cell", () => {
+  const item = obj({ id: "o1", source: "/assets/o1-a.jpg", label: "a" });
+  const run = (cell: string, tagSeparator?: "" | ";" | ",", head = "Keywords", objects = [item]) => {
+    const rows = [["file", head], ["a", cell]];
+    return planMetadataImport(rows, { targets: suggestMapping(rows[0]!), matchColumn: 0, matchKey: "filename", ...(tagSeparator !== undefined ? { tagSeparator } : {}) }, { objects });
+  };
+  const values = (p: ReturnType<typeof run>) => p.updates[0]?.patch.metadata?.map((m) => m.value);
+
+  it("are split at the sign that was chosen, and the preview has them apart", () => {
+    const p = run("choir outing; people; winter", ";");
+    expect(values(p)).toEqual(["choir outing", "people", "winter"]);
+    expect(p.updates[0]!.changes[0]!.values).toEqual(["choir outing", "people", "winter"]);
+    expect(values(run("choir outing; people", ""))).toEqual(["choir outing; people"]);
+  });
+
+  it("no other field is split", () => {
+    expect(values(run("Doyle, Mary; Hession, Tom", ";", "Creator"))).toEqual(["Doyle, Mary; Hession, Tom"]);
+  });
+
+  it("a tag that the item has already stays whole", () => {
+    const has = { ...item, metadata: [{ property: "dcterms:subject", value: "bread; butter" }] };
+    expect(run("bread; butter", ";", "Keywords", [has]).unchanged).toBe(1);
+  });
+
+  it("the sign is found in the tag columns: ; is used, a comma is only offered, and a list with | needs neither", () => {
+    const of = (...cells: string[]) => tagSeparatorsIn([["Creator", "Tags"], ...cells.map((c) => ["Doyle, M; x", c])], [{ kind: "dcterms", property: "dcterms:creator" }, { kind: "dcterms", property: "dcterms:subject" }]);
+    expect(of("a; b", "c")).toEqual({ found: [";"], first: ";", example: "a; b" });
+    expect(of("Churches, Medieval")).toEqual({ found: [","], first: "", example: "Churches, Medieval" });
+    expect(of("a, b", "a; b")).toEqual({ found: [";", ","], first: ";", example: "a; b" });
+    expect(of("a; b", "c | d")).toBeNull();
+    expect(of("a")).toBeNull();
+  });
+});
+
+it("the everyday names of a date and of tags are recognised", () => {
+  for (const name of ["Date taken", "Date_taken", "Taken", "Year", "Photo date", "Date of photograph", "When"]) {
+    expect(suggestMapping([name]), name).toEqual([{ kind: "dcterms", property: "dcterms:date" }]);
+  }
+  expect(suggestMapping(["Date taken", "Date"]).map((t) => t.kind)).toEqual(["ignore", "dcterms"]); // one date, not two
+  expect(suggestMapping(["Tags"])).toEqual([{ kind: "dcterms", property: "dcterms:subject" }]);
+});
+
+describe("the starter list has the author's own file name", () => {
+  const name = (o: ImportObject) => parseCsv(buildMetadataCsvTemplate([o]))[1]![1];
+  const ID = "01J8ZQ4Y7N3K5M6P8R9S0T1V2W";
+  it.each<[string, ImportObject]>([
+    ["IMG_001.jpg", obj({ id: ID, source: `/assets/${ID}-IMG_001.jpg`, label: "Choir one" })],
+    ["IMG_001.jpg", obj({ id: "another-id", source: `/assets/${ID}-IMG_001.jpg` })],
+    ["Mrs Doyle’s gate.jpg", obj({ id: ID, source: `/assets/${ID}-Mrs_Doyle_s_gate.jpg`, label: "Mrs Doyle’s gate" })],
+    ["scan.JPG", { ...obj({ id: ID, source: `/assets/${ID}-scan.jpg` }), provenance: { originalName: `${ID}-scan.JPG` } }],
+    ["info.json", obj({ id: ID, source: "https://example.org/iiif/9/info.json" })],
+  ])("%s", (want, o) => expect(name(o)).toBe(want));
+});

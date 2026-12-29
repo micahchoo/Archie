@@ -46,6 +46,7 @@ import {
   isHttpUrl,
 } from "@render/core";
 import { csvCell, parseCsv } from "./csv-import.js";
+import { slugify } from "./slug.js";
 
 // ---------------------------------------------------------------------------------------------
 // The mapping model
@@ -87,7 +88,11 @@ export interface ColumnMapping {
   /** The index of the column holding the match key. */
   matchColumn: number;
   matchKey: MatchKey;
+  /** The sign between the tags of one cell, besides `|`. Only tags have it: a comma or a semicolon can be part of a name. */
+  tagSeparator?: TagSeparator;
 }
+
+export type TagSeparator = "" | ";" | ",";
 
 /** What the planner needs to know about one object to match it and to compute a minimal patch. */
 export interface ImportObject extends RightsFields {
@@ -97,6 +102,7 @@ export interface ImportObject extends RightsFields {
   summary?: string;
   /** The preserved-original storage name, when the object was imported with one. */
   originalName?: string;
+  provenance?: { originalName?: string };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -122,6 +128,8 @@ export interface PlannedChange {
   /** The stored value this would replace, absent when the field is empty today. */
   from?: string;
   to: string;
+  /** Each value apart, when there are several: `to` alone cannot show if "a; b" is one tag or two. */
+  values?: string[];
   /** How many values the item loses, when the cell has fewer of them than the item. The dialog must say it. */
   removes?: number;
 }
@@ -141,6 +149,10 @@ export interface MetadataImportPlan {
   unchanged: number;
   /** Per-row reasons, numbered as the SPREADSHEET shows them. */
   skipped: { row: number; reason: string }[];
+  /** The list has rows for other exhibits too, and one column says which rows are for this one. */
+  chosen?: { rows: number; others: number; column: string; value: string };
+  /** Rows that were left out, because several different ones fit one item. */
+  repeated?: { rows: number; items: number };
   /** Set when the FILE could not be read at all — no header, or a match column that isn't there. A
    *  refusal of this kind is not a row-level skip: no row could have been read either way. */
   refusal?: string;
@@ -172,11 +184,23 @@ export function filenameKeysOf(o: ImportObject): { exact: string[]; loose: strin
   const raws = [o.label, basename(o.source), o.originalName ? basename(o.originalName) : ""].filter((s) => s !== "");
   const exact = raws.map(lower);
   const loose = raws.flatMap((r) => {
-    const noExt = stripExt(r);
-    const noPrefix = r.startsWith(`${o.id}-`) ? r.slice(o.id.length + 1) : "";
+    const noExt = stripExt(r), own = withoutId(o, r);
+    const noPrefix = own === r ? "" : own;
     return [noExt, noPrefix, noPrefix ? stripExt(noPrefix) : ""].filter((s) => s !== "");
   }).map(lower);
   return { exact: dedupe(exact), loose: dedupe(loose.filter((l) => !exact.includes(l))) };
+}
+
+/** Storage puts an id before the name of a file. A copy of an item has a new id, and its file keeps the old one. */
+const withoutId = (o: ImportObject, name: string): string =>
+  name.startsWith(`${o.id}-`) ? name.slice(o.id.length + 1) : name.replace(/^[0-9A-HJKMNP-TV-Z]{26}-/, "");
+
+/** The name of the file as the author had it. Storage writes "_" for a space or an accent, and the first title of an item
+ *  still has them. */
+function ownFileName(o: ImportObject): string {
+  const name = withoutId(o, basename(o.originalName ?? o.provenance?.originalName ?? o.source));
+  const written = o.label + name.slice(stripExt(name).length);
+  return written.replace(/[^a-zA-Z0-9._-]/g, "_") === name ? written : name;
 }
 
 function dedupe(xs: string[]): string[] {
@@ -387,11 +411,36 @@ export function suggestMapping(header: readonly string[]): FieldTarget[] {
     if (/^(description|summary|caption|abstract|notes?)$/.test(h)) return { kind: "native", field: "summary" } as const;
     if (/^(rights|license|licence|rights statement)$/.test(h)) return { kind: "native", field: "rights" } as const;
     if (/^(credit|attribution|credit line|courtesy)$/.test(h)) return { kind: "native", field: "credit" } as const;
-    const property = matchDctermsProperty(raw);
+    const property = matchDctermsProperty(raw) ?? everydayProperty(h, header);
     if (property && !METADATA_EXCLUDED_PROPERTIES.has(property)) return { kind: "dcterms", property } as const;
     return { kind: "ignore" } as const;
   });
 }
+
+const EVERYDAY_DATE = /^(date[ _](taken|made|of (the )?(photo|photograph|picture|image|item))|(photo|picture|image)[ _]date|taken( on)?|when|year)$/;
+/** What people call a column in a list of their own. A second date column would give each item two dates, so it is left alone. */
+function everydayProperty(name: string, header: readonly string[]): "dcterms:date" | "dcterms:subject" | undefined {
+  if (/^(tags?|keyword|subjects|topics)$/.test(name)) return "dcterms:subject";
+  if (!EVERYDAY_DATE.test(name)) return undefined;
+  const dates = header.map(lower).filter((h) => h === "date" || EVERYDAY_DATE.test(h));
+  return (dates.includes("date") ? "date" : dates[0]) === name ? "dcterms:date" : undefined;
+}
+
+/**
+ * The signs that can stand between the tags of one cell. `first` is the one to begin with: a semicolon has hardly another use
+ * in a tag, but a comma has ("Churches, Medieval"), so that one is only offered. Null when there is nothing to ask: the list
+ * uses `|`, which always splits, or each cell has one tag.
+ * Prior art: Tropy splits typed tags at ; and , only when the person asks for it (tag/adder.js); Omeka's CSV Import and
+ * OpenRefine ask for the sign.
+ */
+export function tagSeparatorsIn(rows: readonly (readonly string[])[], targets: readonly FieldTarget[]): { found: TagSeparator[]; first: TagSeparator; example: string } | null {
+  const cells = rows.slice(1).flatMap((row) => row.filter((_, i) => isTags(targets[i])));
+  if (cells.some((c) => c.includes("|"))) return null;
+  const found = ([";", ","] as const).filter((sign) => cells.some((c) => splitAt(c, sign).length > 1));
+  return found.length === 0 ? null : { found, first: found[0] === ";" ? ";" : "", example: cells.find((c) => splitAt(c, found[0]!).length > 1)!.trim() };
+}
+const isTags = (t: FieldTarget | undefined) => t?.kind === "dcterms" && t.property === "dcterms:subject";
+export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign)).map(plain).filter((v) => v !== "");
 
 /** The column a match key would most likely live in, or -1. Same reasoning as {@link suggestMapping}. */
 export function suggestMatchColumn(header: readonly string[], key: MatchKey): number {
@@ -407,6 +456,8 @@ export function suggestMatchColumn(header: readonly string[], key: MatchKey): nu
 /** Everything the planner needs about the exhibit. */
 export interface MetadataImportContext {
   objects: readonly ImportObject[];
+  /** To find the rows of this exhibit in a list of the whole archive. */
+  exhibit?: { title: string; slug: string };
   /** Lines above the header, such as the name of the list, so that a report names the line that the person sees. */
   above?: number;
 }
@@ -435,42 +486,101 @@ export function planMetadataImport(source: string | readonly (readonly string[])
 
   const updates: PlannedUpdate[] = [];
   const skipped: MetadataImportPlan["skipped"] = [];
-  // One object per import run, even if the sheet names it twice: the second row would otherwise plan
-  // against a pre-merge snapshot and silently lose the first row's values.
-  const claimed = new Map<string, number>();
   let unchanged = 0;
 
+  const all: ListRow[] = [];
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r]!;
     if (cells.every((c) => c.trim() === "")) continue; // an empty line in the sheet
-    const line = r + 1 + (ctx.above ?? 0);
-    const cell = (i: number) => (cells[i] ?? "").trim();
+    all.push({ line: r + 1 + (ctx.above ?? 0), cells, match: matchRow(index, cells[mapping.matchColumn] ?? "") });
+  }
+  const own = rowsOfExhibit(all, header, mapping, ctx.exhibit);
+  for (const { line } of own.unnamed) skipped.push({ row: line, reason: `“${own.chosen!.column}” is empty` });
 
-    const match = matchRow(index, cell(mapping.matchColumn));
+  // A name that comes twice says nothing: camera names are the same in every folder, and the first row is as likely to be
+  // the wrong one. Rows that say the same are one row.
+  const said = (row: ListRow) => JSON.stringify(targets.map((t, i) => (t.kind === "ignore" ? "" : (row.cells[i] ?? "").trim())));
+  const repeated = { rows: 0, items: 0 };
+  const fits = byItem(own.rows);
+  for (const [id, group] of fits) {
+    if (new Set(group.map(said)).size === 1) fits.set(id, group.slice(0, 1));
+    else { repeated.rows += group.length; repeated.items++; }
+  }
+
+  for (const row of own.rows) {
+    const { line, match } = row;
+    const cell = (i: number) => (row.cells[i] ?? "").trim();
+    const name = cell(mapping.matchColumn);
     if (match.kind === "none") {
-      const raw = cell(mapping.matchColumn);
-      skipped.push({ row: line, reason: raw === "" ? "no item named in the match column" : `no item matches “${raw}”` });
+      skipped.push({ row: line, reason: name === "" ? "no item named in the match column" : `no item matches “${name}”` });
       continue;
     }
     if (match.kind === "ambiguous") {
-      skipped.push({ row: line, reason: `“${cell(mapping.matchColumn)}” matches ${match.count} items — pick a column that names each one once` });
+      skipped.push({ row: line, reason: `“${name}” matches ${match.count} items — pick a column that names each one once` });
       continue;
     }
-    const object = byId.get(match.objectId)!;
-    const firstLine = claimed.get(object.id);
-    if (firstLine !== undefined) {
-      skipped.push({ row: line, reason: `“${object.label}” was already updated from line ${firstLine}` });
+    const object = byId.get(match.objectId)!, group = fits.get(object.id)!;
+    if (group.length > 1) {
+      const lines = group.map((g) => g.line), few = lines.slice(0, 3);
+      skipped.push({ row: line, reason: `“${name}” is in the list ${lines.length} times (lines ${lines.length > 3 ? `${few.join(", ")}, …` : `${few.slice(0, -1).join(", ")} and ${few.at(-1)}`})` });
       continue;
     }
+    if (group[0] !== row) { skipped.push({ row: line, reason: `says the same as line ${group[0]!.line}` }); continue; }
 
-    const built = buildObjectPatch(object, targets, cell);
+    const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "");
     if (built.error) { skipped.push({ row: line, reason: built.error }); continue; }
-    claimed.set(object.id, line);
     if (built.changes.length === 0) { unchanged++; continue; }
     updates.push({ row: line, objectId: object.id, objectLabel: object.label, patch: built.patch, changes: built.changes });
   }
 
-  return { updates, unchanged, skipped };
+  skipped.sort((a, b) => a.row - b.row);
+  return {
+    updates, unchanged, skipped,
+    ...(own.chosen && own.chosen.others > 0 ? { chosen: own.chosen } : {}),
+    ...(repeated.rows > 0 ? { repeated } : {}),
+  };
+}
+
+interface ListRow { line: number; cells: readonly string[]; match: MatchResult }
+
+function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
+  const groups = new Map<string, ListRow[]>();
+  for (const row of rows) {
+    if (row.match.kind !== "one") continue;
+    const group = groups.get(row.match.objectId);
+    if (group) group.push(row); else groups.set(row.match.objectId, [row]);
+  }
+  return groups;
+}
+
+const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
+
+/**
+ * The rows of this exhibit in a list of the whole archive: those where one column has its title or its address, alone or as a
+ * part of a path. A column that is called a folder is always used, because a name that comes once can also be of another
+ * folder. Any other column is used only when names come twice and it leaves each of them once: a tag can be the title too.
+ * An id and a whole path name one item in the archive, so they need none of this.
+ */
+function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: ColumnMapping, exhibit: MetadataImportContext["exhibit"]): { rows: ListRow[]; unnamed: ListRow[]; chosen?: NonNullable<MetadataImportPlan["chosen"]> } {
+  const as = { rows, unnamed: [] };
+  if (!exhibit || (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier")) return as;
+  const names = (cell: string) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
+  const twice = (some: ListRow[]) => [...byItem(some).values()].some((g) => g.length > 1);
+  const repeats = twice(rows);
+  const columns = header.map((h, i) => ({ i, h, folder: FOLDER_COLUMN.test(lower(h)) })).sort((a, b) => Number(b.folder) - Number(a.folder));
+  for (const { i, h, folder } of columns) {
+    if (!folder && !repeats) break;
+    const parts = (row: ListRow) => {
+      const cell = (row.cells[i] ?? "").trim(), path = cell.split(/[\\/]/);
+      return i === mapping.matchColumn ? path.slice(0, -1) : [cell, ...path]; // its last part is the file
+    };
+    const named = (row: ListRow) => parts(row).find(names);
+    const mine = rows.filter((row) => named(row) !== undefined);
+    if (mine.length === 0 || (!folder && (twice(mine) || byItem(mine).size === 0))) continue;
+    const unnamed = i === mapping.matchColumn ? [] : rows.filter((row) => (row.cells[i] ?? "").trim() === "");
+    return { rows: mine, unnamed, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: h.trim() || `Column ${i + 1}`, value: named(mine[0]!)!.trim() } };
+  }
+  return as;
 }
 
 /**
@@ -483,6 +593,7 @@ function buildObjectPatch(
   object: ImportObject,
   targets: readonly FieldTarget[],
   cell: (i: number) => string,
+  tagSeparator: TagSeparator,
 ): { patch: ObjectFieldsPatch; changes: PlannedChange[]; error?: string } {
   const patch: ObjectFieldsPatch = {};
   const changes: PlannedChange[] = [];
@@ -494,7 +605,11 @@ function buildObjectPatch(
     const value = cell(c);
     if (value === "") continue; // contract 3: a blank cell says nothing
 
-    if (target.kind === "dcterms") { dcIncoming.push({ property: target.property, value }); continue; }
+    if (target.kind === "dcterms") {
+      const whole = tagSeparator === "" || !isTags(target) || valuesOf(object.metadata, target.property).includes(plain(value)); // or a tag of the item would fall apart
+      dcIncoming.push({ property: target.property, value: whole ? value : joinValues(splitAt(value, tagSeparator)) });
+      continue;
+    }
 
     switch (target.field) {
       case "label":
@@ -541,6 +656,7 @@ function buildObjectPatch(
         field: targetLabel({ kind: "dcterms", property }),
         ...(now.length > 0 ? { from: now.join(" | ") } : {}),
         to: after.join(" | "),
+        ...(after.length > 1 ? { values: after } : {}),
         ...(after.length < now.length ? { removes: now.length - after.length } : {}),
       });
     }
@@ -576,7 +692,7 @@ export function buildMetadataCsvTemplate(objects: readonly ImportObject[]): stri
   for (const o of objects) {
     lines.push([
       o.id,
-      basename(o.source),
+      ownFileName(o),
       o.label,
       o.summary ?? "",
       dc(o, "creator"),

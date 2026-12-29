@@ -129,6 +129,36 @@ test.describe("the list, however a person has it", () => {
     await shot(page, "fewer-390");
   });
 
+  test("a list of the whole archive: only the rows of this exhibit are used, and tags with ; are apart", async ({ page }) => {
+    const dialog = await openDialog(page);
+    const take = (csv: string) => dialog.locator("input[type=file]").setInputFiles({ name: "whole-parish.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    const list = (folder: string) => `${folder},File name,Title,Date taken,Keywords\n1922,herbal.png,First Communion,1922,\nVoynich,herbal.png,The herbal page,1961,plants; people; winter\n1979,script.png,The fair,1979,fair\n`;
+    await take(list("Folder"));
+    await expect(dialog.getByText("Used the 1 row whose Folder is “Voynich”.")).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText("2 other rows are for other exhibits.")).toBeVisible();
+    await expect(dialog.getByText(/^1 to update · 0 already match · 0 skipped/)).toBeVisible();
+    await expect(dialog.getByText("“plants; people; winter” becomes 3 tags.")).toBeVisible();
+    await expect(dialog.locator(".values > span")).toHaveText(["plants", "people", "winter"]);
+    await expect(dialog.locator("table.preview").getByRole("cell", { name: "1961", exact: true })).toBeVisible();
+    await shot(page, "whole");
+    await dialog.getByLabel("Between the tags of one cell stands").selectOption("");
+    await expect(dialog.locator("table.preview").getByRole("cell", { name: "plants; people; winter" })).toBeVisible();
+    await dialog.getByLabel("Between the tags of one cell stands").selectOption(";");
+
+    await dialog.getByRole("button", { name: "Use another list" }).click();
+    await take(list("Folder").replace("Voynich", "1961"));
+    await expect(dialog.getByText("Left out 2 rows: a name is in the list more than once, and no column says which rows are for “voynich”.")).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(dialog.getByText(/^Left out 2 rows/)).toBeInViewport({ ratio: 1 });
+    await shot(page, "twice-390");
+
+    await dialog.getByRole("button", { name: "Use another list" }).click();
+    await take(list("Folder"));
+    await shot(page, "whole-390");
+    await dialog.getByRole("button", { name: "Import 1 item" }).click();
+    await expectStored(page, "The herbal page");
+  });
+
   test("a CSV with semicolons and Windows letters", async ({ page }) => {
     const dialog = await openDialog(page);
     await dialog.locator("input[type=file]").setInputFiles(real("semicolon-1252.csv"));

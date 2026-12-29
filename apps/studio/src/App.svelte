@@ -2532,7 +2532,7 @@
     {#if metadataImportOpen && MetadataImportLazy.current}
     <MetadataImportLazy.current
       open={metadataImportOpen}
-      exhibitName={vs.currentExhibit.title}
+      exhibit={vs.currentExhibit}
       objects={vs.OBJECTS}
       onapply={applyMetadataImport}
       onclose={() => (metadataImportOpen = false)}
