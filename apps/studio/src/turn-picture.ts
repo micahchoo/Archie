@@ -32,7 +32,7 @@ import { openExhibitAnnotationsDir, removeOwnMedia, type ObjectMeta } from "./st
 import type { StructureSession } from "./structure-session.svelte.js";
 import { readMoving } from "./stopped-move.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
-import { isOn, rememberTurn } from "./turned-places.js";
+import { rememberTurn } from "./turned-places.js";
 import type { Act } from "./undo-line.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 
@@ -60,6 +60,8 @@ export interface TurnHereDeps extends TurnDeps {
   fileGone: (slug: string, id: string, name: string) => void;
   draw?: (file: Blob, how: BakeOptions) => Promise<BakedMaster>;
 }
+
+const isOn = ({ target }: Pick<AnnotationRecord, "target">, canvas: string): boolean => (typeof target === "string" ? target : target.source) === canvas;
 
 /** What of an item changes with its picture. */
 type Picture = Pick<ObjectMeta, "source" | "width" | "height" | "thumbnail" | "format" | "provenance" | "turned">;
@@ -205,7 +207,13 @@ export function createPictureTurns(deps: TurnHereDeps) {
         }
         all.push(open = it);
         // From here nothing waits until all of it is on the screen, so no edit comes in between.
-        rememberTurn({ item: id, canvas, ...size, quarter });
+        rememberTurn({
+          note: (n) => {
+            const target = isOn(n, canvas) ? turnTarget(n.target, size.width, size.height, quarter).value : n.target;
+            return target === n.target ? n : { ...n, target };
+          },
+          section: (s) => (s.objectId === id && s.start !== undefined ? { ...s, start: turnFragment(s.start, size.width, size.height, quarter).value } : s),
+        });
         deps.wire.relocate(placeIn(it));
         deps.structure.change(slug, startIn(it));
         if (Object.keys(it.sections).length > 0) deps.lib.patchExhibit(slug, { sections: turnedSections(exhibit!.sections, id, it.sections) });
