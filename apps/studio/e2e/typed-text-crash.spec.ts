@@ -351,6 +351,39 @@ test("a normal close after a correction says nothing; an erased letter, Escape a
   await expect(status(page)).toHaveText("Saved · only in this browser");
 });
 
+test("the tab crashes just after a section was left, before the library has it: all its words are there", async ({ page: first, context }) => {
+  let page = first;
+  await openLocalArticle(page);
+  await toNarrative(page);
+  const narrative = page.url();
+  await typeInto(passageOf(page, 1), "One.");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => file(page)).toBeNull();
+  await page.evaluate(() => {
+    const open = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...args) {
+      if (this.name.startsWith("library") || (this.name === "typing.json" && (window as any).noMore)) return new Promise(() => {}); // the kill comes first
+      return open.apply(this, args);
+    };
+  });
+  await passageOf(page, 1).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Two thr");
+  await expect.poll(() => file(page)).toContain("Two thr");
+  await page.evaluate(() => { (window as any).noMore = true; });
+  await page.keyboard.type("ee four.");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(async () => {
+    const walk = async (dir: any): Promise<string> => { let all = ""; for await (const e of dir.values()) all += e.kind === "directory" ? await walk(e) : dir.name === "history" ? await e.getFile().then((f: File) => f.text()).catch(() => "") : ""; return all; }; // one that is being written cannot be read: the next look has it
+    return walk(await navigator.storage.getDirectory());
+  })).toContain("Two three four.");
+  await page.evaluate(() => localStorage.removeItem("archie.typed")); // a killed browser had not written it to the disk
+  await crash(page);
+  page = await startAgain(context, narrative);
+  await expect(passageOf(page, 1)).toHaveText("One. Two three four.");
+  await expect(lost(page)).toHaveCount(0);
+});
+
 // The section history can have a version after the one that library.json names, and the words that a start puts into
 // library.json can be newer still. So a later version alone does not say that they are old.
 test("the library cannot be stored, a section is left and written in again, and the tab crashes: the last words are there", async ({ page: first, context }) => {

@@ -1,5 +1,5 @@
 // What a start does with the words that were in a field when the last page crashed. The store is real, over memory.
-import { AnnotationSession, asClientId, tagsOf, commentTextOf, type LogicalId } from "@render/core";
+import { AnnotationSession, appendEditSection, appendNewSection, asClientId, asExhibitId, sectionKey, tagsOf, commentTextOf, writeStructure, type LogicalId } from "@render/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { saveLastBinding } from "./binding.js";
 import { bootLibrary } from "./library-boot.js";
@@ -7,7 +7,7 @@ import { forgetLinkForTests, storedLink } from "./link-record.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
-import { loadLibraryMeta, openExhibitAnnotationsDir, saveLibraryMeta, type ExhibitMeta, type LibraryMeta } from "./store.js";
+import { loadLibraryMeta, openExhibitAnnotationsDir, openExhibitStructureDir, saveLibraryMeta, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
 import { forgetLost, typing, type Draft } from "./typing-draft.svelte.js";
@@ -178,6 +178,58 @@ it("a mark that is older than the file, or whose age is not known, takes nothing
     await start();
     expect([commentTextOf((await notes()).conflictHeads(id)[0]!), lost()]).toEqual(["Old and new", []]);
   }
+});
+
+/** The history of section s1: its first words at 1, and each later wording at its time. */
+async function history(...later: [at: number, prose: string][]): Promise<void> {
+  const key = sectionKey(asExhibitId("ex-a"), "s1");
+  let { log } = appendNewSection([], { key, order: "m", objectId: "o1", title: "Title", prose: "Text", lastEditor: alice, now: 1 });
+  for (const [now, prose] of later) ({ log } = appendEditSection(log, key, { prose, lastEditor: alice, now }));
+  await writeStructure((await openExhibitStructureDir("a"))!, "working", log);
+}
+const prose = (ex: ExhibitMeta) => ex.sections![0]!.prose;
+
+it("killed just after a section was left: its history has all the words, and the file only the first of them", async () => {
+  await store();
+  await history([2_000, "Text one two three"]);
+  keep(draft("section s1 prose o1", "Text", "Text one tw", { at: 1_800 }));
+  expect([prose(await start()), lost()]).toEqual(["Text one two three", []]);
+});
+
+it("the first section, left and killed: it is made with the words that its history has", async () => {
+  await store({ ...EXHIBIT, sections: [] });
+  await history([2_000, "Text one"]);
+  keep(draft("section s1 prose o1", "", "Te", { at: 0 }));
+  expect(prose(await start())).toBe("Text one");
+});
+
+it("words that are newer than the history of the section come back, also after an older correction of it", async () => {
+  await store();
+  await history([2_000, "Text one"]);
+  keep(draft("section s1 prose o1", "Text", "Text one two", { at: 3_000 }));
+  expect(prose(await start())).toBe("Text one two");
+});
+
+it("the section was changed in another way after the words: they come back", async () => {
+  await store();
+  await history([2_000, "Text"]);
+  keep(draft("section s1 prose o1", "Text", "Text one", { at: 1_800 }));
+  expect(prose(await start())).toBe("Text one");
+});
+
+it("the words of a section were stored, and Undo took them away: they stay away", async () => {
+  await store();
+  await history([2_000, "Text one"], [3_000, "Text"]);
+  keep(draft("section s1 prose o1", "Text", "Text one", { at: 1_800 }));
+  expect([prose(await start()), lost()]).toEqual(["Text", []]);
+});
+
+it("the mark of a field that was left again is newer than the history", async () => {
+  await store();
+  await history([2_000, "Text one"]);
+  keep(draft("section s1 prose o1", "Text", "Text on", { at: 1_800 }));
+  leave(draft("section s1 prose o1", "Text", "Text one two", { at: 2_300 }));
+  expect(prose(await start())).toBe("Text one two");
 });
 
 it("words that were taken back to the stored text make no edit", async () => {
