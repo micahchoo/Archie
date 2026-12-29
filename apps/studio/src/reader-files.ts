@@ -15,6 +15,10 @@ const font = async (name: string): Promise<ArrayBuffer> => (await read(`fonts/${
 /** The fonts inside their declarations, for the one-file export. */
 export const inlineFonts = (): Promise<string> => neededPart(singleFileFonts(font));
 
+/** The reader as one script, for the one-file export. The libraries in it come from the files of the site's reader. */
+export const oneFileReader = (): Promise<string> => neededPart(Promise.all([import("@render/archie-viewer/one-file"), import("@render/archie-viewer/single?raw")])
+  .then(([{ oneFile }, bundle]) => oneFile(bundle.default, async (name) => (await read(folder + name)).text())));
+
 /** Every file that goes into `_viewer/`. All of them or an error: a part that is missing fails in the visitor's hands. */
 export async function readerFiles(): Promise<ViewerBundleFiles> {
   const scripts = Promise.all(names.map(async (name) => [name, await (await read(folder + name)).text()] as const));

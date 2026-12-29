@@ -323,7 +323,7 @@ and others) are gone: no guide named them.
 
 - **What ships where.** A published site, Studio's preview and the CDN have the same files, `dist/`, unchanged: an entry
   and parts that load when a visitor needs them. A published site also gets the fonts and their licences. The one-file export has `dist-single/`, because a page from
-  `file://` cannot load a module. So the first page of a published site loads 91 KB of code in place of 131 KB.
+  `file://` cannot load a module. The libraries in it that `dist/` has too are put in at the export (`src/one-file.ts`). So the first page of a published site loads 91 KB of code in place of 131 KB.
 - **`whole-page`.** On `viewer.html` the reader is the page, so the address, the title and Back are its own. An embed
   never touches them. The attribute is an addition that ADR-0021 permits.
 - **Publishing again** writes the new reader, then removes the scripts in `_viewer/` that Archie wrote and that the new

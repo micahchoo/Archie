@@ -1,6 +1,7 @@
 // Builds <archie-viewer>: the Svelte components of packages/reader as one custom element.
 //   dist/         ES modules in parts, for a site and for jsDelivr. scripts/sync-dist.mjs copies it to the root.
-//   dist-single/  one classic script, for an export that opens from file://, where a browser loads no module.
+//   dist-single/  one classic script, for an export that opens from file://, where a browser loads no module. The
+//                 libraries that dist/ has too are not in it: src/one-file.ts puts them in at the export.
 // Both are committed: Studio puts these bytes into every site and every export that it makes, and no release stands
 // between a merge and that. So `--check` fails when they are not what this source builds. It writes nothing, and holds
 // the sizes against bundle-size.json. Only `--update` moves that file, never a plain build:
@@ -10,6 +11,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { oneFile } from "./src/one-file.ts";
 import { drawingInputs, eagerOutputs, partsByPlace, zipInFirstLoad } from "./bundle-facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -82,13 +84,13 @@ const withoutZip = {
   },
 };
 
-async function bundle(entry, options) {
+async function bundle(entry, { plugins = [], ...options }) {
   const { metafile, outputFiles } = await esbuild.build({
     entryPoints: [join(HERE, "src", entry)],
     absWorkingDir: REPO, bundle: true, minify: true, metafile: true, write: false, platform: "browser", logLevel: "warning",
     banner: { js: MARK },
     conditions: ["svelte", "browser", "production"],
-    plugins: [svelte, withoutZip],
+    plugins: [...plugins, svelte, withoutZip],
     define: {
       "import.meta.env": "{}", "import.meta.env.BASE_URL": '"/"', "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.SSR": "false",
       "process.env.NODE_ENV": '"production"',
@@ -99,8 +101,44 @@ async function bundle(entry, options) {
   return { metafile, files: new Map(outputFiles.map(({ path, contents }) => [basename(path), Buffer.from(contents)])) };
 }
 
-const site = await bundle("index.ts", { format: "esm", splitting: true, outdir: join(HERE, "dist"), entryNames: "archie-viewer" });
-const one = await bundle("single.ts", { format: "iife", outfile: join(HERE, "dist-single/archie-viewer.single.js") });
+/** The libraries that the one-file reader shares with the site's. */
+const SHARED = ["openseadragon", "wavesurfer.js"];
+// A part begins where something is asked for alone. WaveSurfer is; OpenSeadragon gets an entry of its own for that.
+const site = await bundle("index.ts", {
+  format: "esm", splitting: true, outdir: join(HERE, "dist"), entryNames: "[name]",
+  entryPoints: { "archie-viewer": join(HERE, "src/index.ts"), openseadragon: createRequire(join(REPO, "packages/render-mount/package.json")).resolve("openseadragon") },
+});
+site.files.delete("openseadragon.js"); // that entry; the part it made has another name, and nothing asks for the entry
+delete site.metafile.outputs[Object.keys(site.metafile.outputs).find((path) => basename(path) === "openseadragon.js")];
+
+const text = (name) => site.files.get(name).toString("utf8");
+/** The part of dist/ that holds a library, and how to get the library from what the part exports. */
+function sharedPart(library) {
+  const [path, { entryPoint, exports }] = Object.entries(site.metafile.outputs).find(([, { inputs }]) => Object.keys(inputs).some((input) => input.includes(`/node_modules/${library}/`)));
+  const own = Object.keys(site.metafile.outputs[path].inputs).filter((input) => !input.includes(`/node_modules/${library}/`) && !input.startsWith("<define"));
+  if (own.length > 0 || exports.length !== 1) throw new Error(`the part with ${library} has something else too: ${own.join(", ") || exports.join(", ")}`);
+  const part = `archieParts[${JSON.stringify(basename(path))}]()`;
+  // WaveSurfer is a module, with an entry of its own because it is asked for alone. A package in CommonJS is one function there.
+  if (entryPoint) {
+    if (exports[0] !== "default") throw new Error(`the part with ${library} exports ${exports[0]}, and not a default`);
+    return { name: basename(path), code: `export default ${part}.default;` };
+  }
+  return { name: basename(path), code: `module.exports = ${part}[${JSON.stringify(exports[0])}]();` };
+}
+const shared = Object.fromEntries(SHARED.map((library) => [library, sharedPart(library)]));
+const fromSite = {
+  name: "archie-shared-parts",
+  setup(build) {
+    build.onResolve({ filter: new RegExp(`^(${SHARED.join("|")})$`) }, ({ path }) => ({ path, namespace: "shared" }));
+    build.onLoad({ filter: /.*/, namespace: "shared" }, ({ path }) => ({ contents: shared[path].code, loader: "js" }));
+  },
+};
+const one = await bundle("single.ts", { format: "iife", outfile: join(HERE, "dist-single/archie-viewer.single.js"), plugins: [fromSite] });
+const needs = [...new Set(Object.values(shared).flatMap(({ name }) => [...eagerOutputs(site.metafile, name).map((path) => basename(path)).reverse()]))];
+{
+  const [[file, bytes]] = one.files;
+  one.files.set(file, Buffer.from(`${MARK}\n/*needs ${JSON.stringify(needs)}*/\n${bytes.toString("utf8").slice(MARK.length).trimStart()}`));
+}
 
 // The list goes into the entry itself, on the line after the mark, where `readerParts` of static-pages.ts reads it. So it
 // always travels with the reader that it describes, and nothing that copies the reader has one more file to know about.
@@ -112,7 +150,7 @@ const gz = (files) => +(files.reduce((sum, bytes) => sum + gzipSync(bytes).lengt
 const sizes = {
   eagerGzKB: gz(eagerOutputs(site.metafile, "archie-viewer.js").map((path) => site.files.get(basename(path)))),
   totalGzKB: gz([...site.files.values()]),
-  singleFileGzKB: gz([...one.files.values()]),
+  singleFileGzKB: gz([Buffer.from(await oneFile([...one.files.values()][0].toString("utf8"), async (name) => text(name)))]),
 };
 const drawing = [...new Set([...drawingInputs(site.metafile), ...drawingInputs(one.metafile)])];
 const early = zipInFirstLoad(site.metafile, "archie-viewer.js");
