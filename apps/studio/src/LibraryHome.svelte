@@ -15,7 +15,7 @@
   // The header has the places of an exhibit's header (ExhibitHeader): the name, the save status, the acts on the
   // whole library, and below them the ways to look at it.
   import type { ExhibitMeta } from "./store.js";
-  import { searchFor, type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
+  import { type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
@@ -27,7 +27,7 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, searchWithDates, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
   import type { Imported } from "./stopped-imports.js";
@@ -342,7 +342,7 @@
   const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !findIn) && !notesFailed);
 
   // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
-  const found = $derived(lookingInNotes ? searchFor(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
+  const found = $derived(lookingInNotes ? searchWithDates(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
   const shownNotes = $derived(findIn ? findIn(notesHere, filterQuery, found) : []);
   const FIRST_NOTES = 12;
   let allNotesFor = $state("");

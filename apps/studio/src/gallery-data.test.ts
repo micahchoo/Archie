@@ -167,6 +167,22 @@ describe("a search finds an item by all of its words", () => {
   });
 });
 
+describe("a search finds a date in any way of writing it", () => {
+  const dated = (id: string, value: string) => ({ id, source: `/assets/${id}.jpg`, label: `Picture ${id}`, metadata: [{ property: "dcterms:date", value }] });
+  const shelf: ExhibitMeta[] = [{ id: "e1", slug: "one", title: "One", objects: [dated("a", "1961-04-14"), dated("b", "14.4.1961"), dated("c", "c. April 1961"), dated("d", "1961-05-02"), dated("e", "3/4/1961"), dated("f", "1961")] }];
+  const images = flattenLibraryImages(shelf);
+  const finds = (q: string) => filterImages(images, q, searchLibrary(shelf, images, q)).map((im) => im.objectId).join("");
+  it.each([
+    ["April 1961", "abc"], ["1961-04", "abc"], ["4/1961", "abce"], ["14.4.1961", "ab"], ["14 Apr 1961", "ab"], ["April 14, 1961", "ab"],
+    ["picture april 1961", "abc"], ["May 1961", "d"], ["1961", "abcdef"],
+    ["3/4/1961", "e"], // March or April: only what is written so
+  ])("%s", (q, ids) => expect(finds(q)).toBe(ids));
+  it("says which detail has it", () => {
+    const q = "April 1961";
+    expect(whyItemFound(images[1]!, q, searchLibrary(shelf, images, q))).toBe("Date: 14.4.1961");
+  });
+});
+
 describe("flattenLibraryImages — precomputed searchKey (PERF, scale/library-search)", () => {
   // Every scenario the shared matchesTitle primitive is documented to handle (match.test.ts's own table) —
   // pins that the ONE-TIME fold at flatten time never drifts from what matchesTitle itself would compute

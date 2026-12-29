@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byDate, dateKey, dateOf } from "./item-date.js";
+import { byDate, dateKey, dateOf, isoDates } from "./item-date.js";
 
 const item = (id: string, date?: string, property = "dcterms:date") => ({ id, ...(date === undefined ? {} : { metadata: [{ property, value: date }] }) });
 
@@ -19,16 +19,34 @@ describe("dateKey", () => {
     ["Sept. 1887", 1887_09_00],
     ["15th century", 1400_00_00],
     ["450 BC", -450_00_00],
+    ["14.4.1961", 1961_04_14], // there is no month 14
+    ["14/04/1961", 1961_04_14],
+    ["4/14/1961", 1961_04_14],
+    ["4.4.1961", 1961_04_04],
+    ["04/1961", 1961_04_00],
   ])("reads %s", (text, key) => expect(dateKey(text)).toBe(key));
 
   it.each([
     ["12/6/1899", 1899_00_00], // the twelfth of June, or the sixth of December
+    ["3/4/1961", 1961_00_00],
+    ["45/14/1961", 1961_00_00],
     ["1887-90", 1887_00_00], // a range, not a month
     ["1886 to May 1887", 1886_00_00], // the month is of the other year
     ["marked 1887", 1887_00_00],
   ])("takes the year alone when the rest of %s is not clear", (text, key) => expect(dateKey(text)).toBe(key));
 
   it.each(["undated", "", "spring", "no. 12"])("finds none in “%s”", (text) => expect(dateKey(text)).toBeUndefined());
+});
+
+describe("isoDates", () => {
+  it.each([
+    ["April 1961", "1961-04"],
+    ["14.4.1961", "1961-04-14"],
+    ["1961-04", "1961-04"],
+    ["choir 14 Apr 1961 Galway", "choir 1961-04-14 Galway"],
+    ["April 14, 1961", "1961-04-14"],
+  ])("writes the date of “%s” in one way", (text, iso) => expect(isoDates(text)).toBe(iso));
+  it.each(["3/4/1961", "1961", "April", "choir", "plate 14"])("leaves “%s” as it is", (text) => expect(isoDates(text)).toBe(text));
 });
 
 describe("dateOf", () => {
