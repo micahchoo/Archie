@@ -1,6 +1,7 @@
 // The record of a move that has not ended (move-content.ts, ADR-0031). This part is in the startup bundle, so it is only
 // what a start needs: the move itself comes when there is something to end.
 import { isNotFound, type FsDirectory, type Move, type Reading, type WorkingObjectMeta } from "@render/core";
+import { readRecord } from "./act-record.js";
 import type { Removal } from "./binding.js";
 import { safeKeys } from "./persisted.js";
 import { residentProjectDir } from "./resident-store.js";
@@ -38,13 +39,9 @@ export interface EndedMove {
   left: Removal[];
 }
 
-/** Null: there is none. "torn": the page stopped while it wrote this file, so before all else. */
-export async function readMoving(project: FsDirectory): Promise<Moving | "torn" | null> {
-  let bytes: ArrayBuffer;
-  try { bytes = await (await project.getFile(MOVING_FILE)).readable(); } catch (e) { if (isNotFound(e)) return null; throw e; }
-  try { return JSON.parse(new TextDecoder().decode(bytes)) as Moving; } catch { return "torn"; }
-}
-const stored = (): Promise<FsDirectory | null> => residentProjectDir(false).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
+export const readMoving = (project: FsDirectory): Promise<Moving | "torn" | null> => readRecord<Moving>(project, MOVING_FILE);
+/** The library that is stored, or null. */
+export const stored = (): Promise<FsDirectory | null> => residentProjectDir(false).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
 
 /** The addresses that a move which has not ended still needs. */
 export async function movingAddresses(): Promise<Set<string>> {

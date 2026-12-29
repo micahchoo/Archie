@@ -3,7 +3,7 @@
 // that closes at any moment leaves all of the old, or all of the new, for `finishMoves` at the next start.
 import {
   ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson,
-  workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading,
+  workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading, type W3CTarget,
 } from "@render/core";
 import { MEDIA_DIRS, copyFiles, eachOf, placeOf } from "./asset-store.js";
 import type { Removal } from "./binding.js";
@@ -17,6 +17,7 @@ import { assertLibraryStays, residentProjectAtRoot, residentProjectDir } from ".
 import { FOLDER_QUEUE, assertMayPersist, holdSaves } from "./save-queue.svelte.js";
 import { openExhibitAnnotationsDir, readLibraryText, removeWhenFree, saveLibraryMeta, storedAddresses, type ExhibitMeta, type LibraryMeta, type ObjectMeta, type PendingNote } from "./store.js";
 import { MOVING_FILE, readMoving, type EndedMove, type Moving } from "./stopped-move.js";
+import { TURNING_FILE, openTurns } from "./turns-on-demand.js";
 import { TYPING_FILE, TYPING_QUEUE } from "./typing-draft.svelte.js";
 
 /** Texts that already had a link to the new place, and that this move changed too. By the place of the text. Without them
@@ -376,6 +377,8 @@ async function make(moves: readonly Move[], library: OpenLibrary, back: Back | n
       await restoreParkedNotes(slug, (await openExhibitAnnotationsDir(slug))!, library.author, BASE);
       if (hasParkedNotes(slug)) throw new CannotMoveError("Some notes are not stored yet, so nothing was moved. Reload the page, then try again.");
     }
+    const turning = (await openTurns(project)).filter((t) => moves.some((m) => m.from.slug === t.slug && m.from.objectId === t.id));
+    if (turning.length > 0) throw new CannotMoveError("A picture that goes along is not turned to the end, so nothing was moved. Reload the page, then try again.");
     const todo = await plan(project, moves, library.now(), back), found: Mixed = {}, relink = relinkerOf(todo, found);
     const wayBack = backOf(library.now(), todo, found);
     const both = (end: EndedMove): Moved => ({
@@ -458,6 +461,7 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<EndedMov
     }
     await changePending(project, (map) => waiting(map, moves, "to", relink));
     await changeJson(project, TYPING_FILE, (drafts) => eachDraft(drafts, moves));
+    await changeJson(project, TURNING_FILE, (turns) => eachTurn(turns, moves));
     for (const m of moves) if (isWhole(m)) moveImportFreshness(m.from.slug, m.to.slug);
     await removePaths(project, gone);
     // The page of current notes is made from the histories, so it is right when they are.
@@ -493,6 +497,20 @@ function waiting(map: Waiting, moves: readonly Move[], at: "both" | "from" | "to
   // Not by the address in the key: that is what changes.
   const texts = Object.entries(next).map(([slug, notes]) => [slug, eachText(notes, relink, "waiting")] as const);
   return texts.some(([slug, notes]) => notes !== next[slug]) ? Object.fromEntries(texts) : next;
+}
+/** The turns of an exhibit that has another address now (turn-picture.ts), for the start that ends them or removes their first
+ *  pictures. An item that goes has no turn in the middle, and its first picture stays where it was. */
+function eachTurn(turns: unknown, moves: readonly Move[]): unknown {
+  if (!Array.isArray(turns)) return turns;
+  let changed = false;
+  const next = (turns as { slug: string; places: Record<string, W3CTarget> }[]).map((t) => {
+    const move = moves.find((m) => isWhole(m) && m.from.slug === t.slug);
+    if (!move) return t;
+    changed = true;
+    const places = Object.entries(t.places).map(([rev, target]) => [rev, readdressLog([{ target }] as unknown as AnnotationLog, moves, BASE, () => undefined)[0]!.target]);
+    return { ...t, slug: move.to.slug, places: Object.fromEntries(places) as typeof t.places };
+  });
+  return changed ? next : turns;
 }
 /** Words that were being typed when an earlier page crashed. */
 function eachDraft(drafts: unknown, moves: readonly Move[]): unknown {

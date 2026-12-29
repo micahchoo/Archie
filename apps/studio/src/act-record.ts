@@ -1,5 +1,5 @@
 // The record of an act that changes several files of the store. It is written before the first change that counts, so the
-// next start can end what this page did not (the turn of a picture; ADR-0031 has the same for a move).
+// next start can end what this page did not (the turn of a picture, ADR-0033; a move, ADR-0031).
 // A file, and not localStorage: Chromium writes that to the disk late, and a browser that was killed had lost its last
 // 16 to 31 s (typing-draft.svelte.ts). In the library's own directory, so another library cannot get it.
 // This part is in the startup bundle, so it is only what a start needs.

@@ -32,11 +32,16 @@ it("a library at rest is read once", async () => {
   expect(look).toHaveBeenCalledTimes(1);
 });
 
-it.each(["moving.json", "turning.json"])("a page that stopped in the middle leaves %s, and the reader says to open Studio", async (record) => {
-  await put(record, {});
+it.each([["moving.json", {}], ["turning.json", [{ done: true }, {}]]])("a page that stopped in the middle leaves %s, and the reader says to open Studio", async (record, says) => {
+  await put(record, says);
   const look = vi.fn();
   expect(await read(look)).toBeInstanceOf(StudioHasToFinishError);
   expect(look).not.toHaveBeenCalled();
+});
+
+it("a turn that has ended leaves its record too, and nothing waits for it", async () => {
+  await put("turning.json", [{ done: true }]);
+  expect(await read(async () => "all")).toBe("all");
 });
 
 it("waits for a move that ends", async () => {

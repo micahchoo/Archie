@@ -1,0 +1,201 @@
+// A picture is turned and its item, or its exhibit, moves (ADR-0031, ADR-0033), in both orders, over the real store in memory.
+// Only the drawing is not real.
+import { beforeEach, expect, it, vi } from "vitest";
+import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClientId, canvasIdFor, type FsDirectory, type Move } from "@render/core";
+import type { BootLibraryDeps } from "./library-boot.js";
+import type { Moved } from "./move-content.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
+import { stubStore, watchedFs } from "./stub-store.js";
+import type { Act } from "./undo-line.svelte.js";
+
+const me = asClientId("me");
+const scan = { id: "scan", label: "Scan", source: "/assets/scan.png", width: 400, height: 300 };
+const RED = "xywh=pixel:10,20,50,40", RED_TURNED = "xywh=pixel:240,10,40,50";
+const OLD = "exhibits/a", RENAME: Move[] = [{ from: { slug: "a" }, to: { slug: "post" } }], TO_B: Move[] = [{ from: { slug: "a", objectId: "scan" }, to: { slug: "b" } }];
+
+let fs: MemoryFilesystem;
+beforeEach(async () => {
+  fs = new MemoryFilesystem();
+  stubLocalStorage();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  await put("library.json", JSON.stringify({ exhibits: [
+    { id: "ex-a", slug: "a", title: "A", objects: [scan, { ...scan, id: "stays", source: "/assets/stays.png" }], sections: [{ id: "s", title: "One", objectId: "scan", start: RED }] },
+    { id: "ex-b", slug: "b", title: "B", objects: [] },
+  ] }));
+  await put("id-scheme.json", JSON.stringify({ idScheme: 2 }));
+  await put(`${OLD}/assets/scan.png`, "scan");
+  await put(`${OLD}/assets/stays.png`, "stays");
+  const p = await page();
+  await p.open("a");
+  p.session.session.createNote({ target: { type: "SpecificResource", source: canvasIdFor(BASE, "a", "scan"), selector: { type: "FragmentSelector", value: RED } }, body: [{ type: "TextualBody", value: "red" }] });
+  p.session.markDirty();
+  await p.session.save("a");
+});
+
+async function place(path: string, create = false): Promise<[FsDirectory, string]> {
+  const names = ["archie-demo-project", ...path.split("/")], leaf = names.pop()!;
+  let dir: FsDirectory = await fs.root();
+  for (const n of names) dir = await dir.getDirectory(n, { create });
+  return [dir, leaf];
+}
+async function put(path: string, text: string): Promise<void> {
+  const [dir, leaf] = await place(path, true), w = await (await dir.getFile(leaf, { create: true })).writable();
+  await w.write(text); await w.close();
+}
+const read = async (path: string): Promise<string | null> => { try { const [dir, leaf] = await place(path); return new TextDecoder().decode(await (await dir.getFile(leaf)).readable()); } catch { return null; } };
+const media = async (slug: string): Promise<string[]> => { try { const [dir, leaf] = await place(`exhibits/${slug}/assets`), all: string[] = []; for await (const e of (await dir.getDirectory(leaf)).entries()) all.push(e.name.replace(/[0-9a-f]{8}\./, "#.")); return all.sort(); } catch { return []; } };
+
+/** A page over what is stored. `on` hears of each change of the store before it happens, and can stop it. */
+async function page(on: (change: string) => void = () => {}) {
+  vi.resetModules();
+  stubStore(watchedFs(fs, on));
+  const queue = await import("./save-queue.svelte.js"), store = await import("./store.js"), turnsHere = await import("./turns-on-demand.js"), parts = await import("./move-content.js");
+  const { createLibraryStore } = await import("./library-meta.svelte.js"), { createExhibitSession } = await import("./exhibit-session.svelte.js");
+  const { createStructureSession } = await import("./structure-session.svelte.js"), { createUndoWire } = await import("./undo-wire.js"), { bootLibrary } = await import("./library-boot.js");
+  const lib = createLibraryStore((await store.loadLibraryMeta())!), acts: Act[] = [], told: string[] = [];
+  const structure = createStructureSession({ author: () => me, openStructDir: store.openExhibitStructureDir, enqueue: queue.enqueueSave, isTemplate: () => false, enabled: () => true });
+  const session = createExhibitSession({ baseUrl: BASE, author: () => me, isTemplate: () => false, seedFor: () => null, markExhibitDirty: () => {}, autosaveToFolder: () => {}, touchBinding: () => {} });
+  const wire = createUndoWire(() => session.session, () => session.markDirty());
+  const draw = async (file: Blob, how: { rotate?: number }) => ({ blob: new Blob([`${await file.text()} turned ${how.rotate}`]), width: how.rotate! % 180 ? 300 : 400, height: how.rotate! % 180 ? 400 : 300 });
+  const turns = turnsHere.turnsOnDemand({ baseUrl: BASE, author: () => me, lib, structure, session, wire, offerUndo: (act) => acts.push(act), tell: (m) => told.push(m), setPlate: () => {}, fileGone: () => {}, draw: draw as never });
+  const library = {
+    author: () => me, now: () => lib.meta, show: (meta: typeof lib.meta) => lib.setMeta(meta),
+    close: async () => { await turns.idle(); if (session.openSlug) await session.save(session.openSlug); session.forgetCurrent(); structure.reset(); turns.forget(); return true; },
+  };
+  return {
+    lib, session, acts, told, turn: turns.turn,
+    open: async (slug: string) => {
+      await session.open("", { slug, resolveAssets: async () => {} });
+      const e = lib.meta.exhibits.find((x) => x.slug === slug)!;
+      await structure.ensureLoaded(slug, e.id, e.sections ?? []);
+      await structure.flush(slug);
+    },
+    move: (moves: Move[]) => parts.moveContent(moves, library),
+    back: (moved: Moved) => parts.moveBack(moved, library),
+    /** What App.svelte does at a start. */
+    start: async () => {
+      const refused = await bootLibrary({ defaults: [], install: (meta) => lib.setMeta(meta), persist: () => lib.persist() } satisfies BootLibraryDeps);
+      await turns.finish();
+      return refused;
+    },
+  };
+}
+/** Where the item is, which way its picture stands, and the box of its note there. */
+async function stored() {
+  const { exhibits } = JSON.parse((await read("library.json"))!) as { exhibits: { slug: string; objects: typeof scan[]; sections?: { start?: string }[] }[] };
+  const e = exhibits.find((x) => x.objects.some((o) => o.id === "scan"))!, item = e.objects.find((o) => o.id === "scan")!;
+  const store = await import("./store.js"), session = await AnnotationSession.load((await store.openExhibitAnnotationsDir(e.slug))!, () => me);
+  const [note] = session.notes() as unknown as { target: { source: string; selector: { value: string } } }[];
+  expect(session.notes()).toHaveLength(1);
+  expect(note!.target.source).toBe(canvasIdFor(BASE, e.slug, "scan"));
+  return { at: e.slug, stands: item.height === 400, picture: await read(`exhibits/${e.slug}${item.source}`), box: note!.target.selector.value, part: exhibits.find((x) => x.sections)!.sections![0]!.start };
+}
+const UPRIGHT = { stands: true, picture: "scan turned 90", box: RED_TURNED, part: RED_TURNED }, FIRST = { stands: false, picture: "scan", box: RED, part: RED };
+
+it("an item that was turned moves as it stands, and Undo of the move brings it back turned", async () => {
+  const p = await page();
+  await p.open("a");
+  expect(await p.turn("scan", 1)).toBeNull();
+  const moved = await p.move(TO_B);
+  expect(await stored()).toEqual({ at: "b", ...UPRIGHT });
+  expect(await media("b")).toEqual(["scan-#.scan.png"]); // not the picture that nothing shows
+  await p.back(moved);
+  expect(await stored()).toEqual({ at: "a", ...UPRIGHT });
+  await p.open("a");
+  expect(await p.turn("scan", -1)).toBeNull(); // from the first file, which came back too
+  expect(await stored()).toEqual({ at: "a", ...FIRST });
+  expect(await (await page()).start()).toBeNull();
+  expect(await media("a")).toEqual(["scan-#.scan.png", "stays.png"]);
+});
+
+it("an item that was moved turns where it is; Undo of the turn, and of the move, in this order and in the other", async () => {
+  let p = await page();
+  let moved = await p.move(TO_B);
+  await p.open("b");
+  expect(await p.turn("scan", 1)).toBeNull();
+  // The section of A shows a part of an item that is not in A. It is not what this turn is about.
+  expect(await stored()).toEqual({ at: "b", ...UPRIGHT, part: (await stored()).part });
+  await p.acts[0]!.undo();
+  expect(await stored()).toMatchObject({ at: "b", stands: false, picture: "scan", box: RED });
+  await p.back(moved);
+  expect(await stored()).toEqual({ at: "a", ...FIRST });
+
+  p = await page();
+  moved = await p.move(TO_B);
+  await p.open("b");
+  expect(await p.turn("scan", 1)).toBeNull();
+  await p.back(moved);
+  expect(await stored()).toMatchObject({ at: "a", stands: true, picture: "scan turned 90", box: RED_TURNED });
+  expect(p.acts[0]!.message()).toBeNull(); // its item is not there now
+  expect(await (await page()).start()).toBeNull();
+  expect(await media("b")).toEqual([]);
+});
+
+it("the first picture of a turn goes at the next start, also when its exhibit has another address since", async () => {
+  const p = await page();
+  await p.open("a");
+  await p.turn("scan", 1);
+  await p.move(RENAME);
+  expect(await media("post")).toHaveLength(3);
+  expect(await (await page()).start()).toBeNull();
+  expect(await stored()).toEqual({ at: "post", ...UPRIGHT });
+  expect(await media("post")).toEqual(["scan-#.scan.png", "stays.png"]);
+  expect(await read("turning.json")).toBeNull();
+});
+
+/** A page that goes when this change of the store comes: nothing is written after it. */
+async function stopAt(what: RegExp, act: (p: Awaited<ReturnType<typeof page>>) => Promise<unknown>, slug = "a"): Promise<void> {
+  let ready = false, gone = false;
+  const p = await page((change) => { if (gone || (gone = ready && what.test(change))) throw new Error("the page is gone"); });
+  await p.open(slug);
+  ready = true;
+  await act(p).catch(() => {});
+  expect(gone).toBe(true);
+}
+/** The picture is turned in library.json, and its notes are not, or the other way round. */
+const halfTurned = (slug = "a") => stopAt(/annotations\//, (p) => p.turn("scan", 1), slug);
+const openRecords = async () => [JSON.parse(await read("turning.json") ?? "[]").filter((t: { done?: true }) => !t.done).length, await read("moving.json") === null ? 0 : 1];
+
+it("when both are open, the move ends first and takes the turn along; then the turn ends at the new address", async () => {
+  await halfTurned();
+  await stopAt(/remove .*exhibits\/a\//, (p) => p.move(RENAME)); // library.json has the new address, and the end of the move does not come
+  expect(await openRecords()).toEqual([1, 1]);
+  expect(await (await page()).start()).toBeNull();
+  expect(await stored()).toEqual({ at: "post", ...UPRIGHT });
+  await (await page()).start();
+  expect([await read("turning.json"), await read("moving.json"), await media("a")]).toEqual([null, null, []]);
+});
+
+it("an item with a turn in the middle does not move, and no picture turns while a move is in the middle", async () => {
+  await halfTurned();
+  const before = await read("library.json");
+  await expect((await page()).move(TO_B)).rejects.toThrow("not turned to the end, so nothing was moved");
+  expect(await read("library.json")).toBe(before);
+  await (await page()).start();
+  await stopAt(/remove .*exhibits\/a\//, (p) => p.move(RENAME));
+  const p = await page();
+  await p.open("post");
+  expect(await p.turn("scan", 1)).toContain("An earlier move in this library is not finished");
+  expect(await stored()).toMatchObject({ at: "post", ...UPRIGHT });
+});
+
+it("the pass that brings all ids up to date waits until a move and a turn have ended", async () => {
+  const scheme = async () => (JSON.parse((await read("id-scheme.json"))!) as { idScheme: number }).idScheme;
+  await put("id-scheme.json", JSON.stringify({ idScheme: 1 }));
+  await stopAt(/remove .*exhibits\/a\//, (p) => p.move(RENAME));
+  // The end of the move fails at this start too.
+  const stuck = await page((change) => { if (/remove .*exhibits\/a\//.test(change)) throw new Error("in use"); });
+  expect(await stuck.start()).toBeNull();
+  expect([await scheme(), (await openRecords())[1]]).toEqual([1, 1]);
+  await (await page()).start(); // now it ends, and before the pass
+  expect([await scheme(), (await openRecords())[1]]).toEqual([2, 0]);
+
+  await put("id-scheme.json", JSON.stringify({ idScheme: 1 }));
+  await halfTurned("post");
+  expect((await openRecords())[0]).toBe(1);
+  await (await page()).start(); // the turn ends after the library is read, so after the place of the pass
+  expect([await scheme(), (await openRecords())[0]]).toEqual([1, 0]);
+  await (await page()).start();
+  expect(await scheme()).toBe(2);
+});
