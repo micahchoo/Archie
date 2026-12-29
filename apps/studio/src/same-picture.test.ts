@@ -6,7 +6,7 @@ const { files, read } = vi.hoisted(() => {
   const read = (sub: string) => async (slug: string, name: string) => { const text = files.get(`${slug}/${sub}/${name}`); if (text === "BROKEN") throw new Error("the disk did not answer"); return text === undefined ? null : new Blob([text]); };
   return { files, read };
 });
-vi.mock("./asset-store.js", () => ({ readAssetBlob: read("assets"), readOriginalBlob: read("assets-original") }));
+vi.mock("./media-files.js", () => ({ readAssetBlob: read("assets"), readOriginalBlob: read("assets-original") }));
 import { sameShownText, shownToo } from "./same-picture.js";
 
 const item = (id: string, file: string, more: Partial<AObject> = {}) => ({ id, label: `Label ${id}`, source: file.startsWith("http") ? file : `/assets/${file}`, width: 40, height: 30, ...more }) as AObject;
