@@ -112,6 +112,18 @@ describe("the desktop reader", () => {
     expect(JSON.stringify(annotationsByObject)).toContain("A note from Studio");
   });
 
+  it("shows nothing of a library that Studio left in the middle of a move", async () => {
+    await studioSaved();
+    await write("moving.json", "{}");
+    vi.useFakeTimers({ toFake: ["setTimeout"] }); // the reader waits some seconds for the end of the move
+    try {
+      let said: string | undefined;
+      void HOME.readLiveTree().then(() => { said = "a library"; }, (e: Error) => { said = e.name; });
+      while (said === undefined) { await new Promise((resolve) => setImmediate(resolve)); vi.advanceTimersByTime(250); }
+      expect(said).toBe("UnfinishedActError");
+    } finally { vi.useRealTimers(); }
+  });
+
   it("shows no hidden item, not in its pages and not in its search, also when its note has a website's address", async () => {
     const image = (id: string, more: object = {}) => ({ id, source: `/assets/${id}.jpg`, label: `Label ${id}`, width: 200, height: 100, ...more });
     await write("library.json", list("My exhibit", [image("shown"), image("secret", { hidden: true })]));
