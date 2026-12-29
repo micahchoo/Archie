@@ -1574,7 +1574,7 @@
   let metadataImportOpen = $state(false);
   function applyMetadataImport(updates: import("./metadata-import.js").PlannedUpdate[]) {
     const n = updates.length;
-    details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} item${n === 1 ? "" : "s"} from your spreadsheet.`);
+    return details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} item${n === 1 ? "" : "s"} from your spreadsheet.`);
   }
   function goToObject(objId: string) {
     if (objId !== vs.currentObjectId) goOn();
@@ -2396,10 +2396,10 @@
 {/if}
 <!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
 {#snippet exhibitUndo()}
-  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={undoAct} ondismiss={exhibitActs.dismiss} />{/if}
+  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} />{/if}
 {/snippet}
 {#snippet libraryUndo()}
-  {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={() => void libraryActs.undo()} ondismiss={libraryActs.clear} />{/if}
+  {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.clear} />{/if}
 {/snippet}
 {#if deleting.length > 0 && DeleteExhibitsDialogLazy.current}
   <DeleteExhibitsDialogLazy.current

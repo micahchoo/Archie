@@ -27,7 +27,7 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
   import type { Imported } from "./stopped-imports.js";
@@ -172,9 +172,9 @@
     onsummary: (v: string) => void;
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
-    onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
+    onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => boolean | void;
     /** Change items of many exhibits in one act with one Undo (library-items.ts). By itemKey; `said` is the line with the Undo. */
-    onlibrarydetails?: ((patches: DetailsPatches, said: string) => void) | undefined;
+    onlibrarydetails?: ((patches: DetailsPatches, said: string) => boolean | void) | undefined;
     /** Exhibits that an import made. App has it, because it can come from the page before this one (stopped-imports.ts). */
     imported?: Imported | null;
     /** Every exhibit's notes, by the exhibit's id (not its slug). It reads them all from the disk: ask when they are needed, not at the start. */
@@ -366,7 +366,7 @@
   // search is right; the person asks for the rest.
   const FIRST_FOUND = 24;
   let allFoundFor = $state(""); // the search whose images are all asked for
-  const itemsFound = $derived(choosing ? shownImages.filter((im) => !isTemplate(im.exhibitSlug)) : shownImages);
+  const itemsFound = $derived(choosing ? itemsToChoose(ownImages, filterQuery, found) : shownImages);
   const foundImages = $derived(allFoundFor === filterQuery ? itemsFound : itemsFound.slice(0, FIRST_FOUND));
   // An exhibit is also found by the titles of its items. Not by their details: one creator can be in all exhibits, and
   // all of these would stand before the items.
@@ -416,7 +416,7 @@
   let bulkRightsOpen = $state(false);
   const selectedRights = $derived(exhibits.filter((e) => selection.has(e.slug)).map(rightsOf));
   function applyBulkRights(patch: RightsFieldsPatch) {
-    onbulkrights([...selection], patch);
+    return onbulkrights([...selection], patch);
   }
 
   function applyCardSelect(slug: string, mods: ClickMods) {
@@ -468,14 +468,14 @@
   const inExhibits = (keys: Iterable<string>) => { const n = new Set([...keys].map((key) => key.split("/")[0])).size; return `in ${n} ${n === 1 ? "exhibit" : "exhibits"}`; };
   const itemsOf = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
   function giveTags(tags: string[]) {
-    tagsOpen = false;
     const items = ownExhibits.flatMap((e) => e.objects.map((o) => ({ ...o, id: itemKey(e.slug, o.id) }))).filter((o) => chosen.selection.has(o.id));
     const patches = addTags(items, tags);
-    if (patches.size > 0) onlibrarydetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${itemsOf(patches.size)} ${inExhibits(patches.keys())}.`);
+    if (patches.size > 0 && onlibrarydetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${itemsOf(patches.size)} ${inExhibits(patches.keys())}.`) === false) return false;
+    tagsOpen = false;
   }
   function applyList(updates: PlannedUpdate[]) {
     const patches = new Map(updates.map((u) => [itemKey(u.slug!, u.objectId), u.patch]));
-    onlibrarydetails?.(patches, `Updated ${itemsOf(patches.size)} ${inExhibits(patches.keys())} from your spreadsheet.`);
+    return onlibrarydetails?.(patches, `Updated ${itemsOf(patches.size)} ${inExhibits(patches.keys())} from your spreadsheet.`);
   }
 
   // Keyboard: Esc clears the selection first, then leaves select-mode (CONTEXT.md dismissal contract — Esc
