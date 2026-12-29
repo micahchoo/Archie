@@ -275,7 +275,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas
   color: var(--ink-canvas-primary);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
-  padding: 4px var(--space-2);
+  padding: 0 var(--space-2); /* the bar gives the height, and WebKit cuts the words where it is too low for a padding */
   font-family: var(--font-ui);
   font-size: var(--text-ui-sm);
   cursor: pointer;
