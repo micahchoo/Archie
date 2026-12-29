@@ -1,6 +1,7 @@
 // Text that an author typed, in a field that still has the focus, when the thing it belongs to goes away.
 // Notes, sections and names give their text on `change`, which a browser sends only when the field loses the
 // focus. A drive that clicks or presses Tab first cannot see the loss, so nothing here takes the focus away.
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { CORE_URL } from "./persisted-targets.js";
@@ -30,6 +31,9 @@ const storedFor = (page: Page, slug: string, item: string) => readStored(() => p
   const session = await AnnotationSession.load(await store.openExhibitAnnotationsDir(slug), "verifier");
   return JSON.stringify([objects.find((o: any) => o.id === item), exhibit, session.entries]);
 }, [slug, item, CORE_URL]));
+
+/** The list of exhibits, where the Viewer finds the sections. */
+const storedLibrary = (page: Page) => readStored(() => page.evaluate(async () => JSON.stringify(await (await import("/studio/src/store.ts" as string)).loadLibraryMeta())));
 
 interface Place { first: string; second: string; item: string; other: string }
 
@@ -108,6 +112,34 @@ test("text is kept when Escape closes its note, and in the last event of a closi
   await page.evaluate(() => void window.dispatchEvent(new Event("beforeunload")));
   const kept = async () => { const stored = await storedFor(page, slug, item); return ["Escaped", "Closed"].filter((t) => stored.includes(t)); };
   await expect.poll(kept).toEqual(["Escaped", "Closed"]);
+});
+
+test("the Viewer of the desktop app, and Preview, have the words that are still being typed", async ({ page }) => {
+  await openLocalArticle(page);
+  await toNarrative(page);
+  await titleOf(page, 1).click();
+  await page.keyboard.type("Where the ink begins");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Preview" });
+  await expect(preview.locator("archie-viewer").getByText("Where the ink begins").first()).toBeVisible({ timeout: 40_000 });
+  await preview.getByRole("button", { name: "Close" }).click();
+
+  // The words are looked for when the Viewer opens: it reads the store once, and what a closing page parks is not in it.
+  let inStore = false;
+  const viewer = await page.context().newPage(); // the page itself is on its way out by then
+  await viewer.goto(new URL("/studio/src/store.ts", page.url()).href);
+  await page.route("**/viewer/index.html", async (route) => {
+    inStore = (await storedLibrary(viewer)).includes("The first stroke is the darkest");
+    await route.fulfill({ contentType: "text/html", body: "The Viewer" });
+  });
+  await page.bringToFront();
+  await passageOf(page, 1).click();
+  await page.keyboard.type("The first stroke is the darkest");
+  // What View > Viewer runs in the page: the menu belongs to the system, and no browser has it.
+  const menu = /"nav_viewer" => "(.*)",/.exec(await readFile(new URL("../../../src-tauri/src/lib.rs", import.meta.url), "utf8"))![1]!;
+  await page.evaluate((script) => { setTimeout(script); }, menu);
+  await expect(page.getByText("The Viewer")).toBeVisible();
+  expect(inStore).toBe(true);
 });
 
 test("Save takes the text that is being typed, once, and leaves the author in the field", async ({ page }) => {

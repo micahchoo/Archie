@@ -80,10 +80,12 @@ pub fn run() {
                 return;
             }
             // Same-origin navigation within the single "main" webview. location.replace keeps the
-            // history clean; both pages read the same library folder.
+            // history clean; both pages read the same library folder. The Viewer reads it once, when it opens. So
+            // Studio is asked first: it stores the words of the field in use, and then goes there itself
+            // (App.svelte, openViewer). In the Viewer nobody listens, and the page is loaded again.
             let js = match event.id().as_ref() {
                 "nav_studio" => "window.location.replace('/index.html')",
-                "nav_viewer" => "window.location.replace('/viewer/index.html')",
+                "nav_viewer" => "window.dispatchEvent(new CustomEvent('archie:viewer', { cancelable: true, detail: '/viewer/index.html' })) && window.location.replace('/viewer/index.html')",
                 "reload" => "window.location.reload()",
                 _ => return,
             };
