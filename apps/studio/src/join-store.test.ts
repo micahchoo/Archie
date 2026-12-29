@@ -122,9 +122,10 @@ async function both(more: Partial<Item> = {}) {
 }
 
 describe("a page that stops after any single write", () => {
-  it.each(["the join", "its Undo"] as const)("%s: the next start has the library as it was, or all of it", async (which) => {
+  it.each([["the join", null], ["its Undo", null], ["the join", ""], ["its Undo", ""]] as const)("%s, with an old list of notes: %j: the next start has the library as it was, or all of it", async (which, old) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { lib, file } = await both();
+    if (old !== null) await (await (await (await openExhibitAnnotationsDir("letters"))!.getFile("heads.json", { create: true })).writable()).close(); // an older Archie left it empty
     let act: () => Promise<unknown>, joined: Joined | null = null, now = lib;
     if (which === "its Undo") joined = await joinLibrary(file, open(lib), free);
     act = () => (joined ? undoJoin(joined, open(now)) : joinLibrary(file, open(now), free));
@@ -133,7 +134,7 @@ describe("a page that stops after any single write", () => {
     const all = stopAfter(Infinity);
     await act();
     const after = await stored(), writes = all.length;
-    expect(writes).toBeGreaterThan(20);
+    expect(writes).toBeGreaterThan(15);
     expect(after).not.toEqual(image);
     const ends = { old: 0, new: 0 };
     for (let n = 0; n < writes; n++) {

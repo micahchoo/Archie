@@ -7,7 +7,7 @@ import { asClientId } from "../wadm/brand.js";
 import type { AnnotationLog, AnnotationRecord } from "../wadm/types.js";
 
 // Annotation persistence (ADR-0003 / Q-5): write the spine to disk via the Filesystem seam
-// (heads page + annotations/history/{logicalId}.json + index.json) and reload the full log.
+// (annotations/history/{logicalId}.json, and index.json in a published tree) and reload the full log.
 
 const alice = asClientId("alice");
 const bob = asClientId("bob");
@@ -35,7 +35,7 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
   it("a write that stops between two files keeps the note as soon as it has stored any of it", async () => {
     const { log } = buildLog();
     const { log: next, record } = appendNew(log, { target, body: { type: "TextualBody", value: "the last one" }, lastEditor: alice, modifiedAt: "t5", now: 5 });
-    for (const store of ["working", "published"] as const) for (let files = 0; files < 2; files++) {
+    for (const store of ["working", "published"] as const) for (let files = 0; files < (store === "working" ? 1 : 2); files++) {
       const root = await new MemoryFilesystem().root();
       await writeAnnotations(root, store, log);
       let done = 0;
@@ -45,29 +45,37 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
         getFile: async (name, o) => { const file = await dir.getFile(name, o); return { ...file, writable: async () => { if (done++ >= files) throw new Error("the browser died"); return file.writable(); } }; },
       });
       await expect(writeAnnotations(dying(root), store, next, {}, new Set([record.logicalId]))).rejects.toThrow("died");
-      const heads = new TextDecoder().decode(await (await root.getFile("heads.json")).readable());
       const has = (await readAnnotations(root, "working")).some((r) => r.rev === record.rev);
-      expect([has, heads.includes("the last one") && !has], `${store}, after ${files} files`).toEqual([files > 0, false]);
+      expect(has, `${store}, after ${files} files`).toBe(files > 0);
     }
   });
 
-  it("writes the consumer heads page + the history dir + index.json", async () => {
-    const { log } = buildLog();
-    const fs = new MemoryFilesystem();
-    const root = await fs.root();
-    await writeAnnotations(root, "published", log);
-    const top: string[] = [];
-    for await (const e of root.entries()) top.push(`${e.kind}:${e.name}`);
-    expect(top).toContain("file:heads.json");
-    expect(top).toContain("directory:history");
-    const hist = await root.getDirectory("history");
-    const histEntries: string[] = [];
-    for await (const e of hist.entries()) histEntries.push(e.name);
-    expect(histEntries).toContain("index.json");
-    expect(histEntries.filter((n) => n.endsWith(".json")).length).toBeGreaterThanOrEqual(3); // index + 2 notes
+  it("writes one page for each note, and in a published tree the index: no other file", async () => {
+    const { log } = buildLog(), pages = [...new Set(log.map((r) => `history/${r.logicalId}.json`))];
+    const filesIn = async (dir: FsDirectory, at = ""): Promise<string[]> => {
+      const found: string[] = [];
+      for await (const e of dir.entries()) found.push(...(e.kind === "file" ? [at + e.name] : await filesIn(await dir.getDirectory(e.name), `${at}${e.name}/`)));
+      return found.sort();
+    };
+    for (const [store, index] of [["working", []], ["published", ["history/index.json"]]] as const) {
+      const root = await new MemoryFilesystem().root();
+      await writeAnnotations(root, store, log);
+      await writeAnnotations(root, store, log, {}, new Set());
+      expect(await filesIn(root)).toEqual([...pages, ...index].sort());
+    }
   });
 
-  it("a full device has room for one page at a time: all notes are stored, and only the page of current ones is not", async () => {
+  it("a list of current notes that an older Archie left is not read, whatever is in it", async () => {
+    const { log } = buildLog();
+    for (const old of ["", "{", JSON.stringify({ type: "AnnotationPage", items: [{ id: "x", type: "Annotation", target, body: { type: "TextualBody", value: "deleted long ago" } }] })]) {
+      const root = await new MemoryFilesystem().root(), file = await root.getFile("heads.json", { create: true }), w = await file.writable();
+      await w.write(old); await w.close();
+      await writeAnnotations(root, "working", log);
+      expect(sortByRev(await readAnnotations(root, "working"))).toEqual(sortByRev(log));
+    }
+  });
+
+  it("a full device has room for one page at a time: all notes are stored", async () => {
     const { log } = buildLog(), root = await new MemoryFilesystem().root();
     let writing = 0;
     const full = () => new DOMException("full", "QuotaExceededError");
@@ -78,25 +86,14 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
         return { readable: () => file.readable(), getFile: () => file.getFile(), size: () => file.size(), writable: async () => {
           const w = await file.writable();
           return {
-            write: async (data) => { if (name === "heads.json" || writing > 0) throw full(); writing++; await w.write(data); },
+            write: async (data) => { if (writing > 0) throw full(); writing++; await w.write(data); },
             close: async () => { await w.close(); writing--; },
           };
         } };
       },
     });
-    await expect(writeAnnotations(tight(root), "working", log)).rejects.toMatchObject({ name: "QuotaExceededError" });
+    await writeAnnotations(tight(root), "working", log);
     expect(sortByRev(await readAnnotations(root, "working"))).toEqual(sortByRev(log));
-  });
-
-  it("the persisted heads page omits deleted notes and shows only current versions", async () => {
-    const { log } = buildLog(); // note2 was deleted
-    const fs = new MemoryFilesystem();
-    const root = await fs.root();
-    await writeAnnotations(root, "published", log, { baseUrl: "b/" });
-    const headsFile = await root.getFile("heads.json");
-    const heads = JSON.parse(new TextDecoder().decode(await headsFile.readable())) as { items: Array<{ id: string }> };
-    expect(heads.items).toHaveLength(1); // only the (edited, live) first note
-    expect(heads.items[0]!.id).toContain("/v2");
   });
 
   it("re-writing is idempotent (same log -> same reload)", async () => {

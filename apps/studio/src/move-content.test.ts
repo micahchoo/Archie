@@ -96,9 +96,13 @@ const RENAME: Move[] = [{ from: { slug: "letters" }, to: { slug: "post" } }];
 const PAGE: Move[] = [{ from: { slug: "letters", objectId: "page" }, to: { slug: "letters-2" } }];
 
 describe("a page that stops after any single write", () => {
-  it.each([["an exhibit gets another address", RENAME], ["an item goes to another exhibit, where its file name is taken", PAGE]])("%s: the next start has all of the old, or all of the new", async (_, moves) => {
+  it.each([
+    ["an exhibit gets another address", RENAME, null], ["an item goes to another exhibit, where its file name is taken", PAGE, null],
+    ["an exhibit gets another address, with an empty list of an older Archie", RENAME, ""], ["an item goes, with old lists of an older Archie", PAGE, '{"items":[{"id":"x","body":"[page](archie:letters/#/o/page)"}]}'],
+  ])("%s: the next start has all of the old, or all of the new", async (_, moves, old) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await library();
+    if (old !== null) for (const slug of ["letters", "letters-2"]) await put(await disk.root(), `archie-demo-project/exhibits/${slug}/annotations/heads.json`, old);
     const before = await stored();
     const image = { ...before.files }, keptBefore = new Map(kept);
     /** The device as it was before the move, and a new page on it. */

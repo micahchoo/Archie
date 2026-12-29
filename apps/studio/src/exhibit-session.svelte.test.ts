@@ -65,6 +65,14 @@ function makeDeps(over: Partial<ExhibitSessionDeps> = {}): ExhibitSessionDeps {
   };
 }
 
+/** The device takes no page of a note, and gives those that are there. */
+async function noRoomForPages(dir: FsDirectory) {
+  const history = await dir.getDirectory("history", { create: true });
+  return vi.spyOn(dir, "getDirectory").mockImplementation(async () => ({
+    getDirectory: (name, o) => history.getDirectory(name, o), entries: () => history.entries(), remove: (name) => history.remove(name),
+    getFile: async (name, o) => { if (o?.create) throw new DOMException("full", "QuotaExceededError"); return history.getFile(name, o); },
+  }));
+}
 async function makeDir(): Promise<FsDirectory> {
   return new MemoryFilesystem().root();
 }
@@ -427,7 +435,7 @@ describe("parkPending — the page may be closing", () => {
 
   it("a note that could not be stored is there when the author comes back to its exhibit, and stays", async () => {
     const { s, dir, edit, stored } = await opened();
-    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const noSpace = await noRoomForPages(dir);
     const refused = edit();
     const other = await makeDir();
     h.openDir = async (slug) => (slug === "A" ? dir : other);
@@ -444,7 +452,7 @@ describe("parkPending — the page may be closing", () => {
 
   it("a note whose save failed is parked at once, and the next save that works lets it go", async () => {
     const { s, dir, edit, stored } = await opened();
-    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const noSpace = await noRoomForPages(dir);
     const refused = edit();
     await s.save("A");
     expect(parkedText("A")).toContain(refused); // the page can go now, with no other chance to keep it
@@ -460,7 +468,7 @@ describe("parkPending — the page may be closing", () => {
     const asks = () => !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     const { s, dir, edit } = await opened({ isTemplate: (slug) => slug === "example" });
     expect(asks()).toBe(false); // all is stored
-    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const noSpace = await noRoomForPages(dir);
     edit();
     await s.save("A");
     expect(asks()).toBe(false); // the second store has it
@@ -488,7 +496,7 @@ describe("parkPending — the page may be closing", () => {
   it("Try again after the author left the exhibit also lets go of its parked notes and tells the bound copy", async () => {
     const markExhibitDirty = vi.fn();
     const { s, dir, edit, stored } = await opened({ markExhibitDirty });
-    const noSpace = vi.spyOn(dir, "getFile").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const noSpace = await noRoomForPages(dir);
     const refused = edit();
     const other = await makeDir();
     h.openDir = async () => other;

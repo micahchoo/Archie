@@ -114,12 +114,25 @@ describe("a file stays when its name is anywhere", () => {
   });
 });
 
+it("the list of current notes that an older Archie left stops nothing, also when it is empty or torn", async () => {
+  const D = "exhibits/a/assets/D-p.jpg";
+  for (const old of ["", "{", '{"items":[{"body":"D-p.jpg"}]}']) {
+    await store(lib());
+    await put(D);
+    await put("exhibits/a/annotations/heads.json", old);
+    await put("annotations/heads.json", old); // of the first exhibit there was
+    expect((await (await page(lib())).removeAll())).toEqual({ removed: 1 });
+    expect(await has(D)).toBe(false);
+  }
+});
+
 describe("nothing is offered when a part of the library cannot be read", () => {
   const D = "exhibits/a/assets/D-p.jpg";
   const damage: Record<string, () => Promise<void>> = {
     "a torn note of another exhibit": () => put("exhibits/z/annotations/history/n.json", `{"body":"D-`),
     "a torn library.json": () => put("library.json", `{"exhibits":[`),
-    "an empty file that a failed write left": () => put("exhibits/z/annotations/heads.json", ""),
+    "an empty page that a failed write left": () => put("exhibits/z/annotations/history/n.json", ""),
+    "a file of that name in another place": () => put("exhibits/z/heads.json", ""),
     "a damaged copy that Archie did not make": () => put("exhibits/z/x.json.corrupt", "{"),
     "a torn library.json beside a damaged copy, which can help to repair it": async () => { await put("library.json.corrupt", "{"); await put("library.json", "{"); },
     "no library.json": async () => { const [dir] = await at("library.json"); await dir.remove("library.json"); },

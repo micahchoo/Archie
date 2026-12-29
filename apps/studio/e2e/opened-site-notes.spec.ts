@@ -112,7 +112,6 @@ const asOpenedBefore = (page: Page) => page.evaluate(async ([slug, here, site]) 
     await w.write(to(text)); await w.close();
   };
   const old = (text: string) => text.replaceAll(`${here}${slug}/canvas/`, `${site}${slug}/canvas/`);
-  await change(await handle(library, ["exhibits", slug!, "annotations"]), "heads.json", old);
   for (const history of [await handle(library, ["exhibits", slug!, "annotations", "history"]), await handle(root, ["linked", slug!, "annotations", "history"])])
     for await (const name of history.keys()) await change(history, name, old);
   await change(library, "id-scheme.json", () => '{"idScheme":2}');

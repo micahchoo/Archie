@@ -50,7 +50,8 @@ it("a save that was queued or half-way when the role was lost changes nothing", 
   let writer = true;
   setWriterGate(() => writer);
   const dir = (await openExhibitAnnotationsDir("a"))!;
-  const open = await (await dir.getFile("heads.json", { create: true })).writable();
+  const [page] = (await AnnotationSession.load(dir, asClientId("alice"))).entries;
+  const open = await (await (await dir.getDirectory("history")).getFile(`${page!.logicalId}.json`)).writable();
   await open.write("{}");
   const queued = enqueueSave("pending", "Pending notes", () => savePendingNotes({ a: [] }));
   writer = false;

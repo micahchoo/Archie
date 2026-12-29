@@ -30,8 +30,8 @@
 // did — this file is on no ratchet, but the tile sweep is what fsrun's readers expect.
 //
 // The autosave flow drives the SHIPPED `AnnotationSession.save()` (not a transcription): a debounced
-// autosave is one `editNote` coalesced into one `save()`, which writes heads.json + the ONE dirty
-// history page — two small files, `only`-gated in `AnnotationSession.save`.
+// autosave is one `editNote` coalesced into one `save()`, which writes the ONE dirty
+// history page — a small file, `only`-gated in `AnnotationSession.save`.
 import { FsaFilesystem } from "../../packages/render-core/src/fs/fsa.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
 import { ZipStreamFilesystem } from "../../packages/render-core/src/fs/zip-stream.ts";
@@ -180,7 +180,7 @@ async function autosaveFlow(dir: FsDirectory, noteCount: number, saves: number):
       body: { type: "TextualBody", purpose: "commenting", format: "text/plain", value: `revision ${r} — ${"reworded ".repeat(20)}` },
     });
     const t = performance.now();
-    await session.save(dir, opts); // incremental — heads.json + 1 page
+    await session.save(dir, opts); // incremental — 1 page
     samples.push(performance.now() - t);
   }
   return { noteCount, firstFullSaveMs, samples };

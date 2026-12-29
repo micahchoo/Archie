@@ -3,7 +3,7 @@
 // that closes at any moment leaves all of the old, or all of the new, for `finishMoves` at the next start.
 import {
   ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson, toWorkingAddresses,
-  workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading, type W3CTarget,
+  workingToLibrary, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading, type W3CTarget,
 } from "@render/core";
 import { MEDIA_DIRS } from "./asset-store.js";
 import { copyFiles, eachOf, placeOf } from "./media-files.js";
@@ -489,12 +489,6 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<EndedMov
     await changeJson(project, TURNING_FILE, (turns) => eachTurn(turns, moves));
     for (const m of moves) if (isWhole(m)) moveImportFreshness(m.from.slug, m.to.slug);
     await removePaths(project, gone);
-    // The page of current notes is made from the histories, so it is right when they are.
-    for (const slug of new Set(moves.filter((m) => !isWhole(m)).flatMap((m) => [m.from.slug, m.to.slug]))) {
-      const [annotations] = logsOf(slug), { log } = await readNotes(project, annotations!, meta.exhibits.find((e) => e.slug === slug) ?? { slug, objects: [] });
-      const { dir } = await placeOf(project, `${annotations}/heads.json`, true);
-      await writeAnnotations(dir, "working", log, { baseUrl: BASE }, new Set());
-    }
   } else {
     // The page reads the notes that wait, and stores them again, also when a file below cannot go yet.
     await changePending(project, (map) => waiting(map, moves, "from", (text) => text));

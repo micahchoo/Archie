@@ -1,27 +1,22 @@
 // Annotation persistence (ADR-0003 / Q-5) — write the spine to disk through the Filesystem
 // seam and reload it. On disk (within an annotations directory):
-//   heads.json                      — the consumer heads page (current versions only)
 //   history/index.json              — logicalId -> history page url (published trees only: page-store.ts)
 //   history/{logicalId}.json        — full version chain w/ archie: DAG metadata
-// Reload reconstructs the full DAG from the history pages (NOT the consumer-minimal heads page).
+// Reload reconstructs the full DAG from the history pages. An older Archie also wrote heads.json, a list of the current
+// versions. Nothing read it, and a save failed when only that list found no room. AnnotationSession.save removes one that is still there.
 
-import { toHistory, toHeadsPage, type SerializeOptions } from "./serialize.js";
+import { toHistory, type SerializeOptions } from "./serialize.js";
 import { fromHistoryPage } from "./deserialize.js";
 import type { FsDirectory } from "../fs/seam.js";
-import { readHistoryRecords, writeHistoryPages, writeJson, type HistoryStore } from "./page-store.js";
+import { readHistoryRecords, writeHistoryPages, type HistoryStore } from "./page-store.js";
 import type { AnnotationLog, W3CAnnotationPage } from "../wadm/types.js";
 
 /**
- * Write the annotation log into `annDir`: the consumer heads page + the history sidecar +
- * (in a published tree) the index. Pure idempotent projection of the log (re-writing the same log is a no-op result).
+ * Write the annotation log into `annDir`: one page for each note + (in a published tree) the index. Pure idempotent projection of the log (re-writing the same log is a no-op result).
  */
 export async function writeAnnotations(annDir: FsDirectory, store: HistoryStore, log: AnnotationLog, opts: SerializeOptions = {}, only?: ReadonlySet<string>): Promise<void> {
- const headsPage = toHeadsPage(log, `${opts.baseUrl ?? ""}heads.json`, opts);
  // Only dirty history pages change on incremental saves; an index still names the full log.
- // First, because a start reads only these: a browser that died with only the heads stored had lost the note.
  await writeHistoryPages(annDir, store, toHistory(log, opts), only);
- // Last, because it is made from the others and is the largest: on a full device it must not keep the notes out.
- await writeJson(annDir, "heads.json", headsPage);
 }
 
 /** A history page that could not be read (unparseable JSON, or missing while an index names it) —
