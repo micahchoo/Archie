@@ -1,6 +1,6 @@
 // The notes of one item as the visitor meets them: the order of the list, which Previous and Next follow,
 // and the note that takes an open note's place when the reading changes.
-import { mediaFragmentOfAnnotation, readingIdOf, selectorBBox, selectorOf, wholeObjectFlagOf, type Reading, type W3CAnnotation } from "@render/core";
+import { hasNumber, mediaFragmentOfAnnotation, noteLook, readingIdOf, selectorBBox, selectorOf, wholeObjectFlagOf, type Reading, type ReadingLook, type W3CAnnotation } from "@render/core";
 
 /** `start` counts the notes listed above the group, so "Note 3 of 4" matches what the eye counts. In a group of
  *  `pairs`, each two notes are what two readings say about one place: they open together. */
@@ -9,6 +9,13 @@ export interface NoteGroup { key: string; name?: string; start: number; notes: W
 /** What opens as one: a note, or the two of a pair. */
 export function opensTogether(groups: readonly NoteGroup[]): W3CAnnotation[][] {
   return groups.flatMap((g) => g.pairs ? g.notes.flatMap((n, i) => (i % 2 ? [] : [[n, g.notes[i + 1]!]])) : g.notes.map((n) => [n]));
+}
+
+/** How each note is marked in the list and on what it is about: with the number that it has in the list. */
+export type NoteMarks = ReadonlyMap<string, { look: ReadingLook; text: string }>;
+export function noteMarks(groups: readonly NoteGroup[], readings: readonly Reading[]): NoteMarks {
+  const notes = groups.flatMap((g) => g.notes);
+  return new Map(notes.map((n, i) => [n.id, { look: noteLook(n, readings), text: hasNumber(!!readingIdOf(n), notes.length) ? String(i + 1) : "" }]));
 }
 
 /** The chosen readings' notes come first, in the order they were chosen, because they are what the visitor asked

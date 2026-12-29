@@ -12,7 +12,7 @@
   import { resolveTileSource, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { createFetchAhead } from "../fetch-ahead.js";
   import { focusedIn, originOf } from "../lib/focus.js";
-  import { noteGroups, opensTogether, recordingGroups } from "../note-list.js";
+  import { noteGroups, noteMarks, opensTogether, recordingGroups } from "../note-list.js";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
   import { narrativeSeekOf } from "../narrative-av.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
@@ -486,7 +486,7 @@
       <!-- The viewer opens its picture once, so another item needs a new one. -->
       {#key activeObject.id}
         {#if isAV}
-          <MediaStage bind:this={stage} bind:now object={activeObject} annotations={activeNotes} {surface} {initialSelected} initialSeek={arrivedAtNote ? undefined : activeSeek} />
+          <MediaStage bind:this={stage} bind:now object={activeObject} annotations={activeNotes} marks={noteMarks(groups, readings)} {surface} {initialSelected} initialSeek={arrivedAtNote ? undefined : activeSeek} />
         {:else if reader.resources.offline && isRemoteSource(activeObject)}
           <Status text={OFFLINE_ITEM} />
         {:else}
@@ -541,7 +541,7 @@
       </div>
       <NoteControls {session} {surface} {readings} {groups} objectId={activeObject.id} />
       {#if activeNotes.length === 0}<p class="none">No notes on this item.</p>{/if}
-      <NoteList {groups} {surface} {readings} item={activeObject} pins={!isAV} {now} onnotehover={(id) => (session.hoverNote = id)} />
+      <NoteList {groups} {surface} {readings} item={activeObject} {now} onnotehover={(id) => (session.hoverNote = id)} />
     {/if}
     <section class="facts-row">
       <!-- The other facts are on the About page. -->

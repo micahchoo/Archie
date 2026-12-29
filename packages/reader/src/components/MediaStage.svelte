@@ -2,16 +2,19 @@
   // A recording and where its notes fall in it: the picture or the wave, the browser's own controls, and a strip with
   // a mark for each note. The words are beside it, in the host's panel, and the two share one clock. The notes carry
   // `t=start,end`, and a note on a video can carry a box too (ADR-0006).
-  import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { OFFLINE_ITEM } from "../status-copy.js";
+  import type { NoteMarks } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
+  import BoxNumber from "@render/svelte/BoxNumber.svelte";
   import Status from "@render/svelte/Status.svelte";
 
-  let { object, annotations = [], surface, initialSelected = null, initialSeek, now = $bindable(null), onlocus }: {
+  let { object, annotations = [], marks, surface, initialSelected = null, initialSeek, now = $bindable(null), onlocus }: {
     object: { source: string; label: string; mediaType?: "image" | "sound" | "video"; duration?: number };
     annotations?: W3CAnnotation[];
+    marks: NoteMarks;
     surface: NoteSurface;
     /** The note that a link or the finder leads to. The recording waits, unplayed, at its moment. */
     initialSelected?: string | null | undefined;
@@ -81,6 +84,14 @@
   const isVideo = $derived(object.mediaType === "video");
   const mapped = $derived(cues.length > 0 && !mediaError && dur > 0);
   let mapHeight = $state(0);
+
+  // Notes at one time stand below each other, as in Studio: each can be pressed, and each number can be read.
+  const MAP_HEIGHT = 52; // px: with many notes at one time the rows get lower, and the recording keeps its room
+  let trackWidth = $state(0);
+  const narrowest = $derived(cues.some((c) => marks.get(c.id)?.text) ? NUMBERED_BAR : PLAIN_BAR);
+  const rows = $derived(noteRows(cues.map((c) => ({ start: c.range.start, end: c.range.end ?? c.range.start })), trackWidth ? (narrowest * dur) / trackWidth : 0, dur || undefined));
+  const rowCount = $derived(Math.max(1, ...rows.map((r) => r + 1)));
+  const rowHeight = $derived(rowCount === 1 ? 20 : Math.min(17, MAP_HEIGHT / rowCount));
 
   // V50 (Archie-7b86): the audio object used to be an empty cream field with a browser-default
   // scrubber. WaveSurfer draws the recording's shape and makes it click-to-seek.
@@ -230,7 +241,7 @@
           <video bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
           <!-- Spatiotemporal note regions (ADR-0006): the box appears on the frame during its time window. -->
           <div class="box-overlay" aria-hidden="true">
-            {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{/each}
+            {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{@const mark = marks.get(b.id)}{#if mark?.text}<BoxNumber box={b.box} {...mark} />{/if}{/each}
           </div>
         </div>
       {:else}
@@ -254,13 +265,13 @@
     {#if mapped}
       <div class="timeline" bind:offsetHeight={mapHeight}>
         <span class="tl-label">Where the notes fall in the recording</span>
-        <div class="tl-track" role="presentation" onclick={(e) => trackSeek(e, e.currentTarget)}>
+        <div class="tl-track" role="presentation" bind:clientWidth={trackWidth} style:height={`${rowCount * rowHeight + 4}px`} onclick={(e) => trackSeek(e, e.currentTarget)}>
           {#each cues as c, i (c.id)}
             <button type="button" class="tl-mark" class:active={i === activeIdx}
-              style={`left:${(c.range.start / dur) * 100}%; width:${Math.max(0.8, (((c.range.end ?? c.range.start) - c.range.start) / dur) * 100)}%`}
+              style={`left:min(${(c.range.start / dur) * 100}%, 100% - ${narrowest}px); width:max(${narrowest}px, ${(((c.range.end ?? c.range.start) - c.range.start) / dur) * 100}%); top:${rows[i]! * rowHeight + 3}px; height:${rowHeight - 2}px`}
               title={`${formatClock(c.range.start)} · ${c.preview}`}
               aria-label={`Note at ${formatClock(c.range.start)}: ${c.preview}`}
-              onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}></button>
+              onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}>{#if rowHeight >= 13}{marks.get(c.id)?.text}{/if}</button>
           {/each}
           <div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>
         </div>
@@ -285,8 +296,8 @@
      letterboxed video still maps marks honestly. The note now playing is the one rationed signal. */
   .timeline { flex-shrink: 0; padding: 0 var(--space-4) var(--space-4); }
   .tl-label { display: block; margin-bottom: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
-  .tl-track { position: relative; height: 1.5rem; background: var(--surface-canvas-overlay); border: none; border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; }
-  .tl-mark { position: absolute; top: 4px; bottom: 4px; min-width: 3px; box-sizing: border-box; padding: 0; cursor: pointer; background: var(--mist-blue); border: none; border-radius: var(--radius); transition: background 160ms ease, box-shadow 160ms ease; }
+  .tl-track { position: relative; background: var(--surface-canvas-overlay); border: none; border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; }
+  .tl-mark { position: absolute; box-sizing: border-box; padding: 0 3px; overflow: hidden; text-align: left; font-family: var(--font-ui); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; box-shadow: 0 0 0 1px var(--surface-canvas-overlay); cursor: pointer; background: color-mix(in srgb, var(--mist-blue) 80%, #000); border: none; border-radius: var(--radius); transition: background 160ms ease; }
   .tl-mark:hover { background: var(--accent-3); }
   .tl-mark.active { background: var(--accent); }
   .tl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; z-index: 2; }

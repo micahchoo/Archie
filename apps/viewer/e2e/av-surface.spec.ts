@@ -331,7 +331,7 @@ test.describe("Archie-4524 · the readings of a recording", () => {
 
     await legend.getByRole("radio", { name: /^Natural-language reading/ }).click();
     await expect(page.locator(".notes-list li")).toHaveCount(6);
-    expect((await page.locator(".note-mark text").allTextContents()).join("")).toBe(""); // no number leads to a mark
+    expect(await page.locator(".note-row .note-mark text").allTextContents()).toEqual(["1", "2", "3", "4", "5", "6"]);
     const added = page.locator(".note-row", { hasText: "Listen to this stretch for word length" });
     await expect(added).toHaveCount(1);
     await expect(added.locator(".time")).toHaveText("2:45");

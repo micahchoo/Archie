@@ -141,6 +141,18 @@ describe("Previous and Next on the open note", () => {
   });
 });
 
+describe("the marks of a recording", () => {
+  it("have the numbers of the list, on the strip and on the film", () => {
+    const notes = [note("late", "Late", [], "t=6,8"), note("boxed", "In the picture", [], "t=0,4&xywh=percent:10,10,20,20"), note("all", "On all of it", [], "")];
+    show(MediaPlayer, {
+      slug: "an-exhibit", object: { id: asObjectId("rec"), label: "A film", source: "rec.webm", mediaType: "video", duration: 10 }, annotations: notes, session: sessionFor({ rec: notes }),
+    });
+    expect(all(".note-row").map((r) => r.querySelector(".note-mark")!.textContent)).toEqual(["1", "2", "3"]);
+    expect(all(".tl-mark").map((m) => [m.textContent, m.getAttribute("aria-label")])).toEqual([["2", "Note at 0:00: In the picture"], ["3", "Note at 0:06: Late"]]);
+    expect(all(".box-number").map((b) => b.textContent)).toEqual(["2"]);
+  });
+});
+
 describe("a cite in a note on a recording", () => {
   it("is a link in the open note and plain words in the list and the time map", () => {
     const annotations = [note("n1", "The voice enters. [Read the manuscript](https://example.org/viewer/#/voynich-reading)", [], "t=1,4")];
