@@ -237,7 +237,7 @@ describe("ZipFilesystem — toZip entry-count format guard", () => {
     await write(fs, "a.json");
     await write(fs, "b.json");
     await write(fs, "c.json");
-    expect(() => fs.toZip({ maxEntries: 2, maxBytes: 0xffff_ffff })).toThrow(/publish to a folder/i);
+    expect(() => fs.toZip({ maxEntries: 2, maxBytes: 0xffff_ffff })).toThrow(/save it in a folder/i);
     expect(() => fs.toZip({ maxEntries: 3, maxBytes: 0xffff_ffff })).not.toThrow(); // at the limit — fine
   });
 });

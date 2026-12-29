@@ -464,7 +464,7 @@
   // .archie.zip on disk (Save downloads it). Capability picks folder-vs-file; the user sees only "where". ---
   // Binding state machine lives in the binding store now (worklist 0.3 cut 1 — binding-store.svelte.ts);
   // `bnd` is created below the publish primitives it depends on. The App keeps only zip-open chrome.
-  let collabNote = $state<string | null>(null); // ⑧: who-wrote-what after opening a zip (dismissible)
+  let collabNote = $state<string | null>(null); // what the file has that was just opened
   // Cross-tab single-writer (Issue 22 / ledgers/TABS.md): the first tab to open this working library holds
   // the Web Lock and may save; a second tab is read-only (the save-queue gate refuses its writes) until it
   // takes over. claimed + wired to the queue gate in onMount.
@@ -2754,8 +2754,7 @@
     <LostLibraryLazy.current {lost} onopenfile={openLibraryFile} onopenfolder={bnd.canFolder ? openLostFolder : undefined} ondismiss={() => { lost = null; forgetLostLibrary(); }} />
   {/if}
   {#if collabNote}
-    <!-- ⑧ collaboration summary (draft copy — human-gated): amber=transient, the playground
-         banner's tone family at library scale. -->
+    <!-- What the file has that was just opened. -->
     <div class="collab-note" role="status">
       <span class="cn-msg">{collabNote}</span>
       <button type="button" class="cn-x" onclick={() => (collabNote = null)} aria-label="Dismiss"><Icon of={icon.close} /></button>

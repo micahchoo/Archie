@@ -91,9 +91,8 @@ export const ZIP_FORMAT_LIMITS: ZipFormatLimits = {
 /** The actionable refusal `ZipFilesystem.toZip` (eager) throws at its entries ceiling. */
 function zipFormatError(limits: ZipFormatLimits): Error {
   return new Error(
-    `This library doesn't fit in a .archie.zip: it has more than ${limits.maxEntries.toLocaleString()} ` +
-      `files, which is past what the classic .zip format can index — the archive would be silently ` +
-      `corrupt. Publish to a folder instead (it has no such limit), or export a subset of exhibits.`,
+    `This library doesn’t fit in one file: it has more than ${limits.maxEntries.toLocaleString()} ` +
+      `files, and one file can’t hold more. Save it in a folder instead (it has no such limit), or put fewer exhibits in the file.`,
   );
 }
 
@@ -127,7 +126,7 @@ export class ZipFilesystem extends UnzippedFilesystem {
       zip = zipSync(data);
     }
     if (zip.byteLength > SRC_MAX_BYTES) {
-      throw new Error("This library doesn’t fit in a .archie.zip: Archie can’t open a file over 1 GB. Publish to a folder instead, or export a subset of exhibits.");
+      throw new Error("This library doesn’t fit in one file: Archie can’t open a file over 1 GB. Save it in a folder instead, or put fewer exhibits in the file.");
     }
     return zip;
   }
