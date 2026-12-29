@@ -32,6 +32,7 @@ The native **View** menu switches between them in the packaged app.
 | `src/github/keyring.rs` | Token persistence in the OS keyring |
 | `src/github/pack_push.rs` | Site deployment through a `git2` pack push |
 | `src/github/last_publish.rs` | The last publish, remembered so that a republish does not download the site |
+| `src/media_plugin.rs` | Tells WebKitGTK about the plugin that plays `asset:` recordings |
 | `src/video.rs` | Native encoder probe and video conversion |
 | `../packages/render-core/src/fs/desktop.ts` | Tauri bridge for the shared filesystem interface, and the place of the library |
 | `../apps/studio/src/resident-store.ts` | Desktop working library location |
@@ -41,9 +42,12 @@ The GitHub flow retains the token in the OS keyring. If the keyring is unavailab
 Studio reports that it cannot keep the session signed in. The advanced personal
 access token flow has a separate, temporary token lifecycle.
 
-Local audio and video use the asset protocol. `convertFileSrc` supplies URLs that
-the webview reads from disk, including byte-range requests. The asset scope covers
-`$APPDATA/**` and `$HOME/**`. The video bridge stages temporary files under `$APPDATA`.
+Pictures, audio and video use the asset protocol. `convertFileSrc` supplies URLs that
+the webview reads from disk. The asset scope covers `$APPDATA/**` and `$HOME/**`.
+On Linux, audio and video also need a GStreamer plugin, which only the Flatpak carries
+([ADR-0035](../docs/adr/0035-a-plugin-plays-recordings-on-linux.md)). It reads the file itself, without
+the scope. In any other Linux build recordings do not play, and Studio says so. To try it in a local build, put the file
+that the Flatpak manifest names at `target/lib/archie/gstreamer-1.0/libgsttauriasset.so`. The video bridge stages temporary files under `$APPDATA`.
 
 [Delivery capabilities](../docs/CAPABILITIES.md) describes the desktop contract.
 [Testing](../docs/TESTING.md) distinguishes compilation, packaged launch,

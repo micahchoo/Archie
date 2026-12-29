@@ -61,3 +61,4 @@ Tests live beside the source. Pull requests must pass the relevant checks. [Test
 | [Domain model](CONTEXT.md) | Terms and product decisions |
 
 Licensed under [GPL-3.0-only](LICENSE). Copyright © 2026 Micah.
+The Flatpak also carries [tauri-gstreamer-plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin), under the MIT licence.
