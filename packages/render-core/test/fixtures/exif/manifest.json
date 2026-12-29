@@ -9,9 +9,9 @@
     { "exif": 2, "name": "flip-horizontal",   "transform": "mirror-x",                   "noop": false, "swapsAxes": false },
     { "exif": 3, "name": "rotate-180",         "transform": "rotate-180",                 "noop": false, "swapsAxes": false },
     { "exif": 4, "name": "flip-vertical",      "transform": "mirror-y",                   "noop": false, "swapsAxes": false },
-    { "exif": 5, "name": "transpose",          "transform": "mirror-x + rotate-90-cw",    "noop": false, "swapsAxes": true,  "rarelyTested": true },
+    { "exif": 5, "name": "transpose",          "transform": "mirror-x + rotate-90-ccw",   "noop": false, "swapsAxes": true,  "rarelyTested": true },
     { "exif": 6, "name": "rotate-90-cw",       "transform": "rotate-90-cw",               "noop": false, "swapsAxes": true },
-    { "exif": 7, "name": "transverse",         "transform": "mirror-x + rotate-90-ccw",   "noop": false, "swapsAxes": true,  "rarelyTested": true },
+    { "exif": 7, "name": "transverse",         "transform": "mirror-x + rotate-90-cw",    "noop": false, "swapsAxes": true,  "rarelyTested": true },
     { "exif": 8, "name": "rotate-90-ccw",      "transform": "rotate-90-ccw",              "noop": false, "swapsAxes": true }
   ],
   "fixtureFilesOwed": "exif-1.jpg .. exif-8.jpg — a 4x2 image whose top-left pixel encodes orientation, tagged with each EXIF value. Generated when the EXIF normalize code lands (requires image-encode tooling not run in Phase 0). For axis-swapping orientations (5,6,7,8) the source stored dimensions are 2x4 and normalize to 4x2."

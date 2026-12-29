@@ -22,9 +22,9 @@ const TABLE: Record<number, Omit<OrientationTransform, "swapsAxes">> = {
   2: { flipX: true, flipY: false, rotate: 0 },
   3: { flipX: false, flipY: false, rotate: 180 },
   4: { flipX: false, flipY: true, rotate: 0 },
-  5: { flipX: true, flipY: false, rotate: 90 },
+  5: { flipX: true, flipY: false, rotate: 270 },
   6: { flipX: false, flipY: false, rotate: 90 },
-  7: { flipX: true, flipY: false, rotate: 270 },
+  7: { flipX: true, flipY: false, rotate: 90 },
   8: { flipX: false, flipY: false, rotate: 270 },
 };
 
