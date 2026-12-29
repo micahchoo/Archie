@@ -83,6 +83,7 @@ export * from "./query/marker-contrast.js";
 // Published-shape (W3CAnnotation) accessors — the canonical home for the viewer's body/reading/overlay reads.
 export * from "./query/published.js";
 // The source-parameterized published-tree reader (the domino) — site/portable/viewer adapt over it.
+export { shownSource } from "./publish/shown-source.js";
 export { readExhibitTree, fsJsonSource, httpJsonSource, migratingJsonSource, migratedFsJsonSource, FailedReadError, assertArchieTreeMarker, mapObjectAssets, type JsonSource, type NoteTransform } from "./publish/read.js";
 // Archie-69f9: tree-level schema migration — the registry a schema bump appends to, plus the planner
 // whose refusal keeps ADR-0020s clean-refusal guarantee intact when the gate accepts an older tree.

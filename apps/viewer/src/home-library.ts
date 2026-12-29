@@ -1,6 +1,6 @@
 // What Archie's own site gives its reader (HomeLibrary): the tree that the site publishes beside this page, and
 // the library that this browser's Studio holds.
-import { FsaFilesystem, MemoryFilesystem, loadWorkingLibrary, WORKING_IRI_BASE } from "@render/core";
+import { FsaFilesystem, MemoryFilesystem, loadWorkingLibrary, publicLibrary, WORKING_IRI_BASE } from "@render/core";
 import type { HomeLibrary, LiveTree } from "@render/reader/library";
 import { BASE } from "./published-base.js";
 
@@ -22,7 +22,8 @@ async function readLiveTree(): Promise<LiveTree | null> {
   // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
   // they were equal-by-coincidence until the published base moved to the real origin.)
   const { publishLibrary } = await import("./live-publish.js");
-  await publishLibrary(fs, working.library, working.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
+  const shown = publicLibrary(working.library, working.getLog); // the author sees here what visitors will see
+  await publishLibrary(fs, shown.library, shown.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
   return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)), store: working.store };
 }
 

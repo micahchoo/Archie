@@ -96,15 +96,20 @@ describe.each(WAYS_OUT)("%s", (_name, make) => {
 });
 
 describe("the copies that are for the author", () => {
-  it("keep the item, with its mark: a save, a working copy and a deposit", async () => {
+  it("keep the item, with its mark: a save and a working copy", async () => {
     const flows = flowsFor(true), folder = new MemoryFilesystem();
     await flows.writeToFolder(folder);
     const marked = (files: Files, path = "plates/manifest.json") => (files[path] as { text: string }).text.includes('"archie:hidden": true');
     expect(marked(await filesOf(folder))).toBe(true);
     await flows.download();
     expect(marked(await filesOf(h.zip!))).toBe(true);
-    h.zip = null;
-    await flows.depositBag();
-    expect(Object.entries(await filesOf(h.zip!)).some(([path, c]) => path.endsWith("data/plates/manifest.json") && "text" in c && c.text.includes('"archie:hidden": true'))).toBe(true);
+  });
+  it("a deposit has nothing of it, because archives show what they get", async () => {
+    await flowsFor(false).depositBag();
+    expect(withSecret(await filesOf(h.zip!)).some((path) => path.endsWith("data/plates/manifest.json"))).toBe(true);
+    await flowsFor(true).depositBag();
+    const files = await filesOf(h.zip!);
+    expect(Object.keys(files).some((path) => path.endsWith("data/plates/manifest.json"))).toBe(true);
+    expect(withSecret(files)).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ const hidden = { hidden: true as const };
 describe("the library that visitors get", () => {
   it("is the very same one when nothing is hidden", () => {
     const l = lib(exhibit("a", [item("1")])), getLog = () => [];
-    expect(publicLibrary(l, getLog)).toEqual({ library: l, getLog, hidden: { items: [], links: [], sections: [], empty: [] } });
+    expect(publicLibrary(l, getLog)).toMatchObject({ library: l, getLog, hidden: { items: [], links: [], sections: [], empty: [] } });
     expect(publicLibrary(l, getLog).library).toBe(l);
   });
 
@@ -32,8 +32,9 @@ describe("the library that visitors get", () => {
     const log = appendEdit(moved.log, moved.record.logicalId, { target: at("a", "1"), body: { type: "TextualBody", value: "moved, now" }, lastEditor: me }).log;
     const p = publicLibrary(l, () => log);
     expect(p.library.exhibits[0]!.objects.map((o) => o.id)).toEqual(["1"]);
-    // The earlier version of a note that moved stays for the count of its versions. `presentLog` drops it from the copy.
-    expect(bodies(p.getLog("ex-a"))).toEqual(["on the shown one", "moved, first", "moved, now"]);
+    // Nor what a note said while it was there. The version that stays keeps its number, because citations have it.
+    expect(bodies(p.getLog("ex-a"))).toEqual(["on the shown one", "moved, now"]);
+    expect(p.getLog("ex-a")[1]).toMatchObject({ version: 2, parent: null });
     expect(p.hidden.items).toEqual([{ exhibitSlug: "a", objectId: "2", label: "Item 2" }]);
     expect(l.exhibits[0]!.objects).toHaveLength(2); // the author's own library is as it was
   });

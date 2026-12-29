@@ -185,6 +185,26 @@ const _manifestObjectRecover = {
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
+const isHidden = (canvas: IIIFCanvas): boolean => (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] === true;
+
+/** The ids of the notes on hidden items. */
+export const notesOnHidden = (manifest: IIIFManifest): string[] => manifest.items.filter(isHidden)
+  .flatMap((canvas) => (canvas.annotations ?? []).flatMap((page) => page.items ?? [])).flatMap(({ id }) => /([^/]+)\/v\d+(?:~[^/]*)?$/.exec(id ?? "")?.[1] ?? []);
+
+/** The manifest without its hidden items. A section about one keeps its words. */
+export function withoutHiddenItems(manifest: IIIFManifest): IIIFManifest {
+  const away = new Set(manifest.items.filter(isHidden).map((canvas) => canvas.id));
+  if (away.size === 0) return manifest;
+  return {
+    ...manifest,
+    items: manifest.items.filter((canvas) => !away.has(canvas.id)),
+    ...(manifest.structures ? { structures: manifest.structures.map((range) => {
+      const { start, ...rest } = range;
+      return range.items.some(({ id }) => away.has(id)) || (start && away.has(start.id.split("#")[0]!)) ? { ...rest, items: [] } : range;
+    }) } : {}),
+  };
+}
+
 /** Reverse of toManifest: recover the Objects from an IIIF Manifest's canvases (load path). */
 export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
   return manifest.items.map((canvas) => {
@@ -209,7 +229,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(tileSource !== undefined ? { tileSource } : {}), // Map descriptor round-trip (ADR-0015)
       ...(thumbnail !== undefined ? { thumbnail } : {}), // baked-thumbnail round-trip (grid overview perf)
       ...(originalName !== undefined ? { originalName } : {}),
-      ...((canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] === true ? { hidden: true as const } : {}),
+      ...(isHidden(canvas) ? { hidden: true as const } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };
     return obj;
