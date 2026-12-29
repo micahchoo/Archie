@@ -127,6 +127,8 @@ export * from "./geometry/downscale.js";
 // Publish-time selector rescaling (Archie-4b0a) — master pixel space → served pixel space, for the
 // quality tier that re-encodes an image smaller than it was authored against.
 export * from "./geometry/rescale.js";
+// A quarter turn of a picture, with the places of its notes and sections.
+export { turnFragment, turnTarget, type Quarter } from "./geometry/turn.js";
 // DZI (Deep Zoom) descriptor + pyramid math (Phase B tiling; Q-9). Pure geometry/string assembly — the
 // author-side slicer worker and the viewer's OSD tile-source both build on this; no pixel encode here.
 export * from "./geometry/dzi.js";

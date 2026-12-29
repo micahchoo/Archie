@@ -118,12 +118,12 @@ const SHAPE_ATTRS: Readonly<Record<string, Readonly<Record<string, "x" | "y" | "
 };
 
 /** Structural elements that carry no geometry of their own and are passed through. */
-const CONTAINER_TAGS: ReadonlySet<string> = new Set(["svg", "g", "defs", "title", "desc", "metadata"]);
+export const CONTAINER_TAGS: ReadonlySet<string> = new Set(["svg", "g", "defs", "title", "desc", "metadata"]);
 
 /** Elements whose geometry is a POINT LIST rather than attributes. */
-const POINTS_TAGS: ReadonlySet<string> = new Set(["polygon", "polyline"]);
+export const POINTS_TAGS: ReadonlySet<string> = new Set(["polygon", "polyline"]);
 
-const ELEMENT_RE = /<([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)/g;
+export const ELEMENT_RE = /<([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)/g;
 
 /** Rewrite a `points="x,y x,y …"` list, preserving the authored separators exactly. */
 function scalePoints(raw: string, s: SelectorScale): string | null {
