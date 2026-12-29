@@ -168,6 +168,7 @@ describe("the folder is not as Archie left it: what is there stays", () => {
     await page.store.autosaveToFolder();
     expect(page.store.stopped).toBe("changed");
     expect(page.store.error).toContain("What you deleted here stays in the folder");
+    expect(page.store.error).toContain("Only the old pages of notes that you moved go");
     if (when === "after") page.store.markExhibitRemoved("map");
     await page.store.saveProject();
     expect(page.store.dirty).toBe(false);
