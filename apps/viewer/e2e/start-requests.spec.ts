@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
-import { asExhibitId, asLibraryId, type Library } from "@render/core";
+import { asExhibitId, asLibraryId, asObjectId, type AObject, type Library } from "@render/core";
 import { readerParts, TREE_VIEWER_ENTRY, viewerShellHtml, type ReaderParts } from "../../../packages/render-core/src/publish/static-pages.js";
 import { goOffline } from "./offline.js";
 
@@ -114,14 +114,18 @@ const listOfParts = async (): Promise<ReaderParts> => {
   return parts;
 };
 
-/** What publishing knows of the library: which exhibits open with a story. */
+/** What publishing knows of the library: which exhibits open with a story, which have one picture, and which a recording. */
+const item = (id: string, mediaType?: "video"): AObject => ({ id: asObjectId(id), source: id, label: id, ...(mediaType ? { mediaType } : {}) });
 const SITE: Library = { id: asLibraryId("l"), title: "Site", exhibits: [
   { id: asExhibitId("ex-screenshots"), slug: "screenshots", title: "Archie, Annotated", objects: [], sections: [{ id: "s", title: "S", objectId: "o" }] },
   { id: asExhibitId("ex-voynich"), slug: "voynich", title: "Voynich", objects: [] },
+  { id: asExhibitId("ex-rosettes"), slug: "voynich-rosettes", title: "Rosettes", objects: [item("ex-voynich.o9")] },
+  { id: asExhibitId("ex-reading"), slug: "voynich-reading", title: "A reading", objects: [item("ex-voynich.o1")], sections: [{ id: "s", title: "S", objectId: "ex-voynich.o1" }] },
+  { id: asExhibitId("ex-sampler"), slug: "sampler", title: "Sampler", objects: [item("ex-sampler.sv1", "video"), item("ex-sampler.sp1")] },
 ] };
 
 /** Open viewer.html of a published site with this list. Returns the names of the scripts it asks for, as they come. */
-async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Promise<void> = Promise.resolve()): Promise<string[]> {
+async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Promise<void> = Promise.resolve(), exhibit: Promise<void> = Promise.resolve()): Promise<string[]> {
   await goOffline(page);
   const { generation } = await (await page.request.get("./published/archie.json")).json();
   await page.route("**/published/viewer.html", (route) =>
@@ -131,6 +135,7 @@ async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Pr
   await page.route("**/published/_viewer/*.js*", async (route) => {
     const name = nameOf(route.request().url());
     if (name === TREE_VIEWER_ENTRY) await entry;
+    if (name.startsWith("ExhibitView-")) await exhibit;
     await (names.includes(name) ? route.fulfill({ path: DIST + name }) : route.fulfill({ status: 404 }));
   });
   const asked: string[] = [];
@@ -162,6 +167,37 @@ for (const [name, hash, shown] of PLACES) {
     await expect(page.locator(`archie-viewer ${shown}`).first()).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect([...asked].sort()).toEqual(needed);
+  });
+}
+
+// These open an item or a story too, but the address alone does not say so to the reader. The scripts are large, so they
+// come after the first one: until that has run, the screen is empty. The exhibit's own script is held back here. From it
+// a browser would learn of the others, so what comes before it comes from the page.
+const NOTES = { grid: "0000000001SEBWXFTSHHP00TVY", story: "0000000001MQK4A3GK8ATT2SRX", recording: "0000000001XA727G2ZKPRBQWGQ" };
+for (const [name, hash, place, shown] of [
+  ["an exhibit with one picture", "#/voynich-rosettes", "item", ".openseadragon-canvas"],
+  ["a note on an item", `#/voynich/a/${NOTES.grid}`, "item", ".openseadragon-canvas"],
+  ["a note in a story", `#/voynich-reading/a/${NOTES.story}`, "story", ".narrative"],
+  ["a note on a recording", `#/sampler/a/${NOTES.recording}`, "nothing", ".player"],
+] as const) {
+  test(`a published site asks for the code of ${name} when its first script has run, not before: ${place}`, async ({ page, context }) => {
+    const parts = await listOfParts();
+    const plain = await context.newPage();
+    const needed = await openSite(plain, hash); // one step after the other
+    await expect(plain.locator(`archie-viewer ${shown}`).first()).toBeVisible();
+    await plain.waitForLoadState("networkidle");
+    await plain.close();
+
+    let releaseEntry!: () => void, releaseExhibit!: () => void;
+    const asked = await openSite(page, hash, parts, new Promise((resolve) => { releaseEntry = resolve; }), new Promise((resolve) => { releaseExhibit = resolve; }));
+    const first = [...new Set([TREE_VIEWER_ENTRY, ...parts.start, ...parts.exhibit])];
+    await expect.poll(() => [...asked].sort()).toEqual([...first].sort());
+    releaseEntry();
+    await expect.poll(() => [...asked].sort()).toEqual([...new Set([...first, ...(place === "nothing" ? [] : parts[place])])].sort());
+    releaseExhibit();
+    await expect(page.locator(`archie-viewer ${shown}`).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect([...asked].sort()).toEqual([...needed].sort());
   });
 }
 

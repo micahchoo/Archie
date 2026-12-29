@@ -320,6 +320,9 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
  * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of an exhibit, an item, a
  * story and a notes page only when the visitor goes to one. A name that is gone from the server costs nothing but that request.
  *
+ * An exhibit with one picture opens it, and a link to a note opens the note's item or the story. On the first page those
+ * large scripts are asked for when the entry has run: the screen is empty until then, and they would take the line from it.
+ *
  * The visitor goes to a place with the page's address, a link, a button or Back, and each time the page asks for all that
  * the place needs. It must not ask before: a browser can remember that a script did not arrive, and then the click fails
  * also when the connection is good again. The listener for links runs before the reader's own, so that the reader finds
@@ -399,6 +402,7 @@ function readerScript(library: Library, { generation, parts }: ReaderPage): stri
   const slugs = (has: (e: Exhibit) => boolean) => JSON.stringify(listedExhibits(library).filter((e) => /^[a-z0-9-]+$/.test(e.slug) && has(e)).map((e) => e.slug));
   const stories = slugs((e) => !!e.sections?.length);
   const recordings = slugs((e) => e.objects.some((o) => (o.mediaType ?? "image") !== "image"));
+  const pictures = slugs((e) => e.objects.length === 1 && !e.sections?.length && (e.objects[0]!.mediaType ?? "image") === "image");
   return `  var reader = document.querySelector("archie-viewer");
   var entry = document.querySelector("script[type=module]");
   entry.onload = entry.onerror = function () {
@@ -428,7 +432,12 @@ function readerScript(library: Library, { generation, parts }: ReaderPage): stri
       : page === "notes" ? ${JSON.stringify(parts.notes)}
       : /^(s|narrative)?$/.test(page) && ${stories}.indexOf(place[1]) >= 0 ? ${JSON.stringify(parts.story)}
       : []
-    ).forEach(function (f) { add("./${TREE_VIEWER_DIR}/" + f, "modulepreload"); });` : ""}
+    ).forEach(function (f) { add("./${TREE_VIEWER_DIR}/" + f, "modulepreload"); });
+    var isIn = function (slugs) { return slugs.indexOf(place[1]) >= 0; };
+    var late = page === "a" && place[3] ? (isIn(${stories}) ? ${JSON.stringify(parts.story)} : isIn(${recordings}) ? [] : ${JSON.stringify(parts.item)})
+      : /^(s|narrative|items)?$/.test(page) && isIn(${pictures}) ? ${JSON.stringify(parts.item)} : [];
+    var askLate = function () { late.forEach(function (f) { add("./${TREE_VIEWER_DIR}/" + f, "modulepreload"); }); };
+    if (first) entry.addEventListener("load", askLate); else askLate();` : ""}
   }
   function here() { ask(location.hash); }
   ask(location.hash, true);
