@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { appendNew, appendEdit, appendDelete } from "./log.js";
 import { writeAnnotations, readAnnotations } from "./persist.js";
 import { MemoryFilesystem } from "../fs/memory.js";
+import type { FsDirectory } from "../fs/seam.js";
 import { asClientId } from "../wadm/brand.js";
 import type { AnnotationLog, AnnotationRecord } from "../wadm/types.js";
 
@@ -29,6 +30,25 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     await writeAnnotations(root, "published", log, { baseUrl: "https://u.gh.io/lib/ex/" });
     const reloaded = await readAnnotations(root, "published");
     expect(sortByRev(reloaded)).toEqual(sortByRev(log));
+  });
+
+  it("a write that stops between two files keeps the note as soon as it has stored any of it", async () => {
+    const { log } = buildLog();
+    const { log: next, record } = appendNew(log, { target, body: { type: "TextualBody", value: "the last one" }, lastEditor: alice, modifiedAt: "t5", now: 5 });
+    for (const store of ["working", "published"] as const) for (let files = 0; files < 2; files++) {
+      const root = await new MemoryFilesystem().root();
+      await writeAnnotations(root, store, log);
+      let done = 0;
+      const dying = (dir: FsDirectory): FsDirectory => ({
+        entries: () => dir.entries(), remove: (name) => dir.remove(name),
+        getDirectory: async (name, o) => dying(await dir.getDirectory(name, o)),
+        getFile: async (name, o) => { const file = await dir.getFile(name, o); return { ...file, writable: async () => { if (done++ >= files) throw new Error("the browser died"); return file.writable(); } }; },
+      });
+      await expect(writeAnnotations(dying(root), store, next, {}, new Set([record.logicalId]))).rejects.toThrow("died");
+      const heads = new TextDecoder().decode(await (await root.getFile("heads.json")).readable());
+      const has = (await readAnnotations(root, "working")).some((r) => r.rev === record.rev);
+      expect([has, heads.includes("the last one") && !has], `${store}, after ${files} files`).toEqual([files > 0, false]);
+    }
   });
 
   it("writes the consumer heads page + the history dir + index.json", async () => {
