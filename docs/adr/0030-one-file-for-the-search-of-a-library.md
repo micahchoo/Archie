@@ -26,7 +26,12 @@ note is on no page, and is not in the file.
 - **The gallery asks for it at the first typed letter**, never before, and once for each visit. Titles are found at once.
   Until the notes are here, the page says "Looking in the notes…" and guesses no typing mistake.
 - **A failed load is said, with "Try again".** When nothing is found, the page names what it searched. It never says that
-  the library does not have the words: a credit, for one, is not searched.
+  the library does not have the words.
+- **Each credit is in the file once**, in `credits`, and an item or an exhibit has its place in that list: one photographer
+  has hundreds of items. A file without `credits` is from an older Archie, and the page does not say that it searched them.
+- **The name that a file had on the author's disk is never in it** (`fileName`). Studio finds an item by that name, because
+  an archive works by number, and adds it to the words by itself (`found-line.ts`). `hidden-item-copies.test.ts` looks for
+  it in every file of each copy for others.
 - **A site of an older Archie says what cannot be searched there**, also when a title matches. Without the file that is all
   but titles. A file without `exhibits` has no narratives and readings.
 - **A thing is found by its place too.** "Box 050 scan0007" is the item scan0007 in the exhibit Box 050. Each word can be in
@@ -57,6 +62,9 @@ The texts of exhibits, measured in the same way:
 | --- | --- | --- |
 | 66 exhibits, 422 items, 2,298 notes, a few narratives (made-up words that repeat) | 55 KB | 57 KB |
 | the same, notes of 26 words, and in each exhibit 8 sections of 80 words and 2 readings of 60 | 189 KB | 301 KB |
+
+The credits of 1,200 items without notes, 12 exhibits, each credit about 45 letters: 40.4 KB without them, 41.3 KB with
+four photographers, 53.6 KB when each item has a credit of its own.
 
 In the largest one a key takes less than 10 ms, and a typing mistake about 50 ms (Node, on a desktop computer).
 

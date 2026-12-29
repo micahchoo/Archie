@@ -532,6 +532,16 @@ export function suggestMatchColumn(header: readonly string[], key: MatchKey): nu
   return header.findIndex((h) => wants[key].test(lower(h)));
 }
 
+/**
+ * The column with the names of the files, when it can be the Identifier too, or -1. An archive finds a photo by its number,
+ * and that is often the name of its file. It is offered and never chosen for the person: visitors see an Identifier, and the
+ * name of a file is for the author only.
+ */
+export function identifierOffer(header: readonly string[], targets: readonly FieldTarget[]): number {
+  const at = suggestMatchColumn(header, "filename"), isIt = (t: FieldTarget | undefined) => t?.kind === "dcterms" && t.property === "dcterms:identifier";
+  return at >= 0 && (targets[at]?.kind === "ignore" || isIt(targets[at])) && !targets.some((t, i) => i !== at && isIt(t)) ? at : -1;
+}
+
 /** Everything the planner needs about the exhibit. */
 export interface MetadataImportContext {
   objects: readonly ImportObject[];

@@ -35,6 +35,7 @@
     fieldTargetValue,
     parseFieldTargetValue,
     planMetadataImport,
+    identifierOffer,
     suggestMapping,
     splitAt,
     suggestMatchColumn,
@@ -171,6 +172,7 @@
   }
 
   const fields = $derived(targets.map(parseFieldTargetValue));
+  const offered = $derived(table ? identifierOffer(header, fields) : -1);
   const tagSigns = $derived(table && tagSeparatorsIn(table.rows, fields));
   let chosenSign = $state<Exclude<TagSeparator, ";,">>(); // undefined: the person did not say it
   const sign = $derived(tagSigns ? chosenSign ?? tagSigns.first : "");
@@ -335,6 +337,10 @@
         targetHead="Archie field"
         targetAria={(h) => `Archie field for ${h}`}
       />
+      {#if offered >= 0}
+        <label class="also"><input type="checkbox" checked={targets[offered] !== ""} onchange={(e) => setTarget(offered, e.currentTarget.checked ? "dcterms:identifier" : "")} />
+          <span>Use “{header[offered]}” as the Identifier too. Visitors see an Identifier, so they will see these file names.</span></label>
+      {/if}
       {#if tagSigns}
         {@const n = splitAt(tagExample, tagSeparator).length}
         <div class="field">

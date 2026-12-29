@@ -133,8 +133,14 @@ describe("a search in the gallery", () => {
     expect(one("a.found-note .words").textContent!.replace(/\s+/g, " ").trim()).toBe("A zeppelin over the bay scan_1000 · Botanical Maps");
     expect(said()).toEqual([]);
     type("input.search", "xylophone");
-    expect(said()).toEqual(["No “xylophone” in the titles, texts, details and notes of this library."]);
+    expect(said()).toEqual(["No “xylophone” in the titles, texts, details, credits and notes of this library."]);
     expect(answers.asked).toBe(1);
+  });
+  it("does not say that it searched the credits, when the site is from before they were in the file", async () => {
+    answers.words = [{ ...whole, state: "no-credits" }];
+    open("xylophone");
+    await arrive();
+    expect(said()).toEqual(["No “xylophone” in the titles, texts, details and notes of this library."]);
   });
   it("tells a screen reader what it found, and that it found nothing, in a status that is there before", async () => {
     answers.words = [whole];
@@ -148,7 +154,7 @@ describe("a search in the gallery", () => {
     type("input.search", "came");
     expect(told.textContent).toBe("Texts 1");
     type("input.search", "xylophone");
-    expect(told.textContent).toBe("No “xylophone” in the titles, texts, details and notes of this library.");
+    expect(told.textContent).toBe("No “xylophone” in the titles, texts, details, credits and notes of this library.");
     type("input.search", "");
     expect(told.textContent).toBe("");
     expect(one(".told").isConnected && told.isConnected).toBe(true);

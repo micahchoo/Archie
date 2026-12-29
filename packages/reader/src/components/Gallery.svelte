@@ -110,10 +110,10 @@
   });
   // A site of an older Archie does not offer all its words. That is said with each search, also with one that finds something.
   const LIMITS = { absent: "Only titles were searched. The notes of this library can’t be searched from here.", items: "The narratives and readings of this library can’t be searched from here." };
-  const READ = { absent: "titles", items: "titles, details and notes", whole: "titles, texts, details and notes" };
+  const READ = { absent: "titles", items: "titles, details and notes", "no-credits": "titles, texts, details and notes", whole: "titles, texts, details, credits and notes" };
   const countOf = (n: number, read: boolean) => n || (!words ? "…" : read ? 0 : "–");
   const heads: Record<string, HTMLElement | undefined> = $state({});
-  const groups = $derived([["Exhibits", found.cards.length], ["Items", found.items.length], ["Notes", countOf(found.notes.length, words?.state === "whole" || words?.state === "items")], ["Texts", countOf(found.texts.length, words?.state === "whole")]] as const);
+  const groups = $derived([["Exhibits", found.cards.length], ["Items", found.items.length], ["Notes", countOf(found.notes.length, words?.state === "whole" || words?.state === "no-credits" || words?.state === "items")], ["Texts", countOf(found.texts.length, words?.state === "whole" || words?.state === "no-credits")]] as const);
 
   const notThere = $derived(nothing && words && words.state !== "failed" ? `No “${place.query}” in the ${READ[words.state]} of this library.` : "");
   /** For a screen reader: what the search has found, once all was read. That a part could not be read is an alert. */

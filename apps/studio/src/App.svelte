@@ -3015,7 +3015,7 @@
           inPlace
           summary={vs.current.summary ?? ""}
           rights={rightsOf(vs.current)}
-          scope="object"
+          scope="object" fileName={vs.current.fileName}
           onsummary={(summary) => editObject(vs.currentObjectId, { summary })}
           onrights={(next) => editObject(vs.currentObjectId, creditAndLicense(next))}
           onmetadata={(metadata) => editObject(vs.currentObjectId, { metadata })}

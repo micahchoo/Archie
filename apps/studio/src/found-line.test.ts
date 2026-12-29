@@ -19,6 +19,15 @@ it("reads the words of a museum's HTML, and not its code", () => {
   expect([filterExhibits([e], "href").length, filterExhibits([e], "mill").length]).toEqual([0, 1]);
   expect(whyItemFound(flattenLibraryImages([e])[0]!, "mill")).toBe("Description: See the mill");
 });
+it("finds the credit and the name of the author's file, and names both", () => {
+  const photo = { label: "The quay", requiredStatement: { label: "Credit", value: "Tollmar Studio" }, fileName: "TA-0257 (2).tif" };
+  const line = (query: string) => foundLine(photo, query, searchItems([wordsToFind(photo)], query));
+  expect([line("tollmar"), line("ta-0257"), line("quay")]).toEqual(["Credit: Tollmar Studio", "File name: TA-0257 (2).tif", ""]);
+  const e = { id: "e", slug: "e", title: "E", requiredStatement: { label: "Credit", value: "The parish" }, objects: [{ id: "o", source: "a.jpg", ...photo }] } as unknown as ExhibitMeta;
+  const [im] = flattenLibraryImages([e]);
+  expect([whyItemFound(im!, "tollmar"), whyItemFound(im!, "ta-0257")]).toEqual(["Credit: Tollmar Studio", "File name: TA-0257 (2).tif"]);
+  expect(filterExhibits([e], "parish")).toHaveLength(1);
+});
 it("is silent when the name says it, or nothing is searched", () => { expect(why("scan")).toBe(""); expect(why(" ")).toBe(""); });
 it("finds a date that was written in another way, and shows it as it is", () => {
   for (const [query, finds] of [["May 1887", true], ["1887-05-03", true], ["3.5.1887", false], ["June 1887", false]] as const) {

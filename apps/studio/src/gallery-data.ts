@@ -7,7 +7,7 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { bestFirst, dctermsLabel, foldForSearch, searchFor, valueWords, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { bestFirst, creditWords, dctermsLabel, foldForSearch, searchFor, valueWords, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
 import { exhibitNames } from "./exhibit-names.js";
 import { searchItems, wordsToFind } from "./found-line.js";
 import { dateOf, isoDates } from "./item-date.js";
@@ -36,6 +36,9 @@ export interface GalleryImage {
   /** Its own license. */
   rights?: string;
   metadata?: readonly MetadataEntry[];
+  credit?: string;
+  /** For the author only: no copy for visitors has it. */
+  fileName?: string;
   /** The object's source (`/assets/{name}` OPFS import, or a remote/IIIF URL) — drives thumb resolution. */
   source: string;
   mediaType?: string;
@@ -81,6 +84,8 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
         ...(o.hidden ? { hidden: true } : {}),
         ...(o.rights ? { rights: o.rights } : {}),
         ...(o.metadata?.length ? { metadata: o.metadata } : {}),
+        ...(o.requiredStatement ? { credit: creditWords(o) } : {}),
+        ...(o.fileName ? { fileName: o.fileName } : {}),
         source: o.source,
         ...(o.mediaType ? { mediaType: o.mediaType } : {}),
         ...mapTiles(o),
@@ -108,7 +113,7 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
 
 /** An exhibit's own words have the query: its title, its description or its details (creator, place, date…). A
  *  collection import writes where an exhibit came from into its description, so that is found here too. */
-const ownWords = (e: ExhibitMeta): string => foldForSearch([e.title, valueWords(e.summary ?? ""), ...(e.metadata ?? []).map((m) => valueWords(m.value))].join("\n"));
+const ownWords = (e: ExhibitMeta): string => foldForSearch([e.title, valueWords(e.summary ?? ""), ...(e.metadata ?? []).map((m) => valueWords(m.value)), creditWords(e)].join("\n"));
 
 /** The search for all that the library page shows: it forgives a typing mistake only when no exhibit, item or note has it. */
 export const searchLibrary = (exhibits: ReadonlyArray<ExhibitMeta>, images: ReadonlyArray<GalleryImage>, query: string, notes: ReadonlyArray<{ find: string; place: string }> = []): Search =>
@@ -145,7 +150,7 @@ export function excerpt(text: string, query: string, before = 40): string {
 /** Where a search found this item, when its title does not say it: the detail, by its name. */
 export function whyItemFound(im: GalleryImage, query: string, search = searchFor(query)): string | null {
   if (!query.trim() || search.finds(im.titleKey)) return null;
-  const details = [{ name: "Description", value: valueWords(im.summary ?? "") }, ...(im.metadata ?? []).map((m) => ({ name: m.label ?? dctermsLabel(m.property ?? "") ?? "Details", value: valueWords(m.value) }))];
+  const details = [{ name: "Description", value: valueWords(im.summary ?? "") }, ...(im.metadata ?? []).map((m) => ({ name: m.label ?? dctermsLabel(m.property ?? "") ?? "Details", value: valueWords(m.value) })), { name: "Credit", value: im.credit ?? "" }, { name: "File name", value: im.fileName ?? "" }];
   // The words can be in different places, and one of them is enough to show. Not one that the title has already.
   const isAllItsOwn = search.finds(im.searchKey); // else the tile shows the other words too: it has the name of its exhibit
   const single = query.split(/\s+/).filter(Boolean).map((w) => searchFor(w)).filter((s) => !s.finds(im.titleKey) && (isAllItsOwn || !s.finds(im.placeKey)));

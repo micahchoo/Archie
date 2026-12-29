@@ -9,7 +9,9 @@ import {
   buildMatchIndex,
   buildMetadataCsvTemplate,
   matchRow,
+  identifierOffer,
   mergeMetadata,
+  parseFieldTargetValue,
   planMetadataImport,
   resolveLicense,
   suggestMapping,
@@ -536,6 +538,20 @@ const templateMapping = (header: readonly string[]): ColumnMapping => ({
   targets: suggestMapping(header),
   matchColumn: suggestMatchColumn(header, "archieId"),
   matchKey: "archieId",
+});
+
+describe("the column with the file names can be the Identifier too", () => {
+  const offers = (header: string[], ...targets: string[]) => identifierOffer(header, header.map((_, i) => parseFieldTargetValue(targets[i] ?? "")));
+  it("is offered when no other column is the Identifier, and stays there when it was taken", () => {
+    expect(offers(["filename", "Title"], "", "native:label")).toBe(0);
+    expect(offers(["Title", "File name"], "native:label", "dcterms:identifier")).toBe(1);
+  });
+  it("is not offered when another column is, or the column has another use, or there is none", () => {
+    expect(offers(["filename", "Number"], "", "dcterms:identifier")).toBe(-1);
+    expect(offers(["filename"], "native:label")).toBe(-1);
+    expect(offers(["Title"], "native:label")).toBe(-1);
+  });
+  it("is never taken without the person", () => expect(suggestMapping(["filename"])).toEqual([{ kind: "ignore" }]));
 });
 
 describe("the starter CSV round-trips through the planner", () => {

@@ -40,6 +40,11 @@ describe("whereFound", () => {
     expect(whereFound(letter, "ada 1887")).toBe("Date: 3 May 1887");
     expect(whereFound(letter, "fern")).toBe("Description: … thin paper, with a pressed fern");
   });
+  it("names the credit, which stands beside the picture", () => {
+    const photo = { label: "Quay", requiredStatement: { label: "Attribution", value: "Tollmar Studio" } };
+    expect(itemWords(photo)).toBe("Quay\nTollmar Studio");
+    expect(whereFound(photo, "tollmar")).toBe("Credit: Tollmar Studio");
+  });
   it("says nothing when the title has them all, or nothing was typed", () => {
     expect(whereFound(letter, "ada letter")).toBeNull();
     expect(whereFound(letter, " ")).toBeNull();

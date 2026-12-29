@@ -101,6 +101,18 @@ test.describe("the list, however a person has it", () => {
     for (const stored of ["Baptême, “page 1”", "05/03/1951", "5. März 1951", "05/03/1851", "00123"]) await expectStored(page, stored);
   });
 
+  test("the file names can be the Identifier too, when the person says so", async ({ page }) => {
+    const dialog = await openDialog(page);
+    await dialog.locator("input[type=file]").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from("filename,Title\nTA-0257.tif,The quay\n") });
+    const offer = dialog.getByRole("checkbox", { name: /^Use “filename” as the Identifier too\. Visitors see an Identifier/ }), field = dialog.getByLabel("Archie field for filename");
+    await expect(offer).not.toBeChecked();
+    await expect(field).toHaveValue("");
+    await offer.check();
+    await expect(field).toHaveValue("dcterms:identifier");
+    await field.selectOption("");
+    await expect(offer).not.toBeChecked();
+  });
+
   test("several subjects of one item: the starter spreadsheet has them all, and a list with fewer says what goes", async ({ page }) => {
     const dialog = await openDialog(page);
     const take = (csv: string) => dialog.locator("input[type=file]").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
