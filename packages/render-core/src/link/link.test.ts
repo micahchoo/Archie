@@ -151,6 +151,14 @@ describe("remapArchieRefs — structural, non-destructive in-body ref rewrite (A
     expect(remapArchieRefs("[r](archie:main/#/a/L1?xywh=1,2,3,4)", (t) => ({ ...t, xywh: "5,6,7,8" }))).toBe("[r](archie:main/#/a/L1?xywh=5,6,7,8)");
   });
 
+  it("changes only the slug in the text of a link when only the slug changes, so there and back gives the same text", () => {
+    const md = `[no slash](archie:letters) [slash](archie:letters/) [two](archie:letters//) [item](archie:letters#/o/letters) [note](archie:letters/#/a/L1?t=1,2&xywh=percent%3A1,2,3,4) [s](archie:letters/#/s/s1?x=1) [other](archie:main)`;
+    const move = (from: string, to: string) => (text: string) => remapArchieRefs(text, (t) => (t.exhibitSlug === from ? { ...t, exhibitSlug: to } : t));
+    const there = move("letters", "post")(md);
+    expect(there).toBe(md.replaceAll("archie:letters", "archie:post"));
+    expect(move("post", "letters")(there)).toBe(md);
+  });
+
   it("leaves a MALFORMED archie: link untouched — a migration must never eat it", () => {
     // The link token IS matched by the grammar, but parseLinkRef rejects the slug (S5 hardening) → null.
     const md = `broken [b](archie:foo"bar/#/o/o2) here`;
