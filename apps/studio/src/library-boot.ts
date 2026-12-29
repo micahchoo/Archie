@@ -10,6 +10,7 @@ import { parkedLibrary } from "./parked-library.js";
 import { asNoEdit } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
+import { finishJoin } from "./stopped-join.js";
 import { EndingNotHereError, endLater, finishMoves, type EndedMove } from "./stopped-move.js";
 import { fetchTurnsEnd, isInTheMiddle } from "./turns-on-demand.js";
 import type { DamagedList } from "./damaged-list.js";
@@ -22,7 +23,7 @@ export interface BootLibraryDeps {
   install: (meta: LibraryMeta) => void;
   /** Store the library on screen. */
   persist: () => Promise<unknown>;
-  /** An earlier page stopped in the middle of a move. It has ended now, and a linked folder does not know of it. */
+  /** An earlier page stopped in the middle of a move, or of a join. It has ended now, and a linked folder does not know of it. */
   moved?: (end: EndedMove) => void;
 }
 
@@ -105,6 +106,14 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
     endLater();
   }
   if (move) deps.moved?.(move);
+  try {
+    const join = await finishJoin();
+    if (join) deps.moved?.(join);
+  } catch (e) {
+    // A session on a half of it would write over what the next start still has to write.
+    console.error("[store] a join could not be ended", e);
+    return "Archie was adding another library to yours when the page closed, and couldn't finish it now. Your work is safe. Close other tabs with Archie, free some space on this device, then reload to try again.";
+  }
   let opened = await openStored(LOOK_AGAIN_MS);
   if (opened instanceof DamagedListError) {
     let next;
