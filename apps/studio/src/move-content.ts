@@ -56,8 +56,8 @@ export interface Moved extends EndedMove {
 const isWhole = (m: Move): boolean => m.from.objectId === undefined;
 const within = (path: string, dir: string): boolean => path.startsWith(`${dir}/`);
 /** The first exhibit there was has its logs at the top (store.ts exhibitDir). */
-const logsOf = (slug: string): string[] => ["annotations", "structure"].map((log) => (slug === "sample" ? log : `exhibits/${slug}/${log}`));
-const peaksOf = (slug: string): string => (residentProjectAtRoot() ? `.archie-cache/peaks/${slug}` : `exhibits/${slug}/assets-peaks`);
+export const logsOf = (slug: string): string[] => ["annotations", "structure"].map((log) => (slug === "sample" ? log : `exhibits/${slug}/${log}`));
+export const peaksOf = (slug: string): string => (residentProjectAtRoot() ? `.archie-cache/peaks/${slug}` : `exhibits/${slug}/assets-peaks`);
 
 // --- what changes in a text ---------------------------------------------------------------------------------------
 
@@ -91,7 +91,7 @@ function relinkerOf({ moves, notes, mixed }: Pick<Moving, "moves" | "notes" | "m
 
 // --- files --------------------------------------------------------------------------------------------------------
 
-async function pathsIn(project: FsDirectory, path: string): Promise<string[]> {
+export async function pathsIn(project: FsDirectory, path: string): Promise<string[]> {
   try {
     const { dir, name } = await placeOf(project, path), found: string[] = [], within = await dir.getDirectory(name);
     for await (const e of within.entries()) found.push(...(e.kind === "file" ? [`${path}/${e.name}`] : await pathsIn(project, `${path}/${e.name}`)));
@@ -101,7 +101,7 @@ async function pathsIn(project: FsDirectory, path: string): Promise<string[]> {
     throw e;
   }
 }
-async function readText(project: FsDirectory, path: string): Promise<string | null> {
+export async function readText(project: FsDirectory, path: string): Promise<string | null> {
   try {
     const { dir, name } = await placeOf(project, path);
     return new TextDecoder().decode(await (await dir.getFile(name)).readable());
@@ -110,7 +110,7 @@ async function readText(project: FsDirectory, path: string): Promise<string | nu
     throw e;
   }
 }
-async function writeText(project: FsDirectory, path: string, text: string): Promise<void> {
+export async function writeText(project: FsDirectory, path: string, text: string): Promise<void> {
   const { dir, name } = await placeOf(project, path, true), w = await (await dir.getFile(name, { create: true })).writable();
   await w.write(text);
   await w.close();
@@ -126,7 +126,7 @@ async function changeJson(project: FsDirectory, path: string, change: (data: unk
   return true;
 }
 /** Remove files, and the directories that are empty then. One that is in use keeps no other: it rejects at the end. */
-async function removePaths(project: FsDirectory, paths: readonly string[], tries?: number): Promise<void> {
+export async function removePaths(project: FsDirectory, paths: readonly string[], tries?: number): Promise<void> {
   const dirs = new Set<string>(), failed: unknown[] = [];
   const remove = async (path: string, ifEmpty = false) => {
     try {
@@ -269,7 +269,7 @@ function isOn({ target }: AnnotationRecord, slug: string, objectId: string): boo
 const nameOf = (r: Reading): string => r.name.trim().toLowerCase();
 
 /** The files of an item: where each one is in an exhibit, with something before its name. */
-function filesOf(o: ObjectMeta): ((slug: string, before?: string) => string)[] {
+export function filesOf(o: ObjectMeta): ((slug: string, before?: string) => string)[] {
   const after = (prefix: string, ref: string | undefined) => (ref?.startsWith(prefix) ? [ref.slice(prefix.length)] : []);
   const [assets, thumbs, originals] = MEDIA_DIRS, masters = after(ASSET_PREFIX, o.source);
   const at = (dir: (slug: string) => string, name: string) => (slug: string, before = "") => `${dir(slug)}/${before}${name}`;
@@ -279,7 +279,7 @@ function filesOf(o: ObjectMeta): ((slug: string, before?: string) => string)[] {
     ...new Set([o.originalName, o.provenance?.originalName].filter((n) => n !== undefined)),
   ].map((f) => (typeof f === "string" ? at((s) => `exhibits/${s}/${originals}`, f) : f));
 }
-function withNames(o: ObjectMeta, name: (was: string) => string): ObjectMeta {
+export function withNames(o: ObjectMeta, name: (was: string) => string): ObjectMeta {
   const renamed = (prefix: string, ref: string) => (ref.startsWith(prefix) ? prefix + name(ref.slice(prefix.length)) : ref);
   return {
     ...o, source: renamed(ASSET_PREFIX, o.source),
@@ -290,7 +290,7 @@ function withNames(o: ObjectMeta, name: (was: string) => string): ObjectMeta {
 }
 
 /** The notes of an exhibit, each at the working address of its item. */
-async function readNotes(project: FsDirectory, annotations: string, { slug, objects }: Pick<ExhibitMeta, "slug" | "objects">) {
+export async function readNotes(project: FsDirectory, annotations: string, { slug, objects }: Pick<ExhibitMeta, "slug" | "objects">) {
   try {
     const { dir, name } = await placeOf(project, annotations);
     const { log, corrupt } = await readAnnotationsReport(await dir.getDirectory(name), "working");

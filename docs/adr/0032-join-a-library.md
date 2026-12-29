@@ -80,8 +80,15 @@ Only the addresses can differ, because each keeps its own.
   for an address. Then a note that only the colleague changed meanwhile asks nothing.
 - **An emptied field can fill again** (rule 8), for the same reason.
 - **The media need no new names.** The file name of an imported picture begins with its item id.
-- The write comes later: the joined library is written whole beside the present one, and one change of the marker makes it
-  the stored one (ADR-0027). Undo is the old library.
+- **The join is written into the present library, and not whole beside it** (ADR-0027 does that for an open). A second
+  library is a second copy of every picture, and a join can bring one item to a library of 40 GB. So the media of new items
+  are copied first, to places where nothing is. Then one file, `joining.json`, says all else that changes. When it is
+  whole, the join counts, and the stores follow, as after a turn (ADR-0033). A page that stops leaves all of the join or
+  none of it, and the next start ends it (`stopped-join.ts`). If that start cannot end it, it opens nothing and says why:
+  a session on half of a join would write over the other half.
+- **Undo writes what was there, by the same way.** It is exact. So it is not offered any more when something in the library,
+  or a note in one of the joined exhibits, changed since.
+- **The places of notes come to the address that Studio uses first** (`readThere` in `join-store.ts`), then the ids, then the plan.
 
 ## Prior art
 
