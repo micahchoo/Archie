@@ -24,10 +24,10 @@ import type { Exhibit, AObject } from "../model/model.js";
 import { readReadings } from "../model/colour.js";
 import type { CarryDisposition } from "../model/carry.js";
 import { assertNoLibraryYet, openLibraryDir } from "./library-dir.js";
+import { WORKING_PROJECT } from "./working-place.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 
-/** The Studio's working-store root directory name (one project per origin in v1). */
-export const WORKING_PROJECT = "archie-demo-project";
+export { LIVE_CHANNEL, WORKING_PROJECT } from "./working-place.js";
 
 /**
  * The working-store IRI namespace — the base Studio mints canvas / annotation-target IRIs against
@@ -40,10 +40,6 @@ export const WORKING_PROJECT = "archie-demo-project";
  */
 export const WORKING_IRI_BASE = "https://archie.demo/";
 
-/** Same-origin BroadcastChannel the Studio posts to when the working library's structure changes
- *  (exhibit added/removed), so the Viewer's live source can refresh WITHOUT a reload. Shared name so
- *  writer (Studio) and listener (Viewer) agree. Message shape: `{ type: "library-changed" }`. */
-export const LIVE_CHANNEL = "archie:live";
 const SAMPLE_SLUG = "sample"; // its annotations live at the LEGACY {project}/annotations/ path
 
 /** EXIF display-master provenance: the original is preserved, this records the
