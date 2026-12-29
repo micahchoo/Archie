@@ -19,7 +19,7 @@
 // Prior art: Tropy keeps an angle (src/commands/photo/rotate.js). Archie cannot: IIIF gives the places of notes in pixels
 // of the picture, and other viewers do not read an angle. ADR-0031 has the way to tell the next start.
 import {
-  ASSET_PREFIX, MAX_MASTER_DIM, THUMB_PREFIX, canvasIdFor, mimeFromName, orientationTransform, turnFragment, turnTarget,
+  ASSET_PREFIX, MAX_MASTER_DIM, THUMB_PREFIX, canvasIdFor, mimeFromName, orientationTransform, turnFragment, turnTarget, wholeFile,
   type AnnotationRecord, type ClientId, type FsDirectory, type LogicalId, type Quarter, type Section, type SectionLog, type W3CTarget,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
@@ -296,7 +296,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
     await settle(); // what is not stored is told by the save status, and the next start finishes it
     if (isBack) return NOT_STORED;
     const name = to.source.slice(ASSET_PREFIX.length);
-    const plate = await readThumbUrl(slug, name).catch(() => null) ?? await readAssetBlob(slug, name).then((b) => b && URL.createObjectURL(b), () => null);
+    const plate = await readThumbUrl(slug, name).catch(() => null) ?? await readAssetBlob(slug, name).then(async (b) => b && URL.createObjectURL(await wholeFile(b))).catch(() => null);
     if (plate) deps.setPlate(id, plate);
     return null;
   }

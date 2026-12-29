@@ -1,4 +1,5 @@
 import * as fsp from "node:fs/promises";
+import { vi } from "vitest";
 import type { TauriFsBridge } from "@render/core";
 
 /** Test helper: the desktop's file bridge over the real disk, for tests of what a desktop file cannot do (it is
@@ -16,3 +17,27 @@ export const diskBridge = (reads: string[] = []): TauriFsBridge => ({
   stat: async (p) => { const { size, mtimeMs } = await fsp.stat(p); return { size, mtimeMs }; },
   resolveUrl: (p) => `asset://${p}`,
 });
+
+/** What a browser finds in a file by itself. In a file of the desktop that is nothing: its bytes come only from the methods
+ *  that fs/lazy-file.ts puts on it. */
+const inside = async (file: Blob): Promise<string> => new TextDecoder().decode(await Blob.prototype.arrayBuffer.call(file));
+
+/** Test helper: pictures of text ("400x300 scan") that this environment can decode and draw. As in a browser, a file without
+ *  content of its own does not decode, so a desktop file that nobody made whole fails here too. `writes`: the kinds that it
+ *  can write; for another it writes a PNG, as WebKitGTK does for a WebP. */
+export function stubPictures(writes: readonly string[] = ["image/png", "image/jpeg", "image/webp"]): void {
+  vi.stubGlobal("createImageBitmap", async (file: Blob) => {
+    const [, width, height, what] = /^(\d+)x(\d+) (.*)$/s.exec(await inside(file)) ?? [];
+    if (!what) throw new DOMException("The source image could not be decoded.", "InvalidStateError");
+    return { width: Number(width), height: Number(height), what, close() {} };
+  });
+  vi.stubGlobal("document", { createElement: () => {
+    let turned = 0;
+    const canvas = {
+      width: 0, height: 0, what: "",
+      getContext: () => ({ translate() {}, scale() {}, setTransform() {}, rotate: (by: number) => { turned = Math.round((by * 180) / Math.PI); }, drawImage: (from: { what: string }) => { canvas.what = from.what; } }),
+      toBlob: (done: (blob: Blob) => void, type: string) => done(new Blob([`${canvas.width}x${canvas.height} ${canvas.what}${turned ? ` turned ${turned}` : ""}`], { type: writes.includes(type) ? type : "image/png" })),
+    };
+    return canvas;
+  } });
+}

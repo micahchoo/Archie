@@ -4,11 +4,10 @@
  * `size` is redefined from a stat (no read) and the READ methods (`arrayBuffer`/`stream`/`text`) pull
  * the bytes on demand via `read`, which must return a fresh right-sized copy on each call because
  * `arrayBuffer()` hands its backing buffer to the caller.
- * `slice()` throws — a lazy backend can't produce a synchronous sub-Blob. A consumer that wants only the end of
- * the file asks `lastBytes`, which uses `readPart`. Do NOT pass this
- * to `URL.createObjectURL` / `createImageBitmap` / `createWritable().write` either: those read the
- * (empty) internal byte sequence, not these methods — MATERIALIZE via `new Blob([await f.arrayBuffer()])`
- * first (see the seam.ts getFile() contract and publish-flows.svelte.ts `tileObject`).
+ * `slice()` throws — a lazy backend can't produce a synchronous sub-Blob. A consumer that wants a part of
+ * the file asks `bytesFrom` or `lastBytes`, which use `readPart`. Do NOT pass this
+ * to `URL.createObjectURL` / `createImageBitmap` / `new Blob([file])` / `postMessage` either: those read the
+ * (empty) internal byte sequence, not these methods — give them `await wholeFile(f)`.
  *
  * `lastModified` is the time of the file on the disk. Without `mtimeMs` it is the present time, as for any new
  * `File`, so two looks at the same file then differ.
@@ -46,6 +45,10 @@ export function lazyFile(name: string, size: number, read: () => Promise<Uint8Ar
 /** `length` bytes of a file from `from` on, without a read of the rest. */
 export type ReadPart = (from: number, length: number) => Promise<Uint8Array>;
 const parts = new WeakMap<Blob, ReadPart>();
+
+/** `file` with its bytes inside it, for all that takes them out by itself: a decoder, a worker, an address. A file whose
+ *  `arrayBuffer` is a method of its own has none inside, and is read into memory. Any other comes back as it is. */
+export const wholeFile = async (file: Blob): Promise<Blob> => (Object.hasOwn(file, "arrayBuffer") ? new Blob([await file.arrayBuffer()], { type: file.type }) : file);
 
 /** `length` bytes of a file of any backend from `from` on, or as many as it has there. It throws when it does not get them all. */
 export async function bytesFrom(file: Blob, from: number, length: number): Promise<Uint8Array> {

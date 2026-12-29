@@ -3,7 +3,7 @@
 // (FSA, browser) interchangeable behind the seam.
 
 import { describe, it, expect } from "vitest";
-import { lastBytes } from "./lazy-file.js";
+import { lastBytes, wholeFile } from "./lazy-file.js";
 import type { Filesystem } from "./seam.js";
 import { readBytes, readText } from "./test-read.js";
 
@@ -74,6 +74,11 @@ export function runReadConformance(
       const file = await (await (await (await makeFs({ "end.txt": "the end" })).root()).getFile("end.txt")).getFile();
       const end = async (length: number) => new TextDecoder().decode(await lastBytes(file, length));
       expect([await end(3), await end(100)]).toEqual(["end", "the end"]);
+    });
+
+    it("wholeFile has the bytes inside it, where a decoder looks", async () => {
+      const file = await (await (await (await makeFs({ "photo.png": "photo" })).root()).getFile("photo.png")).getFile();
+      expect(new TextDecoder().decode(await Blob.prototype.arrayBuffer.call(await wholeFile(file)))).toBe("photo");
     });
 
     it("reads a file nested under directories", async () => {

@@ -52,8 +52,7 @@ export interface FsFile {
    * methods — `URL.createObjectURL`, `createImageBitmap`, `FileSystemWritableFileStream.write`, `slice()`
    * — a lazy backend's File has no materialized byte storage, so they see NOTHING (silently: an empty
    * blob: URL, a rejected decode, a truncated write — only `slice()` throws loud). To feed such a
-   * consumer, MATERIALIZE first: `new Blob([await file.arrayBuffer()])` (the override yields real bytes on
-   * every backend — see publish-flows.svelte.ts `tileObject`). For native AV playback use `resolveUrl?.()`.
+   * consumer, make it whole first: `await wholeFile(file)` (lazy-file.ts). For native AV playback use `resolveUrl?.()`.
    *
    * The exception: code that knows its backend is not a lazy one may make a blob: URL from `slice()`, and
    * then nothing is read into memory. asset-store.ts `blobUrlFrom` (OPFS) and portable.ts `mintAssetBlob`
