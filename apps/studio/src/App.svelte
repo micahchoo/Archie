@@ -62,7 +62,7 @@
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
-  import { bootLibrary, type StoppedJoin } from "./library-boot.js";
+  import { bootLibrary, isFull, NO_SPACE, type StoppedJoin } from "./library-boot.js";
   import { isForVisitors } from "./mirror-stamp.js";
   import { TURN_STUCK, turnsOnDemand } from "./turns-on-demand.js";
   import type { DamagedList } from "./damaged-list.js";
@@ -559,7 +559,7 @@
       persist: () => lib.persist(),
     }).catch((e: unknown) => {
       console.error("[store] the library could not be opened", e);
-      return "Archie couldn't open your library. Reload to try again.";
+      return isFull(e) ? NO_SPACE : "Archie couldn't open your library. Reload to try again.";
     });
     if (startupFailure !== null) {
       writerLock.release(); // no session, and no role: nothing writes over a store that could not be read

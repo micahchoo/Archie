@@ -92,7 +92,15 @@ it("a full disk still stops a library whose item ids are old: half of them chang
   vi.spyOn(console, "error").mockImplementation(() => {});
   opfs.put("archie-demo-project/library.json", JSON.stringify({ exhibits: [{ ...exhibit, objects: [{ ...exhibit.objects[0], id: "o1" }] }] }));
   opfs.full(true);
-  expect(await boot()).toMatch(/^Couldn't prepare your library/);
+  const said = await boot();
+  for (const words of ["no space left", "Your library is safe", "Free some space", "reload"]) expect(said).toContain(words);
+});
+
+it("a full disk does not keep a library closed that this Archie made and never opened again: it has no old id", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  opfs.put("archie-demo-project/library.json", JSON.stringify({ exhibits: [exhibit] }));
+  opfs.full(true);
+  expect(await boot()).toBeNull();
 });
 
 it("a tab that only reads shows the notes on their item, and changes no byte", async () => {

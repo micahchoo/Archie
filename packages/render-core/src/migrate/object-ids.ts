@@ -300,8 +300,10 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
     await writeJson(projectDir, ID_SCHEME_MARKER_FILE, { idScheme: CURRENT_ID_SCHEME, notesAt: WORKING_IRI_BASE });
   } catch (e) {
     // Half-changed ids would part notes from their items. An old address does no harm: whoever reads a log brings it to
-    // the working one (toWorkingAddresses). So a full disk must not keep the library closed; the next start tries again.
-    if (oldIds) throw e;
+    // the working one (toWorkingAddresses). And without a snapshot no id was old: only the marker is missing, as in each
+    // library that was made here and is opened for the first time. So a full disk must not keep the library closed; the
+    // next start tries again.
+    if (oldIds && snapshot) throw e;
     notesLeft = e;
   }
 
