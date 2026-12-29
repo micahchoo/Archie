@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendDelete, appendEdit, appendNew, appendEditSection, appendNewSection, asClientId, asExhibitId, headsByLogicalId, libraryToWorking, loadLibrary, MemoryFilesystem, projectHeads, publishLibrary, readdressLog, sectionKey, workingToLibrary, writeStructure,
+  appendDelete, appendDeleteSection, appendEdit, appendNew, appendEditSection, appendNewSection, asClientId, asExhibitId, headsByLogicalId, libraryToWorking, loadLibrary, MemoryFilesystem, projectHeads, publishLibrary, readdressLog, sectionKey, workingToLibrary, writeStructure,
   type AnnotationLog, type ClientId, type LogicalId, type SectionLog, type WorkingExhibitMeta, type WorkingObjectMeta,
 } from "@render/core";
 import { readIncomingStructure } from "./structure-import.js";
 import { planJoin, type JoinSide } from "./library-join.js";
+import { workingStructure } from "./structure-reconcile.js";
 
 const BASE = "https://archie.demo/", ada = asClientId("Ada"), bo = asClientId("Bo");
 const item = (id: string, more: object = {}): WorkingObjectMeta => ({ id, source: `/assets/${id}.jpg`, label: `Item ${id}`, width: 400, height: 300, ...more });
@@ -95,7 +96,7 @@ describe("notes", () => {
     const theirs = asFile(lib(remove(edit(add(log, "a", "1", "three", bo).log, one, "one, Bo", bo), two, bo)));
     const plan = twiceIsOnce(lib(log), theirs);
     expect(said(plan.joined.logs.a)).toEqual(["one, Bo", "three"]);
-    expect(plan).toMatchObject({ notes: { came: 1, changed: 1, deleted: 1, back: 0 }, review: { notes: 0 } });
+    expect(plan).toMatchObject({ notes: { came: 1, changed: 1, back: 0 }, review: { notes: 0 } });
     const both = twiceIsOnce(lib(edit(edit(log, one, "one, Ada", ada), two, "two, Ada", ada)), theirs);
     expect(said(both.joined.logs.a)).toEqual(["one, Ada", "one, Bo", "three", "two, Ada"]);
     expect(both.review.notes).toBe(2); // one of them is a deletion against a change
@@ -295,6 +296,29 @@ describe("the story", () => {
     const here = lib(log()), there = asFile(side([exhibit("a", [item("1")], { sections: [{ id: "s-2", title: "New", objectId: "1" }] })]));
     const plan = twiceIsOnce(here, there);
     expect([plan.joined.meta.exhibits[0]!.sections!.map((s) => s.title).sort(), plan.sections]).toEqual([["New", "T"], 1]);
+  });
+});
+
+describe("the plan names what goes and what changes", () => {
+  it("a note that goes, and one that both changed counts once", () => {
+    const n = add([], "a", "1", "Old **map**"), m = add(n.log, "a", "1", "both"), here = side([exhibit("a", [item("1")])], { a: edit(m.log, m.id, "by Ada", ada) });
+    const plan = join(here, asFile(side([exhibit("a", [item("1")])], { a: remove(edit(m.log, m.id, "by Bo", bo), n.id, bo) })));
+    expect(plan.gone).toEqual([{ title: "Item 1", exhibit: "a", item: "1", note: "Old map" }]);
+    expect(plan).toMatchObject({ notes: { came: 0, changed: 0, back: 0 }, review: { notes: 1, sections: 0, in: ["a"] } });
+  });
+  it("a section that goes, one that gets the other text, and one that both changed", () => {
+    const id = asExhibitId("ex-a"), made = (l: SectionLog, n: string) => appendNewSection(l, { key: sectionKey(id, n), order: n, objectId: "1", title: n, lastEditor: ada }).log;
+    const to = (l: SectionLog, n: string, title: string, by: ClientId) => appendEditSection(l, sectionKey(id, n), { title, lastEditor: by }).log;
+    const base = ["one", "three", "two"].reduce(made, [] as SectionLog), lib = (l: SectionLog) => side([exhibit("a", [item("1")], { sections: workingStructure(l, new Set()).sections })], {}, { a: l });
+    const theirs = to(to(appendDeleteSection(base, sectionKey(id, "two"), { lastEditor: bo }).log, "three", "Third", bo), "one", "Bo's", bo);
+    const plan = twiceIsOnce(lib(to(base, "one", "Ada's", ada)), asFile(lib(theirs)));
+    expect(plan.gone).toEqual([{ title: "two", exhibit: "a", section: true }]);
+    expect(plan.changed).toEqual([{ title: "Third", exhibit: "a", section: true }]);
+    expect(plan).toMatchObject({ sections: 0, review: { notes: 0, sections: 1, in: ["a"] } });
+  });
+  it("an exhibit that is taken out of the gallery", () => {
+    const here = side([exhibit("a", [item("1")])]), there = asFile(side([exhibit("a", [item("1")], { unlisted: true })]));
+    expect(twiceIsOnce(here, there).unlisted).toEqual([{ title: "Exhibit a", exhibit: "a" }]);
   });
 });
 

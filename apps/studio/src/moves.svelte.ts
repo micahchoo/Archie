@@ -46,8 +46,8 @@ export interface MovesDeps {
 /** Tell a linked folder what a move changed. */
 export function tellFolder(folder: Folder, { changed, filled, left }: EndedMove): void {
   // The removals first: to write an exhibit again takes back an earlier removal of it.
-  for (const { slug, objId, assetName, originalName } of left) {
-    if (objId === undefined) folder.markExhibitRemoved(slug); else folder.markObjectRemoved(slug, objId, assetName, originalName);
+  for (const { slug, objId, assetName, originalName, history } of left) {
+    if (objId === undefined) folder.markExhibitRemoved(slug); else folder.markObjectRemoved(slug, objId, assetName, originalName, history);
   }
   for (const slug of changed) folder.markExhibitDirty(slug);
   for (const slug of filled) folder.markAssetsDirty(slug);

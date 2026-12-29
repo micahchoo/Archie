@@ -1,5 +1,5 @@
 // What a person reads before, and after, a colleague's library is added to theirs (docs/adr/0032). Pure, for JoinDialog.
-import type { JoinPlan, Thing } from "./library-join.js";
+import type { JoinPlan, Part, Thing } from "./library-join.js";
 
 /** One statement. `list`: what it is about, by name, in a list that is closed at first. `mark`: easy to miss, and it matters. */
 export interface JoinLine { text: string; list?: string[]; mark?: true }
@@ -20,8 +20,27 @@ const reviewOf = ({ review }: JoinPlan): string[] => [...some(review.notes, "not
 const waiting = ({ review }: JoinPlan): number => review.notes + review.sections;
 const filledOf = (plan: JoinPlan): number => plan.filled.reduce((n, f) => n + f.fields.length, 0);
 
-/** `titleOf`: of the exhibit at an address here. */
-export function joinLines(plan: JoinPlan, titleOf: (slug: string) => string): JoinLine[] {
+/** The title of the exhibit at an address here. */
+type TitleOf = (slug: string) => string;
+const short = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
+const partName = (p: Part, titleOf: TitleOf): string => {
+  const [what, said] = "note" in p ? ["note", short(p.note)] : ["section", p.title];
+  return `${said ? `the ${what} “${said}”` : `a ${what} without ${what === "note" ? "text" : "a title"}`} in “${titleOf(p.exhibit!)}”`;
+};
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** `does`: what happens to one, and to more than one. */
+function parting(parts: readonly Part[], titleOf: TitleOf, [one, more]: [string, string]): JoinLine {
+  const names = parts.map((p) => partName(p, titleOf)), notes = parts.filter((p) => "note" in p).length;
+  const does = parts.length === 1 ? one : more;
+  return names.length <= NAMED ? { text: `${upper(joined(names))} ${does}` } : { text: `${joined([...some(notes, "note"), ...some(parts.length - notes, "section")])} ${does}`, list: names.map(upper) };
+}
+/** Where Review is: each exhibit has its own. */
+const reviewIn = ({ review }: JoinPlan, titleOf: TitleOf): string => {
+  const names = review.in.map((slug) => `“${titleOf(slug)}”`);
+  return names.length > NAMED ? `in Review, in ${names.length} exhibits` : `in Review, in the exhibit${names.length === 1 ? "" : "s"} ${joined(names)}`;
+};
+
+export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   const lines: JoinLine[] = [], { notes, items } = plan, came = cameOf(plan);
   if (came.length > 0) lines.push({ text: `New in your library: ${joined(came)}.`, ...(plan.exhibits.length > 0 ? { list: plan.exhibits.map((e) => `Exhibit ${nameOf(e)}`) } : {}) });
   if (items.length > 0) {
@@ -29,13 +48,19 @@ export function joinLines(plan: JoinPlan, titleOf: (slug: string) => string): Jo
     lines.push({ ...naming(items, (names) => `${names} ${items.length === 1 ? "comes" : "come"} into an exhibit that you have. If you removed ${them} on purpose, remove ${them} again after this.`,
       `${items.length} items come into exhibits that you have. If you removed some on purpose, remove them again after this.`), mark: true });
   }
+  if (plan.gone.length > 0) lines.push({ ...parting(plan.gone, titleOf, ["goes, because it was deleted there.", "go, because they were deleted there."]), mark: true });
   if (notes.changed > 0) lines.push({ text: `${count(notes.changed, "note")} ${notes.changed === 1 ? "gets" : "get"} the newer version from there.` });
-  if (notes.deleted > 0) lines.push({ text: `${count(notes.deleted, "note")} ${notes.deleted === 1 ? "goes, because it was" : "go, because they were"} deleted there.` });
+  if (plan.changed.length > 0) lines.push(parting(plan.changed, titleOf, ["gets the newer version from there.", "get the newer versions from there."]));
   if (notes.back > 0) lines.push({ text: `${count(notes.back, "note")} ${notes.back === 1 ? "is" : "are"} kept, although one of you removed ${notes.back === 1 ? "its item" : "their items"}: the item is in your library after this.` });
-  if (waiting(plan) > 0) lines.push({ text: `You both changed ${joined(reviewOf(plan))}. ${waiting(plan) === 1 ? "It waits" : "They wait"} in Review, where you choose.` });
+  if (waiting(plan) > 0) lines.push({ text: `You both changed ${joined(reviewOf(plan))}. ${waiting(plan) === 1 ? "It waits" : "They wait"} ${reviewIn(plan, titleOf)}, where you choose.`, ...(plan.review.in.length > NAMED ? { list: plan.review.in.map((slug) => `“${titleOf(slug)}”`) } : {}) });
   if (plan.filled.length > 0) lines.push({ text: filledOf(plan) === 1 ? "1 empty detail is filled in." : `${filledOf(plan)} empty details are filled in.`, list: fieldsIn(plan.filled) });
   if (plan.differs.length > 0) lines.push({ text: `Details that are not the same in the two libraries: yours stay.`, list: fieldsIn(plan.differs) });
   if (plan.hidden.length > 0) lines.push(naming(plan.hidden, (names) => `Hidden from visitors after this: ${names}.`, `${plan.hidden.length} items are hidden from visitors after this.`));
+  if (plan.unlisted.length > 0) lines.push({ ...naming(plan.unlisted, (names) => `Not in the public gallery after this, as it is there: ${names}.`, `${plan.unlisted.length} exhibits are not in the public gallery after this, as it is there.`), mark: true });
+  if (plan.lacks.length > 0) {
+    const one = plan.lacks.length === 1, how = `${one ? "comes without its picture or recording: it is" : "come without their pictures or recordings: these are"} missing there.`;
+    lines.push({ ...naming(plan.lacks, (names) => `${names} ${how}`, `${plan.lacks.length} items ${how}`), mark: true });
+  }
   for (const e of plan.leftOut) lines.push({ text: e.why === "items are here" ? `The exhibit ${nameOf(e)} does not come: all its items are in other exhibits here.` : `The exhibit ${nameOf(e)} does not come: Archie can't tell its items from others that you have.`, mark: true });
   if (plan.waits.length > 0) {
     const one = plan.waits.length === 1;
@@ -46,9 +71,9 @@ export function joinLines(plan: JoinPlan, titleOf: (slug: string) => string): Jo
 }
 
 /** The line with the Undo. */
-export function joinedMessage(plan: JoinPlan, name: string): string {
+export function joinedMessage(plan: JoinPlan, name: string, titleOf: TitleOf): string {
   const n = filledOf(plan), came = [...cameOf(plan), ...some(n, "filled detail")];
-  return `Added “${name}”${came.length > 0 ? `: ${joined(came)}` : ""}.${waiting(plan) > 0 ? ` ${joined(reviewOf(plan))} ${waiting(plan) === 1 ? "waits" : "wait"} in Review.` : ""}`;
+  return `Added “${name}”${came.length > 0 ? `: ${joined(came)}` : ""}.${waiting(plan) > 0 ? ` ${joined(reviewOf(plan))} ${waiting(plan) === 1 ? "waits" : "wait"} ${reviewIn(plan, titleOf)}.` : ""}`;
 }
 /** Instead of that line, when its Undo is over. `copy`: the file that the library was saved in before. */
 export const overMessage = (name: string, copy: string | null): string =>

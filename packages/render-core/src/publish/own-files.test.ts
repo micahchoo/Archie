@@ -14,6 +14,7 @@ import { seedWritableFs } from "../fs/conformance.js";
 import { readText } from "../fs/test-read.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import { appendDelete, appendNew } from "../spine/log.js";
+import { appendNewSection, sectionKey, type SectionLog } from "../spine/structure.js";
 import type { AnnotationLog } from "../wadm/types.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import { dziPyramid, dziTileSource, tilePath } from "../geometry/dzi.js";
@@ -463,5 +464,33 @@ describe.each([["a site", site], ["a save", media]] as const)("any order of chan
         expect(content(opened.library.exhibits), at).toEqual(content(written));
       }
     }
+  });
+});
+
+describe("the history of a note or a section that somebody took out again", () => {
+  const more = appendNew(log, { target: `${BASE}a/canvas/${ONE}`, body: { type: "TextualBody", value: "Theirs", format: "text/plain" }, lastEditor: asClientId("bo") }).log, theirs = more.at(-1)!.logicalId;
+  const section = (l: SectionLog, id: string) => appendNewSection(l, { key: sectionKey(asExhibitId("ex-a"), id), order: id, objectId: ONE, title: id, lastEditor: asClientId("bo") }).log;
+  const one = section([], "s-1"), both = section(one, "s-2");
+  const NOTE = `annotations/history/${theirs}.json`, SECTION = "structure/history/s-2.json";
+  const removedObjects = [NOTE, SECTION].map((history) => ({ slug: "a", objId: ONE, history }));
+  const write = (fs: Filesystem, notes: AnnotationLog, sections: SectionLog, opts: PublishOptions = {}) => publishLibrary(fs, lib(exhibit("a", [item(ONE)])), () => notes, { ...media, getStructure: () => sections, ...opts });
+  const left = async (fs: Filesystem) => (await paths(fs)).filter((p) => p === `a/${NOTE}` || p === `a/${SECTION}`);
+  it.each(disks)("goes, and all else stays: %s", async (_, disk) => {
+    const fs = await disk();
+    await write(fs, more, both);
+    const before = await paths(fs);
+    await write(fs, log, one); // nobody said that it went: the file can be the only good copy
+    expect(await left(fs)).toHaveLength(2);
+    await write(fs, log, one, { removedObjects });
+    expect(await paths(fs)).toEqual(before.filter((p) => p !== `a/${NOTE}` && p !== `a/${SECTION}`));
+  });
+  it("stays while the library has it, and when a person changed the file", async () => {
+    const fs = new MemoryFilesystem();
+    await write(fs, more, both);
+    await write(fs, more, both, { removedObjects });
+    expect(await left(fs)).toHaveLength(2);
+    await seedWritableFs(fs, { [`a/${NOTE}`]: "my own words" });
+    await write(fs, log, one, { removedObjects });
+    expect(await left(fs)).toEqual([`a/${NOTE}`]);
   });
 });

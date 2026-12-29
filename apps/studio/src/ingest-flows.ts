@@ -1479,12 +1479,16 @@ export function createIngestFlows(ctx: IngestContext) {
   // loadLibrary, then REPLACE the current OPFS project with its structure + per-exhibit logs.
   // Destructive ⇒ confirm-gated. Returns the loaded library on success (App finishes binding + nav), null when
   // the person kept their own. Throws when it could not be opened.
+  /** Read a library file, and change nothing. */
+  async function readZip(file: File): Promise<{ loaded: LoadedLibrary; fs: Filesystem }> {
+    const fs = await openArchieLibrary(file).catch((e: unknown) => { throw isForeignZip(e) ? new NotAnArchieLibraryError(ORDINARY_ZIP) : e; });
+    return { loaded: await loadLibrary(fs), fs };
+  }
   async function openZip(file: File): Promise<{ loaded: LoadedLibrary; missing: string[] } | null> {
     // openArchieLibrary (@render/core) is the canonical untrusted-zip open seam (ISSUES.md Issue 5):
     // ZipFilesystem.fromZip's zip-bomb caps (ZIP_LIMITS) AND validateArchieMarker's ADR-0020 reject
     // both throw a specific, user-facing message, which App shows (SILENCE row, tend Issue 4).
-    const srcFs = await openArchieLibrary(file).catch((e: unknown) => { throw isForeignZip(e) ? new NotAnArchieLibraryError(ORDINARY_ZIP) : e; });
-    const loaded = await loadLibrary(srcFs);
+    const { loaded, fs: srcFs } = await readZip(file);
     if (!(await ctx.confirmReplace(loaded, { name: file.name, fs: srcFs }))) return null;
     const { missing } = await replaceProjectFrom(loaded, srcFs);
     // ⑧ (Archie-59a8): the summary panel — who wrote what in the copy you just opened.
@@ -1500,6 +1504,6 @@ export function createIngestFlows(ctx: IngestContext) {
   return {
     imageDims, appendObject, addObject, addUrlObjects, addMapObject, addObjectFromFile, addFiles,
     newExhibitFromFolder, newExhibitsFromFolder, newExhibitFromManifest, addManifestToExhibit, fetchManifestPlan, fetchCollectionPreview, newExhibitsFromCollection,
-    importNotesCsv, importNotesWadm, replaceProjectFrom, openZip,
+    importNotesCsv, importNotesWadm, replaceProjectFrom, readZip, openZip,
   };
 }

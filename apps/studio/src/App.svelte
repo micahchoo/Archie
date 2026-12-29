@@ -63,7 +63,7 @@
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { bootLibrary, type StoppedJoin } from "./library-boot.js";
-  import { isWebsite } from "./mirror-stamp.js";
+  import { isForVisitors } from "./mirror-stamp.js";
   import { TURN_STUCK, turnsOnDemand } from "./turns-on-demand.js";
   import type { DamagedList } from "./damaged-list.js";
   import { addressesInStore, isInUse } from "./exhibit-addresses.js";
@@ -510,6 +510,7 @@
       messages.say(LIBRARY, { message: e.message, ok: false });
     });
   }
+  let takeZip: (file: File) => Promise<unknown> = openZipFile; // what the picker below is open for
   let zipInputEl = $state<HTMLInputElement | null>(null); // hidden picker for "Open a library file…"
 
   // Until the start is done, the startup screen stays in place of the app. The library in memory is still the
@@ -1267,9 +1268,9 @@
     const question = replaceQuestion({ title: lib.meta.title, exhibits }, incoming, from.name, author);
     const here = bnd.binding.handleKey; // Save first can link another folder while the question is open
     const sameFolder = (await isSameFolder(here, from.key)) ? here : undefined;
-    const website = await isWebsite(from.fs);
+    const forVisitors = await isForVisitors(from.fs);
     try {
-      return await new Promise<boolean>((answer) => { replacing = { Dialog, question, from, sameFolder, answer, onjoin: website ? undefined : () => { answer(false); void askJoin(incoming, from); } }; });
+      return await new Promise<boolean>((answer) => { replacing = { Dialog, question, from, sameFolder, answer, onjoin: forVisitors ? undefined : () => { answer(false); void askJoin(incoming, from); } }; });
     } finally {
       replacing = null;
     }
@@ -1303,6 +1304,14 @@
       else bnd.bindToFile(file.name);
       expectOwnNotes(r.loaded);
     }
+  }
+
+  /** Add a colleague's library file to this one. It never asks to replace anything. */
+  async function addCopy(file: File) {
+    const read = await libraryFlows.readZip(file).catch((e: unknown) => { bnd.replaceFailed(file.name, e); return null; });
+    if (!read) return;
+    if (await isForVisitors(read.fs)) messages.say(LIBRARY, { message: `“${file.name}” is a copy for visitors, so Archie can't add it: it lacks what your colleague worked with. Ask for a working copy. They make it with Export, “Work on it together”.`, ok: false });
+    else await askJoin(read.loaded, { name: file.name, fs: read.fs });
   }
 
   /** Files that came as media, by a drop or from a dialog. True = they were a library, which is opened, or the page
@@ -2393,7 +2402,8 @@
     messages.say(LIBRARY, { ok: true, message: `Your changes are now kept only in ${bindingLocationLabel(bnd.binding, isTauri())}. “${name}” ${behind ? "does not have your last changes" : "stays as it is"}.` });
   }
   // Two acts, because no picker of a browser takes a file and a folder.
-  function openLibraryFile() { messages.dismiss(LIBRARY); zipInputEl?.click(); }
+  function pickLibraryFile(then: (file: File) => Promise<unknown>) { messages.dismiss(LIBRARY); takeZip = then; zipInputEl?.click(); }
+  const openLibraryFile = () => pickLibraryFile(openZipFile);
   function openLibraryFolder() { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openProjectFolder()); }
   // The Save dialog (SaveZipDialog): shown only when this Save lands in a `.archie.zip` — a file
   // binding, or the first save on a browser with no folder picker. A folder-bound Save writes the
@@ -2453,7 +2463,7 @@
   </div>
 {:else}
 <input bind:this={zipInputEl} type="file" accept=".zip,application/zip" style="display:none"
-  onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) unlessReadOnly(openZipFile(f)); el.value = ""; }} />
+  onchange={(e) => { const el = e.currentTarget as HTMLInputElement; const f = el.files?.[0]; if (f) unlessReadOnly(takeZip(f)); el.value = ""; }} />
 
 <div class="app">
 {#if missingPart.missing}
@@ -2604,6 +2614,7 @@
     recents={bnd.recents}
     onopenfile={openLibraryFile}
     onopenfolder={bnd.canFolder ? openLibraryFolder : undefined}
+    onaddcopy={() => pickLibraryFile(addCopy)}
     takelibrary={takeLibrary}
     goOn={goOnLabel === null ? undefined : { label: goOnLabel, run: () => { goOn(); void applyPlace(lastPlace!, "push"); } }}
     onopenrecent={(r) => { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openRecent(r, r.kind === "folder" && bnd.canFolder ? openLibraryFolder : openLibraryFile)); }}

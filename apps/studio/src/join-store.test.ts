@@ -237,6 +237,12 @@ describe("the joined library", () => {
     const w = await (await dir.getFile("plan-scan.jpg")).writable(); await w.close(); // empty reads as absent
     expect((await joinLibrary(file, open(lib), free)).missing).toEqual(["maps/assets/plan-scan.jpg"]);
   });
+  it.each(["is not there", "is empty"])("an item whose picture %s in the other library is named before it comes, and counted after", async (how) => {
+    const { lib, file } = await both(), dir = await (await (await file.fs.root()).getDirectory("maps")).getDirectory("assets");
+    if (how === "is not there") await dir.remove("plan-scan.jpg"); else await (await (await dir.getFile("plan-scan.jpg")).writable()).close();
+    expect((await previewJoin(file, lib.meta, () => ada, free)).lacks).toEqual([{ title: "Item plan", exhibit: "maps", item: "plan" }]);
+    expect((await joinLibrary(file, open(lib), free)).missing).toEqual(["maps/assets/plan-scan.jpg"]);
+  });
 
   it("a hidden item stays hidden, and a library with ids of an older Archie comes with new ones", async () => {
     const { lib, file } = await both({ id: "o3", hidden: true });
@@ -267,6 +273,7 @@ describe("the Undo", () => {
   it("gives the first library again, byte for byte, and tells a linked folder what goes", async () => {
     const { lib, file } = await both(), before = await stored(), meta = lib.meta;
     const joined = await joinLibrary(file, open(lib), free);
+    const files = await stored();
     expect(isAsJoined(structuredClone(lib.meta), joined)).toBe(true);
     expect(isAsJoined({ ...lib.meta, exhibits: lib.meta.exhibits.map((e) => ({ ...e, changedAt: "later" })) }, joined)).toBe(false);
     // Somebody looked at the new exhibit: that makes directories, and changes nothing.
@@ -276,7 +283,11 @@ describe("the Undo", () => {
     expect(await stored()).toEqual(before);
     expect(lib.meta).toEqual(meta);
     expect(end.changed).toEqual(["letters"]);
-    expect(end.left).toEqual([{ slug: "letters", objId: "new" }, { slug: "letters", objId: "new", assetName: "new-scan.jpg" }, { slug: "letters", objId: "new", originalName: "raw-new.jpg" }, { slug: "maps" }]);
+    const came = Object.keys(files).filter((path) => path.includes("exhibits/letters/annotations/history/") && !(path in before)).map((path) => path.split("exhibits/letters/")[1]);
+    expect(came).toHaveLength(1);
+    expect(end.left).toHaveLength(5);
+    expect(end.left).toEqual(expect.arrayContaining([{ slug: "letters", objId: "new" }, { slug: "letters", objId: "new", assetName: "new-scan.jpg" }, { slug: "letters", objId: "new", originalName: "raw-new.jpg" }, { slug: "maps" },
+      ...came.map((history) => ({ slug: "letters", objId: expect.any(String), history }))]));
     const again = await joinLibrary(file, open(lib), free);
     expect(again.plan).toEqual(joined.plan);
   });
@@ -305,6 +316,14 @@ describe("nothing changes", () => {
     expect(full).toBe(true);
     expect(await stored()).toEqual(before);
     expect(lib.meta).toBe(meta);
+  });
+
+  it("on a full device, with the Undo: the joined library stays, and the words are about the Undo", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { lib, file } = await both(), joined = await joinLibrary(file, open(lib), free), before = await stored();
+    on = (change) => { if (change.startsWith("fill") && change.endsWith("/joining.json")) throw new DOMException("full", "QuotaExceededError"); };
+    await expect(undoJoin(joined, open(lib))).rejects.toThrow("There is not enough free space to undo this. Nothing was changed.");
+    expect(await stored()).toEqual(before);
   });
 
   it("in a tab that may only read", async () => {

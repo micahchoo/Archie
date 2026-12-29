@@ -77,7 +77,7 @@ export interface FolderWritePlan {
   /** Nobody pressed Save: also a full write leaves what the folder has already (`PublishOptions.leaveSame`). */
   leaveSame?: true;
   removedExhibits?: string[];
-  removedObjects?: { slug: string; objId: string; assetName?: string; originalName?: string }[];
+  removedObjects?: NonNullable<PublishOptions["removedObjects"]>;
 }
 
 /** What a written tree is. Every writer below takes this as a required argument, so a new one has to choose.
