@@ -11,7 +11,7 @@ source: hand-written
 # The untrusted-archive open path lives in ONE module — never copy it
 
 `packages/render-core/src/publish/open.ts` (`openArchieLibrary`, `openArchieLibraryFromUrl`,
-`fetchArchieLibraryBytes`, `looksLikeZip`, `SRC_MAX_BYTES`) is the **only** place `ZipFilesystem.fromZip`
+`fetchArchieLibraryBytes`, `looksLikeZip`, `SRC_MAX_BYTES`) is the **only** place `UnzippedFilesystem.fromZip`
 and `validateArchieMarker` are composed. Every consumer that opens an untrusted `.archie.zip` —
 `packages/reader/src/published.ts`, `apps/studio/src/ingest-flows.ts`
 — imports this module instead of re-implementing the decode-then-validate sequence.
@@ -27,7 +27,7 @@ skipped the others.
 **How to apply:**
 - A new "open an untrusted archive" call site imports `openArchieLibrary` (bytes/Blob in hand) or
   `openArchieLibraryFromUrl` (fetch a URL under a cap, then decode) from `@render/core` — it does not
-  call `ZipFilesystem.fromZip` or `validateArchieMarker` directly.
+  call `UnzippedFilesystem.fromZip` or `validateArchieMarker` directly.
 - `SRC_MAX_BYTES` has one definition, in the layer-zero `packages/render-core/src/limits.ts`
   (moved there by ticket C2 so `fs/http.ts` can share the cap without importing upward from
   `publish/`; `open.ts` re-exports it, so consumers keep importing it from this seam / the
