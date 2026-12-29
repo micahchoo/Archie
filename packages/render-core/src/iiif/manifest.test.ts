@@ -89,6 +89,15 @@ describe("toManifest (IIIF P3)", () => {
     expect(sectionsFromManifest(m)).toEqual(sections); // exact round-trip → Viewer can read the spine from the published tree
   });
 
+  it("a section without an item keeps its words, and names no canvas in the manifest and in the annotations", () => {
+    const sections = [{ id: "s", title: "T", objectId: "", prose: "P" }];
+    const m = toManifest({ ...imgExhibit, sections }, { baseUrl: base });
+    expect(m.structures![0]).toMatchObject({ items: [], summary: { none: ["P"] } });
+    expect(m.structures![0]).not.toHaveProperty("start");
+    expect(sectionsFromManifest(m)).toEqual(sections);
+    expect(sectionToAnnotation(sections[0]!, 0, `${base}x`).target).toBe(`${base}x/manifest.json`);
+  });
+
   it("sectionsFromManifest returns [] when the manifest has no structures", () => {
     expect(sectionsFromManifest(toManifest(imgExhibit, { baseUrl: base }))).toEqual([]);
   });

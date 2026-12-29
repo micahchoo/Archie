@@ -137,6 +137,16 @@ describe("libraryToWorking (inverse of workingToLibrary)", () => {
   });
 });
 
+describe("an item that is hidden from visitors", () => {
+  it("stays hidden on the way into the working store and back, and no other item gets the field", () => {
+    const item = (id: string) => ({ id: asObjectId(id), source: "s", label: id });
+    const library: Library = { id: asLibraryId("l"), title: "L", exhibits: [{ id: asExhibitId("e"), slug: "e", title: "E", objects: [{ ...item("1"), hidden: true }, item("2")] }] };
+    const working = libraryToWorking(library);
+    expect(working.exhibits[0]!.objects).toEqual([{ ...item("1"), hidden: true }, item("2")]);
+    expect(workingToLibrary(working).exhibits[0]!.objects).toEqual(library.exhibits[0]!.objects);
+  });
+});
+
 describe("loadWorkingLibrary", () => {
   it("returns null when no working store exists (the fall-back-to-published signal)", async () => {
     expect(await loadWorkingLibrary(new MemoryFilesystem())).toBeNull();

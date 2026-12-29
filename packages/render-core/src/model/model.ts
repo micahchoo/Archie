@@ -209,6 +209,10 @@ export interface AObject extends RightsFields {
    *  Studio import for imported rasters; absent for external/IIIF sources (the grid derives those via
    *  `thumbnailUrl`). Distinct from `originalName` (citation master) — this is a DISPLAY shrink. */
   thumbnail?: string;
+  /** The author hides this item from visitors: no copy for the public holds anything of it (`publicLibrary`). The
+   *  author's own copies keep it, with this mark. Not the same as `Exhibit.unlisted`, which anyone with the address
+   *  can still open. Absent = shown. */
+  hidden?: true;
 }
 
 /**
@@ -219,7 +223,8 @@ export interface AObject extends RightsFields {
 export interface Section {
   id: string;
   title: string;
-  /** The Object (canvas) this section activates. The spine may switch objects across sections. */
+  /** The Object (canvas) this section activates. The spine may switch objects across sections. Empty = the section
+   *  has words only, as in a public copy when its item is hidden. */
   objectId: string;
   /** The camera target on that object — a MEDIA FRAGMENT (ADR-0005): `xywh=...` for an image object,
    *  `t=start,end` for an AV object (the fragment after `#`, same grammar as a Note selector). Whole
