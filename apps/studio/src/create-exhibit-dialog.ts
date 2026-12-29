@@ -397,7 +397,7 @@ export interface ImportSummary {
   /** What the created exhibits lack: the total, then one line per exhibit under the same cap. Null = nothing. */
   leftOut: { total: string; lines: string[]; overflow: number } | null;
   /** Committed exhibits (createdSlugs.length) — the count Undo removes; Undo shows only when > 0. */
-  createdCount: number;
+  createdCount: number | null;
 }
 
 const exhibitsWord = (n: number): string => `exhibit${n === 1 ? "" : "s"}`;
@@ -441,10 +441,14 @@ export const LIBRARY_GONE: ImportSummary = {
   failures: [], overflow: 0, leftOut: null, createdCount: 0,
 };
 
+/** Another tab took over editing. This one cannot store, so it offers no Undo and no second try (`createdCount` null). */
+const takenOver = (headline: string): ImportSummary => ({ tone: "fatal", title: "Import ended", headline, failures: [], overflow: 0, leftOut: null, createdCount: null });
+
 /** What the dialog says of a folder that became `total` exhibits. Tone "success" needs no dialog: one line on the page
  *  says it. */
 export function summarizeFolderImport(o: FolderImportOutcome, total: number): ImportSummary {
   if (!o.inOpenLibrary()) return LIBRARY_GONE;
+  if (o.takenOver) return takenOver(o.takenOver);
   const made = o.createdSlugs.length;
   const added = `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} ${exhibitsWord(made)}.`;
   const rest = { failures: o.troubles, overflow: 0, leftOut: null, createdCount: made };
@@ -471,6 +475,7 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
   if (!outcome.inOpenLibrary()) {
     return LIBRARY_GONE;
   }
+  if (outcome.takenOver) return takenOver(outcome.takenOver);
   // Precedence: a fatal storage stop is the most urgent thing to say, then a user cancel, then a
   // clean-but-partial result, else full success. fatal + cancelled can BOTH be set if an abort raced the
   // storage failure — fatal wins because it's the condition the user has to act on (free space / re-save).

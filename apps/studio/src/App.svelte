@@ -472,7 +472,13 @@
     sess.parkUnstored();
     try { sessionStorage.setItem(TAKE_OVER_KEY, why); } catch { /* storage denied: the next page asks for the role in the normal way */ }
   }
-  const takeOverEditing = () => reloadAfter(async () => { prepareToWrite("asked"); return null; });
+  let importThere = $state<string | null>(null); // the import that a take-over would stop: said first, so the second click does it
+  const seeImports = async () => { importThere = await import("./stopped-imports.js").then((m) => m.importElsewhere()).catch(() => null); };
+  $effect(() => { if (importThere) { const looks = setInterval(seeImports, 2000); return () => clearInterval(looks); } });
+  async function takeOverEditing() {
+    if (!importThere && !writerLock.promoted) { await seeImports(); if (importThere) return; }
+    await reloadAfter(async () => { prepareToWrite("asked"); return null; });
+  }
   /** Reload a promoted tab, unless that would break into something. The banner then offers it instead. */
   async function restartIfIdle() {
     const idle = () => writerLock.promoted && !modality.hasScrim && !bnd.busy && !messages.importing
@@ -645,7 +651,7 @@
     finally { started = true; tendStoredLibrary(); }
     if (writerLock.canWrite) void import("./stopped-imports.js").then(async (m) => {
       const { exhibits } = lib.meta; // as they were stored
-      const stopped = await m.tellStoppedImports(exhibits, (slug, message) => messages.say(slug, { message, ok: false }));
+      const stopped = await m.tellStoppedImports(exhibits, (slug, message) => messages.say(slug, { message, ok: false }), takeOver === "asked");
       if (!stopped || imported) return;
       rememberImport(exhibits, stopped.slugs);
       imported = vs.view !== "library" ? { ...stopped, slugs: [] } : stopped; // no Undo for exhibits that are open to write in
@@ -1417,7 +1423,7 @@
     } catch (e) {
       if (!started && e instanceof ReadOnlyTabError) failMessage = `Nothing was added. ${e.message}`;
       else console.error("Import failed", e);
-      const message = e instanceof NotStoredError ? e.message : failMessage;
+      const message = e instanceof NotStoredError || (started && e instanceof ReadOnlyTabError) ? e.message : failMessage;
       if (run) run.say({ message, ok: false }); else window.alert(message);
       return undefined;
     } finally {
@@ -2580,8 +2586,8 @@
       <span class="pg-msg">The other tab closed. This tab must reload before you can edit here.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
       <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Reload and edit</button>
     {:else}
-      <span class="pg-msg">{wantsToWrite ? "You can only read in this tab. Take over editing to write here; the other tab can then only read." : `${otherTabWho} in another tab. You can only read here.`}{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Take over editing</button>
+      <span class="pg-msg">{importThere ?? (wantsToWrite ? "You can only read in this tab. Take over editing to write here; the other tab can then only read." : `${otherTabWho} in another tab. You can only read here.`)}{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>{importThere ? "Stop the import and take over" : "Take over editing"}</button>
     {/if}
   </div>
 {/if}

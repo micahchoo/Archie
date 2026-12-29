@@ -11,8 +11,8 @@ let fs: MemoryFilesystem;
 async function page() {
   vi.resetModules();
   stubStore(fs);
-  const { importStarts, tellStoppedImports } = await import("./stopped-imports.js"), { savesEnded } = await import("./save-queue.svelte.js");
-  return { importStarts, ended: savesEnded, tell: () => tellStoppedImports(exhibits, (slug, message) => said.push(`${slug}: ${message}`)) };
+  const { importStarts, tellStoppedImports, importElsewhere } = await import("./stopped-imports.js"), { savesEnded } = await import("./save-queue.svelte.js");
+  return { importStarts, importElsewhere, ended: savesEnded, tell: (tookOver = false) => tellStoppedImports(exhibits, (slug, message) => said.push(`${slug}: ${message}`), tookOver) };
 }
 
 beforeEach(() => { localStorage.clear(); said.length = 0; fs = new MemoryFilesystem(); });
@@ -55,5 +55,26 @@ describe("an import that a closing page stops", () => {
     localStorage.clear();
     await (await page()).tell();
     expect(said).toEqual(["box-1: An import stopped when the page closed. 2 of 55 items are here."]);
+  });
+});
+
+describe("an import that a take-over stops", () => {
+  it("is known to the other tab while it runs, and told there with the reason", async () => {
+    const a = await page();
+    const run = a.importStarts({ slug: "box-1", before: 0, total: 240 });
+    await a.ended();
+    const b = await page();
+    expect(await b.importElsewhere()).toBe("An import of 240 items is running in the other tab. If you take over editing, it stops, and only what has come by then stays.");
+    await b.tell(true);
+    expect(said).toEqual(["box-1: An import stopped when you took over editing. 2 of 240 items are here."]);
+    run.end();
+  });
+  it("is not named after it has ended", async () => {
+    const a = await page(), run = a.importStarts({ slugs: [], total: 3 });
+    await a.ended();
+    expect(await (await page()).importElsewhere()).toMatch(/^An import of 3 exhibits is running/);
+    run.end();
+    await a.ended();
+    expect(await (await page()).importElsewhere()).toBeNull();
   });
 });
