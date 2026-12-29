@@ -139,6 +139,18 @@ describe("at Web quality", () => {
     expect(Object.keys(files)).toHaveLength(4);
     for (const bytes of Object.values(files)) expect(placeIn(bytes)).toEqual([]);
   });
+
+  it.each([["smaller", "new pixels", true], ["no smaller", "x".repeat(1_000_000), false]])("a web view that cannot write WebP sends nothing with a place, also when its JPEG is %s", async (_, drawn, isNew) => {
+    vi.stubGlobal("document", { createElement: () => ({ toBlob: (done: (b: Blob) => void) => done(new Blob([], { type: "image/png" })) }) });
+    h.webp = drawn;
+    const f = flows();
+    f.setTier("web");
+    await f.localPublishFolder();
+    const files = await media();
+    expect(Object.keys(files).sort()).toEqual(Object.keys(STORED).sort());
+    for (const bytes of Object.values(files)) expect(placeIn(bytes)).toEqual([]);
+    expect(Buffer.from(files["assets/o1.jpg"]!).toString() === drawn).toBe(isNew);
+  });
 });
 
 describe("a file that Archie cannot clean", () => {

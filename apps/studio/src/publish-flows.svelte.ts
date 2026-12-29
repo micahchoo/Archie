@@ -30,10 +30,10 @@ import { openLibraryId } from "./open-library.js";
 import { readFolderMarker } from "./mirror-stamp.js";
 import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { catchUp } from "./structure-reconcile.js";
-import { bakeDisplayMasterAsync } from "./bake-async.js";
+import { bakeDisplayMasterAsync, canWriteWebp } from "./bake-async.js";
 import {
   DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, resetTierFallbacks, selectorScaleOf, tierDecision, tierFallbackCount,
-  type QualityTier, type TierEncoders, type TierFallbackReason, type TierRescale,
+  type QualityTier, type TierEncoders, type TierFallbackReason, type TierRescale, type WebImageType,
 } from "./publish-tier.js";
 import type { TierFallbacks } from "./kept-full-size.js";
 import { playsNowhere } from "./cannot-play.js";
@@ -399,7 +399,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   async function webBytes(slugs?: string[]): Promise<number> {
     const files = await libraryInventory(storedOnly(slugs, true));
     const caps = await capsForVideoIn(files);
-    const { web, archival } = probeArchive(files, { videoTarget: caps && pickTarget(caps) }).tiers;
+    const { web, archival } = probeArchive(files, { videoTarget: caps && pickTarget(caps), imageType: await webImageType() }).tiers;
     return web.zipBytes - web.bytesByMedia.audio + archival.bytesByMedia.audio;
   }
   /** What a tree in memory holds. */
@@ -507,16 +507,20 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   /** Every website, preview and single file. */
   const publicCopy = (): CopyKind => ({ history: "present", tier: chosenTier(), forOthers: true });
 
-  /** The browser-side WebP re-encode the web tier needs, reusing the ingest bake's worker pool rather
+  /** Asked once, before the plan: it decides the name and the type of each photo, and the size that the window promises. */
+  let imageTypeOnce: Promise<WebImageType> | null = null;
+  const webImageType = (): Promise<WebImageType> => (imageTypeOnce ??= canWriteWebp().then((can) => (can ? "image/webp" : "image/jpeg")));
+
+  /** The browser-side re-encode the web tier needs, reusing the ingest bake's worker pool rather
    *  than opening a second one — `bakeDisplayMasterAsync` already owns a process-wide pool with a
    *  DOM-canvas fallback and its own `bakeFallbackCount()`, which is the pattern
    *  `.claude/rules/perf-measure-the-flow.md` says a third worker path must NOT duplicate. */
   const tierEncoders: TierEncoders = {
-    encodeImage: async (src, maxDim, quality) => {
-      const { blob } = await bakeDisplayMasterAsync(src, { maxDim, mime: "image/webp", quality });
-      // A canvas that cannot write WebP writes PNG (HTML standard, "serialising bitmaps to a file"), as in WebKitGTK. The
-      // file would have the wrong name, and be larger than the photo.
-      if (blob.type === "image/png") throw new Error("this web view cannot write WebP");
+    encodeImage: async (src, maxDim, quality, type) => {
+      const { blob } = await bakeDisplayMasterAsync(src, { maxDim, mime: type, quality });
+      // `webImageType` knew what the page can write. A worker could still answer otherwise, and that file would have the
+      // wrong name, and be larger than the photo.
+      if (blob.type === "image/png") throw new Error(`this web view cannot write ${type}`);
       return blob;
     },
     // No `encodeAudio`: WebCodecs AudioEncoder is widely available now but emits raw Opus packets with
@@ -641,14 +645,14 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // question it never asks. Resolving it HERE, before `projectLibraryForTier`, is not incidental: the
     // profile decides the published file's extension and MIME, so a target that arrived after the
     // projection would name files the encoder does not produce.
-    const enc: TierEncoders = tier === "archival" || !mayHaveVideo(lib) ? tierEncoders : { ...tierEncoders, ...(await resolveVideoEncoder()) };
+    const enc: TierEncoders = tier === "archival" ? tierEncoders : { ...tierEncoders, imageType: await webImageType(), ...(mayHaveVideo(lib) ? await resolveVideoEncoder() : {}) };
     const caps = capsFor(enc);
     const proj = projectLibraryForTier(lib, tier, caps);
     // What the author is told, one entry per FILE. The module counters cannot say it: they count reads, so
     // an image and its thumbnail are two, and a second projection running at once resets them.
     const kept = new Map<string, TierFallbackReason>();
     const unplayable = new Map<string, string>(); // the title of each film that goes out as a kind that no browser plays
-    // Published files this run re-encoded to WebP: at most WEB_TIER.maxDim, so never large enough to tile.
+    // Published photos this run drew again: at most WEB_TIER.maxDim, so never large enough to tile.
     // It lives in the run because the same name can carry the original in the next one.
     const reencoded = new Set<string>();
     const unconverted = new Set<string>(); // stored files that a conversion failed for in this run
@@ -670,9 +674,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // into (no encoder for a type it owns) is a counted degradation, and short-circuiting here
       // would be exactly the silent fallback this engine is not allowed to have.
       const decision = tierDecision(srcMime, tier, caps);
-      let fell = false;
-      // A new WebP is made from pixels, and `withCredits` cleans what it adds. A video encoder copies the place into its output.
-      const toWebp = decision.action === "image-webp";
+      // A new photo is made from pixels, and `withCredits` cleans what it adds. A video encoder copies the place into its output.
+      const drawn = decision.action === "image-webp" || decision.action === "image-jpeg";
+      if (!report && decision.action === "image-jpeg") return asStored(); // a thumbnail that is a JPEG is small already
       const encodeVideo = enc.encodeVideo && (async (file: Blob, target: VideoTargetParams): Promise<Blob> => {
         const id = `${slug}/${stored}`;
         const { media, unsure } = await convertedVideos.once({ library: openLibraryId(), slug, name: stored, file: src, target }, async () => {
@@ -683,12 +687,14 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         return media;
       });
       // Not a thumbnail: it has the name of its photo, and it is quick to make.
-      const encodeImage = report && enc.encodeImage && (async (file: Blob, maxDim: number, quality: number): Promise<Blob> =>
-        (await convertedPhotos.once({ library: openLibraryId(), slug, name: stored, file, target: { maxDim, quality } }, async () => ({ media: await credited(await enc.encodeImage!(file, maxDim, quality), slug, stored, file), unsure: false }))).media);
-      const out = await applyTier(toWebp ? src : await outgoing(src, slug, stored), decision, { ...enc, ...(encodeVideo ? { encodeVideo } : {}), ...(encodeImage ? { encodeImage } : {}) }, (reason) => { fell = true; if (report) kept.set(`${slug}/${stored}`, reason); });
-      if (report && fell && decision.action !== "passthrough") unconverted.add(`${slug}/${stored}`);
-      else if (report && toWebp) reencoded.add(`${slug}/${published}`);
-      return toWebp && fell ? asStored() : out;
+      const encodeImage = report && enc.encodeImage && (async (file: Blob, maxDim: number, quality: number, type: WebImageType): Promise<Blob> =>
+        (await convertedPhotos.once({ library: openLibraryId(), slug, name: stored, file, target: { maxDim, quality } }, async () => ({ media: await credited(await enc.encodeImage!(file, maxDim, quality, type), slug, stored, file), unsure: false }))).media);
+      const given = drawn ? src : await outgoing(src, slug, stored);
+      const out = await applyTier(given, decision, { ...enc, ...(encodeVideo ? { encodeVideo } : {}), ...(encodeImage ? { encodeImage } : {}) }, (reason) => { if (report) kept.set(`${slug}/${stored}`, reason); });
+      const isAsItWas = out === given;
+      if (report && isAsItWas && decision.action !== "passthrough") unconverted.add(`${slug}/${stored}`);
+      else if (report && drawn) reencoded.add(`${slug}/${published}`);
+      return drawn && isAsItWas ? asStored() : out;
     };
     const objectKey = (slug: string, id: string) => `${slug}/${id}`; // an object id is only unique within its exhibit
     const authored = new Map(lib.exhibits.flatMap((e) => e.objects.map((o) => [objectKey(e.slug, o.id), o] as const)));
@@ -1088,6 +1094,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
           capabilities: { folderSink: folderSinkSupported() },
           exhibitCount: Math.max(1, exhibits.length),
           videoTarget,
+          imageType: await webImageType(),
         });
         s.probe = probe;
         // The honest measure-and-tell (H4), wired to its production caller: when no transcode is

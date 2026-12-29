@@ -29,7 +29,7 @@ export function stubPictures(writes: readonly string[] = ["image/png", "image/jp
   vi.stubGlobal("createImageBitmap", async (file: Blob) => {
     const [, width, height, what] = /^(\d+)x(\d+) (.*)$/s.exec(await inside(file)) ?? [];
     if (!what) throw new DOMException("The source image could not be decoded.", "InvalidStateError");
-    return { width: Number(width), height: Number(height), what, close() {} };
+    return { width: Number(width), height: Number(height), what: what.trim(), close() {} }; // the spaces only make a file large
   });
   class Canvas {
     what = "";
