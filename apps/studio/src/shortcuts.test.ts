@@ -4,6 +4,7 @@
 // which is all the pure matcher reads.
 import { describe, it, expect } from "vitest";
 import { SHORTCUTS, SHORTCUT_GROUPS } from "./shortcut-list.js";
+import { viewPrefs } from "./view-prefs.svelte.js";
 import { inWord, matches, typingInField, watchWords } from "./shortcuts.js";
 
 const ev = (key: string, mod: Partial<KeyboardEvent> = {}): KeyboardEvent =>
@@ -96,4 +97,15 @@ describe("a word that is typed where no field has the focus", () => {
   it("ends with a pause", () => expect(typed(["b", "o", "?"], 1500)).toEqual([]));
   it("is not begun by a sign, so [ and ] step on", () => expect(typed(["]", "]", "[", "?"], 100)).toEqual([]));
   it("is not begun in a field", () => expect(typed(["w", "h", "?"], 100, { tagName: "TEXTAREA" })).toEqual([]));
+});
+
+describe("a person who turned the keys of one character off", () => {
+  it("has none of them, and keeps all the others", () => {
+    viewPrefs.setCharacterKeysOff(true);
+    try {
+      expect(["B", "O", "[", "]", "I", "N", "?"].filter((k) => matches(ev(k), k))).toEqual([]);
+      expect([matches(ev("s", { ctrlKey: true }), "⌘S"), matches(ev("Escape"), "Esc"), matches(ev("Backspace"), "⌫"), matches(ev("ArrowLeft"), "←")]).toEqual([true, true, true, true]);
+    } finally { viewPrefs.setCharacterKeysOff(false); }
+    expect(matches(ev("b"), "B")).toBe(true);
+  });
 });

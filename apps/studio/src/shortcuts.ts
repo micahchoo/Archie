@@ -1,12 +1,15 @@
 // Which keydown is which shortcut, for every handler (App, AvEditor, undo-wire). The list that the `?` help shows is
-// shortcut-list.ts, and a key is written the same way in both. Pure, no DOM imports.
+// shortcut-list.ts, and a key is written the same way in both. No DOM imports.
+import { viewPrefs } from "./view-prefs.svelte.js";
 
 /**
  * Does a keydown match a shortcut key descriptor? One matcher for every key in the registry, so handlers
  * and the cheat-sheet speak the same vocabulary. Single letters require NO modifier (so ⌘K ≠ K).
+ * A person can turn the keys of one character off (ShortcutsHelp).
  */
 export function matches(e: KeyboardEvent, keys: string): boolean {
   const k = e.key;
+  if (keys.length === 1 && /[\w?[\]]/.test(keys) && viewPrefs.characterKeysOff) return false; // not ← and ⌫, which are no characters
   switch (keys) {
     case "⌘S": return (e.metaKey || e.ctrlKey) && k.toLowerCase() === "s";
     case "⌘K": return (e.metaKey || e.ctrlKey) && k.toLowerCase() === "k";
