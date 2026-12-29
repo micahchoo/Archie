@@ -35,8 +35,15 @@ export interface HomeLibrary {
   tree: string;
   /** The address that this tree was published for. */
   base: string;
-  /** The Studio library of this browser. Null when there is none; throws when it cannot be read. */
+  /** The Studio library of this browser. Null when there is none; throws when it cannot be read, and a
+   *  StudioHasToFinishError when Studio must end a change first. */
   readLiveTree(): Promise<LiveTree | null>;
+}
+
+/** Studio runs a change of this browser's library, or was closed in the middle of one. Only Studio can end it. */
+export class StudioHasToFinishError extends Error {
+  override name = "StudioHasToFinishError";
+  constructor(/** The address of Studio. */ readonly studio: string) { super("A change in Studio has not finished. Open Studio, and it finishes the change."); }
 }
 
 /** The exhibit data components consume — UNIFIED with core's portable shape (ADR-0010) so the two
@@ -349,6 +356,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   let siteOpened = false; // there is a published library at this address
   let liveSlugs: ReadonlySet<string> = new Set();
   let liveRevoke: (() => void) | null = null;
+  let unfinished: StudioHasToFinishError | null = null; // why the last look at the store gave no library
   let liveSeq = 0; // mirrors portableSeq — guards the live-source revoke handle against the same load race
 
   /** Is this slug served from the live working store? Drives what the Gallery says is saved only in this
@@ -377,6 +385,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
    */
   async function initLiveSource(): Promise<boolean> {
     if (!home) return false;
+    unfinished = null;
     try {
       const tree = await home.readLiveTree();
       if (!tree) { clearLiveSource(); return false; }
@@ -389,6 +398,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     } catch (e) {
       console.warn("Archie: live-source probe failed — showing published exhibits only", e);
       clearLiveSource();
+      if (e instanceof StudioHasToFinishError) unfinished = e;
       return false;
     }
   }
@@ -745,7 +755,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     placeOf: (href: string, slugs: ReadonlySet<string>, viewer?: string): string | null =>
       placeInLibrary(href, slugs, [OLD_COPIES_VIEWER, PUBLISHED, ...(home ? [home.base] : []), ...publishedAt, ...(viewer ? [viewer] : [])]),
     loadGallery, loadImageIndex, loadWords, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
-    closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
+    closePortableLibrary, isPortable, initLiveSource, studioHasToFinish: () => unfinished, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */
     /** Stop what is on its way. The next request starts anew. */
     stopRequests(): void { requests.abort(); requests = new AbortController(); },

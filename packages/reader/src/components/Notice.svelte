@@ -1,12 +1,14 @@
 <script lang="ts">
-  // What a link asked for is not here. A row above what is shown instead, over nothing, until the visitor puts it away.
-  let { text, ondismiss }: { text: string; ondismiss: () => void } = $props();
+  // What the visitor looks for is not here. A row above what is shown instead, over nothing. It stays until the visitor puts
+  // it away, or, with a link to where it can be put right, until that is done.
+  let { text, link, ondismiss }: { text: string; link?: { label: string; href: string }; ondismiss?: () => void } = $props();
 </script>
 
 <div class="notice" role="status">
   <span class="seal" aria-hidden="true">⚐</span>
   <span>{text}</span>
-  <button type="button" class="text-link" onclick={ondismiss}>Dismiss</button>
+  {#if link}<a class="text-link" href={link.href}>{link.label}</a>{/if}
+  {#if ondismiss}<button type="button" class="text-link" onclick={ondismiss}>Dismiss</button>{/if}
 </div>
 
 <style>
@@ -15,6 +17,6 @@
     background: var(--surface-paper-card); color: var(--ink-paper-primary); border-left: 3px solid var(--accent-2);
     font-family: var(--font-ui); font-size: var(--text-ui-sm);
   }
-  button { flex: none; } /* else it gets narrower than its word, which then stands over the edge */
+  button, a { flex: none; } /* else it gets narrower than its word, which then stands over the edge */
   .seal { color: var(--accent-2); }
 </style>

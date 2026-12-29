@@ -98,3 +98,30 @@ test("the next visit does not show the site's library before the author's own", 
   release();
   await expect(page.getByRole("heading", { name: "Old library", exact: true })).toBeVisible();
 });
+
+/** What a page of Studio leaves that was closed in the middle of a move, or takes away when it ends the move. */
+const record = (page: Page, there: boolean) => page.evaluate(async (there) => {
+  const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project")).getDirectoryHandle("lib-old");
+  if (!there) { await dir.removeEntry("moving.json"); new BroadcastChannel("archie:live").postMessage({ type: "library-changed" }); return; }
+  const w = await (await dir.getFileHandle("moving.json", { create: true })).createWritable();
+  await w.write("{}"); await w.close();
+}, there);
+
+test("while Studio has a move to finish, the page says where the author's own exhibits are, and shows them after it", async ({ page }) => {
+  test.setTimeout(60_000);
+  await record(page, true);
+  await page.goto("./#/mine"); // an exhibit of their own, which the site does not have
+  await page.reload();
+  const said = page.getByRole("status").filter({ hasText: "Nothing is lost" });
+  await expect(said).toBeVisible({ timeout: 20_000 });
+  await expect(said.getByRole("link", { name: "Open Studio" })).toHaveAttribute("href", "/studio/");
+  await expect(page.getByText("That exhibit isn’t in this library")).toHaveCount(0); // it is, but it can't be shown now
+  await expect(page.getByRole("heading", { name: "Archie Library", exact: true })).toBeVisible();
+  if (process.env.SHOT) for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `${process.env.SHOT}/reader-waits-${width}.png` });
+  }
+  await record(page, false);
+  await expect(said).toHaveCount(0);
+  await expect(page.getByText("Old exhibit").first()).toBeVisible();
+});

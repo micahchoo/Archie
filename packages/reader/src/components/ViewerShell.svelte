@@ -42,7 +42,7 @@
   const reader = provideReader(createReader(host, home));
   const {
     loadGallery, loadImageIndex, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
-    hasLiveSource, initLiveSource, isPortable, openExhibitWasReplaced, dispose,
+    hasLiveSource, initLiveSource, studioHasToFinish, isPortable, openExhibitWasReplaced, dispose,
   } = reader.library;
   const { address, natural, reload } = reader;
   let route = $state<ViewerRoute>({ view: "gallery" });
@@ -68,6 +68,13 @@
   // inside ExhibitView, but a bad SLUG degrades to the Gallery — which ExhibitView never
   // renders — so the notice for that rung has to live up here, or it can't be shown at all.
   let degradeNotice = $state("");
+  /** Where Studio is, while this browser's own exhibits wait for it to finish a change. */
+  let finishIn = $state<string | null>(null);
+  async function lookForOwnLibrary(): Promise<boolean> {
+    const here = await initLiveSource();
+    finishIn = studioHasToFinish()?.studio ?? null;
+    return here;
+  }
 
   let galleryPlace = $state(galleryStart());
   let frame = $state<HTMLElement>();
@@ -213,7 +220,7 @@
     refreshing = true;
     try {
       if (phase === "ready") {
-        await initLiveSource();
+        await lookForOwnLibrary();
         gallery = await loadGallery();
         imageIndex = await loadImageIndex();
         if (route.view === "exhibit" && openExhibitWasReplaced()) {
@@ -269,7 +276,7 @@
     }
     // Live source (Q-3): probe the same-origin Studio working store BEFORE the gallery load so an
     // authored exhibit appears with no publish step. Quiet no-op everywhere it can't apply.
-    if (!reader.source) { const here = await initLiveSource(); onownlibrary?.(here); }
+    if (!reader.source) { const here = await lookForOwnLibrary(); onownlibrary?.(here || finishIn !== null); }
     // ?src= (ADR-0009): open the hosted library first, then apply the rest of the route. Since
     // Archie-6d85 the src may be a `.archie.zip` OR a published TREE BASE — openLibraryFromSrc
     // dispatches on the extension, so nothing here needs to know which.
@@ -311,6 +318,7 @@
       return;
     }
     reader.source = undefined;
+    finishIn = null; // the library of the file is on the screen
     galleryPlace = galleryStart();
     const start = given ? await given.start(reader.library).catch(() => null) : { view: "gallery" as const };
     route = start ?? { view: "gallery" };
@@ -467,7 +475,10 @@
 
 <!-- The slug rung's honest arrival line (V3). It lives here because this rung lands on the Gallery, which
      ExhibitView never renders. -->
-{#if degradeNotice && phase === "ready" && !choosing}
+{#if finishIn && phase !== "probing"}
+  <!-- Not also that a link leads past this library: it can lead to one of the exhibits that wait. -->
+  <Notice text="Your own exhibits can’t be shown yet, because a change in Studio has not finished. Nothing is lost. Studio finishes it when you open it." link={{ label: "Open Studio", href: finishIn }} />
+{:else if degradeNotice && phase === "ready" && !choosing}
   <Notice text={degradeNotice} ondismiss={() => (degradeNotice = "")} />
 {/if}
 
