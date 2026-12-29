@@ -20,6 +20,7 @@
   import { isTauri, fetchRemoteAsBlobUrl } from "./tauri-fs.js";
   import { readPeaks, savePeaks } from "./store.js";
   import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
+  import { recordingFailed } from "./recording-failed.js";
 
   let {
     source,
@@ -409,7 +410,7 @@
     <div class="media-state" role="alert">
       <p class="title">This recording did not load.</p>
       {#if assetName}
-        <p>The file is damaged or missing, or this browser cannot play its format. Use Add media to add it again.</p>
+        <p>{recordingFailed(isTauri(), source)}</p>
       {:else}
         <p>It comes from a link. The file may have moved, its website may not share it, or you may be offline. If you have the file, use Add media.</p>
         <button type="button" onclick={() => attempt++}>Try again</button>
