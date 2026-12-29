@@ -32,7 +32,7 @@ test("a take-over during an import says what it stops, and both tabs say how it 
   await b.getByRole("button", { name: "Stop the import and take over" }).click();
 
   await expect(a.getByText(/^Another tab took over editing, so this import has ended\./).first()).toBeVisible({ timeout: 10_000 });
-  const told = b.getByText(/An import stopped when you took over editing\. \d+ of 40 items are here\./);
+  const told = b.getByText(/The import into “Box” stopped when you took over editing\. \d+ of 40 items are here\./);
   await expect(told).toBeVisible({ timeout: 20_000 });
   const count = Number(/(\d+) of 40/.exec(await told.innerText())![1]);
   expect(count).toBeGreaterThan(0);

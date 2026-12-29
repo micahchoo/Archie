@@ -22,8 +22,9 @@ import { isInTheMiddle } from "./turns-on-demand.js";
 export interface Files { source: string; thumbnail?: string | undefined; provenance?: { originalName: string } | undefined }
 interface Coming extends Files { slug: string; id: string }
 export type Import = { total: number } & (
-  /** One exhibit for each folder or manifest. `name`: the folder that the person chose. */
-  | { slugs: string[]; name?: string }
+  /** One exhibit for each folder or manifest. `name`: the folder that the person chose. `files`: how many the last of
+   *  them gets. From a manifest an exhibit comes with all its items, so there it says nothing. */
+  | { slugs: string[]; name?: string; files?: number }
   /** Items into one exhibit, which had `before` of them. */
   | { slug: string; before: number });
 interface Running { import: Import }

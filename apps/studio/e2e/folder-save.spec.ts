@@ -3,6 +3,7 @@
 // for the picked folder, because the native picker cannot be driven.
 import { expect, test, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
+import { chooseFiles } from "./from-computer.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
 import { libraryButton, libraryMenu, tabs } from "./exhibit-pages.js";
 
@@ -279,4 +280,21 @@ test("when another computer changed the folder, Save first puts this library in 
   await expect(page.getByText(/Saved · folder .picked-folder/)).toBeVisible({ timeout: 30_000 });
   expect(await file(page, "collection.json", "my-copy")).toContain("Mine two");
   expect(await inFolder(page, "Mine one")).toBe(true);
+});
+
+test("a library that the browser lost comes back from its folder with one click", async ({ page }) => {
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, "public/voynich/herbal.jpg");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("button", { name: /^1 herbal/i }).first()).toBeVisible();
+  await page.goto("/studio/");
+  await savedAs(page, "Kept in the folder");
+  await page.goto("/studio/favicon.svg"); // no Archie there that writes
+  await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry("archie-demo-project", { recursive: true }));
+  await page.goto("/studio/");
+  await expect(page.getByText(/It was linked to the folder “picked-folder”/)).toBeVisible();
+  await page.evaluate(() => { (window as any).showDirectoryPicker = () => { throw new Error("nobody has to look for the folder"); }; });
+  await page.getByRole("button", { name: "Open the folder “picked-folder”" }).click();
+  await expectStored(page, "Kept in the folder");
+  await expect(page.getByText(/It was linked to the folder/)).toHaveCount(0);
 });

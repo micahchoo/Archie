@@ -37,28 +37,25 @@ export async function importElsewhere(): Promise<string | null> {
   return `An import${it.total > 0 ? ` of ${it.total} ${what}${it.total === 1 ? "" : "s"}` : ""} is running in the other tab. If you take over editing, it stops, and only what has come by then stays.`;
 }
 
-/** Tell of the imports of an earlier page that did not end, each once. `tookOver`: this page took the role from it. Items are told in their exhibit, with `say`; exhibits
- *  come back, for the library page. Ask it in the tab that may write: in another one the import can still run. */
-export async function tellStoppedImports(exhibits: readonly { slug: string; objects: readonly unknown[] }[], say: (slug: string, message: string) => void, tookOver = false): Promise<Imported | null> {
-  let told: Imported | null = null;
-  const library = openLibraryId();
+/** Tell of the imports of an earlier page that did not end, each once. `tookOver`: this page took the role from it.
+ *  Items are told in their exhibit, with `say`; exhibits come back, for the library page. Ask it in the tab that may
+ *  write: in another one the import can still run. */
+export async function tellStoppedImports(exhibits: readonly { slug: string; title: string; objects: readonly unknown[] }[], say: (slug: string, message: string) => void, tookOver = false): Promise<Imported | null> {
+  const library = openLibraryId(), when = tookOver ? "you took over editing" : "the page closed";
+  const bySlug = (slug: string | undefined) => exhibits.find((e) => e.slug === slug);
+  const messages: string[] = [], slugs: string[] = [];
   for (const it of await takeStoppedImports()) {
     if ("slugs" in it) {
-      const slugs = it.slugs.filter((slug) => exhibits.some((e) => e.slug === slug));
-      const message = stoppedMessage("exhibits", slugs.length, it.total, tookOver, it.name);
-      if (message) told = { message, slugs, inOpenLibrary: () => openLibraryId() === library };
+      const here = it.slugs.filter(bySlug), last = bySlug(it.slugs.at(-1)); // not here: the page ended before it was stored
+      const part = last && last.objects.length < (it.files ?? 0) ? `, and “${last.title}” has ${last.objects.length} of its ${it.files} files` : "";
+      if (here.length >= it.total && it.total > 0 && !part) continue;
+      messages.push(`${it.name ? `The import of “${it.name}”` : "An import"} stopped when ${when}. ${came(here.length, it.total, "exhibits")}${part}.`);
+      slugs.push(...here);
     } else {
-      const exhibit = exhibits.find((e) => e.slug === it.slug);
-      const message = exhibit && stoppedMessage("items", Math.max(0, exhibit.objects.length - it.before), it.total, tookOver);
-      if (message) say(it.slug, message);
+      const exhibit = bySlug(it.slug), here = Math.max(0, (exhibit?.objects.length ?? 0) - it.before);
+      if (exhibit && here < it.total) say(it.slug, `The import into “${exhibit.title}” stopped when ${when}. ${came(here, it.total, "items")}.`);
     }
   }
-  return told;
+  return messages.length > 0 ? { message: messages.join(" "), slugs, inOpenLibrary: () => openLibraryId() === library } : null;
 }
-
-/** `here`: how many of them are in the library. Null: all of them, so there is nothing to tell. */
-function stoppedMessage(what: "exhibits" | "items", here: number, total: number, tookOver: boolean, folder?: string): string | null {
-  if (here >= total && !folder) return null;
-  const came = here === 0 ? "Nothing of it is here" : `${here} of ${total} ${what} ${here === 1 ? "is" : "are"} here`;
-  return `${folder ? `The import of “${folder}”` : "An import"} stopped when ${tookOver ? "you took over editing" : "the page closed"}. ${came}${folder && here > 0 ? ", and the last can lack some of its items" : ""}.`;
-}
+const came = (here: number, total: number, what: string): string => here === 0 ? "Nothing of it is here" : `${here} of ${total} ${what} ${here === 1 ? "is" : "are"} here`;

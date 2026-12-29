@@ -1017,7 +1017,7 @@ export function createIngestFlows(ctx: IngestContext) {
         onProgress?.(gi, groups.length);
         if (!sameLibrary()) break;
         if (stopped()) { cancelled = true; break; }
-        const slug = await ctx.newExhibitInLibrary(g.name, {}, (next) => left.now({ ...all, slugs: [...createdSlugs, next], total: groups.length }));
+        const slug = await ctx.newExhibitInLibrary(g.name, {}, (next) => left.now({ ...all, slugs: [...createdSlugs, next], total: groups.length, files: g.files.length }));
         createdSlugs.push(slug);
         const t = await addAll(g.files, slug, () => {}, stopped);
         sum.added += t.added;

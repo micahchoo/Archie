@@ -6,8 +6,9 @@ import { readJson, safeRemove, writeJson } from "./persisted.js";
 import { canStage } from "./resident-store.js";
 
 const KEY = "archie.hadLibrary.v1";
-/** `savedTo`: the folder or file that the lost library was saved to. */
-export interface LostLibrary { lost: true; savedTo?: { kind: "folder" | "file"; name: string } }
+/** `savedTo`: the folder or file that the lost library was saved to, and the key of the folder. Without it nobody knows
+ *  whether there is a copy: Archie does not note a file that was exported, or a link that had ended. */
+export interface LostLibrary { lost: true; savedTo?: { kind: "folder" | "file"; name: string; id?: string } }
 type Noted = LostLibrary | { lost: false };
 const noted = (): Noted | null => readJson<Noted>(KEY);
 
@@ -20,9 +21,9 @@ export function noteLibrary(hasOwn: boolean): void {
 }
 /** The start found an empty store, and nobody asked for one. Before the link is ended, because that can name a copy. */
 export function noteEmptyStore(): void {
-  if (!noted() || !canStage()) return;
-  const { kind, name } = loadLastBinding();
-  writeJson(KEY, { lost: true, ...(kind !== "unbound" && name ? { savedTo: { kind, name } } : {}) } satisfies Noted);
+  if (!noted() || !canStage()) return; // silent in a Firefox whose store is damaged: it had lost localStorage too, so nothing here can know
+  const { kind, name, handleKey } = loadLastBinding();
+  writeJson(KEY, { lost: true, ...(kind !== "unbound" && name ? { savedTo: { kind, name, ...(handleKey ? { id: handleKey } : {}) } } : {}) } satisfies Noted);
 }
 /** What to tell the person, at each start until they have dismissed it or have an exhibit again. */
 export function lostLibrary(): LostLibrary | null {
