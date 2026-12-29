@@ -2,7 +2,7 @@
 
 import { exportTranscript, notesToCues, type AnnotationRecord } from "@render/core";
 import { triggerBlobDownload } from "./binding.js";
-import { isTauri } from "./tauri-fs.js";
+import { isTauri, saveTauriFile } from "./tauri-fs.js";
 
 export type CaptionFormat = "vtt" | "srt";
 export interface CaptionFile { name: string; text: string }
@@ -26,17 +26,12 @@ export function captionFile(
   return { name: `${base}.${format}`, text: exportTranscript(captionNotes(notes, source), { source, format }) };
 }
 
-/** Browser: a download. Desktop: the native Save dialog, because the webview ignores a blob download.
- *  Not `saveTauriFile`: its dialog offers only `.zip`. A dismissed dialog writes nothing. */
+/** Browser: a download. Desktop: the native Save dialog, because the webview ignores a blob download. A dismissed dialog writes nothing. */
 export async function saveCaptionFile({ name, text }: CaptionFile): Promise<void> {
   if (!isTauri()) {
     const type = name.endsWith(".srt") ? "application/x-subrip" : "text/vtt";
     triggerBlobDownload(new Blob([text], { type: `${type};charset=utf-8` }), name, 60_000);
     return;
   }
-  const { save } = await import("@tauri-apps/plugin-dialog");
-  const path = await save({ defaultPath: name, filters: [{ name: "Captions", extensions: [name.split(".").pop()!] }] });
-  if (!path) return;
-  const { writeFile } = await import("@tauri-apps/plugin-fs");
-  await writeFile(path, new TextEncoder().encode(text));
+  await saveTauriFile(name, new TextEncoder().encode(text), "Captions");
 }

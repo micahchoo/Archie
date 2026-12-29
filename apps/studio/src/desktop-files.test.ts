@@ -8,7 +8,9 @@ import { resolveObjectURL } from "node:buffer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, ZipFilesystem, asClientId, collectFiles, loadLibrary, openArchieLibrary, publishLibrary, workingToLibrary, type Filesystem } from "@render/core";
 
-const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem }));
+const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem, chosen: null as string | null, asked: null as unknown }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: async (options: unknown) => { h.asked = options; return h.chosen; } }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: async (path: string, bytes: Uint8Array) => writeFileSync(path, bytes) }));
 vi.mock("./tauri-fs.js", async (original) => {
   const { diskBridge } = await import("./fake-tauri-disk.js");
   return { ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => true, defaultLibraryRoot: async () => h.root, makeTauriFilesystem: async (root: string) => new TauriFilesystem(diskBridge(), root) };
@@ -221,6 +223,23 @@ it("a preview, a file for others, a copy with the first files, and a deposit hav
   expect(await flows.exportSelfContained()).toMatchObject({ ok: true });
   const inside = [...html[0]!.matchAll(/[A-Za-z0-9+/=]{400,}/g)].map(([text]) => Buffer.from(text, "base64")).find((bytes) => bytes.subarray(0, 2).toString() === "PK")!;
   expect(await texts(ZipFilesystem.fromZip(new Uint8Array(inside)))).toEqual(all);
+});
+
+describe("the file to read, as one .html", () => {
+  const made = () => createPublishFlows(publishDeps(() => workingToLibrary(META()))).exportSelfContained({ name: "family.html" });
+  beforeEach(() => { vi.restoreAllMocks(); h.asked = null; });
+
+  it("asks for a place, writes the file there, and says where that is", async () => {
+    h.chosen = join(theirFolder, "for Ada.html");
+    expect(await made()).toEqual({ ok: true, at: { name: "for Ada.html", folder: theirFolder } });
+    expect(h.asked).toMatchObject({ defaultPath: "family.html", filters: [{ extensions: ["html"] }] });
+    expect(readFileSync(h.chosen, "utf8")).toContain("archie-library");
+  });
+
+  it("is not saved when the person leaves that window", async () => {
+    h.chosen = null;
+    expect(await made()).toEqual({ ok: false, reason: "dismissed" });
+  });
 });
 
 it("opens an .archie.zip that lies in a folder", async () => {
