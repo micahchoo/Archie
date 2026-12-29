@@ -102,7 +102,8 @@ export function detailsAct(of: DetailsOf, were: DetailsPatches, said?: string): 
     undo: () => {
       const all = of.now();
       const steps = changes.map((c) => ({ id: c.id, ...backOf(all.get(c.id), c) }));
-      keeping = steps.filter((s) => s.kept).map(({ id }) => { const thing = all.get(id)!; return thing.label || thing.title || "Untitled"; });
+      // By the title that the item has after this: the one that the act gave it is gone.
+      keeping = steps.filter((s) => s.kept).map(({ id, patch }) => { const thing = { ...all.get(id)!, ...patch }; return thing.label || thing.title || "Untitled"; });
       const back = steps.filter((s) => fieldsOf(s.patch).length > 0).map((s) => [s.id, s.patch] as const);
       of.put(new Map(back));
       of.show(back.map(([id]) => id));

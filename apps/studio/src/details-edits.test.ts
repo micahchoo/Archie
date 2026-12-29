@@ -38,6 +38,14 @@ describe("detailsAct", () => {
     expect(act.message()).toBeNull();
   });
 
+  it("names what it leaves by the title that the thing has after it, so that the person finds it", () => {
+    const { of } = media({ a: { label: "From the list", summary: "List" }, b: { label: "Kept" } });
+    const act = detailsAct(of, new Map([["a", { label: "IMG_001", summary: "" }]]))!;
+    of.put(new Map([["a", { summary: "Mine" }]]));
+    void act.undo();
+    expect(act.kept!()).toBe("“IMG_001” keeps what you changed later.");
+  });
+
   it("names the one thing by the title it had, and only the fields that are different", () => {
     const { of } = media({ a: { label: "New", rights: CC, requiredStatement: { label: "Attribution", value: "Ada" } } });
     const act = detailsAct(of, new Map([["a", { label: "Old", rights: CC, requiredStatement: undefined }]]))!;
