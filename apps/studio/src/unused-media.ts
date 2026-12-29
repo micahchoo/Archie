@@ -121,6 +121,7 @@ async function readLibrary(project: FsDirectory, space: LibrarySpace): Promise<{
         if (path[0] !== "exhibits" || path.length !== 2 || !DIRS.has(name)) { await read(sub, place); continue; }
         for await (const file of sub.entries()) if (file.kind === "file") media.push({ dir: sub, name: file.name, place: [...place, file.name].join("/") });
       } else {
+        if (name === "heads.json" && path.at(-1) === "annotations") continue; // an older Archie left it: the pages say all that it says
         const bytes = await (await dir.getFile(name)).readable();
         if (COPY_PLACES.includes(place.join("/"))) { copies.set(place.join("/"), bytes); continue; }
         if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that Archie did not set aside`);

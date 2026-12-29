@@ -186,6 +186,7 @@ describe.each([
     const commit = changes.lastIndexOf(`fill ${PROJECT}/id-scheme.json`);
     expect(commit).toBeGreaterThan(50);
     for (let at = 0; at <= commit; at++) {
+      if (/^remove .*\/annotations\/heads\.json$/.test(changes[at]!)) continue; // it needs no room, and a save goes on without it
       await again();
       let n = 0;
       let refused: string | null = null; // that file fits at no time: a page of notes is tried once more by itself

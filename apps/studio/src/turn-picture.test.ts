@@ -343,8 +343,9 @@ it("the item keeps how many quarters it was turned to the right, for a copy from
   expect("turned" in p.now()).toBe(false);
 });
 
-it("a page that goes at any moment leaves all of the old or all of the new", async () => {
+it.each([false, true])("a page that goes at any moment leaves all of the old or all of the new; an older Archie left its list of notes: %s", async (old) => {
   await begin();
+  if (old) await put("exhibits/a/annotations/heads.json", "");
   const start = fs, seen = new Set<string>();
   let changes = 0;
   {

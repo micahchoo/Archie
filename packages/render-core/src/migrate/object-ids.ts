@@ -384,7 +384,7 @@ async function eachPage(histDir: FsDirectory, job: (name: string) => Promise<voi
   if (failures.length > 0) throw failures[0];
 }
 
-/** Rewrite an exhibit's whole annotation store: the heads page + every history page. `index.json` (a
+/** Rewrite an exhibit's whole annotation store: every history page, and the list that an older Archie left. `index.json` (a
  *  logicalId→url map, no object ids) is left alone. */
 async function rewriteAnnotationsDir(
   annDir: FsDirectory,

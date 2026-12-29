@@ -11,7 +11,7 @@ import { HeadIndex } from "../spine/head-index.js";
 import { recordsToWorking } from "../spine/serialize.js";
 import { writeAnnotations, readAnnotationsReport, type CorruptAnnotationPage } from "../spine/persist.js";
 import type { SerializeOptions } from "../spine/serialize.js";
-import type { FsDirectory } from "../fs/seam.js";
+import { isNotFound, type FsDirectory } from "../fs/seam.js";
 import type { Emphasis, GeoAnchor } from "../wadm/types.js";
 import { mergeLogs, resolveConflict } from "../spine/merge.js";
 import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CBody, W3CTarget } from "../wadm/types.js";
@@ -85,6 +85,8 @@ export class AnnotationSession {
   /** True once the full log is known to be on disk (after a full write, or a load FROM disk). Until then
    *  the next save is a FULL write — incremental writes are only safe once every page exists on disk. */
   private persistedFully = false;
+  /** `heads.json` is not there any more, so no later save asks. */
+  private oldListGone = false;
   /** Serialize writes, including retries after all in-flight page writes have settled. */
   private saveTail: Promise<void> = Promise.resolve();
   /** Pages the load could not read (torn write / corruption) — empty on a clean or fresh session. The
@@ -343,7 +345,7 @@ export class AnnotationSession {
     return this.working.get();
   }
 
-  /** Persist the log (heads + history) into an annotations directory. Incremental once the full log is on
+  /** Persist the log into an annotations directory. Incremental once the full log is on
    *  disk: rewrites only the pages changed since the last save (the write-amplification fix). The first
    *  save (or one after a merge) writes everything. */
   async save(annDir: FsDirectory, opts: SerializeOptions = {}): Promise<void> {
@@ -362,6 +364,8 @@ export class AnnotationSession {
         if (full) this.persistedFully = false;
         throw error;
       }
+      // The list of current notes that an older Archie left. Nobody writes it now, so it would keep words that are deleted.
+      this.oldListGone ||= await annDir.remove("heads.json").then(() => true, isNotFound);
     });
     this.saveTail = saving.catch(() => {});
     await saving;

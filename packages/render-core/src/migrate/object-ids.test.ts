@@ -158,7 +158,7 @@ describe("migrateLibraryObjectIds — exhaustiveness across all five id classes"
     // every class saw at least one rewrite
     expect(result.rewrites.libraryObjects).toBe(3); // ex-sample.o1, ex-sample.o2, ex-voynich.o1
     expect(result.rewrites.librarySectionObjectIds).toBe(2); // voynich s1 + s2, both objectId o1 (DEFAULT structure home)
-    expect(result.rewrites.annotationTargets).toBeGreaterThanOrEqual(3); // heads + history pages, both exhibits
+    expect(result.rewrites.annotationTargets).toBeGreaterThanOrEqual(3); // the history pages of both exhibits
     expect(result.rewrites.bodyLinks).toBeGreaterThanOrEqual(2); // cross-exhibit archie: link in note bodies AND section prose
     expect(result.rewrites.sectionObjectIds).toBeGreaterThanOrEqual(2);
     expect(result.rewrites.pendingNotes).toBe(2);

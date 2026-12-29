@@ -160,24 +160,23 @@ const librariesStored = (page: Page) => page.evaluate(async () => {
   for await (const name of (project as any).keys()) if (name === "library.json" || name.startsWith("lib-")) names.push(name);
   return names;
 });
-/** From now on, a write of `name` inside the incoming library calls `act`. */
-const onIncomingWrite = (page: Page, name: string, act: "fail once" | "never end") => page.evaluate(({ name, act }) => {
+/** From now on, a write of a file like `file` inside the incoming library calls `act`. */
+const onIncomingWrite = (page: Page, file: RegExp, act: "fail" | "never end") => page.evaluate(({ file, act }) => {
   const files = FileSystemFileHandle.prototype as any, open = files.createWritable;
   files.createWritable = async function (...args: unknown[]) {
     const path = await (await navigator.storage.getDirectory()).resolve(this);
-    if (!path?.[1]?.startsWith("lib-") || this.name !== name) return open.apply(this, args);
+    if (!path?.[1]?.startsWith("lib-") || !file.test(path.join("/"))) return open.apply(this, args);
     (window as any).__reached = true;
     if (act === "never end") return new Promise(() => {});
-    files.createWritable = open;
-    throw new DOMException("full", "QuotaExceededError");
+    throw new DOMException("full", "QuotaExceededError"); // each time: a page of a note is tried again
   };
-}, { name, act });
+}, { file, act });
 const reached = (page: Page) => expect.poll(() => page.evaluate(() => (window as any).__reached), { timeout: 30_000 }).toBe(true);
 
 test("no space for the new library: the old one stays, open and complete, and the person is told", async ({ page }) => {
   await twoLibraries(page, "folder");
   await visitX(page);
-  await onIncomingWrite(page, "heads.json", "fail once");
+  await onIncomingWrite(page, /\/annotations\/history\/[^/]+\.json$/, "fail");
   await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await reached(page);
@@ -191,7 +190,7 @@ test("no space for the new library: the old one stays, open and complete, and th
 test("a reload in the middle of opening a library shows the old one, whole; the next open works", async ({ page }) => {
   await twoLibraries(page, "folder");
   await visitX(page);
-  await onIncomingWrite(page, "library.json", "never end"); // the last file of the incoming library
+  await onIncomingWrite(page, /\/library\.json$/, "never end"); // the last file of the incoming library
   await libraryMenu(page, "Open a library folder…");
   await answerReplace(page);
   await reached(page);

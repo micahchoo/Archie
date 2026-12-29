@@ -14,20 +14,21 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-/** Suspend the first filesystem access of a save, without suspending authoring. */
+/** Suspend the first page of a save, without suspending authoring. */
 function gate(inner: FsDirectory) {
   const entered = deferred();
   const release = deferred();
   let first = true;
-  const dir: FsDirectory = {
-    getDirectory: (name, opts) => inner.getDirectory(name, opts),
+  const wrap = (inner: FsDirectory, pages = false): FsDirectory => ({
+    getDirectory: async (name, opts) => wrap(await inner.getDirectory(name, opts), name === "history"),
     getFile: async (name, opts) => {
-      if (first) { first = false; entered.resolve(); await release.promise; }
+      if (pages && first) { first = false; entered.resolve(); await release.promise; }
       return inner.getFile(name, opts);
     },
     entries: () => inner.entries(),
     remove: (name) => inner.remove(name),
-  };
+  });
+  const dir = wrap(inner);
   return { dir, entered: entered.promise, release };
 }
 
@@ -82,8 +83,8 @@ describe("save acknowledgement", () => {
   it.each([false, true])("a merge during a save (prior baseline: %s) requires the imported pages on the next save", async (persisted) => {
     const root = await new MemoryFilesystem().root();
     const session = new AnnotationSession(editor);
-    session.createNote(note("local"));
-    if (persisted) await session.save(root);
+    const local = session.createNote(note("local"));
+    if (persisted) { await session.save(root); session.editNote(local, { body: note("local, later").body }); } // else no page is written
     const colleague = new AnnotationSession(editor);
     colleague.createNote(note("incoming"));
     const blocked = gate(root);
@@ -152,6 +153,62 @@ describe("save acknowledgement", () => {
     await rejected;
     await retry;
     expect((await AnnotationSession.load(root, editor)).notes()).toEqual(session.notes());
+  });
+});
+
+describe("the list of current notes that an older Archie left", () => {
+  /** An exhibit with one stored note and an old list. `fail`: what the removal of the list throws. */
+  async function withList(fail: () => unknown = () => null) {
+    const root = await new MemoryFilesystem().root(), removed: string[] = [];
+    const first = new AnnotationSession(editor);
+    const id = first.createNote(note("words that are deleted later"));
+    await first.save(root);
+    const w = await (await root.getFile("heads.json", { create: true })).writable();
+    await w.write("words that are deleted later"); await w.close();
+    const dir: FsDirectory = {
+      getDirectory: (name, opts) => root.getDirectory(name, opts), getFile: (name, opts) => root.getFile(name, opts), entries: () => root.entries(),
+      remove: async (name) => { removed.push(name); const error = fail(); if (error) throw error; await root.remove(name); },
+    };
+    const names = async () => { const all: string[] = []; for await (const e of root.entries()) all.push(e.name); return all; };
+    return { root, dir, id, removed, names, session: await AnnotationSession.load(dir, editor) };
+  }
+
+  it("goes when the notes are stored next, and is looked for once in a visit", async () => {
+    const { dir, id, removed, names, session } = await withList();
+    session.deleteNote(id);
+    await session.save(dir);
+    expect(await names()).toEqual(["history"]);
+    session.createNote(note("another"));
+    await session.save(dir);
+    expect(removed).toEqual(["heads.json"]);
+  });
+
+  it("is looked for once also when there is none", async () => {
+    const { root, dir, removed, session } = await withList();
+    await root.remove("heads.json");
+    for (const words of ["a", "b", "c"]) { session.createNote(note(words)); await session.save(dir); }
+    expect(removed).toEqual(["heads.json"]);
+  });
+
+  it("does not fail the save when it cannot go, and goes with a later one", async () => {
+    let busy = true;
+    const { root, dir, names, session } = await withList(() => (busy ? new DOMException("in use", "NoModificationAllowedError") : null));
+    session.createNote(note("stored all the same"));
+    await session.save(dir);
+    expect((await AnnotationSession.load(root, editor)).notes()).toHaveLength(2);
+    expect(await names()).toContain("heads.json");
+    busy = false;
+    session.createNote(note("later"));
+    await session.save(dir);
+    expect(await names()).toEqual(["history"]);
+  });
+
+  it("stays when the notes could not be stored", async () => {
+    const { root, dir, removed, session } = await withList();
+    session.createNote(note("refused"));
+    await expect(session.save({ ...dir, getDirectory: async () => { throw new Error("quota"); } })).rejects.toThrow("quota");
+    expect(removed).toEqual([]);
+    await root.getFile("heads.json");
   });
 });
 
