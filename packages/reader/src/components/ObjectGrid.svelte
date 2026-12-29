@@ -5,6 +5,7 @@
   // Selecting a card opens its Reader.
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { onMount, tick } from "svelte";
+  import { arrive } from "../lib/focus.js";
   import { useReader } from "../reader.svelte.js";
   import { whereFound, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
@@ -17,6 +18,7 @@
   import { type Density, densityMetrics } from "../grid-density.js";
 
   let {
+    arriving = false,
     title,
     summary,
     objects,
@@ -28,6 +30,7 @@
     last,
     top,
   }: {
+    arriving?: boolean;
     title: string;
     summary?: string;
     objects: AObject[];
@@ -94,7 +97,7 @@
 
 <main class="overview" bind:this={scroller} use:natural>
   <header>
-    <h1 dir="auto">{title}</h1>
+    <h1 dir="auto" use:arrive={arriving && !last && !opened}>{title}</h1>
     {#if summary}<p class="summary" dir="auto"><LinkedText text={summary} /></p>{/if}
     <p class="credit-row"><Credit {rights} tone="canvas" /></p>
   </header>

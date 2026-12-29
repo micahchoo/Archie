@@ -9,13 +9,14 @@ export function originOf(e: Event): HTMLElement | null {
 }
 
 /** `use:arrive={true}` on the name of a view that took the place of the control that opened it. The keyboard, which that
- *  control had, continues here. Where something else has it, it stays there. */
+ *  control had, continues here, and a screen reader says where that is. Where something else has it, also in the page
+ *  around the reader, it stays there. */
 export function arrive(name: HTMLElement, here: boolean): void {
-  const at = focusedIn(name);
+  const at = document.activeElement;
   if (!here || (at && at !== document.body)) return;
   // A hidden panel takes no focus. The picture beside it does.
   const to = name.closest("[inert]") ? name.closest("[inert]")!.parentElement!.querySelector<HTMLElement>("main") : name;
   if (!to) return;
-  to.tabIndex = -1;
+  if (to.tabIndex < 0) to.tabIndex = -1; // a name that is a button stays a stop for Tab
   to.focus({ preventScroll: true });
 }

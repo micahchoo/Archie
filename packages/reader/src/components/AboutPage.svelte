@@ -1,19 +1,20 @@
 <script lang="ts">
   // What is known about the exhibit as a whole: its description, credit, rights, and the rest of its facts.
   import { metadataRows, type RightsFields } from "@render/core";
+  import { arrive } from "../lib/focus.js";
   import { useReader } from "../reader.svelte.js";
   import Credit from "./Credit.svelte";
   import LinkedText from "./LinkedText.svelte";
   import MetadataList from "./MetadataList.svelte";
 
-  let { title, summary, rights }: { title: string; summary?: string | undefined; rights: RightsFields } = $props();
+  let { title, summary, rights, arriving = false }: { arriving?: boolean; title: string; summary?: string | undefined; rights: RightsFields } = $props();
   const { natural } = useReader();
   const rows = $derived(metadataRows(rights));
 </script>
 
 <main class="about-page" use:natural>
   <article>
-    <h1 dir="auto">{title}</h1>
+    <h1 dir="auto" use:arrive={arriving}>{title}</h1>
     {#if summary}<p class="summary" dir="auto"><LinkedText text={summary} /></p>{/if}
     {#if rights.requiredStatement?.value || rights.rights}
       <h2>Credit and rights</h2>

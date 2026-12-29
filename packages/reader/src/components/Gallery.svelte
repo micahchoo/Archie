@@ -23,11 +23,14 @@
   import { type Density, densityMetrics } from "../grid-density.js";
   import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
+  import { arrive } from "../lib/focus.js";
   import GridToolbar from "./GridToolbar.svelte";
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
 
-  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller, opening = false }: {
+  let { gallery, imageIndex = null, place = $bindable(galleryStart()), scroller, opening = false, arriving = false }: {
+    /** The visitor came from an exhibit that is gone. */
+    arriving?: boolean;
     gallery: ExhibitsJson;
     imageIndex?: ImageIndex | null;
     /** Kept by the shell, so that a visitor who comes back from an exhibit is where they left. */
@@ -159,7 +162,7 @@
 
 <main class="gallery" bind:this={main} use:natural>
   <header class="intro">
-    <h1 dir="auto">{title}</h1>
+    <h1 dir="auto" use:arrive={arriving && !place.opened}>{title}</h1>
     {#if gallery.library.summary}
       <p bind:this={summaryElement} id={summaryId} dir="auto" class="blurb" class:expanded={place.summaryExpanded}>{gallery.library.summary}</p>
       {#if summaryOverflows}

@@ -7,11 +7,12 @@
   import type { NotesPlace } from "../exhibit-place.js";
   import { foundRows, noteRows, searchRows, type NoteRow } from "../note-page.js";
   import type { NoteTreeData } from "../note-tree.js";
+  import { arrive } from "../lib/focus.js";
   import { useReader } from "../reader.svelte.js";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import NotePicture from "./NotePicture.svelte";
 
-  let { title, data, objects, readings, thumbWidth, place, hrefOf, onkeep, onopen }: {
+  let { title, data, objects, readings, thumbWidth, place, arriving = false, hrefOf, onkeep, onopen }: {
     /** Of the exhibit. On the screen the bar above has it, and paper has no bar. */
     title: string;
     data: NoteTreeData;
@@ -20,6 +21,7 @@
     thumbWidth: number;
     /** For a visitor who comes back: the list as they left it. */
     place: NotesPlace | undefined;
+    arriving?: boolean;
     hrefOf: (logicalId: string) => string;
     onkeep: (place: NotesPlace) => void;
     onopen: (id: string) => void;
@@ -62,7 +64,7 @@
 <main class="notes-page" bind:this={scroller} use:natural>
   <p class="exhibit" dir="auto">{title}</p>
   <div class="tools">
-    <h1>Notes</h1>
+    <h1 use:arrive={arriving && !start?.opened}>Notes</h1>
     <span class="found" role="status">{filtered ? `${found.length} of ${rows.length}` : rows.length}</span>
     <input type="search" placeholder="Search notes and tags" aria-label="Search notes and tags" autocomplete="off" bind:this={field} bind:value={query} oninput={fromTop} />
     {#if kinds.length > 1}

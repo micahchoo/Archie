@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { goOffline, openPainted } from "./offline.js";
 
 // What a visitor needs who uses the keyboard, a screen reader, the system's colours or no motion.
@@ -56,6 +56,37 @@ test("the keyboard goes to the name of the item that was opened, and a link take
   await page.reload();
   await expect(page.locator(".reader h1")).toBeVisible();
   await expect(page.locator("body")).toBeFocused();
+});
+
+/** The keyboard is at this name, and a screen reader says it. */
+const isAt = (page: Page, name: Locator) => expect(name).toBeFocused();
+
+test("each way into a place puts the keyboard at the name of the place", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./");
+  await page.locator('a.card[href="#/voynich"]').press("Enter");
+  await isAt(page, page.getByRole("heading", { level: 1 }));
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").press("Enter");
+  await expect(page.locator('a.card[href="#/voynich"]')).toBeFocused(); // where the visitor was
+  await page.locator('a.card[href="#/screenshots"]').press("Enter"); // a story
+  await isAt(page, page.locator(".narrative h1"));
+  await page.evaluate(() => { location.hash = "#/sampler"; }); // Back, Forward, or an address that is typed
+  await expect(page).toHaveTitle(/Sampler/i);
+  await isAt(page, page.getByRole("heading", { level: 1 }));
+  for (const [hash, name] of [["#/screenshots/o/o4", ".reader h1"], ["#/voynich/notes", ".notes-page h1"], ["#/screenshots/about", ".about-page h1"], ["#/screenshots/s/sec-4", '.sections button[aria-current="true"]']] as const) {
+    await page.evaluate((to) => { const a = document.createElement("a"); a.href = to; document.querySelector(".route main")!.append(a); a.focus(); a.click(); }, hash); // as a link in the words
+    await isAt(page, page.locator(name));
+  }
+  await expect(page.locator('.sections button[aria-current="true"]')).toHaveJSProperty("tabIndex", 0);
+});
+
+test("a search result of the library leads to the name of its item", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./");
+  await page.getByRole("searchbox").first().fill("rosettes");
+  const found = page.locator('main a[href*="/o/"]').first();
+  await found.press("Enter");
+  await isAt(page, page.getByRole("heading", { level: 1 }));
 });
 
 test("with the system's colours one page and one reading look chosen", async ({ page }) => {
