@@ -1,19 +1,26 @@
 <script lang="ts">
-  // How far in the picture is (Archie-93fd), between the way back and the way nearer. The small map says where. aria-live,
-  // so that whoever cannot see the picture hears what a press did.
+  // How far in the picture is (Archie-93fd), between the way back and the way nearer. The small map says where.
+  // Whoever cannot see the picture hears what a press did, once the movement has ended and not at each step of it.
   import { formatZoomRatio } from "@render/core";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 
   let { ratio, onin, onout }: { ratio: number; onin: () => void; onout: () => void } = $props();
   // `aria-disabled`, not `disabled`: the button that a press has just turned off keeps the keyboard's place (CanvasStepper).
+  const words = $derived(`Zoom ${formatZoomRatio(ratio)}`);
+  let told = $state("");
+  $effect(() => {
+    const now = words, wait = setTimeout(() => { told = now; }, 500);
+    return () => clearTimeout(wait);
+  });
   const whole = $derived(ratio < 1.05);
 </script>
 
 <div class="scale">
   <button type="button" aria-label="Zoom out" title="Zoom out" aria-disabled={whole} onclick={() => { if (!whole) onout(); }}><Icon of={icon.minus} /></button>
-  <span class="scale-cue" aria-live="polite">Zoom {formatZoomRatio(ratio)}</span>
+  <span class="scale-cue">{words}</span>
   <button type="button" aria-label="Zoom in" title="Zoom in" onclick={onin}><Icon of={icon.plus} /></button>
+  <p class="told" role="status">{told}</p>
 </div>
 
 <style>
