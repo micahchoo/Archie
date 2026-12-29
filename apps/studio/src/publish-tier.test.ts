@@ -16,8 +16,8 @@ import {
   type TierCaps, type TierDecision,
 } from "./publish-tier.js";
 
-const FULL: TierCaps = { image: true, audio: true, video: WEB_TIER_H264 };
-const NONE: TierCaps = { image: false, audio: false, video: null };
+const FULL: TierCaps = { image: "image/webp", audio: true, video: WEB_TIER_H264 };
+const NONE: TierCaps = { image: null, audio: false, video: null };
 
 beforeEach(() => resetTierFallbacks());
 
@@ -62,7 +62,7 @@ describe("the web tier's transforms are the ones Archie-4b0a decided and Archie-
     // Firefox, Safari, and a desktop build whose ffmpeg lacks codecs all land here. The bytes are the
     // originals, the name is unchanged, and `degraded` is what makes it visible in the fallback tally
     // rather than looking like a policy exemption.
-    const d = tierDecision("video/quicktime", "web", { image: true, audio: true, video: null });
+    const d = tierDecision("video/quicktime", "web", { image: "image/webp", audio: true, video: null });
     expect(d.action).toBe("passthrough");
     expect(d.mime).toBe("video/quicktime");
     expect(d.ext).toBeNull();
@@ -99,9 +99,9 @@ describe("a platform that cannot encode degrades CLEANLY — the name and the MI
   });
 
   it("capability means AN ENCODER IS WIRED — not a probe of whatever runtime happens to be running", () => {
-    expect(capsFor({})).toEqual({ image: false, audio: false, video: null });
-    expect(capsFor({ encodeImage: async () => new Blob() })).toEqual({ image: true, audio: false, video: null });
-    expect(capsFor({ encodeImage: async () => new Blob(), encodeAudio: async () => new Blob() })).toEqual({ image: true, audio: true, video: null });
+    expect(capsFor({})).toEqual({ image: null, audio: false, video: null });
+    expect(capsFor({ encodeImage: async () => new Blob() })).toEqual({ image: "image/webp", audio: false, video: null });
+    expect(capsFor({ encodeImage: async () => new Blob(), encodeAudio: async () => new Blob() })).toEqual({ image: "image/webp", audio: true, video: null });
   });
 
   it("VIDEO capability needs BOTH halves — a half-configured pair is no capability at all", () => {
@@ -215,7 +215,7 @@ describe("the library projection keeps source / thumbnail / format / dimensions 
     // The other direction, and the one that must stay true on Firefox/Safari: a passthrough renames
     // nothing. A name that changed without the bytes changing would be the manifest lying.
     const l = lib([{ id: asObjectId("v"), source: "/assets/talk.mov", label: "v", format: "video/quicktime", mediaType: "video" }]);
-    const p = projectLibraryForTier(l, "web", { image: true, audio: true, video: null });
+    const p = projectLibraryForTier(l, "web", { image: "image/webp", audio: true, video: null });
     expect(p.library.exhibits[0]!.objects[0]!.source).toBe("/assets/talk.mov");
     expect(p.library.exhibits[0]!.objects[0]!.format).toBe("video/quicktime");
   });
@@ -260,7 +260,7 @@ describe("applyTier: the encode is injected, and every fallback is COUNTED", () 
   it("no video encoder ⇒ archival bytes, counted under its own reason AND in videoSkipCount", async () => {
     resetVideoSkipCount();
     const src = blob("mov", "video/quicktime");
-    const decision = tierDecision("video/quicktime", "web", { image: true, audio: true, video: null });
+    const decision = tierDecision("video/quicktime", "web", { image: "image/webp", audio: true, video: null });
     const out = await applyTier(src, decision, {});
     expect(out).toBe(src);
     expect(tierFallbacksByReason()["no-video-encoder"]).toBe(1);

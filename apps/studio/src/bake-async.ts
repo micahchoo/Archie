@@ -109,6 +109,17 @@ async function inTurn<T>(photo: Blob, job: (whole: Blob) => Promise<T>): Promise
   }
 }
 
+/** Can this web view write a WebP? WebKitGTK cannot, and its canvas then gives a PNG, as the HTML standard says for a type
+ *  that is not supported. Where there is no canvas to ask, the answer is yes. */
+export async function canWriteWebp(): Promise<boolean> {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const written = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp"));
+    return written === null || written.type === "image/webp";
+  } catch { return true; }
+}
+
 /** Worker-backed {@link bakeDisplayMaster}. Falls back to the DOM implementation off-browser. */
 export const bakeDisplayMasterAsync = (photo: Blob, opts: BakeOptions = {}): Promise<BakedMaster> => inTurn(photo, async (file) => {
   const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim, rotate } = opts;

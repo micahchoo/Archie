@@ -83,6 +83,10 @@ export const WEB_TIER: WebTierParams = {
   bytesPerPixelRange: [0.05, 0.2345],
 };
 
+/** The same for a JPEG, where the web view cannot write WebP (`TierCaps.image`). A canvas at 0.8 wrote JPEGs 1.16 to 1.25
+ *  times as large as WebPs (Chromium and WebKitGTK 2.52.6, four of the example pages, 2026-12-29); 1.2 × `bytesPerPixel`. */
+export const WEB_JPEG_BYTES_PER_PIXEL = 0.177;
+
 /** WebP bytes per pixel at `bakeDisplayMaster`'s default q0.92 (`bake.ts:34`) — what an ingested
  *  TIFF's archival master costs, since `transcodeTiff` re-encodes to WebP (`tiff-transcode.ts:35`).
  *  Measured as the mean over the five corpus masters that sit WITHIN the cap, i.e. re-encoded at
@@ -227,6 +231,8 @@ export interface ProbeOptions {
    *  count (the deliberate over-estimate): the probe stays pure and synchronous, and a caller that
    *  has not asked the async capability question must not claim a shrink it has not verified. */
   videoTarget?: VideoTargetParams | null;
+  /** What Web quality writes here (`TierCaps.image`). "image/jpeg": only a JPEG gets smaller. Absent = WebP. */
+  imageType?: "image/webp" | "image/jpeg";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -493,7 +499,7 @@ function estimateTier(
   files: ProbedFile[],
   kinds: Map<ProbedFile, MediaKind>,
   sample: FolderSample,
-  o: Required<Pick<ProbeOptions, "tileThresholdPx" | "exhibitCount" | "videoTarget">>,
+  o: Required<Pick<ProbeOptions, "tileThresholdPx" | "exhibitCount" | "videoTarget" | "imageType">>,
 ): TierEstimate {
   const bytesByMedia: Record<MediaKind, number> = { image: 0, audio: 0, video: 0 };
   let objects = 0;
@@ -514,13 +520,16 @@ function estimateTier(
 
     if (kind === "image") {
       const facts = imageFacts(f, sample);
-      if (tier === "web") {
+      const webPixels = cappedPixels(facts.pixels, facts.aspect, WEB_TIER.maxDim);
+      if (tier === "web" && o.imageType === "image/webp") {
         // Every image is re-encoded to WebP at the pinned cap — measured bpp x capped pixels.
-        addMaster("image", cappedPixels(facts.pixels, facts.aspect, WEB_TIER.maxDim) * WEB_TIER.bytesPerPixel);
+        addMaster("image", webPixels * WEB_TIER.bytesPerPixel);
         // The web cap sits below every tiling threshold under consideration, so the web tier never
         // tiles. That is `PROBE-tiling-threshold-2026-07-27.md`'s "CONFIRMED" section, and it is
         // ENFORCED here rather than assumed: the threshold test below runs on the archival branch only.
-      } else {
+      } else if (tier === "web" && inferredMime(f) === "image/jpeg") {
+        addMaster("image", Math.min(facts.sourceBytes, webPixels * WEB_JPEG_BYTES_PER_PIXEL)); // never a larger one (`applyTier`)
+      } else { // also at Web quality, for a kind that this web view cannot make smaller
         const px = cappedPixels(facts.pixels, facts.aspect, MAX_MASTER_DIM);
         // Pass-through where ingest passes through; modelled only where it re-encodes.
         const masterBytes = facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes;
@@ -726,6 +735,7 @@ export function probeArchive(files: ProbedFile[], opts: ProbeOptions = {}): Arch
     tileThresholdPx: opts.tileThresholdPx ?? TILE_MIN_EDGE,
     exhibitCount: opts.exhibitCount ?? 1,
     videoTarget: opts.videoTarget ?? null,
+    imageType: opts.imageType ?? "image/webp" as const,
   };
   const zipLimits = opts.zipLimits ?? ZIP_FORMAT_LIMITS;
   const pricing = opts.storagePricing ?? OBJECT_STORAGE_PRICING;

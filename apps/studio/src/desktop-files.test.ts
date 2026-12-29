@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveObjectURL } from "node:buffer";
-import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, ZipFilesystem, asClientId, collectFiles, loadLibrary, openArchieLibrary, publishLibrary, workingToLibrary, type Filesystem } from "@render/core";
 
 const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem }));
@@ -15,6 +15,7 @@ vi.mock("./tauri-fs.js", async (original) => {
 });
 vi.mock("./folder-backend.js", async (original) => ({ ...(await original<typeof import("./folder-backend.js")>()), pickFolderBinding: async () => ({ fs: (h.out = new MemoryFilesystem()), name: "site" }) }));
 
+import { WEB_JPEG_BYTES_PER_PIXEL, WEB_TIER } from "./archive-probe.js";
 import * as binding from "./binding.js";
 import { createExhibitSession } from "./exhibit-session.svelte.js";
 import { publishDeps } from "./fake-publish-deps.js";
@@ -143,9 +144,39 @@ it("publishes at Web quality", async () => {
   expect(await publish("web")).toEqual({ "a/assets/scan.webp": "2400x1800 scan", "a/assets/stays.webp": "2400x1800 stays", "a/assets-thumb/scan.webp": "640x480 scan" });
 });
 
-it("publishes no PNG under the name of a WebP: a web view that cannot write WebP sends the pictures as they are", async () => {
-  stubPictures(["image/png", "image/jpeg"]);
-  expect(await publish("web")).toEqual(AS_STORED);
+describe("in a web view that cannot write WebP", () => {
+  const jpg = (id: string, more: object = {}) => ({ ...item(id, more), source: `/assets/${id}.jpg` });
+  const meta = () => ({ title: "L", exhibits: [{ id: "ex-a", slug: "a", title: "A", objects: [jpg("photo", { thumbnail: "/assets-thumb/photo.jpg" }), item("drawing"), jpg("light")] }] }) as LibraryMeta;
+  beforeEach(async () => {
+    stubPictures(["image/png", "image/jpeg"]);
+    await saveAssetFile("a", "photo.jpg", new Blob([`4000x3000 photo${" ".repeat(9_000_000)}`]));
+    await saveThumbFile("a", "photo.jpg", new Blob(["640x480 photo"]));
+    await saveAssetFile("a", "drawing.png", new Blob(["4000x3000 drawing"]));
+    await saveAssetFile("a", "light.jpg", new Blob(["4000x3000 l"])); // smaller than what the canvas makes of it
+  });
+
+  it("Web quality makes the JPEGs smaller and leaves the rest, each with its own name, type and size", async () => {
+    const flows = createPublishFlows(publishDeps(() => workingToLibrary(meta())));
+    await saveLibraryMeta(meta());
+    flows.setTier("web");
+    await flows.localPublishFolder();
+    const files = await collectFiles(await h.out!.root()), text = (path: string) => Buffer.from((files[path] as { bytes: Uint8Array }).bytes).toString();
+    const media = Object.keys(files).filter((path) => /^a\/assets/.test(path));
+    expect(Object.fromEntries(media.map((path) => [path, text(path).trim()]))).toEqual({
+      "a/assets/photo.jpg": "2400x1800 photo", "a/assets-thumb/photo.jpg": "640x480 photo", "a/assets/drawing.png": "4000x3000 drawing", "a/assets/light.jpg": "4000x3000 l",
+    });
+    const { items } = JSON.parse((files["a/manifest.json"] as { text: string }).text) as { items: { width: number; items: { items: { body: { id: string; format: string; width: number } }[] }[] }[] };
+    const bodies = items.map((canvas) => { const { body } = canvas.items[0]!.items[0]!; return [body.id.split("/").at(-1), body.format, canvas.width]; });
+    expect(bodies).toEqual([["photo.jpg", "image/jpeg", 2400], ["drawing.png", undefined, 4000], ["light.jpg", undefined, 4000]]); // no type is said of a file that goes out as it is
+  });
+
+  it("the size that the window promises is that of the same plan", async () => {
+    const sizes = async () => { const { tiers } = (await createPublishFlows(publishDeps(() => workingToLibrary(meta()))).probeLibrary())!; return tiers.web.bytesByMedia.image; };
+    const pixels = 2400 * 1800, stay = "4000x3000 drawing".length + "4000x3000 l".length;
+    expect(await sizes()).toBeCloseTo(pixels * WEB_JPEG_BYTES_PER_PIXEL + stay, 0);
+    stubPictures();
+    expect(await sizes()).toBeCloseTo(3 * pixels * WEB_TIER.bytesPerPixel, 0);
+  });
 });
 
 it("cuts a large picture into tiles", async () => {

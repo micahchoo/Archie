@@ -1,7 +1,7 @@
 // Quality tiers at PUBLISH time (Archie-4b0a). Two tiers, decided on the ticket:
 //
 //   archival — the bytes as ingested; this engine's DEFAULT.
-//   web      — a derivative: images re-encoded WebP at the params Archie-7280 PINNED BY MEASUREMENT
+//   web      — a derivative: images re-encoded WebP (JPEG where the web view cannot write WebP) at the params Archie-7280 PINNED BY MEASUREMENT
 //              (2400 px longer edge, canvas.toBlob quality 0.80 — `archive-probe.ts` WEB_TIER, which
 //              this module IMPORTS rather than restating; there is one copy of those two numbers in
 //              the repo and it is the probe's).
@@ -57,7 +57,7 @@ export const DEFAULT_TIER: QualityTier = "archival";
 
 /** What the tier does to one asset's bytes. `passthrough` covers both "this tier re-encodes nothing"
  *  and "this MIME is deliberately exempt" — `reason` says which, so a readout can explain itself. */
-export type TierAction = "passthrough" | "image-webp" | "audio-opus" | "video-transcode";
+export type TierAction = "passthrough" | "image-webp" | "image-jpeg" | "audio-opus" | "video-transcode";
 
 export interface TierDecision {
   action: TierAction;
@@ -88,13 +88,18 @@ const IMAGE_EXEMPT: Readonly<Record<string, string>> = {
   "image/gif": "GIF may be animated and canvas.toBlob captures one frame — a re-encode would silently drop the animation",
 };
 
+/** The kind of picture that Web quality writes. */
+export type WebImageType = "image/webp" | "image/jpeg";
+
 /** What this build can actually re-encode. Part of the DECISION rather than only of the execution,
  *  because the decision is what names the published file: deciding "WebP" with no encoder wired would
  *  publish `folio.webp` containing JPEG bytes and a manifest claiming `image/webp`. Folding capability
  *  in up front keeps the tree internally consistent by construction — the systematic case degrades to
  *  a clean archival passthrough, name and MIME included. */
 export interface TierCaps {
-  image: boolean;
+  /** What a photo is written as. "image/jpeg" = this web view cannot write WebP: then only a JPEG is made smaller, because
+   *  another kind can have transparent parts, which a JPEG cannot. Null = no encoder. */
+  image: WebImageType | null;
   audio: boolean;
   /** VIDEO IS A PROFILE, NOT A BOOLEAN, and that asymmetry is load-bearing rather than untidy.
    *
@@ -113,7 +118,7 @@ export interface TierCaps {
  *  counts what it degrades. A platform where the wired encoder nonetheless throws is caught per file
  *  by `applyTier`'s `*-encode-failed` counters. */
 export const capsFor = (enc: TierEncoders): TierCaps => ({
-  image: !!enc.encodeImage,
+  image: enc.encodeImage ? enc.imageType ?? "image/webp" : null,
   audio: !!enc.encodeAudio,
   // BOTH halves or neither. An `encodeVideo` with no `videoTarget` cannot name the output file, and a
   // `videoTarget` with no encoder would name a `.mp4` nothing writes — either alone would produce a
@@ -136,7 +141,9 @@ export function tierDecision(mime: string, tier: QualityTier, caps: TierCaps): T
   const exempt = IMAGE_EXEMPT[m];
   if (exempt) return PASS(mime, exempt);
   if (m.startsWith("image/")) {
-    return caps.image ? { action: "image-webp", mime: "image/webp", ext: "webp" } : PASS(mime, "no image encoder wired — shipping the archival bytes under their own name", "no-image-encoder");
+    if (caps.image === "image/webp") return { action: "image-webp", mime: "image/webp", ext: "webp" };
+    if (caps.image === "image/jpeg" && m === "image/jpeg") return { action: "image-jpeg", mime, ext: null };
+    return PASS(mime, "no encoder for this kind of image — shipping the archival bytes under their own name", "no-image-encoder");
   }
   if (m.startsWith("audio/")) {
     return caps.audio ? { action: "audio-opus", mime: "audio/ogg", ext: "opus" } : PASS(mime, "no Opus encoder wired — shipping the archival bytes under their own name", "no-audio-encoder");
@@ -300,7 +307,7 @@ export function projectLibraryForTier(lib: Library, tier: QualityTier, caps: Tie
       // The thumbnail's working ref is `/assets-thumb/{name}` with the SAME name; keep the two in step
       // or site.ts writes the thumb under the published name while the manifest still cites the old one.
       if (o.thumbnail?.startsWith(THUMB_PREFIX)) next.thumbnail = `${THUMB_PREFIX}${published}`;
-      if (d.action === "image-webp" && o.width && o.height) {
+      if ((d.action === "image-webp" || d.action === "image-jpeg") && o.width && o.height) {
         const to = fitWithin(o.width, o.height, WEB_TIER.maxDim);
         if (to.width !== o.width || to.height !== o.height) {
           next.width = to.width;
@@ -322,8 +329,10 @@ export function projectLibraryForTier(lib: Library, tier: QualityTier, caps: Tie
 /** The one impure step, injected. Absent member = "this platform cannot", which `applyTier` turns
  *  into a counted archival passthrough rather than a failed publish. */
 export interface TierEncoders {
-  /** Re-encode to WebP, longer edge capped to `maxDim` (aspect-preserving, downscale-only). */
-  encodeImage?: (src: Blob, maxDim: number, quality: number) => Promise<Blob>;
+  /** Re-encode to `type`, longer edge capped to `maxDim` (aspect-preserving, downscale-only). */
+  encodeImage?: (src: Blob, maxDim: number, quality: number, type: WebImageType) => Promise<Blob>;
+  /** What `encodeImage` can write here, asked before the plan, as `videoTarget` is. Absent = WebP. */
+  imageType?: WebImageType;
   /**
    * Re-encode to Opus at `kbps`, in a playable container.
    *
@@ -437,10 +446,11 @@ export async function applyTier(
   if (decision.action === "passthrough") {
     return decision.degraded ? fall(decision.degraded) : src;
   }
-  if (decision.action === "image-webp") {
+  if (decision.action === "image-webp" || decision.action === "image-jpeg") {
     if (!enc.encodeImage) return fall("no-image-encoder");
     try {
-      return await enc.encodeImage(src, WEB_TIER.maxDim, WEB_TIER.quality);
+      const out = await enc.encodeImage(src, WEB_TIER.maxDim, WEB_TIER.quality, decision.action === "image-jpeg" ? "image/jpeg" : "image/webp");
+      return decision.action === "image-jpeg" && out.size >= src.size ? src : out; // a JPEG that was small already
     } catch {
       return fall("image-encode-failed");
     }
