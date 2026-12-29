@@ -6,8 +6,7 @@
  * @variants {open}
  * @constraint {dialog: single-scrim invariant}
  */
-  // Onboarding tutorial — embeds the docs/learn slide decks (synced to public/learn) in an
-  // iframe. The decks own their own slide nav + cross-step flow; this is just the framed shell.
+  // The tutorial: docs/learn (copied to public/learn) in a frame. It has its own Back and Next; this is the window around it.
   let { onclose }: { onclose: () => void } = $props();
   // Scrimmed surface via the shared helper (Archie-5968): drops the private svelte:window Esc handler —
   // Esc now arrives through App's global keydown → modality.handleEsc, with scrim-click + focus trap/return.
@@ -15,7 +14,7 @@
 
   // public/learn is served under the app's base ( /studio/ in build, configured base in dev ).
   const base = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
-  const src = `${base}learn/0001-the-archie-journey.html`;
+  const src = `${base}learn/index.html`;
 
   let frame = $state<HTMLIFrameElement>();
   let panel: HTMLElement;
