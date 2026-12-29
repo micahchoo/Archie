@@ -164,3 +164,42 @@ test("many items go to an exhibit that is there, in their order; Undo puts each 
   await expect(plates).toHaveCount(4);
   for (let i = 0; i < 4; i++) await expect(plates.nth(i).locator("img")).not.toHaveJSProperty("naturalWidth", 0);
 });
+
+test("an item is turned, goes to another exhibit, is turned there too, and comes back as it stands", async ({ page }) => {
+  await page.getByRole("button", { name: "Add media" }).click();
+  await chooseFiles(page, [{ name: "a.jpg", mimeType: "image/jpeg", buffer: picture }]);
+  await page.getByRole("button", { name: /^Add .*to exhibit$/ }).click();
+  const plates = page.locator("[data-plate-id]");
+  await expect(plates).toHaveCount(2, { timeout: 20_000 });
+  const id = (await plates.nth(1).getAttribute("data-plate-id"))!;
+  /** Where the item is, how often it was turned, and if its picture is there and has the size that the item says. */
+  const stands = () => readStored(() => page.evaluate(async (id) => {
+    const store = await import("/studio/src/store.ts" as string);
+    const e = (await store.loadLibraryMeta()).exhibits.find((e: any) => e.seedVersion === undefined && e.objects.some((o: any) => o.id === id));
+    const o = e.objects.find((o: any) => o.id === id), file = await store.readAssetBlob(e.slug, o.source.slice("/assets/".length));
+    const { width, height } = await createImageBitmap(file);
+    return `${e.slug} ${o.turned ?? 0} ${width === o.width && height === o.height}`;
+  }, id));
+  const turn = async (slug: string) => {
+    await page.goto(`/studio/#/${slug}/o/${encodeURIComponent(id)}`);
+    await page.getByRole("button", { name: "Turn right" }).click();
+    await expect(page.getByText("Turned “a” to the right.")).toBeVisible();
+  };
+  await turn(COPY);
+  await page.goto(`/studio/#/${COPY}`);
+  await choose(page, 1);
+  await page.getByRole("dialog").getByRole("textbox").fill("Loose pages");
+  await page.getByRole("dialog").getByRole("button", { name: "Move 1 item" }).click();
+  await expect(plates).toHaveCount(1);
+  expect(await stands()).toBe("loose-pages 1 true");
+  await turn("loose-pages");
+  await expect.poll(stands).toBe("loose-pages 2 true");
+  await page.goto("/studio/#/");
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await expect.poll(stands).toBe(`${COPY} 2 true`);
+  await page.reload();
+  await page.goto(`/studio/#/${COPY}`);
+  await expect(plates).toHaveCount(2);
+  await expect(plates.nth(1).locator("img")).not.toHaveJSProperty("naturalWidth", 0);
+  expect(await stands()).toBe(`${COPY} 2 true`);
+});
