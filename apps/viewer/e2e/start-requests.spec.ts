@@ -139,7 +139,8 @@ async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Pr
     await (names.includes(name) ? route.fulfill({ path: DIST + name }) : route.fulfill({ status: 404 }));
   });
   const asked: string[] = [];
-  page.on("request", (r) => { if (r.url().includes("/published/_viewer/")) asked.push(nameOf(r.url())); });
+  // The code for paper comes when the picture on the screen is there. No page asks for it at the start.
+  page.on("request", (r) => { if (r.url().includes("/published/_viewer/") && !nameOf(r.url()).startsWith("StoryPicture-")) asked.push(nameOf(r.url())); });
   await page.goto(`./published/viewer.html${hash}`, { waitUntil: "commit" });
   return asked;
 }
@@ -161,7 +162,9 @@ for (const [name, hash, shown] of PLACES) {
     needed.sort();
 
     let release!: () => void;
-    const asked = await openSite(page, hash, await listOfParts(), new Promise((resolve) => { release = resolve; }));
+    const parts = await listOfParts();
+    expect(Object.values(parts).flat().filter((part) => part.startsWith("StoryPicture-"))).toEqual([]);
+    const asked = await openSite(page, hash, parts, new Promise((resolve) => { release = resolve; }));
     await expect.poll(() => [...asked].sort()).toEqual(needed);
     release();
     await expect(page.locator(`archie-viewer ${shown}`).first()).toBeVisible();

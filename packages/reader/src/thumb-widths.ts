@@ -18,6 +18,8 @@ export function createThumbWidths(allows: (url: string) => boolean) {
     forCards: (slug: string): number => decide(slug, 480),
     /** The item column's plate is 88 px, so 240 px is enough. */
     forColumn: (slug: string): number => decide(slug, 240),
+    /** The width that is decided, or the smallest. It decides nothing. */
+    width: (slug: string): number => decided.get(slug) ?? 240,
     /** What the canvas shows until the picture is here. It decides nothing: after a link to an item the column
      *  still waits for that item, and then asks for this same size. */
     small(slug: string, object: AObject) {
