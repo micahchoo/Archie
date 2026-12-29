@@ -95,6 +95,16 @@ export function assertGitHubAcceptsFiles(files: Record<string, FileContent>, max
   }
 }
 
+/** GitHub answers 403 or 429 at its limits, and 403 also for a token that may not do this
+ *  (docs.github.com, "Rate limits for the REST API"). */
+const isLimit = (res: Response, message = ""): boolean =>
+  res.status === 429 || (res.status === 403 && (/rate limit/i.test(message) || res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0"));
+
+/** The steps of {@link publishToGitHub} that send the files. The branch still has the old site then, and only the
+ *  browser form gets there: the desktop app has nothing to say "use the desktop app" to. */
+const UPLOADS: ReadonlySet<string> = new Set(["image upload", "file tree", "commit"]);
+const LIMIT_IN_UPLOAD = "Nothing was published. GitHub takes only a limited number of files in a short time, and this library has more. Wait an hour and try once more. If it stops again, use Archie for desktop: it sends all files at once.";
+
 /** Map a failed GitHub response to an actionable cause — token / scope / repo, never "undefined.sha". */
 async function ghError(res: Response, what: string): Promise<GitHubPublishError> {
   const body = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -108,8 +118,9 @@ async function ghError(res: Response, what: string): Promise<GitHubPublishError>
     : what === "commit" ? "saving the publish"
     : "publishing";
   const msg =
-    res.status === 401 ? "Couldn't publish: your token was rejected. It may be invalid or expired — paste a fresh one and try again."
-    : res.status === 403 ? "Couldn't publish: the token doesn't have access, or you've hit a rate limit. Check that it has Contents and Pages write access, then wait a moment and try again."
+    isLimit(res, body?.message) ? (UPLOADS.has(what) ? LIMIT_IN_UPLOAD : "Couldn't publish: GitHub takes only a limited number of requests in a short time. Wait an hour and try once more.")
+    : res.status === 401 ? "Couldn't publish: your token was rejected. It may be invalid or expired — paste a fresh one and try again."
+    : res.status === 403 ? "Couldn't publish: the token doesn't have access. Check that it has Contents and Pages write access, then try again."
     : res.status === 404 ? "Couldn't publish: we couldn't find that repository. Check the repository name and that the token can access it."
     : `Couldn't publish while ${step}. Check the repository name and that the token has Contents and Pages write access, then try again.`;
   return new GitHubPublishError(msg, res.status);
@@ -117,11 +128,39 @@ async function ghError(res: Response, what: string): Promise<GitHubPublishError>
 
 const ghHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" });
 
-/** fetch + ok-check + JSON parse; throws a mapped GitHubPublishError on any non-2xx (no silent undefined sha). */
-async function ghJson<T>(url: string, init: RequestInit, what: string): Promise<T> {
-  const res = await fetch(url, init);
+const NOT_SENT = "Nothing was published. The connection to GitHub was lost. Check your internet connection, then publish again.";
+const LOST_AT_THE_END = "The connection to GitHub was lost at the last step, so Archie can't tell if your site is updated. Publish again: that is safe.";
+
+/** Say in words that no answer came. A browser reports that as a TypeError ("Failed to fetch"). `ask` is one request and
+ *  the read of its answer, no more: a TypeError of our own code must not look like a lost connection. */
+async function answered<T>(ask: () => Promise<T>, words = NOT_SENT): Promise<T> {
+  try {
+    return await ask();
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    console.error("[publish] no answer from GitHub", err);
+    throw new GitHubPublishError(words);
+  }
+}
+
+/** For a file: ask once more after a second when no answer came. The same bytes always get the same id, so a file that
+ *  did arrive is not there twice. An answer, such as "too many", is never asked again. As `fetchBytes` in fs/http.ts. */
+const twice = <T>(ask: () => Promise<T>): Promise<T> =>
+  ask().catch(async (err: unknown) => {
+    if (!(err instanceof TypeError)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return ask();
+  });
+
+/** fetch + ok-check + JSON parse; throws a mapped GitHubPublishError on any non-2xx (no silent undefined sha), and
+ *  when no answer comes. */
+async function ghJson<T>(url: string, init: RequestInit, what: string, tries = <A>(ask: () => Promise<A>) => ask()): Promise<T> {
+  const { res, json } = await answered(() => tries(async () => {
+    const res = await fetch(url, init);
+    return { res, json: res.ok ? (await res.json()) as T : undefined };
+  }));
   if (!res.ok) throw await ghError(res, what);
-  return res.json() as Promise<T>;
+  return json as T;
 }
 
 /** Visitor-facing Pages URL: a `{owner}.github.io` repo is a user/org site (root); any other repo is a
@@ -319,13 +358,13 @@ const tipOf = async (res: Response): Promise<string> => (await res.json() as { o
  */
 async function startEmptyRepo(api: string, headers: Record<string, string>): Promise<void> {
   const notReady = () => new GitHubPublishError("Couldn't publish: the repository isn't ready. If it is new and empty, open it on GitHub, add a README file, then publish again.", 409);
-  const branches = await fetch(`${api}/branches?per_page=1`, { headers, cache: "no-store" });
+  const branches = await answered(() => fetch(`${api}/branches?per_page=1`, { headers, cache: "no-store" }));
   const list: unknown = branches.ok ? await branches.json().catch(() => null) : null;
   if (!Array.isArray(list) || list.length > 0) throw notReady();
-  const res = await fetch(`${api}/contents/README.md`, {
+  const res = await answered(() => fetch(`${api}/contents/README.md`, {
     method: "PUT", headers,
     body: JSON.stringify({ message: "Start the repository", content: btoa("Published with Archie. The website has a branch of its own.\n") }),
-  });
+  }));
   if (res.status === 409 || res.status === 422) throw notReady();
   if (!res.ok) throw await ghError(res, "first file");
 }
@@ -334,9 +373,10 @@ async function startEmptyRepo(api: string, headers: Record<string, string>): Pro
  *  GitHub answers 409 or 422 for a moved branch and for other refusals alike, so read the branch again
  *  to tell them apart. */
 async function moveBranch(api: string, headers: Record<string, string>, branch: string, baseSha: string | undefined, commitSha: string): Promise<void> {
-  const res = baseSha
-    ? await fetch(`${api}/git/refs/heads/${branch}`, { method: "PATCH", headers, body: JSON.stringify({ sha: commitSha, force: false }) })
-    : await fetch(`${api}/git/refs`, { method: "POST", headers, body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commitSha }) });
+  // GitHub can have moved the branch when its answer is lost, so these words do not say that nothing was published.
+  const res = await answered(() => (baseSha
+    ? fetch(`${api}/git/refs/heads/${branch}`, { method: "PATCH", headers, body: JSON.stringify({ sha: commitSha, force: false }) })
+    : fetch(`${api}/git/refs`, { method: "POST", headers, body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commitSha }) })), LOST_AT_THE_END);
   if (res.ok) return;
   if (res.status === 409 || res.status === 422) {
     const now = await readBranch(api, headers, branch).then((r) => (r.ok ? tipOf(r) : baseSha)).catch(() => baseSha);
@@ -381,13 +421,13 @@ export async function publishToGitHub(
 
   // 1. base ref -> base commit. A missing branch (404) is fine (fresh branch); other failures are real.
   //    This runs BEFORE the upload now: the base commit's tree is what makes the push incremental.
-  let refRes = await readBranch(api, headers, branch);
+  let refRes = await answered(() => readBranch(api, headers, branch));
   if (refRes.status === 409) {
     await startEmptyRepo(api, headers);
-    refRes = await readBranch(api, headers, branch);
+    refRes = await answered(() => readBranch(api, headers, branch));
   }
   if (!refRes.ok && refRes.status !== 404) throw await ghError(refRes, "branch lookup");
-  const baseCommitSha = refRes.ok ? await tipOf(refRes) : undefined;
+  const baseCommitSha = refRes.ok ? await answered(() => tipOf(refRes)) : undefined;
 
   // 2. what does GitHub already have? A fresh branch holds nothing, which is a TRUSTWORTHY empty index.
   onProgress?.({ phase: "comparing" });
@@ -409,7 +449,7 @@ export async function publishToGitHub(
     if (known && reference.has(e.path)) return { path: e.path, mode: e.mode, type: e.type, sha: known };
     if ("content" in e) return { path: e.path, mode: e.mode, type: e.type, content: e.content };
     // The only place that makes base64: for a file that GitHub lacks, when its turn comes.
-    const { sha } = await ghJson<{ sha: string }>(`${api}/git/blobs`, { method: "POST", headers, body: JSON.stringify({ content: toBase64(e.bytes), encoding: "base64" }) }, "image upload");
+    const { sha } = await ghJson<{ sha: string }>(`${api}/git/blobs`, { method: "POST", headers, body: JSON.stringify({ content: toBase64(e.bytes), encoding: "base64" }) }, "image upload", twice);
     onProgress?.({ phase: "uploading", done: ++done, total, unchanged });
     return { path: e.path, mode: e.mode, type: e.type, sha };
   });
