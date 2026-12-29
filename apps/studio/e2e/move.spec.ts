@@ -203,3 +203,48 @@ test("an item is turned, goes to another exhibit, is turned there too, and comes
   await expect(plates.nth(1).locator("img")).not.toHaveJSProperty("naturalWidth", 0);
   expect(await stands()).toBe(`${COPY} 2 true`);
 });
+
+test("after the Undo of a move, or of another address, the turn before it can be taken back too", async ({ page }) => {
+  await page.getByRole("button", { name: "Add media" }).click();
+  await chooseFiles(page, [{ name: "a.jpg", mimeType: "image/jpeg", buffer: picture }]);
+  await page.getByRole("button", { name: /^Add .*to exhibit$/ }).click();
+  const plates = page.locator("[data-plate-id]");
+  await expect(plates).toHaveCount(2, { timeout: 20_000 });
+  const id = (await plates.nth(1).getAttribute("data-plate-id"))!;
+  /** Where the item is, how often it was turned, and if its picture is there. */
+  const stands = () => readStored(() => page.evaluate(async (id) => {
+    const store = await import("/studio/src/store.ts" as string);
+    const e = (await store.loadLibraryMeta()).exhibits.find((e: any) => e.seedVersion === undefined && e.objects.some((o: any) => o.id === id));
+    const o = e.objects.find((o: any) => o.id === id);
+    return `${e.slug} ${o.turned ?? 0} ${await store.readAssetBlob(e.slug, o.source.slice("/assets/".length)) !== null}`;
+  }, id));
+  const undo = page.getByRole("button", { name: "Undo", exact: true }).first();
+  const turn = async () => {
+    await page.goto(`/studio/#/${COPY}/o/${encodeURIComponent(id)}`);
+    await page.getByRole("button", { name: "Turn right" }).click();
+    await expect(page.getByText("Turned “a” to the right.")).toBeVisible();
+    await expect.poll(stands).toBe(`${COPY} 1 true`);
+    await page.goto(`/studio/#/${COPY}`);
+  };
+  await turn();
+  await choose(page, 1);
+  await page.getByRole("dialog").getByRole("textbox").fill("Loose pages");
+  await page.getByRole("dialog").getByRole("button", { name: "Move 1 item" }).click();
+  await expect(plates).toHaveCount(1);
+  await undo.click();
+  await expect(plates).toHaveCount(2);
+  await page.locator("body").press("Control+z");
+  await expect.poll(stands).toBe(`${COPY} 0 true`);
+
+  await turn();
+  await page.goto(`/studio/#/${COPY}/about`);
+  await page.getByRole("textbox", { name: "Address" }).fill("my-letters");
+  await page.getByRole("button", { name: "Change address" }).click();
+  await expect.poll(stands).toBe("my-letters 1 true");
+  await undo.click();
+  await expect.poll(stands).toBe(`${COPY} 1 true`);
+  await expect(page).toHaveURL(new RegExp(`#/${COPY}/about$`));
+  await page.goto(`/studio/#/${COPY}`);
+  await page.locator("body").press("Control+z");
+  await expect.poll(stands).toBe(`${COPY} 0 true`);
+});

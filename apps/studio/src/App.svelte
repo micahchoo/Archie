@@ -1410,7 +1410,8 @@
     if (note) { unhide(note); vs.selected = note.logicalId; }
     else confirmDone(`${verb} removed a note from “${item.label}”.`);
   }
-  const turns = turnsOnDemand({ baseUrl: BASE, author: () => author, lib, structure, session: sess, wire: undoWire, offerUndo, tell: (message) => refuse(message), setPlate: (id, url) => assets.setPlate(id, url), fileGone: (slug, id, name) => bnd.markObjectRemoved(slug, id, name) });
+  const turnActs = new WeakSet<Act>(); // a move opens the exhibit again, and these can be taken back also after that
+  const turns = turnsOnDemand({ baseUrl: BASE, author: () => author, lib, structure, session: sess, wire: undoWire, offerUndo: (act) => { turnActs.add(act); offerUndo(act); }, tell: (message) => refuse(message), setPlate: (id, url) => assets.setPlate(id, url), fileGone: (slug, id, name) => bnd.markObjectRemoved(slug, id, name) });
   const undoNewest = () => void (mayWrite(true) && takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest));
   const redoNotes = () => void (mayWrite(true) && takeHistory("Redo", undoWire.redoes, exhibitActs.redo));
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
@@ -2101,7 +2102,11 @@
       const last = safeGet(LAST_PLACE_KEY);
       if (last) safeSet(LAST_PLACE_KEY, serializePlace(moves.placeNow(parsePlace(last))));
     },
-    reopen: () => applyPlace(parsePlace(location.hash), "replace"),
+    reopen: async () => {
+      const turned = undoWire.others().filter((act) => turnActs.has(act));
+      await applyPlace(parsePlace(location.hash), "replace");
+      for (const act of turned) if (!undoWire.others().includes(act)) undoWire.offer(act); // for ⌘Z; the line is for the move
+    },
     offer: (act, again) => {
       if (!again) libraryActs.offer(act);
       if (vs.view !== "library") offerUndo(act);
