@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 import { AnnotationSession, MemoryFilesystem, asClientId, readAnnotationsReport, type AnnotationLog, type FsDirectory, type W3CTarget } from "@render/core";
-import { hasParkedNotes, parkNotes, restoreParkedNotes, unparkNotes } from "./parked-notes.js";
+import { followParkedNotes, hasParkedNotes, parkNotes, parkedNotes, restoreParkedNotes, unparkNotes } from "./parked-notes.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 
 const TARGET = { type: "SpecificResource", source: "https://x/ex-a.o0" } as unknown as W3CTarget;
@@ -30,6 +30,13 @@ it("notes parked by an earlier version of Studio are restored once", async () =>
   await restore();
   expect(await stored()).toEqual([log[0]!.rev]);
   expect(storage.size).toBe(0);
+});
+
+it("a parked note stays with its exhibit when an example has the same item", () => {
+  const log = oneNote();
+  parkNotes("a-copy", log.map((r) => ({ ...r, target: { ...TARGET as object, source: "https://archie.demo/a-copy/canvas/1" } as unknown as W3CTarget })));
+  followParkedNotes([{ slug: "a", objects: [{ id: "1" }] }, { slug: "a-copy", objects: [{ id: "1" }] }]); // a copy of an example keeps the item ids
+  expect([parkedNotes("a").length, parkedNotes("a-copy").length]).toEqual([0, 1]);
 });
 
 it("clearing an exhibit takes its parked notes, new and old, and nobody else's", () => {

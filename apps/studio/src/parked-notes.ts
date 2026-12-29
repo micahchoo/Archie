@@ -69,8 +69,8 @@ export function followParkedNotes(exhibits: readonly { slug: string; objects: re
     const [slug, rev, more] = key.slice(all.length).split("."), record = rev && more === undefined ? readJson(key, isRecord) : null;
     if (!slug || !record) continue;
     const item = objIdFromCanvasId(targetSource(record));
-    const home = exhibits.find((e) => e.objects.some((o) => o.id === item));
-    if (!home || home.slug === slug) continue;
+    const homes = exhibits.filter((e) => e.objects.some((o) => o.id === item)), home = homes[0];
+    if (!home || homes.some((e) => e.slug === slug)) continue; // an example and the author's copy of it have the same item
     if (parkNotes(home.slug, readdressLog(toWorkingAddresses([record], slug, [item]), [{ from: { slug }, to: { slug: home.slug } }], BASE, () => undefined))) safeRemove(key);
   }
 }
