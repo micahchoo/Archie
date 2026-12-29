@@ -122,6 +122,36 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
  return missing;
 }
 
+/** The directory of the file at `path` in the library, and its name. Without `create`, a missing directory throws. */
+export async function placeOf(project: FsDirectory, path: string, create = false): Promise<{ dir: FsDirectory; name: string }> {
+ const parts = path.split("/"), name = parts.pop()!;
+ let dir = project;
+ for (const part of parts) dir = await dir.getDirectory(part, { create });
+ return { dir, name };
+}
+
+/** `job` for each, several at once. It rejects with the first failure, and no job runs after that: `mapLimit` alone
+ *  rejects while others still write. */
+export async function eachOf<T>(all: readonly T[], job: (one: T) => Promise<void>): Promise<void> {
+ let failure: { error: unknown } | undefined;
+ await mapLimit(all, PUBLISH_CONCURRENCY, async (one) => {
+  if (failure) return;
+  try { await job(one); } catch (error) { failure ??= { error }; }
+ });
+ if (failure) throw failure.error;
+}
+
+/** Copy stored files, each from one path in the library to another. When it rejects, no copy still runs. */
+export async function copyFiles(project: FsDirectory, files: readonly (readonly [from: string, to: string])[]): Promise<void> {
+ const large: (() => Promise<void>)[] = [];
+ await eachOf(files, async ([from, to]) => {
+  const { dir, name } = await placeOf(project, from), file = await (await dir.getFile(name)).getFile();
+  const copy = async () => { const at = await placeOf(project, to, true); await writeInto(at.dir, at.name, file); };
+  if (file.size > COPY_ALONE) large.push(copy); else await copy();
+ });
+ for (const copy of large) await copy();
+}
+
 // --- audio waveform peak cache (Studio-only; NOT published — the viewer uses a native <audio>) ---
 // WaveSurfer must fetch + WebAudio-decode the WHOLE file to draw the waveform, and it re-decodes on
 // every open. Decoding ONCE and caching the peaks lets every later open render the waveform INSTANTLY

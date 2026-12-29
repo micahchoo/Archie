@@ -14,7 +14,7 @@
 // contract holds without touching this file again.
 import type { AnnotationLog, ClientId } from "@render/core";
 import { collabBreakdown } from "./collab.js";
-import { readJson, writeJson } from "./persisted.js";
+import { readJson, safeRemove, writeJson } from "./persisted.js";
 
 export interface ImportFreshness {
   /** Others' live-note count observed at THIS import — the new baseline the next import compares against. */
@@ -61,6 +61,13 @@ export function loadImportFreshness(slug: string): ImportFreshness | null {
 
 export function saveImportFreshness(slug: string, freshness: ImportFreshness): void {
   writeJson(KEY(slug), freshness);
+}
+
+/** The exhibit has another address now. */
+export function moveImportFreshness(from: string, to: string): void {
+  const known = loadImportFreshness(from);
+  if (known) saveImportFreshness(to, known);
+  safeRemove(KEY(from));
 }
 
 /** The one production call site (ingest-flows.ts's openZip, via App.svelte's openZipFile) calls this
