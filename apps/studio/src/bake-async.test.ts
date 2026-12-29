@@ -33,7 +33,7 @@ describe("bake-async when the worker script fails to load", () => {
   it("finishes every waiting bake through the DOM path instead of hanging", async () => {
     const results = await Promise.all([1, 2, 3].map(() => bake.bakeDisplayMasterAsync(new Blob(["x"]))));
     expect(results).toEqual([domMaster, domMaster, domMaster]);
-    expect(bake.bakeFallbackCount()).toBe(3);
+    expect((await import("./bake-fallbacks.js")).bakeFallbackCount()).toBe(3);
   }, 1000);
 
   it("does not start another pool for later images", async () => {
@@ -77,7 +77,8 @@ describe("bake-async thumbnail with the master", () => {
     ["undefined when the thumbnail failed", {}, undefined],
   ])("hands back %s", async (_name, reply, expected) => {
     const sent = answeringWorker(reply);
-    const { bakeDisplayMasterAsync, downscaleIfNeededAsync, bakeFallbackCount } = await import("./bake-async.js");
+    const { bakeDisplayMasterAsync, downscaleIfNeededAsync } = await import("./bake-async.js");
+    const { bakeFallbackCount } = await import("./bake-fallbacks.js");
     const upright = await bakeDisplayMasterAsync(file, { maxDim: 6000, thumbDim: 640 });
     const prepared = await downscaleIfNeededAsync(file, 6000, "image/jpeg", 640);
     expect(sent.map((m) => [m.kind, m.thumbDim])).toEqual([["master", 640], ["downscale", 640]]);
@@ -185,7 +186,7 @@ describe("bake-async takes one photo per worker at a time", () => {
     await settle();
     expect(sent()[0]! + sent()[1]!, "the limit is still two after the line was empty").toBe(12);
     await drain(later);
-    expect(bake.bakeFallbackCount()).toBe(0);
+    expect((await import("./bake-fallbacks.js")).bakeFallbackCount()).toBe(0);
   });
 
   it.each<[string, () => void]>([

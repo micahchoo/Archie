@@ -32,7 +32,7 @@
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import HeaderActions from "./HeaderActions.svelte";
   // For About this app: how many pictures took the slow way in.
-  import { bakeFallbackCount } from "./bake-async.js";
+  import { bakeFallbackCount } from "./bake-fallbacks.js";
   import { inWord, matches, typingInField, watchWords } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
