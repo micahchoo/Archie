@@ -12,6 +12,7 @@
     ".": "./src/index.ts",
     "./spine": "./src/spine/index.ts",
     "./shapes": "./src/geometry/outline.ts",
+    "./short-names": "./src/text/short-names.ts",
     "./worker": "./src/worker.ts",
     "./node": "./src/fs/node.ts",
     "./desktop": "./src/fs/desktop.ts",

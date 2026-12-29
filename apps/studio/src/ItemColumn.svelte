@@ -5,7 +5,7 @@
   import * as icon from "@render/svelte/icons";
   import MediaSign from "./MediaSign.svelte";
   import { isAsset } from "./asset-store.js";
-  import { cutName } from "./name-end.js";
+  import { shortNames } from "@render/core/short-names";
   import { roveIndex } from "./roving.js";
 
   let { items, currentId, thumbFor, countOf, onopen, onadd }: {
@@ -17,6 +17,7 @@
     onadd: () => void;
   } = $props();
 
+  const short = $derived(shortNames(items.map((o) => o.label)));
   /** A film that is stored here has a picture. One on another site has only its own address, and a sound has none. */
   const pictureOf = (o: (typeof items)[number]) => (!o.mediaType || o.mediaType === "image" || (o.mediaType === "video" && isAsset(o.source)) ? thumbFor(o) : "");
   const notes = (id: string) => { const n = countOf(id); return n === 0 ? "" : n === 1 ? "1 note" : `${n} notes`; };
@@ -47,7 +48,7 @@
   <ul bind:this={list}>
     {#each items as o, i (o.id)}
       {@const picture = pictureOf(o)}
-      {@const [start, end] = cutName(o.label)}
+      {@const [start, end] = short(o.label)}
       <li>
         <!-- The position is in the name: the pages of a manuscript look and sound alike. -->
         <button type="button" class="item" class:on={o.id === currentId} data-obj-id={o.id}
