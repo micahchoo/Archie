@@ -44,37 +44,43 @@
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="join-title" aria-busy={doing !== null} tabindex="-1" use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
   <DialogHead id="join-title" title={`Add “${name}” to your library`} onclose={close} />
+  <!-- One status from the start: what comes into it is told, and the focus stays where it is. Only what is new. -->
+  <div role="status" aria-atomic="false">
+    {#await plan}
+      <p>Archie is comparing the two libraries…</p>
+    {:then found}
+      {#if typeof found === "string"}
+        <p>{found}</p>
+      {:else}
+        {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
+        <p>{found.changes ? "Your exhibits and items stay. This changes:" : `Everything that can come from “${name}” is in your library already.`}</p>
+        {#if lines.length > 0}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
+          <ul class="lines" tabindex="0" aria-label="What changes">
+            {#each lines as line, i (i)}
+              <li class:mark={line.mark}>
+                {#if line.list}<details><summary>{line.text}</summary><ul>{#each line.list as one, n (n)}<li>{one}</li>{/each}</ul></details>
+                {:else}{line.text}{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if found.changes}
+          <p id="join-undo">You can undo this until you change something, or close or reload the page.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
+          {#if copy !== null}<p>Your library is saved in “{copy}”.</p>{/if}
+        {/if}
+      {/if}
+    {/await}
+  </div>
   {#await plan}
-    <p role="status">Archie is comparing the two libraries…</p>
     <div class="actions"><button type="button" class="btn btn-ghost" onclick={close}>Cancel</button></div>
   {:then found}
-    {#if typeof found === "string"}
-      <p role="alert">{found}</p>
-    {:else}
-      {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
-      <p>{found.changes ? "Your exhibits and items stay. This changes:" : `Everything that can come from “${name}” is in your library already.`}</p>
-      {#if lines.length > 0}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
-        <ul class="lines" tabindex="0" aria-label="What changes">
-          {#each lines as line, i (i)}
-            <li class:mark={line.mark}>
-              {#if line.list}<details><summary>{line.text}</summary><ul>{#each line.list as one, n (n)}<li>{one}</li>{/each}</ul></details>
-              {:else}{line.text}{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if found.changes}
-        <p>You can undo this until you change something, or close or reload the page.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
-        {#if copy !== null}<p role="status">Your library is saved in “{copy}”.</p>{/if}
-      {/if}
-    {/if}
     <div class="actions">
       {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
       {#if typeof found !== "string" && found.changes}
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={close}>Cancel</button>
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={save}>{doing === "save" ? "Saving…" : copy === null ? "Save a copy first…" : "Save again…"}</button>
-        <button type="button" class="btn btn-primary" disabled={doing !== null} onclick={add}>{doing === "add" ? "Adding…" : "Add to my library"}</button>
+        <button type="button" class="btn btn-primary" disabled={doing !== null} aria-describedby="join-undo" onclick={add}>{doing === "add" ? "Adding…" : "Add to my library"}</button>
       {:else}<button type="button" class="btn btn-primary" onclick={close}>Close</button>{/if}
     </div>
   {/await}
@@ -82,6 +88,7 @@
 
 <style>
   .dialog { display: flex; flex-direction: column; width: min(34rem, calc(100vw - var(--space-8))); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; font-family: var(--font-ui); overflow-wrap: anywhere; }
+  [role=status] { min-width: 0; }
   p { margin: 0 0 var(--space-3); }
   /* The shadow at an edge says that there is more behind it: the two covers move with the text, and the shadows do not. */
   .lines { flex: none; max-height: 40dvh; overflow-y: auto; background:
