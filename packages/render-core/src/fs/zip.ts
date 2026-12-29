@@ -4,6 +4,8 @@
 // Open = pick it (the "Word-doc 2003" model). Directories are implicit (zip path prefixes).
 
 import { zipSync, unzipSync, type Unzipped, type Zippable, type UnzipFileInfo, type ZipOptions } from "fflate";
+/** Unpack deflated bytes that have no header. For Studio's TIFF reader (tiff-inflate.ts there). */
+export { inflateSync as inflateRaw } from "fflate";
 import { bufferedWritable } from "./buffered-writable.js";
 import { hasPath, joinRelative, listChildren } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
