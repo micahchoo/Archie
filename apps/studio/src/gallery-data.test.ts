@@ -40,6 +40,12 @@ describe("flattenLibraryImages", () => {
   it("keeps a map's tile descriptor", () => {
     expect(flattenLibraryImages([only(map)])[0]!.tileSource).toEqual(map.tileSource);
   });
+
+  it("says which items the author hid from visitors, and only these", () => {
+    const [hidden] = flattenLibraryImages([only({ ...map, hidden: true })]);
+    expect(hidden!.hidden).toBe(true);
+    expect(flattenLibraryImages([only(map)])[0]).not.toHaveProperty("hidden");
+  });
   it("omits a sliced image's descriptor, so its tile keeps the full-size source", () => {
     const [img] = flattenLibraryImages([only(sliced)]);
     expect(img!.source).toBe("/assets/d-big.jpg");
