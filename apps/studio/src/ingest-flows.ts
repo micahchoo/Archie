@@ -761,6 +761,12 @@ export function createIngestFlows(ctx: IngestContext) {
       return { added: false, reason: "undecodable" };
     }
 
+    // A canvas writes a PNG for a kind that it cannot write, such as a WebP in WebKitGTK. The name says what the file is.
+    if (master.type === "image/png" && masterMime !== master.type) {
+      masterMime = master.type;
+      name = `${id}-${safe.replace(/\.[^.]+$/, "")}.png`;
+    }
+
     // Drawn again, so it has pixels only: put the credits back. For a TIFF and a picture over the size limit this is
     // the only copy that Archie keeps.
     if (master.size !== file.size) {

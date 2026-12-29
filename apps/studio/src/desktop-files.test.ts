@@ -155,6 +155,16 @@ describe("in a web view that cannot write WebP", () => {
     await saveAssetFile("a", "light.jpg", new Blob(["4000x3000 l"])); // smaller than what the canvas makes of it
   });
 
+  it("a turned WebP gets the name of the PNG that it is", async () => {
+    await saveAssetFile("a", "scan.webp", new Blob(["4000x3000 scan"]));
+    const one = META();
+    one.exhibits[0]!.objects[0]!.source = "/assets/scan.webp";
+    const p = await studio(one);
+    expect(await p.turn("scan", 1)).toBeNull();
+    expect(p.lib.meta.exhibits[0]!.objects[0]!.source).toMatch(/\.png$/);
+    expect(await pictureOf(p.lib, "a", "scan")).toBe("3000x4000 scan turned 90");
+  });
+
   it("Web quality makes the JPEGs smaller and leaves the rest, each with its own name, type and size", async () => {
     const flows = createPublishFlows(publishDeps(() => workingToLibrary(meta())));
     await saveLibraryMeta(meta());
