@@ -31,6 +31,33 @@ async function openOn(browser: Browser, baseURL: string | undefined, viewport: t
 }
 
 for (const [name, viewport] of [["upright", UPRIGHT], ["sideways", SIDEWAYS]] as const) {
+  test(`six notes at one time leave Play free, and each can be hit (${name})`, async ({ browser, baseURL }) => {
+    const page = await openOn(browser, baseURL, viewport, "sound");
+    const bars = page.locator(".av button.bar"), play = page.getByRole("button", { name: "Play", exact: true });
+    for (let n = 1; n <= 6; n++) {
+      await page.getByRole("button", { name: /^Add note/ }).tap();
+      await page.locator(".note-editor-region textarea").fill(`Note ${n}`);
+      await page.locator(".note-editor-region").getByRole("button", { name: "Done" }).tap();
+      await expect(bars).toHaveCount(n);
+    }
+    const sizes = (await bars.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, w: r.width }; }))).sort((a, b) => a.top - b.top);
+    for (const [i, b] of sizes.entries()) {
+      expect(Math.min(b.bottom - b.top, b.w)).toBeGreaterThanOrEqual(24); // WCAG 2.5.8
+      if (i > 0) expect(b.top).toBeGreaterThanOrEqual(sizes[i - 1]!.bottom);
+    }
+    const free = await play.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      let own = 0, all = 0;
+      for (let x = r.left + 3; x < r.right - 3; x += 6) for (let y = r.top + 3; y < r.bottom - 3; y += 6) { all++; if (b.contains(document.elementFromPoint(x, y))) own++; }
+      return own / all;
+    });
+    expect(free).toBe(1);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/sound-${name}.png` });
+    await play.tap();
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await page.close();
+  });
+
   test(`a finger draws a box on a film (${name})`, async ({ browser, baseURL }) => {
     const page = await openOn(browser, baseURL, viewport, "film"), { drag, spread } = await fingers(page);
     const film = await boxOf(page, ".av video");
