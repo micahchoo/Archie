@@ -4,7 +4,7 @@ import { choicesOf, joinLines, joinedMessage, overMessage } from "./join-questio
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
   changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-  review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [], ...more,
+  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [], ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));

@@ -383,6 +383,7 @@ describe("the plan names what goes and what changes", () => {
     const plan = join(here, asFile(side([exhibit("a", [item("1")])], { a: remove(edit(m.log, m.id, "by Bo", bo), n.id, bo) })));
     expect(plan.gone).toEqual([{ title: "Item 1", exhibit: "a", item: "1", note: "Old map" }]);
     expect(plan).toMatchObject({ notes: { came: 0, changed: 0, back: 0 }, review: { notes: 1, sections: 0, in: ["a"] } });
+    expect(plan.came).toEqual([expect.stringMatching(new RegExp(`^${m.id} \\d{4}-`))]); // only Bo's version of the one that waits
   });
   it("a section that goes, one that gets the other text, and one that both changed", () => {
     const id = asExhibitId("ex-a"), made = (l: SectionLog, n: string) => appendNewSection(l, { key: sectionKey(id, n), order: n, objectId: "1", title: n, lastEditor: ada }).log;
@@ -393,6 +394,7 @@ describe("the plan names what goes and what changes", () => {
     expect(plan.gone).toEqual([{ title: "two", exhibit: "a", section: true }]);
     expect(plan.changed).toEqual([{ title: "Third", exhibit: "a", section: true }]);
     expect(plan).toMatchObject({ sections: 0, review: { notes: 0, sections: 1, in: ["a"] } });
+    expect(plan.came).toEqual([expect.stringMatching(/^one \d{4}-/)]);
   });
   it("an exhibit that is taken out of the gallery", () => {
     const here = side([exhibit("a", [item("1")])]), there = asFile(side([exhibit("a", [item("1")], { unlisted: true })]));

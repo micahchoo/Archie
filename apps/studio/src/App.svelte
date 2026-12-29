@@ -179,7 +179,7 @@
 
   const author = $derived(asClientId(identity || "anonymous"));
 
-  // Asked at the first note in a library that was opened with notes in it, never at boot, and always skippable.
+  // Asked at the first note, new or changed, in a library that was opened with notes in it, never at boot, and always skippable.
   // After a skip only the next such library asks again. A working copy that goes the other way has the same
   // question as an optional field, in the dialog that makes it (Publish.svelte).
   let identityPromptOpen = $state(false);
@@ -197,10 +197,22 @@
     unnamedNote = note;
     identityPromptOpen = true;
   }
+  /** The note that was changed in the form that is open. The question waits for its end, and does not take the cursor
+   *  out of a sentence. */
+  let changedNote: LogicalId | null = null;
+  $effect(() => {
+    const open = vs.editing;
+    untrack(() => {
+      if (changedNote === null || changedNote === open) return;
+      const note = changedNote;
+      changedNote = null;
+      if (undoWire.notes().some((n) => n.logicalId === note)) askNameFor(note);
+    });
+  });
   function onIdentitySave(name: string) {
     setIdentity(name);
     // A new version of the note, by the same words, so its name is right also when nothing more is written (ADR-0003:
-    // a version is never changed). Nobody else can have this note yet, so it starts no conflict.
+    // a version is never changed). It comes after a change that was made here, so it starts no conflict of its own.
     if (unnamedNote && undoWire.notes().some((n) => n.logicalId === unnamedNote)) undoWire.changeNotes([unnamedNote], () => ({}));
     onIdentityAsked();
   }
@@ -1498,7 +1510,7 @@
   // changed. Undo and Redo append versions to the log, so they move session.revision and are saved, published and
   // exported like an edit. notify = resync: some calls change only what can be undone. What can be undone is
   // remembered for this visit to the exhibit (Archie-69a6): the wire mints a FRESH manager per session instance.
-  const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings, () => acted());
+  const undoWire = createUndoWire(() => sess.session, resync, () => currentReadings, () => { acted(); if (vs.editing) changedNote = vs.editing as LogicalId; });
   /** The words of a field are also kept apart from the store (typing-keep.ts). Without this, words that were taken back
    *  come back at the next start. */
   const followHistory = () => typed.follow((field) => {
@@ -2073,6 +2085,7 @@
     if (srcOf(shown.target) === srcOf(target) && selectorValue(shown) === selectorValue({ target })) return;
     typed.commit(); // the words came before the move, and are taken back after it
     undoWire.editNote(a.id as LogicalId, { target, ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
+    if (vs.editing !== a.id) askNameFor(a.id as LogicalId);
   };
   const ondelete = (id: string) => {
     if (!mayWrite(true)) return resync();

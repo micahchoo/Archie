@@ -1,5 +1,6 @@
 // The act "add a library to mine" as the open page makes it (ADR-0032): what stops it, what is closed before and opened
 // after, and its one Undo. The store is join-store.ts. All of it loads when a person asks for it.
+import { rememberCameFrom } from "./came-from-file.js";
 import { copyEnds, shortWait, stillCopying, type Wait } from "./copy-wait.js";
 import { CannotJoinError, ChangedSinceError, UnfinishedJoinError, isAsJoined, joinLibrary, previewJoin, undoJoin, type Incoming, type Joined } from "./join-store.js";
 import { joinedMessage, overMessage } from "./join-question.js";
@@ -127,7 +128,11 @@ export function createJoin(deps: JoinDeps) {
     async add(incoming: Incoming, name: string, copy: string | null, take: ReadonlySet<string>, wait: Wait): Promise<string | null> {
       try {
         const inFolder = await deps.folder().namesInFolder();
-        const joined = await run((library) => joinLibrary(incoming, library, inFolder, take), wait), n = joined.missing.length;
+        const joined = await run(async (library) => {
+          const done = await joinLibrary(incoming, library, inFolder, take);
+          rememberCameFrom(done.plan.came, name);
+          return done;
+        }, wait), n = joined.missing.length;
         offer(joined, name, copy);
         if (n > 0) deps.tell(`${n === 1 ? "1 media file" : `${n} media files`} in “${name}” couldn't be read and ${n === 1 ? "is" : "are"} missing here. To try again, undo this, then add it again.`, false);
         return null;

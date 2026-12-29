@@ -2,7 +2,8 @@
 // that settle it. No version goes without the author's own press, and the line with Undo takes the press back. The
 // three choices are those of a merge editor (VS Code: accept current, accept incoming, accept both).
 import { commentTextOf, tagsOf, type AnnotationRecord, type ClientId, type LogicalId, type Reading, type Section } from "@render/core";
-import { editorLabel } from "./collab-attribution.js";
+import { cameFrom, versionKey } from "./came-from-file.js";
+import { editorLabel, isName } from "./collab-attribution.js";
 import { namesOnly } from "./passage-text.js";
 import { newSectionId } from "./section-edits.js";
 import { canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, sideNow, type SectionConflict, type SectionSide } from "./section-versions.js";
@@ -13,7 +14,7 @@ import type { UndoWire } from "./undo-wire.js";
 
 export interface ReviewVersion {
   rev: string;
-  /** "You", or the name of the other person. */
+  /** "You", the name of the other person, or where the version comes from. */
   who: string;
   /** Date and time in words. Empty when the version has none that can be read. */
   when: string;
@@ -58,18 +59,31 @@ export function whenOf(iso: string): string {
 
 export function reviewCases(deps: ReviewDeps): ReviewCase[] {
   const you = deps.you();
-  const byYou = (v: Stamped) => (String(v.lastEditor) === String(you) ? 0 : 1);
-  const ordered = <T extends Stamped>(all: readonly T[]) => [...all].sort((a, b) => byYou(a) - byYou(b) || (a.modifiedAt < b.modifiedAt ? 1 : -1));
-  const stamp = (v: Stamped & { deleted: boolean }) => ({ rev: v.rev, who: editorLabel(v.lastEditor, you), when: whenOf(v.modifiedAt), deleted: v.deleted });
-  /** "Kept your version of the note." With one name on every version, the name says nothing. */
-  const saidKept = (kind: string, v: Stamped & { deleted: boolean }, all: readonly Stamped[]) =>
-    v.deleted ? `Deleted the ${kind}.`
-    : !differs(all.map((x) => x.lastEditor)) ? `Kept one version of the ${kind}.`
-    : byYou(v) === 0 ? `Kept your version of the ${kind}.` : `Kept ${editorLabel(v.lastEditor, you).replace(/^A /, "a ")}’s version of the ${kind}.`;
+  const files = cameFrom();
+  /** Whose the version is: yours, that of somebody with a name, one from a file, or only what was here before that file. */
+  function originOf(id: string, all: readonly Stamped[]) {
+    const fileOf = (v: Stamped) => files(versionKey(id, v)), one = all.some((v) => fileOf(v) !== undefined);
+    return (v: Stamped) => {
+      const file = fileOf(v), named = isName(String(v.lastEditor)), yours = named && String(v.lastEditor) === String(you) && file === undefined;
+      const name = named && String(v.lastEditor) !== String(you) ? editorLabel(v.lastEditor, you) : undefined;
+      return {
+        yours, first: yours || (one && file === undefined),
+        who: yours ? "You" : file !== undefined ? `${name ? `${name}, from` : "From"} the file “${file}”` : name ?? (one ? "Already in your library" : editorLabel(v.lastEditor, you)),
+        kept: (kind: string) => yours ? `your version of the ${kind}` : name ? `${name}’s version of the ${kind}`
+          : file !== undefined ? `the version of the ${kind} from the file` : one ? `the version of the ${kind} that was already in your library` : `one version of the ${kind}`,
+      };
+    };
+  }
+  type Origin = ReturnType<typeof originOf>;
+  const ordered = <T extends Stamped>(all: readonly T[], from: Origin) => [...all].sort((a, b) => Number(from(b).first) - Number(from(a).first) || (a.modifiedAt < b.modifiedAt ? 1 : -1));
+  const stamp = (v: Stamped & { deleted: boolean }, from: Origin) => ({ rev: v.rev, who: from(v).who, when: whenOf(v.modifiedAt), deleted: v.deleted });
+  /** "Kept your version of the note." When all versions are from the same, that says nothing. */
+  const saidKept = (kind: string, v: Stamped & { deleted: boolean }, all: readonly Stamped[], from: Origin) =>
+    v.deleted ? `Deleted the ${kind}.` : !differs(all.map((x) => from(x).who)) ? `Kept one version of the ${kind}.` : `Kept ${from(v).kept(kind)}.`;
   const saidAll = (kind: string, n: number) => `Kept ${n === 2 ? "both" : `all ${n}`} versions. ${n === 2 ? "The other one is" : "The others are"} now ${n === 2 ? `a ${kind} of its own` : `${kind}s of their own`}.`;
 
   function noteCase(id: LogicalId): ReviewCase {
-    const heads = ordered<AnnotationRecord>(deps.wire.conflictHeads(id)), live = heads.filter((h) => !h.deleted);
+    const found = deps.wire.conflictHeads(id), from = originOf(id, found), heads = ordered<AnnotationRecord>(found, from), live = heads.filter((h) => !h.deleted);
     const isOther = { tags: differs(live.map(tagsOf)), reading: differs(live.map((h) => h.reading)), mark: differs(live.map((h) => h.target)) };
     const facts = (h: AnnotationRecord) => h.deleted ? [] : [
       ...(isOther.tags ? [tagsOf(h).length > 0 ? `Tags: ${tagsOf(h).join(", ")}` : "No tags"] : []),
@@ -81,16 +95,16 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
       deps.offerUndo({ message: () => (change.isLeft() ? said : null), undo: change.undo });
     return {
       id, kind: "note",
-      versions: heads.map((h) => ({ ...stamp(h), text: textOf(h), facts: facts(h) })),
+      versions: heads.map((h) => ({ ...stamp(h, from), text: textOf(h), facts: facts(h) })),
       same: live.length === heads.length && !Object.values(isOther).some(Boolean) && !differs(live.map(textOf)),
       canKeepAll: live.length === heads.length && (differs(live.map(textOf)) || Object.values(isOther).some(Boolean)),
-      keep: (rev) => offer(deps.wire.keepVersion(id, rev), saidKept("note", heads.find((h) => h.rev === rev)!, heads)),
+      keep: (rev) => offer(deps.wire.keepVersion(id, rev), saidKept("note", heads.find((h) => h.rev === rev)!, heads, from)),
       keepAll: () => offer(deps.wire.keepAllVersions(id, heads[0]!.rev), saidAll("note", heads.length)),
     };
   }
 
   function sectionCase({ id, versions, places }: SectionConflict): ReviewCase {
-    const heads = ordered(versions), live = heads.filter((h) => !h.deleted);
+    const from = originOf(id, versions), heads = ordered(versions, from), live = heads.filter((h) => !h.deleted);
     const placeOf = (h: SectionSide) => places[versions.indexOf(h)]!;
     const isOther = { item: differs(live.map((h) => [h.objectId, h.start])), place: differs(live.map(placeOf)) };
     const words = differs(live.map((h) => [h.title, h.prose ?? ""]));
@@ -125,10 +139,10 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
     }
     return {
       id, kind: "section",
-      versions: heads.map((h) => ({ ...stamp(h), title: h.title, text: namesOnly(h.prose ?? ""), facts: facts(h) })),
+      versions: heads.map((h) => ({ ...stamp(h, from), title: h.title, text: namesOnly(h.prose ?? ""), facts: facts(h) })),
       same: live.length === heads.length && !words && !isOther.item && !isOther.place,
       canKeepAll: live.length === heads.length && (words || isOther.item),
-      keep: (rev) => { const kept = heads.find((h) => h.rev === rev)!; settle(kept, new Map(), saidKept("section", kept, heads)); },
+      keep: (rev) => { const kept = heads.find((h) => h.rev === rev)!; settle(kept, new Map(), saidKept("section", kept, heads, from)); },
       keepAll: () => settle(heads[0]!, new Map(heads.slice(1).map((h) => [newSectionId(), h])), saidAll("section", heads.length)),
     };
   }

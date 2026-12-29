@@ -6,7 +6,7 @@
  * @constraint dialog obeys single-scrim invariant (shared scrim contract via modality.svelte)
  */
   // Identity prompt (CONTEXT invention #6 + UX principle #2 "surface decisions at the moment they
-  // acquire meaning"). A local display name, asked at the first note in a
+  // acquire meaning"). A local display name, asked at the first note, new or changed, in a
   // library that came with OTHERS' notes, never at launch and never before Publish. Skip → Anonymous: identity
   // stays unset, so the next such library asks again. The name becomes the merge DAG's lastEditor, shown to
   // collaborators in the conflict cards and published with the notes.

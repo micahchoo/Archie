@@ -3,10 +3,11 @@
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
   asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
-  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
+  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RevId, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
 import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
+import { versionKey } from "./came-from-file.js";
 import { UNNAMED_LIBRARY } from "./library-name.js";
 import { catchUp, headsNow, workingStructure } from "./structure-reconcile.js";
 
@@ -50,6 +51,8 @@ export interface JoinPlan {
   notes: { came: number; changed: number; back: number };
   /** Notes and sections that have two versions since this join, and the addresses of their exhibits. They count nowhere else. */
   review: { notes: number; sections: number; in: string[] };
+  /** The versions of those that came from there (`versionKey`). */
+  came: string[];
   /** The sections that come. */
   sections: number;
   /** What was here and is not any more, because it was deleted there. */
@@ -186,7 +189,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   const { base, you, isFree = () => true, take = new Set<string>() } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-    review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [],
+    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [],
   };
   const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
   const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
@@ -311,6 +314,10 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     if (comes && e && !e.readings?.some((r) => r.id === id)) exhibits.set(slug, { ...e, readings: [...e.readings ?? [], comes] });
   };
   const touched = new Set<string>();
+  /** Of the versions that wait for a choice, those that only the other library had. */
+  const tellCame = (id: string, heads: readonly { rev: RevId; modifiedAt: string }[], from: readonly { rev: RevId }[], known: ReadonlySet<RevId>) => {
+    if (heads.length > 1) plan.came.push(...heads.filter((h) => !known.has(h.rev) && from.some((v) => v.rev === h.rev)).map((h) => versionKey(id, h)));
+  };
   const inReview = (what: "notes" | "sections", slug: string) => {
     plan.review[what]++;
     if (!plan.review.in.includes(slug)) plan.review.in.push(slug);
@@ -354,6 +361,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
       for (const h of alive) if (h.reading !== undefined) showReading(home, h.reading);
       if (had && had.slug === home && same(next, had.versions)) continue;
       plan.changes = true;
+      tellCame(id, heads, versions, known);
       if (!had) plan.notes.came += alive.length > 0 ? 1 : 0;
       if (heads.length > 1 && headsIn(had?.versions ?? []).length < 2) inReview("notes", home);
       else if (wasAlive.length > 0 && alive.length === 0) {
@@ -398,6 +406,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
       next.push(...joined);
       if (same(joined, had)) continue;
       changed = true;
+      tellCame(localSectionId(key), heads, versions, known);
       const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had).filter((h) => !h.deleted);
       if (heads.length > 1 && headsIn(had).length < 2) inReview("sections", slug);
       else if (wasAlive.length === 0) plan.sections += alive.length > 0 ? 1 : 0;

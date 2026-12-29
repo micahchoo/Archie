@@ -12,7 +12,7 @@ import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 import type { Library, Exhibit, MediaType, RightsFields } from "../model/model.js";
 import type { AnnotationRecord } from "../wadm/types.js";
 import { cslItemFor, citationText, apaText, bibtexText, type CslItem } from "../cite/citation.js";
-import { recordToAnnotation } from "../spine/serialize.js";
+import { recordToAnnotation, signerOf } from "../spine/serialize.js";
 import { targetSource } from "../spine/serialize.js";
 import { isHttpUrl } from "../url/http-url.js";
 import { commentOfAnnotation, tagsOfAnnotation } from "../query/published.js";
@@ -691,7 +691,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
       const when = r.modifiedAt ? `<time datetime="${esc(r.modifiedAt)}">${esc(r.modifiedAt)}</time>` : "";
       // "when available" is load-bearing: a solo library has no editor identity, and printing an
       // empty by-line would read as a missing attribution rather than an absent concept.
-      const who = r.lastEditor ? `<span class="editor">${esc(r.lastEditor)}</span>` : "";
+      const name = signerOf(r), who = name ? `<span class="editor">${esc(name)}</span>` : "";
       const sep = when && who ? " · " : "";
       return `<li id="note-${esc(rec.logicalId)}@v${r.version}">v${r.version}${when || who ? " — " : ""}${when}${sep}${who}</li>`;
     });
