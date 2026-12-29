@@ -86,7 +86,7 @@ test("a first publish explains its three steps, and the next one needs only a to
   expect(github.looked, "GitHub was asked before there was a token").toEqual([]);
   await dialog.getByLabel("Access token").fill("not-a-real-token");
   await expect(before.locator("[data-replaces]")).toHaveAttribute("data-replaces", "nothing");
-  expect(github.looked).toEqual(["e2e-tester/rosettes/git/trees/docs-site Bearer not-a-real-token"]);
+  expect(github.looked).toEqual(["e2e-tester/rosettes/git/trees/docs-site?recursive=1 Bearer not-a-real-token"]);
   await publish.click();
 
   // What is being done, and how far it is. It goes on when the box is closed, and the button leads back.
@@ -136,7 +136,9 @@ test("a first publish explains its three steps, and the next one needs only a to
 
 test("before the press, the form names what goes from the branch, and it does not wait when GitHub gives no answer", async ({ page }) => {
   const mine = ["index.html", "_viewer", "family-letters", "CNAME"].map((path) => ({ path, type: "blob" }));
-  const there: { path: string; type: string }[] = [...mine, { path: "README.md", type: "blob" }, { path: "old-letters", type: "tree" }];
+  const there: { path: string; type: string }[] = [...mine, { path: "README.md", type: "blob" }, { path: "old-letters", type: "tree" },
+    // In a folder that stays: the person's own are named, Archie's old ones only when they are original photos.
+    ...["my-photo.txt", "canvas/old/annotations.json", "assets-original/a.tif", "assets-original/b.tif"].map((path) => ({ path: `family-letters/${path}`, type: "blob" }))];
   const github = await fakeGitHub(page, there);
   await ownExhibit(page);
   const dialog = await toGitHub(page);
@@ -144,11 +146,24 @@ test("before the press, the form names what goes from the branch, and it does no
   const replaces = dialog.locator("[data-replaces]");
   await dialog.getByLabel("Address of the repository").fill("e2e-tester/rosettes");
   await dialog.getByLabel("Access token").pressSequentially("not-a-real-token");
-  await expect(replaces.getByRole("listitem")).toHaveText(["README.md", "old-letters (a folder)"]);
+  await expect(replaces.getByRole("listitem")).toHaveText(["family-letters/assets-original (a folder)", "README.md", "old-letters (a folder)", "family-letters/my-photo.txt"]);
+  await expect(replaces).toContainText("There can be more: Archie could not check all files of this site."); // it has no list of Archie's files
   expect(github.looked).toHaveLength(1);
-  await expect(publish).toHaveAccessibleDescription(/2 things there will go away/); // the list can be out of view
+  await expect(publish).toHaveAccessibleDescription(/At least 4 things there will go away/); // the list can be out of view
 
   // The names are of one place. Another place is not known until GitHub answers for it.
+  there.splice(0, there.length, ...Array.from({ length: 20 }, (_, i) => ({ path: `family-letters/mine-${i}.txt`, type: "blob" })), { path: "family-letters/assets-original/a.tif", type: "blob" });
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/many");
+  await expect(replaces.getByRole("listitem")).toHaveCount(9);
+  await expect(replaces.getByRole("listitem").first()).toHaveText("family-letters/assets-original (a folder)"); // never among those that are only counted
+  await expect(replaces.getByRole("listitem").last()).toHaveText("…and 13 more");
+
+  // Nothing is found, but an older Archie made the site: a file of the person's can be among its pictures.
+  there.splice(0, there.length, { path: "family-letters/assets/a.jpg", type: "blob" });
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/older");
+  await expect(replaces.getByRole("listitem")).toHaveCount(0);
+  await page.waitForTimeout(1000); // the answer has come
+  await expect(replaces).toHaveAttribute("data-replaces", "unknown");
   there.length = 0;
   await dialog.getByLabel("Address of the repository").fill("e2e-tester/another");
   await expect(replaces).toHaveAttribute("data-replaces", "unknown");

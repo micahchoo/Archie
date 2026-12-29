@@ -7,7 +7,7 @@
 import { planPush, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
 import type { FileContent } from "./snapshot.js";
 import type { ArchieMarker } from "./marker.js";
-import { SITE_ENTRIES } from "./own-files.js";
+import { OwnFiles, SITE_ENTRIES } from "./own-files.js";
 import { mapLimit } from "../concurrency.js";
 
 /** A git-trees entry: inline `content` for text, or `base64` for binary (uploaded as a blob first). */
@@ -250,28 +250,64 @@ export async function updateLeavesOnGitHub(target: GitHubTarget, history: Record
   }
 }
 
-/** Something at the top of the published branch that the next publish takes away. */
-export interface RemovedEntry { name: string; folder: boolean }
+/** Something on the published branch that the next publish takes away. `name`: its path. `original`: the original
+ *  photos of an exhibit, which an earlier Archie put there. They are the one kind of Archie's own old files that is
+ *  named: they are somebody's own photos. */
+export interface RemovedEntry { name: string; folder: boolean; original?: true }
+/** `canBeMore`: `entries` can lack a file of a person's. GitHub did not list every file, or an older Archie made the site
+ *  and nothing proves whose each file is. */
+export interface RemovedFromSite { entries: RemovedEntry[]; canBeMore: boolean }
+
+const ORIGINALS = /^([^/]+\/assets-original)\/[^/]+$/;
 
 /**
- * What a publish of these exhibits takes away from the top of the branch: all that is there now, but for the names
- * that the new site also has and {@link DOMAIN_FILE}. An exhibit that was deleted is in the list, because its
- * folder goes too, and one listing cannot tell who made a folder.
+ * What a publish of these exhibits takes away from the branch. At the top: all that is there now, but for the names that
+ * the new site also has and {@link DOMAIN_FILE}. A deleted exhibit is one of these. In the folders that stay: what
+ * Archie did not make (ADR-0029), a folder of a person's as one thing. Other old files of Archie's are not named.
+ * The original photos of an exhibit are, as one thing and first: a publish sends them no more.
  *
- * One request: GitHub takes a branch name where it asks for a tree. A branch or a repository that it does not find
- * (404), or a repository with nothing in it (409), has nothing to take away. Any other failure throws, so that the
- * caller does not say "nothing goes" when nobody looked.
+ * One request for the names, and two small ones for `archie.json` and the list of Archie's files, when there is a list.
+ * One more when GitHub cut the names (over 100,000 files or 7 MB): the top must be whole. A branch or a repository that
+ * GitHub does not find (404), or a repository with nothing in it (409), has nothing to take away. It throws when nobody
+ * looked, and when nothing is found but there can be more, so that the caller does not say "nothing goes".
  */
-export async function whatPublishRemoves(target: GitHubTarget, exhibitSlugs: readonly string[]): Promise<RemovedEntry[]> {
-  const branch = encodeURIComponent(target.branch ?? "gh-pages");
-  const res = await fetch(`https://api.github.com/repos/${target.owner}/${target.repo}/git/trees/${branch}`, { headers: ghHeaders(target.token), cache: "no-store" });
-  if (res.status === 404 || res.status === 409) return [];
-  if (!res.ok) throw await ghError(res, "remote tree");
-  const { tree, truncated } = await res.json() as { tree?: { path?: string; type?: string }[]; truncated?: boolean };
-  if (!Array.isArray(tree) || truncated) throw new GitHubPublishError("GitHub did not list the top folder of the branch");
+export async function whatPublishRemoves(target: GitHubTarget, exhibitSlugs: readonly string[]): Promise<RemovedFromSite> {
+  const git = `https://api.github.com/repos/${target.owner}/${target.repo}/git`, headers = ghHeaders(target.token);
+  const list = async (query: string) => {
+    const res = await fetch(`${git}/trees/${encodeURIComponent(target.branch ?? "gh-pages")}${query}`, { headers, cache: "no-store" });
+    if (res.status === 404 || res.status === 409) return { tree: [] };
+    if (!res.ok) throw await ghError(res, "remote tree");
+    return await res.json() as { tree?: { path: string; type: string; sha: string; size?: number }[]; truncated?: boolean };
+  };
+  const all = await list("?recursive=1"), top = all.truncated ? await list("") : all;
+  if (!Array.isArray(all.tree) || !Array.isArray(top.tree) || top.truncated) throw new GitHubPublishError("GitHub did not list the top folder of the branch");
   const stays = new Set([...SITE_ENTRIES, ...exhibitSlugs, DOMAIN_FILE]);
-  return tree.flatMap(({ path, type }) => (path && !stays.has(path) ? [{ name: path, folder: type === "tree" }] : []));
+  const going: RemovedEntry[] = top.tree.flatMap(({ path, type }) => (path.includes("/") || stays.has(path) ? [] : [{ name: path, folder: type === "tree" }]));
+
+  const files = new Map(all.tree.flatMap((e) => (e.type === "blob" ? [[e.path, e]] : [])));
+  const staying = [...files.keys()].filter((path) => path.includes("/") && stays.has(path.slice(0, path.indexOf("/"))));
+  const { theirs, certain } = await OwnFiles.notMadeByArchie(new Map([...files].map(([path, { size }]) => [path, size ?? 0])), async (path) => {
+    const res = await fetch(`${git}/blobs/${files.get(path)!.sha}`, { headers: { ...headers, Accept: "application/vnd.github.raw+json" } });
+    if (!res.ok) throw await ghError(res, path);
+    return res.text();
+  });
+  const isTheirs = new Set(theirs), shared = new Set(staying.filter((path) => !isTheirs.has(path)).flatMap(foldersOf));
+  const names = new Map<string, RemovedEntry>();
+  for (const path of staying) {
+    if (!isTheirs.has(path)) continue;
+    const folder = foldersOf(path).slice(1).find((dir) => !shared.has(dir)); // not the exhibit's own: the new site has it
+    names.set(folder ?? path, { name: folder ?? path, folder: folder !== undefined });
+  }
+  const originals = new Set(staying.flatMap((path) => (isTheirs.has(path) ? [] : ORIGINALS.exec(path)?.[1] ?? [])));
+  const entries = [...[...originals].map((name): RemovedEntry => ({ name, folder: true, original: true })), ...going, ...names.values()];
+  const canBeMore = all.truncated === true || (staying.length > 0 && !certain);
+  if (entries.length === 0 && canBeMore) {
+    throw new GitHubPublishError("Archie can't tell whether a person's files are in the folders of this site: an older Archie made it, or it is too large to list");
+  }
+  return { entries, canBeMore };
 }
+/** `a/b/c.txt` → `a`, `a/b`. */
+const foldersOf = (path: string): string[] => path.split("/").slice(0, -1).map((_, i, names) => names.slice(0, i + 1).join("/"));
 
 /** Read the branch's current commit. GitHub lets a browser reuse this answer for a minute, and a stale
  *  tip would make the next publish build on the wrong parent, so the read always goes to GitHub. */

@@ -8,7 +8,7 @@
 import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
   preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
-  type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
+  type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
@@ -36,7 +36,6 @@ import {
 } from "./publish-tier.js";
 import type { TierFallbacks } from "./kept-full-size.js";
 import { playsNowhere } from "./cannot-play.js";
-import { originalsOnline, type Going } from "./originals-online.js";
 import { missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
 // The TWO video encoder paths (Archie-7e6f), resolved per platform: the ffmpeg sidecar on desktop
 // (via the Blob↔file bridge in video-sidecar-bridge.ts), mediabunny/WebCodecs in Chromium. Both are
@@ -54,6 +53,10 @@ import { pickTarget, unavailableReason, type VideoCapabilities, type VideoTarget
  *  `renderBody` is the same sanitize pipeline the live Viewer uses, so the two cannot drift
  *  (ADR-0014, P-1 Q3). No `viewerBase`: Archie's own site does not hold the author's library, so no copy may lead there. */
 const STATIC_PAGE_OPTS = { renderBody: renderMarkdown } as const;
+
+/** What the next publish takes away. `originalsOf`: the title of the exhibit whose original photos these are. Until December
+ *  2026 the token form could put them online, though no page led to them. The library here still has them. */
+export interface Going extends RemovedFromSite { entries: (RemovedEntry & { originalsOf?: string })[] }
 
 /** What a folder held after a write that left nothing to repair. The holder hands it back with the next
  *  write; that write may leave the images alone only while every field still matches. */
@@ -1222,10 +1225,14 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       return result;
     }),
     /** What a publish of this library takes away from a place on GitHub. It only reads. */
-    async whatGoes(target: GitHubTarget): Promise<Going[]> {
-      const library = deps.buildFullLibrary(); // with the hidden items: an earlier version can have their originals too
-      const top = await whatPublishRemoves(target, library.exhibits.map((e) => e.slug));
-      return [...top, ...await originalsOnline(target, library)];
+    async whatGoes(target: GitHubTarget): Promise<Going> {
+      const { exhibits } = deps.buildFullLibrary(); // with the hidden items: an earlier version can have their originals too
+      const { entries, canBeMore } = await whatPublishRemoves(target, exhibits.map((e) => e.slug));
+      return { canBeMore, entries: entries.map(({ original, ...entry }) => {
+        const of = original && exhibits.find((e) => entry.name.startsWith(`${e.slug}/`));
+        // Without one here, the site can have the only copy: then the folder is named as it is.
+        return of && of.objects.some((o) => o.originalName !== undefined) ? { ...entry, originalsOf: of.title } : entry;
+      }) };
     },
     /** The projected static-site tree for the desktop one-motion deploy (Task 13). The SAME projection
      *  (media tiling / baked thumbnails) every other sink uses — deploy-flows flattens it into one git

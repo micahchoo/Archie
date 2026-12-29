@@ -410,17 +410,96 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
     await publishLibrary(fs, { ...library, metadata: [{ property: "dcterms:creator", value: "Ada" }] }, () => logA, {
       baseUrl: base, notFoundPage: true, fixity: true, getViewerBundle: async () => new Map([["archie-viewer.js", "/*! Archie reader */"]]),
     });
-    const written = new Set(Object.keys(await collectFiles(await fs.root())).map((p) => p.split("/")[0]!));
-    expect([...written].sort()).toEqual([...SITE_ENTRIES, "a"].sort());
-    const tree = [...written, "CNAME", "old-exhibit", "README.md"].map((path) => ({ path, type: path === "old-exhibit" ? "tree" : "blob", sha: "s" }));
-    stub([{ match: at, json: { tree, truncated: false } }]);
-    expect(await whatPublishRemoves(target, ["a"])).toEqual([{ name: "old-exhibit", folder: true }, { name: "README.md", folder: false }]);
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    const written = Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : c.base64]));
+    expect([...new Set(Object.keys(written).map((p) => p.split("/")[0]!))].sort()).toEqual([...SITE_ENTRIES, "a"].sort());
+    await online({ ...written, CNAME: "x.org", "old-exhibit/index.html": "", "README.md": "" });
+    expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, entries: [{ name: "README.md", folder: false }, { name: "old-exhibit", folder: true }] });
+  });
+
+  /** GitHub with this site on the branch. `asked`: what was asked, in order. */
+  async function online(files: Record<string, string>, { listed = (paths: string[]) => paths, refuses = "" } = {}) {
+    const all = Object.entries(files), dirs = new Set(all.flatMap(([path]) => path.split("/").slice(0, -1).map((_, i, names) => names.slice(0, i + 1).join("/"))));
+    const entry = (path: string) => (dirs.has(path) ? { path, type: "tree", sha: `tree-${path}` } : { path, type: "blob", sha: `blob-${path}`, size: new TextEncoder().encode(files[path]).length });
+    const every = [...dirs, ...Object.keys(files)].sort(), asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      const [, what] = url.split("/repos/u/lib/git/");
+      asked.push(what!);
+      if (what === "trees/gh-pages?recursive=1") { const shown = listed(every); return Response.json({ tree: shown.map(entry), truncated: shown.length < every.length }); }
+      if (what === "trees/gh-pages") return Response.json({ tree: every.filter((path) => !path.includes("/")).map(entry), truncated: false });
+      const path = what!.replace("blobs/blob-", "");
+      if (path === refuses) return Response.json({}, { status: 500 });
+      expect((init.headers as Record<string, string>).Accept).toContain("raw");
+      return new Response(files[path]);
+    }));
+    return asked;
+  }
+  /** A site as this Archie publishes it, with a picture and its original. */
+  async function published(over: Partial<Parameters<typeof publishLibrary>[3]> = {}): Promise<Record<string, string>> {
+    const fs = new MemoryFilesystem(), [exhibit] = library.exhibits;
+    const photo = { ...exhibit!.objects[0]!, source: "/assets/scan é.jpg", originalName: "scan é.jpg" };
+    await publishLibrary(fs, { ...library, exhibits: [{ ...exhibit!, objects: [photo] }] }, () => logA, {
+      baseUrl: base, getAsset: async () => new Blob(["full"]), getThumbnail: async () => new Blob(["small"]),
+      getViewerBundle: async () => new Map([["archie-viewer.js", "/*! Archie reader */"]]), ...over,
+    });
+    return Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : atob(c.base64)]));
+  }
+  const names = async (slugs = ["a"]) => (await whatPublishRemoves(target, slugs)).entries.map((g) => `${g.name}${g.folder ? "/" : ""}`);
+
+  it("names a person's file in the folder of an exhibit, with its path, and none of Archie's own", async () => {
+    const site = await published();
+    const asked = await online({ ...site, CNAME: "x.org", "a/my photo.txt": "MINE", "a/assets/mine é.jpg": "MINE", "a/canvas/o1/plan.txt": "MINE", "_viewer/mine.js": "MINE", "a/.DS_Store": "", "a/letters/1.txt": "MINE", "a/letters/more/2.txt": "MINE" });
+    expect((await names()).sort()).toEqual(["_viewer/mine.js", "a/assets/mine é.jpg", "a/canvas/o1/plan.txt", "a/letters/", "a/my photo.txt"]);
+    expect(asked).toEqual(["trees/gh-pages?recursive=1", "blobs/blob-archie.json", "blobs/blob-archie-files.json"]);
+    await online(site);
+    expect(await names()).toEqual([]);
+  });
+
+  it("gives the original photos of an exhibit as one, though Archie put them there, and a person's file beside them by its path", async () => {
+    await online({ ...await published({ getOriginal: async () => new Blob(["tif"]) }), "a/assets-original/mine.tif": "MINE" });
+    expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, entries: [
+      { name: "a/assets-original", folder: true, original: true },
+      { name: "a/assets-original/mine.tif", folder: false },
+    ] });
+  });
+
+  describe("a site of an Archie that made no list", () => {
+    /** Also when a list is there, but an older Archie wrote the site after it. */
+    const old = async (how: string) => {
+      const { "archie-files.json": list, ...site } = await published({ getOriginal: async () => new Blob(["tif"]) });
+      const marker = JSON.parse(site["archie.json"]!) as object;
+      return how === "no list" ? site : { ...site, "archie-files.json": list!, "archie.json": JSON.stringify({ ...marker, generation: "another" }) };
+    };
+    it.each(["no list", "an old list"])("names only what is in no place of Archie's: %s", async (how) => {
+      const asked = await online({ ...await old(how), "a/my-photo.txt": "MINE", "a/assets/perhaps-mine.jpg": "?" });
+      expect(await names()).toEqual(["a/assets-original/", "a/my-photo.txt"]);
+      expect((await whatPublishRemoves(target, ["a"])).canBeMore).toBe(true);
+      expect(asked).toHaveLength(how === "no list" ? 2 : 6); // asked twice
+    });
+    it("does not say that nothing goes when it cannot know that", async () => {
+      const { "a/assets-original/scan é.jpg": _, ...site } = await old("no list");
+      await online(site);
+      await expect(names()).rejects.toThrow(/can't tell/);
+    });
+  });
+
+  it("a listing that GitHub cut still gives the whole top of the branch", async () => {
+    const asked = await online({ ...await published(), "a/my-photo.txt": "MINE", "z.txt": "MINE" }, { listed: (paths) => paths.filter((p) => p !== "z.txt") });
+    expect(await names()).toEqual(["z.txt", "a/my-photo.txt"]);
+    expect(asked[1]).toBe("trees/gh-pages");
+    expect((await whatPublishRemoves(target, ["a"])).canBeMore).toBe(true);
+    await online(await published(), { listed: (paths) => paths.slice(0, -1) });
+    await expect(names()).rejects.toThrow(/can't tell/);
+  });
+
+  it("throws when the list of Archie's files cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await online({ ...await published(), "a/my-photo.txt": "MINE" }, { refuses: "archie-files.json" });
+    await expect(names()).rejects.toThrow(GitHubPublishError);
   });
 
   it.each([404, 409])("has nothing to name when GitHub answers %i", async (status) => {
     stub([{ match: at, status }]);
-    expect(await whatPublishRemoves(target, ["a"])).toEqual([]);
+    expect(await whatPublishRemoves(target, ["a"])).toEqual({ entries: [], canBeMore: false });
   });
 
   it.each([{ status: 401 }, { status: 500 }, { json: { tree: [], truncated: true } }, { json: {} }])("throws when it could not look: %j", async (answer) => {

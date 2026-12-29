@@ -4,7 +4,7 @@
   //
   // Prior art: Google Sites asks for the web address and who can see the site in its Publish box, before the
   // button (support.google.com/sites/answer/6372880).
-  import type { Going } from "./originals-online.js";
+  import type { Going } from "./publish-flows.svelte.js";
   import { humanBytes, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
   import { FILES_LOSE } from "./export-surface.js";
   import QualityChoice from "./QualityChoice.svelte";
@@ -19,7 +19,7 @@
     /** Archie makes the place at this publish, so nothing can be there. */
     isNew?: boolean;
     /** What the publish takes away. Null: not known (yet), so the general warning stands. */
-    going: Going[] | null;
+    going: Going | null;
     unscaledSelectors?: { exhibitSlug: string; reason: string }[];
     onselecttier: (t: QualityTier) => void;
   } = $props();
@@ -45,20 +45,21 @@
     <dt>Who can see it</dt>
     <dd>Everybody on the internet. They can read it, but not change it.</dd>
     <dt>What it replaces</dt>
-    <dd aria-live="polite" data-replaces={isNew ? "new" : going === null ? "unknown" : going.length === 0 ? "nothing" : "named"}>
+    <dd aria-live="polite" data-replaces={isNew ? "new" : going === null ? "unknown" : going.entries.length === 0 ? "nothing" : "named"}>
       {#if isNew}
         Nothing. Archie makes a new place for this site.
       {:else if going === null}
         <strong>Everything</strong> that is on the <code>{branch}</code> branch of this repository, where the website is kept. A web address of your own stays.
-      {:else if going.length === 0}
+      {:else if going.entries.length === 0}
         The version of your site that is online, if there is one. Archie found no other files there. A web address of your own stays.
       {:else}
         The version of your site that is online. These are not in the new version, so they <strong>go away</strong>:
         <ul>
-          {#each going.slice(0, SHOWN) as g (g.name)}<li>{#if g.originalsOf !== undefined}The original photos of “{g.originalsOf}”. An earlier Archie put them there, and no page showed them. Your library keeps them.{:else}<code>{g.name}</code>{#if g.folder}{" "}(a folder){/if}{/if}</li>{/each}
-          {#if going.length > SHOWN}<li>…and {going.length - SHOWN} more</li>{/if}
+          {#each going.entries.slice(0, SHOWN) as g (g.name)}<li>{#if g.originalsOf !== undefined}The original photos of “{g.originalsOf}”. An earlier Archie put them there, and no page showed them. Your library keeps them.{:else}<code>{g.name}</code>{#if g.folder}{" "}(a folder){/if}{/if}</li>{/each}
+          {#if going.entries.length > SHOWN}<li>…and {going.entries.length - SHOWN} more</li>{/if}
         </ul>
-        An exhibit that you deleted or renamed is in this list. If you put something there yourself, copy it to another place first. A web address of your own stays.
+        {#if going.canBeMore}There can be more: Archie could not check all files of this site.{" "}{/if}
+        An exhibit that you deleted or renamed is in this list. If you put files there yourself, also in the folders of the site, copy them to another place first. A web address of your own stays.
       {/if}
     </dd>
   </dl>
