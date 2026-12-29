@@ -2,7 +2,7 @@
 // in it is written. App decides what leaving does, so only a drive through App can show it.
 import { expect, test, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 
 test.setTimeout(120_000);
 
@@ -79,10 +79,10 @@ async function preview(page: Page): Promise<void> {
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }
-const folderText = (page: Page, folder: string, file: string) => page.evaluate(async ([folder, file]) => {
+const folderText = (page: Page, folder: string, file: string) => readStored(() => page.evaluate(async ([folder, file]) => {
   const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder");
   return (await (await (await root.getDirectoryHandle(folder!)).getFileHandle(file!)).getFile()).text();
-}, [folder, file]);
+}, [folder, file]));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
