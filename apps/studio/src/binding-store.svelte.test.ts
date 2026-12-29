@@ -95,6 +95,20 @@ describe("binding store — incremental folder mirror dirty-set (spike-0002)", (
     expect(writeToFolder).not.toHaveBeenCalled();
   });
 
+  it("asks again for a removal that waits until the new place is written", async () => {
+    const { store, writeToFolder } = makeStore();
+    await bindResynced(store);
+    store.markExhibitRemoved("old");
+    store.markObjectRemoved("p", "o1");
+    writeToFolder.mockResolvedValueOnce({ ...written, waiting: [{ slug: "old" }] } as never);
+    await store.autosaveToFolder();
+    store.markExhibitDirty("p");
+    await store.autosaveToFolder();
+    const plan = writeToFolder.mock.lastCall![1]!;
+    expect(plan.removedExhibits).toEqual(["old"]);
+    expect(plan.removedObjects).toEqual([]);
+  });
+
   it("flushes the current exhibit before the Save boundary writes the folder", async () => {
     let flushed = false;
     const { store, writeToFolder } = makeStore({ flushExhibit: async () => { flushed = true; } });
