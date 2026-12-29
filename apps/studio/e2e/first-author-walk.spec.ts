@@ -326,8 +326,8 @@ test("the open note keeps its corners and its number when it covers nearly the w
   }
   await page.keyboard.press("Tab");
   await expectNoteSaved(page, "All of it");
-  // A corner stops at the edge of the picture.
-  expect((await persistedTargets(page))[0]!.target.selector.value).toMatch(/^xywh=pixel:0,0,/);
+  // A corner stops at the edge of the picture. The words can be on the disk before the box is.
+  await expect.poll(async () => (await persistedTargets(page))[0]!.target.selector.value).toBe("xywh=pixel:0,0,1280,3200");
   await page.waitForTimeout(500);
   await expect(page.getByRole("button", { name: /^Corner/ })).toHaveCount(4);
   await expect(page.locator(".marker-pin")).toHaveCount(1);
