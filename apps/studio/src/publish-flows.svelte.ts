@@ -682,7 +682,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // Published photos this run drew again: at most WEB_TIER.maxDim, so never large enough to tile.
     // It lives in the run because the same name can carry the original in the next one.
     const reencoded = new Set<string>();
-    const unconverted = new Set<string>(); // stored files that a conversion failed for in this run
+    const unconverted = new Set<string>(); // stored files that go out as they are: a conversion failed in this run, or made no smaller file
+    const fewerPixels = new Set(proj.rescaled.map((r) => `${r.slug}/${r.objectId}`));
+    const reduced = new Set(proj.library.exhibits.flatMap((e) => e.objects.flatMap((o) => (fewerPixels.has(`${e.slug}/${o.id}`) ? [`${e.slug}/${o.source.slice(ASSET_PREFIX.length)}`] : []))));
     let failedSteps = 0;
     const read = (source: (slug: string, name: string) => Promise<Blob | null>, report: boolean) => async (slug: string, published: string): Promise<Blob | null> => {
       const stored = proj.stored.get(slug)?.get(published) ?? published;
@@ -701,7 +703,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // Always through `applyTier`, including for a passthrough: a passthrough the tier was FORCED
       // into (no encoder for a type it owns) is a counted degradation, and short-circuiting here
       // would be exactly the silent fallback this engine is not allowed to have.
-      const decision = tierDecision(srcMime, tier, caps);
+      const { orStored, ...plan } = tierDecision(srcMime, tier, caps);
+      // Not for a thumbnail: it has the name and the ending of its picture. Not for a picture that gets fewer pixels
+      // as a WebP: as it is stored it would get tiles, and these are three times as large.
+      const mayStay = orStored && report && !(plan.action === "image-webp" && reduced.has(`${slug}/${published}`));
+      const decision = { ...plan, ...(mayStay ? { orStored } : {}) };
       // A new photo is made from pixels, and `withCredits` cleans what it adds. A video encoder copies the place into its output.
       const drawn = decision.action === "image-webp" || decision.action === "image-jpeg";
       if (!report && decision.action === "image-jpeg") return asStored(); // a thumbnail that is a JPEG is small already

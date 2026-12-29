@@ -21,6 +21,14 @@ it.each(["archival", "web"] as const)("the working copy is at full quality, and 
   expect(body.indexOf('class="quality')).toBeLessThan(body.indexOf('data-export="zip"'));
 });
 
+it("asks for the quality only when Web quality is smaller", () => {
+  const body = (web: number, tier: "archival" | "web" = "archival", tiles = 0) => render(ExportMenu, { props: { probe: { tiers: { archival: { zipBytes: 101 * MB, publishedBytes: 101 * MB, publishedFiles: 40 + tiles }, web: { zipBytes: web * MB, publishedBytes: web * MB, publishedFiles: 40 } } } as ArchiveProbe, tier, onselecttier: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } }).body;
+  expect(body(60)).toContain("Web quality");
+  for (const web of [101, 186]) expect(body(web)).not.toMatch(/Web quality|Change</);
+  expect(body(186, "archival", 700)).toContain("Web quality"); // far fewer files
+  expect(body(186, "web")).toContain("Change<"); // who chose it before can leave it
+});
+
 it("the deposit copy says what it holds, because an archive may make it public", () => {
   const { body } = render(ExportMenu, { props: { probe, tier: "archival", ondeposit: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } });
   expect(body.slice(body.indexOf('data-export="deposit"'))).toContain("It holds earlier versions and deleted notes too, and an archive may make them public. Your original photos, with their place and camera data, are not in it.");
@@ -60,6 +68,9 @@ describe("a copy that is too large for one file", () => {
     expect(singleFileTooLargeText({ mb: 99, tier: "archival", web: { mb: 48, fits: false } }, max)).toContain("one. Choose Web quality, which may be small enough, or make the folder");
     expect(singleFileTooLargeText({ mb: 70, tier: "web" }, max)).toMatch(/^At Web quality this library is about 70 MB\..*one\. Make the folder/);
     expect(singleFileTooLargeText({ mb: 300, tier: "archival", opened: true, web: { mb: 280, fits: false } }, max)).toMatch(/^At Full quality this library takes about 300 MB once it is open, and at Web quality about 280 MB\. One file can hold about 50 MB, and 100 MB once it is open, because/);
+  });
+  it("does not name Web quality when it is not smaller", () => {
+    for (const mb of [101, 186]) expect(singleFileTooLargeText({ mb: 101, tier: "archival", web: { mb, fits: false } }, max)).toMatch(/^At Full quality this library is about 101 MB\. One file can hold about 50 MB, [^.]*\. Make the folder/);
   });
   it("names the choice of one exhibit, with the quality at which one fits", () => {
     expect(singleFileTooLargeText({ mb: 187, tier: "web", oneFits: "web" }, max)).toContain("one. Choose one exhibit under “What goes into the copy”, or make the folder");

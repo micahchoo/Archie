@@ -228,6 +228,12 @@ const IMG: TierDecision = { action: "image-webp", mime: "image/webp", ext: "webp
 const AUD: TierDecision = { action: "audio-opus", mime: "audio/ogg", ext: "opus" };
 
 describe("applyTier: the encode is injected, and every fallback is COUNTED", () => {
+  it("a picture that a browser shows stays when the new one is no smaller, and a TIFF does not", async () => {
+    const larger = { encodeImage: async () => blob("a larger picture", "image/webp") }, given = async (type: string) => (await applyTier(blob("small", type), tierDecision(type, "web", FULL), larger)).text();
+    for (const type of ["image/jpeg", "image/png", "image/webp"]) expect(await given(type), type).toBe("small");
+    expect(await given("image/tiff")).toBe("a larger picture");
+    expect(tierFallbackCount()).toBe(0);
+  });
   it("hands the encoder the PINNED params and ships what it returns", async () => {
     const seen: { maxDim: number; quality: number }[] = [];
     const out = await applyTier(blob("src", "image/tiff"), IMG, {
