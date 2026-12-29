@@ -5,6 +5,7 @@
 <script lang="ts">
   // “About this image”: turn it by a quarter. The notes turn with it (turn-picture.ts).
   import type { Quarter } from "@render/core";
+  import { outlineIsBegun } from "@render/mount";
   import { scrimmed } from "./modality.svelte.js";
 
   let { mayWrite, onturn }: {
@@ -17,6 +18,10 @@
   let problem = $state<string | null>(null);
   async function turn(quarter: Quarter) {
     if (turning || !mayWrite()) return;
+    if (outlineIsBegun()) {
+      problem = "You are drawing an outline, and a turn would drop it. Finish it at its first corner, or put the Outline tool away. Then turn the picture.";
+      return;
+    }
     turning = true;
     problem = null;
     try {
