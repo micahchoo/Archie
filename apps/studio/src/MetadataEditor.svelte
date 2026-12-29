@@ -84,7 +84,7 @@
     if (level === seededLevel && sameEntries(incoming, emitted)) return;
     seededLevel = level;
     rows = seedRows(incoming, level);
-    emitted = toEntries(rows);
+    emitted = [...incoming]; // as it came: toEntries can write it in another way ("DATE" as "Date"), and that is no change from outside
   });
 
   function commit(next: MetadataRow[]) {
