@@ -4,8 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the release `v1.7`, which the CDN examples name.
-[From v1.5 to v1.7](#from-v15-to-v17) lists what differs.
+This reference describes the release `v1.8`, which the CDN examples name.
+[From v1.7 to v1.8](#from-v17-to-v18) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -15,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.7/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.8/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -37,19 +37,19 @@ A working copy is also a `.archie.zip`, but do not upload it. It holds the items
 A viewer from `v1.5` on does not show hidden items, but anyone who downloads the file has all of it.
 Original photos, from before Archie turned them upright, are in neither copy for visitors.
 
-The script URL pins the `v1.7` git tag, so your page keeps that version until you change the URL.
+The script URL pins the `v1.8` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-FsW0zbgJ3OCtbPKLmZz5mJyjCRUUovyohqL0YCGOtkn4gvnlC5mNtG0xEdXR+rbH"
+integrity="sha384-nxOYwWyhLC+1qFGzgf8urmHT2eB5k46HGaAszN8nbuv5A18irAFNvve58Sv7nEdb"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the `v1.7` git tag.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.8` git tag.
 The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash, so a build of your own needs another one.
 
@@ -258,6 +258,17 @@ The files inside the zip reach the page as `blob:`. For a published tree, name i
 Also name each server that holds an item outside the library, such as an IIIF server: in `connect-src` and `img-src`.
 When the policy keeps something out, the viewer says which source is missing.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
+
+## From v1.7 to v1.8
+
+A page that names `v1.7` stays as it is. When you change the URL to `v1.8`, the attributes, target routes, methods and height messages work as before.
+These things differ:
+
+- A section or a note about a moment of a recording pauses at the end of that moment, and shows both times. Play goes on from there. A line of the captions plays on.
+- The buttons for next and previous stay in their place when the text scrolls.
+- At the end of an exhibit's text, the wheel moves your page at once.
+- Each row of notes below a recording is whole.
+- With `whole-page`, the Notes page has the whole of each note on paper, and a story has a picture for each section.
 
 ## From v1.5 to v1.7
 
