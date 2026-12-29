@@ -28,6 +28,7 @@ import {
   saveAssetFile, saveOriginalFile, saveThumbFile, copyMediaFrom, exhibitDir, migrateLibraryDir, readLibraryText, writeLibraryText,
   ASSET_PREFIX, type ExhibitMeta, type LibraryMeta, type ObjectProvenance,
 } from "./store.js";
+import { willStore } from "./storing.js";
 import { openLibraryId } from "./open-library.js";
 import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-swap.js";
 import { libraryIsStored, unparkLibrary } from "./parked-library.js";
@@ -454,7 +455,7 @@ export function createIngestFlows(ctx: IngestContext) {
    *  object can't collide with any concurrent add. */
   function beginBatch(slug: string) {
     const stays = pinExhibit(slug);
-    let pending: ObjectMeta[] = [];
+    let pending: ObjectMeta[] = [], listed: (() => void)[] = [];
     let lastId: string | null = null;
     // The one blob this batch may seed — the LAST added object's, held until flush. Seeding per add was
     // the ingest-reload defect (channel 212399b4): the master slot is SINGULAR, so every per-file
@@ -465,19 +466,22 @@ export function createIngestFlows(ctx: IngestContext) {
     const dropSeed = () => { if (lastSeed) { URL.revokeObjectURL(lastSeed.url); lastSeed = null; } };
     const persistChunk = async (): Promise<void> => {
       if (pending.length === 0) return;
-      const chunk = pending;
-      pending = [];
-      if (stays()) await ctx.lib.appendObjects(slug, chunk);
+      const chunk = pending, named = listed;
+      pending = []; listed = [];
+      if (!stays()) return;
+      await ctx.lib.appendObjects(slug, chunk);
+      for (const isListed of named) isListed();
     };
     return {
       /** False when the exhibit was deleted, or another library was opened: nothing more may be written for it. */
       stays,
-      add(obj: ObjectMeta, blobUrl?: string): void {
+      add(obj: ObjectMeta, isListed?: () => void, blobUrl?: string): void {
         // Keep at most ONE pending seed, and only if it belongs to the LAST object: seeding an older
         // object's blob at flush would put a never-current object in the slot — the defect again.
         dropSeed();
         if (blobUrl) lastSeed = { id: obj.id, url: blobUrl };
         pending.push(obj);
+        if (isListed) listed.push(isListed);
         lastId = obj.id;
       },
       flushIfFull(): Promise<void> { return pending.length >= IMPORT_PERSIST_CHUNK ? persistChunk() : Promise.resolve(); },
@@ -650,10 +654,12 @@ export function createIngestFlows(ctx: IngestContext) {
     // or release; the id is settled the moment it's minted.
     const id = mintObjectId();
     // Queue onto the batch (durable at the next chunk flush) or append-and-persist now — same object either way.
-    const place = (made: ObjectMeta, blobUrl?: string): Promise<void> => {
+    const place = async (made: ObjectMeta, isListed: () => void, blobUrl?: string): Promise<void> => {
       const named = { ...made, fileName: file.name };
       const obj = folder ? { ...named, metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : named;
-      return batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, slug);
+      if (batch) return batch.add(obj, isListed, blobUrl);
+      await appendObject(obj, blobUrl, slug);
+      isListed();
     };
     const safe = storedName(file.name);
 
@@ -665,6 +671,7 @@ export function createIngestFlows(ctx: IngestContext) {
       const avName = `${id}-${safe}`;
       // Bytes THROUGH the queue, then the object (reference-after-bytes): a failed write is now visible
       // in the import message AND aborts the add, so library.json never references bytes that didn't land.
+      const isListed = await willStore(slug, id, { source: `${ASSET_PREFIX}${avName}`, thumbnail: `${THUMB_PREFIX}${avName}` });
       const refused = await store(() => saveAssetFile(slug, avName, file));
       if (refused) return refused;
       // Archie-0c7f: pull a poster frame + duration/dimensions (docs/thumbnail-mitigations.md gap 1 —
@@ -691,7 +698,7 @@ export function createIngestFlows(ctx: IngestContext) {
         ...(probe.width !== undefined && probe.height !== undefined ? { width: probe.width, height: probe.height } : {}),
         ...(avThumb ? { thumbnail: avThumb } : {}),
         // The desktop plays the stored file, as after a restart: WebKitGTK holds a blob: in memory, and one of 2.5 GB fails (ADR-0035).
-      }, isTauri() ? undefined : URL.createObjectURL(file));
+      }, isListed, isTauri() ? undefined : URL.createObjectURL(file));
       return {
         added: true,
         ...(probe.refused ? { mute: true } : {}),
@@ -786,6 +793,7 @@ export function createIngestFlows(ctx: IngestContext) {
     if (!(await myTurn())) return { added: false };
     // Through the queue: a failed original write aborts the add (no provenance ref to absent bytes).
     const originalName = provenance?.originalName;
+    const isListed = await willStore(slug, id, { source: `${ASSET_PREFIX}${name}`, thumbnail: `${THUMB_PREFIX}${name}`, provenance });
     const refused = (originalName !== undefined ? await store(() => saveOriginalFile(slug, originalName, file)) : null)
     // Master bytes THROUGH the queue, before appendObject (reference-after-bytes): a failed write is
     // told in the import message AND aborts the add — library.json never references an asset that didn't land.
@@ -815,7 +823,7 @@ export function createIngestFlows(ctx: IngestContext) {
     plate(slug, id, plateBlob);
     await place(
       { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width: dims.w, height: dims.h, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
-      URL.createObjectURL(master),
+      isListed, URL.createObjectURL(master),
     );
     return { added: true };
   }

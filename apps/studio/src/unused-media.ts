@@ -12,6 +12,7 @@ import { assertLibraryStays, residentProjectDir } from "./resident-store.js";
 import { failedKeys, holdSaves, savesEnded } from "./save-queue.svelte.js";
 import { DAMAGED_COPIES, removeWhenFree } from "./store.js";
 import { isTauri } from "./tauri-fs.js";
+import { STORING_FILE } from "./storing.js";
 import { TYPING_QUEUE, held, typing } from "./typing-draft.svelte.js";
 
 /** What the app knows, and the store does not. */
@@ -127,6 +128,7 @@ async function readLibrary(project: FsDirectory, space: LibrarySpace): Promise<{
         if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that Archie did not set aside`);
         const text = new TextDecoder().decode(bytes);
         const data: unknown = name.endsWith(".json") ? JSON.parse(text) : null; // a torn one can have lost a name
+        if (place.join() === STORING_FILE) continue; // the next start sees to those
         if (place.join() === "library.json") { library = true; named.push(...(data as Named).exhibits ?? []); }
         if (place.join() === "pending-notes.json") for (const [slug, notes] of Object.entries(data as Record<string, unknown[]>)) if (notes.length > 0) lost.add(slug);
         const [exhibit, log] = path[0] === "exhibits" ? path.slice(1) : ["sample", path[0]]; // the first exhibit there was is at the top

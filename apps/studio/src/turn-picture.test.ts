@@ -380,6 +380,11 @@ it.each([false, true])("a page that goes at any moment leaves all of the old or 
     await next.open();
     expect(next.wire.conflicts()).toEqual([]);
     expect(await record()).toBeNull();
+    const { clearStopped } = await import("./storing.js");
+    Object.assign(navigator, { locks: { query: async () => ({ held: [{ name: "archie.open-tab" }] }) } });
+    await clearStopped(() => next.lib.meta);
+    expect(Object.keys(await files()).sort(), `stopped before change ${stop}, parked: ${parks}`).toEqual(is.turned // no picture that nothing shows
+      ? ["assets-original/o1-scan.png", "assets-thumb/o1-#.scan.png", "assets/o1-#.scan.png"] : ["assets-thumb/o1-scan.png", "assets/o1-scan.png"]);
   }
   expect([...seen].sort()).toEqual([NEW.size, OLD.size]);
 }, 60_000);
