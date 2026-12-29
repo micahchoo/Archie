@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { drawBox } from './draw-box.js';
+import { drawBox, reshape } from './draw-box.js';
 import { openOwnedMap } from './owned-map.js';
 import { openOwnedOverview } from './owned-overview.js';
 import { persistedTargets } from './persisted-targets.js';
@@ -92,6 +92,7 @@ test("a corner of an outline that is moved on a map changes the stored place too
   await expectStored(page, "Moved on the map");
   const before = await storedPlace(page, "Moved on the map");
   expect(before).toBeTruthy();
+  await reshape(page);
   const corner = page.getByRole("button", { name: /^Corner 3 of 4/ });
   await corner.hover();
   const at = (await corner.boundingBox())!;

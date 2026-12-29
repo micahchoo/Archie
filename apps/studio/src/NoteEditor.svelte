@@ -57,6 +57,8 @@
   /** Change this note's scope (ADR-0018): "whole" drops its region → whole-object; "region" arms a draw,
    *  or on a recording gives it a time. */
   setNoteScope: (scope: "whole" | "region") => void;
+  /** Put the drawing tool away, so that the outline can be moved. Only while one is in the hand. */
+  onreshape: (() => void) | undefined;
   /** Make a reading, and put this note in it. */
   newReading: () => void;
   /** The open exhibit, and what the links in the text can go to (NoteLinks). */
@@ -87,6 +89,7 @@
   setNoteReading,
   setNoteEmphasis,
   setNoteScope,
+  onreshape,
   openSlug,
   linkTargets,
   requestCite,
@@ -272,6 +275,9 @@
     <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
    {:else if !recording}
     <button type="button" class="text-link" onclick={() => setNoteScope("region")} title="Draw it with Box or Outline">{isRegion ? "Draw it again" : "Draw a place"}</button>
+   {/if}
+   {#if isRegion && !readonly && onreshape}
+    <button type="button" class="text-link" onclick={onreshape} title="Puts the tool away, and shows the corners">Move or resize it</button>
    {/if}
    {#if isRegion && !readonly}
     <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>

@@ -17,8 +17,10 @@ missed, because the tool had disarmed itself and the drag moved the picture.
   the picture, the crosshair, and "Esc to stop". The rest of the row stays, so "New notes go to" can be read and changed.
 - The picture still moves: with the wheel, two fingers, − and +, and a drag with Space held. A click without a drag
   opens the note under it. A box smaller than 8 px both ways is a slip, and makes no note.
-- The corners of the new note can be moved at once. Its line can not, until the tool is put away: a box that begins on
-  the edge of the last one would move that one.
+- With a tool in the hand every press on the picture draws, so the outline of the open note has no corners to take: faces
+  in a group stand corner to corner, and the second box changed the first. **Move or resize it** in the note, Esc, or a
+  second press puts the tool away and shows them. Label Studio has the same rule: its arrow tool moves and resizes.
+- One place decides who has a drag, from the press to the release (`drawing-gestures.ts`).
 - **Draw it again** and **Place on image** are for one note, and still disarm themselves.
 - Without a tool, point 1 holds as before.
 

@@ -1770,6 +1770,11 @@
     if (placingPendingId) cancelPlacing(); // one thing at a time
     vs.creating = tool;
   }
+  /** The outline of the open note can be moved when no tool is in the hand. */
+  function reshape() {
+    takeTool(null);
+    focusOn(".archie-outline-handle"); // the button that was pressed is gone
+  }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
     if (!mayWrite()) return resync();
@@ -2643,7 +2648,7 @@
       {#if EditorParts.current}
       <EditorParts.current.NoteEditor readonly={!canWriteNow} onrefused={() => void mayWrite(true)} sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} onreshape={inHand && !redrawn ? reshape : undefined} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}

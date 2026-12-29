@@ -148,6 +148,63 @@ for (const what of ["an image", "a map"]) test(`on a phone, ten boxes in a row o
     expect(await view(page)).not.toBe(before);
     await expect(cards(page)).toHaveCount(10);
   }
-  if (what === "an image") await drawTen(page, drag, 11); // and near
+  if (what === "an image") {
+    await drawTen(page, drag, 11); // and near
+    const [x, y] = await middle(page), plate = (await page.locator(".canvas-plate").boundingBox())!;
+    for (const [n, to] of ([[x + 60, plate.y - 20], [x + 60, plate.y + plate.height + 60]] as Point[]).entries()) {
+      await drag([x, y], to);
+      await expect(cards(page)).toHaveCount(21 + n);
+      await comment(page).fill(`Outside ${n}`);
+    }
+  }
   await page.close();
 });
+
+test("a box can begin at a corner of the open note, end outside the picture, and only the first button draws", async ({ page }) => {
+  await openLocalArticle(page);
+  await takeBox(page);
+  const plate = (await page.locator(".canvas-plate").boundingBox())!, [x, y] = await middle(page);
+  const boxes: [string, Point, Point][] = [["Mary", [x - 60, y - 60], [x - 10, y - 20]], ["John", [x - 6, y - 16], [x + 40, y + 24]], ["Anna", [x + 40, y + 24], [x + 80, y + 60]],
+    ["to the panel", [x, y + 80], [plate.x + plate.width + 120, y + 120]], ["to the items", [x, y + 90], [plate.x - 40, y + 130]],
+    ["to the tools", [x + 60, plate.y + 60], [x + 90, plate.y - 20]], ["under the window", [x + 50, y + 100], [x + 90, plate.y + plate.height + 60]]];
+  const expected: Record<string, number[]> = {};
+  for (const [words, from, to] of boxes) {
+    const at = await inPicture(page, [from, to]) as [Point, Point], keep = ([px, py]: Point): Point => [Math.min(1280, Math.max(0, px)), Math.min(3200, Math.max(0, py))];
+    const [a, b] = at.map(keep) as [Point, Point];
+    expected[words] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])].map(Math.round);
+    await drawBox(page, from, to);
+    await page.keyboard.type(words);
+    await expect(comment(page)).toHaveValue(words);
+  }
+  for (const button of ["right", "middle"] as const) {
+    await page.mouse.move(x - 80, y + 20); await page.mouse.down({ button }); await page.mouse.move(x - 30, y + 70, { steps: 4 }); await page.mouse.up({ button });
+  }
+  await page.keyboard.press("Escape");
+  // One px on the screen is about 5 of this picture, and a browser can round a place on the screen.
+  const wrong = async () => {
+    const stored = Object.fromEntries((await persistedTargets(page)).map((n) => [[n.body].flat()[0]?.value, n.target.selector.value.match(/[\d.]+/g).map(Number) as number[]]));
+    return { notes: Object.keys(stored).sort(), wrong: Object.keys(expected).filter((words) => !stored[words]?.every((n, i) => Math.abs(n - expected[words]![i]!) < 6)) };
+  };
+  await expect.poll(wrong).toEqual({ notes: Object.keys(expected).sort(), wrong: [] });
+
+  // Space, wherever the focus is after the last act.
+  const shown = async (after: string) => {
+    const before = await view(page);
+    await page.keyboard.down("Space");
+    await drawBox(page, [x - 80, y + 20], [x - 40, y + 30]);
+    await page.keyboard.up("Space");
+    expect(await view(page), after).not.toBe(before);
+    await expect(cards(page), after).toHaveCount(boxes.length);
+    await expect(tool(page), after).toHaveAttribute("aria-pressed", "true");
+  };
+  await shown("Esc from a note");
+  await cards(page).first().click();
+  await page.locator(".note-editor-region").getByRole("button", { name: "Done" }).click();
+  await shown("Done");
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await shown("+");
+  await tool(page).click();
+  await tool(page).click();
+  await shown("Box");
+});
+const tool = (page: Page) => page.getByRole("button", { name: "Box", exact: true });

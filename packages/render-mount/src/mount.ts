@@ -25,8 +25,8 @@ import { overlayBBox, type OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
-import { clipShape, isFlat, overlayShapeFor, valueOfShape } from "./overlay-shape.js";
-import { createDrawingGestures, SLIP } from "./drawing-gestures.js";
+import { clipShape, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
+import { createDrawingGestures } from "./drawing-gestures.js";
 import { shapeContains } from "./read-overlay.js";
 import { createOutlineHandles } from "./outline-handles.js";
 import type { TileSourceDescriptor, AnnotationLike } from "@render/core";
@@ -185,9 +185,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   annotator.on("createAnnotation", (drawnAs: W3CImageAnnotation) => {
     const a = onPicture(drawnAs);
     const id = (a as { id?: string } | null)?.id ?? (drawnAs as { id?: string }).id;
-    const decision = guard.onCreate(id, a === null || isSlip(a) || isDegenerateSelectorValue(selectorValue(a)));
+    const decision = guard.onCreate(id, a === null || isDegenerateSelectorValue(selectorValue(a)));
     if (decision === "remove" || a === null) {
-      console.warn("[@render/mount] removed degenerate draw (empty/NaN geometry, or a slip of the hand)", drawnAs);
+      console.warn("[@render/mount] removed degenerate draw (empty/NaN geometry)", drawnAs);
       if (id !== undefined) annotator.removeAnnotation(id);
       return;
     }
@@ -215,13 +215,6 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   });
 
   const shapeOf = (a: unknown) => { const selector = selectorOf(a as AnnotationLike); return selector && overlayShapeFor(selector); };
-  const isSlip = (a: W3CImageAnnotation): boolean => {
-    const shape = shapeOf(a);
-    if (shape?.kind !== "rect") return false;
-    const at = (x: number, y: number) => viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(x, y));
-    const { x, y, w, h } = shape.box, from = at(x, y), to = at(x + w, y + h);
-    return Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) < SLIP;
-  };
   /** The mark at a place on the screen. The smallest one wins, as without a tool. */
   function markAt(clientX: number, clientY: number): SelectionId | null {
     const box = viewer.element.getBoundingClientRect();
@@ -278,7 +271,14 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let editable = false, drawing = false, tool: DrawTool = "rectangle";
   const gestures = createDrawingGestures(viewer, {
     cancelDrawing: () => annotator.cancelDrawing(),
-    movesPicture: (on) => annotator.setDrawingEnabled(!on && drawing),
+    box: (from, to) => {
+      const drawn: OverlayShape = { kind: "rect", box: { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) } };
+      const shape = clipShape(drawn, openedContentSize(viewer));
+      if (isFlat(shape)) return; // all of it is beside the picture
+      const selector = { type: "FragmentSelector" as const, conformsTo: "http://www.w3.org/TR/media-frags/" as const, value: valueOfShape(shape) };
+      const made: W3CImageAnnotation = { "@context": "http://www.w3.org/ns/anno.jsonld", id: `drawn-${Date.now()}`, type: "Annotation", body: [], target: { source: sourceIRI, selector } };
+      for (const l of createL) l(made);
+    },
     press: (x, y) => { const id = opts.numberAt?.(x, y) ?? markAt(x, y); if (id !== null) for (const l of selectL) l(id); return id !== null; },
   });
   const handles = createOutlineHandles({
@@ -293,8 +293,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   });
   /** The ring round the open note, and the handles on its corners. */
   const paintHalo = (id: SelectionId | null): void => {
-    // With a tool in the hand the corners stay, because they can be seen. The line would catch a drag that begins at it.
-    handles.show(editable && id !== null ? annotations().find((a) => a.id === id) ?? null : null, !drawing);
+    // Not with a tool in the hand: the next box often begins at a corner of the last one, and would change that one.
+    handles.show(editable && !drawing && id !== null ? annotations().find((a) => a.id === id) ?? null : null);
     if (id === null) { halo.hide(); return; }
     // A whole-object note has no region geometry — showFor clears and returns false, leaving the
     // object FRAME as that note's indicator (frame-overlay.ts). Correct, not a miss.

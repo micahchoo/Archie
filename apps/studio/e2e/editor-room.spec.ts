@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { drawBox, takeBox } from "./draw-box.js";
+import { drawBox, reshape, takeBox } from "./draw-box.js";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative } from "./narrative-page.js";
 import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
@@ -106,6 +106,7 @@ test("each corner of an open note's outline can be moved, by hand and with the k
   const stored = async (): Promise<number[]> => (await persistedTargets(page))[0]!.target.selector.value.match(/[\d.]+/g).map(Number);
   const [x, y, w, h] = await stored() as [number, number, number, number];
 
+  await reshape(page);
   const corner = page.getByRole("button", { name: /^Corner 3 of 4 of the outline/ });
   await corner.hover(); // waits until the picture stands still
   const at = (await corner.boundingBox())!;

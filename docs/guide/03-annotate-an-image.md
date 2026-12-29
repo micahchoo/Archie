@@ -24,7 +24,7 @@ notes of this item. Each note has a number, which is also at its mark on the pic
 row or the number to open the note. The cursor is then in its text. **Fit** shows the whole picture
 again.
 
-To correct a region, open its note. Put the tool away first, if you have one. Drag the outline, or the round button under it, to move the
+To correct a region, open its note. If a tool is in your hand, select **Move or resize it** in the note. Drag the outline, or the round button under it, to move the
 region. Drag a corner to change its shape. A drag inside the outline moves the picture. With the
 keyboard, move to a corner or to the round button with Tab and press the arrow keys. **Draw it again** replaces the whole region. **Use the
 whole image** takes it off.

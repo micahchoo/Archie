@@ -30,8 +30,8 @@ export interface OutlineHandlesView extends Pick<OverlayView, "element" | "toScr
 }
 
 export interface OutlineHandles {
-  /** Put handles on this note's outline, or on none. A note without an outline has none. `line`: is the outline itself a grip too? */
-  show(annotation: AnnotationLike | null, line?: boolean): void;
+  /** Put handles on this note's outline, or on none. A note without an outline has none. */
+  show(annotation: AnnotationLike | null): void;
   destroy(): void;
 }
 
@@ -78,7 +78,6 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
   const isMoved = (): boolean => !!shape && !!stored && valueOfShape(shape) !== valueOfShape(stored);
   let held: { part: Part; dx: number; dy: number; from: Point; moves: boolean } | null = null;
   let buttons: HTMLButtonElement[] = []; // one for each corner
-  let lineTakes = true;
   let line: SVGPolygonElement | null = null, mover: HTMLButtonElement | null = null;
 
   const layer = document.createElement("div");
@@ -197,7 +196,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     line.setAttribute("class", "archie-outline-line");
     line.setAttribute("fill", "none");
     line.setAttribute("stroke-width", String(GRIP));
-    Object.assign(line.style, { pointerEvents: lineTakes ? "stroke" : "none", cursor: "move" });
+    Object.assign(line.style, { pointerEvents: "stroke", cursor: "move" });
     svg.append(line);
     return svg;
   };
@@ -220,9 +219,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
   view.onChange(place);
 
   return {
-    show(annotation, onLine = true) {
-      lineTakes = onLine;
-      if (line) line.style.pointerEvents = onLine ? "stroke" : "none";
+    show(annotation) {
       const selector = annotation && selectorOf(annotation);
       const next = selector ? overlayShapeFor(selector) : null;
       if (annotation?.id === note?.id && (held || isMoved())) return; // the author has it in hand, or on a key that is down
