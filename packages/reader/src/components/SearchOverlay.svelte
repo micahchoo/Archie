@@ -79,6 +79,8 @@
   const search = $derived(searchNotes(index, query));
   const results = $derived<SearchDoc[]>(filterResults(index, query, activeTags, search));
 
+  const nothing = $derived(`No notes match${query ? ` “${query}”` : ""}${activeTags.length ? ` in ${activeTags.map((t) => `#${t}`).join(", ")}` : ""}.`);
+
   function choose(noteId: string): void {
     onselect(noteId); // ExhibitView.arriveAtNote — flips reading + object + fits camera
     onclose(); // a pure finder: close on select, never mutate canvas state here
@@ -119,7 +121,7 @@
     </div>
   {/if}
 
-  <p class="finder-count" role="status">{results.length === 0 ? "" : `${results.length} ${results.length === 1 ? "note" : "notes"}`}</p>
+  <p class="finder-count" class:finder-empty={results.length === 0} role="status">{results.length === 0 ? nothing : `${results.length} ${results.length === 1 ? "note" : "notes"}`}</p>
   <CloseMatches search={{ close: search.close && results.length > 0 }} {query} />
   <ul class="finder-results">
     {#each results as r (r.id)}
@@ -148,9 +150,6 @@
         </button>
       </li>
     {/each}
-    {#if results.length === 0}
-      <li class="finder-empty">No notes match{query ? ` “${query}”` : ""}{activeTags.length ? ` in ${activeTags.map((t) => `#${t}`).join(", ")}` : ""}.</li>
-    {/if}
   </ul>
 </div>
 
@@ -169,7 +168,6 @@
   .finder > :global(.close-matches) { padding: 0; } /* the column has its own gaps, and none for an empty line */
   .finder > :global(.close-matches:empty) { margin-bottom: calc(-1 * var(--space-3)); }
   .finder-count { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
-  .finder-count:empty { margin-bottom: calc(-1 * var(--space-3)); }
   .finder-head { display: flex; align-items: baseline; justify-content: space-between; }
   .eyebrow { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-muted); }
   .finder-close { background: none; border: none; cursor: pointer; color: var(--ink-paper-muted); font-size: 1.4rem; line-height: 1; padding: 0; transition: color 160ms ease; }

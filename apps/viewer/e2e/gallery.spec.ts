@@ -121,7 +121,7 @@ test.describe("the search of the whole library", () => {
     await page.goto("./");
     await search(page).fill("f67r");
     await expect(page.locator("a.tile").first()).toBeVisible();
-    await expect(page.getByText("Looking in the notes…")).toBeVisible();
+    await expect(page.locator(".looking")).toHaveText("Looking in the notes…");
     await search(page).fill("zeppelin");
     await expect.poll(() => answer !== undefined).toBe(true);
     answer!();

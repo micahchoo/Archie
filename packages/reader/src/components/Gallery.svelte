@@ -113,6 +113,10 @@
   const heads: Record<string, HTMLElement | undefined> = $state({});
   const groups = $derived([["Exhibits", found.cards.length], ["Items", found.items.length], ["Notes", countOf(found.notes.length, words?.state === "whole" || words?.state === "items")], ["Texts", countOf(found.texts.length, words?.state === "whole")]] as const);
 
+  const notThere = $derived(nothing && words && words.state !== "failed" ? `No “${place.query}” in the ${READ[words.state]} of this library.` : "");
+  /** For a screen reader: what the search has found, once all was read. That a part could not be read is an alert. */
+  const told = $derived(!searching || words?.state === "failed" ? "" : !words ? "Looking in the notes…" : notThere || groups.filter(([, n]) => typeof n === "number" && n > 0).map(([name, n]) => `${name} ${n}`).join(", "));
+
   // Density (Phase 4, reused): a 2-step per-device preference, the same one for the cards, the wall and
   // the objects of an exhibit.
   let density = $state<Density>("compact");
@@ -166,6 +170,7 @@
     {#if saved.sentence}<p class="saved">{saved.sentence}</p>{/if}
   </header>
 
+  <p class="told" role="status">{told}</p>
   {#if cards.length > 0}
     <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
          meaning underneath the reader. -->
@@ -220,11 +225,9 @@
         <FoundRows label="Texts that were found" rows={shown.map(textRow)} query={place.query} onopen={remember} />
         {#if shown.length < found.texts.length}<button type="button" class="text-link all-found" onclick={() => (place.all.texts = place.query)}>Show all {found.texts.length} texts</button>{/if}
       {/if}
-      <p class="looking" role="status">{words ? "" : "Looking in the notes…"}</p>
+      <p class="looking">{words ? "" : "Looking in the notes…"}</p>
       <!-- Said only when all was read, and only of what was read: a credit, for one, is not. -->
-      {#if nothing && words && words.state !== "failed"}
-        <p class="empty">No “{place.query}” in the {READ[words.state]} of this library.</p>
-      {/if}
+      {#if notThere}<p class="empty">{notThere}</p>{/if}
     </div>
   {:else if place.view === "exhibits"}
     {@render cardGrid(cards.map((of) => ({ of, where: null })))}
