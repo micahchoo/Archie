@@ -27,6 +27,7 @@
   //    would be a decision about scholarship, not a convenience. Deliberate, not an omission.
   //
   // All logic lives in metadata-rows.ts (unit-tested); this file is the shell + the focus/keyboard work.
+  import GivenValue from "./GivenValue.svelte";
   import { tick, untrack } from "svelte";
   import { floating } from "./modality.svelte";
   import type { MetadataEntry } from "@render/core";
@@ -271,6 +272,7 @@
           </div>
 
           <div class="line">
+          <GivenValue value={row.value} name={label}>
           <input
             class="value"
             type="text"
@@ -285,6 +287,7 @@
               }
             }}
           />
+          </GivenValue>
 
           <!-- Always there, beside the field: a finger has no hover. Two, so that the value keeps its room; to move a
                row is in the menu, as on the Narrative page (and Alt with an arrow does it from the field). -->

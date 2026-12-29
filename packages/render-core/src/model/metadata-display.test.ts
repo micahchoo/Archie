@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { metadataRows, metadataEntryLabel, isExactEcho, LONG_VALUE_CHARS } from "./metadata-display.js";
+import { metadataRows, isExactEcho, LONG_VALUE_CHARS } from "./metadata-display.js";
+import { metadataEntryLabel } from "./dcterms.js";
 import type { MetadataEntry, RightsFields } from "./model.js";
 
 const md = (metadata: MetadataEntry[], rest: Partial<RightsFields> = {}): RightsFields => ({ metadata, ...rest });

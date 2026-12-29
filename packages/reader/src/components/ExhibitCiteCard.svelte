@@ -5,12 +5,12 @@
   // Cover + title + summary come from the gallery index (exhibits.json), already in memory — no fetch.
   // Links via the hash router (#/<slug>) so a click routes in-app (ViewerShell follows it).
   // Falls back to the cite's own label when the slug isn't in the gallery (cross-library / pre-load).
-  import { cssImage, type ExhibitsJson } from "@render/core";
+  import { cssImage, valueText, type ExhibitsJson } from "@render/core";
 
   let { slug, label, entry }: { slug: string; label: string; entry?: ExhibitsJson["exhibits"][number] } = $props();
   const title = $derived(entry?.title ?? label);
   const cover = $derived(publishedAssetUrl(entry?.cover));
-  const desc = $derived(entry?.description);
+  const desc = $derived(valueText(entry?.description ?? ""));
 </script>
 
 <a class="cite-card" href={address({ view: "exhibit", slug })} title={`Open “${title}”`}>

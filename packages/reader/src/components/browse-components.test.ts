@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { asObjectId, BASE_MARKER, metadataRows, type ExhibitsJson, type W3CAnnotation } from "@render/core";
 import Credit from "./Credit.svelte";
 import Gallery from "./Gallery.svelte";
+import ItemFacts from "./ItemFacts.svelte";
 import MediaThumbnail from "./MediaThumbnail.svelte";
 import MetadataList from "./MetadataList.svelte";
 import NoteControls from "./NoteControls.svelte";
@@ -372,6 +373,21 @@ describe("web addresses in what a curator wrote", () => {
     expect(all(".credit a").map((a) => a.getAttribute("href"))).toEqual([
       "https://en.wikipedia.org/wiki/Mercury_(planet)", "https://example.org/a",
     ]);
+  });
+
+  it("a value with HTML from a museum is its words and links: a fact, a credit and a description", () => {
+    const value = (words: string) => `<span>See <a href="https://digital.example/${words}">${words}</a></span>`;
+    const rights = { rights: "http://creativecommons.org/licenses/by/4.0/", requiredStatement: { label: "", value: value("credit") }, metadata: [{ label: "Homepage", value: value("record") }] };
+    show(ItemFacts, { what: "image", summary: value("summary"), rights });
+    expect(one(".summary").textContent).toBe("See summary");
+    expect(all(".item-facts a").map((a) => `${a.textContent} ${a.getAttribute("href")}`)).toEqual([
+      "summary https://digital.example/summary", "credit https://digital.example/credit",
+      "CC BY 4.0 http://creativecommons.org/licenses/by/4.0/",
+    ]);
+    void hide();
+    show(MetadataList, { rows: metadataRows(rights) });
+    expect(one("dd").textContent!.trim()).toBe("See record");
+    expect(one("dd a").getAttribute("href")).toBe("https://digital.example/record");
   });
 
   it("a licence that is not a web address is text, never a link", () => {

@@ -366,6 +366,19 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     expect(h).toContain('<a rel="license" href="http://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a>');
   });
 
+  it("prints the words and the links of a value with HTML, and no HTML of the museum", () => {
+    const link = (to: string, words: string) => `<p>See <a onclick="bad()" href="${to}">${words}</a> &amp; ask</p>`;
+    const h = exhibitPageHtml({ ...exhibit, summary: link("https://a.example/s", "the summary"), requiredStatement: { label: "Source", value: link("https://a.example/c", "the credit") },
+      metadata: [{ label: "Homepage", value: link("https://a.example/m", "the record") }, { label: "Note", value: link("javascript:bad()", "no link") }] }, [], { baseUrl: "https://x/" });
+    expect(h).toContain('<p>See <a href="https://a.example/s">the summary</a> &amp; ask</p>');
+    expect(h).toContain('<p class="credit">Source: See <a href="https://a.example/c">the credit</a> &amp; ask</p>');
+    expect(h).toContain('<dt>Homepage</dt><dd>See <a href="https://a.example/m">the record</a> &amp; ask</dd>');
+    expect(h).toContain("<dt>Note</dt><dd>See no link &amp; ask</dd>");
+    expect(h).toContain('<meta name="description" content="See the summary &amp; ask">');
+    expect(h).toContain('"creditText":"See the credit & ask"');
+    expect(h).not.toMatch(/bad\(|&lt;p/);
+  });
+
   it("links a licence OUTSIDE the approved vocabulary as its own URI rather than dropping it", () => {
     // `licenseLabel` falls back to the URI itself for a licence it does not know. A reader still gets
     // a resolvable link; what they must never get is silence.

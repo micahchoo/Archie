@@ -8,13 +8,16 @@
 // Layering: model-layer only (dcterms vocabulary + model types). It does NOT import iiif/ — the
 // credit de-duplication compares against the RightsFields the caller already holds.
 
-import { dctermsLabel, METADATA_EXCLUDED_PROPERTIES } from "./dcterms.js";
+import { isMarkup, valueText } from "../text/given-value.js";
+import { METADATA_EXCLUDED_PROPERTIES, metadataEntryLabel } from "./dcterms.js";
 import type { MetadataEntry, RightsFields } from "./model.js";
 
 /** One value inside a row. `long` is the panel's clamp hint, not a truncation — the full text is
  *  always carried (a clamp is CSS; the string stays whole for screen readers and for expand). */
 export interface MetadataValue {
   text: string;
+  /** As the museum gave it, when that has HTML: `text` has only the words, and here are the links too (`valueParts`). */
+  given?: string;
   /** Longer than a 3-line clamp can hold at the sidebar's narrowest measure → render "Show more". */
   long: boolean;
 }
@@ -42,21 +45,6 @@ export const LONG_VALUE_CHARS = 140;
 /** Merge/compare key: trimmed, whitespace-collapsed, case-folded. */
 function fold(s: string | undefined): string {
   return (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-/**
- * The display label for one entry: the per-entry `label` override wins (Tropy's alternate-label
- * prior art — a curator who renamed a field meant it), else the dcterms vocabulary's preferred
- * label, else the property's local name for a dcterms property this build's vocabulary doesn't know
- * (forward compatibility beats printing a raw `dcterms:` prefix at a reader). `undefined` when the
- * entry carries neither — a shape `isMetadataEntry` already rejects, guarded here anyway.
- */
-export function metadataEntryLabel(entry: MetadataEntry): string | undefined {
-  const override = entry.label?.trim();
-  if (override) return override;
-  const property = entry.property;
-  if (property) return dctermsLabel(property) ?? (property.slice("dcterms:".length) || undefined);
-  return undefined;
 }
 
 /**
@@ -108,14 +96,14 @@ export function metadataRows(fields: RightsFields | undefined): MetadataRow[] {
   const entries = fields?.metadata;
   if (!entries || entries.length === 0) return [];
 
-  const nativeValues = new Set([fold(fields?.requiredStatement?.value), fold(fields?.rights)]);
+  const nativeValues = new Set([fold(valueText(fields?.requiredStatement?.value ?? "")), fold(fields?.rights)]);
   nativeValues.delete("");
 
   const rows: MetadataRow[] = [];
   const byKey = new Map<string, MetadataRow>();
   for (const entry of entries) {
     if (entry.property !== undefined && METADATA_EXCLUDED_PROPERTIES.has(entry.property)) continue; // 1
-    const text = entry.value.trim();
+    const text = valueText(entry.value).trim();
     if (text === "") continue; // 2
     const folded = fold(text);
     if (nativeValues.has(folded)) continue; // 3
@@ -130,7 +118,7 @@ export function metadataRows(fields: RightsFields | undefined): MetadataRow[] {
       rows.push(row);
     }
     if (row.values.some((v) => fold(v.text) === folded)) continue; // 5
-    row.values.push({ text, long: text.length > LONG_VALUE_CHARS });
+    row.values.push({ text, ...(isMarkup(entry.value) ? { given: entry.value } : {}), long: text.length > LONG_VALUE_CHARS });
   }
   // No empty-row filter needed: a row is created only at the moment its first value is pushed (the
   // rule-5 dup check is vacuously false on a fresh row), and rules 1–3 drop entries BEFORE lookup.

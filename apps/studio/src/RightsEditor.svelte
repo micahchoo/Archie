@@ -10,6 +10,7 @@
   // only the FIELDS; the host supplies the chrome. Mounted through DetailsEditor (a drawer for Library,
   // Exhibit and Object, plus the inline panel in the object editor). Metadata is edited by DetailsEditor,
   // not here. Copy is CURATOR voice — no "requiredStatement"/"metadata" jargon.
+  import GivenValue from "./GivenValue.svelte";
   import { undone } from "./undo-line.svelte.js";
   import { LICENSES, licenseLabel, type RightsFields } from "@render/core";
 
@@ -50,6 +51,7 @@
 </script>
 
 <div class="rights">
+  <GivenValue value={creditValue} name="Attribution / credit" head>
   <label class="field">
     <span class="field-head">Attribution / credit</span>
     {#key undone.turn}
@@ -61,6 +63,7 @@
     ></textarea>
     {/key}
   </label>
+  </GivenValue>
 
   <label class="field">
     <span class="field-head">License</span>

@@ -3,6 +3,7 @@
   import { metadataRows, type RightsFields } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import Credit from "./Credit.svelte";
+  import LinkedText from "./LinkedText.svelte";
   import MetadataList from "./MetadataList.svelte";
 
   let { title, summary, rights }: { title: string; summary?: string | undefined; rights: RightsFields } = $props();
@@ -13,7 +14,7 @@
 <main class="about-page" use:natural>
   <article>
     <h1 dir="auto">{title}</h1>
-    {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
+    {#if summary}<p class="summary" dir="auto"><LinkedText text={summary} /></p>{/if}
     {#if rights.requiredStatement?.value || rights.rights}
       <h2>Credit and rights</h2>
       <p><Credit {rights} /></p>

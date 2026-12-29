@@ -1,6 +1,6 @@
 // What a search in the gallery finds: exhibits, items, notes, and the texts of an exhibit that are on no item. The
 // titles are here from the start. All other words come with `search.json` after the first typed letter (ADR-0030).
-import { bestFirst, foldForSearch, searchFor, searchIn, whereFound, type ExhibitCard, type ImageIndexEntry, type Search, type SearchExhibit, type SearchItem, type SearchNote, type SearchText } from "@render/core";
+import { bestFirst, foldForSearch, searchFor, searchIn, whereFound, type ExhibitCard, valueText, type ImageIndexEntry, type Search, type SearchExhibit, type SearchItem, type SearchNote, type SearchText } from "@render/core";
 
 /** What `search.json` said. An older Archie made the site where it is `absent`, and nothing but titles can be searched,
  *  or where it has only the `items` and their notes, and not the narratives and readings. */
@@ -24,7 +24,7 @@ export function corpusOf(exhibits: readonly ExhibitCard[], images: readonly Imag
   const details = (lines: string) => lines.split("\n").filter(Boolean).map((value) => ({ value })), detailsOf = new Map(more.map((e) => [e.slug, e.words]));
   const cards = exhibits.map((e) => {
     const own = detailsOf.get(e.slug) ?? "";
-    return entry(e, e.title, [e.title, e.description, own].filter(Boolean).join("\n"), "", (q) => whereFound({ label: e.title, summary: e.description, metadata: details(own) }, q));
+    return entry(e, e.title, [e.title, valueText(e.description ?? ""), own].filter(Boolean).join("\n"), "", (q) => whereFound({ label: e.title, summary: valueText(e.description ?? ""), metadata: details(own) }, q));
   });
   const items = images.map((image) => {
     const text = wordsOf.get(keyOf(image.exhibitSlug, image.objectId)) ?? image.title;

@@ -26,6 +26,7 @@ import { coverOf } from "../iiif/exhibits.js";
 import { sectionName } from "../iiif/manifest.js";
 import { licenseLabel } from "../iiif/rights.js";
 import { routeToHash } from "../url/route.js";
+import { valueParts, valueText } from "../text/given-value.js";
 import { escapeHtml as esc } from "../text/escape.js";
 
 export interface StaticPageOptions {
@@ -144,6 +145,8 @@ const at = <K extends string>(baseUrl: string, page: string, field: K): Partial<
 
 /** Plain text with the line ends that the author gave it. */
 const lines = (text: string): string => esc(text).replace(/\r?\n/g, "<br>");
+/** A value that came with an item, and can have HTML in it: its words and its links. */
+const given = (value: string): string => valueParts(value).map(({ text, href }) => (href ? `<a href="${esc(href)}">${lines(text)}</a>` : lines(text))).join("");
 
 /** The escape-only body renderer: entity-encode, keep paragraph structure. The XSS floor. */
 export const escapeBody = (md: string): string =>
@@ -203,7 +206,7 @@ const rightsHtml = (fields: RightsFields | undefined): string => [creditHtml(fie
 function creditHtml(fields: RightsFields | undefined): string {
   const parts: string[] = [];
   const rs = fields?.requiredStatement;
-  if (rs) parts.push(`<p class="credit">${esc(rs.label)}: ${esc(rs.value)}</p>`);
+  if (rs) parts.push(`<p class="credit">${esc(rs.label)}: ${given(rs.value)}</p>`);
   // `licenseLabel` returns the URI itself for a URI outside the approved list — forward-compatible, and
   // still better to a reader than nothing. A library can hold any text here, so only a web address is a link.
   const uri = fields?.rights;
@@ -220,7 +223,7 @@ function metadataHtml(fields: RightsFields | undefined): string {
   // run together read as one.
   const rows = metadataRows(fields);
   if (rows.length === 0) return "";
-  return `<dl class="meta">${rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${r.values.map((v) => esc(v.text)).join("; ")}</dd>`).join("")}</dl>`;
+  return `<dl class="meta">${rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
 }
 
 export const PUBLISHED_WITH = "Published with Archie";
@@ -585,7 +588,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
     parts.push(`<p class="if-text">This is the text version. <a href="index.html">Look at the exhibits</a></p>`);
     parts.push(`<p class="if-disk">This page was opened as a file, so it is the text version. On a web server it also has a search, and large pictures with their notes on them.</p>`);
   }
-  if (library.summary) parts.push(`<p>${lines(library.summary)}</p>`);
+  if (library.summary) parts.push(`<p>${given(library.summary)}</p>`);
   const libRights = rightsHtml(library);
   if (libRights) parts.push(libRights);
   if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}">Open the interactive viewer</a></p>`);
@@ -593,7 +596,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
   for (const e of library.exhibits) {
     const cover = opts.covers?.get(e.slug);
     const picture = cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<div class="none"></div>`;
-    parts.push(`<li><a href="${esc(e.slug)}/index.html">${picture}<span>${esc(e.title)}</span></a>${e.summary ? `<p>${lines(e.summary)}</p>` : ""}</li>`);
+    parts.push(`<li><a href="${esc(e.slug)}/index.html">${picture}<span>${esc(e.title)}</span></a>${e.summary ? `<p>${given(e.summary)}</p>` : ""}</li>`);
   }
   parts.push("</ul>", "</main>");
 
@@ -604,20 +607,20 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
     "@type": "CollectionPage",
     name: title,
     ...at(opts.baseUrl, "index.html", "url"),
-    ...(library.summary ? { description: library.summary } : {}),
+    ...(library.summary ? { description: valueText(library.summary) } : {}),
     ...(library.rights ? { license: library.rights } : {}),
-    ...(library.requiredStatement ? { creditText: library.requiredStatement.value } : {}),
+    ...(library.requiredStatement ? { creditText: valueText(library.requiredStatement.value) } : {}),
     hasPart: library.exhibits.map((e) => ({
       "@type": "CreativeWork",
       name: e.title,
       ...at(opts.baseUrl, `${e.slug}/index.html`, "url"),
-      ...(e.summary ? { description: e.summary } : {}),
+      ...(e.summary ? { description: valueText(e.summary) } : {}),
     })),
   };
   const csl = cslItemFor({ title, ...at(opts.baseUrl, "index.html", "url"), rights: library, id: String(library.id), type: "webpage", ...(opts.publishedYear ? { publishedAt: opts.publishedYear } : {}) });
   const meta: PageMeta = {
     title,
-    ...(library.summary ? { description: library.summary } : {}),
+    ...(library.summary ? { description: valueText(library.summary) } : {}),
     ...(ogImageForLibrary(library) ? { ogImage: ogImageForLibrary(library)! } : {}),
     ...at(opts.baseUrl, "index.html", "canonical"),
     ogType: "website",
@@ -736,7 +739,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     const inTree = isHttpUrl(opts.baseUrl) && cover.startsWith(opts.baseUrl) ? cover.slice(opts.baseUrl.length) : cover;
     parts.push(`<img class="first" src="${esc(isHttpUrl(inTree) ? inTree : `../${inTree}`)}" alt="">`);
   }
-  if (exhibit.summary) parts.push(`<p>${lines(exhibit.summary)}</p>`);
+  if (exhibit.summary) parts.push(`<p>${given(exhibit.summary)}</p>`);
   // The credit that most items have is printed once, with the words that say for which items it is. An item with another
   // one prints that, and an item without any says so: silence must not claim a licence that nobody gave.
   const credits = exhibit.objects.map(creditHtml);
@@ -801,7 +804,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     // `object-` is the anchor of a link to the item (resolveViewerLink). An item without notes is here too: the page
     // promises the exhibit's full text, and its name is a part of that.
     parts.push(`<h2 id="object-${esc(obj.id)}">${esc(obj.label)}</h2>`);
-    if (obj.summary) parts.push(`<p>${lines(obj.summary)}</p>`);
+    if (obj.summary) parts.push(`<p>${given(obj.summary)}</p>`);
     if (objRights) parts.push(objRights);
     for (const r of mine) {
       parts.push(noteHtml(r, obj.mediaType));
@@ -835,15 +838,15 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     "@type": "CreativeWork",
     name: exhibit.title,
     ...at(opts.baseUrl, `${exhibit.slug}/index.html`, "url"),
-    ...(exhibit.summary ? { description: exhibit.summary } : {}),
+    ...(exhibit.summary ? { description: valueText(exhibit.summary) } : {}),
     ...(exhibit.rights ? { license: exhibit.rights } : {}),
-    ...(exhibit.requiredStatement ? { creditText: exhibit.requiredStatement.value } : {}),
+    ...(exhibit.requiredStatement ? { creditText: valueText(exhibit.requiredStatement.value) } : {}),
     ...(opts.publishedYear ? { datePublished: opts.publishedYear, dateModified: opts.publishedYear } : {}),
     ...(images.length === 1 ? { image: images[0] } : images.length > 1 ? { hasPart: images } : {}),
   };
   const meta: PageMeta = {
     title: exhibit.title,
-    ...(exhibit.summary ? { description: exhibit.summary } : {}),
+    ...(exhibit.summary ? { description: valueText(exhibit.summary) } : {}),
     ...(ogImageForExhibit(exhibit) ? { ogImage: ogImageForExhibit(exhibit)! } : {}),
     ...at(opts.baseUrl, `${exhibit.slug}/index.html`, "canonical"),
     ogType: "article",

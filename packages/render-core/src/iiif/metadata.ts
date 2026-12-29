@@ -14,7 +14,7 @@
 //     and per-entry labels come back exactly, which the display pairs alone cannot do.
 
 import { sanitizeMetadataEntries, type MetadataEntry, type RightsFields } from "../model/model.js";
-import { metadataEntryLabel } from "../model/metadata-display.js";
+import { metadataEntryLabel } from "../model/dcterms.js";
 import type { IIIFLabelValue } from "./presentation.js";
 
 /**

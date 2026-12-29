@@ -5,6 +5,7 @@ import type { Exhibit, Library } from "../model/model.js";
 import { commentTextOf } from "../query/published.js";
 import { tagsOf } from "../query/filter.js";
 import { targetSource } from "../spine/serialize.js";
+import { asRead } from "../text/given-value.js";
 import { itemWords } from "../text/item-words.js";
 import { stripMarkdown } from "../text/strip-markdown.js";
 import type { AnnotationRecord } from "../wadm/types.js";
@@ -65,7 +66,7 @@ export function buildSearchFile(library: Library, notesOf: (exhibit: Exhibit) =>
   const listed = library.exhibits.filter((e) => !e.unlisted).map((all) => ({ exhibit: { ...all, objects: all.objects.filter((o) => !o.hidden) }, notes: notesOf(all) }));
   const exhibits = listed.map(({ exhibit, notes }) => {
     const texts = textsOf(exhibit, notes, baseUrl);
-    return { slug: exhibit.slug, words: itemWords({ label: "", metadata: exhibit.metadata }), ...(texts.length > 0 ? { texts } : {}) };
+    return { slug: exhibit.slug, words: itemWords(asRead({ label: "", metadata: exhibit.metadata })), ...(texts.length > 0 ? { texts } : {}) };
   });
   return { exhibits, items: listed.flatMap(({ exhibit, notes: all }) => {
     const on = new Map<string, SearchNote[]>();
@@ -77,7 +78,7 @@ export function buildSearchFile(library: Library, notesOf: (exhibit: Exhibit) =>
     }
     return exhibit.objects.map((o) => {
       const notes = on.get(canvasIdFor(baseUrl, exhibit.slug, o.id));
-      return { exhibitSlug: exhibit.slug, objectId: o.id, words: itemWords(o), ...(notes ? { notes } : {}) };
+      return { exhibitSlug: exhibit.slug, objectId: o.id, words: itemWords(asRead(o)), ...(notes ? { notes } : {}) };
     });
   }) };
 }

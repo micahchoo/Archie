@@ -3,7 +3,7 @@
   // licence of the current view-level, in full and always on screen (Gallery = library · exhibit chrome =
   // exhibit · Reader = object). IIIF makes `requiredStatement` a MUST-display. The Viewer reads
   // ALREADY-RESOLVED values (the opt-in cascade collapses at publish) — it never re-runs inheritance.
-  import { DEFAULT_ATTRIBUTION_LABEL, isHttpUrl, licenseLabel, type RightsFields } from "@render/core";
+  import { DEFAULT_ATTRIBUTION_LABEL, isHttpUrl, licenseLabel, valueParts, valueText, type RightsFields } from "@render/core";
   import { wordsAround } from "../product-copy.js";
   import LinkedText from "./LinkedText.svelte";
 
@@ -11,7 +11,8 @@
   const credit = $derived(rights?.requiredStatement);
   const licence = $derived(licenseLabel(rights?.rights));
   // Many credits end with the licence. Then those words are the link to its terms, and it is not said again.
-  const said = $derived(licence && rights?.rights && isHttpUrl(rights.rights) ? wordsAround(credit?.value ?? "", licence) : null);
+  // A museum can give a credit with links of its own: these stay, and the licence is beside them.
+  const said = $derived(licence && rights?.rights && isHttpUrl(rights.rights) && !valueParts(credit?.value ?? "").some((part) => part.href) ? wordsAround(valueText(credit?.value ?? ""), licence) : null);
 </script>
 
 {#snippet terms(name: string)}<a class="licence text-link" rel="license noopener noreferrer" target="_blank" href={rights!.rights}>{name}</a>{/snippet}
