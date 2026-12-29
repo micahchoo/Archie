@@ -7,6 +7,7 @@ import {
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
 import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
+import { UNNAMED_LIBRARY } from "./library-name.js";
 import { reconcileSections, workingStructure } from "./structure-reconcile.js";
 
 export interface JoinSide {
@@ -221,7 +222,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     if (objects.length < from.objects.length) delete linked.cover; // it can be the picture of an item that is in another exhibit here
     exhibits.set(to, { ...linked, slug: to, id: `ex-${to}`, objects });
   }
-  const library = joinDetails(here.meta, relink({ title: there.meta.title, summary: there.meta.summary, rights: there.meta.rights, requiredStatement: there.meta.requiredStatement, metadata: there.meta.metadata } as Details));
+  const library = joinDetails(here.meta, relink({ title: there.meta.title === UNNAMED_LIBRARY ? undefined : there.meta.title, summary: there.meta.summary, rights: there.meta.rights, requiredStatement: there.meta.requiredStatement, metadata: there.meta.metadata } as Details));
   tell({ title: here.meta.title ?? "" }, library);
 
   // The notes. Rules 4 to 6, 9 and 11.
