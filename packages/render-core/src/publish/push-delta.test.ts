@@ -106,10 +106,10 @@ describe("planPush — which files carry bytes, which name a sha, which drop out
     expect(plan.toReference).toEqual(["kept/manifest.json"]);
   });
 
-  it("a RENAMED path uploads under the new name and reports the old one gone", () => {
+  it("a RENAMED path names the blob that GitHub has under the old name, and reports the old one gone", () => {
     const plan = planPush({ "new-slug/manifest.json": "sha-m" }, remoteOf({ "old-slug/manifest.json": "sha-m" }));
-    expect(plan.toUpload).toEqual(["new-slug/manifest.json"]);
-    expect(plan.toReference).toEqual([]); // same sha at another path is not a match
+    expect(plan.toUpload).toEqual([]);
+    expect(plan.toReference).toEqual(["new-slug/manifest.json"]); // a blob is its bytes, and has no path
     expect(plan.toDelete).toEqual(["old-slug/manifest.json"]);
   });
 

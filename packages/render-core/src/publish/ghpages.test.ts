@@ -245,6 +245,15 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
     expect(Object.fromEntries(tree.map((e) => [e.path, e.sha]))).toEqual(shas);
   });
 
+  it("a file that only has another NAME or folder now is not uploaded again (ADR-0034)", async () => {
+    const { "a/tiles/0.jpg": was, ...rest } = await remoteMirror();
+    stub(withExistingBranch({ ...rest, "old/01-Visit_to_the_clinic.jpg": was! }));
+    await publishToGitHub({ ...files }, target);
+    expect(blobPosts()).toHaveLength(0);
+    expect(pushedTree().find((e) => e.path === "a/tiles/0.jpg")!.sha).toBe(was);
+    expect(pushedTree().map((e) => e.path)).not.toContain("old/01-Visit_to_the_clinic.jpg");
+  });
+
   it("a ONE-OBJECT edit uploads exactly that file — the other two tiles are referenced", async () => {
     // The remote holds a STALE sha for tile 1; everything else is current.
     stub(withExistingBranch(await remoteMirror({ "a/tiles/1.jpg": "stale-sha-for-tile-1" })));

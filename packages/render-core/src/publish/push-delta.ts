@@ -59,7 +59,7 @@ export const EMPTY_REMOTE_TREE: RemoteTreeIndex = { blobs: {}, truncated: false 
 export interface PushDelta {
   /** Paths whose bytes GitHub does not have — or that we cannot prove it has. Sorted. */
   toUpload: string[];
-  /** Paths already present remote at the identical blob sha; the tree entry references the sha. Sorted. */
+  /** Paths whose bytes the branch has already, there or under another name; the tree entry references the sha. Sorted. */
   toReference: string[];
   /**
    * Paths present remote and absent locally. These are DROPPED by omission (the tree is emitted
@@ -83,10 +83,12 @@ export function planPush(local: Readonly<Record<string, string>>, remote: Remote
   // and a plausible-looking wrong number is worse than none.
   if (remote.truncated) return { toUpload: localPaths, toReference: [], toDelete: [], truncated: true };
 
+  // Under any path: a blob has no name of its own, so a file that only got another name or folder needs no upload.
+  const there = new Set(Object.values(remote.blobs));
   const toUpload: string[] = [];
   const toReference: string[] = [];
   for (const path of localPaths) {
-    if (remote.blobs[path] === local[path]) toReference.push(path);
+    if (there.has(local[path]!)) toReference.push(path);
     else toUpload.push(path);
   }
   const toDelete = Object.keys(remote.blobs).filter((path) => !(path in local)).sort();
