@@ -1,7 +1,7 @@
 // Back closes what lies on top of the page (src/back-step.ts, ADR-0024). The history itself is in src/back-step.test.ts.
 import { resolve } from "node:path";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { keepExample, toPage } from "./exhibit-pages.js";
+import { keepExample, openExport, toPage } from "./exhibit-pages.js";
 import { chooseFiles, chooseFolder } from "./from-computer.js";
 
 const { defaultBrowserType: _, ...PIXEL } = devices["Pixel 7"];
@@ -60,6 +60,47 @@ test.describe("on a phone", () => {
     await expect(shows).toHaveCount(0);
     await page.goBack();
     await expect.poll(() => hash(page)).toMatch(/\/about$/);
+  });
+
+  test("a menu in a window closes before the window, and two quick presses close a window and leave the page", async ({ page }) => {
+    await keepExample(page, "about");
+    await toPage(page, "Items");
+    const details = page.getByRole("dialog", { name: "Item details" }), field = details.getByRole("listbox");
+    const open = () => page.getByRole("button", { name: /^Details — / }).first().tap();
+    await open();
+    await details.getByRole("tab", { name: /Metadata/ }).tap();
+    await details.getByRole("button", { name: "Add a field" }).tap();
+    await expect(field).toBeVisible();
+    await page.goBack();
+    await expect(field).toHaveCount(0);
+    await expect(details).toBeVisible();
+    await page.goBack();
+    await expect(details).toHaveCount(0);
+    expect(await hash(page)).toMatch(/copy$/);
+    await open();
+    await expect(details).toBeVisible();
+    await page.evaluate(() => { history.back(); setTimeout(() => history.back(), 20); });
+    await expect.poll(() => hash(page)).toMatch(/\/about$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("a link to a deep place: a window opened and closed there does not hold the person back, and the next one still closes", async ({ page }) => {
+    await keepExample(page, "about");
+    await page.goto("about:blank");
+    await page.goto("/studio/#/voynich-reading-copy/narrative");
+    const show = page.getByRole("button", { name: /Show or change/ }), shows = page.getByRole("dialog", { name: /^What section \d+ shows$/ });
+    for (let n = 0; n < 2; n++) {
+      await show.tap();
+      await page.getByRole("button", { name: "Back to the text" }).tap();
+      await expect(shows).toHaveCount(0);
+    }
+    await show.tap();
+    await expect(shows).toBeVisible();
+    await page.goBack();
+    await expect(shows).toHaveCount(0);
+    await expect(page.locator(".text")).toBeVisible();
+    await page.goBack();
+    await expect.poll(() => page.url()).not.toContain("/narrative"); // Firefox does not count a blank page
   });
 
   test("Back in New exhibit asks before the photos and the title go, and never leaves Archie", async ({ page }) => {
@@ -157,4 +198,32 @@ test("Back does not stop an import that runs", async ({ page }) => {
   go();
   await expect(runs).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByRole("dialog").getByText(/2 (exhibits|of 2)/).first()).toBeVisible(); // both came: nothing was cancelled
+});
+
+test("Back does not hide a copy that is being made, and its end is said", async ({ page }) => {
+  await page.addInitScript(() => { delete (window as any).showSaveFilePicker; }); // a save is then a download
+  await page.goto("/studio/");
+  await newExhibit(page);
+  await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
+  await openExport(page);
+  const dialog = page.getByRole("dialog"), work = dialog.getByRole("button", { name: "Saving…" });
+  await dialog.getByText("Work on it together").click();
+  await expect(dialog.getByRole("button", { name: "Save copy" })).toBeEnabled();
+  await page.evaluate(() => { // a large library takes long to read
+    const { getFile } = FileSystemFileHandle.prototype, held = new Promise<void>((go) => { (window as any).go = go; });
+    FileSystemFileHandle.prototype.getFile = async function () { await held; return getFile.call(this); };
+  });
+  await dialog.getByRole("button", { name: "Save copy" }).click();
+  await expect(work).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => history.state.step)).toBe(1);
+  await expect(work).toBeVisible();
+  const file = page.waitForEvent("download");
+  await page.evaluate(() => (window as any).go());
+  await file;
+  await expect(dialog.getByRole("heading", { name: "Your working copy is saved." })).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
 });
