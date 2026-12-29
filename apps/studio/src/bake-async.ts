@@ -14,6 +14,7 @@
 // FALLBACK: where Worker/OffscreenCanvas are unavailable (jsdom test runs, exotic webviews) every
 // function delegates to the DOM implementation in bake.ts, so callers need no capability checks.
 import { bakeDisplayMaster, bakeThumbnail, downscaleIfNeeded, type BakedMaster, type BakeOptions } from "./bake.js";
+import { countBakeFallback } from "./bake-fallbacks.js";
 
 /** Long-lived pool: ingest imports images in batches, so paying worker startup once per session beats
  *  paying it per image. Sized modestly — each in-flight bake holds a decoded bitmap plus its canvas. */
@@ -31,13 +32,6 @@ const pending = new Map<number, Pending>();
 export function bakeWorkersAvailable(): boolean {
   return typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
 }
-
-/** Count of bakes that silently fell back to the DOM implementation. The fallback is deliberate (a
- *  worker failure must never fail an import) but it is INVISIBLE — without this counter a wholly broken
- *  worker path looks like a working one that is merely slow, and a benchmark would report DOM timings
- *  under a worker label. Non-zero in production means the pool is degraded; assert zero in perf runs. */
-let fallbacks = 0;
-export const bakeFallbackCount = (): number => fallbacks;
 
 /** The pool width this machine will use. Exported so a READOUT (About this app's diagnostics)
  *  reports the number the pool actually builds, rather than re-deriving it from a copied POOL_MAX —
@@ -116,38 +110,38 @@ async function inTurn<T>(job: () => Promise<T>): Promise<T> {
 /** Worker-backed {@link bakeDisplayMaster}. Falls back to the DOM implementation off-browser. */
 export const bakeDisplayMasterAsync = (file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> => inTurn(async () => {
   const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
-  if (!ensurePool()) { fallbacks++; return bakeDisplayMaster(file, opts); }
+  if (!ensurePool()) { countBakeFallback(); return bakeDisplayMaster(file, opts); }
   try {
     const r = await call<BakedMaster>({ kind: "master", file, maxDim, mime, quality, thumbDim });
     if (!r.blob) throw new Error("bake-worker produced no display master");
     return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
   } catch {
-    fallbacks++;
+    countBakeFallback();
     return bakeDisplayMaster(file, opts); // a worker failure must never fail an import
   }
 });
 
 /** Worker-backed {@link bakeThumbnail}. Returns null when the master is already within `dim`. */
 export const bakeThumbnailAsync = (master: Blob, dim: number, mime: string, quality = 0.8): Promise<Blob | null> => inTurn(async () => {
-  if (!ensurePool()) { fallbacks++; return bakeThumbnail(master, dim, mime, quality); }
+  if (!ensurePool()) { countBakeFallback(); return bakeThumbnail(master, dim, mime, quality); }
   try {
     const r = await call<{ blob: Blob | null }>({ kind: "thumb", master, dim, mime, quality });
     return r.blob;
   } catch {
-    fallbacks++;
+    countBakeFallback();
     return bakeThumbnail(master, dim, mime, quality);
   }
 });
 
 /** Worker-backed {@link downscaleIfNeeded}. Returns the untouched bytes when already under the cap. */
 export const downscaleIfNeededAsync = (file: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> => inTurn(async () => {
-  if (!ensurePool()) { fallbacks++; return downscaleIfNeeded(file, maxDim, mime, thumbDim); }
+  if (!ensurePool()) { countBakeFallback(); return downscaleIfNeeded(file, maxDim, mime, thumbDim); }
   try {
     const r = await call<BakedMaster>({ kind: "downscale", file, maxDim, mime, thumbDim });
     if (!r.blob) throw new Error("bake-worker produced no downscaled master");
     return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
   } catch {
-    fallbacks++;
+    countBakeFallback();
     return downscaleIfNeeded(file, maxDim, mime, thumbDim);
   }
 });
