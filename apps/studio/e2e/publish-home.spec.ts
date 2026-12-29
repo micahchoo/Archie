@@ -26,7 +26,7 @@ test.setTimeout(90_000);
 
 const openPublish = async (page: Page) => {
   await page.locator(".publish-signal").click();
-  return page.getByRole("dialog", { name: "Publish" });
+  return page.getByRole("dialog");
 };
 
 /** Open Publish on a fork that was published by an older Archie. */

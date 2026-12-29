@@ -56,7 +56,7 @@ test("each step of Publish and Export keeps its title and buttons in view", asyn
   await dialog.getByRole("button", { name: "Back" }).click();
   await toCopies(dialog);
   await expectHeld(dialog, "Give it to somebody", "Back");
-  await expect(dialog).toBeFocused(); // the button that led here is gone
+  await expect(dialog.getByRole("heading", { name: "Give it to somebody" })).toBeFocused(); // the button that led here is gone
 });
 
 test("Add a field starts with the common fields, and finds one by its everyday name", async ({ page }) => {
@@ -70,7 +70,7 @@ test("Add a field starts with the common fields, and finds one by its everyday n
   await expect(options.first()).toContainText("Spatial Coverage");
 });
 
-/** One title, one × at its right, and the focus inside. `held` names what has the focus when it is not the ×; null is the window itself. */
+/** One title, one × at its right, and the focus inside. `held` names what has the focus when it is not the ×; null is the title. */
 async function expectOneHead(page: Page, name: string | RegExp, held?: string | RegExp | null) {
   const dialog = page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name }));
   await expect(dialog.getByRole("heading", { level: 2 })).toHaveCount(1);
@@ -84,7 +84,7 @@ async function expectOneHead(page: Page, name: string | RegExp, held?: string | 
   expect(at.afterTitle, "× is at the right of the title").toBeGreaterThanOrEqual(0);
   expect(at.fromRight, "× is in the corner").toBeLessThan(28);
   expect(at.fromTop, "× is in the corner").toBeLessThan(28);
-  await expect(held === undefined ? close : held === null ? dialog : dialog.getByLabel(held).or(dialog.getByRole("button", { name: held }))).toBeFocused();
+  await expect(held === undefined ? close : held === null ? dialog.getByRole("heading", { level: 2 }) : dialog.getByLabel(held).or(dialog.getByRole("button", { name: held }))).toBeFocused();
   await expect(page.locator(".canvas-scrim")).toHaveCSS("background-color", "rgba(23, 38, 27, 0.45)");
   await close.click();
   await expect(dialog).toHaveCount(0);
@@ -109,9 +109,9 @@ test("every window has one head: its title, and × in the corner", async ({ page
 
   await page.goto("/studio/#/");
   await page.locator(".publish-signal").click();
-  await expectOneHead(page, "Publish");
+  await expectOneHead(page, "What do you want to do?");
   await openExport(page);
-  await expectOneHead(page, "Publish", null);
+  await expectOneHead(page, "Export a copy", null);
   await page.getByRole("button", { name: /Save to disk/ }).click();
   await expectOneHead(page, "Save your library", /File name/);
   await page.getByRole("button", { name: "Library", exact: true }).click();

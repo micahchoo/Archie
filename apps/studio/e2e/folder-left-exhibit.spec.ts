@@ -10,7 +10,7 @@ test("the finished screen names an exhibit that is deleted and still in the fold
     localStorage.setItem("archie.displayName.v1", "Tester");
     (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true });
   });
-  const dialog = page.getByRole("dialog", { name: "Publish" }), left = dialog.locator("[data-left]");
+  const dialog = page.getByRole("dialog"), left = dialog.locator("[data-left]");
   const writeSite = async () => {
     await openExport(page);
     await dialog.locator('[data-export="folder-viewer"]').click();

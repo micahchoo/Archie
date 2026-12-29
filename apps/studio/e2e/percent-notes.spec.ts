@@ -184,7 +184,7 @@ test("notes in percent stay with the others through a move, an address, each cop
     await inStudio(page, "sheets", "two");
   });
 
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await test.step("a website, and the embed on another page", async () => {
     await page.goto("/studio/#/sheets");
     await page.evaluate(() => sessionStorage.setItem("folder", "yes"));

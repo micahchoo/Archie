@@ -101,7 +101,7 @@ try {
   assert.equal(await title.inputValue(), "Renamed just before the reload");
   await page.getByRole("list", { name: "Notes on this item" }).getByText("Written just before the reload").waitFor();
   await page.getByRole("button", { name: "Publish library", exact: true }).click();
-  await page.getByRole("dialog", { name: "Publish" }).waitFor();
+  await page.getByRole("dialog").waitFor();
   console.log("  [PASS] Reload keeps the edits, returns to the same place, and Publish opens");
 
   // The reader's files are data to Studio, so Vite raises nothing for them. A site must not go out without them.
@@ -111,7 +111,7 @@ try {
     for await (const name of (await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true })).keys()) names.push(name);
     return names;
   });
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   readerGone = true;

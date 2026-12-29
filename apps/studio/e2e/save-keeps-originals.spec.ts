@@ -75,7 +75,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
   await other.locator("button.card").filter({ hasText: "photos" }).first().click();
   await other.getByRole("button", { name: /^1 turned\b/ }).click();
   await openExport(other);
-  const dialog = other.getByRole("dialog", { name: "Publish" });
+  const dialog = other.getByRole("dialog");
   const share = async (withOriginals: boolean) => {
     await dialog.locator('[data-export="zip"]').click();
     const box = dialog.getByRole("checkbox", { name: /Include your original photos/ });

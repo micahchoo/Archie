@@ -45,7 +45,7 @@ const inEach = (slug: string) => ["assets/my-own.pdf", "assets-thumb/me.png", "c
 test("a website that is written again", async ({ page }) => {
   test.setTimeout(120_000);
   await choose(page, "site-out");
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   const writeSite = async () => {
     await openExport(page);
     await dialog.locator('[data-export="folder-viewer"]').click();

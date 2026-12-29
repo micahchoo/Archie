@@ -8,9 +8,9 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 
-  let { title, id, onback, onclose }: {
+  let { title, id = "dialog-title", onback, onclose }: {
     title: string;
-    /** For the dialog's aria-labelledby. */
+    /** For the dialog's aria-labelledby. One window is open at a time, so one id does for all. */
     id?: string;
     /** To the step before this one. */
     onback?: (() => void) | undefined;
@@ -21,6 +21,11 @@
 
 <div class="head">
   {#if onback}<button type="button" class="back" onclick={onback} aria-label="Back" title="Back"><Icon of={icon.arrowLeft} /></button>{/if}
-  <h2 {id}>{title}</h2>
+  <!-- It takes the focus when a step of the window ends and its buttons go (Publish). -->
+  <h2 {id} tabindex="-1">{title}</h2>
   {#if onclose}<button type="button" class="close-x" onclick={onclose} aria-label="Close" title="Close"><Icon of={icon.close} /></button>{/if}
 </div>
+
+<style>
+  h2:focus { outline: none; }
+</style>

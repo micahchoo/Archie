@@ -30,7 +30,7 @@ const hide = async (page: Page, slug: string, label: string) => {
   await page.getByRole("group", { name: "Items — reading order" }).getByRole("button", { name: new RegExp(label) }).first().click();
   await page.getByLabel("This item and its notes").getByRole("checkbox", { name: "Hide from visitors" }).check();
 };
-const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Publish" });
+const dialogOf = (page: Page) => page.getByRole("dialog");
 /** Each site in the folder that the person chose, and the labels that are in it. */
 const sites = (page: Page) => page.evaluate(async () => {
   const found: Record<string, boolean> = {}, root = await (await navigator.storage.getDirectory()).getDirectoryHandle("Documents", { create: true });

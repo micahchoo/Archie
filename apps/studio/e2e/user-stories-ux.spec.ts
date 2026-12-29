@@ -132,7 +132,7 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await expectNoteSaved(page, text);
 
   await openExport(page);
-  const dialog = page.getByRole('dialog', { name: 'Publish' });
+  const dialog = page.getByRole('dialog');
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
   await dialog.getByText('1 cited link has nowhere to go').click();
   await expect(dialog.getByRole('listitem')).toContainText('to lost');
@@ -157,7 +157,7 @@ test('a kept copy of an example links to itself, keeps its whole-image notes, an
   await page.goto('/studio/#/voynich-rosettes-copy/o/ex-voynich.o9');
   await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Of it all');
   await openExport(page);
-  const dialog = page.getByRole('dialog', { name: 'Publish' });
+  const dialog = page.getByRole('dialog');
   await Promise.all([page.waitForEvent('download'), dialog.locator('[data-export="single-file"]').click()]);
   // Only the link to the other example, which the copy cannot mend. It also shows that the whole-image note is in the export.
   await dialog.getByText('1 cited link has nowhere to go').click();

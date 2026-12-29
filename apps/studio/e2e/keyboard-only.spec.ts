@@ -2,7 +2,7 @@
 // gets is read by role and name. Only the way to the page can have clicks.
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { openPlaces, toPage } from "./exhibit-pages.js";
+import { openExport, openPlaces, toPage } from "./exhibit-pages.js";
 import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
 import { listen } from "./listen.js";
@@ -318,6 +318,24 @@ test("in forced colours the tool in the hand looks different from the other", as
   expect(await look("Box")).toBe(await look("Outline"));
   await enterOn(page, page.getByRole("button", { name: "Outline", exact: true }));
   expect(await look("Outline")).not.toBe(await look("Box"));
+});
+
+test("each window of Export has the name of its heading, and its end is told", async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; }); // a download, which can be seen here
+  await forkExample(page);
+  await openExport(page);
+  const named = (name: string) => page.getByRole("dialog", { name, exact: true });
+  await expect(named("Export a copy")).toBeVisible();
+  await enterOn(page, page.locator('[data-export="zip"]'));
+  await expect(named("Share a working copy")).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await enterOn(page, page.getByRole("button", { name: "Save copy" }));
+  await saved;
+  await expect(named("Your working copy is saved.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your working copy is saved." })).toBeFocused();
+  // The heading is before the first button: the way back from there does not leave the window either.
+  await page.keyboard.press("Shift+Tab");
+  expect((await focused(page)).dialog).toBe(true);
 });
 
 test("the windows Save and Move say what they warn of when they open", async ({ page }) => {

@@ -273,7 +273,7 @@ test("a read-only tab can preview the exhibit and export a copy", async ({ conte
   await b.keyboard.press("Escape");
 
   await openExport(b);
-  const surface = b.getByRole("dialog", { name: "Publish" });
+  const surface = b.getByRole("dialog");
   await surface.locator('[data-export="zip"]').click();
   await Promise.all([b.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
   await expect(takeOver(b)).toBeVisible(); // it did not take the other tab's place

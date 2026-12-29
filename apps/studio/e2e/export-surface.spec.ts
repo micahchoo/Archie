@@ -154,13 +154,13 @@ test("a backup is Studio's own save", async ({ page }) => {
   await seedIdentity(page);
   await removeFolderPicker(page); // Save then asks for a file name, in a dialog that can be seen here
   await openPublishOnAFork(page);
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Back" }).click();
   await dialog.getByRole("button", { name: /^Keep a copy/ }).click();
   await expect(dialog.locator("[data-export]")).toHaveCount(2);
   await dialog.locator('[data-export="save"]').click();
   await expect(page.getByRole("dialog", { name: "Save your library" })).toBeVisible();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(1); // and the other one is gone
 });
 
 test("the link and the code wait for an address, and a deposit copy is a real BagIt bag", async ({ page }) => {

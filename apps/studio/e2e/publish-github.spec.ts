@@ -46,7 +46,7 @@ async function ownExhibit(page: Page) {
 }
 const openPublish = async (page: Page) => {
   await page.getByRole("button", { name: "Publish library" }).click();
-  return page.getByRole("dialog", { name: "Publish" });
+  return page.getByRole("dialog");
 };
 /** The three presses that lead a first publish to the GitHub steps. */
 async function toGitHub(page: Page) {
@@ -60,7 +60,7 @@ test("a first publish explains its three steps, and the next one needs only a to
   const github = await fakeGitHub(page);
   await ownExhibit(page);
   await openPublish(page);
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(/Nothing is sent yet/)).toBeVisible();
   await page.keyboard.press("Escape");
   await toGitHub(page);
@@ -255,7 +255,7 @@ test("a file that stops the publish is named alone, with the reason at the butto
 test("a copy of a library with no name of its own is named after its only exhibit", async ({ page }) => {
   await ownExhibit(page);
   await openExport(page);
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await dialog.locator('[data-export="zip"]').click();
   await expect(dialog.getByLabel(/^File name/)).toHaveValue("family-letters");
 });
@@ -270,7 +270,7 @@ test("an update that takes a deleted note off the site says that GitHub's histor
   await answer("git/trees/", { truncated: false, tree: wasThere });
   await ownExhibit(page);
   await toGitHub(page);
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Address of the repository").fill("https://github.com/e2e-tester/rosettes");
   await dialog.getByLabel("Access token").fill("not-a-real-token");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
