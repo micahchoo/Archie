@@ -163,6 +163,9 @@ export interface PublishOptions {
    * (`publish/own-files.ts`). ABSENT = each file is written, so a Save repairs all. {@link incremental} has it always.
    */
   leaveSame?: true;
+  /** A name for this write. It is in the folder while the write runs, and after one that stopped, so that whoever comes next
+   *  knows whose it is (`by` in `publish/own-files.ts`). A tree that is complete does not have it. */
+  savedBy?: string;
   /**
    * Orphan pruning (spike-0002) — DELETE these stale entries. DECOUPLED from `incremental` on purpose:
    * a full republish overwrites but never removes, so removals must run on BOTH the incremental hot path
@@ -774,7 +777,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const hashing = opts.fixity === true ? new HashingFilesystem(sink) : null;
   // Every write and every removal below goes through it, so each file that Archie did not make stays (ADR-0029).
   // An autosave leaves each file that the folder has already. Not with checksums: a file that is not written gets no sum.
-  const own = await OwnFiles.open(hashing ?? sink, sink, { leavesSame: (opts.leaveSame === true || inc !== undefined) && !hashing });
+  const own = await OwnFiles.open(hashing ?? sink, sink, { leavesSame: (opts.leaveSame === true || inc !== undefined) && !hashing, by: opts.savedBy });
   const fs: Filesystem = own;
   const src = fsJsonSource(fs); // for the incremental recover-from-existing-manifest path
   const root = await fs.root();

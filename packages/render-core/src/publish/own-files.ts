@@ -48,6 +48,11 @@ export interface OwnList {
   files: Record<string, number | number[]>;
   /** `a/photo.jpg_files/*.jpeg` → its tiles. */
   tiles: Record<string, Grid>;
+  /** In the second list: whose write it is, as the caller names itself. The first list is public in a website and has it never. */
+  by?: string;
+  /** In the second list of a write that has a name, from just before the first list is written: the generation that this one
+   *  then has. So a first list that came from another computer beside it is seen (`hasOthersWork`). */
+  next?: string;
   /** Written over by a write that stopped, so the next one says it. */
   changed?: string[];
 }
@@ -115,6 +120,7 @@ export class OwnFiles implements Filesystem {
   private readonly doubted = new Set<string>();
   private readonly isNew = new Map<string, Promise<boolean>>(); // nobody else's file can be in a new directory
   private generation: string | undefined;
+  private next: string | undefined;
   private readonly generations = new Set<string | undefined>(); // of the lists that were there
   private isToSave = false; // the last write stopped, or made no list, so the list on the disk is not that of the tree
   /** An older Archie wrote since the list was made, so another size says nothing about the person. */
@@ -124,7 +130,7 @@ export class OwnFiles implements Filesystem {
   private listIsTheirs = false;
   private journal: boolean;
 
-  private constructor(private readonly top: FsDirectory, private readonly disk: FsDirectory, once: boolean, private readonly leavesSame: boolean) { this.journal = !once; }
+  private constructor(private readonly top: FsDirectory, private readonly disk: FsDirectory, once: boolean, private readonly leavesSame: boolean, private readonly by?: string) { this.journal = !once; }
 
   /** `sink` is the tree itself, and `fs` the same one with the layers that see what is written. The second list goes to
    *  `sink`, because it is not part of the tree.
@@ -133,7 +139,7 @@ export class OwnFiles implements Filesystem {
    *  read. It looks at the file at each save and remembers nothing. A text is read whole, so one that something else
    *  changed, also to the same size or with an old time, is written. Of a picture it reads only the end ({@link endsAs}), but
    *  all of one that {@link doubts} names. */
-  static async open(fs: Filesystem, sink: Filesystem, opts: { leavesSame?: boolean } = {}): Promise<OwnFiles> {
+  static async open(fs: Filesystem, sink: Filesystem, opts: { leavesSame?: boolean; by?: string | undefined } = {}): Promise<OwnFiles> {
     return (await OwnFiles.read(fs, sink, { ...opts, adopts: true })).own;
   }
   /** The files of `sizes` (path → size) that Archie did not make, for a tree that is far away: it reads only the two files
@@ -150,8 +156,8 @@ export class OwnFiles implements Filesystem {
     return { theirs: [...sizes.keys()].filter(isTheirs), certain };
   }
   /** `adopts`: may it read the whole tree when the list is not good? */
-  private static async read(fs: Filesystem, sink: Filesystem, { leavesSame = false, adopts: mayAdopt }: { leavesSame?: boolean; adopts: boolean }): Promise<{ own: OwnFiles; certain: boolean }> {
-    const own = new OwnFiles(await fs.root(), await sink.root(), sink.writeOnce === true, leavesSame);
+  private static async read(fs: Filesystem, sink: Filesystem, { leavesSame = false, by, adopts: mayAdopt }: { leavesSame?: boolean; by?: string | undefined; adopts: boolean }): Promise<{ own: OwnFiles; certain: boolean }> {
+    const own = new OwnFiles(await fs.root(), await sink.root(), sink.writeOnce === true, leavesSame, by);
     let empty = true;
     for await (const { name } of own.top.entries()) if (!SYSTEM_FILE.test(name)) { empty = false; break; }
     own.isNew.set("", Promise.resolve(empty));
@@ -373,6 +379,7 @@ export class OwnFiles implements Filesystem {
     if (!isSite && this.isToSave) await this.forgetWhatIsGone();
     for (const [key, pyramid] of this.gridsNow) if (isSite) this.grids.set(key, pyramid);
     for (const [key, slug] of this.folders) if (!await this.findDir([slug])) this.folders.delete(key);
+    if (this.by !== undefined && generation !== this.generation) { this.next = generation; await this.announce(); }
     this.generation = generation;
     if (!this.listIsTheirs) await this.writeList(OWN_LIST_FILE, this.sizes, this.grids);
   }
@@ -452,10 +459,12 @@ export class OwnFiles implements Filesystem {
   private async writeList(name: string, sizes: Sizes, grids: Grids): Promise<void> {
     const sorted = <T>(all: [string, T][]) => Object.fromEntries(all.sort(([a], [b]) => (a < b ? -1 : 1)));
     const list: OwnList = {
-      format: "archie-files", version: 1, ...(this.generation !== undefined ? { generation: this.generation } : {}),
+      format: "archie-files", version: 1, ...(name === NEW_LIST_FILE && this.by !== undefined ? { by: this.by } : {}), // at the top: a list that was cut short still has it
+      ...(this.generation !== undefined ? { generation: this.generation } : {}),
       exhibits: [...this.folders.values()].sort(),
       files: sorted([...sizes.values()].filter(({ path }) => !AFTER_LIST.has(path)).map(({ path, sizes }) => [path, sizes.length === 1 ? sizes[0]! : sizes])),
       tiles: sorted([...grids.values()].map(({ path, grid }) => [path, grid])),
+      ...(name === NEW_LIST_FILE && this.next !== undefined ? { next: this.next } : {}),
       ...(name === NEW_LIST_FILE && this.changed.size > 0 ? { changed: [...this.changed] } : {}),
     };
     const w = await (await (name === NEW_LIST_FILE ? this.disk : this.top).getFile(name, { create: true })).writable();
