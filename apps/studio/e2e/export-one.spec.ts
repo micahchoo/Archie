@@ -147,3 +147,78 @@ test("in the window of the file for visitors, the warning and the size follow th
   await expect(dialog.getByRole("radio", { name: "This exhibit: Letters" })).toBeChecked();
   await expect(left).toBeVisible(); // the choice for the other copies is as it was
 });
+
+test("a file for visitors that failed after its window was closed comes back with its exhibits, and the next file has them", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("archie.displayName.v1", "E2E Tester"); delete (window as any).showSaveFilePicker; });
+  await newExhibit(page, "Old cuttings", "mill");
+  await newExhibit(page, "Letters", "envelope");
+  await page.goto("/studio/#/letters/about");
+  await page.getByRole("textbox", { name: "Description" }).fill("See [the mill](archie:old-cuttings/)");
+  const dialog = page.getByRole("dialog"), other = dialog.getByRole("checkbox", { name: "Old cuttings" });
+  const left = dialog.getByText("1 link to an exhibit that is not in the copy"), size = dialog.locator(".lede"), save = dialog.getByRole("button", { name: "Save file" });
+  const openWindow = async () => { await openExport(page); await dialog.locator('[data-export="visitors"]').click(); };
+  await openWindow();
+  await expect(left).toBeVisible();
+  await other.check();
+  await expect(left).toHaveCount(0);
+  await page.evaluate(() => {
+    const { getFile } = FileSystemFileHandle.prototype, held = new Promise<void>((go) => { (window as any).go = go; });
+    FileSystemFileHandle.prototype.getFile = async function () { await held; return getFile.call(this); };
+    const make = URL.createObjectURL;
+    URL.createObjectURL = (of) => { if ((window as any).breaks) throw new Error("There is no space for the file."); return make(of); };
+    (window as any).breaks = true;
+  });
+  await save.click();
+  await expect(dialog.getByRole("button", { name: "Saving…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await openExport(page); // the button leads back to the work, and this look is about its exhibits
+  await expect(size).toContainText("for the whole library.");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (window as any).go());
+  await expect(page.getByText("Archie couldn't save your copy. There is no space for the file.")).toBeVisible();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(dialog.getByText("There is no space for the file.")).toBeVisible();
+  await expect(other).toBeChecked();
+  await expect(size).toContainText("for the whole library.");
+  await expect(dialog.locator("[data-names]")).toHaveCount(0); // there are no notes
+  await other.uncheck();
+  await expect(left).toBeVisible();
+  await expect(size).toContainText("for “Letters”.");
+  await other.check();
+  await expect(left).toHaveCount(0);
+  await page.evaluate(() => { (window as any).breaks = false; });
+  await Promise.all([page.waitForEvent("download"), save.click()]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await openWindow();
+  await expect(other).toBeChecked();
+  await expect(dialog.locator("[data-as-last]")).toBeVisible();
+});
+
+test("the window of one exhibit's file still names that exhibit when it is opened again after the end", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("archie.displayName.v1", "E2E Tester"); delete (window as any).showSaveFilePicker; });
+  await newExhibit(page, "Old cuttings", "mill");
+  await newExhibit(page, "Letters", "envelope");
+  await openExport(page);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: "This exhibit: Letters" })).toBeChecked();
+  await page.evaluate(() => {
+    const { getFile } = FileSystemFileHandle.prototype, held = new Promise<void>((go) => { (window as any).go = go; });
+    FileSystemFileHandle.prototype.getFile = async function () { await held; return getFile.call(this); };
+  });
+  await dialog.locator('[data-export="single-file"]').click();
+  await expect(dialog.getByText("Making your file…")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/old-cuttings"; });
+  await expect(page.getByRole("heading", { level: 1, name: "Old cuttings" })).toBeVisible();
+  await openExport(page); // from the page of another exhibit
+  await expect(dialog.getByText("Making your file…")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const file = page.waitForEvent("download");
+  await page.evaluate(() => (window as any).go());
+  await file;
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(dialog).toContainText("It holds the exhibit “Letters”");
+});

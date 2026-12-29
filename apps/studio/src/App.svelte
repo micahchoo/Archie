@@ -3115,7 +3115,7 @@
     ondownload={p.download}
     ondownloadvisitors={p.downloadForVisitors}
     toKnow={p.toKnow}
-    only={p.only} about={p.about} onchoosepart={p.choosePart} ontick={p.tick} lastforvisitors={() => p.lastForVisitors}
+    only={p.only} about={p.about} onchoosepart={p.choosePart} ontick={p.tick} onresume={p.resume} lastforvisitors={() => p.lastForVisitors}
     onhidetoo={canWriteNow ? (same) => { hideThereToo(same); p.lookAgain(); } : undefined}
     onreview={(slug) => { p.close(); void openExhibit(slug).then((there) => { if (there && mayWrite()) reviewing = ""; }); }}
     onenterweb={p.openPublish}
