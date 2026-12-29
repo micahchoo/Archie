@@ -48,7 +48,12 @@ export async function writeHistoryPages(
   const hist = await dir.getDirectory("history", { create: true });
   const entries = Object.entries(history.pages).filter(([id]) => !only || only.has(id));
   const results = await Promise.allSettled(entries.map(([id, page]) => writeJson(hist, `${id}.json`, page)));
-  for (const result of results) if (result.status === "rejected") throw result.reason;
+  // A file is written beside the old one, so together they need room for all of them, and one at a time only for one.
+  for (const [i, result] of results.entries()) {
+    if (result.status === "fulfilled") continue;
+    if ((result.reason as Error | null)?.name !== "QuotaExceededError") throw result.reason;
+    await writeJson(hist, `${entries[i]![0]}.json`, entries[i]![1]);
+  }
   if (store === "published") await writeJson(hist, INDEX, history.index);
 }
 

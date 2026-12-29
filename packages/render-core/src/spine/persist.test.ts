@@ -67,6 +67,27 @@ describe("writeAnnotations / readAnnotations — disk round-trip over the Filesy
     expect(histEntries.filter((n) => n.endsWith(".json")).length).toBeGreaterThanOrEqual(3); // index + 2 notes
   });
 
+  it("a full device has room for one page at a time: all notes are stored, and only the page of current ones is not", async () => {
+    const { log } = buildLog(), root = await new MemoryFilesystem().root();
+    let writing = 0;
+    const full = () => new DOMException("full", "QuotaExceededError");
+    const tight = (dir: FsDirectory): FsDirectory => ({
+      getDirectory: async (name, o) => tight(await dir.getDirectory(name, o)), remove: (name) => dir.remove(name), entries: () => dir.entries(),
+      getFile: async (name, o) => {
+        const file = await dir.getFile(name, o);
+        return { readable: () => file.readable(), getFile: () => file.getFile(), size: () => file.size(), writable: async () => {
+          const w = await file.writable();
+          return {
+            write: async (data) => { if (name === "heads.json" || writing > 0) throw full(); writing++; await w.write(data); },
+            close: async () => { await w.close(); writing--; },
+          };
+        } };
+      },
+    });
+    await expect(writeAnnotations(tight(root), "working", log)).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect(sortByRev(await readAnnotations(root, "working"))).toEqual(sortByRev(log));
+  });
+
   it("the persisted heads page omits deleted notes and shows only current versions", async () => {
     const { log } = buildLog(); // note2 was deleted
     const fs = new MemoryFilesystem();
