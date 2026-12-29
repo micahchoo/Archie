@@ -10,7 +10,7 @@ const on = { cancelDrawing: vi.fn(), press: vi.fn(() => false), box: vi.fn() };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  document.body.innerHTML = `<div id="viewer"><svg class="a9s-osd-drawinglayer"></svg></div><button id="panel">Done</button><textarea></textarea>`;
+  document.body.innerHTML = `<div id="viewer"><div id="canvas" tabindex="0"><svg class="a9s-osd-drawinglayer"></svg></div></div><button id="panel">Done</button><textarea></textarea>`;
   svg = document.querySelector("svg")!;
   panel = document.querySelector("#panel")!;
   field = document.querySelector("textarea")!;
@@ -23,7 +23,7 @@ beforeEach(() => {
     viewerElementToImageCoordinates: (p: { x: number; y: number }) => ({ x: p.x * 2 + shift, y: p.y * 2 }),
     pointFromPixel: (p: DOMPoint) => Object.assign(p, { minus: (q: DOMPoint) => ({ x: p.x - q.x, y: p.y - q.y }) }), panBy: (pan = vi.fn()), zoomBy: vi.fn(), applyConstraints: vi.fn(),
   };
-  hands = createDrawingGestures({ element: document.querySelector("#viewer"), viewport, setMouseNavEnabled: (is: boolean) => { nav = is; } } as unknown as OpenSeadragon.Viewer, on);
+  hands = createDrawingGestures({ element: document.querySelector("#viewer"), canvas: document.querySelector("#canvas"), viewport, setMouseNavEnabled: (is: boolean) => { nav = is; } } as unknown as OpenSeadragon.Viewer, on);
   hands.setTool("rectangle");
 });
 afterEach(() => hands.destroy());
@@ -164,5 +164,27 @@ describe("Space", () => {
     key("keydown"); window.dispatchEvent(new Event("blur"));
     down(); up(60, 50);
     expect(on.box).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the keys of the picture", () => {
+  const press = (key: string) => {
+    const canvas = document.querySelector("#canvas")!;
+    let heard = false; // the viewer hears a key only while its navigation is on
+    canvas.addEventListener("keydown", () => { heard = nav; }, { once: true });
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    return heard;
+  };
+  it("work with a tool in the hand, and the next drag draws", () => {
+    down(); up(12, 12);
+    expect(nav).toBe(false);
+    for (const key of ["ArrowLeft", "+", "-", "0"]) expect(press(key), key).toBe(true);
+    expect(nav).toBe(false); // else a turn of the wheel would count twice
+    down(); up(60, 50);
+    expect(on.box).toHaveBeenCalledOnce();
+  });
+  it("wait while a box is being drawn", () => {
+    down();
+    expect(press("ArrowLeft")).toBe(false);
   });
 });
