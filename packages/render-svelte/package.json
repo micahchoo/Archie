@@ -13,6 +13,7 @@
     "./ReadCanvas.svelte": "./src/ReadCanvas.svelte",
     "./CloseMatches.svelte": "./src/CloseMatches.svelte",
     "./Status.svelte": "./src/Status.svelte",
+    "./BoxNumber.svelte": "./src/BoxNumber.svelte",
     "./NoteMark.svelte": "./src/NoteMark.svelte",
     "./Icon.svelte": "./src/Icon.svelte",
     "./icons": "./src/icons.ts",

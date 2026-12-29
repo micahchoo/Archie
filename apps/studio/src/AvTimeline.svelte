@@ -7,10 +7,10 @@
   // audio recording is its first row, so one place on the page is one time in every row.
   // Prior art: Audacity's label track (a waveform, its labels below, one ruler for both).
   import type { Snippet } from "svelte";
-  import { formatClock } from "@render/core";
-  import { noteRows, scaleTimes } from "./av-timeline.js";
+  import { formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, type MarkerPin } from "@render/core";
+  import { scaleTimes } from "./av-timeline.js";
 
-  interface TimedNote { id: string; start: number; end: number; label: string; colour: string }
+  interface TimedNote { id: string; start: number; end: number; label: string; colour: string; pin?: MarkerPin | undefined }
   let {
     duration,
     currentTime,
@@ -37,15 +37,15 @@
     waveform?: Snippet;
   } = $props();
 
-  const NARROWEST = 6; // px: a moment, or a short caption in a long recording
   const LABEL_FITS = 96; // px: below this a label is only its first letters
   const ROWS_HEIGHT = 104; // px: with many overlaps the rows get lower, the recording does not
   let width = $state(0);
 
   const at = (t: number) => Math.max(0, Math.min(100, (t / duration) * 100));
+  const narrowest = $derived(notes.some((n) => n.pin) ? NUMBERED_BAR : PLAIN_BAR);
   const px = (n: TimedNote) => ((Math.min(n.end, duration) - n.start) / duration) * width;
   const place = (r: { start: number; end: number }) => `left:${at(r.start)}%;width:${at(r.end) - at(r.start)}%`;
-  const rows = $derived(noteRows(notes, width ? (NARROWEST * duration) / width : 0));
+  const rows = $derived(noteRows(notes, width ? (narrowest * duration) / width : 0, duration || undefined));
   const rowCount = $derived(Math.max(1, ...rows.map((r) => r + 1)));
   const rowHeight = $derived(Math.min(26, ROWS_HEIGHT / rowCount));
   const times = $derived(scaleTimes(duration, width / 72));
@@ -72,10 +72,10 @@
         {#each notes as n, i (n.id)}
           {@const labelled = px(n) >= LABEL_FITS && rowHeight >= 20}
           <button type="button" class="bar" class:labelled class:sel={n.id === selected} aria-pressed={n.id === selected}
-            style={`left:min(${at(n.start)}%, calc(100% - ${NARROWEST}px));width:max(${NARROWEST}px, ${at(n.end) - at(n.start)}%);top:${rows[i]! * rowHeight}px;height:${rowHeight - 2}px;--note:${n.colour}`}
+            style={`left:min(${at(n.start)}%, calc(100% - ${narrowest}px));width:max(${narrowest}px, ${at(n.end) - at(n.start)}%);top:${rows[i]! * rowHeight}px;height:${rowHeight - 2}px;--note:${n.colour}`}
             title={`${formatClock(n.start)}–${formatClock(n.end)} · ${n.label}`}
             aria-label={`${n.label}, ${formatClock(n.start)} to ${formatClock(n.end)}`}
-            onclick={(e) => { e.stopPropagation(); onselect(n); }}>{#if labelled}{n.label}{/if}</button>
+            onclick={(e) => { e.stopPropagation(); onselect(n); }}>{#if n.pin && rowHeight >= 14}<b aria-hidden="true">{n.pin.text}</b>{/if}{#if labelled}{n.label}{/if}</button>
         {/each}
       {/if}
       </div>
@@ -102,6 +102,8 @@
   .tick { position: absolute; top: 0; bottom: 0; padding-left: var(--space-1); border-left: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; line-height: 1.375rem; color: var(--ink-canvas-secondary); }
   .rows { position: relative; cursor: pointer; }
   .bar { position: absolute; z-index: 1; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1; color: var(--ink-canvas-primary); background: color-mix(in srgb, var(--note) 28%, var(--surface-canvas-raised)); border: 1px solid var(--note); border-radius: var(--radius); cursor: pointer; }
+  .bar b { display: inline-block; min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+  .bar.labelled b { margin-right: var(--space-1); text-align: left; min-width: 0; }
   .bar.labelled { padding: 0 var(--space-2); }
   .bar:hover { background: color-mix(in srgb, var(--note) 45%, var(--surface-canvas-raised)); }
   .bar.sel { background: color-mix(in srgb, var(--note) 45%, var(--surface-canvas-raised)); border: 2px solid var(--ink-canvas-primary); z-index: 2; }

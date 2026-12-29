@@ -13,7 +13,8 @@
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
   import type { Snippet } from "svelte";
-  import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, parseMediaFragment, type Box, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, parseMediaFragment, type Box, type MarkerPin, type W3CAnnotation, type TimeRange } from "@render/core";
+  import BoxNumber from "@render/svelte/BoxNumber.svelte";
   import AvTimeline from "./AvTimeline.svelte";
   import { inWord, matches, typingInField } from "./shortcuts.js";
   import { modality } from "./modality.svelte";
@@ -68,8 +69,8 @@
     onimporterror?: (msg: string) => void;
     /** Save this item's captions as a file. Absent when it has none, so no control offers an empty file. */
     ondownloadcaptions?: ((format: "vtt" | "srt") => void) | undefined;
-    /** The colour of each note's reading, and its text without markup. */
-    marks: readonly { id: string; colour: string; label: string }[];
+    /** The colour of each note's reading, its number as in the list, and its text without markup. */
+    marks: readonly { id: string; colour: string; label: string; pin?: MarkerPin | undefined }[];
     /** The open section of the story, when it shows this recording. `start` is its time fragment. */
     section?: { start?: string; title: string } | null;
     /** Says which reading a new note or caption goes to. Absent when the exhibit has no readings to choose from. */
@@ -156,11 +157,11 @@
   let draftBox = $state<Box | null>(null); // while it is drawn
   let spatialDrag: { startX: number; startY: number; at: number } | null = null; // `at`: the box is about what the film showed then
   const frameBoxes = $derived.by(() => {
-    const out: { box: Box; sel: boolean }[] = [];
+    const out: { box: Box; sel: boolean; mark: (typeof marks)[number] | undefined }[] = [];
     for (const a of annotations) {
       const f = mediaFragmentOfAnnotation(a);
       if (f.box && f.time && currentTime >= f.time.start && currentTime <= (f.time.end ?? f.time.start)) {
-        out.push({ box: f.box, sel: a.id === selected });
+        out.push({ box: f.box, sel: a.id === selected, mark: marks.find((m) => m.id === a.id) });
       }
     }
     return out;
@@ -177,7 +178,7 @@
 
   const timedNotes = $derived.by(() => {
     const markOf = new Map(marks.map((m) => [m.id, m]));
-    const out: { id: string; start: number; end: number; label: string; colour: string }[] = [];
+    const out: { id: string; start: number; end: number; label: string; colour: string; pin?: MarkerPin | undefined }[] = [];
     for (const a of annotations) {
       const t = rangeOf(a);
       const m = markOf.get(a.id ?? "");
@@ -438,7 +439,7 @@
         <!-- Frame-draw overlay: ALWAYS the draw surface (draw-first) — drag draws a box. Boxes are PERCENT of
              the frame; saved boxes show only during their time window (donor). -->
         <div class="frame-overlay" bind:this={overlayEl} role="presentation" onmousedown={overlayDown} onmousemove={overlayMove}>
-          {#each frameBoxes as fb}<div class="frame-box" class:sel={fb.sel} style={`left:${fb.box.x}%;top:${fb.box.y}%;width:${fb.box.w}%;height:${fb.box.h}%`}></div>{/each}
+          {#each frameBoxes as fb}<div class="frame-box" class:sel={fb.sel} style={`left:${fb.box.x}%;top:${fb.box.y}%;width:${fb.box.w}%;height:${fb.box.h}%`}></div>{#if fb.mark?.pin}<BoxNumber box={fb.box} look={{ colour: fb.mark.colour, shape: fb.mark.pin.shape }} text={fb.mark.pin.text} />{/if}{/each}
           {#if draftBox}<div class="frame-box draft" style={`left:${draftBox.x}%;top:${draftBox.y}%;width:${draftBox.w}%;height:${draftBox.h}%`}></div>{/if}
         </div>
       </div>

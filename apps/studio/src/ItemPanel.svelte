@@ -214,7 +214,7 @@
         aria-expanded={open} aria-controls={open ? `note-editor-${r.logicalId}` : undefined}
         onmouseenter={() => (vs.hoverNote = r.logicalId)} onmouseleave={() => (vs.hoverNote = null)}
         onclick={() => { if (open) onclose(); else onopen(r.logicalId); }}>
-        <NoteMark look={readingLook(r.reading, readings)} text={medium === "recording" ? "" : marks.get(r.logicalId) ?? ""} />
+        <NoteMark look={readingLook(r.reading, readings)} text={marks.get(r.logicalId) ?? ""} />
         <span class="words">
           {#if open}
             <span class="which">Note {numbers.get(r.logicalId)} of {model.notes.length}</span>

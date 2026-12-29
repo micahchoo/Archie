@@ -74,6 +74,7 @@ export * from "./publish/bag.js";
 // AV transcript adapter: WebVTT/SRT <-> supplementing time-range Notes (import + the Archie-bd0a export inverse).
 export * from "./av/transcript.js";
 export * from "./av/time.js";
+export * from "./av/note-rows.js";
 
 // Tag reads over internal Note records (ADR-0007).
 export * from "./query/filter.js";

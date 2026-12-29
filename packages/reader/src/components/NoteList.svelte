@@ -1,8 +1,8 @@
 <script lang="ts">
   // The notes of one item, for a picture, a recording and a narrative. A note opens in its own row, at full length,
   // so its words never take height from the picture.
-  import { formatClock, hasNumber, isLostOnMap, mediaFragmentOfAnnotation, NO_MARK_ON_MAP, noteLook, readingIdOf, stripMarkdown, type AObject, type Reading, type W3CAnnotation } from "@render/core";
-  import { opensTogether, type NoteGroup } from "../note-list.js";
+  import { formatClock, isLostOnMap, mediaFragmentOfAnnotation, NO_MARK_ON_MAP, readingIdOf, stripMarkdown, type AObject, type Reading, type W3CAnnotation } from "@render/core";
+  import { noteMarks, opensTogether, type NoteGroup } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import { bringIntoPane } from "../lib/bring-into-pane.js";
   import { focusedIn } from "../lib/focus.js";
@@ -10,14 +10,12 @@
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import OpenNote from "./OpenNote.svelte";
 
-  let { groups, surface, readings, item, pins = false, now = null, onnotehover }: {
+  let { groups, surface, readings, item, now = null, onnotehover }: {
     groups: NoteGroup[];
     surface: NoteSurface;
     readings: Reading[];
     /** What the notes are on. */
     item: AObject;
-    /** The picture has a mark for each note, with its number. A recording has none. */
-    pins?: boolean;
     /** The note that the recording is at. */
     now?: string | null;
     /** A row gained the pointer or the focus, so the host can show its mark. Null: it left. */
@@ -25,6 +23,7 @@
   } = $props();
 
   const uid = $props.id();
+  const marks = $derived(noteMarks(groups, readings));
   const total = $derived(groups.reduce((n, g) => n + g.notes.length, 0));
   /** The open note, with the one that it is compared with. */
   const opened = $derived(opensTogether(groups).find((notes) => notes.some((n) => n.id === surface.selected)) ?? []);
@@ -56,7 +55,7 @@
         <button type="button" class="note-row" aria-expanded={open} aria-current={open ? "true" : undefined}
           onclick={() => (open ? surface.close() : surface.open(note.id))}
           onfocus={() => onnotehover?.(note.id)} onblur={() => onnotehover?.(null)}>
-          <NoteMark look={noteLook(note, readings)} text={pins && hasNumber(!!readingIdOf(note), total) ? String(group.start + i + 1) : ""} />
+          <NoteMark {...marks.get(note.id)!} />
           {#if open}
             <span class="place" dir={who ? "auto" : undefined}>{who || navPosition(group.start + i, total, "note")}{#if time}{" · "}{time}{/if}</span><span class="shut">Close</span>
           {:else}

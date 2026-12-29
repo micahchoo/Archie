@@ -4,7 +4,7 @@
   import { transcriptTextOf, type AObject, type Reading, type RightsFields, type W3CAnnotation } from "@render/core";
   import { arrive } from "../lib/focus.js";
   import { createNoteSurface } from "../note-surface.svelte.js";
-  import { recordingGroups } from "../note-list.js";
+  import { noteMarks, recordingGroups } from "../note-list.js";
   import type { ReadingSession } from "../reading-session.svelte.js";
   import { useReader } from "../reader.svelte.js";
   import type { Steps } from "./CanvasStepper.svelte";
@@ -67,7 +67,7 @@
   <main>
     <!-- The name, the player and the map of the notes are one group. A film is a picture: its name is in the panel. -->
     {#if titled}<h1 dir="auto" use:arrive={arriving}>{object.label}</h1>{/if}
-    <MediaStage bind:this={stage} bind:now {object} {annotations} {surface} {initialSelected} {initialSeek} {onlocus} />
+    <MediaStage bind:this={stage} bind:now {object} {annotations} marks={noteMarks(groups, readings)} {surface} {initialSelected} {initialSeek} {onlocus} />
   </main>
   {#if hasPanel}<Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
     <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length} {arriving}>
