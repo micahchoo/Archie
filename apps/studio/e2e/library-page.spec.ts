@@ -333,3 +333,31 @@ test("a search from before that hides all exhibits says so, and one press brings
   await expect(search(page)).toBeFocused();
   await expect(page.locator('[data-exhibit^="big-"]')).toHaveCount(3);
 });
+
+test("Ctrl+Z says on the page what it took back and what the next one takes, also after the line was closed", async ({ page }) => {
+  await page.route("https://fixture.test/**", (route) => route.abort());
+  await seed(page, 2);
+  await page.getByRole("button", { name: /^All items/ }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const [i, tag] of ["mill", "river"].entries()) {
+    await page.locator(".tile").nth(i).click();
+    await page.getByRole("button", { name: "Add tags…" }).click();
+    await page.getByLabel("Tags (comma-separated)").fill(tag);
+    await page.getByRole("button", { name: /^Add to/ }).click();
+    await expect(page.getByText(new RegExp(`^Added “${tag}”`))).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.locator(".undo-card")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  const line = page.locator(".undo-card");
+  await expect(line.getByText(/^Undone: Added “river” to 2 items in 1 exhibit\. \S+ again takes back: Added “mill” to 1 item in 1 exhibit\.$/)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0); // its place had the newest act a moment ago
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(line.getByText("Undone: Added “mill” to 1 item in 1 exhibit.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.locator(".tile").first().click();
+  await expect(page.locator(".tile")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /^All items/ })).toBeVisible();
+  await expect(line).toHaveCount(0); // no news any more
+});

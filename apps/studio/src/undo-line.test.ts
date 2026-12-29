@@ -18,22 +18,41 @@ it("offers the newest act that still has something to take back, and does not as
   expect(asked).not.toContain("first");
 });
 
-it("shows nothing after an Undo until the next act, and a key can still take the older acts back", async () => {
+it("the library's line says what was undone and what the next ⌘Z takes back, without a button for that", async () => {
   const line = createUndoLine(() => true);
   const done: string[] = [];
   const act = (name: string, works = true) => ({ message: () => name, undo: async () => { done.push(name); return works; } });
   line.offer(act("first"));
   line.offer(act("second"));
   await line.undo();
-  expect(line.message).toBeNull();
-  expect(line.canUndo).toBe(true);
+  expect([line.message, line.tells, line.canUndo]).toEqual(["Undone: second. Ctrl+Z again takes back: first.", true, true]);
   await line.undo();
   expect(done).toEqual(["second", "first"]);
-  expect(line.canUndo).toBe(false);
+  expect([line.message, line.tells, line.canUndo]).toEqual(["Undone: first.", true, false]);
+  expect(undone.said).toBe(""); // the line is read out itself
   line.offer(act("third", false));
   expect(line.message).toBe("third");
   await line.undo();
   expect(line.message).toBe("third"); // it did not work
+});
+
+it("the library's line goes when it is dismissed, and ⌘Z still takes the acts back", async () => {
+  const line = createUndoLine(() => true), done: string[] = [];
+  const act = (name: string) => ({ message: () => name, undo: () => void done.push(name) });
+  line.offer(act("first"));
+  line.offer(act("second"));
+  line.dismiss();
+  expect([line.message, line.canUndo]).toEqual([null, true]);
+  await line.undo();
+  expect(line.message).toMatch(/^Undone: second\./);
+  line.dismiss();
+  expect([line.message, line.tells]).toEqual([null, false]);
+  await line.undo();
+  expect(done).toEqual(["second", "first"]);
+  line.offer(act("third"));
+  expect(line.message).toBe("third");
+  line.clear(); // another library, or the pictures are gone
+  expect([line.message, line.canUndo]).toEqual([null, false]);
 });
 
 it("the exhibit's line: an act has its place at once and its line later; the acts outlive the session, and a line that was dismissed", async () => {
@@ -73,16 +92,17 @@ it("the exhibit's line: an act has its place at once and its line later; the act
 
 it("after an Undo that left something, both lines say so until the next act, and have no Undo for it", async () => {
   const wire = createUndoWire(() => new AnnotationSession(asClientId("alice")), () => {});
-  for (const line of [createUndoLine(() => true), createExhibitLine(wire, () => true, () => {})]) {
+  for (const [line, first, last] of [[createUndoLine(() => true), "Undone: second. “Quay” keeps something. Ctrl+Z again takes back: first.", "Undone: third. Ctrl+Z again takes back: first."],
+    [createExhibitLine(wire, () => true, () => {}), "“Quay” keeps something.", null]] as const) {
     line.offer({ message: () => "first", undo: () => {} });
     line.offer({ message: () => "second", undo: () => {}, kept: () => "“Quay” keeps something." });
     expect(line.tells).toBe(false);
     await line.undo();
-    expect([line.message, line.tells]).toEqual(["“Quay” keeps something.", true]);
+    expect([line.message, line.tells]).toEqual([first, true]);
     line.offer({ message: () => "third", undo: () => {}, kept: () => null });
     expect([line.message, line.tells]).toEqual(["third", false]);
     await line.undo();
-    expect([line.message, line.tells]).toEqual([null, false]);
+    expect([line.message, line.tells]).toEqual([last, last !== null]);
   }
 });
 
@@ -91,13 +111,13 @@ it("says what was undone, when it is, and nothing when it did not work", async (
   let done!: () => void;
   line.offer({ message: () => "Moved 1 item.", undo: () => new Promise<boolean>((resolve) => { done = () => resolve(true); }) });
   const going = line.undo();
-  expect(undone.said).toBe("");
+  expect(line.message).toBeNull();
   done();
   await going;
-  expect(undone.said).toBe("Undone: Moved 1 item.");
+  expect(line.message).toBe("Undone: Moved 1 item.");
   line.offer({ message: () => "Deleted 1 exhibit.", undo: async () => false });
   await line.undo();
-  expect(undone.said).toBe("");
+  expect(line.message).toBe("Deleted 1 exhibit.");
 
   const session = new AnnotationSession(asClientId("alice")), wire = createUndoWire(() => session, () => {}), here = createExhibitLine(wire, () => true, () => {});
   let hidden = true;

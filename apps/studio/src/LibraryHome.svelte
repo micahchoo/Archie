@@ -102,6 +102,7 @@
     onmoveitems,
     loadnotes,
     imported = $bindable(null),
+    undoTells = false,
     ondelete,
     undoNote,
     onopenobject,
@@ -193,6 +194,8 @@
     ondelete: (slugs: string[]) => void;
     /** What was just deleted or changed, with its Undo. */
     undoNote?: Snippet | undefined;
+    /** It says what an Undo took back, and has no Undo itself. */
+    undoTells?: boolean;
     /** All-images wall click-through (Phase 3.2): open an object in ITS exhibit's editor. App owns the
      *  cross-exhibit navigation (openExhibit → object → editor); this only signals which object. */
     onopenobject: (slug: string, objId: string) => void;
@@ -535,7 +538,8 @@
   }
 
   // Folders that became exhibits, with the way back. A later act on this page has its own line, and takes its place.
-  $effect(() => { if (undoNote) imported = null; });
+  // Not what an Undo by the keys says: then the import is still here, and its line has the only Undo for it.
+  $effect(() => { if (undoNote && !undoTells) imported = null; });
   $effect(() => () => { imported = null; }); // whoever opens an exhibit can write in it, and this Undo would take that too
   function undoImported() {
     // Another library can have exhibits at the same addresses.
@@ -823,7 +827,7 @@
   {#snippet importedNote()}
     {#if imported}<UndoNote message={imported.message} onundo={imported.slugs.length > 0 ? undoImported : undefined} ondismiss={() => (imported = null)} />{/if}
   {/snippet}
-  <UndoLine note={opening ? undefined : undoNote ?? (imported ? importedNote : undefined)} />
+  <UndoLine note={opening ? undefined : imported && undoTells ? importedNote : undoNote ?? (imported ? importedNote : undefined)} />
   {#if libraryDragOver && !createOpen}
     <p class="drop-words">Drop photos, sound, film or a folder to make a new exhibit. Drop a library file to open it.</p>
   {/if}

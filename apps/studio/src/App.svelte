@@ -928,6 +928,7 @@
   const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
   /** What was deleted or changed in the library since it was opened. Only in memory, so a reload ends it. */
   const libraryActs = createUndoLine(() => canWriteNow);
+  $effect(() => { if (vs.view !== "library" && libraryActs.tells) libraryActs.dismiss(); }); // what an Undo did is no news when the author comes back
   async function takeImportBack(slugs: string[]) {
     const stay = await undoImport(slugs, {
       exhibits: () => lib.meta.exhibits,
@@ -2639,7 +2640,8 @@
   {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={moreOfHide(exhibitActs.message)} />{/if}
 {/snippet}
 {#snippet libraryUndo()}
-  {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.clear} more={moreOfHide(libraryActs.message)} />{/if}
+  <!-- Made again at each Undo: two acts can have the same words, and a screen reader reads only what changes. -->
+  {#key undone.turn}{#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.dismiss} more={moreOfHide(libraryActs.message)} />{/if}{/key}
 {/snippet}
 {#if movingItems.length > 0 && MoveItemsDialogLazy.current}
   <MoveItemsDialogLazy.current items={movingItems} exhibits={lib.meta.exhibits.filter((e) => !isTemplate(e.slug))} published={publishBaseFor(openLibrarySiteId()) !== ""}
@@ -2753,6 +2755,7 @@
     ondelete={(slugs) => (deletingSlugs = slugs)}
     loadnotes={(slugs) => loadLogs(false, slugs)}
     undoNote={libraryActs.message ? libraryUndo : undefined}
+    undoTells={libraryActs.tells}
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
