@@ -155,6 +155,7 @@ try {
   const times = {};
   /** Lose each stylesheet that `which` names: the first time, or for ever. Returns a new page and its count of loads. */
   const losing = async (which, forEver) => {
+    for (const context of browser.contexts()) await context.close(); // an earlier page can still ask for its later parts
     for (const name of Object.keys(times)) delete times[name];
     lost = (rel) => which(rel) && (times[rel] = (times[rel] ?? 0) + 1) > 0 && (forEver || times[rel] === 1);
     const page = await (await browser.newContext()).newPage();
