@@ -340,6 +340,7 @@
  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
  /* Done and Delete stay at the bottom edge while the form is longer than the panel. */
  .wadm-actions { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); background: var(--surface-paper-hover); }
+ :global(.low) .wadm-actions { position: static; } /* above-keyboard.ts */
  .save { min-height: 32px; padding: 0 var(--space-4); cursor: pointer; font: inherit; font-size: var(--text-ui-sm); font-weight: 500; background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm); }
  .save:hover { background: var(--accent-hover); }
  .del { min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font: inherit; font-size: var(--text-ui-sm); background: none; color: var(--semantic-error); border: 1px solid transparent; border-radius: var(--radius-sm); }

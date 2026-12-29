@@ -93,3 +93,24 @@ test.describe("on a phone", () => {
     await check("Library");
   });
 });
+
+test.describe("on a phone that lies on its side", () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test("with the keyboard open the words that are typed can be read", async ({ page }) => {
+    await keepExample(page, "about");
+    await toPage(page, "Items");
+    await page.locator("main [data-plate-id]").first().click();
+    await page.getByRole("button", { name: "Whole image" }).click();
+    const field = page.locator(".wadm textarea").first();
+    await field.tap();
+    await page.setViewportSize({ width: 844, height: 190 }); // what a phone's keyboard leaves
+    await page.keyboard.type("A letter from the coast");
+    await page.waitForTimeout(300);
+    // The first line of the field is on the screen, with nothing over it.
+    expect(await field.evaluate((n) => {
+      const box = n.getBoundingClientRect(), line = parseFloat(getComputedStyle(n).lineHeight), top = box.top + parseFloat(getComputedStyle(n).paddingTop);
+      return [top + 2, top + line - 2].every((y) => document.elementFromPoint(box.left + 40, y) === n);
+    })).toBe(true);
+  });
+});

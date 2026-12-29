@@ -3180,6 +3180,7 @@
     padding: 0 var(--panel-inset); scroll-padding: 6rem 0 4rem; /* clear of the held head, and of the row with Done */
     background: var(--surface-paper); color: var(--ink-paper-primary); border-left: 1px solid var(--border-canvas);
   }
+  :global(.low) .panel { scroll-padding: var(--space-2) 0; }
   /* The item's name reads as a title, and shows its field when it is wanted. */
   .item-name { flex: 1 1 10rem; min-width: 0; box-sizing: border-box; min-height: 32px; margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; line-height: 1.35; color: var(--ink-paper-primary); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); text-overflow: ellipsis; }
   .item-name:hover:not(:disabled) { border-color: var(--border-paper-emphasis); }
