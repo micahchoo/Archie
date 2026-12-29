@@ -202,7 +202,8 @@
     undoTells?: boolean;
     /** All-images wall click-through (Phase 3.2): open an object in ITS exhibit's editor. App owns the
      *  cross-exhibit navigation (openExhibit → object → editor); this only signals which object. */
-    onopenobject: (slug: string, objId: string) => void;
+    /** `noteId`: open this note of the item too. */
+    onopenobject: (slug: string, objId: string, noteId?: string) => void;
     /** Local display name (Archie-2bf1) — "" = anonymous/never chosen. The PERMANENT counterpart to the
      *  lazy IdentityPrompt: always editable here, never gated on a trigger. Persisted as archie.displayName.v1. */
     identity?: string;

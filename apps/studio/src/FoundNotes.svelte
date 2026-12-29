@@ -2,7 +2,7 @@
 /**
  * @surface gallery
  * @composes GalleryThumb
- * @constraint each row opens the item of the note; a note is changed there
+ * @constraint each row opens the note on its item, as on the Notes page; a note is changed there
  */
   // The notes that a search of the library found. A row reads as on the Notes page: what the note says, then where it is.
   import GalleryThumb from "./GalleryThumb.svelte";
@@ -14,7 +14,7 @@
     /** The item of a note, as it is in the library now. */
     itemOf: (note: LibraryNote) => GalleryImage;
     query: string;
-    onopenobject: (slug: string, objId: string) => void;
+    onopenobject: (slug: string, objId: string, noteId: string) => void;
   } = $props();
 </script>
 
@@ -22,7 +22,7 @@
   {#each notes as n (n.exhibitSlug + "/" + n.id)}
     {@const item = itemOf(n)}
     <li>
-      <button type="button" data-note-id={n.id} data-exhibit={n.exhibitSlug} data-object={item.objectId} onclick={() => onopenobject(n.exhibitSlug, item.objectId)}>
+      <button type="button" data-note-id={n.id} data-exhibit={n.exhibitSlug} data-object={item.objectId} onclick={() => onopenobject(n.exhibitSlug, item.objectId, n.id)}>
         <span class="picture"><GalleryThumb slug={item.exhibitSlug} source={item.source} mediaType={item.mediaType} tileSource={item.tileSource} alt="" /></span>
         <span class="words">
           <span class="text" dir="auto">{n.text ? excerpt(n.text, query) : "No text yet"}</span>

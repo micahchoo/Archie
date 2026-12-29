@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { makeWav } from "./wav.js";
 import { cpSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chooseFolder } from "./from-computer.js";
@@ -114,7 +115,27 @@ test("a word of a note, or of an item's details, finds the item; a press on the 
   await expect(note).toContainText("Harbour 1, 7 · Box 1");
   await note.click();
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("Harbour 1, 7");
-  await expect(page.getByText("lighthouse").first()).toBeVisible();
+  await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("The **lighthouse** keeper signed here"); // open, not only in the list
+});
+
+test("a note far down in a recording opens from the library's search at its time, and its row is in view", async ({ page }) => {
+  await page.route("https://fixture.test/**", (route) => (route.request().url().endsWith(".wav") ? route.fulfill({ contentType: "audio/wav", headers: { "Access-Control-Allow-Origin": "*" }, body: makeWav(8_000 * 300) }) : route.abort()));
+  await seed(page, 2);
+  await page.evaluate(async () => {
+    const store = await import("/studio/src/store.ts" as string), core = await import("/studio/@id/@render/core" as string), { BASE } = await import("/studio/src/seed-data.ts" as string);
+    const meta = await store.loadLibraryMeta();
+    Object.assign(meta.exhibits.find((e: { slug: string }) => e.slug === "big-1").objects[7], { source: "https://fixture.test/interview.wav", mediaType: "sound", duration: 300 });
+    await store.saveLibraryMeta(meta);
+    const notes = new core.AnnotationSession(core.asClientId("ada")), source = core.canvasIdFor(BASE, "big-1", "big-1-7");
+    for (let i = 0; i < 100; i++) notes.createNote({ target: { type: "SpecificResource", source, selector: { type: "FragmentSelector", value: `t=${i * 2},${i * 2 + 1}` } }, body: [{ type: "TextualBody", value: i === 90 ? "About marzipan" : `Line ${i}`, purpose: "commenting" }] });
+    await notes.save(await store.openExhibitAnnotationsDir("big-1"), { baseUrl: BASE });
+  });
+  await page.reload();
+  await search(page).fill("marzipan");
+  await page.getByRole("button", { name: /About marzipan/ }).click();
+  await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("About marzipan");
+  await expect(page.locator(".note-editor-region")).toBeInViewport();
+  await expect(page.locator(".clock, .time").filter({ hasText: "3:00" }).first()).toBeVisible();
 });
 
 test("on a phone the place of the work is said without a press, and all acts on the library are in one menu", async ({ page }) => {
