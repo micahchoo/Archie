@@ -11,3 +11,6 @@ export { aboveKeyboard } from "./above-keyboard.js";
 export { catchFirstLetters } from "./first-letters.js";
 export { keepMiddlePressOut } from "./middle-press.js";
 export { withLink } from "./note-links.js";
+// The captions of a recording, in and out.
+export { importTranscript } from "@render/core";
+export { captionFile, hasCaptions, saveCaptionFile } from "./caption-export.js";

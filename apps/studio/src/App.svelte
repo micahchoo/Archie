@@ -48,7 +48,7 @@
   import type { Filesystem } from "@render/core";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
-    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, smallPicture, thumbnailUrl,
+    timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, smallPicture, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     shownKeys,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
@@ -72,7 +72,7 @@
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
   import { addressOfTitle } from "./slug.js";
-  import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
+  import type { CaptionFormat } from "./caption-export.js";
   import { rightsOf } from "./rights-of.js";
   import { createBindingStore, type LoadedLibrary } from "./binding-store.svelte.js";
   // The view-state store (worklist 0.3 cut 3): the canonical editor cursor — view triple + selection +
@@ -2005,7 +2005,8 @@
   // (archie-av Q-1, advisor): each cue becomes a new note even if it overlaps existing ones — no
   // destructive replace, no heuristic merge. Format-agnostic (importTranscript's parser handles both).
   function onImportTranscript(text: string) {
-    const cued = importTranscript([], text, { source: vs.canvasId, lastEditor: author });
+    if (!EditorParts.current) return refuse("Archie is not ready yet. Wait a moment, then try again.");
+    const cued = EditorParts.current.importTranscript([], text, { source: vs.canvasId, lastEditor: author });
     const n = cued.length;
     const reading = rdg.newNoteReading();
     undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}), ...(reading !== undefined ? { reading } : {}) }); } });
@@ -2019,9 +2020,9 @@
     }
   }
 
-  const canDownloadCaptions = $derived.by(() => { void epochTick; return isAvCurrent && hasCaptions(undoWire.notes(), vs.canvasId); });
+  const canDownloadCaptions = $derived.by(() => { void epochTick; return isAvCurrent && !!EditorParts.current?.hasCaptions(undoWire.notes(), vs.canvasId); });
   function downloadCaptions(format: CaptionFormat) {
-    const slug = vs.currentSlug;
+    const slug = vs.currentSlug, { saveCaptionFile, captionFile } = EditorParts.current!; // or there is no button
     saveCaptionFile(captionFile(undoWire.notes(), { source: vs.canvasId, title: vs.current?.label ?? "", format }))
       .catch((e) => {
         console.error("Caption download failed", e);
