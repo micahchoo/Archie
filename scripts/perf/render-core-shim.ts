@@ -6,11 +6,12 @@
 // "Cannot read properties of undefined (reading 'bind')" at module-evaluation time — before any
 // bench code runs, so it can't be caught and the page never reports.
 //
-// The two modules below are what dzi-slicer.ts and bake.ts actually need, and both are runtime-pure
+// The modules below are what the slicer and the bake need, and all are runtime-pure
 // (dzi.ts's only import is `import type`; downscale.ts has none). So this narrows the import graph
 // WITHOUT substituting any measured code — sliceToDzi and the bake functions are still the real,
 // shipped implementations calling the real geometry.
 export * from "../../packages/render-core/src/geometry/dzi.ts";
 export * from "../../packages/render-core/src/geometry/downscale.ts";
 export * from "../../packages/render-core/src/concurrency.ts";
+export * from "../../packages/render-core/src/fs/lazy-file.ts";
 export type { DziTileSource } from "../../packages/render-core/src/iiif/resolve.ts";
