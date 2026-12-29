@@ -95,11 +95,29 @@ export async function olderSiteIn(fs: Filesystem, library: Library, mark?: strin
   }
 }
 
-/** Is `fs` itself a website with an item of this library? For when nothing proves that it is this library's: it can be the
- *  person's own, from an Archie that wrote no mark, and then it still shows what they hid or deleted since. */
-export async function hasLikeSite(fs: Filesystem, library: Library): Promise<boolean> {
-  const root = await fs.root();
-  return await isWebsite(fs) && await isLibrary(root) && await sharesItem(root, library, () => true);
+/** A website with items of this library that nothing proves to be this library's. `name`: of the folder, null = the chosen one. */
+export interface LikeSite {
+  name: string | null;
+  /** The items that are hidden now, and that it still shows. */
+  hidden: string[];
+  /** It is a website and nothing else, so the new one can take its place when the person says that it is theirs. */
+  canReplace: boolean;
+}
+/** Such websites in the chosen folder: that folder itself, and those that `placeInside` would name. One can be the person's own,
+ *  from an Archie that wrote no mark or from a browser that forgot it, and then it still shows what they hid or deleted since. */
+export async function likeSitesIn(fs: Filesystem, library: Library, mark?: string): Promise<LikeSite[]> {
+  const root = await fs.root(), base = `${folderNameFor(library.title ?? "")} website`, found: LikeSite[] = [];
+  for (let n = 0; ; n++) {
+    const name = n === 0 ? null : n === 1 ? base : `${base} ${n}`, dir = name === null ? root : await root.getDirectory(name).catch(() => null);
+    if (!dir) return found;
+    const there: Filesystem = { root: async () => dir };
+    if (!(await isWebsite(there)) || !(await isLibrary(dir)) || await isCopyOf(dir, library, mark) || !(await sharesItem(dir, library, () => true))) continue;
+    const hidden: string[] = [];
+    for (const { slug, objects } of library.exhibits) for (const { id, label, hidden: isHidden } of objects) {
+      if (isHidden && await dir.getDirectory(slug).then((d) => d.getDirectory("canvas")).then((d) => d.getDirectory(id)).then(() => true, () => false)) hidden.push(label);
+    }
+    found.push({ name, hidden, canReplace: await holdsSavedLibrary(there) === "no" });
+  }
 }
 
 /** What can be opened in a folder that is no library itself. A lone zip with a name of its own can be one too. */

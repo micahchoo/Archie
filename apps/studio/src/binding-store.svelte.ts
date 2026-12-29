@@ -369,6 +369,7 @@ export function createBindingStore(deps: BindingDeps) {
             return;
           }
           const fb = await placeIn(chosen, deps.library(), "library").catch((e: Error) => { s.error = e.message; throw e; });
+          if (!fb) return;
           // The new mirror has no removals: what was deleted while unbound was never written to this folder,
           // so an entry of that name there belongs to the user.
           bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);

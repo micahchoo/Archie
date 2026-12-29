@@ -2,6 +2,7 @@
 // Apart from export-surface.ts, because the save to a folder is part of the start of Studio: from there these
 // sentences would bring the sizes and prices of every destination into the first download (22 KB).
 import type { LeftExhibit } from "@render/core";
+import type { LikeSite } from "./folder-place.js";
 
 /** What the finished screen says of exhibits that are gone from the library and still in the folder of the site.
  *  Archie does not delete them: the folder is the author's. */
@@ -35,6 +36,10 @@ export const changedText = (paths: readonly string[], folder?: string): string =
 /** The site went into a new folder, and the one of an older Archie is still beside it. */
 export const olderSiteText = (folder: string): string =>
   `The older website in “${folder}” is still there, and it may still have what you deleted or hid. Do not put that folder online.`;
-/** The chosen folder is a website with the same items, and nothing says whose. Two people who kept one example have that. */
-export const likeSiteText = (folder: string): string =>
-  `“${folder}” already has a website with some of the same items, and Archie can't tell if it is yours. So it stays as it was, and the new website is in a folder inside it. If the old one is yours, it can still show what you deleted or hid: put only the new folder online.`;
+/** Beside the new website, or before it is made: a website that can be an earlier one of this library, and what it still shows. */
+export function likeSiteText({ name, hidden }: LikeSite, chosen: string): string {
+  const still = hidden.length === 0 ? "It can still show what you deleted or hid" : `It still shows ${someOf(hidden.map((l) => `“${l || "Untitled"}”`))}, which you hid`;
+  return `“${name ?? chosen}” has a website with items of this library. ${still}. Archie can't tell if it is yours.`;
+}
+/** After it was left as it was. */
+export const LIKE_SITE_STAYS = "So it stays as it was. Put only the new folder online.";
