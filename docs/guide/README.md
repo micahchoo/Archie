@@ -1,29 +1,37 @@
-# Archie — User Guide
+# Guide to Archie
 
-A walkthrough from your first exhibit to a published site or portable copy.
-Local authoring needs no account. Online publishing needs a destination, such as
-a static web host or GitHub Pages.
+Archie makes exhibits from pictures, recordings and maps. You write notes on them, and visitors read those notes in a
+web browser. You need no account to work with it. A finished exhibit is a set of files: you can put it on a website, or
+send it to somebody as one file.
 
-The guide uses **The Archie Library**, the sample library in Studio. Its Voynich
-exhibits show three approaches to the same manuscript:
+![An exhibit as visitors see it: a flower from an old manuscript, large, with the text of the narrative beside it.](../learn/assets/img/preview.webp)
 
-- **The Rosettes** focuses on one deep-zoom folio.
-- **The Whole Manuscript** presents a grid of objects.
-- **Reading the Unreadable** adds a narrative.
+New here? Do the tutorial first. In Archie, select the button with the question mark, then **Start the tutorial**. It
+takes you through one small exhibit, from your first picture to a file that you send to a friend.
 
-Open these examples in Studio as you read. Use **Keep a copy** before edits that
-you want to retain.
+This guide is for later. Each page is about one thing that you want to do.
 
-| # | Page | Task |
-|---|---|---|
-| 0 | [What is Archie?](00-what-is-archie.md) | See what a finished, published exhibit looks like |
-| 1 | [Your library](01-your-library.md) | Find your exhibits and start a new one |
-| 2 | [Inside an exhibit](02-inside-an-exhibit.md) | Arrange the objects a visitor will move through |
-| 3 | [Annotate an image](03-annotate-an-image.md) | Draw a region on a folio and attach a note |
-| 4 | [Annotate audio & video](04-annotate-audio-and-video.md) | Mark a moment in a recording and note it |
-| 5 | [Shape the story](05-shape-the-story.md) | Add readings, tags, and a narrative spine |
-| 6 | [Publish](06-publish.md) | Put the whole library online |
+| Page | What you can do after it |
+|---|---|
+| 1. [Start, and keep your work safe](01-start.md) | Make an exhibit, save it, and know what to do when something is wrong |
+| 2. [Add pictures, recordings and maps](02-add-media.md) | Bring in files, a link from a museum, or a map |
+| 3. [Put the items in order](03-items.md) | Name, sort, credit, turn and move your items |
+| 4. [Write notes](04-notes.md) | Write about a place in a picture, and connect notes |
+| 5. [Write notes on a recording](05-recordings.md) | Write about a moment in sound or film |
+| 6. [Tell a story](06-narrative.md) | Take visitors through the exhibit step by step |
+| 7. [Publish on the web](07-publish.md) | Put your library on a website, and change it later |
+| 8. [Send a copy, and work with somebody](08-copies.md) | Send a file, join two libraries, make a deposit |
+| 9. [Keep things private](09-private.md) | Know what visitors see, and hide what they must not see |
 
-Screenshots illustrate selected views and can show earlier interface layouts.
-The walkthrough text uses the current controls. See [delivery capabilities](../CAPABILITIES.md)
-for differences between browser, desktop, and reader workflows.
+Words in bold are on the screen in Archie.
+
+Five words come back on each page:
+
+- Your *library* is all that you have in Archie. It holds exhibits.
+- An *exhibit* is a set of items with a title.
+- An *item* is one picture, recording or map.
+- A *note* says something about an item, or about a part of it.
+- A *section* is one step of the story. All sections together are the *narrative*.
+
+What differs between Archie in a browser and Archie as an app on your computer is in
+[Archie delivery capabilities](../CAPABILITIES.md).

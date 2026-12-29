@@ -1,41 +1,37 @@
-// The tutorial's images must exist and stay small. A reader downloads every image on a slide page,
-// and Studio ships docs/learn inside the app (apps/studio/scripts/sync-learn.mjs), so one
-// full-size screenshot costs both. Plain node, no deps:
+// The pictures of the tutorial and the guide must exist, say in words what they show, and stay small: Studio ships
+// docs/learn inside the app (apps/studio/scripts/sync-learn.mjs), and a reader of the guide loads each picture of a page.
+// scripts/guide-pictures.mjs takes them. Plain node, no deps:
 //   node --test scripts/lib/*.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const LEARN = new URL("../../docs/learn/", import.meta.url);
-const MAX_BYTES = 500_000;
+const MAX_BYTES = 150_000, MAX_ALL = 904_000;
+const LEARN = new URL("../../docs/learn/", import.meta.url), GUIDE = new URL("../../docs/guide/", import.meta.url);
 
-/** Every <img> in the tutorial pages that loads a file from this repo. Commented-out markup is not shown, so it is skipped. */
-const images = readdirSync(LEARN)
-  .filter((page) => page.endsWith(".html"))
-  .flatMap((page) => {
-    const html = readFileSync(new URL(page, LEARN), "utf8").replace(/<!--[\s\S]*?-->/g, "");
-    return [...html.matchAll(/<img\b[^>]*>/gi)].map(([tag]) => {
-      const src = /\ssrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
-      assert.ok(src, `${page}: cannot read the src of ${tag}`);
-      return { page, src };
-    });
-  })
-  .filter(({ src }) => !/^([a-z][a-z\d+.-]*:|\/\/)/i.test(src))
-  .map(({ page, src }) => ({ page, src, file: fileURLToPath(new URL(src, new URL(page, LEARN))) }));
+const pagesIn = (dir, end) => readdirSync(dir).filter((page) => page.endsWith(end))
+  .map((page) => ({ page, at: new URL(page, dir), text: readFileSync(new URL(page, dir), "utf8").replace(/<!--[\s\S]*?-->/g, "") }));
+const images = [
+  ...pagesIn(LEARN, ".html").flatMap(({ page, at, text }) => [...text.matchAll(/<img\b[^>]*>/g)]
+    .map(([tag]) => ({ page, at, src: /\ssrc="([^"]+)"/.exec(tag)?.[1] ?? "", alt: /\salt="([^"]*)"/.exec(tag)?.[1] ?? "" }))),
+  ...pagesIn(GUIDE, ".md").flatMap(({ page, at, text }) => [...text.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)]
+    .map(([, alt, src]) => ({ page, at, src, alt }))),
+].map((image) => ({ ...image, file: fileURLToPath(new URL(image.src, image.at)) }));
+const size = ({ file }) => (existsSync(file) ? statSync(file).size : 0);
+const named = ({ page, src }) => `${page}: ${src}`;
 
-test("the tutorial pages have local images to check", () => {
-  assert.ok(images.length > 0, "found no local <img> in docs/learn/*.html, so this file checks nothing");
+test("there are pictures to check, in the tutorial and in the guide", () => {
+  assert.ok(images.some((i) => i.page.endsWith(".html")) && images.some((i) => i.page.endsWith(".md")));
 });
-
-test("every tutorial image exists", () => {
-  const missing = images.filter(({ file }) => !existsSync(file)).map(({ page, src }) => `${page}: ${src}`);
-  assert.deepEqual(missing, []);
+test("every picture exists", () => {
+  assert.deepEqual(images.filter(({ file }) => !existsSync(file)).map(named), []);
 });
-
-test(`every tutorial image is at most ${MAX_BYTES} bytes`, () => {
-  const heavy = images
-    .filter(({ file }) => existsSync(file) && statSync(file).size > MAX_BYTES)
-    .map(({ page, src, file }) => `${page}: ${src} is ${statSync(file).size} bytes`);
-  assert.deepEqual(heavy, []);
+test("every picture says in words what it shows", () => {
+  assert.deepEqual(images.filter(({ alt }) => alt.length < 20).map(named), []);
+});
+test(`no picture is over ${MAX_BYTES} bytes, and all together are not over ${MAX_ALL}`, () => {
+  assert.deepEqual(images.filter((i) => size(i) > MAX_BYTES).map(named), []);
+  const all = [...new Map(images.map((i) => [i.file, size(i)])).values()].reduce((n, one) => n + one, 0);
+  assert.ok(all <= MAX_ALL, `${all} bytes together`);
 });
