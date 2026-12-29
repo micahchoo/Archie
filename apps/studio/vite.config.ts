@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, type PluginOption } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { smallerOpenSeadragon } from "../viewer/openseadragon-parts.mjs";
 import { readerFiles } from "./reader-files.js";
 
 // Studio = Svelte SPA (ADR-0002 / Q-2). Single-page; publish step emits the static Viewer.
@@ -30,7 +31,7 @@ const rootRedirect: PluginOption = {
 
 export default defineConfig({
   base: "/studio/",
-  plugins: [readerFiles(), svelte(), rootRedirect],
+  plugins: [readerFiles(), svelte(), rootRedirect, smallerOpenSeadragon()],
   resolve: { alias: { pako: fileURLToPath(new URL("src/tiff-inflate.ts", import.meta.url)) } }, // that file says why
   build: {
     // Not served, and not read by the app: the manifest exists so `scripts/bundle-size.mjs` can walk
