@@ -310,6 +310,58 @@ describe("the same notes from a file again", () => {
   });
 });
 
+describe("notes from a file for a picture that was turned here (ADR-0033)", () => {
+  const start = (kind: "csv" | "wadm", answer: () => boolean = () => true) => {
+    const asked: [readonly string[], number][] = [], waits: unknown[] = [];
+    const { ctx, notes, exhibits, switchTo } = makeCtx({
+      confirmTurned: async (labels, n) => { asked.push([labels, n]); return answer(); },
+      addPendingNotes: (all) => { waits.push(...all); return all.length; },
+    });
+    const item = (id: string, label: string, turned?: 1) => ({ id, label, source: "/m.png", width: 100, height: 100, ...(turned ? { turned } : {}) });
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [item("map", "Map of 1890", 1), item("plan", "Plan", 1), item("flat", "Letter")] } as unknown as ExhibitMeta);
+    switchTo("a");
+    const session = new AnnotationSession(() => asClientId("alice")), wire = createUndoWire(() => session, () => {});
+    Object.assign(ctx, { session: () => wire, canvasIdOf: (id: string) => `https://example.org/canvas/${id}` });
+    const flows = createIngestFlows(ctx);
+    const put = (...on: string[]) => kind === "csv"
+      ? flows.importNotesCsv(new File([`object,comment,x,y,w,h\n${on.map((id, i) => `${id},n${i},1,10,20,20`).join("\n")}\n`], "n.csv"))
+      : flows.importNotesWadm(new File([JSON.stringify({ type: "AnnotationPage", items: on.map((id, i) => ({
+        type: "Annotation", body: [{ type: "TextualBody", value: `n${i}`, purpose: "commenting" }], target: `https://example.org/canvas/${id}#xywh=1,10,20,20`,
+      })) })], "n.json"));
+    return { asked, waits, wire, notes, put, flows, switchTo };
+  };
+  describe.each(["csv", "wadm"] as const)("%s", (kind) => {
+    it("asks first, and names the turned pictures that get notes and no other", async () => {
+      let before = -1;
+      const t = start(kind, () => { before = t.wire.notes().length; return true; });
+      await t.put("map", "map", "flat");
+      expect(t.asked).toEqual([[["Map of 1890"], 2]]);
+      expect([before, t.wire.notes().length]).toEqual([0, 3]);
+    });
+    it("adds nothing when the person stops, or is in another exhibit by then", async () => {
+      const no = start(kind, () => false);
+      await no.put("map", "flat");
+      expect([no.wire.notes().length, no.notes.at(-1)]).toEqual([0, "No notes were added."]);
+      const left = start(kind, () => { left.switchTo("b"); return true; });
+      await left.put("map");
+      expect(left.wire.notes()).toHaveLength(0);
+    });
+    it("does not ask for pictures that were not turned, or for notes that are here already", async () => {
+      const t = start(kind);
+      await t.put("flat");
+      expect(t.asked).toHaveLength(0);
+      await t.put("map");
+      await t.put("map");
+      expect(t.asked).toHaveLength(1);
+    });
+  });
+  it("does not ask for the rows of a list that have no place", async () => {
+    const t = start("csv");
+    await t.flows.importNotesCsv(new File(["object,comment\nmap,somewhere\n"], "n.csv"));
+    expect([t.asked.length, t.waits.length]).toEqual([0, 1]);
+  });
+});
+
 // ── Collection ingest (Archie-656a, PLAN §5–6) ──────────────────────────────────────────────────
 const ref = (id: string, trail: string[], label?: string): DiscoveredManifest =>
   ({ id, trail, ...(label ? { label } : {}) });

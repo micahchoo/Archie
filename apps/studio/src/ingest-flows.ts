@@ -311,6 +311,8 @@ export interface IngestContext {
   finishReplace: () => void;
   /** Ask before `incoming`, from the file `from`, takes the place of the library that is here. */
   confirmReplace: (incoming: LoadedLibrary, from: { name: string }) => Promise<boolean>;
+  /** Ask before `notes` places go on these pictures, which were turned here: their file does not say how they stood. */
+  confirmTurned: (labels: readonly string[], notes: number) => Promise<boolean>;
   alert: (msg: string) => void;
   /** Desktop-only (Tauri) native image fetch (plugin-http → a same-origin blob: URL): the webview's own
    *  <img> dimension probe fails on CORS-restricted / redirecting hosts. Injected only under isTauri();
@@ -1267,6 +1269,16 @@ export function createIngestFlows(ctx: IngestContext) {
     // Asked again here: a save that waited for the change-over stored the other library, and reports success.
     return { createdSlugs: sameLibrary() ? createdSlugs : [], skipped, incomplete, cancelled, fatal, inOpenLibrary: sameLibrary };
   }
+  /** Places in a file are for the picture as it stood when the file was made (ADR-0033). Only the person knows if that was
+   *  before a turn. False: they stop, or went to another exhibit while the question was open. */
+  async function mayStandWhereTheySay(notes: readonly { objectId: string }[]): Promise<boolean> {
+    const turned = ctx.objects().filter((o) => o.turned && notes.some((n) => n.objectId === o.id)), slug = ctx.currentSlug();
+    if (turned.length === 0) return true;
+    const ids = new Set(turned.map((o) => o.id));
+    if (!(await ctx.confirmTurned(turned.map((o) => o.label), notes.filter((n) => ids.has(n.objectId)).length))) return false;
+    assertMayPersist(); // another tab can have taken over meanwhile
+    return ctx.currentSlug() === slug;
+  }
   // CSV → notes bulk import (contributor-broadening ⑥ sub-cycle A, Archie-79c0): authors who live in
   // Excel/Sheets annotate THERE (object,x,y,w,h,comment[,tags][,reading]) and bulk-load through the
   // SAME createNote path the seeds use. Skip-and-tally per row; fix-and-retry deduped on target+comment.
@@ -1299,16 +1311,17 @@ export function createIngestFlows(ctx: IngestContext) {
       return b?.value ?? "";
     };
     const existing = new Set(versionsHere(session).map((e) => keyFor(e.target, commentValue(e.body))));
+    const targetOf = ({ objectId, region: [x, y, w, h] }: (typeof plan.notes)[number]) => rectSel(ctx.canvasIdOf(objectId), x, y, w, h);
+    if (!(await mayStandWhereTheySay(plan.notes.filter((n) => !existing.has(keyFor(targetOf(n), n.comment)))))) return ctx.setImportNote(NONE_ADDED);
     let imported = 0, dup = 0;
     session.batch(() => {
     for (const n of plan.notes) {
-      const [x, y, w, h] = n.region;
       // ADR-0026 note (review of f344114): a user-supplied `objectId` here is target-AUTHORING, not a
       // migration input — the note is being attached to whatever object the id names. A pasted LEGACY
       // `o<n>` in a migrated library therefore DANGLES (points at nothing), it does not resurrect an
       // object — the same read-time tolerance every `archie:` ref has. This is a pre-existing contract;
       // flagged for a future id-validation/normalization pass, no behavior change here.
-      const target = rectSel(ctx.canvasIdOf(n.objectId), x, y, w, h);
+      const target = targetOf(n);
       const k = keyFor(target, n.comment);
       if (existing.has(k)) { dup++; continue; }
       existing.add(k);
@@ -1354,6 +1367,8 @@ export function createIngestFlows(ctx: IngestContext) {
     const plan = planWadmImport(json, { objectIds: new Set(ctx.objects().map((o) => o.id)) });
     const keyFor = (target: unknown, body: unknown) => `${JSON.stringify(target)}|${JSON.stringify(body)}`;
     const existing = new Set(versionsHere(session).map((e) => keyFor(e.target, e.body ?? [])));
+    const targetOf = (n: (typeof plan.notes)[number]) => ({ type: "SpecificResource" as const, source: ctx.canvasIdOf(n.objectId), selector: n.selector });
+    if (!(await mayStandWhereTheySay(plan.notes.filter((n) => !existing.has(keyFor(targetOf(n), n.body)))))) return ctx.setImportNote(NONE_ADDED);
     let imported = 0, dup = 0;
     session.batch(() => {
     for (const n of plan.notes) {
@@ -1361,7 +1376,7 @@ export function createIngestFlows(ctx: IngestContext) {
       // planWadmImport already gates it against the exhibit's live object ids, and a pasted legacy id
       // that no longer matches simply dangles (no resurrection). Pre-existing contract; a future
       // id-validation pass may normalize/reject, but this migration wiring changes nothing here.
-      const target = { type: "SpecificResource" as const, source: ctx.canvasIdOf(n.objectId), selector: n.selector };
+      const target = targetOf(n);
       const k = keyFor(target, n.body);
       if (existing.has(k)) { dup++; continue; }
       existing.add(k);

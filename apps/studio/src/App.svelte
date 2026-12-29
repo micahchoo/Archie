@@ -1265,6 +1265,12 @@
       replacing = null;
     }
   }
+  let askingTurned = $state.raw<{ Dialog: typeof import("./TurnedPicturesDialog.svelte").default; labels: readonly string[]; notes: number; answer: (add: boolean) => void } | null>(null);
+  async function confirmTurned(labels: readonly string[], notes: number): Promise<boolean> {
+    const { default: Dialog } = await import("./TurnedPicturesDialog.svelte");
+    try { return await new Promise<boolean>((answer) => { askingTurned = { Dialog, labels, notes, answer }; }); }
+    finally { askingTurned = null; }
+  }
   // Open a .archie.zip then bind to it (the zip is now this Library's canonical file) — App keeps the
   // binding-chip update on its side (the flow stays binding-agnostic).
   async function openZipFile(file: File) {
@@ -2254,7 +2260,7 @@
       void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); // a save of the old ones may have waited for the change-over
       signalLibraryChanged();
     },
-    confirmReplace,
+    confirmReplace, confirmTurned,
     alert: (msg) => window.alert(msg),
     // Desktop only (Archie-fada): the dimension probe pulls remote image bytes through Tauri's native http
     // so a CORS-restricted / redirecting host still yields width/height. Absent on web → the plain <img> probe.
@@ -2940,6 +2946,7 @@
 {#if previewing && PreviewDialogLazy.current}
   <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} onclose={() => (previewing = null)} />
 {/if}
+{#if askingTurned}<askingTurned.Dialog labels={askingTurned.labels} notes={askingTurned.notes} onanswer={askingTurned.answer} />{/if}
 {#if replacing}
   {@const { Dialog, question, from, sameFolder, answer } = replacing}
   <Dialog {question} sameFolder={sameFolder !== undefined && sameFolder === bnd.binding.handleKey} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} />
