@@ -153,6 +153,12 @@ export interface PublishOptions {
    */
   incremental?: IncrementalScope;
   /**
+   * Nobody pressed Save: leave each file that the folder has already. A text is compared whole. A picture, small copy or
+   * original by its size and its last 4 KB, and the tiles of a picture stay with it when the last write ended well
+   * (`publish/own-files.ts`). ABSENT = each file is written, so a Save repairs all. {@link incremental} has it always.
+   */
+  leaveSame?: true;
+  /**
    * Orphan pruning (spike-0002) — DELETE these stale entries. DECOUPLED from `incremental` on purpose:
    * a full republish overwrites but never removes, so removals must run on BOTH the incremental hot path
    * AND the full resync / explicit-Save writes (else a deletion is silently forfeited). Processed BEFORE
@@ -606,9 +612,9 @@ async function storedSize(dir: FsDirectory, name: string): Promise<number> {
 /**
  * Copy the originals of an exhibit to `{slug}/assets-original/`, one at a time. `held` = those that are there
  * afterwards. `missing` = those that the source could not give; one that is there already stays.
- * An original never changes under its name, so with `keep` one of the right size is not copied again.
+ * An autosave leaves one that is there with the same size and end, as it does a picture (`leaveSame`).
  */
-async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["exhibits"][number], getOriginal: NonNullable<PublishOptions["getOriginal"]>, keep: boolean): Promise<{ held: Set<string>; missing: Set<string> }> {
+async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["exhibits"][number], getOriginal: NonNullable<PublishOptions["getOriginal"]>): Promise<{ held: Set<string>; missing: Set<string> }> {
   const held = new Set<string>(), missing = new Set<string>();
   const names = new Set(objects.flatMap((o) => o.originalName || []));
   if (names.size === 0) return { held, missing };
@@ -616,8 +622,6 @@ async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["ex
   for (const name of names) {
     const bytes = await getOriginal(slug, name);
     if (bytes) {
-      const size = bytes instanceof Blob ? bytes.size : bytes.byteLength;
-      if (keep && await storedSize(dir, name) === size) { held.add(name); continue; }
       try {
         await writeFile(dir, name, bytes);
         held.add(name);
@@ -708,8 +712,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // With `fixity` unset this is `null` and `fs` IS the sink: zero wrapper, zero cost, byte-identical.
   const hashing = opts.fixity === true ? new HashingFilesystem(sink) : null;
   // Every write and every removal below goes through it, so each file that Archie did not make stays (ADR-0029).
-  // An autosave leaves each text that the folder has already. Not with checksums: a file that is not written gets no sum.
-  const own = await OwnFiles.open(hashing ?? sink, sink, { leavesSame: inc !== undefined && !hashing });
+  // An autosave leaves each file that the folder has already. Not with checksums: a file that is not written gets no sum.
+  const own = await OwnFiles.open(hashing ?? sink, sink, { leavesSame: (opts.leaveSame === true || inc !== undefined) && !hashing });
   const fs: Filesystem = own;
   const src = fsJsonSource(fs); // for the incremental recover-from-existing-manifest path
   const root = await fs.root();
@@ -874,6 +878,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       const hasThumb = (o: AObject) => o.thumbnail !== undefined || !!stored?.has(o.source.slice(ASSET_PREFIX.length));
       const wantThumbs = !!opts.getThumbnail && exhibit.objects.some(hasThumb);
       const thumbDir = wantThumbs ? await exDir.getDirectory("assets-thumb", { create: true }) : null;
+      let before: Promise<Map<string, TileSourceDescriptor | undefined>> | undefined; // item → its tiles in the folder. One that cannot be read says nothing
+      const tilesBefore = () => before ??= src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`)
+        .then((m) => new Map(m ? objectsFromManifest(m).map((o) => [o.id, o.tileSource]) : [])).catch(() => new Map());
       const objects = await Promise.all(
         exhibit.objects.map(async (o) => {
           if (!o.source.startsWith(ASSET_PREFIX)) return o;
@@ -901,9 +908,13 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           // descriptors (a desktop-tiled store's `assets-tiles/…_files/`, a remote DZI service) do not
           // match the bare `/{name}_files` suffix (isOwnPyramid) and are left untouched.
           if (opts.tileObject && (!object.tileSource || isOwnPyramid(object.tileSource, name))) {
-            const sliced = await opts.tileObject(exhibit.slug, name, bytes, object);
-            if (sliced && sliced.tiles.size > 0) {
-              const filesDirName = `${name}_files`;
+            const filesDirName = `${name}_files`, at = `${exhibit.slug}/${filesDirName}`;
+            // By item and by path: another item can have had this path, and this item another picture.
+            const had = opts.leaveSame || inc ? (await tilesBefore()).get(o.id) : undefined;
+            const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${name}`, at, had);
+            const sliced = stays ? null : await opts.tileObject(exhibit.slug, name, bytes, object);
+            if (stays) next.tileSource = { ...had, filesPath: `${baseUrl}${at}` };
+            else if (sliced && sliced.tiles.size > 0) {
               await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles);
               next.tileSource = { ...sliced.descriptor, filesPath: `${baseUrl}${exhibit.slug}/${filesDirName}` };
             } else {
@@ -950,7 +961,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // The untouched files the author imported, for citation and for the author's own copy. The canvas shows the
     // display master, and only names this one.
     if (runAssets && opts.getOriginal) {
-      const { held, missing } = await writeOriginals(exDir, exhibit, opts.getOriginal, inc !== undefined);
+      const { held, missing } = await writeOriginals(exDir, exhibit, opts.getOriginal);
       originals = held;
       for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });
     }

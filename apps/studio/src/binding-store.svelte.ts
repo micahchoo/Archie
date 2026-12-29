@@ -22,9 +22,9 @@ export type LoadedLibrary = Awaited<ReturnType<typeof import("./library-tree.js"
  *  speaks only for the folder that it wrote. */
 interface Mirror {
   fs: Filesystem | null; // cached so autosave doesn't re-acquire each tick; null = acquire it first
-  receipt: FolderReceipt | null; // what the last good write left there; null = the next write is full
+  receipt: FolderReceipt | null; // what the last good write left there; null = the next write looks at every image
   // Not in the folder yet. Every write rewrites all JSON and HTML, so an edit needs no entry here.
-  reassets: Set<string>; // exhibits whose images must be copied and tiled again
+  reassets: Set<string>; // exhibits whose images the next write looks at; it writes those that the folder has not
   removals: Removal[]; // deleted in this visit
   // Deleted in an earlier visit. These may only go from the folder as Archie left it: in any other, a thing of
   // that name can be somebody else's. So they stay apart from `removals` until a write has ended well.
@@ -166,8 +166,8 @@ export function createBindingStore(deps: BindingDeps) {
   }
 
   interface WriteMode {
-    /** Save: write every file. Autosave: leave unchanged images alone, so a damaged one waits for the next
-     *  Save or session. */
+    /** Save: write every file. Autosave: leave what the folder has already. Of an image it looks only at the size and
+     *  the end, so damage in the middle waits for the next Save. */
     by: "save" | "autosave";
     /** Write even over a folder that someone else may have changed. */
     overwrite?: boolean;
@@ -233,7 +233,7 @@ export function createBindingStore(deps: BindingDeps) {
     const removedObjects = removals.flatMap(({ objId, ...r }) => (objId !== undefined ? { ...r, objId } : []));
     let written: Awaited<ReturnType<BindingDeps["writeToFolder"]>>;
     try {
-      const plan: FolderWritePlan = { ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), removedExhibits, removedObjects };
+      const plan: FolderWritePlan = { ...(by === "autosave" ? { leaveSame: true as const } : {}), ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), removedExhibits, removedObjects };
       written = await deps.writeToFolder(fs, plan);
       m.receipt = written.receipt;
       assertMayPersist(); // the writer goes on after an image that it could not store
@@ -537,9 +537,10 @@ export function createBindingStore(deps: BindingDeps) {
     namesInFolder,
 
     // — incremental dirty-set seams (spike-0002): the studio mutation sites tag what changed; the next folder
-    //   write drains it. Each is also an edit. A slug in `reassets` reruns the expensive asset-copy + DZI-tiling
-    //   passes. Any other mark only says a write is due: that write rewrites all JSON and HTML. So a change
-    //   to an image's BYTES must mark its assets, or the folder keeps the old image until the next Save. —
+    //   write drains it. Each is also an edit. A slug in `reassets` reruns the asset-copy + DZI-tiling
+    //   passes, which write what the folder does not have. Any other mark only says a write is due: that write
+    //   makes all JSON and HTML again. So a change to an image's BYTES must mark its assets, or the folder keeps the
+    //   old image until the next start. A new image under an old name is known by its size and its last 4 KB. —
     // Re-marking a slug for WRITING cancels any pending EXHIBIT removal of it (a remove-then-recreate in one
     // drain must not both write and delete the exhibit).
     // A removed object is not purged here when it comes back (Undo): the writer keeps what the library has.

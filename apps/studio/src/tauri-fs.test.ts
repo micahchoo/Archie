@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   files: new Map<string, Uint8Array>(),
   /** Size of each body that crossed as raw bytes. */
   rawBodies: [] as number[],
+  openReads: 0,
   /** Bytes that crossed through `FileHandle.write`, which sends each one as a decimal number in JSON text. */
   jsonBytes: 0,
   /** What the disk keeps of a body. It may keep part of it and then throw, as a full disk does. */
@@ -38,7 +39,18 @@ vi.mock("@tauri-apps/plugin-fs", () => {
       h.rawBodies.push(data.byteLength);
       append(path, h.keep(data));
     },
-    open: async (path: string) => {
+    SeekMode: { Start: 0 },
+    open: async (path: string, options: { read?: boolean } = {}) => {
+      if (options.read) { // as the plugin: it can give fewer bytes than asked, and null at the end
+        mustExist(path);
+        let at = 0;
+        h.openReads++;
+        return {
+          seek: async (offset: number) => (at = offset),
+          read: async (into: Uint8Array) => { const got = h.files.get(path)!.slice(at, at + Math.min(3, into.byteLength)); into.set(got); at += got.byteLength; return got.byteLength || null; },
+          close: async () => { h.openReads--; },
+        };
+      }
       h.files.set(path, new Uint8Array(0));
       return {
         write: async (data: Uint8Array) => {
@@ -66,6 +78,14 @@ const http = vi.hoisted(() => ({
 vi.mock("@tauri-apps/plugin-http", () => ({
   fetch: vi.fn(async (_url: string) => http.resp),
 }));
+
+it("reads a part of a file, also when the plugin gives it in pieces, and closes the file", async () => {
+  h.files.set("/lib/a.jpg", Uint8Array.from({ length: 20 }, (_, i) => i));
+  const bridge = await tauriFsBridge();
+  expect([...await bridge.readPart("/lib/a.jpg", 12, 8)]).toEqual([12, 13, 14, 15, 16, 17, 18, 19]);
+  expect([...await bridge.readPart("/lib/a.jpg", 18, 8)]).toEqual([18, 19]);
+  expect(h.openReads).toBe(0);
+});
 
 const MiB = 1024 * 1024;
 

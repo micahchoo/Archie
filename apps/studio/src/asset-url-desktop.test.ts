@@ -17,6 +17,7 @@ const { bridge } = vi.hoisted(() => {
     rename: async (from, to) => { files.set(to, files.get(from)!); files.delete(from); },
     mkdir: async () => {},
     readDir: async () => [],
+    readPart: async (p, from, length) => files.get(p)!.slice(from, from + length),
     remove: no,
     exists: async (p) => files.has(p) || under(p).length > 0,
     stat: async (p) => ({ size: files.get(p)!.length }),

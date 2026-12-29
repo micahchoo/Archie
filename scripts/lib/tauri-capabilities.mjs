@@ -29,6 +29,8 @@
  */
 export const REQUIRED_PERMISSIONS = {
   readFile: ["fs:allow-read-file"],
+  // A handle again: it is opened, moved and read. To close it is `core:resources`, which `core:default` has.
+  readPart: ["fs:allow-open", "fs:allow-seek", "fs:allow-read"],
   writeFile: ["fs:allow-write-file"],
   // open() returns a handle the streaming write path drives chunk-by-chunk, so the handle's own
   // `write` command is needed too — `fs:allow-open` alone yields a handle that cannot be written.

@@ -137,7 +137,10 @@ to `reassets`/removals), calls the incremental write, clears the set on success 
 > `reassets`. All JSON and HTML is rewritten on every autosave; images are copied and tiled only where they
 > changed. The write is full when the publish address or the quality tier differs from the last good write,
 > when another write may have touched the folder, or when the last write left something to repair (no bytes,
-> a missing file, a failed encode or tile decode). A damaged image file waits for the next Save or session.
+> a missing file, a failed encode or tile decode).
+> Since 2026-12-29 such a full write leaves each image that the folder has already, when nobody pressed Save. It knows an
+> image by its size and its last 4 KB, and leaves the tiles with it. So the first autosave after a start repairs an image
+> that is missing, cut short or without its end. Damage in the middle of an image, or in a tile, waits for the next Save.
 
 **Size:** ~1 new param + ~40 LOC of branching in `site.ts` (guard the two byte passes, add a
 recover-objects branch, add removal handling); ~30 LOC dirty-set in `binding-store.svelte.ts`; wire

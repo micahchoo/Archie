@@ -22,6 +22,8 @@
     "fs:allow-exists",
     "fs:allow-open",
     "fs:allow-write",
+    "fs:allow-seek",
+    "fs:allow-read",
     {
       "identifier": "fs:scope",
       "comment": "Archie-7b48: the `.*` entries are LOAD-BEARING, not defensive. Tauri matches scope globs with a leading-dot rule, so a `**` wildcard does NOT match a path component that starts with a dot — and Archie writes two of them: `.archie-mirror.json` (mirror-stamp.ts, in a linked folder) and `.archie-cache/` (resident-store.ts, the desktop-only hidden peaks cache). Without these, a call on a hidden path is refused as `forbidden path`. A hidden file that Archie once kept beside its images showed the cost: the asset save job REJECTED AFTER the bytes had already landed, and the ingest misreported it as 'couldn't store on this device — free some space' on a disk with a terabyte free. Measured 2026-07-26 on a packaged build. Note $APPDATA/** alone covers library.json because $APPDATA expands to a LITERAL path (the dots in .local are not matched by a wildcard); only the trailing dot-components need these extra entries.",

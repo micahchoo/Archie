@@ -4,8 +4,8 @@
  * `size` is redefined from a stat (no read) and the READ methods (`arrayBuffer`/`stream`/`text`) pull
  * the bytes on demand via `read`, which must return a fresh right-sized copy on each call because
  * `arrayBuffer()` hands its backing buffer to the caller.
- * `slice()` throws — a lazy backend can't produce a synchronous sub-Blob and no seam consumer
- * slices getFile() (they read arrayBuffer()/stream(); a blob: URL uses `readable()`). Do NOT pass this
+ * `slice()` throws — a lazy backend can't produce a synchronous sub-Blob. A consumer that wants only the end of
+ * the file asks `lastBytes`, which uses `readPart`. Do NOT pass this
  * to `URL.createObjectURL` / `createImageBitmap` / `createWritable().write` either: those read the
  * (empty) internal byte sequence, not these methods — MATERIALIZE via `new Blob([await f.arrayBuffer()])`
  * first (see the seam.ts getFile() contract and publish-flows.svelte.ts `tileObject`).
@@ -18,7 +18,7 @@
  * path is unaffected: the zip sink materializes each entry whole regardless, and true chunk-streaming
  * only occurs OPFS-source→folder-target (the web / migration leg), never Tauri-source.
  */
-export function lazyFile(name: string, size: number, read: () => Promise<Uint8Array>, mtimeMs?: number): File {
+export function lazyFile(name: string, size: number, read: () => Promise<Uint8Array>, readPart: ReadPart, mtimeMs?: number): File {
   const file = new File([], name, mtimeMs === undefined ? {} : { lastModified: mtimeMs });
   const def = (key: string, value: unknown): void => {
     Object.defineProperty(file, key, { value, configurable: true });
@@ -39,5 +39,18 @@ export function lazyFile(name: string, size: number, read: () => Promise<Uint8Ar
       "lazy File does not support slice(); read via arrayBuffer()/stream() or the seam's readable()",
     );
   });
+  parts.set(file, readPart);
   return file;
+}
+
+/** `length` bytes of a file from `from` on, without a read of the rest. */
+export type ReadPart = (from: number, length: number) => Promise<Uint8Array>;
+const parts = new WeakMap<Blob, ReadPart>();
+
+/** The last `length` bytes of a file of any backend, or all of a shorter one. It throws when it does not get them all. */
+export async function lastBytes(file: Blob, length: number): Promise<Uint8Array> {
+  const from = Math.max(0, file.size - length), want = file.size - from, readPart = parts.get(file);
+  const got = readPart ? await readPart(from, want) : new Uint8Array(await file.slice(from).arrayBuffer());
+  if (got.byteLength !== want) throw new Error(`${got.byteLength} of ${want} bytes could be read`);
+  return got;
 }

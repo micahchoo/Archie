@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  AnnotationSession, MemoryFilesystem, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles, encodeLinkRef,
+  AnnotationSession, MemoryFilesystem, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles, dziPyramid, encodeLinkRef,
   type AnnotationLog, type AObject, type Exhibit, type Filesystem, type FsDirectory, type Library,
 } from "@render/core";
 
@@ -42,8 +42,8 @@ vi.mock("./dzi-slice-pool.js", async (original) => ({
   sliceToDziAuto: async (_blob: Blob, width: number, height: number, filesPath: string) => {
     h.count.tileSets++;
     return {
-      descriptor: { kind: "dzi", width, height, tileSize: 254, overlap: 1, format: "jpg", filesPath },
-      tiles: new Map([["0/0_0.jpg", new Blob([`${width}x${height}`])]]),
+      descriptor: { kind: "dzi", width, height, tileSize: 8192, overlap: 1, format: "image/jpeg", filesPath }, // so large that each level is one tile
+      tiles: new Map(dziPyramid(width, height, 8192, 1).levels.map(({ level }) => [`${level}/0_0.jpg`, new Blob([`${level} of ${width}x${height}`])])),
     };
   },
 }));
@@ -91,8 +91,8 @@ class WatchedFolder implements Filesystem {
       getFile: async (name, opts) => {
         if (!opts?.create) this.lookups++;
         else if (name === this.refuse) throw new Error("disk full");
-        else this.written.push(name);
-        return dir.getFile(name, opts);
+        const file = await dir.getFile(name, opts);
+        return { readable: () => file.readable(), getFile: () => file.getFile(), size: () => file.size(), writable: async () => { this.written.push(name); return file.writable(); } };
       },
       remove: (name) => dir.remove(name),
       entries: () => dir.entries(),
@@ -113,17 +113,21 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
   const lib: Library = { id: asLibraryId("lib"), title: "L", exhibits };
   const site = { base: "https://a.example/x/" };
   const logs = opts.logs ?? {};
-  const flows = createPublishFlows(publishDeps(() => lib, {
-    publishBase: () => site.base,
-    loadAllLogs: async () => { const job = h.duringWrite; h.duringWrite = null; await job?.(); return logs; },
-  }));
-  const store = createBindingStore({
-    flushExhibit: async () => {},
-    writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
-    downloadProjectZip: flows.downloadProjectZip,
-    replaceProjectFrom: async () => ({ missing: [] }),
-    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
-  });
+  const start = () => {
+    const flows = createPublishFlows(publishDeps(() => lib, {
+      publishBase: () => site.base,
+      loadAllLogs: async () => { const job = h.duringWrite; h.duringWrite = null; await job?.(); return logs; },
+    }));
+    const store = createBindingStore({
+      flushExhibit: async () => {},
+      writeToFolder: (fs, plan) => flows.writeToFolder(fs, plan),
+      downloadProjectZip: flows.downloadProjectZip,
+      replaceProjectFrom: async () => ({ missing: [] }),
+      openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    });
+    return { flows, store };
+  };
+  const { flows, store } = start();
   const fs = new WatchedFolder();
   h.picked = fs;
   await store.saveProject();
@@ -143,7 +147,18 @@ async function savedFolder(exhibits: Exhibit[], opts: { logs?: Record<string, An
   };
   const remove = async (slug: string, sub: string, name: string) =>
     (await (await (await fs.inner.root()).getDirectory(slug)).getDirectory(sub)).remove(name);
-  return { lib, site, logs, flows, store, fs, autosave, editTitle, expectLikeFullWrite, remove };
+  /** Studio starts again: its first autosave, after an edit that touches no image. Only the folder remembers. */
+  const restart = async (edit: (store: ReturnType<typeof createBindingStore>) => void = (s) => { exhibits[0]!.title += "!"; s.markExhibitDirty(exhibits[0]!.slug); }) => {
+    const { store: next } = start();
+    await next.openProjectFolder();
+    edit(next);
+    h.count = { reads: 0, decodes: 0, tileSets: 0 };
+    fs.written = [];
+    await next.autosaveToFolder();
+    expect(next.dirty).toBe(false);
+    return { ...h.count, pictures: fs.written.filter((n) => /\.jpg$/.test(n)), store: next };
+  };
+  return { lib, site, logs, flows, store, fs, autosave, editTitle, restart, expectLikeFullWrite, remove };
 }
 
 beforeEach(() => {
@@ -266,7 +281,7 @@ describe("only the exhibit whose images changed is copied and tiled", () => {
     const w = await savedFolder([exhibit("a", "1", "2"), exhibit("b", "3")]);
     w.lib.exhibits[1]!.objects.push(plate("4"));
     w.store.markAssetsDirty("b");
-    expect(await w.autosave()).toEqual(FULL(2));
+    expect(await w.autosave()).toEqual({ reads: 2, decodes: 1, tileSets: 1 }); // it looks at both, and cuts the new one
     await w.expectLikeFullWrite();
   });
 
@@ -298,6 +313,45 @@ describe("only the exhibit whose images changed is copied and tiled", () => {
     w.fs.refuse = null;
     expect(await w.autosave()).toEqual(FULL(2));
     await w.expectLikeFullWrite();
+  });
+});
+
+describe("the first autosave after a start", () => {
+  it("writes and cuts no picture that the folder has, and a Save after it writes all", async () => {
+    const w = await savedFolder([exhibit("a", "1", "2"), exhibit("b", "3")]);
+    const { decodes, tileSets, pictures, store } = await w.restart();
+    expect({ decodes, tileSets, pictures }).toEqual({ decodes: 0, tileSets: 0, pictures: [] });
+    await w.expectLikeFullWrite();
+    h.count = { reads: 0, decodes: 0, tileSets: 0 };
+    await store.saveProject();
+    expect(h.count).toEqual(FULL(3));
+  });
+
+  it("writes and cuts only a picture that was added", async () => {
+    const w = await savedFolder([exhibit("a", "1", "2"), exhibit("b", "3")]);
+    const { decodes, pictures } = await w.restart((store) => { w.lib.exhibits[1]!.objects.push(plate("4")); store.markAssetsDirty("b"); });
+    expect(decodes).toBe(1);
+    expect(pictures.filter((n) => n === "4.jpg")).toHaveLength(2); // the picture and its small copy
+    expect(new Set(pictures)).toEqual(new Set(["4.jpg", "0_0.jpg"]));
+    await w.expectLikeFullWrite();
+  });
+
+  it("writes a picture that another program deleted, with its tiles", async () => {
+    const w = await savedFolder([exhibit("a", "1", "2")]);
+    await w.remove("a", "assets", "1.jpg");
+    const { decodes, pictures } = await w.restart();
+    expect([decodes, pictures.filter((n) => n !== "0_0.jpg")]).toEqual([1, ["1.jpg"]]);
+    await w.expectLikeFullWrite();
+  });
+
+  it("gives the item of another exhibit its own picture and tiles at a path that a removed item had", async () => {
+    const w = await savedFolder([exhibit("a", "1"), exhibit("b", "2")]);
+    h.store["1.jpg"] = "9|6000|4001|img"; // the same size, another end
+    w.lib.exhibits[0]!.objects = [{ ...w.lib.exhibits[1]!.objects[0]!, source: "/assets/1.jpg", thumbnail: "/assets-thumb/1.jpg" }];
+    w.lib.exhibits[1]!.objects = [];
+    const { decodes } = await w.restart((store) => { store.markAssetsDirty("a"); store.markExhibitDirty("b"); });
+    expect(decodes).toBe(1);
+    expect(JSON.stringify((await collectFiles(await w.fs.root()))["a/manifest.json"])).toContain("4001");
   });
 });
 

@@ -135,7 +135,10 @@ describe("a write that leaves unchanged images alone", () => {
     const written: string[] = [];
     const watch = (dir: FsDirectory): FsDirectory => ({
       getDirectory: async (n, o) => watch(await dir.getDirectory(n, o)), remove: (n) => dir.remove(n), entries: () => dir.entries(),
-      getFile: async (n, o) => { if (o?.create) written.push(n); return dir.getFile(n, o); },
+      getFile: async (n, o) => {
+        const file = await dir.getFile(n, o);
+        return { readable: () => file.readable(), getFile: () => file.getFile(), size: () => file.size(), writable: async () => { written.push(n); return file.writable(); } };
+      },
     });
     await save({ root: async () => watch(await fs.root()) }, library(photo("o1", "one.jpg"), photo("o2", "two.jpg")), only("a"));
     expect(written.filter((n) => n.endsWith(".jpg"))).toEqual(["two.jpg"]);
