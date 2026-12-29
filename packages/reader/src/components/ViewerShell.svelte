@@ -627,12 +627,12 @@
   .topbar.on-paper .open-another:hover { color: var(--accent-2-paper-hover); }
 
   /* On paper nothing scrolls, and a browser cannot break a box that does: it prints what fits on one sheet. So a page of
-     words, or of items, stands in the flow at its whole length, and so does a narrative that is a page of its own. In the
-     page of somebody else a narrative keeps the height that it has there, as a picture does. */
+     words, or of items, stands in the flow at its whole length, and so does an item or a narrative that is a page of its
+     own. In the page of somebody else the two keep the height that they have there. */
   @media print {
-    .shell:has(:global(:is(.notes-page, .about-page, .overview))), .shell.whole:has(:global(.narrative)) { display: block; height: auto; container-type: inline-size; contain: none; }
-    .shell:has(:global(:is(.notes-page, .about-page, .overview))) .route, .shell.whole:has(:global(.narrative)) .route { overflow: visible; }
-    .shell:has(:global(:is(.notes-page, .about-page, .overview))) .topbar, .shell.whole:has(:global(.narrative)) .topbar { display: none; }
-    .route :global(.exhibit:has(> :is(.notes-page, .about-page, .overview))), .shell.whole .route :global(.exhibit:has(> .narrative)) { display: block; height: auto; }
+    .shell:has(:global(:is(.notes-page, .about-page, .overview))), .shell.whole:has(:global(:is(.narrative, .reader, .player))) { display: block; height: auto; container-type: inline-size; contain: none; }
+    .shell:has(:global(:is(.notes-page, .about-page, .overview))) .route, .shell.whole:has(:global(:is(.narrative, .reader, .player))) .route { overflow: visible; }
+    .shell:has(:global(:is(.notes-page, .about-page, .overview))) .topbar, .shell.whole:has(:global(:is(.narrative, .reader, .player))) .topbar { display: none; }
+    .route :global(.exhibit:has(> :is(.notes-page, .about-page, .overview))), .shell.whole .route :global(:is(.exhibit:has(:is(.narrative, .reader, .player)), .item-screen)) { display: block; height: auto; }
   }
 </style>
