@@ -87,10 +87,14 @@ class MemDir implements FsDirectory {
  * A `File` from disk then costs no memory. The price is that the bytes are not captured: a browser refuses
  * to read a `File` after the file under it is changed or removed, so `readable()` can fail. Use it only for
  * a tree that you can build again. Without it a write captures the bytes, as FsWritable promises.
+ *
+ * `writeOnce`: the tree is made once and then only read, so its writer keeps no list for a run that stops (own-files.ts).
  */
 export class MemoryFilesystem implements Filesystem {
   private readonly _root: MemDir;
-  constructor(opts: { keepBlobs?: boolean } = {}) {
+  readonly writeOnce: boolean;
+  constructor(opts: { keepBlobs?: boolean; writeOnce?: boolean } = {}) {
+    this.writeOnce = opts.writeOnce ?? false;
     this._root = new MemDir(opts.keepBlobs ?? false);
   }
   async root(): Promise<FsDirectory> {

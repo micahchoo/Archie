@@ -6,6 +6,7 @@
 //    URLs — entered via `openLibraryFromFile` or a `?src=` that names one. The read itself is core's `loadPortableExhibit`
 //    (ADR-0010 seam). Both sources return the SAME shapes, so ViewerShell/ExhibitView are source-agnostic.
 import {
+  mapLimit,
   loadPortableExhibit, loadPortableGallery, readExhibitTree,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
@@ -108,10 +109,11 @@ async function loadTreeGallery(fs: Filesystem, urls: PictureUrls): Promise<Exhib
 /** The image index of an in-memory tree, with pictures that load. Null when the tree has none. */
 async function loadTreeImageIndex(fs: Filesystem, urls: PictureUrls): Promise<ImageIndex | null> {
   const index = await (await openedSource(fs)).getOptional<ImageIndex>("images.json");
-  return index && { images: await Promise.all(index.images.map(async (image) => {
+  // A few at a time: a visitor who came for one exhibit is waiting for that, and a library can have thousands of pictures.
+  return index && { images: await mapLimit(index.images, 4, async (image) => {
     const thumbnail = await treeAssetBlobUrl(fs, image.thumbnail, urls);
     return thumbnail === undefined ? image : { ...image, thumbnail };
-  })) };
+  }) };
 }
 
 // --- mode detection (ADR-0008: auto-detect hosted vs portable by baked-tree presence) ---------

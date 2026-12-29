@@ -8,7 +8,7 @@
 // Names are Fs-prefixed to avoid shadowing the DOM `File` / `Directory` globals.
 
 export interface Filesystem {
-  /** True when a file cannot be written a second time: a zip that goes out while it is made. */
+  /** True when a write keeps no list of its files for the next one. A file cannot be written a second time (a zip that goes out while it is made), or nobody needs to know what a write that stopped had made: a tree in memory for one use. */
   readonly writeOnce?: boolean;
   root(): Promise<FsDirectory>;
 }

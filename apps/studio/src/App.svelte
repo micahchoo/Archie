@@ -957,9 +957,9 @@
   async function storeForCopy() {
     if (!tabReadOnly) await flushAuthoring();
   }
-  async function currentPreviewTree() {
+  async function currentPreviewTree(first: string | null) {
     await storeForCopy();
-    return (await ensurePub()).previewTree();
+    return (await ensurePub()).previewTree(first);
   }
   // Persist the authored narrative spine (the narrative page) → ExhibitMeta.sections → publishes as
   // IIIF Ranges (buildFullLibrary → toRanges). Library STRUCTURE persists ungated (sections aren't notes).
@@ -3011,7 +3011,7 @@
     onhidetoo={canWriteNow ? (same) => { hideThereToo(same); p.lookAgain(); } : undefined}
     onreview={(slug) => { p.close(); void openExhibit(slug).then((there) => { if (there && mayWrite()) reviewing = ""; }); }}
     onenterweb={p.openPublish}
-    previewtree={p.previewTree}
+    previewtree={() => p.previewTree()}
     onexportselfcontained={p.exportSelfContained}
     ondeposit={p.depositBag}
     probe={p.probe}
@@ -3054,7 +3054,7 @@
   />
 {/if}
 {#if previewing && PreviewDialogLazy.current}
-  <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} onclose={() => (previewing = null)} />
+  <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} building={pub?.building} onclose={() => (previewing = null)} />
 {/if}
 {#if askingTurned}<askingTurned.Dialog labels={askingTurned.labels} notes={askingTurned.notes} onanswer={askingTurned.answer} />{/if}
 {#if replacing}

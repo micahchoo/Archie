@@ -35,12 +35,15 @@
     /** Where the reader lands (`#/<slug>`). Absent: the library's front page. */
     target?: string;
     lede?: string;
+    /** How far the build has come. It can take minutes when a film has to be converted. */
+    building?: { done: number; total: number } | null | undefined;
   }
   let {
     previewtree,
     onback,
     onclose,
     target,
+    building = null,
     lede = "Your finished site. Nothing is published yet.",
   }: Props = $props();
 
@@ -100,7 +103,7 @@
   {#if phase === "error"}
     <p class="err" role="alert">{errorMsg}</p>
   {:else if phase === "loading"}
-    <p class="wait">Building the preview…</p>
+    <p class="wait">Building the preview…{#if building} {building.done.toLocaleString()} of {building.total.toLocaleString()} {building.total === 1 ? "item" : "items"}{/if}</p>
   {/if}
   <div class="mount" bind:this={host}></div>
 </div>
