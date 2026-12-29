@@ -37,7 +37,7 @@ import { hasParkedNotes, keepParkedNotes, unparkNotes } from "./parked-notes.js"
 import { assertMayPersist } from "./save-queue.svelte.js";
 // Archie-623e Phase 2 — the flip. The resident store is a native folder on desktop, OPFS on web; every
 // opener below routes through this ONE accessor instead of opening OPFS directly (web byte-identical).
-import { residentRootFs, residentProjectDir, residentStoreRoot, residentProjectAtRoot, residentExternallyChanged, restampResident } from "./resident-store.js";
+import { noEditDir, residentRootFs, residentProjectDir, residentStoreRoot, residentProjectAtRoot, residentExternallyChanged, restampResident } from "./resident-store.js";
 
 const SAMPLE_SLUG = "sample";
 
@@ -283,10 +283,12 @@ let named: Set<string> | null = null;
 const namedIn = ({ exhibits }: LibraryMeta) => new Set(exhibits.flatMap(({ slug, unlisted, objects, sections }) =>
   [slug, ...(unlisted ? [] : [`${slug} /`]), ...(objects ?? []).map((o) => `${slug} ${o.id} ${String(o.source)}`), ...(sections ?? []).map((s) => `${slug} ${s.id}`)]));
 
-/** Persist the authored library structure. No-op if OPFS unsupported. */
-export async function saveLibraryMeta(meta: LibraryMeta): Promise<void> {
-  const project = await residentProjectDir();
-  if (!project) return;
+/** Persist the authored library structure. No-op if OPFS unsupported. `isNoEdit`: Archie notes something for itself, so a
+ *  linked folder is not behind. */
+export async function saveLibraryMeta(meta: LibraryMeta, isNoEdit = false): Promise<void> {
+  const resident = await residentProjectDir();
+  if (!resident) return;
+  const project = isNoEdit ? noEditDir(resident) : resident;
   // Phase 5b (desktop defense-in-depth): library.json is the working-store commit point. If the resident
   // folder's generation token no longer matches ours, an out-of-band writer touched it — THROW rather
   // than blind-overwrite (surfaces via the normal save-error chrome; a reload re-baselines). Web: no-op.

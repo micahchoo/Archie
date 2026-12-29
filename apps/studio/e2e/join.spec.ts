@@ -195,6 +195,31 @@ test("words that the author took out stay out, for both people, when the page cl
   await expect.poll(() => prose(page)).toEqual(["Words of Ada.", "Words of Bo."]);
 });
 
+test("a look at an exhibit of an opened file is no edit; words are one", async ({ page, browser, baseURL }) => {
+  const bo = await pageWith(browser, baseURL!, "Bo", theirs);
+  await openExhibit(bo);
+  await toNarrative(bo);
+  await writeSection(bo, "Bo's section", "Words of Bo.");
+  await expectStored(bo, "Words of Bo.");
+  await toLibrary(bo);
+  const bos = await saved(bo);
+  await bo.context().close();
+  await pick(page, bos);
+  await answerReplace(page, "replace");
+  const status = page.locator(".safety-state").first();
+  await expect(status).toHaveText(/^Saved · file/, { timeout: 30_000 });
+  await openExhibit(page);
+  const mark = () => page.evaluate(async () => (await (await import("/studio/src/store.ts" as string)).loadLibraryMeta()).exhibits.some((e: any) => e.sectionsFrom));
+  await expect.poll(mark).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(status).toHaveText(/^Saved · file/);
+  await toNarrative(page);
+  await passageOf(page, 1).click();
+  await page.keyboard.type("More. ");
+  await page.keyboard.press("Tab");
+  await expect(status).toHaveText(/^Not yet in file/);
+});
+
 test("a browser that died before the library had the last words of a section shows them at the next start", async ({ page }) => {
   await openExhibit(page);
   await toNarrative(page);

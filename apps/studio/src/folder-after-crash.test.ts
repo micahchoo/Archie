@@ -207,6 +207,13 @@ it("a change that no part of Archie told is one too", async () => {
   expect((await start(store0, always)).store.dirty).toBe(true);
 });
 
+it("what Archie notes for itself in library.json does not make the folder behind", async () => {
+  const page = await start(store0, always);
+  await (await import("./store.js")).saveLibraryMeta({ ...BEFORE, exhibits: BEFORE.exhibits.map((e) => ({ ...e, sectionsFrom: ["v1"] })) } as never, true);
+  expect(page.says()).toBe("saved");
+  expect((await start(store0, always)).says()).toBe("saved");
+});
+
 it("when the store cannot keep the note, the next start does not call the folder saved", async () => {
   let full = false;
   const page = await start(store0, (change) => { if (full && /linked-copy/.test(change) && !/^remove/.test(change)) throw new DOMException("no space left", "QuotaExceededError"); });
