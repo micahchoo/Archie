@@ -36,11 +36,20 @@ A local server is as fast, but it opens a port to every program and website of t
 The plugin opens the path that it gets. It does not look at the asset scope, and it follows links and `..`.
 
 - A script in a page of the app can play any recording that the app may read, learn its length, and copy its pictures through
-  a canvas. (Tried in the app: the canvas gave the pixels.)
+  a canvas. (With the drawing of WebKitGTK 2.54 in the GNOME 49 runtime the canvas got noise. With software drawing it got the
+  pixels.)
 - It cannot read a file that is no recording this way. But `fetch` of an `asset:` address already reads every file in the home
   folder, hidden ones aside, so little is new: hidden folders, and other disks where the app may read them.
 - There is no cheap bound. The plugin has no setting for a folder, and the CSP cannot name one that differs by person.
   What keeps scripts out is `script-src` (`.claude/rules/tauri-csp.md`).
+
+## The poster of a film
+
+A canvas must not make it on Linux: the noise may be memory that nobody filled, and a poster is published. So
+`src-tauri/src/film_poster.rs` takes one frame of the stored file with ffmpeg, which the runtime has. A film is data from
+outside, so ffmpeg opens only that file, and no kind that names other files, such as a playlist. It is stopped after ten seconds.
+If it finds nothing, the film has no poster. `WEBKIT_DISABLE_DMABUF_RENDERER=1` also mends the canvas, but it slows the
+drawing of the whole app. On macOS and Windows the canvas stays.
 
 ## Limits
 
@@ -55,6 +64,7 @@ still install the file, in the folder where Tauri looks.
 
 ## Prior art
 
+- ffmpeg's documentation of `protocol_whitelist` and `format_whitelist`, and `video.rs`, which already runs ffmpeg without a shell.
 - [Tauri issue 3725](https://github.com/tauri-apps/tauri/issues/3725), open from 2022 to 2026, and
   [pull request 15965](https://github.com/tauri-apps/tauri/pull/15965), which mended it.
 - [tauri-gstreamer-plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin) 0.0.2, MIT or Apache-2.0. Archie takes it

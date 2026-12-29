@@ -61,7 +61,7 @@ pub const PROGRESS_EVENT: &str = "archie://video-transcode-progress";
 
 /// The encoder binary. Absolute-path lookup is deliberately NOT done here: on Flatpak `/usr/bin`
 /// is the runtime's own, and on other platforms `PATH` is the only sane answer.
-const FFMPEG: &str = "ffmpeg";
+pub(crate) const FFMPEG: &str = "ffmpeg";
 
 /// A typed, safe-to-serialize failure — same shape and contract as `DeployError` in github/mod.rs, so a
 /// command `Err` rejects the JS promise with a value the TS seam can classify without string
@@ -74,7 +74,7 @@ pub struct TranscodeError {
 }
 
 impl TranscodeError {
-    fn new(kind: &str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(kind: &str, message: impl Into<String>) -> Self {
         TranscodeError { kind: kind.into(), message: message.into() }
     }
 }
@@ -142,7 +142,7 @@ pub struct EncoderReport {
 
 /// Reject anything ffmpeg could read as an option, or that isn't a real absolute path. A relative
 /// path would resolve against the app's cwd, which the webview does not know and must not guess.
-fn validate_path(p: &str, what: &str) -> Result<(), TranscodeError> {
+pub(crate) fn validate_path(p: &str, what: &str) -> Result<(), TranscodeError> {
     if p.is_empty() {
         return Err(TranscodeError::new("bad-request", format!("The {what} path is empty.")));
     }

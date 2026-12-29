@@ -673,7 +673,10 @@ export function createIngestFlows(ctx: IngestContext) {
       // file whose codec this engine lacks still imports, just without a plate. probeAvFile resolves
       // rather than throwing and bounds its own waits, so a bad file cannot wedge the import queue.
       let avThumb: string | undefined;
-      const probe = await probeAvFile(file, mediaType === "video" ? "video" : "audio");
+      // In WebKitGTK a canvas gets noise from a video, which may be memory that nobody filled (ADR-0035).
+      const native = isTauri() && navigator.platform.startsWith("Linux");
+      const probe = await probeAvFile(file, mediaType === "video" ? "video" : "audio", undefined,
+        native ? async (seconds, height) => (await import("./film-poster.js")).filmPoster(slug, avName, seconds, height) : undefined);
       if (probe.poster && !(await store(() => saveThumbFile(slug, avName, probe.poster!)))) {
         avThumb = `${THUMB_PREFIX}${avName}`;
         plate(slug, id, probe.poster);

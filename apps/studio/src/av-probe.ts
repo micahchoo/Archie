@@ -12,8 +12,6 @@
 // every wait is bounded — a file whose codec the engine lacks never fires `loadedmetadata` at all, so
 // an unbounded `await` would hang the whole import queue on one bad file.
 
-import { isTauri } from "@render/core/is-tauri";
-
 /** What a probe managed to learn. Every field is optional — absence is the normal, expected outcome. */
 export interface AvProbe {
   /** Seconds. Absent when the engine could not decode metadata, or reported a non-finite duration
@@ -71,15 +69,7 @@ export interface AvProbeDeps {
 }
 
 const domDeps: AvProbeDeps = {
-  createMedia: (kind) => {
-    const el = document.createElement(kind);
-    // WebKitGTK gives a black picture from a player that is not in the page. The probe takes it out again.
-    if (kind === "video" && isTauri()) {
-      el.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
-      document.body.append(el);
-    }
-    return el;
-  },
+  createMedia: (kind) => document.createElement(kind) as HTMLVideoElement | HTMLAudioElement,
   createCanvas: () => document.createElement("canvas"),
   objectUrl: (blob) => URL.createObjectURL(blob),
   revokeUrl: (url) => URL.revokeObjectURL(url),
@@ -106,11 +96,14 @@ function nextFrame(video: HTMLVideoElement): Promise<void> | null {
  *
  * `kind` is taken from the caller's own mime branch rather than re-sniffed here, so the probe agrees
  * with the `mediaType` the object is stored under by construction.
+ *
+ * `takeFrame`: gives the poster in place of the canvas. Where it is given, no canvas is made, also when it finds nothing.
  */
 export async function probeAvFile(
   file: Blob,
   kind: "video" | "audio",
   deps: AvProbeDeps = domDeps,
+  takeFrame?: (seconds: number, height: number) => Promise<Blob | undefined>,
 ): Promise<AvProbe> {
   // Setup can throw too (no `document` outside a DOM), so both are created inside the try.
   let url: string | undefined;
@@ -147,6 +140,10 @@ export async function probeAvFile(
     // returns 0 — and the element is already at 0. Measured in the browser drive
     // (e2e/av-poster.spec.ts).
     const target = posterSeekTime(video.duration);
+    if (takeFrame) {
+      const poster = await takeFrame(target, out.height);
+      return poster ? { ...out, poster } : out;
+    }
     const mustSeek = Math.abs(video.currentTime - target) > 0.01;
     if (mustSeek) video.currentTime = target;
     const frame = nextFrame(video); // asked for before the wait below: a paused video shows each frame once
@@ -178,7 +175,6 @@ export async function probeAvFile(
     try {
       el?.removeAttribute("src");
       el?.load?.();
-      el?.remove?.();
     } catch { /* teardown is best-effort too */ }
     // Only revoke what was actually minted — `objectUrl` itself may be what threw.
     if (url !== undefined) deps.revokeUrl(url);

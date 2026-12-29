@@ -33,6 +33,7 @@ The native **View** menu switches between them in the packaged app.
 | `src/github/pack_push.rs` | Site deployment through a `git2` pack push |
 | `src/github/last_publish.rs` | The last publish, remembered so that a republish does not download the site |
 | `src/media_plugin.rs` | Tells WebKitGTK about the plugin that plays `asset:` recordings |
+| `src/film_poster.rs` | Takes the poster of a stored film with ffmpeg; Studio uses it on Linux |
 | `src/video.rs` | Native encoder probe and video conversion |
 | `../packages/render-core/src/fs/desktop.ts` | Tauri bridge for the shared filesystem interface, and the place of the library |
 | `../apps/studio/src/resident-store.ts` | Desktop working library location |
