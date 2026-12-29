@@ -1,7 +1,8 @@
 // Turning a picture (turn-picture.ts) loads at the first turn, or at a start that has one to finish.
 import type { FsDirectory } from "@render/core";
 import { readRecord } from "./act-record.js";
-import { readMoving, stored } from "./stopped-move.js";
+import { mayPersist } from "./save-queue.svelte.js";
+import { endingPart, readMoving, stored } from "./stopped-move.js";
 import type { PictureTurns, TurnHereDeps } from "./turn-picture.js";
 
 /** What the turns of a page leave for the next start. */
@@ -11,6 +12,14 @@ export const TURNING_FILE = "turning.json";
 export async function openTurns(project: FsDirectory): Promise<{ slug: string; id: string }[]> {
   const all = await readRecord<{ slug: string; id: string; done?: true }[]>(project, TURNING_FILE);
   return Array.isArray(all) ? all.filter((t) => !t.done) : [];
+}
+
+/** At a start, in the tab that may write, before the library opens: have the part that `finish` needs. Rejects with
+ *  EndingNotHereError when it does not load. */
+export async function fetchTurnsEnd(): Promise<void> {
+  if (!mayPersist()) return;
+  const project = await stored();
+  if (project && await readRecord(project, TURNING_FILE) !== null) await endingPart(import("./turn-picture.js"));
 }
 
 /** Is a move, or a turn of a picture, still in the middle, also after `finishMoves`? What changes every note of the library must wait

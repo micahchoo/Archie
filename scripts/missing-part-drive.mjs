@@ -160,6 +160,38 @@ try {
   console.log("  [PASS] without the notes of the examples, an example does not open and the page says why");
   notesGone = false;
 
+  // A page that closed in the middle of a move or a turn left a library that is half at another place.
+  for (const [act, file, record, part] of [["move", "moving.json", '{"moves":[', "move-content"], ["turn", "turning.json", "[]", "turn-picture"]]) {
+    const half = await (await browser.newContext()).newPage();
+    const inLibrary = (name, text) => half.evaluate(async ([name, text]) => {
+      const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+      if (text === null) return project.getFileHandle(name).then(() => true, () => false);
+      const out = await (await project.getFileHandle(name, { create: true })).createWritable();
+      await out.write(text);
+      await out.close();
+    }, [name, text]);
+    const newExhibit = half.getByRole("button", { name: /New exhibit/ });
+    await half.goto(studio);
+    await newExhibit.waitFor();
+    for (let i = 0; i < 100 && !(await inLibrary("library.json", null)); i++) await half.waitForTimeout(100);
+    await inLibrary(file, record);
+    lost = (rel) => rel.startsWith(`assets/${part}-`) && rel.endsWith(".js");
+    await half.reload();
+    const refusal = half.getByRole("alert").filter({ hasText: "your library was not opened. Nothing is lost." });
+    await refusal.waitFor();
+    if (process.env.SHOTS) for (const width of [1440, 390]) { await half.setViewportSize({ width, height: 844 }); await half.screenshot({ path: `${process.env.SHOTS}/half-${act}-${width}.png` }); }
+    assert.equal(await newExhibit.count(), 0, `the library opened in the middle of a ${act}`);
+    assert.ok(await inLibrary(file, null), `the record of the ${act} is gone`);
+    lost = () => false;
+    await refusal.getByRole("button", { name: "Reload" }).focus();
+    await half.keyboard.press("Enter");
+    await newExhibit.waitFor();
+    for (let i = 0; i < 100 && await inLibrary(file, null); i++) await half.waitForTimeout(100);
+    assert.equal(await inLibrary(file, null), false, `the ${act} did not end after the reload`);
+    await half.context().close();
+    console.log(`  [PASS] without the part that ends a stopped ${act}, the library stays closed; Reload tries again and ends it`);
+  }
+
   // The look of the first page is one stylesheet, which index.html names; the dev server has no such file.
   const home = await readFile(path.join(DIST, "index.html"), "utf8");
   const main = /assets\/index-[^"]+\.css/.exec(home)[0];
@@ -168,6 +200,7 @@ try {
   const whole = await (await browser.newContext()).newPage();
   await open(whole);
   const right = await look(whole);
+  await whole.context().close();
   const times = {};
   /** Lose each stylesheet that `which` names: the first time, or for ever. Returns a new page and its count of loads. */
   const losing = async (which, forEver) => {
@@ -184,6 +217,7 @@ try {
   for (let i = 0; i < 50 && (await look(once.page)) !== right; i++) await once.page.waitForTimeout(100);
   assert.equal(await look(once.page), right, "Studio stayed without its look");
   assert.deepEqual([times[main], once.loads()], [2, 1]);
+  await once.page.context().close(); // its later stylesheets would count for the next page
   console.log("  [PASS] the main stylesheet, lost once, is asked for again without a reload");
 
   const later = await losing((rel) => rel.endsWith(".css") && rel !== main && !rel.startsWith("fonts/"), true);
