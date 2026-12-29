@@ -100,7 +100,7 @@
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
   import { createExhibitLine, createUndoLine, undone, type Act } from "./undo-line.svelte.js";
-  import { HIDE_TOO, hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
+  import { HIDE_TOO, hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden } from "./hidden-items.js";
   import type { ShownToo } from "./same-picture.js";
   import { itemKey, libraryItemDetails } from "./library-items.js";
   import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
@@ -1757,7 +1757,7 @@
   /** After the message of a hide: the same picture is still shown somewhere else. */
   let stillShown = $state.raw<{ said: string; text: string; label: string; run: () => void } | null>(null);
   function hideItems(ids: readonly string[], hide: boolean) {
-    const slug = vs.currentSlug, exhibit = vs.currentExhibit!, said = hiddenAct(exhibit.objects.filter((o) => ids.includes(o.id)).map((o) => o.label), hide, hide ? namedAfterHidden(exhibit, ids) : null);
+    const slug = vs.currentSlug, exhibit = vs.currentExhibit!, said = hiddenAct(exhibit.objects.filter((o) => ids.includes(o.id)).map((o) => o.label), hide, hide ? namedAfterHidden(exhibit, hiddenFileNames(lib.meta.exhibits, ids)) : null);
     stillShown = null;
     if (!details.many(mediaDetails(), hidePatches(ids, hide), said) || !hide) return;
     void import("./same-picture.js").then(async ({ shownToo, sameShownText }) => {

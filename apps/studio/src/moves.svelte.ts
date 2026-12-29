@@ -4,6 +4,7 @@
 import { isBundledExample, type ClientId } from "@render/core";
 import type { createBindingStore } from "./binding-store.svelte.js";
 import { addressesInStore } from "./exhibit-addresses.js";
+import { hiddenFileNames, namedAfterHidden, stillNamed } from "./hidden-items.js";
 import { NotStoredError, signalLibraryChanged, type LibraryStore } from "./library-meta.svelte.js";
 import type { Moved, OpenLibrary } from "./move-content.js";
 import type { Place } from "./place.js";
@@ -185,7 +186,8 @@ export function createMoves(deps: MovesDeps) {
       const why = whyNot();
       if (why !== null) return why;
       // In the order of the library, whatever the order in which they were chosen.
-      const items = exhibits().flatMap((e) => e.objects.filter((o) => places.some((p) => p.slug === e.slug && p.objectId === o.id)).map((o) => ({ slug: e.slug, objectId: o.id, label: o.label })));
+      const chosen = exhibits().map((e) => ({ slug: e.slug, objects: e.objects.filter((o) => places.some((p) => p.slug === e.slug && p.objectId === o.id)) })).filter((e) => e.objects.length > 0);
+      const items = chosen.flatMap((e) => e.objects.map((o) => ({ slug: e.slug, objectId: o.id, label: o.label })));
       let slug: string, made: string | null = null;
       if ("slug" in to) ({ slug } = to);
       else {
@@ -202,7 +204,8 @@ export function createMoves(deps: MovesDeps) {
       };
       const moved = await run((parts, library) => parts.moveContent(items.map(({ slug: from, objectId }) => ({ from: { slug: from, objectId }, to: { slug } })), library));
       if (typeof moved === "string") { await takeAway(); return moved; }
-      offer(moved, movedItemsMessage(items.map((o) => o.label), exhibitAt(slug)!.title), items, takeAway);
+      const names = hiddenFileNames(chosen), named = chosen.flatMap((e) => namedAfterHidden(exhibitAt(e.slug)!, names) ?? [])[0];
+      offer(moved, `${movedItemsMessage(items.map((o) => o.label), exhibitAt(slug)!.title)}${named ? ` ${stillNamed(named)}` : ""}`, items, takeAway);
       return null;
     },
   };
