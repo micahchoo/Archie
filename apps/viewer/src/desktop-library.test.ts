@@ -100,6 +100,7 @@ describe("the desktop reader", () => {
     await studioSaved();
     const reader = createOpenLibrary(HOME);
     expect(await reader.initLiveSource()).toBe(true);
+    expect(reader.keptIn).toBe("computer");
     expect(warn).not.toHaveBeenCalled();
     const lists = createReader(memoryHost("", () => {}, "")).resources;
     const cover = (await reader.loadGallery()).exhibits.find((e) => e.slug === "mine")!.cover!;

@@ -24,4 +24,4 @@ async function inThisBrowser(): Promise<LiveTree | null> {
   return (await import("./studio-library.js")).readStudioLibrary(storage);
 }
 
-export const HOME: HomeLibrary = { tree: `${import.meta.env.BASE_URL}published`, base: BASE, readLiveTree };
+export const HOME: HomeLibrary = { tree: `${import.meta.env.BASE_URL}published`, base: BASE, get keptIn() { return isTauri() ? "computer" : "browser"; }, readLiveTree };

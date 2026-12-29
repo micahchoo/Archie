@@ -2,6 +2,7 @@
 import { WORKING_PROJECT } from "@render/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { fakeOpfsRoot } from "./fake-opfs.js";
+import { createOpenLibrary } from "@render/reader/library";
 import { HOME } from "./home-library.js";
 
 const loaded = vi.hoisted(() => vi.fn());
@@ -26,5 +27,6 @@ it("a storage that cannot be read is no empty one", async () => {
 it("reads the library where there is one", async () => {
   vi.stubGlobal("navigator", { storage: { getDirectory: async () => fakeOpfsRoot({ [`${WORKING_PROJECT}/library.json`]: JSON.stringify({ title: "Mine", exhibits: [{ id: "ex-a", slug: "a", title: "A", objects: [] }] }) }) } });
   expect([...(await HOME.readLiveTree())!.slugs]).toEqual(["a"]);
+  expect(createOpenLibrary(HOME).keptIn).toBe("browser");
   expect(loaded).toHaveBeenCalled();
 });
