@@ -60,7 +60,7 @@ function computer(over: Partial<BindingDeps> = {}) {
     downloadProjectZip: async () => true,
     replaceProjectFrom: async () => ({ missing: [] }),
     openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip",
-    confirmReplace: async () => true,
+    confirmReplace: async () => true, confirmHalf: async () => false,
     tell,
     ...over,
   });

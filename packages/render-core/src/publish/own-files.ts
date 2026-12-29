@@ -37,7 +37,7 @@ export const SITE_ENTRIES: ReadonlySet<string> = new Set([
 
 /** The last column and row of each level of a picture's tiles. A list of each tile would be larger than the site. */
 type Grid = Record<string, [number, number]>;
-interface OwnList {
+export interface OwnList {
   format: "archie-files";
   version: 1;
   /** The content that it belongs to, as in `archie.json`. Another one there: an older Archie wrote the tree since. */

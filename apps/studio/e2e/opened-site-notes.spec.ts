@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { COPY, keepExample, libraryMenu, openPlaces, storedNotes, tabs } from "./exhibit-pages.js";
+import { listAsWritten } from "./own-list.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { answerReplace } from "./replace-answer.js";
 import { expectStored, readStored } from "./stored-text.js";
@@ -146,6 +147,7 @@ test("a library that was opened before is right after the next start, in a secon
   await page.keyboard.press("Control+s");
   await expect(state).toHaveText(/Saved · folder/, { timeout: 30_000 });
   await asOpenedBefore(page);
+  await listAsWritten(page, "linked");
   const old = await inFolder(page);
   expect(old.here).toBe(0);
 

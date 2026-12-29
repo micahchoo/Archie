@@ -1292,6 +1292,12 @@
     try { return await new Promise<boolean>((answer) => { askingTurned = { Dialog, labels, notes, answer }; }); }
     finally { askingTurned = null; }
   }
+  let askingHalf = $state.raw<{ Dialog: typeof import("./HalfFolderDialog.svelte").default; name: string; onanswer: (open: boolean) => void } | null>(null);
+  async function confirmHalf(name: string): Promise<boolean> {
+    const { default: Dialog } = await import("./HalfFolderDialog.svelte");
+    try { return await new Promise<boolean>((onanswer) => { askingHalf = { Dialog, name, onanswer }; }); }
+    finally { askingHalf = null; }
+  }
   /** The question what changes when that library is added to this one (ADR-0032). */
   let joining = $state.raw<{ Dialog: typeof import("./JoinDialog.svelte").default; join: ReturnType<typeof import("./join-library.svelte.js").createJoin>; incoming: { loaded: LoadedLibrary; fs: Filesystem }; name: string } | null>(null);
   let joinRuns = false;
@@ -2405,7 +2411,7 @@
     },
     openFile: openZipFile,
     library: () => buildFullLibrary(),
-    confirmReplace,
+    confirmReplace, confirmHalf,
     tell: (message, ok = false, stays = false, stands) => messages.say(LIBRARY, { message, ok, stays, ...(stands ? { stands } : {}) }),
     zipName: () => zipNameFor(lib.meta.title || UNNAMED_LIBRARY),
   });
@@ -3007,6 +3013,10 @@
 {#if replacing}
   {@const { Dialog, question, from, sameFolder, answer, onjoin } = replacing}
   <Dialog {question} sameFolder={sameFolder !== undefined && sameFolder === bnd.binding.handleKey} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} {onjoin} />
+{/if}
+{#if askingHalf}
+  {@const { Dialog, ...of } = askingHalf}
+  <Dialog {...of} />
 {/if}
 {#if joining}
   {@const { Dialog, ...of } = joining}

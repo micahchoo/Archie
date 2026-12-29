@@ -31,7 +31,7 @@ function makeStore() {
     writeToFolder: async () => ({ receipt: null }),
     downloadProjectZip,
     replaceProjectFrom: async () => ({ missing: [] }),
-    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "lib.archie.zip", confirmReplace: async () => true, confirmHalf: async () => false, tell: () => {},
   });
   return { store, downloadProjectZip };
 }

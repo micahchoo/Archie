@@ -39,6 +39,7 @@ proof. A new call cannot forget it.
   moment go into the second list together. After 300 names they go into the first list, so the second one stays small.
 - **What an autosave leaves.** The list says who made a file, and not that its content is good. An autosave leaves a
   picture of the list when it has the size and the last 4 KB of ours, and its tiles with it when the last write ended well.
+  When the manifest in the folder gives the path to another item, or to none, all of the picture is compared.
   It stays on the list. A Save writes all. The tiles stay only when the manifest gives them the size that the library has
   for the picture and the pieces that Archie cuts now, and when the last tile has content.
 - **A person's file among the tiles.** The list knows tiles by the last column and row. So Archie looks before it writes
@@ -66,6 +67,12 @@ proof. A new call cannot forget it.
   folder is that of an exhibit whose id is made from the old address, and that still has one of its items; or of one that is
   new in the tree and has all of the old items. That folder goes when the new one is complete. An exhibit that was deleted
   keeps its folder, and the finished screen names it: only the author can say that it must go.
+- **Who opens it before it is complete.** Another computer can open such a folder, or one of which a tool that syncs has
+  brought only a part. It opens, as a mix. So an open looks first (`publish/whole-tree.ts`): the second list, the
+  generation in both files, and the size of each text file of the library. Archie then asks before it replaces anything.
+  A person who opens it all the same gets a library that is not linked to the folder, as after an open with missing media.
+  No autosave from there can meet the rest of the save. The browser whose own save stopped is not asked: it completes the
+  folder first. The list has sizes only, so a file that changed and kept its size is not seen while a tool still copies.
 - **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins

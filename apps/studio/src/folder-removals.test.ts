@@ -55,7 +55,7 @@ async function start(lib: Library, { getAsset = readable as () => Promise<Blob |
       return { ...await publish(fs, page.lib, { getAsset, ...plan }), receipt: null };
     },
     downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
-    openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: told,
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, confirmHalf: async () => false, tell: told,
   });
   await store.boot();
   return Object.assign(page, { store });

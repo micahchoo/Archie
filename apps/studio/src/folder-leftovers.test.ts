@@ -73,7 +73,7 @@ async function start(alive: (change: string) => void = () => {}) {
   });
   const bnd = createBindingStore({
     flushExhibit: async () => {}, writeToFolder: async (fs, plan) => ({ ...await publish(fs, plan), receipt: null }),
-    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true,
+    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }), openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, confirmHalf: async () => false,
     tell: (text, _ok, _stays, stands = () => true) => { said.set(text, stands); },
   });
   const structure = createStructureSession({ author: () => me, openStructDir: store.openExhibitStructureDir, enqueue: queue.enqueueSave, isTemplate: () => false, enabled: () => true });
