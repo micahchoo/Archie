@@ -5,8 +5,8 @@
   // Prior art: WordPress lists its suggestions in the panel that asks "Ready to publish?", above the button
   // (PluginPrePublishPanel), and the button stays on.
   import type { Snippet } from "svelte";
-  import { HIDE_TOO } from "./hidden-items.js";
-  import { emptyExhibitsText, hiddenStayText, lostLinksText, namedAfterHiddenText, sectionsStayText } from "./hidden-texts.js";
+  import { HIDE_TOO, stillNamed } from "./hidden-items.js";
+  import { emptyExhibitsText, hiddenStayText, lostLinksText, sectionsStayText } from "./hidden-texts.js";
   import { sameShownText, type ShownToo } from "./same-picture.js";
   import { serializePlace } from "./place.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
@@ -39,7 +39,7 @@
     {/each}
     {#each named.slice(0, SHOWN) as n (n.slug)}
       {@const isSection = !n.byTitle && !n.byAddress}
-      <p>{namedAfterHiddenText(n)}{#if n.byTitle || isSection}{" "}<a class="text-link" href={serializePlace(isSection ? { kind: "narrative", slug: n.slug, sectionId: n.section!.id } : { kind: "about", slug: n.slug })} onclick={onleave}>{isSection ? "Open the section" : "Open About"}</a>{/if}</p>
+      <p>{stillNamed(n)}{" "}<a class="text-link" href={serializePlace(isSection ? { kind: "narrative", slug: n.slug, sectionId: n.section!.id } : { kind: "about", slug: n.slug })} onclick={onleave}>{isSection ? "Open the section" : "Open About"}</a></p>
     {/each}
     {#if named.length > SHOWN}<p>{named.length - SHOWN} more {named.length - SHOWN === 1 ? "exhibit has" : "exhibits have"} the name of a hidden file.</p>{/if}
     {#if lost}<details><summary>{lost.says}</summary><ul>{#each lost.links as link}<li>{link}</li>{/each}</ul></details>{/if}

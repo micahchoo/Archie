@@ -1,7 +1,6 @@
 // What Archie says about hidden items beside the button, and before and after a publish. Apart from hidden-items.ts, because
 // the first page needs none of it. The two warnings at the top of that file count here too.
 import type { HiddenReport } from "@render/core";
-import { stillNamed, type NamedAfterHidden } from "./hidden-items.js";
 
 /** Beside the button, before the first press. */
 export const WHAT_HIDE_DOES = "Visitors do not get its picture, its details or its notes. Your words about it in other places stay, such as the title of the exhibit. You keep all of it here, and in a working copy. What you published before has it until you publish there again. GitHub keeps older versions even then.";
@@ -9,12 +8,6 @@ export const WHAT_HIDE_DOES = "Visitors do not get its picture, its details or i
 export const GITHUB_KEEPS_HIDDEN = "If a hidden item was on this site before, GitHub keeps it in the repository's history. This publish does not take it out of there.";
 /** After it. */
 export const GITHUB_KEEPS_OLD = "Your hidden items are not on the site. If they were there before, GitHub still has them in the repository's history.";
-
-/** In the publish window. A title can be changed. An address cannot, and what goes to a new exhibit by hand loses its notes. */
-export function namedAfterHiddenText(named: NamedAfterHidden): string {
-  const says = stillNamed(named);
-  return named.byAddress ? `${says}${named.byTitle ? ` The address stays ${named.slug}; Archie` : " Archie"} cannot change it yet.` : says;
-}
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 /** Up to three, and how many more. */
