@@ -4,9 +4,20 @@
 /**
  * @surface {chrome}
  * @composes {standalone — App, above the header of every place}
- * @constraint {there all the time in a browser window that lets Archie store nothing; it cannot be closed, because the work can go at any moment}
+ * @constraint {there all the time in a browser window that lets Archie store nothing; it cannot be closed, because the work can go at any moment. While something is in no file, the browser asks before the page goes}
  */
+  import { typing } from "./typing-draft.svelte.js";
+
+  // Prior art: MDN on `beforeunload` (Usage notes): ask only while there are unsaved changes, for a question at each close is a nuisance.
+  let { unsaved }: {
+    /** Does the page have something that no file of the person's has? */
+    unsaved: () => boolean;
+  } = $props();
+  // App's own listener was there first, so it has taken the text from the field by now.
+  const ask = (e: BeforeUnloadEvent) => { if (typing.words !== null || unsaved()) e.preventDefault(); };
 </script>
+
+<svelte:window onbeforeunload={ask} />
 
 <p class="nothing-kept" role="status"><span aria-hidden="true"><Icon of={icon.alert} /></span> This window does not let Archie keep your work. Save your library to a file before you close or reload it. Or open Archie in a normal window, not a private one.</p>
 
