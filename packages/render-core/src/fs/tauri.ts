@@ -8,8 +8,7 @@
 // (path-based — a structural subset of @tauri-apps/plugin-fs) rather than importing the plugin. That
 // keeps render-core dependency-free and lets the conformance suite prove the path/dir/file logic in
 // Node CI (bind the bridge to node:fs) without a Rust toolchain. The real plugin-fs binding is a
-// 1:1 adapter and lives in the app (apps/studio/src/tauri-fs.ts) — the same headless-core /
-// platform-glue split that apps/studio/src/binding.ts documents.
+// 1:1 adapter and is fs/desktop.ts, a subpath export (`@render/core/desktop`) that only the apps load.
 
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 import { atomicWritable, type WriteHandle } from "./atomic-writable.js";
@@ -38,7 +37,7 @@ export interface TauriFsBridge {
    * driven chunk-by-chunk. The large-asset write path (TauriFile.writable given a Blob) uses this
    * so a multi-GB asset never fully buffers in heap. Small JSON writes stay on `writeFile`.
    * Adding this method means BOTH implementers move in lockstep (the real plugin-fs adapter in
-   * apps/studio/src/tauri-fs.ts and the node:fs conformance bridge in tauri.test.ts) — tsc is the
+   * fs/desktop.ts and the node:fs conformance bridge in tauri.test.ts) — tsc is the
    * gate that catches a missed one (.claude/rules/tauri-fs-seam.md).
    */
   open(path: string): Promise<WriteHandle>;
@@ -62,7 +61,7 @@ export interface TauriFsBridge {
    * (an `asset://…` / `http://asset.localhost/…` URL the webview streams from disk with native
    * byte-range seeking). This is where the app's `convertFileSrc` threads into the seam's OPTIONAL
    * `FsFile.resolveUrl?()` (Archie-623e capability 3, Tauri-only). Synchronous (convertFileSrc is).
-   * BOTH implementers move in lockstep (real adapter in apps/studio/src/tauri-fs.ts, node conformance
+   * BOTH implementers move in lockstep (real adapter in fs/desktop.ts, node conformance
    * double in tauri.test.ts) — tsc is the gate (tauri-fs-seam).
    */
   resolveUrl(path: string): string;
@@ -162,4 +161,27 @@ export class TauriFilesystem implements Filesystem {
     await this.bridge.mkdir(this.rootPath); // ensure the root exists (idempotent, recursive)
     return new TauriDir(this.bridge, this.rootPath);
   }
+}
+
+/**
+ * The folder at `rootPath`, for a page that only reads it. No write reaches the disk, and a folder that is not
+ * there is absent, where `TauriFilesystem` makes it.
+ */
+export function tauriFolderToRead(bridge: TauriFsBridge, rootPath: string): Filesystem {
+  const refuse = async (): Promise<never> => { throw new Error("This folder is open to read only."); };
+  // Each method by name, so that a new one that writes cannot come along unseen.
+  const reads: TauriFsBridge = {
+    readFile: (path) => bridge.readFile(path),
+    readDir: (path) => bridge.readDir(path),
+    exists: (path) => bridge.exists(path),
+    stat: (path) => bridge.stat(path),
+    resolveUrl: (path) => bridge.resolveUrl(path),
+    writeFile: refuse, open: refuse, rename: refuse, mkdir: refuse, remove: refuse,
+  };
+  return {
+    async root() {
+      if (!(await bridge.exists(rootPath))) throw new Error(`no such directory: ${rootPath}`);
+      return new TauriDir(reads, rootPath);
+    },
+  };
 }

@@ -73,7 +73,7 @@ pub fn run() {
                 return;
             }
             // Same-origin navigation within the single "main" webview. location.replace keeps the
-            // history clean; the OPFS working store is shared across both paths.
+            // history clean; both pages read the same library folder.
             let js = match event.id().as_ref() {
                 "nav_studio" => "window.location.replace('/index.html')",
                 "nav_viewer" => "window.location.replace('/viewer/index.html')",

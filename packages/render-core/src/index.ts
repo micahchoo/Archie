@@ -182,7 +182,7 @@ export * from "./fs/zip.js";
 export * from "./fs/zip-stream.js";
 export * from "./fs/fsa.js";
 // tauri (TauriFilesystem, desktop folder backend). Pure over a path-based TauriFsBridge; the real
-// @tauri-apps/plugin-fs binding lives in apps/studio/src/tauri-fs.ts (headless-core / app-glue split).
+// @tauri-apps/plugin-fs binding is the subpath `@render/core/desktop` (fs/desktop.ts), which only the desktop app loads.
 export * from "./fs/tauri.js";
 // node (NodeFilesystem — the REAL node:fs directory backend; Node-only by construction, the script
 // toolbelt's writable disk store). NOT exported from this barrel: it imports node:fs/promises, which

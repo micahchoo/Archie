@@ -1,94 +1,20 @@
-// Tauri desktop glue — the platform binding for the TauriFilesystem backend (the headless core +
-// node-bridge conformance live in @render/core fs/tauri.ts). Mirrors the headless-core / app-glue
-// split that src/binding.ts documents for the browser (FSA/zip/localStorage). The filesystem,
-// dialog and http plugin bindings the app shares live here; deploy-flows, video-transcode and Publish
-// import their own Tauri modules lazily.
+// Tauri desktop glue. The plugin-fs binding of the TauriFilesystem backend and the place of the library
+// folder are in @render/core/desktop, because the Viewer reads that folder too. The dialog and http plugin
+// bindings that Studio shares live here; deploy-flows, video-transcode and Publish import their own Tauri
+// modules lazily.
 //
 // The @tauri-apps/* imports are LITERAL dynamic imports: Vite bundles each as its own lazy chunk,
 // so they are resolvable inside the webview at runtime BUT are never fetched on the web (isTauri()
 // is false there, so the import() never runs). That keeps the desktop deps off the browser's hot
 // path while still letting the packaged app load them from the bundle.
 
-import { TauriFilesystem, writeAllToHandle, type TauriFsBridge, type TauriDirEntry, type TauriWriteHandle } from "@render/core";
+import { TauriFilesystem, writeAllToHandle } from "@render/core";
+import { isTauri } from "@render/core/is-tauri";
+import { defaultLibraryRoot, openRawHandle, tauriFsBridge } from "@render/core/desktop";
 import { readNativeFolderFiles, type NativeFolderResult } from "./folder-native.js";
 import type { StreamingZipTarget } from "./binding.js"; // type-only — erased, no runtime cycle
 
-/** True when running inside the Tauri webview. v2 always injects __TAURI_INTERNALS__. */
-export function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
-/** Longest body of one native call. Each call holds a copy of its body on both sides, and the window
- *  cannot draw while the copy is made. */
-const MAX_SLICE = 4 * 1024 * 1024;
-
-/**
- * Create or empty `path` and append to it in slices of raw bytes.
- *
- * Not plugin-fs `FileHandle.write`: it puts the bytes inside a JSON object, so each byte becomes a decimal
- * number in text, and a large image stops the window for seconds. `writeFile` sends the same bytes as they
- * are. It returns no count, and it would write a body that arrived short without an error, so `close`
- * compares the size on disk with the bytes sent.
- */
-async function openRawHandle(fs: typeof import("@tauri-apps/plugin-fs"), path: string): Promise<TauriWriteHandle> {
-  await fs.writeFile(path, new Uint8Array(0));
-  let sent = 0;
-  let failed = false;
-  return {
-    async write(data) {
-      const slice = data.subarray(0, MAX_SLICE);
-      try {
-        // create: false — a file removed between two slices must fail, not start again without its first bytes.
-        await fs.writeFile(path, slice, { append: true, create: false });
-      } catch (e) {
-        failed = true;
-        throw e;
-      }
-      sent += slice.byteLength;
-      return slice.byteLength;
-    },
-    async close() {
-      // The caller already has the write's own error; a wrong size here would replace it.
-      if (failed) return;
-      const { size } = await fs.stat(path);
-      if (size !== sent) throw new Error(`The file is not complete: ${size} of ${sent} bytes are on the disk.`);
-    },
-  };
-}
-
-/** Build the TauriFsBridge over @tauri-apps/plugin-fs — the 1:1 adapter the conformance test stands in for. */
-export async function tauriFsBridge(): Promise<TauriFsBridge> {
-  const fs = await import("@tauri-apps/plugin-fs");
-  // convertFileSrc is captured here (the bridge build is async) so the SYNC resolveUrl below can call it.
-  const { convertFileSrc } = await import("@tauri-apps/api/core");
-  return {
-    readFile: (path) => fs.readFile(path),
-    writeFile: (path, data) => fs.writeFile(path, data),
-    // Streaming write handle for the large-asset path (TauriFile.writable given a Blob). It may take fewer
-    // bytes than given and returns how many, so render-core's writeAllToHandle loops it. See
-    // .claude/rules/tauri-fs-seam.md.
-    open: (path) => openRawHandle(fs, path),
-    rename: (oldPath, newPath) => fs.rename(oldPath, newPath),
-    mkdir: (path) => fs.mkdir(path, { recursive: true }),
-    async readDir(path): Promise<TauriDirEntry[]> {
-      return (await fs.readDir(path)).map((e) => ({ name: e.name, isDirectory: e.isDirectory }));
-    },
-    remove: (path) => fs.remove(path, { recursive: true }),
-    exists: (path) => fs.exists(path),
-    // stat WITHOUT reading — backs FsFile.size() + the stat-sized lazy getFile() (Archie-623e cap 2).
-    stat: async (path) => { const { size, mtime } = await fs.stat(path); return { size, mtimeMs: mtime?.getTime() }; },
-    // convertFileSrc → an asset:// URL the webview streams from disk with native byte-range seeking
-    // (Archie-623e cap 3 — Phase-4 AV). Sync, per convertFileSrc; the assetProtocol scope + CSP already
-    // permit it (.claude/rules/tauri-csp.md), so this spends the unused capability with no CSP change.
-    resolveUrl: (path) => convertFileSrc(path),
-  };
-}
-
-/** Default library root inside the OS app-data dir (the desktop analogue of OPFS-only "this browser"). */
-export async function defaultLibraryRoot(): Promise<string> {
-  const { appDataDir, join } = await import("@tauri-apps/api/path");
-  return join(await appDataDir(), "library");
-}
+export { isTauri, defaultLibraryRoot, tauriFsBridge };
 
 /** The OS app-data dir ITSELF (not the library subdir) — the scoped root for ephemeral staging
  *  (the video sidecar bridge stages under it; capabilities/default.json `fs:scope` covers

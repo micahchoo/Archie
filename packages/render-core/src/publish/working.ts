@@ -11,7 +11,7 @@
 //                                                   pre-multi-exhibit location, kept by the writer)
 //   {project}/exhibits/{slug}/annotations/       — every OTHER exhibit's annotations
 //   {project}/exhibits/{slug}/assets/{name}      — imported display masters
-import { isNotFound, type Filesystem, type FsDirectory } from "../fs/seam.js";
+import { isNotFound, type Filesystem, type FsDirectory, type FsFile } from "../fs/seam.js";
 // The ONE classified absent-vs-failed traversal — getAsset/getThumbnail collapse their hand-rolled walks onto it.
 import { tryGetFile, tryResolveDirectory } from "../fs/resolve.js";
 import type { Library, Section, Reading, RightsFields, MediaType, LayoutType } from "../model/model.js";
@@ -292,6 +292,9 @@ export interface WorkingLibrary {
   /** The baked thumbnail at `{project}/exhibits/{slug}/assets-thumb/{name}` — the publish getThumbnail.
    *  Null when this object has no baked thumbnail (publishLibrary then drops the ref). */
   getThumbnail: (slug: string, name: string) => Promise<File | null>;
+  /** The address at which the page can load an imported asset itself, on a backend that has one
+   *  (FsFile.resolveUrl). Null when the file or the address is not there. */
+  assetUrl: (slug: string, name: string) => Promise<string | null>;
 }
 
 async function readExhibitLog(projectDir: FsDirectory, slug: string): Promise<AnnotationLog> {
@@ -317,14 +320,16 @@ async function readExhibitLog(projectDir: FsDirectory, slug: string): Promise<An
  * Cold-read the working store off a `Filesystem` (OPFS via FsaFilesystem, an FSA folder, a
  * MemoryFilesystem in tests). Returns null when no working store exists — the caller's signal to
  * fall back to published sources. NEVER creates: a read must not materialize an empty store.
+ * `projectAtRoot`: the filesystem's root is the project itself, as in the desktop's folder (migrate/object-ids.ts).
  */
-export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryOptions = {}): Promise<WorkingLibrary | null> {
+export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryOptions & { projectAtRoot?: boolean } = {}): Promise<WorkingLibrary | null> {
   let projectDir: FsDirectory;
   let store: string | null;
   let meta: WorkingLibraryMeta;
   let project: FsDirectory | null = null;
   try {
-    project = await (await fs.root()).getDirectory(WORKING_PROJECT);
+    const root = await fs.root();
+    project = opts.projectAtRoot === true ? root : await root.getDirectory(WORKING_PROJECT);
     ({ dir: projectDir, store } = await openLibraryDir(project));
     const file = await projectDir.getFile("library.json");
     meta = JSON.parse(new TextDecoder().decode(await file.readable())) as WorkingLibraryMeta;
@@ -351,17 +356,17 @@ export async function loadWorkingLibrary(fs: Filesystem, opts: WorkingToLibraryO
   // images of an exhibit share one walk. The map belongs to this one read of the library: the next read opens
   // the directories again, because the library can be another one by then.
   const mediaDirs = new Map<string, Promise<FsDirectory | null>>();
-  const media = async (slug: string, sub: "assets" | "assets-thumb", name: string): Promise<File | null> => {
+  const media = async (slug: string, sub: "assets" | "assets-thumb", name: string): Promise<FsFile | null> => {
     const key = `${slug}/${sub}`;
     let dir = mediaDirs.get(key);
     if (dir === undefined) mediaDirs.set(key, (dir = tryResolveDirectory(projectDir, ["exhibits", slug, sub])));
     const open = await dir;
-    const file = open && await tryGetFile(open, name);
-    return file && file.getFile();
+    return open && tryGetFile(open, name);
   };
   // Null: not an imported asset (external URL) — publishLibrary leaves the source as-is.
-  const getAsset = (slug: string, name: string): Promise<File | null> => media(slug, "assets", name);
+  const getAsset = (slug: string, name: string): Promise<File | null> => media(slug, "assets", name).then((f) => f && f.getFile());
   // Null: no baked thumbnail for this asset — publishLibrary drops the ref.
-  const getThumbnail = (slug: string, name: string): Promise<File | null> => media(slug, "assets-thumb", name);
-  return { store, meta, library, logs, getLog: (id) => logs[id] ?? [], getAsset, getThumbnail };
+  const getThumbnail = (slug: string, name: string): Promise<File | null> => media(slug, "assets-thumb", name).then((f) => f && f.getFile());
+  const assetUrl = async (slug: string, name: string): Promise<string | null> => (await (await media(slug, "assets", name))?.resolveUrl?.()) ?? null;
+  return { store, meta, library, logs, getLog: (id) => logs[id] ?? [], getAsset, getThumbnail, assetUrl };
 }

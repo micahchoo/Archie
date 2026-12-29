@@ -71,11 +71,14 @@ export async function runPage({ pageUrlPath, port, allow = [], mounts = {}, init
     root: HERE,
     configFile: false,
     logLevel: "warn",
-    // Two specifiers, narrowed — the bare `@render/core` (see scripts/accept/render-core-shim.ts)
+    // Four specifiers. Two narrowed — the bare `@render/core` (see scripts/accept/render-core-shim.ts)
     // and the DOM-FREE `@render/core/worker` subpath (Archie-ea14 moved the bake worker onto it;
     // worker.ts is the shipped module and needs no narrowing — it must never see the barrel).
+    // The other two are what tauri-fs.ts imports: without an entry of their own the bare alias takes them.
     resolve: {
       alias: {
+        "@render/core/desktop": path.join(REPO, "packages/render-core/src/fs/desktop.ts"),
+        "@render/core/is-tauri": path.join(REPO, "packages/render-core/src/fs/is-tauri.ts"),
         "@render/core/worker": path.join(REPO, "packages/render-core/src/worker.ts"),
         "@render/core": path.join(HERE, "render-core-shim.ts"),
       },
