@@ -43,16 +43,16 @@ const VIEWPORTS = {
 // One place to edit when the UI churns. Text anchors, not brittle CSS paths.
 // Studio LibraryHome renders each exhibit as `button.card > span.title` = the exhibit
 // TITLE (not the slug), so these regexes match the seeded titles (apps/studio/src/seed-data.ts):
-//   "The Whole Manuscript" (voynich/grid) · "The Rosettes" (voynich-rosettes/single) ·
+//   "Pages of the Voynich Manuscript" (voynich/grid) · "The Rosettes" (voynich-rosettes/single) ·
 //   "Reading the Unreadable" (voynich-reading/narrative) · the atlas + geo-map titles.
 // The studio-editor-av shot uses the o12 sound object, which lives INSIDE the Voynich exhibits, so
 // the AV editor is reached by opening that object (see below).
 // Match the exhibit TITLE exactly — a loose substring like /voynich/ also hits each card's slug
 // subtitle span ("· /voynich-rosettes"), so `.first()` would grab the wrong card and never navigate.
 const EXHIBITS = {
-  voynich: /^The Whole Manuscript$/, // grid exhibit — all 11 folios + the o12 sound page
-  av: /^Reading the Unreadable$|^The Whole Manuscript$/, // exhibit containing the o12 sound object
-  sampler: /^Showroom Sampler$/, // AV + note-media demo — carries the sv1 video object
+  voynich: /^Pages of the Voynich Manuscript$/, // grid exhibit — all 11 folios + the o12 sound page
+  av: /^Reading the Unreadable$|^Pages of the Voynich Manuscript$/, // exhibit containing the o12 sound object
+  sampler: /^A Film, a Recording and a Page$/, // AV + note-media demo — carries the sv1 video object
 };
 
 // Click an exhibit card by its title. `getByText(exact)` lands on the `span.title` inside
@@ -147,7 +147,7 @@ async function captureViewerStates(browser, viewport) {
     await page.waitForTimeout(700);
   });
 
-  // viewer-av — the MediaPlayer (AV + transcript). The Showroom Sampler's AUDIO object (sa1) carries
+  // viewer-av — the MediaPlayer (AV + transcript). The A Film, a Recording and a Page's AUDIO object (sa1) carries
   // time-ranged transcript notes; clicking it from the grid enters the MediaPlayer reader (the <audio>
   // element + the transcript spine + the timeline mark strip).
   await onePage(browser, viewport, "viewer-av", `${VIEWER}/sampler`, async (page) => {
@@ -279,7 +279,7 @@ async function captureStudio(browser, viewport) {
   await captureStudioStates(browser, viewport);
 }
 
-// Open the grid Voynich exhibit ("The Whole Manuscript") and descend into its first object's
+// Open the grid Voynich exhibit ("Pages of the Voynich Manuscript") and descend into its first object's
 // editor. Returns { ctx, page } positioned in the editor, or null if the path broke.
 async function openStudioEditor(browser, viewport) {
   const ctx = await browser.newContext({ viewport: VIEWPORTS[viewport] });
@@ -391,7 +391,7 @@ async function captureStudioStates(browser, viewport) {
     await page.waitForTimeout(400);
   });
 
-  // studio-editor-video — open the Showroom Sampler exhibit and its VIDEO object (sv1). AvEditor
+  // studio-editor-video — open the A Film, a Recording and a Page exhibit and its VIDEO object (sv1). AvEditor
   // renders a <video> + frame-draw overlay when mediaType === "video". Open the exhibit → overview →
   // click the video plate (its caption carries "Big Buck Bunny" / the ▶ glyph, not the ♪ audio one).
   await studioOne(browser, viewport, "studio-editor-video", async (page) => {

@@ -60,7 +60,7 @@ test.describe("what the page asks for", () => {
 
   test("target opens every rung of the address grammar, and a new one moves there", async ({ page }) => {
     await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich"></archie-viewer>`);
-    await expect(heading(page, "The Whole Manuscript")).toBeVisible();
+    await expect(heading(page, "Pages of the Voynich Manuscript")).toBeVisible();
     await set(page, "target", "#/voynich/o/ex-voynich.o2");
     await expect(viewer(page).locator(".reader")).toBeVisible();
     await expect(viewer(page).getByRole("navigation", { name: "Items in this exhibit" })).toContainText("2 of 12");
@@ -113,7 +113,7 @@ test.describe("what the page asks for", () => {
 
     // The way out, and back in by the same link.
     await set(page, "iiif-content", encodeContentState(manifest.id, manifest.id, { type: "FragmentSelector" }));
-    await expect(heading(page, "The Whole Manuscript")).toBeVisible();
+    await expect(heading(page, "Pages of the Voynich Manuscript")).toBeVisible();
     expect(await page.evaluate(() => document.querySelector("archie-viewer")!.currentContentState())).toBeNull();
 
     for (const past of ["not a state", encodeContentState("https://else.test/c", "https://else.test/c", { type: "FragmentSelector" })]) {
@@ -142,7 +142,7 @@ test.describe("what the page asks for", () => {
     await set(page, "show-unlisted", null);
     await expect(viewer(page).locator("a.card")).toHaveCount(5);
     await set(page, "target", "#/voynich");
-    await expect(heading(page, "The Whole Manuscript")).toBeVisible();
+    await expect(heading(page, "Pages of the Voynich Manuscript")).toBeVisible();
   });
 
   test("a new src opens that library, a wrong one says so, and none asks for a file", async ({ page }) => {
@@ -243,7 +243,7 @@ test.describe("size", () => {
       await expect(viewer(page).locator("a.card")).toHaveCount(6);
       await expect.poll(() => cut(page)).toEqual([]);
       const whole = (await box(page)).height;
-      await viewer(page).getByRole("searchbox").or(viewer(page).locator("input").first()).first().fill('"World map"'); // in marks, or the World basemap is found too
+      await viewer(page).getByRole("searchbox").or(viewer(page).locator("input").first()).first().fill('"Four Cities on One Map"');
       await expect.poll(async () => (await box(page)).height).toBeLessThan(whole);
       await set(page, "target", "#/voynich");
       await expect(viewer(page).locator("button.object")).toHaveCount(12);

@@ -54,7 +54,7 @@ test("an author's exhibit named like a bundled example keeps its notes and stays
   await exhibits(page).click();
   await page.getByRole("button", { name: /^\W*Examples/ }).click();
   await expect(page.getByText("Sampler", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Showroom Sampler", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("A Film, a Recording and a Page", { exact: true })).toHaveCount(0);
   await expect(page.getByText("The Rosettes", { exact: true })).toBeVisible(); // the other examples are back
 });
 

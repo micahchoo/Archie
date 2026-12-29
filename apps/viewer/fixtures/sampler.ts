@@ -13,10 +13,10 @@
 // derivative already used as a Voynich cover.
 import { asObjectId, type AObject } from "@render/core";
 
-export const samplerTitle = "Showroom Sampler";
+export const samplerTitle = "A Film, a Recording and a Page";
 export const samplerSummary =
-  "A tiny demo exhibit: a video to annotate frame-by-frame, an audio recording with a transcript, " +
-  "and a note that carries its own picture.";
+  "Three small items that show what a note can do: mark a moment in a film, follow a recording, " +
+  "and hold a picture of its own.";
 export const samplerCredits =
   "Video: “Big Buck Bunny” © Blender Foundation, CC BY 3.0 (peach.blender.org). " +
   "Audio: Kryptogramm — “04-f18v” (Elias Schwerdtfeger), CC BY-NC-SA 3.0. " +
@@ -43,7 +43,7 @@ export const samplerObjects: AObject[] = [
   {
     id: asObjectId("ex-sampler.sv1"),
     source: VIDEO_SOURCE,
-    label: "Big Buck Bunny (10s clip) — annotate a frame",
+    label: "Big Buck Bunny, a film clip of 10 seconds",
     mediaType: "video",
     format: "video/mp4",
     duration: 10,
@@ -55,7 +55,7 @@ export const samplerObjects: AObject[] = [
   {
     id: asObjectId("ex-sampler.sa1"),
     source: AUDIO_SOURCE,
-    label: "Kryptogramm recording — listen with a transcript",
+    label: "Kryptogramm, a page turned into sound",
     mediaType: "sound",
     format: "audio/mpeg",
     duration: 296,
@@ -65,7 +65,7 @@ export const samplerObjects: AObject[] = [
   {
     id: asObjectId("ex-sampler.si1"),
     source: IMAGE_SOURCE,
-    label: "A page with a note that carries a picture",
+    label: "The first page of the Voynich manuscript",
     mediaType: "image",
     width: 2972,
     height: 3766,
@@ -90,8 +90,8 @@ export interface SamplerTimeNote {
   tags?: string[];
 }
 export const samplerVideoNotes: SamplerTimeNote[] = [
-  { objectId: "ex-sampler.sv1", t: "0,3", comment: "The title card fades in — the moment to frame for a cover still." },
-  { objectId: "ex-sampler.sv1", t: "4,8", comment: "The first character appears; a frame box here would isolate the subject." },
+  { objectId: "ex-sampler.sv1", t: "0,3", comment: "The title of the film comes on the screen." },
+  { objectId: "ex-sampler.sv1", t: "4,8", comment: "The first character comes out. This note is about these four seconds only." },
 ];
 
 // Transcript notes on the AUDIO object — the time-ranged spans that make the Viewer render the
@@ -133,7 +133,7 @@ export const samplerMediaNotes: SamplerMediaNote[] = [
   {
     objectId: "ex-sampler.si1",
     comment:
-      "This note carries its own picture — a detail held beside the page. " +
-      `Click the thumbnail to see it full-screen. ![f1r — a related folio](${NOTE_IMAGE})`,
+      "This note has a picture of its own, beside the page. " +
+      `Press the small picture to see it large. ![f1r — a related folio](${NOTE_IMAGE})`,
   },
 ];

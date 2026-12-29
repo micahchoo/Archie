@@ -126,7 +126,7 @@ test("on paper a list is as long as it is, and a picture has the page's height",
 test.describe("a link of it in another tab", () => {
   test("goes to the viewer of the library's own site, and this page stays", async ({ page, context }) => {
     await openPage(page, `<archie-viewer ${PUBLISHED}></archie-viewer>`);
-    const link = cards(page).filter({ hasText: "The Whole Manuscript" });
+    const link = cards(page).filter({ hasText: /Pages of the Voynich Manuscript/ });
     for (const how of [{ modifiers: ["ControlOrMeta" as const] }, { button: "middle" as const }]) {
       const [tab] = await Promise.all([context.waitForEvent("page"), link.click(how)]);
       await expect.poll(() => tab.url()).toMatch(/\/viewer\/published\/viewer\.html#\/voynich$/);

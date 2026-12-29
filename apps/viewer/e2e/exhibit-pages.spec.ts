@@ -213,8 +213,8 @@ test("About tells the description, the credit and the facts", async ({ page }) =
   await goOffline(page);
   await page.goto("./#/voynich/about");
   const about = page.locator(".about-page");
-  await expect(about.getByRole("heading", { level: 1 })).toHaveText("The Whole Manuscript");
-  await expect(about.locator(".summary")).toContainText("eleven folios");
+  await expect(about.getByRole("heading", { level: 1 })).toHaveText("Pages of the Voynich Manuscript");
+  await expect(about.locator(".summary")).toContainText("Eleven pages");
   await expect(about.locator(".credit")).toContainText("Beinecke");
   await expect(about.locator("dl .row")).toHaveCount(3);
 });

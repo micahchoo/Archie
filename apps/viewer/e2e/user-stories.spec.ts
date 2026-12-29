@@ -55,7 +55,7 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-008: an unknown object falls back to the exhibit with an explanatory notice", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich/o/no-such-object");
-    await expect(page.locator("h1")).toContainText("The Whole Manuscript");
+    await expect(page.locator("h1")).toContainText("Pages of the Voynich Manuscript");
     await expect(page.locator(".notice")).toContainText(/item isn’t in this exhibit/i);
     await expect(page).toHaveURL(/#\/voynich$/);
   });

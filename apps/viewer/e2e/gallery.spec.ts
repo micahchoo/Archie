@@ -184,7 +184,7 @@ test.describe("a gallery of many exhibits", () => {
     const tiles = page.locator("a.tile");
     await expect(tiles).toHaveCount(3);
     await expect(tiles.getByText("The Rosettes", { exact: true })).toHaveCount(1);
-    await expect(tiles.getByText("The Whole Manuscript", { exact: true })).toHaveCount(1);
+    await expect(tiles.getByText("Pages of the Voynich Manuscript", { exact: true })).toHaveCount(1);
   });
 
   test("a long file name is whole, and in the face of plain text", async ({ page }) => {
@@ -272,7 +272,7 @@ test.describe("an exhibit of many items", () => {
 
     await items(page).first().click();
     await expect(page.locator(".reader")).toBeVisible();
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByText("The Whole Manuscript").click();
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByText("Pages of the Voynich Manuscript").click();
     await expect(search(page)).toHaveValue("HARBOUR 3");
     await expect(items(page)).toHaveCount(10);
 
@@ -324,7 +324,7 @@ test.describe("an exhibit of many items", () => {
 
     y = await openItem(page, "Harbour 33");
     await page.reload(); // the way back does not depend on what the page remembers
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByText("The Whole Manuscript").click();
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByText("Pages of the Voynich Manuscript").click();
     await expectPlace(page, "Harbour 33", y);
     await expect(search(page)).toHaveValue("harbour");
 

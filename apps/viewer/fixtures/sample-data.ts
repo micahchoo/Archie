@@ -4,7 +4,7 @@
 // each note targets its object's canvas.
 import { appendNew, asClientId, asExhibitId, asLibraryId, fragmentSelector, type AObject, type AnnotationLog, type Library } from "@render/core";
 import { voynichNotes, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue } from "./voynich-notes.js";
-import { voynichObjects, voynichReadings, voynichSections, voynichCredits, voynichExhibitMetadata, BEINECKE_RIGHTS } from "./voynich.js";
+import { voynichObjects, voynichReadings, voynichSections, voynichExamples, voynichCredits, voynichExhibitMetadata, BEINECKE_RIGHTS } from "./voynich.js";
 import { canvasIdFor } from "../src/published-base.js";
 import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects } from "./atlas.js";
 import { atlasNotes } from "./atlas-notes.js";
@@ -65,7 +65,7 @@ function buildAtlasLog(slug: string): AnnotationLog {
   return log;
 }
 
-// "World map (geo-annotation prototype)" — the geo Playground's published log (ADR-0015). Each city pin is a
+// "Four Cities on One Map" — the geo example's published log (ADR-0015). Each city pin is a
 // pixel-selector note carrying an archie:geo bbox (geo-truth); the SHARED geoNotes pre-computed the geometry,
 // so this bake places pins identical to the Studio seed (seededGeo). Same seeded-rng / monotonic-now contract
 // as the other builders (ADR-0014 durable anchors) — array order of geoNotes is load-bearing.
@@ -197,7 +197,7 @@ export const library: Library = {
   id: asLibraryId("archie-lib"),
   title: "The Archie Library",
   // No library-wide credit: each exhibit carries its own requiredStatement.
-  summary: "A contested manuscript read more than one way — Beinecke MS 408, the same undeciphered marks read three ways across three exhibits.",
+  summary: "Exhibits made with Archie: a book that nobody can read, maps of languages that disappear, and four cities on a map of the world. Open one to look around.",
   exhibits: [
     // THE THREE-LAYOUT EXERCISE — one shared seed (./voynich.ts), three exhibits, each a different story,
     // each a different Archie layout. The Viewer's resolveLayout DERIVES the layout from objects/sections
@@ -205,7 +205,7 @@ export const library: Library = {
     // is no longer authored or written (ADR-0016; deprecated, ignored on read). cover = a RENDERABLE IIIF 400px derivative
     // (the gallery card needs an image, not the bare service base which resolves to info.json). Each folio's
     // own Beinecke credit lives on the object (rights un-hack); the exhibit `requiredStatement` is the chrome
-    // credit line. Each summary EXPLICITLY names its layout word.
+    // credit line.
     //
     // LICENCES (Archie-a5b1): an exhibit states `rights` when all its objects share one licence
     // (rosettes, language-atlas, geo-map).
@@ -223,25 +223,25 @@ export const library: Library = {
     //
     // SINGLE — "The Rosettes": just o9 (the f85v–86r foldout), no sections → resolveLayout = single → Reader
     // deep-zoom + the 3-option readings legend over the one canvas.
-    { id: asExhibitId("ex-voynich-rosettes"), slug: "voynich-rosettes", title: "The Rosettes", summary: "A single-folio deep-zoom study: the Rosettes foldout (f85v–86r), the largest spread in MS 408, read three ways — cipher, hoax, and natural language — over one canvas.", cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: rosettesObjs, readings: voynichReadings, rights: BEINECKE_RIGHTS, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
-    // GRID — "The Whole Manuscript" (the MAIN voynich slug): all 11 folios + the sounded page, NO sections →
+    { id: asExhibitId("ex-voynich-rosettes"), slug: "voynich-rosettes", ...voynichExamples.rosettes, cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: rosettesObjs, readings: voynichReadings, rights: BEINECKE_RIGHTS, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
+    // GRID — "Pages of the Voynich Manuscript" (the MAIN voynich slug): all 11 folios + the sounded page, NO sections →
     // resolveLayout = grid → ObjectGrid; click a folio → Reader with the prev/next carousel + legend + tags.
-    { id: asExhibitId("ex-voynich"), slug: "voynich", title: "The Whole Manuscript", summary: "A grid of all eleven folios of MS 408 across its six sections — herbal, astronomical, balneological, cosmological, pharmaceutical, and recipes — to browse side by side, each readable three ways, with a sounded page.", cover: "https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg", objects: voynichObjects, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
+    { id: asExhibitId("ex-voynich"), slug: "voynich", ...voynichExamples.manuscript, cover: "https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg", objects: voynichObjects, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
     // NARRATIVE — "Reading the Unreadable": all + the sounded page, the 6-beat voynichSections attached →
     // resolveLayout = narrative → NarrativeReader (the section spine + the readings-legend fix + AV notes).
-    { id: asExhibitId("ex-voynich-reading"), slug: "voynich-reading", title: "Reading the Unreadable", summary: "A narrative walk through the six divisions of MS 408 — herbal to recipes — pausing on each to read the same undeciphered marks three ways, ending on a page sounded aloud.", cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: voynichObjects, sections: voynichSections, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
+    { id: asExhibitId("ex-voynich-reading"), slug: "voynich-reading", ...voynichExamples.reading, cover: "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg", objects: voynichObjects, sections: voynichSections, readings: voynichReadings, requiredStatement: { label: "Source", value: voynichCredits }, metadata: voynichExhibitMetadata },
     // GRID — "Where Languages Go Silent" (③+⑬): UNESCO's endangered-languages atlas via the Internet
     // Archive's IIIF (CC BY-SA 4.0 on every object). Two Readings (Linguist's/Community) carry the
     // rival-interpretations differentiator beyond manuscripts. cover = a 400px IIIF derivative of the
     // North America page.
     { id: asExhibitId("ex-atlas"), slug: "language-atlas", title: atlasTitle, summary: atlasSummary, cover: `${atlasObjects[0]!.source}/full/400,/0/default.jpg`, objects: atlasObjects.map((o) => ({ ...o, ...atlasRights })), readings: atlasReadings, ...atlasRights },
-    // GEO — "World map (geo-annotation prototype)" (ADR-0015): one OSM slippy-map basemap object, geo-annotated
+    // GEO — "Four Cities on One Map" (ADR-0015): one OSM slippy-map basemap object, geo-annotated
     // with city pins anchored to lng/lat. ONE object → resolveLayout = single → the Reader mounts the bounded
     // map raster (render-mount/xyz) + the lng/lat readout on each opened pin. The descriptor, object, cover and
     // pins all come from the SHARED ./geo.js — the same source Studio's seed reads (no drift). cover = the
     // whole-world tile (z0/0/0). No readings: this prototype carries one reading of place, not rival camps.
     { id: asExhibitId("ex-geo"), slug: "geo-map", title: geoTitle, summary: geoSummary, cover: geoCover, objects: geoObjects.map((o) => ({ ...o, ...geoRights })), ...geoRights },
-    // SAMPLER — "Showroom Sampler": a small AV + note-media demo (a video to frame-annotate, an audio
+    // SAMPLER — "A Film, a Recording and a Page": a small AV + note-media demo (a video to frame-annotate, an audio
     // recording with a transcript, a note that carries a picture). >1 object, no sections → grid.
     // Additive: a NEW slug, so no existing exhibit's object/note counts change.
     // UNLISTED (Archie-77b2): a demo, not real gallery content — reachable by direct URL (#/sampler) but

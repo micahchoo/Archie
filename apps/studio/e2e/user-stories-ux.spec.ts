@@ -125,7 +125,7 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await editor.getByRole('textbox').first().fill(text);
   await editor.getByRole('button', { name: /Cite/ }).click();
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByPlaceholder(/Search for a note/).fill('The Whole Manuscript'); // an example, which is never published
+  await palette.getByPlaceholder(/Search for a note/).fill('Pages of the Voynich Manuscript'); // an example, which is never published
   await expect(palette).toContainText(/No note, item or exhibit matches/);
   await page.keyboard.press('Escape');
   await expect(palette).toHaveCount(0);

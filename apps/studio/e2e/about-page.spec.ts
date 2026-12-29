@@ -131,7 +131,7 @@ test("text typed in one exhibit does not land in its copy when Back leaves for t
   await page.goBack();
   await expect(box("Title")(page)).toHaveValue("The first copy");
   await expect.poll(async () => (await storedFacts(page, "voynich-reading-copy-2")).summary).toBe("half-typed description");
-  expect((await storedFacts(page)).summary).toBeUndefined();
+  expect((await storedFacts(page)).summary).toMatch(/^A walk in six steps/); // the example's own
 });
 
 test("the license, the gallery and Undo work in place, and there is no dialog", async ({ page }) => {

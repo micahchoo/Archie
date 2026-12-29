@@ -513,7 +513,7 @@ try {
       }),
     );
     checks.check(
-      opens.length === 16 && opens.every((o) => o.ex.slug === "sampler" && o.ex.title === "Showroom Sampler" && o.ex.objects.length >= 1) && opens.every((o) => o.marker?.generation === realGeneration),
+      opens.length === 16 && opens.every((o) => o.ex.slug === "sampler" && o.ex.title === "A Film, a Recording and a Page" && o.ex.objects.length >= 1) && opens.every((o) => o.marker?.generation === realGeneration),
       "11a 16 parallel opens of the same tree",
       `all 16 opens succeeded (slug, title, ${opens[0]?.ex.objects.length ?? "?"} objects, marker generation ${opens[0]?.marker?.generation ?? "missing"}) — independent, no shared state`,
     );

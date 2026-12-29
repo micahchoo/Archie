@@ -34,7 +34,7 @@ const askForFile = async (page) => page.locator("archie-viewer").getByRole("butt
 const RECIPES = {
   "try.html": async (page) => {
     await gallery(page);
-    await page.locator("archie-viewer a.card", { hasText: "The Whole Manuscript" }).click();
+    await page.locator("archie-viewer a.card", { hasText: /Pages of the Voynich Manuscript/ }).click();
     await page.locator("archie-viewer button.object").first().click();
     await page.locator("archie-viewer .reader").waitFor();
   },
