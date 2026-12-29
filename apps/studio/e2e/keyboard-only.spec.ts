@@ -233,7 +233,9 @@ for (const [name, open] of [["one group of notes", openLocalArticle], ["readings
     await expect(row).toBeVisible();
     for (const [width, height] of [[640, 400], [320, 640]] as const) { // of a window that is 1280 wide
       await page.setViewportSize({ width, height });
-      const box = (await row.boundingBox())!, plate = (await page.locator(".canvas-plate").first().boundingBox())!;
+      // The page arranges itself in the first frame of a new size. So both are measured in one moment after it.
+      await page.evaluate(() => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted))));
+      const [box, plate] = await page.evaluate(() => [".mark-tools", ".canvas-plate"].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect)) as [DOMRect, DOMRect];
       expect(plate.y, "the row lies over the picture").toBeGreaterThanOrEqual(box.y + box.height - 1);
       for (const button of await row.locator("button:visible, select").all()) {
         if (await button.isDisabled()) continue; // "Fit", when the new size shows all of it already
