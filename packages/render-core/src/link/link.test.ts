@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLinkIndex, resolveLink, resolveViewerLink, validateLink, encodeLinkRef, parseLinkRef, rewriteArchieLinks, remapArchieRefs, type LinkTarget } from "./link.js";
+import { buildLinkIndex, resolveLink, resolveViewerLink, validateLink, encodeLinkRef, parseLinkRef, rewriteArchieLinks, remapArchieRefs, type LinkTarget, type TimedLinkTarget } from "./link.js";
 import { appendNew } from "../spine/log.js";
 import { asClientId, asExhibitId, asObjectId } from "../wadm/brand.js";
 import type { AnnotationLog } from "../wadm/types.js";
@@ -169,6 +169,24 @@ describe("remapArchieRefs — structural, non-destructive in-body ref rewrite (A
   it("degrades safely on empty / non-string input", () => {
     expect(remapArchieRefs("", (t) => t)).toBe("");
     expect(remapArchieRefs(undefined as unknown as string, (t) => t)).toBe("");
+  });
+});
+
+describe("a link to a moment of a recording", () => {
+  const md = "[then](archie:main/#/a/L1?t=10,20) [both](archie:main/#/a/L1?xywh=1,2,3,4&t=5)";
+  it("keeps its time in what a visitor gets, with a region too", () => {
+    const resolve = (t: TimedLinkTarget) => resolveViewerLink(t, { viewerBase: "viewer.html" });
+    expect(rewriteArchieLinks(md, { resolve }).md).toBe("[then](viewer.html#/main/a/L1?t=10,20) [both](viewer.html#/main/a/L1?xywh=1,2,3,4&t=5)");
+  });
+  it("comes back to the author as it was written", () => {
+    expect(rewriteArchieLinks(md, { resolve: encodeLinkRef }).md).toBe(md);
+    expect(parseLinkRef("archie:main/#/a/L1?t=10,20")).toEqual({ exhibitSlug: "main", noteLogicalId: "L1", t: "10,20" });
+  });
+  it("leads to the note on a text page, which has no player", () => {
+    expect(resolveViewerLink(parseLinkRef("archie:main/#/a/L1?t=10")!, { dataBase: "../" })).toBe("../main/index.html#note-L1");
+  });
+  it("can get another time", () => {
+    expect(remapArchieRefs("[then](archie:main/#/a/L1?t=10)", (t) => ({ ...t, t: "12" }))).toBe("[then](archie:main/#/a/L1?t=12)");
   });
 });
 

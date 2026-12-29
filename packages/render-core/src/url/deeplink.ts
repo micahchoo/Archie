@@ -111,17 +111,18 @@ export function decodeContentState(encoded: string): DecodedContentState | null 
   }
 }
 
-// ---- Archie note deep-link: #/a/<logicalId>[?xywh=...] (Q8) ----
+// ---- Archie note deep-link: #/a/<logicalId>[?xywh=...][&t=...] (Q8) ----
 
 export interface NoteDeepLink {
   logicalId: string;
   xywh?: string;
+  t?: string;
 }
 
 /** Build the canonical note deep-link fragment. */
-export function buildNoteDeepLink(logicalId: string, opts: { xywh?: string } = {}): string {
-  const base = `#/a/${logicalId}`;
-  return opts.xywh !== undefined ? `${base}?xywh=${opts.xywh}` : base;
+export function buildNoteDeepLink(logicalId: string, { xywh, t }: { xywh?: string; t?: string } = {}): string {
+  const place = [...(xywh !== undefined ? [`xywh=${xywh}`] : []), ...(t !== undefined ? [`t=${t}`] : [])].join("&");
+  return `#/a/${logicalId}${place && `?${place}`}`;
 }
 
 const NOTE_HASH_RE = /^#\/a\/([^?]+)(?:\?(.*))?$/;
@@ -131,6 +132,6 @@ export function parseNoteDeepLink(hash: string): NoteDeepLink | null {
   const m = hash.match(NOTE_HASH_RE);
   if (!m) return null;
   const logicalId = m[1]!;
-  const xywh = m[2] ? new URLSearchParams(m[2]).get("xywh") : null;
-  return xywh !== null ? { logicalId, xywh } : { logicalId };
+  const place = new URLSearchParams(m[2] ?? ""), xywh = place.get("xywh"), t = place.get("t");
+  return { logicalId, ...(xywh !== null ? { xywh } : {}), ...(t !== null ? { t } : {}) };
 }
