@@ -1,10 +1,10 @@
-// One .archie.zip for others, to put on a website: made with `presentOnly`, and without the originals. What a working
-// copy has more must be in no file of it, and it must open in Studio and in
-// the reader (packages/reader/src/published.test.ts). No window offers it yet; when one does, this has to go through that way out, as hidden-item-copies.test.ts does.
+// One .archie.zip for others, to put on a website. What a working copy has more must be in no file of it, and it must
+// open in Studio and in the reader (packages/reader/src/published.test.ts). The button that makes it, and the same look
+// through its files: hidden-item-copies.test.ts and public-copies.test.ts.
 import { beforeEach, expect, it, vi } from "vitest";
 import {
-  MemoryFilesystem, ZipFilesystem, appendDelete, appendEdit, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles, publicLibrary, publishLibrary,
-  type AObject, type Filesystem, type Library, type PublishOptions,
+  MemoryFilesystem, ZipFilesystem, appendDelete, appendEdit, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles, publishLibrary,
+  type AObject, type Filesystem, type Library,
 } from "@render/core";
 import { makeCtx } from "./fake-ingest-context.js";
 import { createIngestFlows } from "./ingest-flows.js";
@@ -25,10 +25,8 @@ const log = appendNew(appendDelete(gone.log, gone.record.logicalId, { lastEditor
 
 const bytes = (kind: string) => async (_slug: string, name: string) => new Blob([`${kind} ${name}`]);
 const zip = async (forOthers: boolean): Promise<File> => {
-  const fs = new ZipFilesystem(), opts: PublishOptions = { baseUrl: "", getAsset: bytes("picture"), getThumbnail: bytes("thumbnail") };
-  // `publishLibrary` is to call `publicLibrary` itself: then this is one line. It waits for site.ts.
-  const shown = publicLibrary(library, () => log);
-  await (forOthers ? publishLibrary(fs, shown.library, shown.getLog, { ...opts, presentOnly: true }) : publishLibrary(fs, library, () => log, { ...opts, getOriginal: bytes("ORIGINAL-FILE") }));
+  const fs = new ZipFilesystem();
+  await publishLibrary(fs, library, () => log, { baseUrl: "", getAsset: bytes("picture"), getThumbnail: bytes("thumbnail"), getOriginal: bytes("ORIGINAL-FILE"), ...(forOthers ? { presentOnly: true } : {}) });
   return new File([fs.toZip() as Uint8Array<ArrayBuffer>], "l.archie.zip");
 };
 const all = async (fs: Filesystem) => Object.entries(await collectFiles(await fs.root())).map(([path, c]) => `${path}\n${"text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")}`).join("\n");

@@ -3,11 +3,11 @@
 // one has to be added to WAYS_OUT, and must then hold the promise as well.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  MemoryFilesystem, ZipFilesystem, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles,
+  MemoryFilesystem, ZipFilesystem, appendEdit, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, collectFiles,
   type FileContent, type Filesystem, type Library,
 } from "@render/core";
 
-const h = vi.hoisted(() => ({ pushed: null as Record<string, FileContent> | null, zip: null as ZipFilesystem | null, picked: null as Filesystem | null, html: "" }));
+const h = vi.hoisted(() => ({ pushed: null as Record<string, FileContent> | null, zip: null as ZipFilesystem | null, picked: null as Filesystem | null, html: "", read: [] as string[] }));
 
 vi.mock("@render/core", async (original) => ({
   ...(await original<typeof import("@render/core")>()),
@@ -16,7 +16,7 @@ vi.mock("@render/core", async (original) => ({
 vi.mock("./store.js", async (original) => ({
   ...(await original<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
-  readAssetBlob: async (_slug: string, name: string) => new Blob([`master of ${name}`]),
+  readAssetBlob: async (_slug: string, name: string) => { h.read.push(name); return new Blob([`master of ${name}`]); },
   readThumbBytes: async (_slug: string, name: string) => new Blob([`thumbnail of ${name}`]),
   readOriginalBlob: async (_slug: string, name: string) => new Blob([`original of ${name}`]),
 }));
@@ -63,6 +63,7 @@ const WAYS_OUT: [string, (flows: Flows) => Promise<Files>][] = [
   ["a website in a folder", async (flows) => { await flows.localPublishFolder(); return filesOf(h.picked!); }],
   ["GitHub, with a token", async (flows) => { await flows.publish(TARGET); return h.pushed!; }],
   ["GitHub, from the desktop app", async (flows) => filesOf(await flows.projectSiteFs("https://o.github.io/r/"))],
+  ["a zip for visitors", async (flows) => { expect(await flows.downloadForVisitors()).toBe(true); return filesOf(h.zip!); }],
   ["the preview", async (flows) => filesOf((await flows.previewTree()).fs)],
   ["the single .html file", async (flows) => {
     expect(await flows.exportSelfContained()).toEqual({ ok: true });
@@ -74,7 +75,7 @@ const WAYS_OUT: [string, (flows: Flows) => Promise<Files>][] = [
 const withSecret = (files: Files) => Object.entries(files).filter(([path, c]) => /SECRET/.test(path + ("text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")))).map(([path]) => path);
 
 beforeEach(() => {
-  Object.assign(h, { pushed: null, zip: null, picked: null, html: "" });
+  Object.assign(h, { pushed: null, zip: null, picked: null, html: "", read: [] });
   for (const m of ["warn", "info"] as const) vi.spyOn(console, m).mockImplementation(() => {});
   vi.stubGlobal("document", { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } });
   vi.stubGlobal("fetch", async () => new Response(""));
@@ -90,6 +91,31 @@ describe.each(WAYS_OUT)("%s", (_name, make) => {
     const files = await make(flowsFor(true));
     expect(Object.keys(files)).toContain("plates/manifest.json");
     expect(withSecret(files)).toEqual([]);
+    expect(h.read).toEqual([]); // its picture is not even read, so nobody waits for its conversion
+  });
+});
+
+describe("before a copy is made, the window can say", () => {
+  const opened = async (hidden: boolean) => { const flows = flowsFor(hidden); flows.openMenu("export"); await vi.waitFor(() => expect(flows.toKnow).not.toBeNull()); return flows.toKnow!; };
+  it("which items stay here, and which links lose their place", async () => {
+    const { hidden, twoVersions } = await opened(true);
+    expect(hidden.items.map((i) => i.label)).toEqual(["SECRET title"]);
+    expect(hidden.links).toEqual([{ exhibitSlug: "plates", in: "note", name: "Plates", text: "that" }]);
+    expect(twoVersions).toBeNull();
+    expect((await opened(false)).hidden.items).toEqual([]);
+  });
+  it("that a note still has two versions, but not when it is on a hidden item", async () => {
+    const twice = (on: string) => {
+      const base = appendNew([], { target: at(on), body: text("First"), lastEditor: asClientId("Ada"), now: 1 }), id = base.record.logicalId;
+      const [a, b] = ["Ada", "Grace"].map((who, i) => appendEdit(base.log, id, { body: text(who), lastEditor: asClientId(who), now: 2 + i }).log.at(-1)!);
+      return [...base.log, a!, b!];
+    };
+    for (const [on, count] of [["o1", 1], ["SECRET-id", undefined]] as const) {
+      const flows = createPublishFlows(publishDeps(() => library(true), { loadAllLogs: async () => ({ ex: twice(on) }) }));
+      flows.openMenu();
+      await vi.waitFor(() => expect(flows.toKnow).not.toBeNull());
+      expect(flows.toKnow!.twoVersions?.count).toBe(count);
+    }
   });
 });
 
@@ -105,7 +131,9 @@ describe("the copies that are for the author", () => {
   it("a deposit has nothing of it, because archives show what they get", async () => {
     await flowsFor(false).depositBag();
     expect(withSecret(await filesOf(h.zip!)).some((path) => path.endsWith("data/plates/manifest.json"))).toBe(true);
+    h.read = [];
     await flowsFor(true).depositBag();
+    expect(h.read).toEqual([]);
     const files = await filesOf(h.zip!);
     expect(Object.keys(files).some((path) => path.endsWith("data/plates/manifest.json"))).toBe(true);
     expect(withSecret(files)).toEqual([]);

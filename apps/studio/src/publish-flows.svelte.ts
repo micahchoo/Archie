@@ -7,9 +7,9 @@
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
-  preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
+  preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
   type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
-  type SelectorScale, type UnscaledSelector, type PublishOptions,
+  type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
@@ -159,15 +159,19 @@ export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large
 const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
+/** Before a copy for visitors: what stays here because it is hidden, and what two people changed and nobody chose. */
+export interface ToKnow { hidden: HiddenReport; twoVersions: PreflightFinding | null }
+
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
  *  else tells that tree from a finished one. */
 type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
+    toKnow: null,
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
     incompleteCanvases: [], // Image objects publishing with no width/height (IIIF Pres 3 §5.3; dialog advisory)
     corruptLogs: [], // torn annotation/structure stores publishing under-represented (Archie-a690; dialog advisory)
@@ -364,22 +368,22 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
 
   /** The exhibits with one object for each file in the store: a copy holds a file once, however many objects show it,
    *  and nothing of a linked image. */
-  const storedOnly = (slugs?: string[]) => libraryForZip(slugs).exhibits.map((ex) => ({
-    slug: ex.slug, objects: [...new Map(ex.objects.filter((o) => isAsset(o.source)).map((o) => [o.source, o])).values()],
+  const storedOnly = (slugs?: string[], forVisitors = false) => libraryForZip(slugs).exhibits.map((ex) => ({
+    slug: ex.slug, objects: [...new Map(ex.objects.filter((o) => isAsset(o.source) && !(forVisitors && o.hidden)).map((o) => [o.source, o])).values()],
   }));
   // Metadata-only imported-asset byte estimate (File.size — never reads bytes). `slugs` = only these
   // exhibits count (a partial working-copy export); absent = the whole library.
-  async function estimateLibraryBytes(slugs?: string[], originals = false): Promise<number> {
+  async function estimateLibraryBytes(slugs?: string[], originals = false, forVisitors = false): Promise<number> {
     let total = 0;
-    for (const { slug, objects } of storedOnly(slugs)) {
+    for (const { slug, objects } of storedOnly(slugs, forVisitors)) {
       for (const o of objects) total += await assetSize(slug, o.source.slice(ASSET_PREFIX.length));
     }
     return total + (originals ? await estimateOriginalBytes(slugs) : 0);
   }
-  /** What the stored files come to at Web quality, by their sizes in pixels and seconds. Nothing converts sound yet. */
+  /** What the stored files of a copy for visitors come to at Web quality, by their sizes in pixels and seconds. Nothing converts sound yet. */
   async function webBytes(slugs?: string[]): Promise<number> {
     const videoTarget = pickTarget((await resolveVideoCapabilities()).caps);
-    const { web, archival } = probeArchive(await libraryInventory(storedOnly(slugs)), { videoTarget }).tiers;
+    const { web, archival } = probeArchive(await libraryInventory(storedOnly(slugs, true)), { videoTarget }).tiers;
     return web.zipBytes - web.bytesByMedia.audio + archival.bytesByMedia.audio;
   }
   /** What a tree in memory holds. */
@@ -438,7 +442,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       return exhibit && object ? `${exhibit.title} · ${object.label}` : path;
     };
     const findings = (await preflightTree(await fs.root())).map((f) => ({ ...f, examples: f.examples.map(titleOf) }));
-    const rights = rightsCoverageFinding(library);
+    const rights = rightsCoverageFinding(publicLibrary(library, () => []).library); // nobody sees a hidden item's missing credit
     return rights ? [...findings, rights] : findings;
   }
 
@@ -715,8 +719,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const logs = await deps.loadAllLogs();
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
-    const run = await tierRun({ history: "present", tier, forOthers: true }, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}) });
+    const shown = forKind({ history: "present", tier, forOthers: true }, deps.buildFullLibrary(), logs);
+    const run = await tierRun({ history: "present", tier, forOthers: true }, shown.library);
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, shown.getLog, { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}) });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -812,13 +817,20 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const lib = deps.buildFullLibrary();
     return slugs ? { ...lib, exhibits: lib.exhibits.filter((ex) => slugs.includes(ex.slug)) } : lib;
   }
+  /** What goes into a copy of this kind, before a file is read or converted. A hidden item is then no work at all, and no
+   *  message about a file names it. `publishLibrary` does the same once more, so that nobody can forget it. */
+  function forKind({ history }: CopyKind, library: Library, logs: Record<string, AnnotationLog>): { library: Library; getLog: LogLookup } {
+    const getLog = (id: string) => logs[id] ?? [];
+    return history === "present" ? publicLibrary(library, getLog) : { library, getLog };
+  }
   // Publish the library into ANY Filesystem sink (a folder, a streaming zip target OR an eager
   // ZipFilesystem); returns the advisories. `extra` = one sink's own options, over the shared ones, made
   // from this write's own run.
   const publishInto = countsAsReader(async (fs: Filesystem, kind: CopyKind, slugs?: string[], extra: (run: Awaited<ReturnType<typeof tierRun>>) => Partial<PublishOptions> = () => ({})): Promise<SinkResult> => {
     const logs = await deps.loadAllLogs();
-    const run = await tierRun(kind, libraryForZip(slugs));
-    const result = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...extra(run) });
+    const shown = forKind(kind, libraryForZip(slugs), logs);
+    const run = await tierRun(kind, shown.library);
+    const result = await publishLibrary(fs, run.library, shown.getLog, { ...publishOpts(run), ...extra(run) });
     await assertLibraryStays(); // or images, notes and section history may be missing from it
     warnTier(run.rescaled(), result.unscaledSelectors);
     return { ...result, ...reportOf(run) };
@@ -912,8 +924,21 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     return zip.saved;
   }
 
+  /** What the author has to know before any copy for visitors, whichever way it goes. The window is modal, so what is
+   *  true when it opens is true when the copy is made. */
+  let looks = 0;
+  async function lookAhead(): Promise<ToKnow> {
+    const logs = await deps.loadAllLogs();
+    const shown = publicLibrary(deps.buildFullLibrary(), (id) => logs[id] ?? []);
+    const sections = new Map<string, SectionLog>();
+    for (const { id, slug } of shown.library.exhibits) sections.set(id, await getStructure(id, slug) ?? []);
+    return { hidden: shown.hidden, twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
+  }
+
   return {
     // — reactive chrome state —
+    /** What the author has to know before a copy is made. Null until it is known. */
+    get toKnow(): ToKnow | null { return s.toKnow; },
     get open(): boolean { return s.open; },
     /** A copy, a preview or a publish that has not ended can still read any media that the library had when it began. */
     get readsMedia(): boolean { return readers > 0; },
@@ -994,7 +1019,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (s.probing) return s.probe;
       s.probing = true;
       try {
-        const exhibits = libraryForZip().exhibits;
+        // For the ways out to visitors, which hold nothing of a hidden item.
+        const exhibits = libraryForZip().exhibits.map((e) => ({ ...e, objects: e.objects.filter((o) => !o.hidden) }));
         const files = await libraryInventory(exhibits, onProgress);
         // The video profile THIS machine resolved (Archie-7e6f): a reachable transcode lets the
         // probe's web tier quote the honest `bitrate × duration` figure instead of full size, and an
@@ -1046,9 +1072,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (!(await zipSizeOk(opts.slugs))) return { saved: false };
       await deps.flushExhibit();
       const logs = await deps.loadAllLogs();
-      const run = await tierRun(WHOLE_COPY, libraryForZip(opts.slugs));
+      // `writeBag` takes hidden items out itself, with their part of the history. This spares the work on their files.
+      const library = libraryForZip(opts.slugs), getLog = (id: string) => logs[id] ?? [];
+      const run = await tierRun(WHOLE_COPY, publicLibrary(library, getLog).library);
       const fs = new ZipFilesystem({ maxUncompressedBytes: EAGER_ZIP_CEILING_BYTES });
-      const result = await writeBag(fs, run.library, (id: string) => logs[id] ?? [], { ...publishOpts(run), ...siteTiles(run) }, {
+      const result = await writeBag(fs, library, getLog, { ...publishOpts(run), ...siteTiles(run) }, {
         // RFC 8493 §2.2.2 wants YYYY-MM-DD. Injected here rather than defaulted inside `bag.ts` so the
         // bag's bytes stay a pure function of the library in tests; product code is the one place that
         // is allowed to read the clock.
@@ -1063,6 +1091,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     }),
     openMenu(intent: PublishIntent = "publish") {
       s.intent = intent;
+      s.toKnow = null;
+      const look = ++looks;
+      void lookAhead().then((found) => { if (look === looks) s.toKnow = found; }, (e: unknown) => console.error("Publish: what the author has to know before a copy could not be found", e));
       // The library may have changed since a finding blocked a publish. Keeping it would hold the button off
       // with no way to check again; the next publish finds it again if it is still true.
       s.preflight = s.preflight.filter((f) => f.severity !== "block");
@@ -1107,11 +1138,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       const kind = publicCopy(), tier = chosenTier();
       const tooLarge = (bytes: number, opened = false): SelfContainedResult =>
         ({ ok: false, reason: "too-large", mb: mbOver(bytes, opened ? SINGLE_FILE_MAX_OPEN_BYTES : SINGLE_FILE_MAX_BYTES), tier, ...(opened ? { opened: true as const } : {}) });
-      const stored = await estimateLibraryBytes(opts?.slugs);
+      const stored = await estimateLibraryBytes(opts?.slugs, false, true);
       // Without a build when the answer is certain, because a conversion of a very large library takes minutes. Below
       // that only the copy itself tells its size: a WAV gets smaller in it, and a file can lose its private data.
       if (stored >= SINGLE_FILE_MAX_OPEN_BYTES) {
-        const packs = storedOnly(opts?.slugs).some((ex) => ex.objects.some((o) => !isPrecompressed(o.source)));
+        const packs = storedOnly(opts?.slugs, true).some((ex) => ex.objects.some((o) => !isPrecompressed(o.source)));
         if (tier === "archival") return tooLarge(stored, packs);
         // This estimate can be wrong, but not by half.
         const web = await webBytes(opts?.slugs);
@@ -1147,6 +1178,13 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  actually HAPPENED — done-download must not claim a save the user cancelled. */
     async download(opts?: ZipExportOpts): Promise<boolean> {
       const zip = await saveProjectZip(WHOLE_COPY, opts);
+      if (zip.saved) report(zip.result);
+      return zip.saved;
+    },
+    /** The zip for visitors: what a website has, in one file, for the reader on a page or behind a link (recipe 02).
+     *  Returns whether a save happened. */
+    async downloadForVisitors({ name, slugs }: Omit<ZipExportOpts, "originals"> = {}): Promise<boolean> {
+      const zip = await saveProjectZip(publicCopy(), { ...(name ? { name } : {}), ...(slugs ? { slugs } : {}) });
       if (zip.saved) report(zip.result);
       return zip.saved;
     },
