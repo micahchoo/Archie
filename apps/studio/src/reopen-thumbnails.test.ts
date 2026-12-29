@@ -37,14 +37,15 @@ import { loadLibraryMeta, saveAssetFile, saveLibraryMeta, saveThumbFile, type Li
 
 const NAMES = ["o1-photo.jpg", "o2-talk.mp4", "o3-small.png"];
 const HAS_THUMB = NAMES.slice(0, 2); // an image that is small already has none
+const idOf = (n: number) => `01J8ZQ4Y7N3K5M6P8R9S0T1V2${n}`;
 const META: LibraryMeta = { title: "L", exhibits: [{ id: "ex-a", slug: "a", title: "A", objects: NAMES.map((name, i) => ({
-  id: `o${i + 1}`, label: name, source: `/assets/${name}`, width: 4, height: 4,
+  id: idOf(i + 1), label: name, source: `/assets/${name}`, width: 4, height: 4,
   ...(HAS_THUMB.includes(name) ? { thumbnail: `/assets-thumb/${name}` } : {}),
   ...(name.endsWith(".mp4") ? { mediaType: "video" as const, duration: 1 } : {}),
 })) }] };
 
 /** What a reader's grid gets: each thumbnail file, by its place. */
-const PUBLISHED = { "a/assets-thumb/o1-photo.jpg": "small o1-photo.jpg", "a/assets-thumb/o2-talk.mp4.jpg": "small o2-talk.mp4" };
+const PUBLISHED = { [`a/assets-thumb/${idOf(1)}.jpg`]: "small o1-photo.jpg", [`a/assets-thumb/${idOf(2)}.mp4.jpg`]: "small o2-talk.mp4" };
 
 /** A page over a store of its own: another computer, or this one after its data was cleared. */
 const newStore = () => { disk = new MemoryFilesystem(); newPage(); };
@@ -112,7 +113,7 @@ it.each(WAYS)("a publish sends the thumbnails and posters after %s", async (_way
   await bringBack();
   const site = await publish();
   expect(await text(site)).toEqual(PUBLISHED);
-  expect(await manifestThumbs(site)).toEqual(["a/assets-thumb/o1-photo.jpg", "a/assets-thumb/o2-talk.mp4.jpg", undefined]);
+  expect(await manifestThumbs(site)).toEqual([...Object.keys(PUBLISHED), undefined]);
 });
 
 /** The store of an author who opened a copy before this was repaired: the files came back, their names did not. */
@@ -154,7 +155,7 @@ it.each(WAYS)("the cover that Archie made from a linked image goes when that ima
   await bringBack();
   const meta = (await loadLibraryMeta())!;
   await saveLibraryMeta({ ...meta, exhibits: meta.exhibits.map((ex) => ({ ...ex, objects: ex.objects.slice(1) })) });
-  expect(await coverOf(await publish())).toBe("a/assets-thumb/o1-photo.jpg");
+  expect(await coverOf(await publish())).toBe(`a/assets-thumb/${idOf(1)}.jpg`);
 });
 
 it.each<[QualityTier, QualityTier]>([["archival", "web"], ["web", "archival"]])("the cover is a file of the new site when the quality changes from %s to %s", async (before, after) => {

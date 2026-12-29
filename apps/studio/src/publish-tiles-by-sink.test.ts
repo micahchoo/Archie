@@ -76,9 +76,10 @@ const flowsFor = (lib: Library): Flows => {
 };
 const filesOf = async (fs: Filesystem | null) => Object.keys(await collectFiles(await fs!.root()));
 
-/** What a copy holds of the photo: its own file always, its tiles only where they can load. */
+/** What a copy holds of the photo: its own file always, its tiles only where they can load. A copy for others names both by
+ *  the id of the item (ADR-0034). */
 function partsOf(paths: string[]) {
-  return { photo: paths.some((p) => p.endsWith("ex/assets/big.jpg")), tiles: paths.some((p) => p.includes("ex/big.jpg_files/")) };
+  return { photo: paths.some((p) => /ex\/assets\/(?:big|o1)\.jpg$/.test(p)), tiles: paths.some((p) => /ex\/(?:big|o1)\.jpg_files\//.test(p)) };
 }
 
 beforeEach(() => {
@@ -120,7 +121,7 @@ describe("a large photo at full quality", () => {
 // The two saves of the author's own copy are always at full quality, so nothing is converted there.
 describe("a large photo that cannot be converted to Web quality", () => {
   const OWN = ["a saved .archie.zip", "the bound folder"];
-  it.each([...WITHOUT.map((s) => [...s, false] as const), ...WITH.map((s) => [...s, true] as const)].filter(([name]) => !OWN.includes(name)))("%s holds it under its stored name", async (_name, write, tiles) => {
+  it.each([...WITHOUT.map((s) => [...s, false] as const), ...WITH.map((s) => [...s, true] as const)].filter(([name]) => !OWN.includes(name)))("%s holds the stored file", async (_name, write, tiles) => {
     const flows = flowsFor(library);
     flows.setTier("web");
     const paths = await write(flows);
@@ -144,19 +145,19 @@ describe("the limit of the single .html is for the size of that file, at the cho
   afterEach(() => { h.stored = 5; h.baked = null; h.photo = new Blob(["photo"], { type: "image/jpeg" }); });
 
   it.each([
-    ["a recording that gets smaller in it", 60, "audio/wav", ["/assets/talk.wav"]],
-    ["one file that two objects show", 30, "image/jpeg", ["/assets/big.jpg", "/assets/big.jpg"]],
-  ])("Full quality makes it when what is stored is over the limit and what goes out is not: %s", async (_what, size, type, sources) => {
+    ["a recording that gets smaller in it", 60, "audio/wav", ["/assets/talk.wav"], "o0.wav"],
+    ["one file that two objects show", 30, "image/jpeg", ["/assets/big.jpg", "/assets/big.jpg"], "o0.jpg"],
+  ])("Full quality makes it when what is stored is over the limit and what goes out is not: %s", async (_what, size, type, sources, file) => {
     stores(size, type);
     expect(await flowsFor(libraryOf(...sources)).exportSelfContained()).toEqual({ ok: true });
     expect(h.single!.byteLength).toBeLessThan(50 * MB);
-    expect(await filesOf(ZipFilesystem.fromZip(h.single!))).toContain(`ex${sources[0]}`); // as the page opens it
+    expect(await filesOf(ZipFilesystem.fromZip(h.single!))).toContain(`ex/assets/${file}`); // as the page opens it
   });
   it("a silent recording is in it as it is, so that the page can open it", async () => {
     h.stored = MB;
     h.photo = new Blob([new Uint8Array(MB)], { type: "audio/wav" });
     expect(await flowsFor(libraryOf("/assets/talk.wav")).exportSelfContained()).toEqual({ ok: true });
-    expect(await filesOf(await openArchieLibrary(h.single!))).toContain("ex/assets/talk.wav");
+    expect(await filesOf(await openArchieLibrary(h.single!))).toContain("ex/assets/o0.wav");
     expect(h.single!.byteLength).toBeGreaterThan(MB);
   });
   it("Full quality refuses with the size that goes out, and says a decimal when it is just over", async () => {

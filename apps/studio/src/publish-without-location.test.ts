@@ -41,17 +41,18 @@ const META: LibraryMeta = {
     { id: "o3", source: "/assets/o3-film.mov", label: "three", mediaType: "video", duration: 1 },
   ] }],
 };
-const STORED = { "assets/o1-phone.jpg": "phone.jpg", "assets-thumb/o1-phone.jpg": "phone.jpg", "assets/o2-turned.png": "geo.png", "assets/o3-film.mov": "geo.mov" };
-const ORIGINAL = { "assets-original/o2-phone.jpg": "phone.jpg" };
+const STORED = { "assets/o1.jpg": "phone.jpg", "assets-thumb/o1.jpg": "phone.jpg", "assets/o2.png": "geo.png", "assets/o3.mov": "geo.mov" };
+const ORIGINAL = { "assets-original/o2.jpg": "phone.jpg" };
 
 const flows = () => createPublishFlows(publishDeps(() => workingToLibrary(META)));
 type Flows = ReturnType<typeof flows>;
-/** The media of the tree that went out, without the exhibit's own folder. */
+/** The media of the tree that went out, without the exhibit's own folder. By the name that a copy for others has (ADR-0034);
+ *  a working copy has the stored name. */
 async function media(): Promise<Record<string, Uint8Array>> {
   const files = h.out && "root" in h.out ? await collectFiles(await (h.out as Filesystem).root()) : (h.out as Record<string, FileContent>);
   return Object.fromEntries(Object.entries(files).flatMap(([path, bytes]) => {
     const name = /(?:^|\/)a\/(assets(?:-thumb|-original)?\/.+)$/.exec(path)?.[1];
-    return name ? [[name, Buffer.from((bytes as { bytes: Uint8Array }).bytes)]] : [];
+    return name ? [[name.replace(/\/(o\d)-\w+\./, "/$1."), Buffer.from((bytes as { bytes: Uint8Array }).bytes)]] : [];
   }));
 }
 
@@ -97,7 +98,7 @@ it.each(shared)("%s does not say where a photo or video was taken", async (_name
     expect([path, placeIn(before).length > 0, placeIn(after)]).toEqual([path, true, []]);
     expect(count(after, "Ada Example")).toBe(count(before, "Ada Example"));
   }
-  const photo = files["assets/o1-phone.jpg"]!;
+  const photo = files["assets/o1.jpg"]!;
   expect(codedPicture(photo)).toEqual(codedPicture(fixture("phone.jpg")));
   expect(readExifOrientation(Uint8Array.from(photo).buffer)).toBe(6);
   expect(f.placeDoubts).toEqual([]);
@@ -110,7 +111,7 @@ it.each(shared)("%s does not say whose camera it was", async (_name, originals, 
   const f = flows();
   await send(f);
   const files = await media();
-  for (const path of ["assets/o1-phone.jpg", "assets/o3-film.mov", ...(originals ? ["assets-original/o2-phone.jpg"] : [])]) {
+  for (const path of ["assets/o1.jpg", "assets/o3.mov", ...(originals ? ["assets-original/o2.jpg"] : [])]) {
     expect([path, count(files[path]!, "SECRET"), count(files[path]!, "KEEP") > 0]).toEqual([path, 0, true]);
   }
   expect(f.placeDoubts).toEqual([]);
@@ -173,7 +174,7 @@ describe("a photo that Archie turned upright", () => {
     const f = flows();
     f.setTier(tier);
     await send(f);
-    const files = Object.entries(await media()).filter(([path]) => /^assets\/o2-turned/.test(path));
+    const files = Object.entries(await media()).filter(([path]) => /^assets\/o2\./.test(path));
     expect(files).toHaveLength(1);
     const [, photo] = files[0]!;
     expect(LINES.filter((line) => count(photo, line) === 0)).toEqual([]);
@@ -187,13 +188,13 @@ describe("a photo that Archie turned upright", () => {
     meta.exhibits[0]!.objects[1]!.provenance!.originalName = "gone.jpg";
     const f = createPublishFlows(publishDeps(() => workingToLibrary(meta)));
     await f.localPublishFolder();
-    expect(DRAWN.jpg.equals((await media())["assets/o2-turned.png"]!)).toBe(true);
+    expect(DRAWN.jpg.equals((await media())["assets/o2.png"]!)).toBe(true);
   });
 
   it("stays as it is in the author's own save", async () => {
     await flows().downloadProjectZip();
     const files = await media();
-    expect(DRAWN.jpg.equals(files["assets/o2-turned.png"]!)).toBe(true);
-    expect(fixture("owner.jpg").equals(files["assets-original/o2-phone.jpg"]!)).toBe(true);
+    expect(DRAWN.jpg.equals(files["assets/o2.png"]!)).toBe(true);
+    expect(fixture("owner.jpg").equals(files["assets-original/o2.jpg"]!)).toBe(true);
   });
 });

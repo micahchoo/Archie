@@ -65,7 +65,10 @@ import { publishDeps } from "./fake-publish-deps.js";
 
 type Item = { name: string; real: [number, number] | "av" | "damaged"; head?: Uint8Array } & Partial<Pick<AObject, "width" | "height" | "mediaType" | "format">>;
 
+/** By the number in the id: a website names a file by the id of its item (ADR-0034), and these tests by its stored name. */
+let names: string[] = [];
 function libraryOf(...items: Item[]): Library {
+  names = items.map((i) => i.name);
   h.store = Object.fromEntries(items.map(({ name, real }) => [name, typeof real === "string" ? `${name}|0|0|${real}` : `${name}|${real[0]}|${real[1]}|img`]));
   h.heads = Object.fromEntries(items.flatMap(({ name, head }) => (head ? [[name, head]] : [])));
   return {
@@ -93,7 +96,7 @@ async function publish(flows: Flows, tier: "archival" | "web") {
   const pyramids: Record<string, string> = {};
   for (const [path, c] of Object.entries(await collectFiles(await fs.root()))) {
     const dir = /^ex\/(.+)_files\//.exec(path)?.[1];
-    if (dir) pyramids[dir] = "text" in c ? c.text : Buffer.from(c.bytes).toString("utf8");
+    if (dir) pyramids[names[Number(/^o(\d+)\./.exec(dir)![1])]!] = "text" in c ? c.text : Buffer.from(c.bytes).toString("utf8");
   }
   return { ...cost, pyramids };
 }

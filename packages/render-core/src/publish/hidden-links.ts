@@ -7,7 +7,7 @@ import { thumbFileName } from "./thumb-name.js";
 
 /** What only hidden items have. */
 export interface HiddenNames {
-  /** By the slug of the exhibit: ids of items and notes, and names of files. */
+  /** By the slug of the exhibit: ids of items and notes, and names of files, or what they start with (`<id>.`). */
   names: Record<string, string[]>;
   /** Where their pictures are on other servers. */
   remote: string[];
@@ -23,6 +23,11 @@ const remoteOf = (o: AObject): string[] => (o.source && !o.source.startsWith(ASS
 
 /** The step before a name in an address of an item, a note or a file. See `route.ts`, `link.ts` and `site.ts`. */
 const BEFORE_A_NAME = new Set(["o", "a", "canvas", "assets", "assets-thumb", "assets-original", "annotations", "history"]);
+/** `<id>.` for each public name that a file of the item can have: `<id>.webp`, `<id>.r1.jpg`, `<id>.mp4.jpg` (public-names.ts). */
+const startOf = (part: string): string => {
+  const poster = part.replace(/\.jpg$/, ""), name = thumbFileName(poster) === part ? poster : part;
+  return name.replace(/(?:\.r[123])?\.\w+$/, ".");
+};
 const decoded = (part: string): string => { try { return decodeURIComponent(part); } catch { return part; } };
 
 /** `notesOn`: the ids of the notes that are on hidden items only. Null when no item is hidden. */
@@ -31,8 +36,10 @@ export function hiddenNames(exhibits: readonly { slug: string; objects: readonly
   if (!all.some((o) => o.hidden)) return null;
   const names = exhibits.flatMap(({ slug, objects, notesOn }): [string, string[]][] => {
     const away = objects.filter((o) => o.hidden), files = new Set(away.flatMap(filesOf));
-    for (const name of objects.filter((o) => !o.hidden).flatMap(filesOf)) files.delete(name);
-    return away.length > 0 ? [[slug, [...away.map((o) => o.id), ...files, ...notesOn]]] : [];
+    const shown = new Set(objects.filter((o) => !o.hidden).flatMap(filesOf));
+    for (const name of shown) files.delete(name);
+    const starts = [...shown].map(startOf);
+    return away.length > 0 ? [[slug, [...away.flatMap(({ id }) => (starts.includes(`${id}.`) ? id : [id, `${id}.`])), ...files, ...notesOn]]] : [];
   });
   const kept = new Set(all.filter((o) => !o.hidden).flatMap(remoteOf));
   return { names: Object.fromEntries(names), remote: [...new Set(all.filter((o) => o.hidden).flatMap(remoteOf))].filter((from) => !kept.has(from)) };
@@ -47,7 +54,8 @@ function leadsToHidden(url: string, gone: ReadonlyMap<string, ReadonlySet<string
     return names !== undefined && parts.slice(i + 1, i + 5).some((part, j) => {
       const anchor = /^(?:object|note)-(.+)$/.exec(part)?.[1];
       if (anchor !== undefined && names.has(anchor)) return true;
-      return (BEFORE_A_NAME.has(parts[i + j]!) && j > 0 && names.has(part.replace(/\.json$/, ""))) || (part.endsWith("_files") && names.has(part));
+      const isIn = names.has(part) || names.has(startOf(part));
+      return isIn && ((BEFORE_A_NAME.has(parts[i + j]!) && j > 0) || part.endsWith("_files"));
     });
   });
 }

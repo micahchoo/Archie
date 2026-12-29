@@ -64,7 +64,7 @@ function deriveCover(e: Exhibit): string | undefined {
 /** The cover that somebody chose. A path in the exhibit's own files is one that an earlier publish derived, and a library
  *  that an Archie from before 29 December 2026 opened from that publish carries it. Its file can have another name now,
  *  so it is derived again. */
-export const chosenCover = (e: Exhibit): string | undefined => (e.cover && !/^\/?[^/:]+\/assets(-thumb)?\//.test(e.cover) ? e.cover : undefined);
+export const chosenCover = (e: Exhibit): string | undefined => (e.cover && !/^\/?(?:[^/:]+\/)?assets(-thumb)?\//.test(e.cover) ? e.cover : undefined);
 
 /** The picture that stands for an exhibit: on its card, and at the start of its text page. */
 export const coverOf = (e: Exhibit): string | undefined => chosenCover(e) ?? deriveCover(e);

@@ -15,3 +15,11 @@ const MIME_BY_EXTENSION = new Map<string, string>([
 export function mimeFromName(name: string): string {
   return MIME_BY_EXTENSION.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "";
 }
+
+/** The ending of a file name with its dot, if it is one from the table: in "scan.my clinic" what follows the dot is no ending.
+ *  Else the one that `format` has, or "". */
+export function endingFor(name: string, format?: string): string {
+  const own = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const known = MIME_BY_EXTENSION.has(own) ? own : [...MIME_BY_EXTENSION].find(([, mime]) => mime === format)?.[0];
+  return known === undefined ? "" : `.${known}`;
+}

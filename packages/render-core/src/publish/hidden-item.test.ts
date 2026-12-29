@@ -111,7 +111,7 @@ describe("a hidden item", () => {
     const files = await filesIn(fs);
     expect(files.get("plates/index.html")).toContain("Words that stay.");
     expect(files.get("plates/index.html")).toContain("linked item and linked note");
-    expect(JSON.parse(files.get("exhibits.json")!).exhibits[0].cover).toContain("one.jpg");
+    expect(JSON.parse(files.get("exhibits.json")!).exhibits[0].cover).toContain("o1.jpg");
     expect(JSON.parse(files.get("images.json")!).images).toHaveLength(2);
   });
 
@@ -161,7 +161,7 @@ describe("a hidden item", () => {
   it("is in no file of a deposit, which still has the history of the rest", async () => {
     const before = library;
     showAll();
-    expect(await withSecret(await deposit())).toEqual(expect.arrayContaining(["data/plates/manifest.json", "data/plates/structure/history/s1.json", "data/plates/assets/SECRET-file.jpg"]));
+    expect(await withSecret(await deposit())).toEqual(expect.arrayContaining(["data/plates/manifest.json", "data/plates/structure/history/s1.json", "data/plates/assets/SECRET-id.r3.jpg"]));
     library = before;
     const bag = await deposit(), files = await filesIn(bag);
     expect(await withSecret(bag)).toEqual([]);
