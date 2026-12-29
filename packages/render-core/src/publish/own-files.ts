@@ -121,6 +121,8 @@ export class OwnFiles implements Filesystem {
   private isToSave = false; // the last write stopped, or made no list, so the list on the disk is not that of the tree
   /** An older Archie wrote since the list was made, so another size says nothing about the person. */
   private stale = false;
+  /** The first list is good, and the second one, with what the stopped write made since, is not. */
+  private namesLost = false;
   private listIsTheirs = false;
   private journal: boolean;
 
@@ -158,7 +160,10 @@ export class OwnFiles implements Filesystem {
     const marker = await own.json(MARKER) as Partial<ArchieMarker> | null | undefined;
     const ofArchie = marker !== undefined && (marker === null || classifyArchieMarker(marker).kind !== "foreign");
     const list = await own.readList(OWN_LIST_FILE), next = await own.readList(NEW_LIST_FILE);
-    own.stale = ofArchie && own.generations.size > 0 && !(marker?.files === OWN_LIST_FILE && own.generations.has(marker.generation));
+    // A marker cut short beside a second list: this Archie stopped at its last file, so the first list is complete.
+    const stoppedAtMarker = marker === null && list === "good" && next !== "none";
+    own.namesLost = list === "good" && next === "torn";
+    own.stale = ofArchie && !stoppedAtMarker && own.generations.size > 0 && !(marker?.files === OWN_LIST_FILE && own.generations.has(marker.generation));
     const adopts = ofArchie && (list !== "good" || next === "torn" || own.stale);
     if (adopts && mayAdopt) await own.adopt();
     own.generation = marker?.generation;
@@ -236,7 +241,9 @@ export class OwnFiles implements Filesystem {
         const pages = Object.entries(await this.json(`${slug}/${dir}/index.json`) ?? {});
         if (pages.every(([id, url]) => typeof url === "string" && url.endsWith(`${dir}/${id}.json`))) for (const id of ["index", ...pages.map(([id]) => id)]) names.add(`${dir}/${id}.json`);
       }
-      for (const name of names) if (!UNSAFE.test(name) && /\.\w+$/.test(name)) await this.add(`${slug}/${name}`);
+      // A manifest also has the name of a picture that Archie could not write, because a person's file was there.
+      const isPerhapsTheirs = (name: string) => this.namesLost && !this.stale && /^assets(?:-thumb|-original)?\//.test(name);
+      for (const name of names) if (!UNSAFE.test(name) && /\.\w+$/.test(name) && !isPerhapsTheirs(name)) await this.add(`${slug}/${name}`);
     });
   }
   /** A person can delete the folder of an exhibit and make one of their own with that name. When files there have names of
@@ -309,21 +316,30 @@ export class OwnFiles implements Filesystem {
     if (isThere) this.putGrid(this.gridsNow, pyramid, grid);
     return isThere;
   }
+  /** Did the stopped write make this file, whose name is lost? Yes when it has what Archie would write there now, or the
+   *  size of that and only zeros at its end, as a power cut leaves it. */
+  private async isLostOne(file: FsFile, content: string | Blob): Promise<boolean> {
+    if (!this.namesLost) return false;
+    if (await holds(file, content)) return true;
+    return content instanceof Blob && await file.size() === content.size && !hasContent(await lastBytes(await file.getFile(), END).catch(() => Uint8Array.of(1)));
+  }
   /** Is a file that Archie did not make at the path of one of these tiles? It is named. Ask before the first tile is
    *  written: the list knows tiles only by the last column and row, so after that this file counts as one of them. */
-  async areTilesInTheWay(dir: string, tiles: Iterable<string>): Promise<boolean> {
-    const levels = new Map<string, Set<string>>();
-    if (await this.findDir(dir.split("/"))) for (const tile of tiles) {
+  async areTilesInTheWay(dir: string, tiles: ReadonlyMap<string, Blob>): Promise<boolean> {
+    const levels = new Map<string, Map<string, Blob>>();
+    if (await this.findDir(dir.split("/"))) for (const [tile, blob] of tiles) {
       if (this.knows(`${dir}/${tile}`)) continue;
       const [level, name] = tile.split("/") as [string, string];
-      levels.set(level, (levels.get(level) ?? new Set()).add(asDiskCompares(name)));
+      levels.set(level, (levels.get(level) ?? new Map()).set(asDiskCompares(name), blob));
     }
     let isOne = false;
     for (const [level, names] of levels) {
       const there = await this.findDir(`${dir}/${level}`.split("/"));
       if (there) for await (const { name, kind } of there.entries()) {
-        const at = `${dir}/${level}/${name}`;
-        if (kind !== "file" || !names.has(asDiskCompares(name)) || await (await there.getFile(name)).size() === 0) continue;
+        const at = `${dir}/${level}/${name}`, blob = names.get(asDiskCompares(name));
+        if (kind !== "file" || !blob) continue;
+        const file = await there.getFile(name);
+        if (await file.size() === 0 || await this.isLostOne(file, blob)) continue;
         isOne = true;
         if (!this.inTheWay.includes(at)) this.inTheWay.push(at);
       }
@@ -546,8 +562,18 @@ export class OwnFiles implements Filesystem {
       size: async () => (await open()).size(),
       writable: async () => {
         if (there && !this.knows(path) && await there.size() > 0) {
-          this.inTheWay.push(path);
-          return { write: async () => {}, close: async () => {} };
+          const all: (string | Blob | ArrayBuffer)[] = [];
+          return {
+            write: async (data) => { if (this.namesLost) all.push(data); },
+            close: async () => {
+              const content = all.length === 1 && typeof all[0] === "string" ? all[0] : new Blob(all);
+              if (!await this.isLostOne(there, content)) { this.inTheWay.push(path); return; }
+              this.plan(path, sizeOf(content));
+              const w = await this.file(there, path).writable();
+              await w.write(content);
+              await w.close();
+            },
+          };
         }
         let to: FsWritable | null = null, size = 0;
         const start = async (first: number): Promise<FsWritable> => {

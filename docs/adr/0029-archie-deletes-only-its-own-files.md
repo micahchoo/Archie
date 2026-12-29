@@ -59,6 +59,10 @@ proof. A new call cannot forget it.
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins
   with an id of Archie's is no proof, because a file manager gives a copy such a name.
+- **A second list that was cut short.** The first list is good, but the names of the stopped write are lost. A manifest can
+  name a picture that Archie could not write, because a person's file was there. So a picture that only the manifest names
+  is no proof. It counts as Archie's when it has what Archie would write there now, or the size of that and an end of
+  zeros. When `archie.json` itself was cut short beside a second list, the first list is complete.
 - **The folder of an exhibit.** It is Archie's when the list has it, when `exhibits.json` of a tree with Archie's marker
   has it, or when it has a manifest of Archie's with at least one item. A manifest without items is
   enough when the page beside it is Archie's. A folder is not Archie's any more when files have names of the list and
