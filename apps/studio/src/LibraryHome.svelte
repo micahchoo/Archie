@@ -31,7 +31,7 @@
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
   import type { Imported } from "./stopped-imports.js";
-  import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
+  import { examplesDefaultOpen, partitionExhibits, sortExhibits, inOrderOf, type LibraryPlace } from "./library-home.js";
   import { applyClick, pickAcross, selectAcross, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { searchWithDates } from "./found-line.js";
   import { itemKey } from "./library-items.js";
@@ -231,7 +231,13 @@
   // own exhibits up, so a remembered choice never arranges a library that does not say so. View is the overview's
   // own mode and density in one control: the bar has no room for two.
   const canArrange = $derived(exhibits.filter((e) => !isTemplate(e.slug)).length > 1);
-  const sorted = $derived(sortExhibits(exhibits, canArrange ? viewPrefs.librarySort : "library"));
+  let selectMode = $state(false);
+  let choosing = $state(false); // items of all exhibits (below)
+  const sort = $derived(canArrange ? viewPrefs.librarySort : "library");
+  /** The order when Select began, or when the person chose another. What an act changes would else go to the top of
+   *  "Recently changed", still selected and out of sight. */
+  const heldOrder = $derived.by(() => { const by = sort; return selectMode || choosing ? untrack(() => sortExhibits(exhibits, by).map((e) => e.slug)) : null; });
+  const sorted = $derived(heldOrder ? inOrderOf(exhibits, heldOrder) : sortExhibits(exhibits, sort));
   const view = $derived(!canArrange ? "comfortable" : viewPrefs.overviewMode === "list" ? "list" : viewPrefs.overviewDensity);
   const shelves = $derived(partitionExhibits(sorted, isTemplate));
   const ownExhibits = $derived(shelves.own);
@@ -242,7 +248,6 @@
   // (else Svelte's state_referenced_locally check flags the intentional one-time read as a likely bug).
   let examplesOpen = $state(untrack(() => examplesDefaultOpen(exhibits.filter((e) => !isTemplate(e.slug)).length) || (!!cameFrom && isTemplate(cameFrom.slug))));
 
-  let choosing = $state(false); // items of all exhibits (below)
   let recentsOpen = $state(false);
   let main: HTMLElement;
   function toggleRecents() {
@@ -398,7 +403,6 @@
   // overview-selection.ts): NO second idiom. ---
   let selection = $state<Set<string>>(new Set());
   let selAnchor = $state<string | null>(null);
-  let selectMode = $state(false);
 
   // `shownExhibits` is what is on the screen, in display order, and `selectableSlugs` drops templates from it.
   // So a shift-range or Select all after a search takes only the filtered, own exhibits (§9).
