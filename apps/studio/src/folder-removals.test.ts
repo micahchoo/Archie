@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFilesystem, publishLibrary, type Filesystem, type FsDirectory, type Library } from "@render/core";
 import { stubLocalStorage } from "./stub-local-storage.js";
+import { stubStore, watchedFs } from "./stub-store.js";
 import { writeMirrorToken } from "./mirror-stamp.js";
 
 // Each start loads the store's modules again, and in a full run these wait behind the modules of all other tests.
@@ -28,17 +29,22 @@ const readable = async () => new Blob(["img"]);
 const unreadable = async () => null;
 const publish = (fs: Filesystem, lib: Library, more: object = {}) => publishLibrary(fs, lib, () => [], { getAsset: readable, ...more });
 let folder: MemoryFilesystem;
+let disk = new MemoryFilesystem(), isFull = false; // the browser's own store
+let rest: () => Promise<unknown> = () => Promise.resolve();
 const has = async (path: string, fs = folder) => {
   let dir: FsDirectory = await fs.root();
   const names = path.split("/"), leaf = names.pop()!;
   try { for (const n of names) dir = await dir.getDirectory(n); await dir.getFile(leaf); return true; } catch { return false; }
 };
 
-/** Studio starts, with this library in the browser. A second call is a reload: only localStorage is kept. */
+/** Studio starts, with this library in the browser. A second call is a reload: its store and localStorage are kept. */
 async function start(lib: Library, { getAsset = readable as () => Promise<Blob | null>, mayWrite = true } = {}) {
+  await rest(); // the page before this one has stored what it knows of the folder
   vi.resetModules();
+  stubStore(watchedFs(disk, (change) => { if (isFull && change.startsWith("fill")) throw new DOMException("full", "QuotaExceededError"); }));
   (await import("./save-queue.svelte.js")).setWriterGate(() => mayWrite);
   const { createBindingStore } = await import("./binding-store.svelte.js");
+  rest = (await import("./link-record.js")).storedLink;
   const page = { lib, breaks: null as null | (() => void) }; // `breaks`: what happens before a write fails
   const store = createBindingStore({
     flushExhibit: async () => {},
@@ -50,7 +56,7 @@ async function start(lib: Library, { getAsset = readable as () => Promise<Blob |
     downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
     openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
   });
-  store.boot();
+  await store.boot();
   return Object.assign(page, { store });
 }
 const lock = () => reopenFolderBinding.mockResolvedValue(null);
@@ -66,7 +72,10 @@ async function deleteMapWithoutAccess() {
 }
 
 beforeEach(async () => {
+  await rest();
   stored.clear();
+  disk = new MemoryFilesystem(); isFull = false;
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   folder = new MemoryFilesystem();
   // The library was saved in the folder on an earlier day.
@@ -267,8 +276,11 @@ it("a list that cannot be stored is let go: the files stay, and the link still s
   const set = localStorage.setItem.bind(localStorage);
   vi.spyOn(localStorage, "setItem").mockImplementation((k, v) => { if (v.includes("\"map\"")) throw new DOMException("full", "QuotaExceededError"); set(k, v); });
   const { store } = await start(withoutMap);
+  isFull = true;
   store.markExhibitRemoved("map");
-  await Promise.resolve();
+  await Promise.resolve(); // it keeps the list once for all that one click deletes
+  await rest();
+  isFull = false;
   vi.mocked(localStorage.setItem).mockRestore();
   unlock();
   const next = await start(withoutMap);

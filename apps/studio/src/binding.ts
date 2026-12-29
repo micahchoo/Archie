@@ -6,6 +6,7 @@
 
 import { parseRecents, serializeRecents, type Binding, type RecentProject, type ZipFilesystem, type Filesystem } from "@render/core";
 import { isTauri, saveTauriFile, openTauriStreamingZipSave } from "./tauri-fs.js";
+import { keepLink, linkIn, type StoredBinding } from "./link-record.js";
 import { safeGet, safeSet, safeRemove, readJson, writeJson } from "./persisted.js";
 import { slugify } from "./slug.js";
 
@@ -310,42 +311,17 @@ export function subscribeRecents(onChange: (list: RecentProject[]) => void): () 
   return () => window.removeEventListener("storage", handler);
 }
 
-/** Something the author deleted that the bound folder may still have. No `objId` = the whole exhibit. */
-export interface Removal { slug: string; objId?: string; assetName?: string; originalName?: string }
-const isRemoval = (r: Partial<Record<keyof Removal, unknown>> | null): boolean =>
-  typeof r?.slug === "string" && [r.objId, r.assetName, r.originalName].every((v) => v === undefined || typeof v === "string");
-
-/** The binding as it is stored. Its removals are for the folder that this same record describes. */
-export interface StoredBinding extends Binding {
-  /** The folder's `archie.json` after our last write. It changes with the content, so another one there means
-   *  that somebody else's library came in, also when git or a sync tool left our token alone. */
-  folderMarker?: string;
-  removals?: Removal[];
-}
-
 /** Restore the active binding DESCRIPTOR across reloads so the UI shows continuity ("bound to X").
  *  The folder handle itself lives in IndexedDB (handleKey); permission is re-granted lazily on the
  *  next write (a user gesture). Returns unbound if nothing was stored or the record is malformed. */
 export function loadLastBinding(): StoredBinding {
-  const b = readJson<StoredBinding>(BINDING_KEY);
-  if (b && (b.kind === "folder" || b.kind === "file") && typeof b.name === "string") {
-    return {
-      kind: b.kind, name: b.name,
-      ...(typeof b.handleKey === "string" ? { handleKey: b.handleKey } : {}),
-      ...(b.saved === true ? { saved: true } : {}),
-      ...(typeof b.mirrorToken === "string" ? { mirrorToken: b.mirrorToken } : {}),
-      ...(typeof b.library === "string" ? { library: b.library } : {}),
-      ...(typeof b.folderMarker === "string" ? { folderMarker: b.folderMarker } : {}),
-      // All or nothing: a list that is not as Archie wrote it deletes nothing.
-      ...(Array.isArray(b.removals) && b.removals.every(isRemoval) ? { removals: b.removals } : {}),
-    };
-  }
-  return { kind: "unbound" };
+  return linkIn(readJson<StoredBinding>(BINDING_KEY)) ?? { kind: "unbound" };
 }
 
 /** Persist (or clear, when unbound) the active binding descriptor. When the removals do not fit, the rest is
  *  stored without them: files then stay in the folder, but what is known of the folder is right. */
 export function saveLastBinding(b: StoredBinding): void {
+  void keepLink(b, safeGet(BINDING_KEY) !== null); // the next start believes that one
   if (b.kind === "unbound") { safeRemove(BINDING_KEY); return; }
   if (safeSet(BINDING_KEY, JSON.stringify(b)) || !b.removals) return;
   const { removals: _removals, ...rest } = b;

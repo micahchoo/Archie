@@ -2,7 +2,6 @@
 // Only over a text that they were typed over: when it is another one now, that one is newer and stays, and the person
 // is told and gets the words to copy. Apart from the rest, because hardly any start needs it.
 import { AnnotationSession, asClientId, commentTextOf, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
-import { loadLastBinding, saveLastBinding } from "./binding.js";
 import { hasParkedNotes, parkedNotes, parkNotes } from "./parked-notes.js";
 import { readJson, safeGet } from "./persisted.js";
 import { openExhibitAnnotationsDir, type ExhibitMeta, type LibraryMeta } from "./store.js";
@@ -95,8 +94,5 @@ export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): 
     if (done) back.push(d);
     else if (d.text.trim()) lost.push({ ...d, lost: true });
   }
-  // Nobody makes an edit here that would say so: the copy in a bound folder does not have the words.
-  const { saved: _, ...bound } = loadLastBinding();
-  if (bound.kind !== "unbound" && (meta !== library || back.some((d) => hasParkedNotes(d.slug)))) saveLastBinding(bound);
   return { meta, drafts: back, lost, settled: noteLeft };
 }

@@ -5,6 +5,7 @@ import { newMirrorToken } from "./mirror-stamp.js";
 import { LibraryReplacedError, assertSameLibrary, libraryIsKnown, openLibraryId, openedLibrary } from "./open-library.js";
 import { unparkOtherLibraries } from "./parked-notes.js";
 import { assertLibraryStays, residentExternallyChanged, residentStoreRoot, restampResident } from "./resident-store.js";
+import { LINK_FILE } from "./link-record.js";
 import { LAST_LIST, ResidentExternalChangeError, removeWhenFree } from "./store.js";
 import { TYPING_FILE } from "./typing-draft.svelte.js";
 
@@ -53,7 +54,7 @@ export async function stageLibrary(): Promise<StagedLibrary | null> {
 
 /** What a library in the first layout keeps in the root. Named one by one: on the desktop the root is a
  *  folder that a person can put other files in. */
-const FIRST_LAYOUT = ["library.json", LAST_LIST, "pending-notes.json", "pending-notes.json.corrupt", TYPING_FILE, "annotations", "structure", "exhibits", "pre-migration", ".archie-cache"];
+const FIRST_LAYOUT = ["library.json", LAST_LIST, LINK_FILE, "pending-notes.json", "pending-notes.json.corrupt", TYPING_FILE, "annotations", "structure", "exhibits", "pre-migration", ".archie-cache"];
 const DAMAGED_COPY = "library.json.corrupt";
 
 /** Remove every library but the stored one: the one it replaced, and any that a page did not finish. Only for

@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { test, expect, type Page } from "@playwright/test";
 import { expectStored, storedExhibits } from "./stored-text.js";
 import { libraryButton, libraryMenu } from "./exhibit-pages.js";
+import { unlink } from "./unlink.js";
 
 const FOLDER = "picked-folder";
 const VOLUMES = [0, 1, 2, 3, 4, 5];
@@ -85,8 +86,8 @@ async function savedLibrary(page: Page): Promise<void> {
   await expect(page.getByText(/Saved · folder/).first()).toBeVisible({ timeout: 60_000 });
   await page.evaluate(async (meta) => {
     await (await import("/studio/src/store.ts" as string)).saveLibraryMeta(meta);
-    localStorage.removeItem("archie.activeBinding.v1");
   }, examples);
+  await unlink(page);
   await page.reload();
   await started(page);
   expect(await volumes(page)).toEqual([]);
