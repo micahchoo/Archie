@@ -2,13 +2,13 @@
 import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
-import { expectStored, storedExhibits } from "./stored-text.js";
+import { expectStored, storedExhibits, readStored } from "./stored-text.js";
 import { openExport, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
 
 /** The stored media, with their size. */
-const media = (page: Page) => page.evaluate(async () => {
+const media = (page: Page) => readStored(() => page.evaluate(async () => {
   const out: Record<string, number> = {};
   const walk = async (dir: any, at: string) => {
     for await (const [name, handle] of dir.entries()) {
@@ -18,7 +18,7 @@ const media = (page: Page) => page.evaluate(async () => {
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project"), "");
   return out;
-});
+}));
 const bytes = async (page: Page) => Object.values(await media(page)).reduce((a, b) => a + b, 0);
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const card = (page: Page, title: string) => page.locator("main > .grid [data-exhibit]").filter({ hasText: title });
@@ -287,7 +287,7 @@ test("a linked folder keeps the files that it has", async ({ page }) => {
   await page.addInitScript(() => {
     (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder", { create: true });
   });
-  const folder = () => page.evaluate(async () => {
+  const folder = () => readStored(() => page.evaluate(async () => {
     const out: string[] = [];
     const walk = async (dir: any, at: string) => {
       for await (const [name, h] of dir.entries()) {
@@ -297,7 +297,7 @@ test("a linked folder keeps the files that it has", async ({ page }) => {
     };
     await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder", { create: true }), "");
     return out.sort();
-  });
+  }));
   await openLocalArticle(page);
   await page.keyboard.press("Control+s");
   await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 30_000 });

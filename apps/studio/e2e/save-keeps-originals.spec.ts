@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, test, type Download, type Page, type TestInfo } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
 import { libraryButton, openExport } from "./exhibit-pages.js";
+import { readStored } from "./stored-text.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -38,17 +39,17 @@ async function importPhoto(page: Page, info: TestInfo): Promise<Buffer> {
   return bytes;
 }
 /** The files under `assets-original/`, in the store or in the folder, as base64. */
-const originals = (page: Page, top: string) => page.evaluate(async (top) => {
+const originals = (page: Page, top: string) => readStored(() => page.evaluate(async (top) => {
   const found: string[] = [];
   const walk = async (dir: any, inside: boolean): Promise<void> => {
     for await (const [name, handle] of dir.entries()) {
-      if (handle.kind === "directory") await walk(handle, inside || name === "assets-original").catch((e) => { if (e.name !== "NotFoundError") throw e; });
+      if (handle.kind === "directory") await walk(handle, inside || name === "assets-original");
       else if (inside) found.push(btoa(String.fromCharCode(...new Uint8Array(await (await handle.getFile()).arrayBuffer()))));
     }
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(top, { create: true }), false);
   return found;
-}, top);
+}, top));
 const read = async (download: Download) => readFileSync(await download.path());
 
 test("a saved file brings the photo back in another browser, and a shared copy has it only when asked, without its place", async ({ page, browser }, info) => {

@@ -4,24 +4,24 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { toPage } from "./exhibit-pages.js";
+import { readStored } from "./stored-text.js";
 
 const FOLDER = "picked-folder";
 
 /** Every file in the bound folder, with the time it was last written. */
 async function folderTimes(page: Page): Promise<Record<string, number>> {
-  return page.evaluate(async (name) => {
+  return readStored(() => page.evaluate(async (name) => {
     const out: Record<string, number> = {};
     const walk = async (dir: any, prefix: string) => {
       for await (const [child, handle] of dir.entries()) {
-        // An autosave can delete a directory while this lists it. It then holds no files.
-        if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`).catch((e) => { if (e.name !== "NotFoundError") throw e; });
-        else out[`${prefix}${child}`] = await handle.getFile().then((f: File) => f.lastModified, () => 0); // 0: replaced as we looked
+        if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`);
+        else out[`${prefix}${child}`] = (await handle.getFile()).lastModified;
       }
     };
     const root = await navigator.storage.getDirectory();
     await walk(await root.getDirectoryHandle(name, { create: true }), "");
     return out;
-  }, FOLDER);
+  }, FOLDER));
 }
 const folderFiles = async (page: Page): Promise<string[]> => Object.keys(await folderTimes(page)).sort();
 

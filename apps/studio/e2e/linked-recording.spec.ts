@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { trackErrors } from "./track-errors.js";
 import { makeWav } from "./wav.js";
+import { readStored } from "./stored-text.js";
 
 const LINK = "https://recordings.test/talk.wav";
 const SECOND = 8_000; // samples
@@ -37,7 +38,7 @@ async function openLinked(page: Page, body: () => Buffer): Promise<void> {
 const waveformShown = (page: Page) => expect(page.getByRole("button", { name: "Play" })).toBeEnabled({ timeout: 15_000 });
 const decodes = (page: Page) => page.evaluate(() => (window as any).decodes as number);
 /** The lengths, in seconds, of the waveforms that the exhibits keep. `pre-migration` holds an older copy. */
-const keptLengths = (page: Page) => page.evaluate(async () => {
+const keptLengths = (page: Page) => readStored(() => page.evaluate(async () => {
   const found: number[] = [];
   const walk = async (dir: any, inside: boolean): Promise<void> => {
     for await (const [name, handle] of dir.entries()) {
@@ -48,7 +49,7 @@ const keptLengths = (page: Page) => page.evaluate(async () => {
   };
   await walk(await navigator.storage.getDirectory(), false);
   return found;
-});
+}));
 
 test("a linked recording is decoded once, and again when the file at the link has another length", async ({ page }) => {
   let file = makeWav(4 * SECOND);

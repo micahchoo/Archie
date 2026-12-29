@@ -4,20 +4,14 @@ import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle } from "./local-article.js";
 import { serveRosettes } from "./local-rosettes.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 import { backToLibrary, libraryMenu, openExport, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(120_000);
 const LIBRARY = "archie-demo-project", LIST = "library.json", LAST = "library.json.last", FOLDER = "picked";
 
-/** Every file under `at`, with its size and a hash of its bytes. Archie can finish a write while this looks, and the
- *  file that the browser wrote it to is then gone: it looks again. */
-const files = async (page: Page, at = LIBRARY): Promise<Record<string, string>> => {
-  for (let tries = 0; ; tries++) {
-    try { return await look(page, at); } catch (e) { if (tries === 5 || !String(e).includes("NotFoundError")) throw e; }
-  }
-};
-const look = (page: Page, at: string): Promise<Record<string, string>> => page.evaluate(async (top) => {
+/** Every file under `at`, with its size and a hash of its bytes. */
+const files = (page: Page, at = LIBRARY): Promise<Record<string, string>> => readStored(() => page.evaluate(async (top) => {
   const out: Record<string, string> = {};
   const walk = async (dir: any, path: string) => {
     for await (const [name, handle] of dir.entries()) {
@@ -29,9 +23,9 @@ const look = (page: Page, at: string): Promise<Record<string, string>> => page.e
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(top), "");
   return out;
-}, at);
-const read = (page: Page, name = LIST) => page.evaluate(async ([top, n]) =>
-  (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(top!)).getFileHandle(n!)).getFile()).text(), [LIBRARY, name]);
+}, at));
+const read = (page: Page, name = LIST) => readStored(() => page.evaluate(async ([top, n]) =>
+  (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(top!)).getFileHandle(n!)).getFile()).text(), [LIBRARY, name]));
 /** Null removes it. */
 const putList = (page: Page, text: string | null) => page.evaluate(async ([top, name, t]) => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(top!);

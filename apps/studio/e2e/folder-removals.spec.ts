@@ -3,6 +3,7 @@
 // is in folder-removals.test.ts.
 import { expect, test, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
+import { readStored } from "./stored-text.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -22,15 +23,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** The files of one exhibit in the folder. */
-const filesOf = (page: Page, slug: string): Promise<string[]> => page.evaluate(async ([folder, slug]) => {
+const filesOf = (page: Page, slug: string): Promise<string[]> => readStored(() => page.evaluate(async ([folder, slug]) => {
   const out: string[] = [];
   const walk = async (dir: any, path: string) => {
     for await (const [name, handle] of dir.entries()) handle.kind === "directory" ? await walk(handle, `${path}${name}/`) : out.push(path + name);
   };
   const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder!);
-  try { await walk(await root.getDirectoryHandle(slug!), ""); } catch (e) { if ((e as DOMException).name !== "NotFoundError") throw e; }
+  const exhibit = await root.getDirectoryHandle(slug!).catch((e: Error) => { if (e.name !== "NotFoundError") throw e; }); // only that it is gone is an answer
+  if (exhibit) await walk(exhibit, "");
   return out;
-}, [FOLDER, slug]);
+}, [FOLDER, slug]));
 const state = (page: Page) => page.locator(".safety-state").first();
 
 for (const undone of [false, true]) {

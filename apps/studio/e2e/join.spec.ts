@@ -358,7 +358,7 @@ for (const [file, comes] of [["joining.json", false], ["library.json", true]] as
   await expect(libraryButton(other)).toBeVisible({ timeout: 30_000 });
   await expect(take).toHaveCount(0);
   const whole = [...before, ...(comes ? ["Bo saw a plant"] : [])].sort();
-  const records = () => other.evaluate(async () => { const names: string[] = []; for await (const e of (await (await import("/studio/src/resident-store.ts" as string)).residentProjectDir(false)).entries()) names.push(e.name); return names.filter((n) => n.startsWith("joining") && !n.endsWith(".crswap")); });
+  const records = () => readStored(() => other.evaluate(async () => { const names: string[] = []; for await (const e of (await (await import("/studio/src/resident-store.ts" as string)).residentProjectDir(false)).entries()) names.push(e.name); return names.filter((n) => n.startsWith("joining") && !n.endsWith(".crswap")); }));
   await expect.poll(async () => [await notes(other), await records()]).toEqual([whole, []]);
   await expect(page.getByText("You can only read here.")).toBeVisible();
   await page.waitForTimeout(4500); // the write that waited is refused, and nothing comes after it

@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openPlaces, toCopies } from "./exhibit-pages.js";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
+import { readStored } from "./stored-text.js";
 
 test.setTimeout(120_000);
 const FIXTURES = "src/location/fixtures";
@@ -36,7 +37,7 @@ async function photo(page: Page, w: number, h: number, turn: number): Promise<Bu
 
 /** The files under `top` in the browser's own disk whose path ends so, by their name. */
 async function files(page: Page, top: string, folder: string): Promise<Map<string, Buffer>> {
-  const found = await page.evaluate(async ([top, folder]) => {
+  const found = await readStored(() => page.evaluate(async ([top, folder]) => {
     const out: [string, string][] = [];
     const walk = async (dir: any, at: string): Promise<void> => {
       for await (const [name, h] of dir.entries()) {
@@ -50,7 +51,7 @@ async function files(page: Page, top: string, folder: string): Promise<Map<strin
     };
     await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(top!, { create: true }), "/");
     return out;
-  }, [top, folder]);
+  }, [top, folder]));
   return new Map(found.map(([name, base64]) => [name, Buffer.from(base64, "base64")]));
 }
 const missing = (bytes: Buffer) => LINES.filter((line) => !bytes.includes(line));

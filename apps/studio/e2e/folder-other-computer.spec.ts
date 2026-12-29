@@ -6,14 +6,14 @@ import { libraryMenu, toPage } from "./exhibit-pages.js";
 import { chooseFiles } from "./from-computer.js";
 import { listAsWritten } from "./own-list.js";
 import { replaceQuestion } from "./replace-answer.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 
 const HERE = "Written here first", THERE = "Written on the other computer";
 test.setTimeout(120_000);
 let slug: string; // of the exhibit that `begin` makes
 
 /** Every file of a folder: its text, or the size of a picture. */
-const folder = (page: Page, name = "picked"): Promise<Record<string, string>> => page.evaluate(async (name) => {
+const folder = (page: Page, name = "picked"): Promise<Record<string, string>> => readStored(() => page.evaluate(async (name) => {
   const all: Record<string, string> = {};
   async function walk(dir: any, at: string): Promise<void> {
     for await (const e of dir.values()) {
@@ -23,7 +23,7 @@ const folder = (page: Page, name = "picked"): Promise<Record<string, string>> =>
   }
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(name), "");
   return all;
-}, name);
+}, name));
 const saysIn = (files: Record<string, string>, text: string, within = "") => Object.entries(files).some(([path, content]) => path.startsWith(within) && content.includes(text));
 
 /** An exhibit with one picture and one note, saved in the folder. Then the other computer changes the note there. */

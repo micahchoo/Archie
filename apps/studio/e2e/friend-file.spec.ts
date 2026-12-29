@@ -6,7 +6,7 @@ import { chooseFiles } from "./from-computer.js";
 import { libraryMenu, openExport, storedNotes } from "./exhibit-pages.js";
 import { openLocalArticle } from "./local-article.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 
 test.setTimeout(120_000);
 const NAME = "archie.displayName.v1";
@@ -97,18 +97,18 @@ const putBytes = (page: Page, dir: string, f: { name: string; buffer: Buffer }) 
   const w = await (await root.getFileHandle(name!, { create: true })).createWritable();
   await w.write(Uint8Array.from(atob(b64!), (c) => c.charCodeAt(0))); await w.close();
 }, [dir, f.name, f.buffer.toString("base64")]);
-const names = (page: Page, ...path: string[]) => page.evaluate(async (path) => {
+const names = (page: Page, ...path: string[]) => readStored(() => page.evaluate(async (path) => {
   let at = await navigator.storage.getDirectory();
   for (const p of path) at = await at.getDirectoryHandle(p);
   const out: string[] = [];
   for await (const n of (at as any).keys()) out.push(n);
   return out.sort();
-}, path);
-const read = (page: Page, ...path: string[]) => page.evaluate(async (path) => {
+}, path));
+const read = (page: Page, ...path: string[]) => readStored(() => page.evaluate(async (path) => {
   let at = await navigator.storage.getDirectory();
   for (const p of path.slice(0, -1)) at = await at.getDirectoryHandle(p);
   return (await (await at.getFileHandle(path.at(-1)!)).getFile()).text();
-}, path);
+}, path));
 
 test.describe("opening the file", () => {
   test.beforeEach(async ({ page }) => { await chrome(page, "Ben"); await start(page); });

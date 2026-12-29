@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openExport } from "./exhibit-pages.js";
 import { createLocalArticle } from "./local-article.js";
+import { readStored } from "./stored-text.js";
 
 const put = (page: Page, folder: string, paths: string[]) => page.evaluate(async ([folder, paths]) => {
   for (const path of paths) {
@@ -14,24 +15,17 @@ const put = (page: Page, folder: string, paths: string[]) => page.evaluate(async
   }
 }, [folder, paths] as const);
 /** The text of each file under `folder`, or its size when it is not the person's. */
-const filesNow = (page: Page, folder: string) => page.evaluate(async (folder) => {
+const files = (page: Page, folder: string) => readStored(() => page.evaluate(async (folder) => {
   const out: Record<string, string> = {};
   const walk = async (dir: any, at: string): Promise<void> => {
     for await (const [name, handle] of dir.entries()) {
-      if (handle.kind === "directory") await walk(handle, `${at}${name}/`).catch((e: Error) => { if (e.name !== "NotFoundError") throw e; });
-      else out[at + name] = await handle.getFile().then((f: File) => (f.size < 200 ? f.text() : String(f.size)), () => "");
+      if (handle.kind === "directory") await walk(handle, `${at}${name}/`);
+      else out[at + name] = await handle.getFile().then((f: File) => (f.size < 200 ? f.text() : String(f.size)));
     }
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true }), "");
   return out;
-}, folder);
-/** Archie can replace a file between the moment that this finds it and the moment that it reads it: then look again. */
-const files = async (page: Page, folder: string): ReturnType<typeof filesNow> => {
-  for (let tries = 0; ; tries++) {
-    try { return await filesNow(page, folder); } catch (e) { if (tries === 20 || !/NotReadableError|NotFoundError/.test(String(e))) throw e; }
-    await page.waitForTimeout(50);
-  }
-};
+}, folder));
 const expectMine = async (page: Page, folder: string, paths: string[]) => {
   const now = await files(page, folder);
   expect(Object.fromEntries(paths.map((path) => [path, now[path]]))).toEqual(Object.fromEntries(paths.map((path) => [path, `MINE ${path}`])));

@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
+import { readStored } from "./stored-text.js";
 
 /** A TIFF whose four quarters are red, green / blue, white when it is shown as its orientation says. */
 function tiff(orientation: number, w = 60, h = 40): Buffer {
@@ -35,7 +36,7 @@ async function importAll(page: Page, files: Record<string, Buffer>): Promise<voi
 }
 
 /** The size of each stored picture in `folder`, and its colour at these parts of it, in a space that holds strong colours. */
-const stored = (page: Page, folder: "assets" | "assets-thumb", at: [number, number][]) => page.evaluate(async ({ folder, at }) => {
+const stored = (page: Page, folder: "assets" | "assets-thumb", at: [number, number][]) => readStored(() => page.evaluate(async ({ folder, at }) => {
   const out: Record<string, { size: string; colours: number[][] }> = {};
   const walk = async (dir: any, inside: boolean): Promise<void> => {
     for await (const [name, h] of dir.entries()) {
@@ -48,7 +49,7 @@ const stored = (page: Page, folder: "assets" | "assets-thumb", at: [number, numb
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project"), false);
   return out;
-}, { folder, at });
+}, { folder, at }));
 const near = (a: number[], b: number[]) => a.every((n, i) => Math.abs(n - b[i]!) <= 12);
 
 test.beforeEach(async ({ page }) => {

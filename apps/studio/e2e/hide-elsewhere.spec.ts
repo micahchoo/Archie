@@ -32,7 +32,7 @@ const hide = async (page: Page, slug: string, label: string) => {
 };
 const dialogOf = (page: Page) => page.getByRole("dialog");
 /** Each site in the folder that the person chose, and the labels that are in it. */
-const sites = (page: Page) => page.evaluate(async () => {
+const sites = (page: Page) => readStored(() => page.evaluate(async () => {
   const found: Record<string, boolean> = {}, root = await (await navigator.storage.getDirectory()).getDirectoryHandle("Documents", { create: true });
   // By its title: a website has no file name of it (ADR-0034), and the embed has the word "script" in its code.
   const holds = async (dir: any): Promise<boolean> => {
@@ -41,7 +41,7 @@ const sites = (page: Page) => page.evaluate(async () => {
   };
   for await (const [name, h] of (root as any).entries()) if (h.kind === "directory") found[name] = await holds(h);
   return found;
-});
+}));
 
 test("the same picture in another exhibit is named after the hide and before a publish, and can be hidden there too", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
