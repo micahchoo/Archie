@@ -34,9 +34,10 @@
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import SelectionBar from "./SelectionBar.svelte";
   import UndoLine from "./UndoLine.svelte";
+  import ShowSelect from "./ShowSelect.svelte";
   import ViewSelect from "./ViewSelect.svelte";
   import { receiveFolderDrop } from "./folder-drop.js";
-  import { lacksName, type Lack } from "./item-lacks.js";
+  import { LACKS, lacksLicence, lacksName, noLicenceMeans, type Lack } from "./item-lacks.js";
   import { createOrderDrag } from "./order-drag.svelte.js";
   import { isReorderable, reorderBlockedMessage, canCommitSort, commitSortBlockedMessage, type OverviewSortMode } from "./reorder-state.js";
   import MediaSign from "./MediaSign.svelte";
@@ -207,24 +208,27 @@
   // --- What is shown: search, filter and sort make a VIEW, never a new order (SCALE-GALLERY Phase 2). ---
   let failed = $state.raw(new Set<string>()); // pictures that the browser could not load
   const noPicture = (o: OverviewObject) => failed.has(o.id) || pictureMissing(o.id);
-  const LACKS: Record<Lack, { has: (o: OverviewObject) => boolean; option: string; none: string }> = {
-    notes: { has: (o) => noteCountOf(o.id) === 0, option: "No notes", none: "Every item has notes." },
-    name: { has: (o) => lacksName(o.label), option: "No name", none: "Every item has a name." },
-    picture: { has: noPicture, option: "Picture does not load", none: "Every picture loads." },
+  const lacks: Record<Lack, (o: OverviewObject) => boolean> = {
+    notes: (o) => noteCountOf(o.id) === 0,
+    name: (o) => lacksName(o.label),
+    licence: lacksLicence,
+    hidden: (o) => !!o.hidden,
+    picture: noPicture,
   };
-  const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, option: LACKS[id].option, n: objects.filter(LACKS[id].has).length })));
+  const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, n: objects.filter(lacks[id]).length })));
   const orderIndexOf = $derived(new Map(objects.map((o, i) => [o.id, i])));
   const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
   const words = $derived(objects.map(wordsToFind));
   const found = $derived(searchItems(words, search));
   const displayObjects = $derived.by(() => {
     let shown = search.trim() ? objects.filter((_, i) => found.finds(words[i]!)) : objects;
-    if (lack !== "all") shown = shown.filter(LACKS[lack].has);
+    if (lack !== "all") shown = shown.filter(lacks[lack]);
     if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
     if (sortMode === "date") return byDate(shown);
     if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
     return shown; // reading order = canonical
   });
+  const selectedHidden = $derived.by(() => { const here = new Set(displayObjects.map((o) => o.id)); return [...selection].filter((id) => !here.has(id)).length; });
   const searching = $derived(search.trim() !== "");
   /** The picture that the library shows for this exhibit. One item alone is it without saying so. */
   const coverId = $derived(objects.length > 1 ? coverOf({ id: slug, slug, title, layout, objects })?.objectId : undefined);
@@ -491,14 +495,7 @@
     </select>
   </label>
   <ViewSelect label="View items as" onview={fromStart} />
-  {#if lack !== "all" || lacking.some((l) => l.n > 0)}
-    <label class="sort-field">
-      <select class="show" class:on={lack !== "all"} bind:value={lack} onchange={fromStart} aria-label="Show items">
-        <option value="all">All items</option>
-        {#each lacking as l (l.id)}{#if l.n > 0 || lack === l.id}<option value={l.id}>{l.option} ({l.n})</option>{/if}{/each}
-      </select>
-    </label>
-  {/if}
+  <ShowSelect bind:value={lack} counts={lacking} onchange={fromStart} />
   <!-- Read-only (O1): ENTERING select-mode is inert (its acts are refused), but a tab already IN it when the lock flips
        can still leave it. -->
   <button type="button" class:on={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
@@ -580,7 +577,7 @@
       count={narrowed ? `${displayObjects.length} of ${objects.length}` : ""} selecting={selectMode || selection.size > 0} {tools} main={addMedia}>
       <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): this is the only place of that warning. -->
       {#if selectMode || selection.size > 0}
-        <SelectionBar label="Selection actions" count={selection.size} all={displayObjects.length} allChosen={displayObjects.every((o) => selection.has(o.id))}
+        <SelectionBar label="Selection actions" count={selection.size} hidden={selectedHidden} all={displayObjects.length} allChosen={displayObjects.every((o) => selection.has(o.id))}
           onall={() => onmarquee(displayObjects.map((o) => o.id))} {onclear} warning={bulkWarning}>
           {#if objects.length > 1}
             <!-- A position by its number is the way over a long distance, and the way by touch and by keys (WCAG 2.2, 2.5.7). -->
@@ -607,6 +604,7 @@
       </p>
     {:else if reorderMessage || sortMode !== "reading" || (showHint && !selectMode)}
       <div class="above-media">
+        {#if lack === "licence"}<p>{noLicenceMeans(objects)}</p>{/if}
         <p>{reorderMessage || "Click an item to open it and add notes."}</p>
         <!-- Disabled with the reason, not hidden, so that "why can't I?" has an answer where it is asked. -->
         {#if sortMode !== "reading"}
@@ -743,7 +741,6 @@
   .empty-page .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
   @media not ((hover: hover) and (pointer: fine)) { .empty-page .drop-hint { display: none; } } /* a finger has nothing to drop */
 
-  .show { max-width: 9rem; } /* its longest option is much longer than the one that is mostly there */
   form { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
   form label { white-space: nowrap; }
   form input { box-sizing: border-box; width: 4.5rem; height: 2rem; padding: 0 var(--space-2); font: inherit; font-variant-numeric: tabular-nums; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }

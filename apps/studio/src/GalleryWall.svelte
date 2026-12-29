@@ -10,6 +10,7 @@
   // baked refs — and reads live, never the published index). Studio-LOCAL by design: a truly shared
   // component would force packages/ churn against the committed viewer wall; congruent shape > forced reuse
   // (spike-0004 §3). Clicking a tile opens that exhibit's editor at that object (onopenobject).
+  import { untrack } from "svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
   import type { GalleryImage } from "./gallery-data.js";
   import { IS_HIDDEN } from "./hidden-items.js";
@@ -29,11 +30,25 @@
     onchoose?: ((key: string, mods: ClickMods) => void) | undefined;
   } = $props();
 
+  // When many come back at once (a filter that is taken off), the first screens are drawn before the others: two thousand
+  // tiles take about 100 ms, and until then the menu would look stuck. The first time all are drawn, because the way
+  // back from an item looks for its tile.
+  const FIRST = 240;
+  let whole = $state.raw(untrack(() => images)); // the last list that was drawn to its end
+  const drawn = $derived(images.length - whole.length > FIRST ? images.slice(0, FIRST) : images);
+  $effect(() => {
+    const now = images;
+    if (drawn === now) { whole = now; return; }
+    let after: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => { after = setTimeout(() => { whole = now; }); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(after); };
+  });
+
   // The images come in library order, so those of one exhibit stand together.
   const groups = $derived.by(() => {
-    if (why) return [{ slug: "", title: "", images }];
+    if (why) return [{ slug: "", title: "", images: drawn }];
     const out: { slug: string; title: string; images: GalleryImage[] }[] = [];
-    for (const im of images) {
+    for (const im of drawn) {
       if (out.at(-1)?.slug !== im.exhibitSlug) out.push({ slug: im.exhibitSlug, title: im.exhibitTitle, images: [] });
       out.at(-1)!.images.push(im);
     }

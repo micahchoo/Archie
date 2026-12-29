@@ -51,7 +51,9 @@
   import SelectionBar from "./SelectionBar.svelte";
   import UndoLine from "./UndoLine.svelte";
   import UndoNote from "./UndoNote.svelte";
+  import ShowSelect from "./ShowSelect.svelte";
   import ViewSelect from "./ViewSelect.svelte";
+  import { LACKS, lacksLicence, noLicenceMeans, type Lack } from "./item-lacks.js";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
   // after its trigger is used so the landing bundle contains the cards and controls it actually shows.
@@ -102,6 +104,7 @@
     onmoveitems,
     loadnotes,
     imported = $bindable(null),
+    lack = $bindable("all"),
     undoTells = false,
     ondelete,
     undoNote,
@@ -208,6 +211,8 @@
     // (The Exhibits/All-images lens is a PERSISTED view preference owned elsewhere — not bindable here.) ---
     /** The shared search box text (filters the active view). */
     gallerySearch?: string;
+    /** On All items: show only the items that lack this. */
+    lack?: Lack | "all";
     /** Where the person was on this page, and the exhibit (or the media item on the wall) they opened from it. */
     cameFrom?: LibraryPlace | undefined;
   } = $props();
@@ -367,12 +372,36 @@
       notesFailed = true;
     } finally { reading = false; }
   }
-  $effect(() => { void unread; if (gallerySearch.trim()) untrack(() => void readNotes()); });
+  $effect(() => {
+    void unread;
+    if (gallerySearch.trim() || only === "notes") return untrack(() => void readNotes());
+    if (galleryView !== "wall" || ownImages.length === 0) return;
+    // All items can show those without notes, and its menu says how many: not before the pictures.
+    if (!window.requestIdleCallback) { const later = setTimeout(readNotes, 500); return () => clearTimeout(later); }
+    const later = requestIdleCallback(() => void readNotes(), { timeout: 2000 });
+    return () => cancelIdleCallback(later);
+  });
   const itemAt = $derived(new Map<string, GalleryImage>(notesByExhibit.size > 0 ? allImages.map((im) => [itemKey(im.exhibitSlug, im.objectId), im]) : []));
   const itemOf = (n: LibraryNote) => itemAt.get(itemKey(n.exhibitSlug, n.object.id))!;
   /** Not of an exhibit that was deleted since they were read, or that is hidden. */
   const notesHere = $derived(exhibits.flatMap((ex) => notesByExhibit.get(ex.id) ?? []).filter(itemOf));
   const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !findIn) && !notesFailed);
+
+  // All items, or only those that lack something. The menu is only there, so its choice counts only there.
+  const only = $derived(galleryView === "wall" && ownImages.length > 0 ? lack : "all");
+  const withNotes = $derived(new Set(notesHere.map((n) => itemKey(n.exhibitSlug, n.object.id))));
+  const lacks: Partial<Record<Lack, (im: GalleryImage) => boolean>> = {
+    notes: (im) => !lookingInNotes && !notesFailed && !withNotes.has(itemKey(im.exhibitSlug, im.objectId)),
+    licence: lacksLicence,
+    hidden: (im) => !!im.hidden,
+  };
+  const lacking = $derived((Object.keys(lacks) as Lack[]).map((id) => ({ id, n: id === "notes" && lookingInNotes ? undefined : ownImages.filter(lacks[id]!).length })));
+  const wallImages = $derived(only === "all" ? ownImages : ownImages.filter(lacks[only] ?? (() => true)));
+  /** What the list means, or why it is empty. */
+  const onlySays = $derived(only === "all" ? "" : only === "notes" && notesFailed ? "The notes could not be read." : only === "notes" && lookingInNotes ? "Looking in the notes…"
+    : wallImages.length === 0 ? LACKS[only].none : only === "licence" ? noLicenceMeans(ownImages) : "");
+  /** Only items are on the screen, and only the person's own. */
+  const onlyItems = $derived(choosing || only !== "all");
 
   // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
   const found = $derived(lookingInNotes ? searchWithDates(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
@@ -385,7 +414,7 @@
   // search is right; the person asks for the rest.
   const FIRST_FOUND = 24;
   let allFoundFor = $state(""); // the search whose images are all asked for
-  const itemsFound = $derived(choosing ? itemsToChoose(ownImages, filterQuery, found) : shownImages);
+  const itemsFound = $derived(onlyItems ? itemsToChoose(wallImages, filterQuery, found) : shownImages);
   const foundImages = $derived(allFoundFor === filterQuery ? itemsFound : itemsFound.slice(0, FIRST_FOUND));
   // An exhibit is also found by the titles of its items. Not by their details: one creator can be in all exhibits, and
   // all of these would stand before the items.
@@ -415,7 +444,7 @@
   const selectable = $derived(selectableSlugs(shownExhibits, isTemplate));
   // Exhibit selection only applies where exhibit cards are on screen — the All-images wall (no query) shows
   // media, not exhibits, so Select is hidden there.
-  const exhibitsShown = $derived(!choosing && (hasQuery || galleryView !== "wall"));
+  const exhibitsShown = $derived(!onlyItems && (hasQuery || galleryView !== "wall"));
   // ONE source of truth (review FIX 3): when an exhibit disappears under a live
   // selection, prune it out of the selection STATE itself — not just a derived view — so the count, the
   // card `selected` marks, the Esc rung, and the bulk actions all read the same `selection`. Guarded
@@ -468,7 +497,7 @@
 
   // --- Items of all exhibits, for tags. While they are chosen only items are on the screen, and each search can add more. ---
   let chosen = $state.raw<{ selection: Set<string>; anchor: string | null }>({ selection: new Set(), anchor: null });
-  const itemKeys = $derived(choosing ? (hasQuery ? itemsFound : ownImages).map((im) => itemKey(im.exhibitSlug, im.objectId)) : []);
+  const itemKeys = $derived(choosing ? (hasQuery ? itemsFound : wallImages).map((im) => itemKey(im.exhibitSlug, im.objectId)) : []);
   const chosenHidden = $derived.by(() => { const here = new Set(itemKeys); return [...chosen.selection].filter((key) => !here.has(key)).length; });
   function chooseItem(key: string, mods: ClickMods) {
     if (!choosing) choosing = true;
@@ -593,6 +622,7 @@
 <!-- The items of all exhibits: what the Items page has for those of one. -->
 {#snippet itemTools()}
   <button type="button" onclick={() => (listOpen = true)} disabled={readOnly} title={readOnlyWhy}>Import metadata…</button>
+  <ShowSelect bind:value={lack} counts={lacking} onchange={showFromStart} />
   <button type="button" class:on={choosing} onclick={() => { if (choosing) stopChoosing(); else { clearLibrarySelection(); selectMode = false; choosing = true; } }}>{choosing ? "Done" : "Select"}</button>
 {/snippet}
 
@@ -702,7 +732,7 @@
     {#snippet views()}
       {#if hasQuery}
       <div role="group" aria-label="Search results">
-        {#each [["Exhibits", choosing ? 0 : shownExhibits.length], ["Items", itemsFound.length], ["Notes", choosing ? 0 : lookingInNotes ? null : shownNotes.length]] as const as [name, n]}
+        {#each [["Exhibits", onlyItems ? 0 : shownExhibits.length], ["Items", itemsFound.length], ["Notes", onlyItems ? 0 : lookingInNotes ? null : shownNotes.length]] as const as [name, n]}
           <button type="button" disabled={!n} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n ?? "…"}</span></button>
         {/each}
       </div>
@@ -753,6 +783,7 @@
     />
   {/if}
 
+  <div role="status">{#if onlySays}<p class="aside shows">{onlySays} {#if wallImages.length === 0 && !lookingInNotes}<button type="button" class="text-link" onclick={() => (lack = "all")}>Show all items</button>{/if}</p>{/if}</div>
   {#if exhibitsShown}
     <!-- One list for browsing and for a search (Archie-2308: that one is over both corpora, whatever the lens), so that
          a letter in the search field moves the cards and does not draw each of them, with its picture, again. -->
@@ -779,12 +810,12 @@
     {#each hasQuery ? shownExhibits : ownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
   </ul>
 {:else if ownExhibits.length > 0 && !hasQuery}
-  <GalleryWall images={ownImages} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={onlibrarydetails && chooseItem} />
+  <GalleryWall images={wallImages} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={onlibrarydetails && chooseItem} />
 {/if}
 
 {#if hasQuery}
-    {#if choosing}<CloseMatches search={found} query={filterQuery} />{/if}
-    {#if itemsFound.length === 0 && choosing}<p class="no-match">None of your items has “{filterQuery.trim()}”.</p>{/if}
+    {#if onlyItems}<CloseMatches search={found} query={filterQuery} />{/if}
+    {#if itemsFound.length === 0 && onlyItems && (only === "all" || wallImages.length > 0)}<p class="no-match">None of {only === "all" ? "your items" : "these items"} has “{filterQuery.trim()}”.</p>{/if}
     {#if itemsFound.length > 0}
       <h2 class="group-head" id="found-items" tabindex="-1">Items ({itemsFound.length})</h2>
       <GalleryWall images={foundImages} why={(im) => whyItemFound(im, filterQuery, found)} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={choosing ? chooseItem : undefined} />
@@ -792,7 +823,7 @@
         <button type="button" class="all-found" onclick={() => (allFoundFor = filterQuery)}>Show all {itemsFound.length} items</button>
       {/if}
     {/if}
-    {#if shownNotes.length > 0 && !choosing}
+    {#if shownNotes.length > 0 && !onlyItems}
       <h2 class="group-head" id="found-notes" tabindex="-1">Notes ({shownNotes.length})</h2>
       <FoundNotes notes={foundNotes} {itemOf} query={filterQuery} {onopenobject} />
       {#if foundNotes.length < shownNotes.length}
@@ -801,7 +832,7 @@
     {/if}
     <p class="aside" role="status">{lookingInNotes ? "Looking in the notes…" : notesFailed ? "The notes could not be read, so they are not searched." : ""}</p>
   {:else}
-    {#if exampleExhibits.length > 0 && !choosing}
+    {#if exampleExhibits.length > 0 && !onlyItems}
       <!-- Examples shelf (Archie-2308 item 4): a bundled playground, separated from the user's own work.
            Expanded while the user owns nothing (examplesDefaultOpen); otherwise one line, until it is put away. -->
       <section class="examples">
@@ -904,6 +935,7 @@
   .go-on { margin: var(--space-3) 0 0; }
   .go-on button, .sent button { font-family: var(--font-ui); font-size: var(--text-note); text-align: left; overflow-wrap: anywhere; }
   .sent button { margin-right: var(--space-2); }
+  p.aside.shows { margin: 0 0 var(--space-4); }
   .sent, .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
   .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; scroll-margin-top: 6rem; }

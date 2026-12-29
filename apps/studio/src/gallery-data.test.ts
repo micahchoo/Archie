@@ -46,6 +46,11 @@ describe("flattenLibraryImages", () => {
     expect(hidden!.hidden).toBe(true);
     expect(flattenLibraryImages([only(map)])[0]).not.toHaveProperty("hidden");
   });
+  it("carries an item's own license, and not the one of its exhibit", () => {
+    const [own, none] = flattenLibraryImages([{ ...only(map), rights: "https://x/by", objects: [{ ...map, rights: "https://x/by" }, { ...map, id: "n" }] }]);
+    expect(own!.rights).toBe("https://x/by");
+    expect(none).not.toHaveProperty("rights");
+  });
   it("omits a sliced image's descriptor, so its tile keeps the full-size source", () => {
     const [img] = flattenLibraryImages([only(sliced)]);
     expect(img!.source).toBe("/assets/d-big.jpg");

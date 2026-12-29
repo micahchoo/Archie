@@ -24,7 +24,9 @@ The search finds exhibits and items by their title, description and details, and
 The results stand in three groups: exhibits, items and notes. When the title does not show why an item was found, a
 line under it says where the word is. Select a note to open its item.
 
-**All items** shows the items of all exhibits, one exhibit after the other.
+**All items** shows the items of all exhibits, one exhibit after the other. The menu beside the search can show only
+the items that have no notes, no licence, or that are hidden. Visitors do not see the license of an exhibit on its
+items, so an item counts as **No licence** when it has none of its own.
 
 The **Library** menu has what you do with the library as a whole: **Export…**, **Open a library file…**, **Open a library folder…**
 (in a browser that can open folders), your recent libraries, and **Library details…** for its title, description, credit and license. On a phone these are

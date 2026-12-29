@@ -361,3 +361,25 @@ test("Ctrl+Z says on the page what it took back and what the next one takes, als
   await expect(page.getByRole("button", { name: /^All items/ })).toBeVisible();
   await expect(line).toHaveCount(0); // no news any more
 });
+
+test("back to all of thousands of items, the first ones come at once and the others right after", async ({ page }) => {
+  await page.route("https://fixture.test/**", (route) => route.abort());
+  await seed(page, 200);
+  await page.getByRole("button", { name: /^All items/ }).click();
+  await page.locator(".tile").nth(4).click();
+  await page.getByRole("checkbox", { name: /Hide/ }).check();
+  await page.goBack();
+  const show = page.getByRole("combobox", { name: "Show items" });
+  await show.selectOption({ label: "Hidden (1)" });
+  await expect(page.locator(".tile")).toHaveCount(1);
+  const first = await show.evaluate(async (el: HTMLSelectElement) => {
+    el.value = "all";
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    await Promise.resolve();
+    return document.querySelectorAll(".tile").length;
+  });
+  expect(first).toBeGreaterThan(100); // more than a screen
+  expect(first).toBeLessThan(500);
+  await expect(page.locator(".tile")).toHaveCount(2000);
+  await expect(page.locator(".tile").last()).toContainText("Harbour 0, 9"); // the last one worked on comes first
+});
