@@ -28,6 +28,8 @@ export interface GalleryImage {
   /** All words of the item (itemWords), folded, so that a key in the search field folds nothing. */
   searchKey: string;
   summary?: string;
+  /** Visitors do not see it. */
+  hidden?: boolean;
   metadata?: readonly MetadataEntry[];
   /** The object's source (`/assets/{name}` OPFS import, or a remote/IIIF URL) — drives thumb resolution. */
   source: string;
@@ -69,6 +71,7 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
         titleKey: foldForSearch(o.label),
         searchKey: wordsToFind(o),
         ...(o.summary ? { summary: o.summary } : {}),
+        ...(o.hidden ? { hidden: true } : {}),
         ...(o.metadata?.length ? { metadata: o.metadata } : {}),
         source: o.source,
         ...(o.mediaType ? { mediaType: o.mediaType } : {}),

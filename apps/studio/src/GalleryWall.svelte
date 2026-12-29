@@ -12,6 +12,7 @@
   // (spike-0004 §3). Clicking a tile opens that exhibit's editor at that object (onopenobject).
   import GalleryThumb from "./GalleryThumb.svelte";
   import type { GalleryImage } from "./gallery-data.js";
+  import { IS_HIDDEN } from "./hidden-items.js";
   import { itemKey } from "./library-items.js";
   import type { ClickMods } from "./library-selection.js";
 
@@ -63,6 +64,7 @@
             <GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} tileSource={im.tileSource} alt="" />
             <span class="cap">
               <span class="t" dir="auto">{#each im.title.split(/(?<=[_.-])/) as part}{part}<wbr />{/each}</span>
+              {#if im.hidden}<span class="ex">{IS_HIDDEN}</span>{/if}
               {#if why}<span class="ex">{im.exhibitTitle}</span>{/if}
               {#if found}<span class="why">{found}</span>{/if}
             </span>

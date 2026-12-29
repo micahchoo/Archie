@@ -2808,6 +2808,9 @@
     onclose={() => p.close()}
     onfolder={p.localPublishFolder}
     ondownload={p.download}
+    ondownloadvisitors={p.downloadForVisitors}
+    toKnow={p.toKnow}
+    onreview={(slug) => { p.close(); void openExhibit(slug).then((there) => { if (there && mayWrite()) reviewing = ""; }); }}
     onenterweb={p.openPublish}
     previewtree={p.previewTree}
     onexportselfcontained={(name) => p.exportSelfContained({ name })}
