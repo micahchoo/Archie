@@ -394,6 +394,13 @@ const scriptTags = (parts: ReaderParts | undefined, version: string | undefined)
  * entry imports is the one that is gone (HTML, "fetch the descendants of a module script"). A script that arrives broken
  * reports nothing there, so the page also looks if the reader is there after the entry has run. All of this is in the
  * page, because any script file can be the one that did not arrive.
+ *
+ * Before that, the page loads once more: a browser drops its requests when the network changes, on a good connection too,
+ * and the page keeps a script that failed. Once: the mark stays until the reader starts. It has a name of its own, because
+ * Studio can be on the same origin. The page is asked for first, because a reload while offline loses it. A browser without
+ * storage or `AbortSignal.timeout` gets the message at once.
+ *
+ * PRIOR ART: apps/studio/public/boot-error.js starts Studio once more in the same way.
  */
 function readerScript(library: Library, { generation, parts }: ReaderPage): string {
   const g = ofGeneration(generation); // as the reader asks for them
@@ -406,9 +413,16 @@ function readerScript(library: Library, { generation, parts }: ReaderPage): stri
   return `  var reader = document.querySelector("archie-viewer");
   var entry = document.querySelector("script[type=module]");
   entry.onload = entry.onerror = function () {
-    if (window.customElements && customElements.get("archie-viewer")) return;
-    reader.remove();
-    failed();
+    var up = window.customElements && customElements.get("archie-viewer"), mark = "archie.readerRetried";
+    function stop() { reader.remove(); failed(); }
+    try {
+      if (up) return sessionStorage.removeItem(mark);
+      if (sessionStorage.getItem(mark)) return stop();
+      sessionStorage.setItem(mark, "1");
+      fetch(location.href, { cache: "reload", signal: AbortSignal.timeout(15000) })
+        .then(function (page) { if (page.ok) location.reload(); else stop(); })
+        .catch(stop);
+    } catch (e) { if (!up) stop(); }
   };
   reader.setAttribute("src", new URL(".", location.href).href);
   if (location.hash.length > 1) reader.setAttribute("target", location.hash);

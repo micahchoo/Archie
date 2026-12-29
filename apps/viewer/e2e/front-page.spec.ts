@@ -119,6 +119,59 @@ test("whichever script of the start does not arrive, no page stays empty", async
   await expect(page.locator("archie-viewer").getByRole("heading", { name: "Letters" }).first()).toBeVisible();
 });
 
+for (const at of ["index.html", "viewer.html"]) {
+  const failure = (page: Page) => page.getByRole("alert").filter({ hasText: at === "index.html" ? "couldn’t be loaded" : "This library couldn’t be opened" });
+  /** Open an item while the reader's first script is lost `times` times. Returns how many times the page itself was loaded. */
+  async function openWithout(page: Page, times: number, answer: "arrives" | "is lost" | "has an error" = "arrives"): Promise<() => number> {
+    await serve(page);
+    let loads = 0;
+    page.on("request", (request) => { if (request.isNavigationRequest()) loads++; });
+    await page.route("**/_viewer/archie-viewer.js*", (route) => (times-- > 0 ? route.abort("connectionreset") : route.fallback()));
+    await page.route(`**/moved/parish/${at}`, (route) => {
+      if (route.request().isNavigationRequest() || answer === "arrives") return route.fallback();
+      return answer === "is lost" ? route.abort() : route.fulfill({ status: 503, body: "" });
+    });
+    await page.goto(`./moved/parish/${at}#/letters/o/letters-1`);
+    return () => loads;
+  }
+
+  test(`${at}: a script lost once, as when the network changes, does not stop the start`, async ({ page }) => {
+    const loads = await openWithout(page, 1);
+    await expect(page.locator("archie-viewer .openseadragon-canvas").first()).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/${at}#/letters/o/letters-1$`));
+    await expect(failure(page)).toHaveCount(0);
+    expect(loads()).toBe(2);
+    expect(await page.evaluate(() => sessionStorage.length), "a later loss gets a start of its own").toBe(0);
+  });
+
+  test(`${at}: a script lost each time reloads the page once, and then says so`, async ({ page }) => {
+    const loads = await openWithout(page, Infinity);
+    await expect(failure(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(loads()).toBe(2);
+  });
+
+  // A reload while offline would lose the page, and with it the plain text or the way to it.
+  for (const answer of ["is lost", "has an error"] as const) test(`${at}: the page stays, and says what is wrong, when the page itself ${answer}`, async ({ page }) => {
+    const loads = await openWithout(page, Infinity, answer);
+    await expect(failure(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(loads()).toBe(1);
+  });
+
+  for (const [what, without] of [
+    ["storage", () => Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("no", "SecurityError"); } })],
+    ["room in the storage", () => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; }],
+    ["AbortSignal.timeout", () => { delete (AbortSignal as { timeout?: unknown }).timeout; }],
+  ] as const) test(`${at}: a browser without ${what} says at once what is wrong`, async ({ page }) => {
+    await page.addInitScript(without);
+    const loads = await openWithout(page, Infinity);
+    await expect(failure(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(loads()).toBe(1);
+  });
+}
+
 test("a script that arrives broken is a script that did not arrive", async ({ page }) => {
   await serve(page);
   await page.route("**/_viewer/archie-viewer.js*", (route) => route.fulfill({ contentType: "text/javascript", body: "export const x = {" }));
