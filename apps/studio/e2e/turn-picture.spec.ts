@@ -1,0 +1,63 @@
+// A turned picture, its notes and its sections still belong together after a reload. What is stored is read, by pixel.
+import { expect, test, type Page } from "@playwright/test";
+import { drawBox, takeBox } from "./draw-box.js";
+import { chooseFiles } from "./from-computer.js";
+import { CORE_URL } from "./persisted-targets.js";
+
+/** The size of the stored picture that the item shows, the box of each note, and the colour in the middle of it. */
+const stored = (page: Page) => page.evaluate(async (coreUrl) => {
+  const { loadLibraryMeta, openExhibitAnnotationsDir, readAssetBlob } = await import("/studio/src/store.ts" as string);
+  const { AnnotationSession } = await import(/* @vite-ignore */ coreUrl);
+  const exhibit = (await loadLibraryMeta()).exhibits.find((e: { slug: string }) => location.hash.includes(e.slug)), item = exhibit.objects[0];
+  const bmp = await createImageBitmap(await readAssetBlob(exhibit.slug, item.source.slice("/assets/".length)));
+  const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d")!;
+  ctx.drawImage(bmp, 0, 0);
+  const notes = (await AnnotationSession.load(await openExhibitAnnotationsDir(exhibit.slug), "x")).notes() as { deleted?: boolean; target: { selector: { value: string } }; body?: { value: string }[] }[];
+  return {
+    size: `${bmp.width} × ${bmp.height}`, says: `${item.width} × ${item.height}`,
+    notes: notes.filter((n) => !n.deleted).map((n) => {
+      const [x, y, w, h] = n.target.selector.value.match(/[-\d.]+/g)!.map(Number) as [number, number, number, number];
+      return `${n.body?.[0]?.value}: ${[...ctx.getImageData(Math.round(x + w / 2), Math.round(y + h / 2), 1, 1).data.slice(0, 3)]} ${Math.round(w)} × ${Math.round(h)}`;
+    }),
+  };
+}, CORE_URL);
+/** Places in the picture, as places on the screen. */
+const onScreen = (page: Page, points: [number, number][]) => page.locator(".a9s-osd-drawinglayer > g").evaluate((g, points) => {
+  const m = (g as SVGGElement).getScreenCTM()!;
+  return points.map(([x, y]) => { const p = new DOMPoint(x, y).matrixTransform(m); return [p.x, p.y] as [number, number]; });
+}, points);
+
+test("a box on the red corner is on the red corner after a turn, a reload and Undo", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await page.goto("/studio/");
+  const corners = Buffer.from(await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(400, 300), ctx = canvas.getContext("2d")!;
+    for (const [i, colour] of ["#f00", "#0f0", "#00f", "#ff0"].entries()) { ctx.fillStyle = colour; ctx.fillRect((i % 2) * 200, Math.floor(i / 2) * 150, 200, 150); }
+    return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())];
+  }));
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [{ name: "corners.png", mimeType: "image/png", buffer: corners }]);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: "1 corners", exact: true }).click();
+  await takeBox(page);
+  await expect(page.locator(".a9s-osd-drawinglayer > g")).toBeAttached();
+  await page.waitForTimeout(500); // the picture comes to rest
+  const [from, to] = await onScreen(page, [[40, 40], [120, 90]]);
+  await drawBox(page, from!, to!);
+  await page.keyboard.type("red one");
+  await page.getByRole("button", { name: "Turn right" }).click(); // while its words are still in the field
+  await expect(page.getByText("Turned “corners” to the right.")).toBeVisible();
+  await expect.poll(async () => (await stored(page)).notes).toEqual([expect.stringMatching(/^red one: 255,0,0 \d+ × \d+$/)]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Turn left" })).toBeVisible();
+  const turned = await stored(page);
+  expect(turned).toMatchObject({ size: "300 × 400", says: "300 × 400" });
+  expect(turned.notes[0]).toMatch(/^red one: 255,0,0 50 × 80$/); // it stands now
+
+  await page.getByRole("button", { name: "Turn left" }).click();
+  await expect(page.getByText("Turned “corners” to the left.")).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).last().click();
+  await expect(page.getByText("Turned “corners” to the left.")).toHaveCount(0);
+  await expect.poll(async () => (await stored(page)).size).toBe("300 × 400");
+  await expect.poll(async () => (await stored(page)).notes).toEqual(turned.notes);
+});

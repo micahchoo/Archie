@@ -176,7 +176,7 @@ const _workingObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", width: "carry", height: "carry",
   mediaType: "carry", format: "carry", originalName: "carry", fileName: "carry", duration: "carry", tileSource: "carry",
   thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
-  turned: { drop: "no copy says it yet, so notes in a returned copy can only be matched by its author" },
+  turned: "carry",
   provenance: { drop: "exif/transform are Studio-local; only originalName round-trips (→ Library.originalName)" },
 } satisfies Record<keyof WorkingObjectMeta, CarryDisposition>;
 
@@ -210,6 +210,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
         ...(o.tileSource ? { tileSource: o.tileSource } : {}),
         ...(o.duration !== undefined ? { duration: o.duration } : {}),
         ...(o.thumbnail ? { thumbnail: o.thumbnail } : {}),
+        ...(o.turned ? { turned: o.turned } : {}),
         // originalName: the standalone import slot wins, else the Studio-native provenance (Issue 21).
         ...(o.originalName ?? o.provenance?.originalName ? { originalName: o.originalName ?? o.provenance!.originalName } : {}),
         ...(o.fileName ? { fileName: o.fileName } : {}),
@@ -233,6 +234,7 @@ const _libraryObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", mediaType: "carry",
   tileSource: "carry", width: "carry", height: "carry", duration: "carry", format: "carry",
   originalName: "carry", fileName: "carry", thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
+  turned: "carry",
   bakeTiles: { drop: "publish-time opt-in (bake remote → local DZI); never on a Library reconstructed from a published tree" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -273,6 +275,7 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
         ...(o.fileName !== undefined ? { fileName: o.fileName } : {}),
         ...(o.thumbnail !== undefined ? { thumbnail: o.thumbnail } : {}), // carry the baked-thumbnail ref
         ...(o.hidden ? { hidden: true as const } : {}), // else an item comes back shown, and the next publish puts it online
+        ...(o.turned !== undefined ? { turned: o.turned } : {}),
         ...rightsOf(o),
       })),
     })),

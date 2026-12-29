@@ -217,6 +217,9 @@ export interface AObject extends RightsFields {
    *  author's own copies keep it, with this mark. Not the same as `Exhibit.unlisted`, which anyone with the address
    *  can still open. Absent = shown. */
   hidden?: true;
+  /** How many quarters to the right the author turned the picture (ADR-0033). For a join of two copies, so only in the
+   *  author's own copies. Absent = 0. */
+  turned?: 1 | 2 | 3;
 }
 
 /**

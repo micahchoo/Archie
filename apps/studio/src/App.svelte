@@ -62,6 +62,7 @@
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { bootLibrary } from "./library-boot.js";
+  import { turnsOnDemand } from "./turns-on-demand.js";
   import type { DamagedList } from "./damaged-list.js";
   import { addressesInStore, isInUse } from "./exhibit-addresses.js";
   import { createMoves, tellFolder } from "./moves.svelte.js";
@@ -584,6 +585,8 @@
       });
       bnd.markExhibitDirty(slug); // a bound folder does not have them either
     }
+    // After the notes above, and after a stopped move: a turn needs every note, at its address of now.
+    if (writerLock.canWrite) for (const slug of await turns.finish()) bnd.markExhibitDirty(slug);
     // Restore a saved GitHub session (Task 13) — desktop only; web / no stored token resolves null with
     // no network. Non-blocking: the publish machine's live `initialSession` getter picks it up whenever
     // it lands, so a return visit opens straight on the one-click update. Dynamic import keeps the deploy
@@ -1401,6 +1404,7 @@
     if (note) { unhide(note); vs.selected = note.logicalId; }
     else confirmDone(`${verb} removed a note from “${item.label}”.`);
   }
+  const turns = turnsOnDemand({ baseUrl: BASE, author: () => author, lib, structure, session: sess, wire: undoWire, offerUndo, tell: (message) => refuse(message), setPlate: (id, url) => assets.setPlate(id, url), fileGone: (slug, id, name) => bnd.markObjectRemoved(slug, id, name) });
   const undoNewest = () => void (mayWrite(true) && takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest));
   const redoNotes = () => void (mayWrite(true) && takeHistory("Redo", undoWire.redoes, exhibitActs.redo));
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
@@ -2070,11 +2074,12 @@
       typed.commit();
       (document.activeElement as HTMLElement | null)?.blur();
       if (saveStatus.unstored !== null) return false; // a failed save waits for the author's "Try again", with the old address
+      await turns.idle();
       await flushAuthoring();
       await Promise.all(lib.meta.exhibits.map((e) => structure.flush(e.slug)));
       return !lib.unsaved && !(sess.storeReady && sess.dirty);
     },
-    forget: () => { sess.forgetCurrent(); structure.reset(); removedReading = null; },
+    forget: () => { sess.forgetCurrent(); structure.reset(); turns.forget(); removedReading = null; },
     follow: (renamed) => {
       const now = (slug: string) => renamed.get(slug) ?? slug;
       vs.currentSlug = now(vs.currentSlug);
@@ -2862,7 +2867,7 @@
           onhide={canWriteNow ? (hide) => hideItems([vs.currentObjectId], hide) : undefined}
           onmaparea={(tileSource) => editObject(vs.currentObjectId, { tileSource })}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
-          oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
+          oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} onturn={turns.turn} />
       {:else}
         {@render loading(EditorParts)}
       {/if}

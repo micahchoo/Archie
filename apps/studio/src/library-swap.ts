@@ -8,6 +8,7 @@ import { assertLibraryStays, residentExternallyChanged, residentStoreRoot, resta
 import { LINK_FILE } from "./link-record.js";
 import { LAST_LIST, ResidentExternalChangeError, removeWhenFree } from "./store.js";
 import { MOVING_FILE } from "./stopped-move.js";
+import { TURNING_FILE } from "./turns-on-demand.js";
 import { TYPING_FILE } from "./typing-draft.svelte.js";
 
 /** A library that is being written beside the stored one. Nothing reads it before `commit`. */
@@ -55,7 +56,7 @@ export async function stageLibrary(): Promise<StagedLibrary | null> {
 
 /** What a library in the first layout keeps in the root. Named one by one: on the desktop the root is a
  *  folder that a person can put other files in. */
-const FIRST_LAYOUT = ["library.json", LAST_LIST, LINK_FILE, "pending-notes.json", "pending-notes.json.corrupt", TYPING_FILE, MOVING_FILE, "annotations", "structure", "exhibits", "pre-migration", ".archie-cache"];
+const FIRST_LAYOUT = ["library.json", LAST_LIST, LINK_FILE, "pending-notes.json", "pending-notes.json.corrupt", TYPING_FILE, MOVING_FILE, TURNING_FILE, "annotations", "structure", "exhibits", "pre-migration", ".archie-cache"];
 const DAMAGED_COPY = "library.json.corrupt";
 
 /** Remove every library but the stored one: the one it replaced, and any that a page did not finish. Only for

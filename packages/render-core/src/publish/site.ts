@@ -1002,6 +1002,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       originals = held;
       for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });
     }
+    if (opts.presentOnly) manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map(({ turned: _forAJoin, ...o }) => o) };
     manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map((o) => {
       if (o.originalName === undefined || originals.has(o.originalName)) return o;
       const { originalName: _notHere, ...rest } = o;
