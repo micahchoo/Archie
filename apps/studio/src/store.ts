@@ -79,6 +79,7 @@ function report(result: MigrateIdsResult): MigrateIdsResult {
         `${result.snapshotCreated ? " (pre-migration/ snapshot written)" : ""}.`,
     );
   }
+  if (result.notesLeft !== undefined) console.warn("[migrate] the stored notes could not all get their present addresses; they show, and the next start tries again", result.notesLeft);
   if (result.corrupt.length > 0) {
     console.warn(`[migrate] object-ids: ${result.corrupt.length} unreadable page(s) skipped + left intact:`, result.corrupt);
   }
