@@ -371,10 +371,16 @@ export async function savePendingNotes(map: Record<string, PendingNote[]>): Prom
   await w.close();
 }
 
-// Imported assets live in asset-store.ts; re-exported here for existing importers.
+// Imported assets live in asset-store.ts and media-files.ts; re-exported here for existing importers.
 export {
   ASSET_PREFIX,
   isAsset,
+  AssetReadFailedError,
+  readAssetUrl,
+  residentAssetUrl,
+  readThumbUrl,
+} from "./asset-store.js";
+export {
   saveAssetFile,
   saveOriginalFile,
   saveThumbFile,
@@ -382,15 +388,11 @@ export {
   storedThumbNames,
   readPeaks,
   savePeaks,
-  AssetReadFailedError,
   assetSize,
-  readAssetUrl,
-  residentAssetUrl,
   readAssetBlob,
   readOriginalBlob,
   readThumbBytes,
-  readThumbUrl,
-} from "./asset-store.js";
+} from "./media-files.js";
 
 /** Remove `name` from `dir`; no-op when it is not there. A browser refuses to remove a file that a save has
  *  open, so that refusal is tried again while the save ends. Any other failure rejects. */

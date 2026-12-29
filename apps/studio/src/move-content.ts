@@ -5,7 +5,8 @@ import {
   ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson,
   workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading, type W3CTarget,
 } from "@render/core";
-import { MEDIA_DIRS, copyFiles, eachOf, placeOf } from "./asset-store.js";
+import { MEDIA_DIRS } from "./asset-store.js";
+import { copyFiles, eachOf, placeOf } from "./media-files.js";
 import type { Removal } from "./binding.js";
 import { moveImportFreshness } from "./import-freshness.js";
 import { openLibraryId } from "./open-library.js";

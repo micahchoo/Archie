@@ -32,7 +32,8 @@ vi.mock("./tauri-fs.js", async (importOriginal) => ({
   makeTauriFilesystem: async (root: string) => new TauriFilesystem(bridge, root),
 }));
 
-import { readAssetUrl, readThumbUrl, saveAssetFile, saveThumbFile } from "./asset-store.js";
+import { readAssetUrl, readThumbUrl } from "./asset-store.js";
+import { saveAssetFile, saveThumbFile } from "./media-files.js";
 
 it.each([
   ["a full-size file", saveAssetFile, readAssetUrl],

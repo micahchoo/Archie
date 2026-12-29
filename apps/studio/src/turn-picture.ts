@@ -19,7 +19,8 @@ import {
   type AnnotationRecord, type ClientId, type FsDirectory, type LogicalId, type Quarter, type Section, type SectionLog, type W3CTarget,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
-import { isAsset, readAssetBlob, readOriginalBlob, readThumbUrl, saveAssetFile, saveOriginalFile, saveThumbFile } from "./asset-store.js";
+import { isAsset, readThumbUrl } from "./asset-store.js";
+import { readAssetBlob, readOriginalBlob, saveAssetFile, saveOriginalFile, saveThumbFile } from "./media-files.js";
 import type { BakedMaster, BakeOptions } from "./bake.js";
 import type { createExhibitSession } from "./exhibit-session.svelte.js";
 import type { LibraryStore } from "./library-meta.svelte.js";
