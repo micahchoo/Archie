@@ -252,8 +252,10 @@ describe("a tree that an older Archie wrote", () => {
       expect(result.unproven.filter((path) => !(path in copies))).toEqual([]);
       await expectMine(fs, copies);
       expect((await paths(fs)).filter((path) => path.includes("part-1"))).toEqual([]); // the reader has another part now
+      const gone = base.presentOnly ? /\/assets-original\/(?!.* copy)/ : /^$/; // no website has an original now
+      expect((await paths(fs)).filter((path) => gone.test(path))).toEqual([]);
       const { files: listed, tiles } = await list(fs), pictures = Object.keys(tiles).map((of) => of.slice(0, of.indexOf("*")));
-      expect(Object.keys(tree).filter((path) => !/part-1|^archie\.json$/.test(path) && !(path in listed) && !pictures.some((of) => path.startsWith(of)))).toEqual([]);
+      expect(Object.keys(tree).filter((path) => !/part-1|^archie\.json$/.test(path) && !gone.test(path) && !(path in listed) && !pictures.some((of) => path.startsWith(of)))).toEqual([]);
     });
     it("loses each item that is gone, with all its files", async () => {
       const objects = old.library.exhibits.flatMap((e) => e.objects.map((o) => ({ slug: e.slug, objId: o.id, assetName: o.source.replace("/assets/", ""), ...(o.originalName ? { originalName: o.originalName } : {}) })));

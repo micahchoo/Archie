@@ -62,7 +62,6 @@ const TARGET = { owner: "o", repo: "r", branch: "gh-pages", token: "t" };
 const WAYS_OUT: [string, (flows: Flows) => Promise<Files>][] = [
   ["a website in a folder", async (flows) => { await flows.localPublishFolder(); return filesOf(h.picked!); }],
   ["GitHub, with a token", async (flows) => { await flows.publish(TARGET); return h.pushed!; }],
-  ["GitHub, with the originals", async (flows) => { await flows.publish(TARGET, { includeOriginals: true }); return h.pushed!; }],
   ["GitHub, from the desktop app", async (flows) => filesOf(await flows.projectSiteFs("https://o.github.io/r/"))],
   ["the preview", async (flows) => filesOf((await flows.previewTree()).fs)],
   ["the single .html file", async (flows) => {
@@ -87,8 +86,7 @@ describe.each(WAYS_OUT)("%s", (_name, make) => {
     expect(found).toEqual(expect.arrayContaining(["plates/manifest.json", "plates/index.html", "search.json", "images.json", "plates/assets/SECRET-file.txt"]));
   });
 
-  // Waits for the call in site.ts. When these are red, it is there: make them an `it`.
-  it.fails("has nothing of it when it is hidden", async () => {
+  it("has nothing of it when it is hidden", async () => {
     const files = await make(flowsFor(true));
     expect(Object.keys(files)).toContain("plates/manifest.json");
     expect(withSecret(files)).toEqual([]);

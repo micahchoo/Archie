@@ -83,7 +83,6 @@ const shared: [string, boolean, (f: Flows) => Promise<unknown>][] = [
   ["one .html file", false, async (f) => { await f.exportSelfContained(); h.out = ZipFilesystem.fromZip(Buffer.from(/library\+base64">([^<]+)</.exec(h.html)![1]!, "base64")); }],
   ["the desktop's publish", false, async (f) => { h.out = await f.projectSiteFs(); }],
   ["the token form's publish", false, (f) => f.publish(target)],
-  ["the token form's publish with the original photos", true, (f) => f.publish(target, { includeOriginals: true })],
   ["the preview", false, async (f) => { h.out = (await f.previewTree()).fs; }],
 ];
 

@@ -208,7 +208,7 @@
     listRepos?: (session: DeploySession) => Promise<string[]>;
     /** Re-attempt the Pages enable for the manual-pages fallback ([recheck]). */
     recheckPages?: (session: DeploySession, target: DeployTarget) => Promise<boolean>;
-    onpublish: (target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>;
+    onpublish: (target: GitHubTarget, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>;
     /** What a publish to this place takes away from it. It only reads. Absent: the general warning. */
     whatgoes?: (target: GitHubTarget) => Promise<RemovedEntry[]>;
     /** Studio's Save, for a backup that holds everything. */
@@ -1464,10 +1464,9 @@
             {#if machine.advSiteUrl}{@render beforePublish(machine.advSiteUrl, false, machine.advBranch.trim() || "gh-pages")}{/if}
             {#if blockers.length === 0 && !checking}{@render publishTips()}{/if}
             <details class="tip">
-              <summary>Branch and original photos</summary>
+              <summary>Branch</summary>
               <p>A branch is a named version of the files in a repository. Archie keeps the website on one of its own, so your other files stay apart.</p>
               <label class="field-head">Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-              <label class="cb"><input type="checkbox" bind:checked={machine.advIncludeOriginals} />{@render originalsText()}</label>
             </details>
             <div class="actions">
               <!-- The account above can be scrolled out of view when the button turns on. -->

@@ -25,12 +25,7 @@ export interface LinkTarget {
   rangeId?: string;
   /** ...or a bare region on the exhibit's object. */
   xywh?: string;
-}
-
-/** A target with, for a note on a recording, the moment in it. It is a type of its own for now, because the fields of
- *  `LinkTarget` are listed in `migrate/object-ids.ts`, which changes elsewhere at present: then it is one field there. */
-export interface TimedLinkTarget extends LinkTarget {
-  /** In seconds: `12.5`, or `10,20` for a passage. */
+  /** With a note on a recording: the moment in it, in seconds. `12.5`, or `10,20` for a passage. */
   t?: string;
 }
 
@@ -75,7 +70,7 @@ export interface ResolveOptions {
  * `{baseUrl}{exhibitSlug}/` + the `#/a/<id>` deep-link fragment. A note ref gets the fragment;
  * a bare exhibit ref resolves to the exhibit root.
  */
-export function resolveLink(target: TimedLinkTarget, opts: ResolveOptions = {}): string {
+export function resolveLink(target: LinkTarget, opts: ResolveOptions = {}): string {
   const exhibitUrl = `${opts.baseUrl ?? ""}${target.exhibitSlug}/`;
   if (target.noteLogicalId !== undefined) {
     const fragment = buildNoteDeepLink(target.noteLogicalId, target);
@@ -105,7 +100,7 @@ export interface ViewerLinkOptions {
  * to the durable static-archival anchor `{dataBase}{slug}/index.html#note-<id>` (ADR-0014) — always
  * present in the published tree.
  */
-export function resolveViewerLink(target: TimedLinkTarget, opts: ViewerLinkOptions = {}): string {
+export function resolveViewerLink(target: LinkTarget, opts: ViewerLinkOptions = {}): string {
   if (opts.viewerBase !== undefined) {
     const route: ViewerRoute =
       target.noteLogicalId !== undefined
@@ -225,12 +220,12 @@ export function validateLink(target: LinkTarget, index: LinkIndex): boolean {
 const ARCHIE_SCHEME = "archie:";
 
 /** Encode a structured ref to the in-body `archie:` URI (e.g. `archie:bidar/#/a/<id>`). */
-export function encodeLinkRef(target: TimedLinkTarget): string {
+export function encodeLinkRef(target: LinkTarget): string {
   return resolveLink(target, { baseUrl: ARCHIE_SCHEME });
 }
 
 /** Parse an in-body `archie:` URI back to a LinkTarget. Null if it is not a well-formed archie ref. */
-export function parseLinkRef(uri: string): TimedLinkTarget | null {
+export function parseLinkRef(uri: string): LinkTarget | null {
   if (!uri.startsWith(ARCHIE_SCHEME)) return null;
   const rest = uri.slice(ARCHIE_SCHEME.length); // `{slug}/` or `{slug}/#/a/<id>[?xywh=]` or `{slug}/#/s/<id>`
   const hashAt = rest.indexOf("#");
@@ -265,7 +260,7 @@ export function parseLinkRef(uri: string): TimedLinkTarget | null {
 
 export interface RewriteOptions {
   /** Project a (valid) target to its published display URL — e.g. (t) => resolveLink(t, { baseUrl }). */
-  resolve: (target: TimedLinkTarget) => string;
+  resolve: (target: LinkTarget) => string;
   /** Optional existence check — e.g. (t) => validateLink(t, index). Failing refs degrade to plain text. */
   validate?: (target: LinkTarget) => boolean;
 }
@@ -312,7 +307,7 @@ export function rewriteArchieLinks(md: string, opts: RewriteOptions): RewriteRes
  * Locating the `[text](archie:…)` token uses the SAME `ARCHIE_LINK_RE` grammar this module owns; the id
  * itself is only ever touched through parse → map → encode, never a regex over the id (the class-3 rule).
  */
-export function remapArchieRefs(md: string, map: (target: TimedLinkTarget) => TimedLinkTarget): string {
+export function remapArchieRefs(md: string, map: (target: LinkTarget) => LinkTarget): string {
   if (typeof md !== "string" || md.length === 0) return md ?? "";
   return md.replace(ARCHIE_LINK_RE, (whole, text: string, uri: string) => {
     const target = parseLinkRef(uri);

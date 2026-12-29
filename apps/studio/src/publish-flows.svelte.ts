@@ -210,7 +210,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     // cost instead of letting the author discover it at publish time.
     videoTell: "",
   });
-  // The no-originals projection from openPublish, reused by the push, which waits for it if it is still being
+  // The projection from openPublish, reused by the push, which waits for it if it is still being
   // built. It is only sound for a push at the same base AND tier (Archie-19c5 / Archie-3504 / Archie-4b0a):
   // the author can still type another repo or change the quality after it. Reusing it at another base ships
   // every id on the wrong origin; at another tier, 2400px WebP under an "archival" publish. An import that is
@@ -705,8 +705,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (openLibraryId() !== library) throw new Error("Nothing was published, because you opened another library before this one was ready.");
   }
   // Project the Library into the static site tree (in a MemoryFilesystem). Same projection the zip
-  // uses — different sink. withOriginals (opt-in) re-projects with preserved source files included.
-  const projectSite = countsAsReader(async (withOriginals: boolean, tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[]; unplayable: string[] }> => {
+  // uses — different sink.
+  const projectSite = countsAsReader(async (tier: QualityTier, baseOverride?: string, asSite = false): Promise<{ fs: MemoryFilesystem; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; missingAssets: MissingAsset[]; corruptLogs: CorruptLogFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; placeDoubts: PlaceDoubt[]; unplayable: string[] }> => {
     // Torn-store advisory (Archie-a690): the annotation findings come back from the loadAllLogs pass
     // (which just warned on them); the structure findings are collected as publishLibrary reads each
     // exhibit's section log via this per-run `collect` sink. Combined, they feed the dialog advisory.
@@ -716,7 +716,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
     const fs = new MemoryFilesystem();
     const run = await tierRun({ history: "present", tier, forOthers: true }, deps.buildFullLibrary());
-    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}), ...(withOriginals ? { getOriginal: async (slug: string, name: string) => (await run.getOriginal(slug, name))?.arrayBuffer() ?? null } : {}) });
+    const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, (id: string) => logs[id] ?? [], { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}) });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
     if (brokenLinks.length > 0) console.warn(`Publish: ${brokenLinks.length} broken intra-Library link(s) degraded to plain text`, brokenLinks);
@@ -756,24 +756,21 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // published to with a token. A first publish has none, so that tree is relative. The push knows its
   // destination (`pagesUrlFor(owner, repo)`) and passes it here; a base that disagrees with the cached one
   // re-projects rather than shipping stale ids.
-  async function collectSiteFiles(withOriginals = false, baseOverride?: string) {
+  async function collectSiteFiles(baseOverride?: string) {
     const base = baseFor(baseOverride);
     const tier = chosenTier();
     const opened = openLibraryId();
     const library = libraryNow();
     reportingRuns++;
-    const early = !withOriginals && cachedSite?.base === base && cachedSite.tier === tier && cachedSite.library === library ? cachedSite.projected : null;
+    const early = cachedSite?.base === base && cachedSite.tier === tier && cachedSite.library === library ? cachedSite.projected : null;
     let projected = await early?.catch(() => null); // logged where it began; this build then shows its own failure
     assertStillOpen(opened);
     if (!projected) {
-      projected = await projectSite(withOriginals, tier, base, true);
-      // Only the no-originals tree is the shareable one openPublish caches; an originals projection is
-      // a one-off (opt-in, rare) and must not become the tree a later plain push reuses.
-      //
+      projected = await projectSite(tier, base, true);
       // Caching the push's own projection matters because a retry is the common case (a bad token, a
       // taken repo name) and re-projecting re-tiles every large image. Notes cannot change in between: the
       // Publish surface is a modal, scrimmed dialog.
-      if (!withOriginals) cachedSite = { base, tier, library, projected: Promise.resolve(projected) };
+      cachedSite = { base, tier, library, projected: Promise.resolve(projected) };
     }
     return collectFiles(await (await assertPublishable(projected)).root());
   }
@@ -1077,18 +1074,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * The published tree, in memory, for an in-Studio preview (archie-ux Q-6) — handed straight to
      * `<archie-viewer>`'s `openLibraryFs`, never serialized. It has no tiles: see `siteTiles`.
      *
-     * Reuses `projectSite(false)` rather than `buildZipFs` for three reasons: it is the SAME
+     * Reuses `projectSite` rather than `buildZipFs` for three reasons: it is the SAME
      * projection the GH-Pages deploy pushes (so a preview is evidence about what readers actually
      * get, not a second rendering path), it skips deflate entirely, and it stays clear of the eager
      * zip path's ~2× memory peak (see the LARGE-MEDIA note at the top of this file) and its
      * EAGER_ZIP_CEILING_BYTES abort — neither of which a preview has any reason to pay.
      *
-     * Originals are excluded (`withOriginals: false`): a preview reads, it does not archive.
-     *
      * No web address (`""`, as for a library that was never published): an image whose bytes are gone would
      * otherwise load from the site that is online now, and the preview would hide what the next publish breaks.
      */
-    previewTree: () => projectSite(false, chosenTier(), ""),
+    previewTree: () => projectSite(chosenTier(), ""),
 
     /**
      * The SELF-CONTAINED export (archie-linkability Q-3): one .html file holding the viewer and the
@@ -1155,16 +1150,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (zip.saved) report(zip.result);
       return zip.saved;
     },
-    /** GH publish (includeOriginals opt-in from the dialog; onProgress reports upload/commit/Pages).
+    /** GH publish (onProgress reports upload/commit/Pages).
      *
      *  The destination is knowable BEFORE the tree is projected — `pagesUrlFor` is a pure function of
      *  owner+repo — so the base is derived here and handed to the projection, exactly as the desktop
      *  deploy already does (`deploy-flows.svelte.ts` computes the same URL before it stages). Without
      *  this the push shipped whatever `openPublish` had cached before the author typed a repo name.
      *  (Archie-19c5 / Archie-3504.) */
-    publish: countsAsReader(async (target: GitHubTarget, opts?: { includeOriginals?: boolean }, onProgress?: (p: PublishProgress) => void) => {
+    publish: countsAsReader(async (target: GitHubTarget, onProgress?: (p: PublishProgress) => void) => {
       const library = openLibrarySiteId(); // another library can be opened before the push ends
-      const result = await publishToGitHub(await collectSiteFiles(opts?.includeOriginals ?? false, pagesUrlFor(target.owner, target.repo)), target, onProgress);
+      const result = await publishToGitHub(await collectSiteFiles(pagesUrlFor(target.owner, target.repo)), target, onProgress);
       rememberTokenRepo(library, target);
       return result;
     }),
@@ -1180,7 +1175,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // `baseUrl` is the deploy path's known destination (pagesUrlFor, before staging). Absent for
       // every other caller, which then resolves through `publishBase()`.
       reportingRuns++;
-      return assertPublishable(await projectSite(false, chosenTier(), baseUrl, true));
+      return assertPublishable(await projectSite(chosenTier(), baseUrl, true));
     },
     /** Entering the GitHub wizard step from the destination chooser (Archie-1921 — one merged surface
      *  now, so this no longer flips its own open flag). It does not wait for the site projection: the
@@ -1205,7 +1200,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       const repo = tokenRepo(openLibrarySiteId());
       const base = repo ? pagesUrlFor(repo.owner, repo.repo) : baseFor();
       const tier = chosenTier();
-      const early = projectSite(false, tier, base, true);
+      const early = projectSite(tier, base, true);
       cachedSite = { base, tier, library: libraryNow(), projected: early };
       void early.then((projected) => {
         if (run !== reportingRuns) return;

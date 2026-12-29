@@ -55,6 +55,20 @@ describe("a saved copy", () => {
   });
 });
 
+describe("a copy for visitors", () => {
+  it("has no original, whatever the caller gives, and takes away one that an earlier version put there", async () => {
+    const fs = new MemoryFilesystem(), lib = library(photo("o1", "scan.tif"));
+    await save(fs, lib);
+    expect(await originalsIn(fs)).toEqual({ "scan.tif": "original scan.tif" });
+    reads.length = 0;
+    const { missingOriginals } = await save(fs, lib, { presentOnly: true });
+    expect(reads).toEqual([]);
+    expect(missingOriginals).toEqual([]);
+    expect(await originalsIn(fs)).toEqual({});
+    expect(await manifestText(fs)).not.toContain("scan.tif");
+  });
+});
+
 describe("a copy without originals", () => {
   it("does not name them", async () => {
     const fs = new MemoryFilesystem();

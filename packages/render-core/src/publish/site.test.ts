@@ -528,6 +528,22 @@ describe("intra-Library links — resolved on the heads projection, raw in the c
     });
   });
 
+  it("the text of a reading has links that lead somewhere, and its author gets the text back as written", async () => {
+    const link = (note: string) => encodeLinkRef({ exhibitSlug: "lk", noteLogicalId: note as never });
+    const prose = `Compare [note one](${link(n1id)}) and [a ghost](${link("ghost-id-xyz")}).`, published = `Compare [note one](${viewer}#/lk/a/${n1id}) and a ghost.`;
+    const [exhibit] = lkLib.exhibits;
+    const withReadings: Library = { ...lkLib, exhibits: [{ ...exhibit!, readings: [{ id: "r1", name: "Cited", prose }, { id: "r2", name: "Plain", prose: "No cites." }] }, ...lkLib.exhibits.slice(1)] };
+    for (const presentOnly of [undefined, true] as const) {
+      const fs = new MemoryFilesystem();
+      const { brokenLinks } = await publishLibrary(fs, withReadings, (id) => (id === "lk" ? lkLog : []), { baseUrl: base, viewerBase: viewer, ...(presentOnly ? { presentOnly } : {}) });
+      expect(brokenLinks).toContainEqual(expect.objectContaining({ exhibitSlug: "lk", logicalId: "r1", target: expect.objectContaining({ noteLogicalId: "ghost-id-xyz" }) }));
+      expect((await readExhibitTree(fsJsonSource(fs), "lk")).readings.map((r) => r.prose)).toEqual([published, "No cites."]);
+      expect((await readJson(fs, "lk/annotations/readings/r1.json")).summary.en).toEqual([published]);
+      const authored = presentOnly ? prose.replace(/\[(a ghost)\]\([^)]*\)/, "$1") : prose; // the address of what is not there says too much
+      expect((await loadLibrary(fs)).library.exhibits.find((e) => e.slug === "lk")!.readings).toEqual([{ id: "r1", name: "Cited", prose: authored }, { id: "r2", name: "Plain", prose: "No cites." }]);
+    }
+  });
+
   it("loadLibrary round-trips the RAW `archie:` ref (history is the source — guards against a future rewrite-history regression)", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, lkLib, (id) => (id === "lk" ? lkLog : []), { baseUrl: base });

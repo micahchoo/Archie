@@ -17,6 +17,7 @@ import type { Library } from "../model/model.js";
 import { sanitizeMetadataEntries } from "../model/model.js";
 import { readReadings } from "../model/colour.js";
 import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CAnnotationPage } from "../wadm/types.js";
+import { publicLibrary } from "./public-library.js";
 import { buildLinkIndex, encodeLinkRef, resolveViewerLink, validateLink, rewriteArchieLinks, type LinkTarget } from "../link/link.js";
 import { toCollection } from "../iiif/collection.js";
 import { chosenCoverOf, toExhibitsJson, toReadingCollection, type ExhibitsJson } from "../iiif/exhibits.js";
@@ -244,7 +245,8 @@ export interface PublishOptions {
    */
   scaleSelectors?: (slug: string, objectId: string) => SelectorScale | null;
   /**
-   * A COPY FOR THE PUBLIC (ADR-0028): it holds what a visitor can see now, and nothing that the author took away.
+   * A COPY FOR THE PUBLIC (ADR-0028): it holds what a visitor can see now, and nothing that the author took away or
+   * hides (`publicLibrary`). It never has an original, also when {@link PublishOptions.getOriginal} is given.
    * One version of each living note, no deleted note, no earlier wording, no section history, and no name of a person
    * who only wrote an earlier version. What an earlier publish left in this tree goes as well: those files, the pages
    * and the media of items that are gone, and the histories of exhibits that are gone.
@@ -689,6 +691,13 @@ function isOwnPyramid(ts: TileSourceDescriptor, name: string): boolean {
  * history is exhibit-level (per-logicalId). Pure idempotent projection of the Library + its logs.
  */
 export async function publishLibrary(sink: Filesystem, library: Library, getLog: LogLookup, opts: PublishOptions = {}): Promise<PublishResult> {
+  if (opts.presentOnly) {
+    // Before anything is written, so that no writer below can meet a hidden item. And an original is never for visitors,
+    // whatever the caller gives: it is larger than what they see, and nothing on a page leads to it.
+    ({ library, getLog } = publicLibrary(library, getLog));
+    const { getOriginal: _notForVisitors, ...rest } = opts;
+    opts = rest;
+  }
   const baseUrl = opts.baseUrl ?? "";
   const publishedYear = opts.publishedAt?.slice(0, 4);
   const inc = opts.incremental; // spike-0002: present = incremental (dirty-set) publish; absent = full
@@ -1082,10 +1091,17 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     if (readings.length > 0) {
       // Archie-viewer convenience index (the legend reads this); pure IIIF consumers use the
       // AnnotationCollections below instead. Three-tier, like exhibits.json for the Gallery.
-      await writeJson(exDir, "readings.json", readings);
+      // A link in the text of one leads to its place, as in a section's, with the authored text beside it.
+      const published = readings.map((r): StoredReading => {
+        if (!r.prose?.includes("archie:")) return r;
+        const { md, broken } = rewriteArchieLinks(r.prose, rw);
+        for (const target of broken) brokenLinks.push({ exhibitSlug: exhibit.slug, logicalId: r.id, target });
+        return { ...r, prose: md, "archie:prose": opts.presentOnly ? rewriteArchieLinks(r.prose, forAuthor).md : r.prose };
+      });
+      await writeJson(exDir, "readings.json", published);
       const rdDir = await annotationsDir.getDirectory("readings", { create: true });
       // One AnnotationCollection per Reading — independent {rid}.json files (readings.json written above); fan out.
-      await mapLimit(readings, PUBLISH_CONCURRENCY, async (r) => {
+      await mapLimit(published, PUBLISH_CONCURRENCY, async (r) => {
         await writeJson(rdDir, `${r.id}.json`, toReadingCollection(r, collId(r.id)));
       });
     } else if (!again) { // else at the end, with the other leftovers
@@ -1416,6 +1432,11 @@ async function linkedOriginals(objects: AObject[], exDir: FsDirectory): Promise<
 /** Prose without the targets of its links. Publishing changes nothing else in it. */
 const withoutLinkTargets = (md: string): string => md.replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1");
 
+/** A reading in `readings.json`. `archie:prose`: its text as the author wrote it, where its links made the two differ. */
+type StoredReading = Reading & { "archie:prose"?: string };
+const authoredReadings = (stored: StoredReading[] | null): Reading[] =>
+  readReadings(stored?.map(({ "archie:prose": authored, ...r }) => (typeof authored === "string" ? { ...r, prose: authored } : r)));
+
 /** The sections with their titles and prose as the author wrote them. */
 async function authoredSections(src: JsonSource, slug: string, manifest: IIIFManifest): Promise<Section[]> {
   const ranges = manifest.structures ?? [];
@@ -1457,7 +1478,7 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
     // can use the reporting reader on the original filesystem without modifying its bytes.
     if (annotations.corrupt.length > 0) throw new AnnotationsCorruptError(annotations.corrupt, `exhibit "${card.slug}"`);
     const sections = await authoredSections(src, card.slug, manifest);
-    const readings = readReadings(await src.getOptional<Reading[]>(`${card.slug}/readings.json`));
+    const readings = authoredReadings(await src.getOptional<StoredReading[]>(`${card.slug}/readings.json`));
     const exhibit: Exhibit = {
       id: asExhibitId(card.slug),
       slug: card.slug,
