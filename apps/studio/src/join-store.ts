@@ -10,6 +10,7 @@ import {
   ASSET_PREFIX, AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asExhibitId, isBundledExample, isNotFound, libraryToWorking, localSectionId, objIdFromCanvasId, readStructureReport, targetSource, toWorkingAddresses, writeAnnotations, writeStructure,
   type AnnotationLog, type FsDirectory, type Filesystem, type LoadedLibrary, type SectionLog,
 } from "@render/core";
+import { migrateLibraryDir } from "./migrate-ids.js";
 import { readRecord, writeRecord } from "./act-record.js";
 import { MEDIA_DIRS } from "./asset-store.js";
 import { copyMediaFrom, eachOf } from "./media-files.js";
@@ -23,7 +24,7 @@ import { assertLibraryStays, residentExternallyChanged, residentProjectDir } fro
 import { FOLDER_QUEUE, assertMayPersist, holdSaves } from "./save-queue.svelte.js";
 import { JOINING_FILE, JOIN_MEDIA_FILE } from "./stopped-join.js";
 import { readMoving, type EndedMove } from "./stopped-move.js";
-import { ResidentExternalChangeError, exhibitDir, loadPendingNotes, migrateLibraryDir, openExhibitAnnotationsDir, readLibraryText, removeWhenFree, saveLibraryMeta, writeLibraryText, type LibraryMeta } from "./store.js";
+import { ResidentExternalChangeError, exhibitDir, loadPendingNotes, openExhibitAnnotationsDir, readLibraryText, removeWhenFree, saveLibraryMeta, writeLibraryText, type LibraryMeta } from "./store.js";
 import { readIncomingStructure } from "./structure-import.js";
 import { openTurns } from "./turns-on-demand.js";
 import { TYPING_QUEUE } from "./typing-draft.svelte.js";

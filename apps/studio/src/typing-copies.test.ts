@@ -17,6 +17,7 @@ import { loadLibraryMeta, saveAssetFile, saveLibraryMeta, type LibraryMeta } fro
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore } from "./stub-store.js";
 import { typing } from "./typing-draft.svelte.js";
+import { examplesOf } from "./stub-examples.js";
 
 const h = vi.hoisted(() => ({ zips: [] as Uint8Array[], html: "" }));
 vi.mock("./binding.js", async (original) => ({
@@ -90,7 +91,7 @@ it("a library that is opened over this one gets no words, not from the old one a
   expect(await traces(disk)).toEqual([]);
   newPage();
   let shown: LibraryMeta | undefined;
-  await bootLibrary({ defaults: [], install: (m) => { shown = m; }, persist: async () => {} });
+  await bootLibrary({ examples: examplesOf(), install: (m) => { shown = m; }, persist: async () => {} });
   expect([shown!.exhibits[0]!.objects[0]!.label, typing.lost]).toEqual(["Item", []]);
 });
 

@@ -9,6 +9,7 @@ import type { EndedMove } from "./stopped-move.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
 import type { Act } from "./undo-line.svelte.js";
+import { examplesOf } from "./stub-examples.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 20_000 });
 let granted: Filesystem;
@@ -117,7 +118,7 @@ async function start(alive: (change: string) => void = () => {}) {
   };
   const meta = await store.loadLibraryMeta().catch(() => null);
   if (!meta) return page;
-  const refused = await bootLibrary({ defaults: [], install: (m) => lib.setMeta(m), persist: () => lib.persist(), moved: (end) => { stopped.push(end); } });
+  const refused = await bootLibrary({ examples: examplesOf(), install: (m) => lib.setMeta(m), persist: () => lib.persist(), moved: (end) => { stopped.push(end); } });
   expect(refused).toBeNull();
   await bnd.boot();
   for (const end of stopped) tellFolder(bnd, end);

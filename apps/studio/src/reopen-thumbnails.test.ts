@@ -34,6 +34,7 @@ import { resetSaveQueueForTests } from "./save-queue.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore } from "./stub-store.js";
 import { loadLibraryMeta, saveAssetFile, saveLibraryMeta, saveThumbFile, type LibraryMeta } from "./store.js";
+import { examplesOf } from "./stub-examples.js";
 
 const NAMES = ["o1-photo.jpg", "o2-talk.mp4", "o3-small.png"];
 const HAS_THUMB = NAMES.slice(0, 2); // an image that is small already has none
@@ -99,7 +100,7 @@ async function openZip() {
 
 const WAYS: [string, () => Promise<void>][] = [
   ["nothing is opened", async () => {}],
-  ["the page starts again", async () => { newPage(); await bootLibrary({ defaults: [], install: () => {}, persist: async () => {} }); }],
+  ["the page starts again", async () => { newPage(); await bootLibrary({ examples: examplesOf(), install: () => {}, persist: async () => {} }); }],
   ["a published folder is opened", async () => { const site = await publish(); newStore(); await openFolder(site); }],
   ["a folder from the list of recent ones is opened", async () => {
     h.picked = await publish(); newStore();

@@ -25,7 +25,7 @@ import { headerEdge } from "./image-size.js";
 import { isTiffMime, transcodeTiff } from "./tiff-transcode.js";
 import { probeAvFile } from "./av-probe.js";
 import {
-  saveAssetFile, saveOriginalFile, saveThumbFile, copyMediaFrom, exhibitDir, migrateLibraryDir, readLibraryText, writeLibraryText,
+  saveAssetFile, saveOriginalFile, saveThumbFile, copyMediaFrom, exhibitDir, readLibraryText, writeLibraryText,
   ASSET_PREFIX, type ExhibitMeta, type LibraryMeta, type ObjectProvenance,
 } from "./store.js";
 import { willStore } from "./storing.js";
@@ -50,6 +50,7 @@ import { rectSel } from "./seed-data.js";
 import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves, mayPersist, ReadOnlyTabError } from "./save-queue.svelte.js";
 import { TYPING_QUEUE } from "./typing-draft.svelte.js";
 import { requestPersistence } from "./storage-quota.svelte.js";
+import { migrateLibraryDir } from "./migrate-ids.js";
 import { NotStoredError, type LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 

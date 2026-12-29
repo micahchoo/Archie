@@ -10,6 +10,7 @@ import { openLibraryId } from "./open-library.js";
 import { parkedLibrary } from "./parked-library.js";
 import { asNoEdit, STORE_REFUSED } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
+import type { ExampleMark, Examples } from "./seed-data.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { finishJoin } from "./stopped-join.js";
 import { EndingNotHereError, endLater, finishMoves, type EndedMove } from "./stopped-move.js";
@@ -18,8 +19,7 @@ import type { DamagedList } from "./damaged-list.js";
 import { DamagedListError, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
 export interface BootLibraryDeps {
-  /** The bundled example exhibits. */
-  defaults: readonly ExhibitMeta[];
+  examples: Examples;
   /** Show this library. */
   install: (meta: LibraryMeta) => void;
   /** Store the library on screen. */
@@ -60,8 +60,8 @@ export const NO_SPACE = "This device has no space left, so Archie can't open you
 export const isFull = (e: unknown): boolean => (e as Error | null)?.name === "QuotaExceededError";
 
 /** A bundled example is stale when its media or its seed content changed. */
-const isStale = (d: ExhibitMeta, p: ExhibitMeta): boolean =>
-  p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
+const isStale = (d: ExampleMark, p: ExhibitMeta): boolean =>
+  p.objects.length !== d.items || p.objects[0]?.source !== d.first
   || p.seedVersion !== d.seedVersion;
 
 /** The stored library with its ids up to date, null before the first one, or why there is none to show. `waits`: how
@@ -141,11 +141,12 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   if (typeof opened === "string") return opened;
   let meta = opened;
   if (!meta) {
+    deps.install({ exhibits: [...await deps.examples.load()] });
     if (mayPersist()) {
       if (wanted !== "new") noteEmptyStore();
       endLink(); // before the save: autosave would write this library over the copy
       forgetOtherSites(); // of a library that was stored here once: this new one was never published
-      await deps.persist(); // first run — persist the defaults
+      await deps.persist(); // first run — store the examples
     }
     return null;
   }
@@ -161,16 +162,19 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   // Whose an exhibit is comes from its stored seedVersion, never from its slug: an author may choose the
   // name of an example, or have worked in one that Archie no longer bundles.
   let stale = false;
+  let whole: readonly ExhibitMeta[] | undefined;
   const examples: ExhibitMeta[] = [];
-  for (const d of deps.defaults) {
+  for (const d of deps.examples.marks) {
     const p = meta.exhibits.find((e) => e.slug === d.slug);
     if (p && !isBundledExample(p)) continue; // the author's exhibit holds this slug, so the example gives way
     if (p && !isStale(d, p)) { examples.push(p); continue; }
     // Notes in an example are never stored, so a stale copy with STORED notes was the author's for a time
     // (e.g. `bidar` during its sunset). It is theirs now, and the bundled one gives way.
     if (p && (await exhibitHasAnnotations(d.slug))) continue;
+    const now = (whole ??= await deps.examples.load().catch((e: unknown) => { console.warn("[store] the examples did not load; the next start brings them", e); return []; })).find((e) => e.slug === d.slug);
+    if (!now) { if (p) examples.push(p); continue; }
     stale = true; // nothing is cleared: notes that are stored at this address are of an exhibit that the list lost
-    examples.push(d);
+    examples.push(now);
   }
   const shown = new Set(examples.map((e) => e.slug));
   const rest = meta.exhibits.filter((e) => !shown.has(e.slug));

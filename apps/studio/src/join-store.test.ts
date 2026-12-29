@@ -17,6 +17,7 @@ import { finishJoin } from "./stopped-join.js";
 import { loadLibraryMeta, openExhibitAnnotationsDir, openExhibitStructureDir, saveAssetFile, savePendingNotes, saveOriginalFile, saveThumbFile, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
+import { examplesOf } from "./stub-examples.js";
 
 const ada = asClientId("ada"), bo = asClientId("bo");
 let disk: MemoryFilesystem, kept: Map<string, string>;
@@ -177,7 +178,7 @@ describe("a page that stops after any single write", () => {
     let counts = false;
     on = (change) => { if (counts) throw new Error("the page is gone"); counts = change.startsWith("fill") && change.endsWith("/joining.json"); };
     await joinLibrary(file, open(lib), free).catch(() => {});
-    const installed = vi.fn(), start = () => bootLibrary({ defaults: [], install: installed, persist: async () => {}, moved: (end) => { ended = end; } });
+    const installed = vi.fn(), start = () => bootLibrary({ examples: examplesOf(), install: installed, persist: async () => {}, moved: (end) => { ended = end; } });
     let ended: unknown = null;
     newPage();
     on = () => { throw new DOMException("full", "QuotaExceededError"); };

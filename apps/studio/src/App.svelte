@@ -26,7 +26,7 @@
   import { rememberImport, stayMessage, undoImport } from "./undo-import.js";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
-  import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
+  import type { CmdEntry } from "./cmdk-entry.js";
   import LibraryActions from "./LibraryActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -41,7 +41,6 @@
   import { applyClick, inOrderOf, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
   import type { Lack } from "./item-lacks.js";
   import type { OverviewSortMode } from "./reorder-state.js";
-  import { copyOfExample, storeCopy } from "./keep-copy.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { loadAllLogs } from "./all-logs.js";
@@ -105,9 +104,9 @@
   import type { ShownToo } from "./same-picture.js";
   import { itemKey, libraryItemDetails, together } from "./library-items.js";
   import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
-  // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
+  // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): the way to the examples, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
-  import { DEFAULT_EXHIBITS, seededFor, BASE } from "./seed-data.js";
+  import { EXAMPLES, seededFor, BASE } from "./seed-data.js";
   // Light module by design — reading the remembered deploy URL must not pull the lazy deploy bundle
   // into the startup graph (see deploy/remembered.ts's header).
   import { openLibrarySiteId, publishBaseFor } from "./deploy/remembered.js";
@@ -218,7 +217,7 @@
   const srcOf = (t: unknown): string | undefined => (typeof t === "string" ? t : (t as { source?: string } | null)?.source);
 
   // --- library / exhibit state (authored structure; persisted at {PROJECT}/library.json) ---
-  const lib = createLibraryStore({ exhibits: DEFAULT_EXHIBITS }, {
+  const lib = createLibraryStore({ exhibits: [] }, {
     // touch() marks the binding unsaved; the incremental folder mirror (spike-0002) then drains whatever
     // onDirty accumulated — one trigger per (debounced) persist, so a keystroke burst coalesces into one.
     onAfterPersist: () => { bnd.touch(); void bnd.autosaveToFolder(); },
@@ -250,7 +249,7 @@
   const vs = createViewState({
     exhibits: () => lib.meta.exhibits,
     baseUrl: BASE,
-    initialSlug: DEFAULT_EXHIBITS[0]!.slug,
+    initialSlug: EXAMPLES.marks[0]!.slug,
     onObjectSwitch: () => { placingPendingId = null; rdg.itemChanged(); },
     onLeave: (part) => {
       typed.commit();
@@ -568,7 +567,7 @@
   }
   /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
   function fetchAhead() {
-    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); void import("./last-list.js").then((m) => m.keepLastList()).catch(() => {}); };
+    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); void import("./cmdk-entry.js").catch(() => {}); void import("./keep-copy.js").catch(() => {}); void import("./last-list.js").then((m) => m.keepLastList()).catch(() => {}); };
     if ("requestIdleCallback" in window) requestIdleCallback(fetch, { timeout: 5000 });
     else setTimeout(fetch, 1000);
   }
@@ -589,7 +588,7 @@
     const stoppedActs: EndedMove[] = [];
     startupFailure = await bootLibrary({
       moved: (end) => { stoppedActs.push(end); },
-      defaults: DEFAULT_EXHIBITS,
+      examples: EXAMPLES,
       install: (meta) => lib.setMeta(meta), // set-only: persist stays conditional
       persist: () => lib.persist(),
     }).catch((e: unknown) => {
@@ -1248,6 +1247,7 @@
     (document.activeElement as HTMLElement | null)?.blur();
     keeping = document.body.inert = true;
     try {
+      const { copyOfExample, storeCopy } = await import("./keep-copy.js");
       const copy = copyOfExample(ex, undoWire.notes(), await takenAddresses(`${ex.slug}-copy`));
       const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
       if (stored && committedUrl !== address) return; // Back was pressed: the copy waits in the library
@@ -2149,13 +2149,13 @@
   // An example is never published, so only another example may cite one.
   const citable = () => buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) });
   async function citeEntries(noteId: string | null = null): Promise<CmdEntry[]> {
-    const logsById = await loadLogs();
+    const [{ buildCmdEntries }, logsById] = await Promise.all([import("./cmdk-entry.js"), loadLogs()]);
     return buildCmdEntries(citable(), (id) => logsById[id] ?? [], { slug: vs.currentSlug, noteId });
   }
   /** The same for a few exhibits: a note names where its links go. */
   async function linkTargets(slugs: ReadonlySet<string>) {
     const library = citable(), named = { ...library, exhibits: library.exhibits.filter((e) => slugs.has(e.slug)) };
-    const logsById = await loadLogs(false, slugs);
+    const [{ buildCmdEntries }, logsById] = await Promise.all([import("./cmdk-entry.js"), loadLogs(false, slugs)]);
     return { library: named, entries: buildCmdEntries(named, (id) => logsById[id] ?? [], { slug: vs.currentSlug }) };
   }
   // The cite palette (⌘K) is FIELD-AGNOSTIC: a requester supplies an `insert` closure that splices the

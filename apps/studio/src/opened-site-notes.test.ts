@@ -17,6 +17,7 @@ import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { loadLibraryMeta, openExhibitAnnotationsDir } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
+import { examplesOf } from "./stub-examples.js";
 
 const SITE = "https://mill.example/lib/", HERE = "https://archie.demo/", ITEM = "ex-mill.o1";
 const ann = asClientId("ann");
@@ -27,7 +28,7 @@ afterEach(() => { resetSaveQueueForTests(); vi.unstubAllGlobals(); vi.restoreAll
 
 const targets = (log: AnnotationLog) => log.map((r) => (typeof r.target === "string" ? r.target : r.target.source));
 const stored = async () => (await readAnnotationsReport((await openExhibitAnnotationsDir("mill"))!, "working")).log;
-const boot = () => bootLibrary({ defaults: [], install: () => {}, persist: async () => {} });
+const boot = () => bootLibrary({ examples: examplesOf(), install: () => {}, persist: async () => {} });
 const noteAt = (base: string) => { const s = new AnnotationSession(ann); s.editNote(s.createNote({ target: `${base}mill/canvas/${ITEM}` }), { body: { type: "TextualBody", value: "wheel" } }); return s; };
 
 /** What an earlier Archie stored when it opened a website. */

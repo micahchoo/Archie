@@ -7,6 +7,7 @@ import type { Moved } from "./move-content.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { limitedFs, sizeOf, stubStore, watchedFs } from "./stub-store.js";
 import type { Act } from "./undo-line.svelte.js";
+import { examplesOf } from "./stub-examples.js";
 
 const me = asClientId("me");
 const scan = { id: "scan", label: "Scan", source: "/assets/scan.png", width: 400, height: 300 };
@@ -78,7 +79,7 @@ async function page(on: (change: string) => void = () => {}) {
     back: (moved: Moved) => parts.moveBack(moved, library),
     /** What App.svelte does at a start. */
     start: async () => {
-      const refused = await bootLibrary({ defaults: [], install: (meta) => lib.setMeta(meta), persist: () => lib.persist() } satisfies BootLibraryDeps);
+      const refused = await bootLibrary({ examples: examplesOf(), install: (meta) => lib.setMeta(meta), persist: () => lib.persist() } satisfies BootLibraryDeps);
       return refused ?? ((await turns.finish()).stuck ? "closed" : null);
     },
   };

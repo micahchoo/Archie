@@ -11,6 +11,7 @@ import { loadLibraryMeta, openExhibitAnnotationsDir, openExhibitStructureDir, sa
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
 import { forgetLost, typing, type Draft } from "./typing-draft.svelte.js";
+import { examplesOf } from "./stub-examples.js";
 
 vi.mock("./LostWords.svelte", () => ({ default: {} })); // the message itself needs a page: e2e/typed-text-crash.spec.ts
 
@@ -33,7 +34,7 @@ async function start(): Promise<ExhibitMeta> {
   await storedLink();
   forgetLibraryForTests(); forgetLinkForTests();
   let shown!: LibraryMeta;
-  expect(await bootLibrary({ defaults: [], install: (m) => { shown = m; }, persist: async () => { await saveLibraryMeta(shown); return true; } })).toBeNull();
+  expect(await bootLibrary({ examples: examplesOf(), install: (m) => { shown = m; }, persist: async () => { await saveLibraryMeta(shown); return true; } })).toBeNull();
   if (hasParkedNotes("a")) await restoreParkedNotes("a", (await openExhibitAnnotationsDir("a"))!, () => alice, "/");
   await new Promise((r) => setTimeout(r, 300)); // it looks again until the store has the note
   await settled();

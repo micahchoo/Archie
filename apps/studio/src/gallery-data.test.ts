@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { excerpt, flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
-import { DEFAULT_EXHIBITS } from "./seed-data.js";
+import { DEFAULT_EXHIBITS } from "./example-exhibits.js";
 import type { ExhibitMeta } from "./store.js";
 
 const lib = (): ExhibitMeta[] => [

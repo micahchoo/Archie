@@ -16,6 +16,7 @@ import { loadLibraryMeta, loadPendingNotes, openExhibitAnnotationsDir, openExhib
 import { MOVING_FILE, finishMoves } from "./stopped-move.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
+import { examplesOf } from "./stub-examples.js";
 
 const ada = asClientId("ada");
 let disk: MemoryFilesystem, kept: Map<string, string>;
@@ -297,7 +298,7 @@ describe("while a move has not ended", () => {
     vi.useFakeTimers();
     try {
       const started = vi.fn();
-      void bootLibrary({ defaults: [], install: () => {}, persist: async () => {} }).then(started);
+      void bootLibrary({ examples: examplesOf(), install: () => {}, persist: async () => {} }).then(started);
       await vi.waitFor(() => expect(started).toHaveBeenCalledWith(null), { timeout: 4_500 }); // it moves the clock on
       const left = Object.keys((await stored()).files).filter((path) => !(path in before.files));
       expect(left.map((path) => path.split("/").slice(-2, -1)[0])).toEqual(expect.arrayContaining(["assets", "archie-demo-project"]));
