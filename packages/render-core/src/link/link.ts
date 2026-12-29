@@ -311,6 +311,10 @@ export function remapArchieRefs(md: string, map: (target: LinkTarget) => LinkTar
     if (!target) return whole; // malformed → leave the original link untouched
     const next = map(target);
     if (next === target) return whole; // not remapped, so not re-encoded: a hand-written form stays as it is
+    // Another slug only: the rest stays as somebody typed it, so that the way back gives the same text.
+    const { exhibitSlug, ...place } = next, { exhibitSlug: old, ...was } = target;
+    const keys = new Set([...Object.keys(place), ...Object.keys(was)]) as Set<keyof typeof was>;
+    if ([...keys].every((k) => place[k] === was[k])) return `[${text}](${ARCHIE_SCHEME}${exhibitSlug}${uri.slice(ARCHIE_SCHEME.length + old.length)})`;
     // The `?…` part is a place in the target, and a LinkTarget does not hold all of it (`t=`). Unless the map
     // changed the region, keep it as it was written.
     const encoded = encodeLinkRef(next);
