@@ -1,0 +1,102 @@
+# ADR-0032 — Join a library: every version stays, and nothing that is here goes
+
+**Status:** accepted (2026-12-28). It uses the version log of [ADR-0003](0003-annotation-spine-append-only-version-dag.md),
+the item ids of [ADR-0026](0026-library-unique-object-ids.md), the one write of [ADR-0027](0027-open-a-library-in-one-write.md)
+and the new addresses of [ADR-0031](0031-a-new-address-is-not-a-new-version.md).
+
+## Context
+
+Two people work on copies of one library. When one opens the file of the other, that file replaces the library. The parts
+that join two logs exist (`mergeLogs`, `importChanges`, the Review window), and nothing calls them for a whole library.
+
+Here, "here" is the library in this browser and "there" is the file of the colleague.
+
+A log joins notes and sections. It does not join items, details, addresses or readings, because these have no versions.
+So for each of them a rule must say what happens. A probe with two real copies also found four cases where
+`mergeLogs` alone gives a wrong result. They are rules 3, 5, 6 and 7.
+
+## Decision
+
+`planJoin(here, there)` in `library-join.ts` is pure. It gives the joined library and the numbers for the question. It writes nothing. Both
+libraries have item ids of ADR-0026 before it starts. "There" is a saved library, not a published website.
+
+1. **Two exhibits are the same when they share an item id or a version (`rev`) of a note or a section.** The address, the title and the
+   id of the exhibit prove nothing. An id that a migration made (`ex-letters.o1`) can be equal by chance, so it counts only
+   when the picture is the same too. If it is not, that exhibit does not come, and the question names it.
+   Each exhibit has at most one partner. The one at the same address comes first, then the one that shares most. So an
+   exhibit that the colleague made from two moved items does not become one with the exhibit that they came from.
+   An exhibit without a partner comes as a new one, at the end. If its address is taken, it gets a free one. An exhibit
+   with nothing in it is known by its title only.
+2. **An item stays in the exhibit where it is here. An item that is only there is added at the end.** One that the
+   colleague moved stays, and its notes go to it. An exhibit whose items are all here in other exhibits, and that has no
+   story, does not come. The question names it.
+3. **Addresses first, then the logs.** One list of moves brings all of "there" to the addresses of "here": exhibits, items
+   and links (`readdressLog`). Only then `mergeLogs` runs, because it keeps the local record of an equal `rev`.
+4. **Every version of every note stays.** Where only one side changed a note, that change counts, also a deletion. Where
+   both did, the note has two versions and waits for Review. **Two versions that say the same are no question:** the join
+   makes the usual version with two parents. "The same" means that everything in the two versions is equal except who
+   wrote it, when, and its place in the log: `rev`, `version`, `parent`, `mergeParents`, `logicalId`. So the words, the tags,
+   the place, the reading, the section and the emphasis all count, letter for letter. The order of the keys in the file
+   does not count. Two deletions are the same. A field that a later Archie adds counts too.
+5. **An item keeps its notes.** To remove an item also deletes its notes. So when only one side has the item, a note that
+   lived on it there and is deleted after the join comes back, as a new version with its old text, author and date
+   (`restoreRecord`). Without this rule the item stays and its notes go, and nobody is asked. The text is the last one
+   before the deletion, also when the other person wrote it.
+6. **An equal `rev` can lack its `parent`**, because a public copy has no history (ADR-0028) and a person can open one and
+   save it. Then the join takes the parents from the side that has them. Otherwise the old version counts as a second one.
+7. **The story joins as the notes do, by the section history.** The key of a section holds the id of its exhibit, and that
+   id differs in the two copies. So the sections of "there" get the exhibit id of "here" first.
+   A section that shares no version, because a copy has no history, is compared by its content. If a version here has the
+   same content, nothing comes. If not, both versions wait for Review, where "Keep both" makes two sections. A section
+   that is only on one side stays.
+8. **Details: one's own stay, and an empty field takes the colleague's.** This is for title, description, credit, date and
+   tags of items, exhibits and the library. A field that somebody emptied on purpose can hold something private. So the
+   question counts what it fills, and a closed list names each field of each item. The line after the join counts them
+   too, and one Undo takes all back. The question also says how many items have other details.
+9. **A reading comes along by the rule of ADR-0031.** The same name is the same reading.
+10. **A join makes nothing public.** An item that one side hides from visitors is hidden after the join, and an item that
+    comes keeps its mark. An exhibit that one side took out of the gallery stays out. The question counts the items.
+11. **Notes and sections follow a turned picture.** An item says how many quarters it was turned. What comes is turned by
+    the difference before it joins. A place that cannot be turned is not guessed: that note stays in the file, and the
+    question names it. The next join tries again.
+12. **A version that the join makes gets its `rev` from its parents.** So two people who each join the other's copy make
+    the same version. ADR-0026 made the ids of a migration in the same way, for the same reason. ADR-0003 refused an id
+    from the content, because two edits with equal words are two acts. Here it is one act on the same parents.
+
+**To join the same file again changes nothing.** After A joins B, and B joins A, both have the same versions of every note.
+Only the addresses can differ, because each keeps its own.
+
+## What follows
+
+- **The section history settles two libraries as well as Review settles two notes**, after rule 7. Checked with
+  `mergeLogs`: a change on one side counts without a question; two changes give two versions; without rule 7 one section
+  shows twice, or two equal texts ask for a choice.
+- **The three gaps of ticket Archie-7e5b are closed.** Checked in a browser with a note that two copies had changed and
+  `importChanges` had joined: a drag of its mark, the Delete key and a bulk removal of its item wrote nothing, and no error
+  was thrown. The removal said why. `user-stories-conflict.spec.ts` has the removal of one item.
+- **An item that was removed here comes back** when the file still has it. An item has no version, so the join cannot
+  know. The question names such items by title when they are few.
+- **A turn is a version of each note on the picture.** So a note that the colleague changed meanwhile has two versions and
+  waits for Review, although the author only turned the picture.
+- **An emptied field can fill again** (rule 8), for the same reason.
+- **The media need no new names.** The file name of an imported picture begins with its item id.
+- The write comes later: the joined library is written whole beside the present one, and one change of the marker makes it
+  the stored one (ADR-0027). Undo is the old library.
+
+## Prior art
+
+- `git help merge` calls a part "cleanly resolved because both sides changed the same way". That is the last part of rule 4.
+- `spine/MERGE-CONTRACT.md` C7 to C12: the union by `rev`, and one person who chooses between two versions.
+- `section-versions.ts` and `review-cases.ts`: the choice for a section, with its Undo, and "Keep both".
+- `session/session.ts` uses `restoreRecord` (`spine/log.ts`) to bring back a deleted note as a new version.
+- Tropy, `src/models/item.js:311-315`, joins items in one database: a field that the first item lacks comes from the others,
+  and one that it has stays. This is rule 8. Lines 318-324 keep the photos of all of them. Tropy joins items that a person
+  selects. It does not match two libraries, so rules 1 to 3 have no precedent there.
+
+## Rejected
+
+- **Match exhibits by address.** A renamed exhibit would come twice, and two strangers called `letters` would become one.
+- **The newest details win.** Details have no date of their own, and clocks differ (ADR-0003).
+- **Ask for each item with other details.** A list of 400 questions is not read. A history for details can come later.
+- **A removed item is removed on both sides.** The file does not say that it was removed. It is only not there.
+- **Join two different exhibits into one, or join while both work.** These are other acts.
