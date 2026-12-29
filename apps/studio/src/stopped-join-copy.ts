@@ -1,6 +1,6 @@
 // A library as a file, when a start cannot end a join (stopped-join.ts). The stored one can have the half of it, and
 // `joining.json` has the rest, so the file is the joined library, whole. It reads only.
-import { ZipFilesystem, isNotFound, publishLibrary, workingToLibrary, type FsDirectory, type FsFile } from "@render/core";
+import { ZipFilesystem, asClientId, asExhibitId, isNotFound, publishLibrary, workingToLibrary, type FsDirectory, type FsFile } from "@render/core";
 import { readRecord } from "./act-record.js";
 import { placeOf } from "./media-files.js";
 import { zipNameFor } from "./binding.js";
@@ -8,6 +8,7 @@ import { openStreamingZipSave, saveZipToDisk, supportsStreamingZipSave } from ".
 import { readSide, type Joining } from "./join-store.js";
 import { residentProjectDir } from "./resident-store.js";
 import { JOINING_FILE } from "./stopped-join.js";
+import { catchUp } from "./structure-reconcile.js";
 import { readLibraryText, type LibraryMeta } from "./store.js";
 
 /** `dir` as it is with these files over it. Null: it is not there. */
@@ -57,7 +58,10 @@ export async function saveStoppedJoin(): Promise<string | null> {
     };
     const zip = target ? null : new ZipFilesystem();
     await publishLibrary(target?.fs ?? zip!, workingToLibrary(meta), (id) => logs[slugOf.get(id)!] ?? [], {
-      baseUrl: "", getAsset: file("assets"), getThumbnail: file("assets-thumb"), getOriginal: file("assets-original"), getStructure: async (_, slug) => sections[slug] ?? null,
+      baseUrl: "", getAsset: file("assets"), getThumbnail: file("assets-thumb"), getOriginal: file("assets-original"), getStructure: async (id, slug) => {
+        const e = meta.exhibits.find((x) => x.slug === slug), log = sections[slug];
+        return e && log ? catchUp(log, asExhibitId(id), e.sections ?? [], { lastEditor: asClientId("unknown"), from: e.sectionsFrom }) : log ?? null;
+      },
     });
     if (zip) return (await saveZipToDisk(zip, name)).name;
     await target!.finish();

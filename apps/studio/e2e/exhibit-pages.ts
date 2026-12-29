@@ -22,7 +22,7 @@ export async function keepExample(page: Page, at: "notes" | "about"): Promise<vo
 /** An exhibit as it is stored, without its items. */
 export const storedFacts = (page: Page, slug = COPY): Promise<any> => readStored(() => page.evaluate(async (slug) => {
   const meta = await (await import("/studio/src/store.ts" as string)).loadLibraryMeta();
-  const { objects: _, sections: __, changedAt: ___, ...facts } = meta.exhibits.find((e: any) => e.slug === slug) ?? {};
+  const { objects: _, sections: __, changedAt: ___, sectionsFrom: ____, ...facts } = meta.exhibits.find((e: any) => e.slug === slug) ?? {};
   return facts;
 }, slug));
 /** The whole stored library but for one exhibit, as text: what is typed there may not be here. */

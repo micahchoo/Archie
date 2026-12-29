@@ -57,6 +57,7 @@ const META: LibraryMeta = {
     id: "a", slug: "a", title: "A",
     objects: [{ id: "o1", source: "/assets/o1.jpg", label: "one", format: "image/jpeg", width: 6000, height: 4000 }],
     sections: [{ id: "s1", title: "One", objectId: "o1", start: `xywh=pixel:${BOX}` }],
+    sectionsFrom: ["SECRET mark"],
   }],
 };
 function notes(): AnnotationLog {

@@ -134,6 +134,7 @@
   import type { SectionEditsDeps } from "./section-edits.js";
   import type { NarrativeNote } from "./narrative-note.js";
   import { createStructureSession } from "./structure-session.svelte.js";
+  import { sameSections } from "./structure-reconcile.js";
   import { reviewLine } from "./review-line.js";
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
@@ -418,8 +419,16 @@
     if (!STRUCTURE_REVLOG || vs.view === "library" || moves.running || joinRuns) return; // during a move the log can still have the old links
     const ex = vs.currentExhibit;
     if (!ex) return;
-    void structure.ensureLoaded(ex.slug, ex.id, ex.sections ?? []);
+    void structure.ensureLoaded(ex.slug, ex.id, ex.sections ?? [], { from: ex.sectionsFrom }).then(() => settleSections(ex.slug, ex.sections ?? []));
   });
+  /** The history is there. When the browser died before library.json had the last edit, the page shows that edit now. `seen`:
+   *  the sections that the history was compared with; an edit since then is newer than both. */
+  function settleSections(slug: string, seen: Section[]) {
+    const ex = lib.meta.exhibits.find((e) => e.slug === slug), snapshot = structure.snapshot(slug);
+    if (!ex || !snapshot || tabReadOnly || moves.running || joinRuns || String(ex.sectionsFrom) === String(snapshot.sectionsFrom) || !sameSections(ex.sections ?? [], seen)) return;
+    if (sameSections(seen, snapshot.sections)) lib.markSections(slug, snapshot.sectionsFrom);
+    else if (ex.sectionsFrom) lib.patchExhibit(slug, snapshot);
+  }
   // Flag-ON commit hook (called from setSections/confirmClear AFTER today's patch): reconcile the
   // array into the log; when the log's projection disagrees with the array (a gated conflict kept a
   // row, an un-delete restored content), re-snapshot the PROJECTION into library.json — the log is
@@ -428,7 +437,9 @@
     const ex = lib.meta.exhibits.find((e) => e.slug === slug);
     if (!ex) return;
     const ws = structure.apply(slug, ex.id, sections);
-    if (ws && JSON.stringify(ws.sections) !== JSON.stringify(sections)) lib.patchExhibit(slug, { sections: ws.sections });
+    const snapshot = ws && structure.snapshot(slug); // both in one step, or the mark is not true
+    if (snapshot) lib.patchExhibit(slug, snapshot);
+    else if (ws && JSON.stringify(ws.sections) !== JSON.stringify(sections)) lib.patchExhibit(slug, { sections: ws.sections });
   }
 
   // --- Library binding (invention #3, CONTEXT three-configs persistence): WHERE this Library's canonical
@@ -2360,6 +2371,8 @@
       loadAllLogs: () => loadLogs(true),
       annotationCorruption: () => publishAnnotationCorruption, // findings from that same load → dialog advisory
       buildFullLibrary: () => buildFullLibrary(),
+      storedExhibit: (slug) => lib.meta.exhibits.find((e) => e.slug === slug),
+      author: () => author,
       canFolder: () => bnd.canFolder,
       isLinkedFolder: (key) => isSameFolder(bnd.binding.handleKey, key),
       currentZipName: () => suggestedZipName,

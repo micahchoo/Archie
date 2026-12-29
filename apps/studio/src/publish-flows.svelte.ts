@@ -6,9 +6,9 @@
 // primitive + per-host adapters" now has one home. A `.svelte.ts` rune module (cf.
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
-  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
+  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
   preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
-  type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
+  type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type ClientId, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
@@ -28,7 +28,8 @@ import { hiddenFileNames, namedAfterHidden, type NamedAfterHidden } from "./hidd
 import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
 import { readFolderMarker } from "./mirror-stamp.js";
-import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
+import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type ExhibitMeta, type LibraryMeta } from "./store.js";
+import { catchUp } from "./structure-reconcile.js";
 import { bakeDisplayMasterAsync } from "./bake-async.js";
 import {
   DEFAULT_TIER, applyTier, assetMime, capsFor, projectLibraryForTier, resetTierFallbacks, selectorScaleOf, tierDecision, tierFallbackCount,
@@ -115,6 +116,10 @@ export interface PublishDeps {
   loadAllLogs: () => Promise<Record<string, AnnotationLog>>;
   /** The publishable Library (authored structure; templates excluded). */
   buildFullLibrary: () => Library;
+  /** An exhibit as library.json has it, with the mark of its sections. */
+  storedExhibit?: (slug: string) => ExhibitMeta | undefined;
+  /** Who works here now. */
+  author?: () => ClientId;
   /** Torn ANNOTATION-store findings from the LAST publish-path loadAllLogs (Archie-a690): loadAllLogs
    *  detects annotation corruption (warnAnnotationPublishCorruption) as it reads each exhibit, so this
    *  returns what that pass just found. Read immediately after `loadAllLogs()` in `projectSite`, where
@@ -287,6 +292,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     } else if (corrupt.length > 0) {
       console.warn(`Publish: exhibit "${slug}" has ${corrupt.length} unreadable structure history page(s); publishing the readable history`, corrupt);
     }
+    // The words that only library.json has go along (catchUp). So a copy needs no mark: its history is complete.
+    const own = corrupt.length === 0 ? deps.storedExhibit?.(slug) : undefined;
+    if (own) return catchUp(log, asExhibitId(exhibitId), own.sections ?? [], { lastEditor: deps.author?.() ?? asClientId("unknown"), from: own.sectionsFrom });
     if (corrupt.length > 0) collect?.({ slug, family: "sections", corruptCount: corrupt.length, allCorrupt });
     return log;
   };

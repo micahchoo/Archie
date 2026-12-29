@@ -88,6 +88,8 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
     // instant); the library.json write coalesces across a burst of keystrokes.
     patchLibrary(fields: Partial<LibraryMeta>) { s.meta = patchLibraryIn(s.meta, fields); opts.onDirty?.({ kind: "library" }); schedulePersist(); },
     patchExhibit(slug: string, fields: Partial<ExhibitMeta>) { s.meta = patchExhibitIn(s.meta, slug, fields); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
+    /** From which versions of its history the sections of an exhibit are. The author changed nothing by it. */
+    markSections(slug: string, sectionsFrom: string[]) { s.meta = patchExhibitIn(s.meta, slug, { sectionsFrom }); schedulePersist(); },
     /** Many exhibits in one change and one write, each with its own patch, by slug. No signalLibraryChanged: a live
      *  Viewer refreshes when exhibits come or go, not when their details change. */
     patchExhibits(patches: ReadonlyMap<string, ExhibitMetaPatch>) {
