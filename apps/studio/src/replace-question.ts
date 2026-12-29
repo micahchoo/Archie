@@ -17,9 +17,9 @@ export interface ReplaceQuestion {
 interface LibraryHere {
   title: string | undefined;
   /** The author's own exhibits, with their notes. */
-  exhibits: { slug: string; title: string; objects: readonly unknown[]; log: AnnotationLog }[];
+  exhibits: { slug: string; title: string; objects: readonly { id: string }[]; log: AnnotationLog }[];
 }
-interface LibraryThere { library: { exhibits: readonly { slug: string }[] }; logs: Record<string, AnnotationLog> }
+interface LibraryThere { library: { exhibits: readonly { slug: string; objects: readonly { id: string }[] }[] }; logs: Record<string, AnnotationLog> }
 
 const NAMED = 3;
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -38,10 +38,12 @@ export function replaceQuestion(here: LibraryHere, there: LibraryThere, opening:
   // By version, so a note with newer text here counts as well.
   const version = (r: AnnotationRecord) => `${r.logicalId} ${r.rev}`;
   const known = new Set(Object.values(there.logs).flatMap((log) => log.map(version)));
-  const slugs = new Set(there.library.exhibits.map((e) => e.slug));
-  const sameWork = here.exhibits.some((e) => slugs.has(e.slug));
+  // By its address or by an item: an exhibit can have got another address since (ADR-0031), and a file does not keep its id.
+  const slugs = new Set(there.library.exhibits.map((e) => e.slug)), theirItems = new Set(there.library.exhibits.flatMap((e) => e.objects.map((o) => o.id)));
+  const isThere = (e: LibraryHere["exhibits"][number]) => slugs.has(e.slug) || e.objects.some((o) => theirItems.has(o.id));
+  const sameWork = here.exhibits.some(isThere);
   const newNotes = notes.filter((n) => !known.has(version(n)));
-  const newExhibits = here.exhibits.filter((e) => !slugs.has(e.slug));
+  const newExhibits = here.exhibits.filter((e) => !isThere(e));
   return {
     library: here.title?.trim() ? `“${here.title.trim()}”` : "this library",
     opening,
