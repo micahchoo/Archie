@@ -64,6 +64,18 @@ export function patchObjectsIn(meta: LibraryMeta, slug: string, patches: Readonl
   };
 }
 
+/** The same for the objects of many exhibits, each exhibit with the time of the change. In one pass: a new list of all
+ *  exhibits for each of them is slow in a library that has hundreds. */
+export function patchItemsIn(meta: LibraryMeta, bySlug: ReadonlyMap<string, ReadonlyMap<string, ObjectMetaPatch>>, changedAt: string): LibraryMeta {
+  return {
+    ...meta,
+    exhibits: meta.exhibits.map((e) => {
+      const patches = bySlug.get(e.slug);
+      return patches ? { ...e, changedAt, objects: e.objects.map((o) => { const p = patches.get(o.id); return p ? applyPatch(o, p) : o; }) } : e;
+    }),
+  };
+}
+
 export function appendObjectIn(meta: LibraryMeta, slug: string, obj: ObjectMeta): LibraryMeta {
   return { ...meta, exhibits: meta.exhibits.map((e) => (e.slug === slug ? { ...e, objects: [...e.objects, obj] } : e)) };
 }

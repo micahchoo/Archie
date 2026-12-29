@@ -7,7 +7,7 @@
 // binding seam stays on the App side — the store owns persistence, not binding state.
 import { openLibraryId } from "./open-library.js";
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch, type ObjectMetaPatch } from "./library-meta-reducers";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, patchItemsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch, type ObjectMetaPatch } from "./library-meta-reducers";
 import { parkLibrary, unparkLibrary } from "./parked-library";
 import { enqueueSave, saveStatus } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
@@ -96,6 +96,12 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
     },
     /** The same for the objects of one exhibit, by object id. */
     patchObjects(slug: string, patches: ReadonlyMap<string, ObjectMetaPatch>) { s.meta = patchObjectsIn(s.meta, slug, patches); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
+    /** The same for items of many exhibits: one change and one write. */
+    patchItems(bySlug: ReadonlyMap<string, ReadonlyMap<string, ObjectMetaPatch>>) {
+      s.meta = patchItemsIn(s.meta, bySlug, new Date().toISOString());
+      for (const slug of bySlug.keys()) hooks.onDirty?.({ kind: "exhibit", slug });
+      schedulePersist();
+    },
 
     /** Its notes changed. They have a store of their own, so the whole library.json is written for the date alone:
      *  only when the order changes by it, or after a minute. */
