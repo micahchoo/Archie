@@ -2,8 +2,9 @@
 // each write is in src/join-store.test.ts, and what comes in is in src/library-join.test.ts.
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { libraryMenu, libraryButton } from "./exhibit-pages.js";
+import { libraryMenu, libraryButton, openExport, toPage } from "./exhibit-pages.js";
 import { openLocalArticle } from "./local-article.js";
+import { passageOf, toNarrative, writeSection } from "./narrative-page.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { expectStored, readStored } from "./stored-text.js";
@@ -44,15 +45,15 @@ async function saved(page: Page): Promise<Buffer> {
   const [down] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()]);
   return readFileSync(await down.path());
 }
-async function pick(page: Page, buffer: Buffer): Promise<void> {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library file…")]);
+async function pick(page: Page, buffer: Buffer, act = "Open a library file…"): Promise<void> {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, act)]);
   await chooser.setFiles(file(buffer));
 }
 const question = (page: Page) => page.getByRole("dialog", { name: /^Add “.*” to your library$/ });
 const add = (page: Page) => question(page).getByRole("button", { name: "Add to my library" });
+/** From the menu, so that nobody is asked to replace a library first. The first test comes from that question. */
 async function askToAdd(page: Page, buffer: Buffer): Promise<void> {
-  await pick(page, buffer);
-  await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
+  await pick(page, buffer, "Add a colleague’s copy…");
   await expect(question(page).getByText("This changes:")).toBeVisible();
 }
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -77,6 +78,18 @@ test.beforeAll(async ({ browser, baseURL }) => {
   theirs = await saved(bo);
   await bo.context().close();
 });
+const openExhibit = async (page: Page) => page.getByRole("link", { name: /voynich/i }).or(page.getByRole("button", { name: /voynich/i })).first().click();
+/** Another page of its own, with the library in `buffer`. */
+async function pageWith(browser: Browser, baseURL: string, name: string, buffer: Buffer): Promise<Page> {
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await noPickers(page, name);
+  await page.goto("/studio/");
+  await expectStored(page, '"exhibits"');
+  await pick(page, buffer);
+  if (await replaceQuestion(page).isVisible({ timeout: 3000 }).catch(() => false)) await answerReplace(page);
+  await expectStored(page, "Both have this");
+  return page;
+}
 /** Ada, with a note that Bo has not. */
 test.beforeEach(async ({ page }) => {
   await noPickers(page, "Ada");
@@ -97,7 +110,7 @@ test("a colleague's note comes in, mine stays, and Undo takes only theirs out", 
   await shot(page, "replace");
   await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
   await expect(question(page).getByText("New in your library: 1 note.")).toBeVisible();
-  await expect(question(page).getByText("You can undo this until you change something.")).toBeVisible();
+  await expect(question(page).getByText("You can undo this until you change something, or close or reload the page.")).toBeVisible();
   await shot(page, "question");
   expect(await stored(page)).toEqual(before); // nothing before the button
   await add(page).click();
@@ -117,6 +130,63 @@ test("a colleague's note comes in, mine stays, and Undo takes only theirs out", 
   await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
   await expect(question(page).getByText("is in your library already")).toBeVisible();
   await expect(add(page)).toHaveCount(0);
+});
+
+test("the last text of a section stays, of both people, when the page closed with the cursor in it", async ({ page, browser, baseURL }) => {
+  const prose = async (of: Page) => (await stored(of)).flatMap((e: any) => (e.sections ?? []).map((s: any) => s.prose)).sort();
+  /** A section with a first text in its history, and more text that the page had not given to it when it went. */
+  const write = async (of: Page, title: string) => {
+    await openExhibit(of);
+    await toNarrative(of);
+    await writeSection(of, title, `First words of ${title}.`);
+    await expect.poll(() => prose(of)).toContain(`First words of ${title}.`);
+    await passageOf(of, 1).click();
+    await of.keyboard.press("Control+End");
+    await of.keyboard.type(" And the last ones.");
+    await of.waitForTimeout(1000);
+    await of.reload();
+    await expect.poll(() => prose(of)).toEqual([`First words of ${title}. And the last ones.`]);
+    await toLibrary(of);
+  };
+  const bo = await pageWith(browser, baseURL!, "Bo", theirs);
+  await write(bo, "Bo");
+  const bos = await saved(bo);
+  await bo.context().close();
+  await write(page, "Ada");
+  await askToAdd(page, bos);
+  await add(page).click();
+  await expect(undo(page)).toBeVisible();
+  await expect.poll(() => prose(page)).toEqual(["First words of Ada. And the last ones.", "First words of Bo. And the last ones."]);
+  await openExhibit(page);
+  await toNarrative(page);
+  for (const n of [1, 2]) await expect(passageOf(page, n)).toHaveText(/And the last ones\.$/);
+});
+
+test("the question names what goes, and a copy for visitors says why it can't be added", async ({ page, browser, baseURL }) => {
+  const bo = await pageWith(browser, baseURL!, "Bo", mine);
+  await openExhibit(bo);
+  await toPage(bo, "Notes");
+  await bo.goBack();
+  await bo.locator("[data-plate-id]").first().click();
+  await bo.getByText("Both have this").first().click();
+  await bo.getByRole("button", { name: /^Delete/ }).first().click();
+  await expect.poll(() => notes(bo)).toEqual([]);
+  await toLibrary(bo);
+  const without = await saved(bo);
+  await toLibrary(bo);
+  await openExport(bo);
+  await bo.locator('[data-export="visitors"]').click();
+  const [down] = await Promise.all([bo.waitForEvent("download"), bo.getByRole("dialog").getByRole("button", { name: "Save file" }).click()]);
+  const visitors = readFileSync(await down.path());
+  await bo.context().close();
+  await askToAdd(page, without);
+  await expect(question(page).getByText("Your exhibits and items stay. This changes:")).toBeVisible();
+  await expect(question(page).getByText(/^The note “Both have this” in “.+” goes, because it was deleted there\.$/)).toBeVisible();
+  await shot(page, "goes");
+  await question(page).getByRole("button", { name: "Cancel" }).click();
+  await pick(page, visitors, "Add a colleague’s copy…");
+  await expect(page.getByText("is a copy for visitors, so Archie can't add it")).toBeVisible();
+  await expect(question(page)).toHaveCount(0);
 });
 
 test("after the first change the Undo says that it is over, and names the copy", async ({ page }) => {
@@ -227,7 +297,7 @@ test("a linked folder gets what came, and loses it again with the Undo; a folder
   /** Every file in the linked folder, with its size. The dates of a save are not looked at. */
   const inFolder = () => readStored(() => page.evaluate(async () => {
     const all: string[] = [], walk = async (dir: any, at: string): Promise<void> => {
-      for await (const [name, h] of dir.entries()) if (h.kind === "directory") await walk(h, `${at}${name}/`); else if (/\/assets/.test(at)) all.push(`${at}${name} ${(await h.getFile()).size}`);
+      for await (const [name, h] of dir.entries()) if (h.kind === "directory") await walk(h, `${at}${name}/`); else if (/\/assets|\/history\/$/.test(at)) all.push(`${at}${name} ${(await h.getFile()).size}`);
     };
     await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("chosen"), "");
     return all.sort();
@@ -241,7 +311,7 @@ test("a linked folder gets what came, and loses it again with the Undo; a folder
   await askToAdd(page, theirs);
   await expect(question(page).getByText("New in your library: 1 exhibit, 5 items and 2 notes.")).toBeVisible();
   await add(page).click();
-  await expect.poll(async () => (await inFolder()).length, { timeout: 60_000 }).toBe(folder.length * 2);
+  await expect.poll(async () => (await inFolder()).length, { timeout: 60_000 }).toBe(folder.length * 2 + 1); // the same files, and one note more
   await expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
   expect(await notes(page)).toEqual(expect.arrayContaining(["Hers", "Bo saw a plant"]));
   await undo(page).click();
@@ -264,5 +334,53 @@ test("a linked folder gets what came, and loses it again with the Undo; a folder
   await libraryMenu(page, "Open a library folder…");
   await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
   await expect(question(page).getByText("is in your library already")).toBeVisible();
+  await page.context().close();
+});
+
+test("a linked folder does not keep the notes and the sections of a colleague after the Undo", async ({ browser, baseURL }) => {
+  const page = await (await browser.newContext({ baseURL: baseURL! })).newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem("archie.displayName.v1", "Ada");
+    delete (window as any).showSaveFilePicker; // the copy for Bo is a download
+    const dirs = FileSystemDirectoryHandle.prototype as any;
+    dirs.queryPermission = dirs.requestPermission = async () => "granted";
+    (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("chosen", { create: true });
+  });
+  const histories = () => readStored(() => page.evaluate(async () => {
+    const all: string[] = [], walk = async (dir: any, at: string): Promise<void> => { for await (const [name, h] of dir.entries()) if (h.kind === "directory") await walk(h, `${at}${name}/`); else if (at.endsWith("/history/")) all.push(at + name); };
+    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("chosen"), "");
+    return all.sort();
+  }));
+  const isSaved = () => expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
+  await openLocalArticle(page);
+  await addNote(page, "Both have this");
+  await page.keyboard.press("Control+s");
+  await isSaved();
+  await toLibrary(page);
+  await openExport(page);
+  await page.locator('[data-export="zip"]').click();
+  const [down] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("button", { name: "Save copy" }).click()]);
+  await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
+  const bo = await pageWith(browser, baseURL!, "Bo", readFileSync(await down.path()));
+  await openExhibit(bo);
+  await toNarrative(bo);
+  await writeSection(bo, "Bo's section", "Private to Bo");
+  await toPage(bo, "Items");
+  await bo.locator("[data-plate-id]").first().click();
+  await addNote(bo, "Bo saw a plant");
+  await toLibrary(bo);
+  const bos = await saved(bo);
+  await bo.context().close();
+
+  await toLibrary(page);
+  await isSaved();
+  const before = await histories();
+  await askToAdd(page, bos);
+  await add(page).click();
+  await expect.poll(async () => (await histories()).length, { timeout: 60_000 }).toBe(before.length + 3); // a note, a section, and the index of the sections
+  await isSaved();
+  await undo(page).click();
+  await expect.poll(histories, { timeout: 60_000 }).toEqual(before);
+  await isSaved();
   await page.context().close();
 });

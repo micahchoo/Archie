@@ -29,6 +29,8 @@ export interface JoinOptions {
 
 /** An item, or an exhibit when `item` is not given, or the library when both are not. */
 export interface Thing { title: string; exhibit?: string; item?: string }
+/** A section, or a note on an item: then `note` is what it says. */
+export type Part = Thing & ({ section: true } | { note: string });
 export interface JoinPlan {
   /** False = everything of "there" is here already. */
   changes: boolean;
@@ -41,10 +43,19 @@ export interface JoinPlan {
   leftOut: (Thing & { why: "items are here" | "ids in use" })[];
   /** Items that come to exhibits that are here. One that was removed here on purpose looks the same. */
   items: Thing[];
-  notes: { came: number; changed: number; deleted: number; back: number };
-  /** Notes and sections that have two versions since this join. */
-  review: { notes: number; sections: number };
+  notes: { came: number; changed: number; back: number };
+  /** Notes and sections that have two versions since this join, and the addresses of their exhibits. They count nowhere else. */
+  review: { notes: number; sections: number; in: string[] };
+  /** The sections that come. */
   sections: number;
+  /** What was here and is not any more, because it was deleted there. */
+  gone: Part[];
+  /** Sections that say something else after this, or are at another place in the story. */
+  changed: Part[];
+  /** Exhibits that this join takes out of the gallery. */
+  unlisted: Thing[];
+  /** Items that come without their picture or recording: the other library has it not. `previewJoin` looks for them. */
+  lacks: Thing[];
   filled: (Thing & { fields: string[] })[];
   /** Both have something else there. One's own stays. */
   differs: (Thing & { fields: string[] })[];
@@ -66,6 +77,7 @@ function byNote(log: AnnotationLog): Map<LogicalId, AnnotationRecord[]> {
   for (const v of log) { const all = notes.get(v.logicalId); if (all) all.push(v); else notes.set(v.logicalId, [v]); }
   return notes;
 }
+const textOf = (v: AnnotationRecord) => stripMarkdown(commentTextOf(v) ?? "");
 const words = (s: { title: string; objectId: string; start?: string; prose?: string }) => JSON.stringify([s.title, s.objectId, s.start ?? "", s.prose ?? ""]);
 
 // --- which exhibit is which -------------------------------------------------------------------------------------
@@ -131,8 +143,8 @@ function relinked<T>(value: T, change: (md: string) => string): T {
 export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions): JoinPlan {
   const { base, you, isFree = () => true } = options;
   const plan: JoinPlan = {
-    changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, deleted: 0, back: 0 },
-    review: { notes: 0, sections: 0 }, sections: 0, filled: [], differs: [], hidden: [], waits: [],
+    changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
+    review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], waits: [],
   };
   const isPartner = partners(here, there);
   const itemHere = new Map<string, { slug: string; item: WorkingObjectMeta }>(), itemThere = new Map<string, WorkingObjectMeta>();
@@ -214,7 +226,10 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     e = details.next;
     if (came.length > 0) e = { ...e, objects: [...e.objects, ...came] };
     if (list.length > (e.readings?.length ?? 0)) e = { ...e, readings: list };
-    if (t.unlisted && !e.unlisted) e = { ...e, unlisted: true }; // a join makes nothing public
+    if (t.unlisted && !e.unlisted) { // a join makes nothing public
+      e = { ...e, unlisted: true };
+      plan.unlisted.push({ title: e.title, exhibit: e.slug });
+    }
     exhibits.set(partner.slug, e);
   }
   for (const { from, to } of come) {
@@ -251,6 +266,10 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     if (comes && e && !e.readings?.some((r) => r.id === id)) exhibits.set(slug, { ...e, readings: [...e.readings ?? [], comes] });
   };
   const touched = new Set<string>();
+  const inReview = (what: "notes" | "sections", slug: string) => {
+    plan.review[what]++;
+    if (!plan.review.in.includes(slug)) plan.review.in.push(slug);
+  };
   for (const t of theirs) {
     const log = readdressLog(there.logs[t.slug] ?? [], moves, base, (id) => itemOfNote.get(id));
     for (const [id, incoming] of byNote(log)) {
@@ -265,7 +284,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
       });
       if (why !== undefined) {
         const head = headsIn(incoming).at(-1)!, item = placeOf(head.target, base)!;
-        plan.waits.push({ title: itemHere.get(item)!.item.label, exhibit: homeOf.get(item)!, item, text: stripMarkdown(commentTextOf(head) ?? ""), why });
+        plan.waits.push({ title: itemHere.get(item)!.item.label, exhibit: homeOf.get(item)!, item, text: textOf(head), why });
         continue;
       }
       // The note is where its item is.
@@ -290,9 +309,11 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
       if (had && had.slug === home && same(next, had.versions)) continue;
       plan.changes = true;
       if (!had) plan.notes.came += alive.length > 0 ? 1 : 0;
-      else if (alive.length === 0) plan.notes.deleted += wasAlive.length > 0 ? 1 : 0;
-      else if (wasAlive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) plan.notes.changed++;
-      if (heads.length > 1 && headsIn(had?.versions ?? []).length < 2) plan.review.notes++;
+      if (heads.length > 1 && headsIn(had?.versions ?? []).length < 2) inReview("notes", home);
+      else if (wasAlive.length > 0 && alive.length === 0) {
+        const at = placeOf(wasAlive[0]!.target, base) ?? "";
+        plan.gone.push({ title: itemHere.get(at)?.item.label ?? "", exhibit: had!.slug, item: at, note: textOf(wasAlive[0]!) });
+      } else if (wasAlive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) plan.notes.changed++;
       if (had && had.slug !== home) { logs.get(had.slug)!.delete(id); touched.add(had.slug); }
       touched.add(home);
       logs.set(home, (logs.get(home) ?? new Map<LogicalId, AnnotationRecord[]>()).set(id, next));
@@ -331,8 +352,11 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
       next.push(...joined);
       if (same(joined, had)) continue;
       changed = true;
-      if (had.length === 0) plan.sections++;
-      if (heads.length > 1 && headsIn(had).length < 2) plan.review.sections++;
+      const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had).filter((h) => !h.deleted);
+      if (heads.length > 1 && headsIn(had).length < 2) inReview("sections", slug);
+      else if (wasAlive.length === 0) plan.sections += alive.length > 0 ? 1 : 0;
+      else if (alive.length === 0) plan.gone.push({ title: wasAlive[0]!.title, exhibit: slug, section: true });
+      else if (!same(alive.map(saying), wasAlive.map(saying))) plan.changed.push({ title: alive[0]!.title, exhibit: slug, section: true });
     }
     if (!changed) continue;
     plan.changes = true;

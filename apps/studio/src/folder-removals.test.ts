@@ -46,11 +46,12 @@ async function start(lib: Library, { getAsset = readable as () => Promise<Blob |
   (await import("./save-queue.svelte.js")).setWriterGate(() => mayWrite);
   const { createBindingStore } = await import("./binding-store.svelte.js");
   rest = (await import("./link-record.js")).storedLink;
-  const page = { lib, breaks: null as null | (() => void) }; // `breaks`: what happens before a write fails
+  const page = { lib, breaks: null as null | (() => void), asked: undefined as undefined | ((objects: unknown, exhibits: unknown) => void) }; // `breaks`: what happens before a write fails
   const store = createBindingStore({
     flushExhibit: async () => {},
     writeToFolder: async (fs, plan) => {
       if (page.breaks) { page.breaks(); throw new Error("disk full"); }
+      page.asked?.(plan?.removedObjects, plan?.removedExhibits);
       return { ...await publish(fs, page.lib, { getAsset, ...plan }), receipt: null };
     },
     downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
@@ -121,6 +122,23 @@ describe("deleted while the folder could not be reached, then a restart", () => 
     expect(await has("map/manifest.json")).toBe(true);
     await (await start(withoutMap)).store.autosaveToFolder();
     expect(await has("map/manifest.json")).toBe(false);
+  });
+});
+
+describe("the history of a note that an Undo of a join took out", () => {
+  const NOTE = "annotations/history/01J00000000000000000000000.json";
+  it("goes from the folder, also after a restart, and the exhibit stays", async () => {
+    lock();
+    const { store } = await start(whole);
+    store.markObjectRemoved("map", "M", undefined, undefined, NOTE);
+    store.markExhibitDirty("map"); // as each join and Undo does
+    await store.autosaveToFolder();
+    unlock();
+    const next = await start(whole), asked = vi.fn();
+    next.asked = asked;
+    await next.store.autosaveToFolder();
+    expect(asked).toHaveBeenCalledWith([{ slug: "map", objId: "M", history: NOTE }], []);
+    expect(await has("map/assets/M.jpg")).toBe(true);
   });
 });
 

@@ -41,7 +41,7 @@ import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist
 import { writeJson } from "../spine/page-store.js";
 import { writeStructure } from "../spine/structure-persist.js";
 import { sectionRecordsFromPage } from "../spine/structure-serialize.js";
-import type { SectionLog } from "../spine/structure.js";
+import { localSectionId, type SectionLog } from "../spine/structure.js";
 import { asExhibitId, asLibraryId, type ExhibitId } from "../wadm/brand.js";
 import { toHistory } from "../spine/serialize.js";
 import { inListedReading, projectHeads } from "../spine/heads.js";
@@ -170,7 +170,7 @@ export interface PublishOptions {
    * the exhibit-write loop, so a remove-then-recreate in one publish prunes the old tree, then rewrites.
    */
   removedExhibits?: string[];
-  removedObjects?: { slug: string; objId: string; assetName?: string; originalName?: string }[];
+  removedObjects?: RemovedObject[];
   /**
    * Provide the SECTION REV-LOG for an exhibit at publish time (Archie-aef4 — the collab exchange
    * leg). When it returns a non-empty log, the exhibit's tree carries
@@ -613,6 +613,9 @@ async function isWaitedFor(src: JsonSource, slug: string, isUnwritten: (id: stri
   const items = manifest && Array.isArray(manifest.items) ? objectsFromManifest(manifest) : [];
   return items.length === 0 ? notWritten.some((e) => e.objects.length === 0) : items.some((o) => isUnwritten(o.id));
 }
+/** An item that went from an exhibit, or one of its files. `history`: the page of a note or a section on it, which goes also
+ *  when the item stays. Without that, a write keeps it: the file can be the only good copy of a note. */
+export interface RemovedObject { slug: string; objId: string; assetName?: string; originalName?: string; history?: string }
 /** Delete the history of each note that went from `slug` to another exhibit with its item: the index does not name it any
  *  more, and it holds old wordings. Only when another exhibit has every version that the file has. A note that no exhibit has
  *  could not be read in this browser, and then the file can be the only good copy. */
@@ -1326,7 +1329,12 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     if (isUnwritten(r.slug, r.objId)) { waiting.push({ slug: r.slug, objId: r.objId }); continue; }
     const exDir = await getDirOptional(root, r.slug);
     if (!exDir) continue;
-    const kept = library.exhibits.find((e) => e.slug === r.slug)?.objects ?? [];
+    const now = library.exhibits.find((e) => e.slug === r.slug), kept = now?.objects ?? [];
+    const [, layer, id] = /^(annotations|structure)\/history\/([^/]+)\.json$/.exec(r.history ?? "") ?? [];
+    if (now && id !== undefined) {
+      const has = layer === "annotations" ? logsBySlug[r.slug]!.some((v) => v.logicalId === id) : (await opts.getStructure?.(now.id, r.slug) ?? []).some((v) => localSectionId(v.logicalId) === id);
+      if (!has) await own.removeListed(r.slug, (path) => path === r.history);
+    }
     if (!kept.some((o) => o.id === r.objId)) {
       const canvasDir = await getDirOptional(exDir, "canvas");
       if (canvasDir) await removeIfExists(canvasDir, r.objId);

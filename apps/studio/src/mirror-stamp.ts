@@ -96,6 +96,10 @@ export async function holdsSavedLibrary(fs: Filesystem): Promise<"yes" | "no" | 
   return await isWebsite(fs) ? "unsure" : "yes";
 }
 
+/** Is it a copy for visitors, as a website or as one file? It lacks what a join needs. */
+export const isForVisitors = async (fs: Filesystem): Promise<boolean> =>
+  await isWebsite(fs) || (await readFolderMarker(fs) !== null && await holdsSavedLibrary(fs) === "no");
+
 /** Write the generation token into the bound folder. False = the folder did not take it (a backend without a
  *  writable root file, or a transient); the mirror itself is unaffected, and the folder keeps its old token. */
 export async function writeMirrorToken(fs: Filesystem, token: string): Promise<boolean> {

@@ -82,6 +82,7 @@
     recents,
     onopenfile,
     onopenfolder,
+    onaddcopy,
     takelibrary,
     goOn,
     onopenrecent,
@@ -154,6 +155,8 @@
     onopenfile: () => void;
     /** Absent where the browser cannot open a folder. */
     onopenfolder?: (() => void) | undefined;
+    /** Add the library of a colleague to this one. */
+    onaddcopy: () => void;
     /** Were these dropped or chosen files a library? App then opened it, or said what to do. */
     takelibrary: (files: File[]) => Promise<boolean>;
     /** The place where the last visit stopped. */
@@ -255,6 +258,7 @@
   const libraryActs = $derived<MenuAct[]>([
     { label: "Open a library file…", run: onopenfile, disabled: bindingBusy || readOnly },
     ...(onopenfolder ? [{ label: "Open a library folder…", run: onopenfolder, disabled: bindingBusy || readOnly }] : []),
+    { label: "Add a colleague’s copy…", run: onaddcopy, disabled: bindingBusy || readOnly },
     ...(recents.length > 0 ? [{ label: recentsOpen ? "Close recent libraries" : "Recent libraries…", run: toggleRecents }] : []),
     ...(binding.kind !== "unbound" ? [{ label: `Stop saving to this ${binding.kind}`, run: onclose, disabled: bindingBusy || readOnly }] : []),
     { label: "Library details…", run: () => (rightsOpen = true) },

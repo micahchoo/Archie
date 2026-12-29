@@ -7,7 +7,7 @@
 //
 // Not a second library beside the first (ADR-0027): that copies every picture that is here already.
 import {
-  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asExhibitId, isBundledExample, isNotFound, libraryToWorking, readStructureReport, toWorkingAddresses, writeAnnotations, writeStructure,
+  ASSET_PREFIX, AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asExhibitId, isBundledExample, isNotFound, libraryToWorking, localSectionId, objIdFromCanvasId, readStructureReport, targetSource, toWorkingAddresses, writeAnnotations, writeStructure,
   type AnnotationLog, type FsDirectory, type Filesystem, type LoadedLibrary, type SectionLog,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
@@ -15,7 +15,7 @@ import { MEDIA_DIRS } from "./asset-store.js";
 import { copyMediaFrom, eachOf } from "./media-files.js";
 import type { Removal } from "./binding.js";
 import { addressesInStore } from "./exhibit-addresses.js";
-import { planJoin, type JoinPlan, type JoinSide } from "./library-join.js";
+import { planJoin, type JoinPlan, type JoinSide, type Thing } from "./library-join.js";
 import { filesOf, logsOf, pathsIn, peaksOf, readNotes, readText, removePaths, withNames, writeText, type OpenLibrary } from "./move-content.js";
 import { openLibraryId } from "./open-library.js";
 import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
@@ -54,7 +54,7 @@ export class CannotJoinError extends Error { override name = "CannotJoinError"; 
 export class ChangedSinceError extends CannotJoinError { override name = "ChangedSinceError"; }
 /** The act is stored and cannot be brought to its end here. This page may not write any more: the next start ends it. */
 export class UnfinishedJoinError extends Error { override name = "UnfinishedJoinError"; }
-const NO_ROOM = "There is not enough free space for what comes. Nothing was changed. Free some space, then try again.";
+const noRoom = (what: string) => `There is not enough free space ${what}. Nothing was changed. Free some space, then try again.`;
 const isFull = (e: unknown): boolean => (e as Error | null)?.name === "QuotaExceededError";
 
 // --- the two sides ------------------------------------------------------------------------------------------------
@@ -118,7 +118,21 @@ export async function previewJoin(incoming: Incoming, meta: LibraryMeta, you: Op
   const project = await residentProjectDir(false);
   if (!project) throw new CannotJoinError("This browser keeps nothing, so a library can't be added here.");
   const [here, there] = await Promise.all([readSide(project, meta), readThere(incoming)]);
-  return planJoin(here, there, { base: BASE, you: you(), isFree: await freeAddresses(there, inFolder) });
+  const plan = planJoin(here, there, { base: BASE, you: you(), isFree: await freeAddresses(there, inFolder) });
+  return { ...plan, lacks: (await lacking(plan, there, incoming.fs)).map(({ path: _, ...item }) => item) };
+}
+
+/** The items that come and whose picture or recording is not in the other library. It says so to nobody by itself. */
+async function lacking({ media }: JoinPlan, there: JoinSide, fs: Filesystem): Promise<(Thing & { path: string })[]> {
+  const root = await fs.root(), found: (Thing & { path: string })[] = [];
+  await eachOf(media, async ({ item, from, to }) => {
+    const { source, label } = there.meta.exhibits.find((e) => e.slug === from)!.objects.find((o) => o.id === item)!;
+    if (!source.startsWith(ASSET_PREFIX)) return;
+    const path = `${from}/${MEDIA_DIRS[0]}/${source.slice(ASSET_PREFIX.length)}`, [slug, dir, name] = path.split("/") as [string, string, string];
+    const size = await root.getDirectory(slug).then((d) => d.getDirectory(dir)).then((d) => d.getFile(name)).then((f) => f.size()).catch(() => 0);
+    if (size === 0) found.push({ title: label, exhibit: to, item, path });
+  });
+  return found;
 }
 
 // --- what is written ----------------------------------------------------------------------------------------------
@@ -275,7 +289,7 @@ export function joinLibrary(incoming: Incoming, library: OpenLibrary, inFolder: 
     const joining: Joining = { library: next, pages, gone: [], end: { changed, filled: [...new Set(plan.media.map((m) => m.to))], left: [] } };
     const back: Joining = {
       library: now, pages: was, gone: [...media.filter((path) => !cameHere.has(path.split("/")[1]!)), ...[...cameHere].map((slug) => `exhibits/${slug}`)],
-      end: { changed: changed.filter((slug) => !cameHere.has(slug)), filled: [], left: [...left, ...[...cameHere].map((slug) => ({ slug }))] },
+      end: { changed: changed.filter((slug) => !cameHere.has(slug)), filled: [], left: [...left, ...changed.filter((slug) => !cameHere.has(slug)).flatMap((slug) => historiesOf(plan.joined, here, slug)), ...[...cameHere].map((slug) => ({ slug }))] },
     };
     const missing: string[] = [];
     try {
@@ -285,16 +299,25 @@ export function joinLibrary(incoming: Incoming, library: OpenLibrary, inFolder: 
         for (const { from, to: slug } of plan.media.filter((m, i, all) => all.findIndex((o) => o.from === m.from && o.to === m.to) === i)) {
           missing.push(...await copyMediaFrom(source, project, from, { slug, name: (sub, own) => to.get(`exhibits/${slug}/${sub}/${own}`)?.split("/").at(-1) ?? null }));
         }
+        for (const { path } of await lacking(plan, there, incoming.fs)) if (!missing.includes(path)) missing.push(path);
       }
       assertMayPersist(); // the media can take minutes
       await make(project, joining, { ...back, gone: [] });
     } catch (e) {
       if (!(e instanceof UnfinishedJoinError)) await endUncounted(project);
-      throw isFull(e) ? new CannotJoinError(NO_ROOM, { cause: e }) : e;
+      throw isFull(e) ? new CannotJoinError(noRoom("for what comes"), { cause: e }) : e;
     }
     library.show(next, true);
     return { ...joining.end, plan, missing, back, after: { library: next, logs: await logsAt(project, next, changed) } };
   });
+}
+/** The pages of the notes and sections that came to an exhibit: an Undo has to take them out of a linked folder by name,
+ *  because a save keeps the history of a note that the library has not (ADR-0029). */
+function historiesOf(joined: JoinSide, here: JoinSide, slug: string): Removal[] {
+  const had = new Set<string>([...here.logs[slug] ?? [], ...here.sections[slug] ?? []].map((v) => v.logicalId)), found = new Map<string, Removal>();
+  for (const v of joined.logs[slug] ?? []) if (!had.has(v.logicalId)) found.set(v.logicalId, { slug, objId: objIdFromCanvasId(targetSource(v)), history: `annotations/history/${v.logicalId}.json` });
+  for (const v of joined.sections[slug] ?? []) if (!had.has(v.logicalId)) found.set(v.logicalId, { slug, objId: v.objectId, history: `structure/history/${localSectionId(v.logicalId)}.json` });
+  return [...found.values()];
 }
 function removalsOf(meta: LibraryMeta, slug: string, item: string): Removal[] {
   const [assets, , originals] = MEDIA_DIRS, object = meta.exhibits.find((e) => e.slug === slug)!.objects.find((o) => o.id === item)!;
@@ -312,7 +335,7 @@ export function undoJoin(joined: Joined, library: OpenLibrary): Promise<EndedMov
       throw new ChangedSinceError("You changed something after the other library was added, so Archie can't undo that any more. Nothing was changed.");
     const forward: Joining = { library: now, pages: {}, gone: [], end: joined };
     for (const path of Object.keys(back.pages)) forward.pages[path] = await readText(project, path);
-    try { await make(project, back, forward); } catch (e) { throw isFull(e) ? new CannotJoinError(NO_ROOM, { cause: e }) : e; }
+    try { await make(project, back, forward); } catch (e) { throw isFull(e) ? new CannotJoinError(noRoom("to undo this"), { cause: e }) : e; }
     library.show(back.library, true);
     return back.end;
   });

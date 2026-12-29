@@ -3,14 +3,14 @@ import type { JoinPlan } from "./library-join.js";
 import { joinLines, joinedMessage, overMessage } from "./join-question.js";
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
-  changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, deleted: 0, back: 0 },
-  review: { notes: 0, sections: 0 }, sections: 0, filled: [], differs: [], hidden: [], waits: [], ...more,
+  changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
+  review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], waits: [], ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));
 
 it("says what is new, and names the exhibits in a list", () => {
-  expect(lines({ media: media(3), exhibits: [{ title: "Maps", exhibit: "maps" }], notes: { came: 1, changed: 0, deleted: 0, back: 0 } }))
+  expect(lines({ media: media(3), exhibits: [{ title: "Maps", exhibit: "maps" }], notes: { came: 1, changed: 0, back: 0 } }))
     .toEqual([{ text: "New in your library: 1 exhibit, 3 items and 1 note.", list: ["Exhibit “Maps”"] }]);
 });
 it("names items that somebody can have removed on purpose: a few in the line, many in a list", () => {
@@ -23,15 +23,28 @@ it("lists each detail that it fills, also of the library", () => {
   expect(lines({ filled })).toEqual([{ text: "3 empty details are filled in.", list: ["“Choir”: description, credit", "The library: license"] }]);
 });
 it("says what waits, what does not come, and why", () => {
-  expect(lines({ review: { notes: 2, sections: 1 } })[0]!.text).toBe("You both changed 2 notes and 1 section. They wait in Review, where you choose.");
+  expect(lines({ review: { notes: 2, sections: 1, in: ["maps"] } })[0]!.text).toBe("You both changed 2 notes and 1 section. They wait in Review, in the exhibit “MAPS”, where you choose.");
+  expect(lines({ review: { notes: 1, sections: 1, in: ["a", "b"] } })[0]!.text).toContain("in the exhibits “A” and “B”");
+  expect(lines({ review: { notes: 5, sections: 0, in: ["a", "b", "c", "d"] } })[0]).toMatchObject({ text: expect.stringContaining("in 4 exhibits"), list: ["“A”", "“B”", "“C”", "“D”"] });
   expect(lines({ leftOut: [{ title: "New", why: "items are here" }], waits: [{ title: "Choir", item: "1", exhibit: "a", text: "odd", why: "x" }] })).toEqual([
     { text: "The exhibit “New” does not come: all its items are in other exhibits here.", mark: true },
     { text: "1 note or section does not come: its picture was turned, and its place can't be turned with it.", list: ["“Choir” in “A”: odd"], mark: true },
   ]);
 });
 it("the line after it counts the same, and its end names the copy", () => {
-  expect(joinedMessage(plan({ media: media(1), review: { notes: 1, sections: 0 }, filled: [{ title: "", fields: ["credit"] }] }), "bo.archie.zip")).toBe("Added “bo.archie.zip”: 1 item and 1 filled detail. 1 note waits in Review.");
-  expect(joinedMessage(plan({ notes: { came: 0, changed: 1, deleted: 0, back: 0 } }), "bo")).toBe("Added “bo”.");
+  expect(joinedMessage(plan({ media: media(1), review: { notes: 1, sections: 0, in: ["maps"] }, filled: [{ title: "", fields: ["credit"] }] }), "bo.archie.zip", () => "Maps")).toBe("Added “bo.archie.zip”: 1 item and 1 filled detail. 1 note waits in Review, in the exhibit “Maps”.");
+  expect(joinedMessage(plan({ notes: { came: 0, changed: 1, back: 0 } }), "bo", String)).toBe("Added “bo”.");
   expect(overMessage("bo", null)).not.toContain("file");
   expect(overMessage("bo", "mill.archie.zip")).toContain("is in the file “mill.archie.zip”.");
+});
+it("names what goes, what changes, what leaves the gallery, and an item without its file", () => {
+  const section = (title: string) => ({ title, exhibit: "maps", section: true as const });
+  expect(lines({ gone: [{ title: "Choir", exhibit: "maps", item: "1", note: "It is old" }], changed: [section("Third")], unlisted: [{ title: "Plans", exhibit: "p" }], lacks: [{ title: "Choir", exhibit: "maps", item: "1" }] })).toEqual([
+    { text: "The note “It is old” in “MAPS” goes, because it was deleted there.", mark: true },
+    { text: "The section “Third” in “MAPS” gets the newer version from there." },
+    { text: "Not in the public gallery after this, as it is there: “Plans”.", mark: true },
+    { text: "“Choir” comes without its picture or recording: it is missing there.", mark: true },
+  ]);
+  const many = lines({ gone: ["A", "B", "", "D"].map(section) })[0]!;
+  expect(many).toEqual({ text: "4 sections go, because they were deleted there.", list: ["The section “A” in “MAPS”", "The section “B” in “MAPS”", "A section without a title in “MAPS”", "The section “D” in “MAPS”"], mark: true });
 });

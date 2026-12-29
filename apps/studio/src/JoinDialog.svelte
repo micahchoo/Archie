@@ -52,7 +52,7 @@
       <p role="alert">{found}</p>
     {:else}
       {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
-      <p>{found.changes ? "Your exhibits, items and notes stay. This changes:" : `Everything that can come from “${name}” is in your library already.`}</p>
+      <p>{found.changes ? "Your exhibits and items stay. This changes:" : `Everything that can come from “${name}” is in your library already.`}</p>
       {#if lines.length > 0}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
         <ul class="lines" tabindex="0" aria-label="What changes">
@@ -65,7 +65,7 @@
         </ul>
       {/if}
       {#if found.changes}
-        <p>You can undo this until you change something.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
+        <p>You can undo this until you change something, or close or reload the page.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
         {#if copy !== null}<p role="status">Your library is saved in “{copy}”.</p>{/if}
       {/if}
     {/if}
@@ -83,7 +83,12 @@
 <style>
   .dialog { display: flex; flex-direction: column; width: min(34rem, calc(100vw - var(--space-8))); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; font-family: var(--font-ui); overflow-wrap: anywhere; }
   p { margin: 0 0 var(--space-3); }
-  .lines { flex: none; max-height: 40dvh; overflow-y: auto; margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+  /* The shadow at an edge says that there is more behind it: the two covers move with the text, and the shadows do not. */
+  .lines { flex: none; max-height: 40dvh; overflow-y: auto; background:
+    linear-gradient(var(--surface-canvas-raised) 40%, transparent) top / 100% 2.5rem no-repeat local,
+    linear-gradient(transparent, var(--surface-canvas-raised) 60%) bottom / 100% 2.5rem no-repeat local,
+    linear-gradient(color-mix(in srgb, var(--ink-canvas-primary) 28%, transparent), transparent) top / 100% 0.75rem no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--ink-canvas-primary) 28%, transparent)) bottom / 100% 0.75rem no-repeat scroll; margin: 0 0 var(--space-3); padding: 0; list-style: none; }
   .lines > li { padding: var(--space-2) 0; border-top: 1px solid var(--border-canvas); }
   .mark { font-weight: 600; }
   summary { cursor: pointer; }

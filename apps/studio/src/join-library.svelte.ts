@@ -73,7 +73,7 @@ export function createJoin(deps: JoinDeps) {
   }
 
   function offer(joined: Joined, name: string, copy: string | null): void {
-    const message = joinedMessage(joined.plan, name), library = openLibraryId(), noted = deps.lib.noteChanges;
+    const message = joinedMessage(joined.plan, name, (slug) => deps.lib.meta.exhibits.find((e) => e.slug === slug)?.title || "Untitled exhibit"), library = openLibraryId(), noted = deps.lib.noteChanges;
     const asJoined = () => deps.lib.noteChanges === noted && isAsJoined(deps.lib.meta, joined);
     let over = $state(false), undoing = $state(false);
     const end = () => { if (over) return; over = true; stop(); deps.tellUntilClosed(overMessage(name, copy)); };

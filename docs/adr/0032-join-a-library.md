@@ -49,6 +49,11 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
    A section that shares no version, because a copy has no history, is compared by its content. If a version here has the
    same content, nothing comes. If not, both versions wait for Review, where "Keep both" makes two sections. A section
    that is only on one side stays.
+   A section can also be newer in the library than in its history: a page that closes with the cursor in it stores the
+   words in `library.json` only. And after a crash the history can be the newer one, because it is written first. No date
+   tells which. So what they say decides (`catchUp` in `structure-reconcile.ts`): words, and a list of sections, that the
+   history never had are the newest and become a version; all others are old, and the history stands. The same runs when
+   Studio opens an exhibit.
 8. **Details: one's own stay, and an empty field takes the colleague's.** This is for title, description, credit, date and
    tags of items, exhibits and the library. A field that somebody emptied on purpose can hold something private. So the
    question counts what it fills, and a closed list names each field of each item. The line after the join counts them
@@ -87,9 +92,18 @@ Only the addresses can differ, because each keeps its own.
   none of it, and the next start ends it (`stopped-join.ts`). If that start cannot end it, it opens nothing and says why:
   a session on half of a join would write over the other half. That screen tries again, or saves the joined library as one
   file (`stopped-join-copy.ts`), so nobody is locked out.
+- **The reader waits for the end of a join**, or of its Undo, as it does for a move and a turn (`whole-library.ts` in the
+  viewer): as long as `joining.json` is there and whole, the stores can have a part of it only.
 - **Undo writes what was there, by the same way.** It is exact. So it is not offered any more when something in the library,
   or a note, changed since. The question says so before the act and can save a copy of the library first. When the Undo
-  ends, the page says that, and names the copy.
+  ends, the page says that, and names the copy. **A reload ends it too**, and the question says that. What it needs is every
+  changed page as it was, and the proof that nothing changed since. To store both, and to drop them at the first change
+  in any tab, is a second record with its own stops. The copy of the library does the same for longer.
+- **A linked folder gets by name what an Undo takes out of the history.** A save keeps the history of a note that the
+  library has not, because that file can be the only good copy (ADR-0029). Here Archie knows that it is not. The rest of
+  the proof stays: only a file on the list of own files goes, and only when nobody changed it.
+- **The question names what goes and what changes**: each note and section that goes, each section with another text, each
+  exhibit that leaves the gallery, and each item that comes without its file. What both changed counts once, for Review.
 - **The places of notes come to the address that Studio uses first** (`readThere` in `join-store.ts`), then the ids, then the plan.
 
 ## Prior art

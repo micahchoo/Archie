@@ -32,9 +32,9 @@ type Noted = "linked" | "unlinked" | "file-stuck";
 const FILE_ANSWERS_MS = 2_000;
 
 /** Something the author deleted that the bound folder may still have. No `objId` = the whole exhibit. */
-export interface Removal { slug: string; objId?: string; assetName?: string; originalName?: string }
+export interface Removal { slug: string; objId?: string; assetName?: string; originalName?: string; /** The page of a note or a section on `objId`. */ history?: string }
 const isRemoval = (r: Partial<Record<keyof Removal, unknown>> | null): boolean =>
-  typeof r?.slug === "string" && [r.objId, r.assetName, r.originalName].every((v) => v === undefined || typeof v === "string");
+  typeof r?.slug === "string" && [r.objId, r.assetName, r.originalName, r.history].every((v) => v === undefined || typeof v === "string");
 
 /** The binding as it is stored. Its removals are for the folder that this same record describes. */
 export interface StoredBinding extends Binding {
