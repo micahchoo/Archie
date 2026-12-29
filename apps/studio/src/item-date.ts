@@ -9,28 +9,54 @@ interface Dated { metadata?: readonly MetadataEntry[] | undefined }
 const MONTHS = ["jan(?:uary)?", "feb(?:ruary)?", "mar(?:ch)?", "apr(?:il)?", "may", "june?", "july?", "aug(?:ust)?", "sept?(?:ember)?", "oct(?:ober)?", "nov(?:ember)?", "dec(?:ember)?"];
 const MONTH = `\\b(${MONTHS.join("|")})\\b\\.?`;
 const DAY = "(\\d{1,2})(?:st|nd|rd|th)?\\b";
+const DAY_MONTH = new RegExp(`(?:\\b${DAY}\\s+(?:of\\s+)?)?${MONTH},?\\s*$`);
+const MONTH_DAY = new RegExp(`${MONTH}\\s+${DAY},?\\s*$`);
+const AFTER_YEAR = new RegExp(`^,?\\s+${MONTH}(?:\\s+${DAY})?`);
 const monthOf = (word: string) => MONTHS.findIndex((m) => new RegExp(`^${m}$`).test(word)) + 1;
+
+interface Read { year: number; month: number; day: number; /** Where it stands in the text. */ from: number; to: number }
+
+function readDate(t: string): Read | undefined {
+  const year = /(?<!\d)\d{4}(?!\d)/.exec(t);
+  if (!year) return undefined;
+  const at = year.index, end = at + 4, before = t.slice(0, at), after = t.slice(end);
+  const read = (month = 0, day = 0, from = at, to = end): Read =>
+    month >= 1 && month <= 12 ? { year: Number(year[0]), month, day: day <= 31 ? day : 0, from, to } : { year: Number(year[0]), month: 0, day: 0, from: at, to: end };
+  const iso = /^[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?!\d)/.exec(after);
+  if (iso) return read(Number(iso[1]), Number(iso[2] ?? 0), at, end + iso[0].length);
+  // "12/6/1899" is June or December, and nobody guesses which. "14.4.1899" can only be April.
+  const numbers = /(?<![\d./-])(?:(\d{1,2})([-/.]))?(\d{1,2})[-/.]$/.exec(before);
+  if (numbers) {
+    const [a, b] = [Number(numbers[1] ?? 0), Number(numbers[3])];
+    return !a || a > 12 || a === b ? read(b, a, numbers.index) : b > 12 ? read(a, b, numbers.index) : read();
+  }
+  // Next to the year, or it can be the month of another one ("1886 to May 1887").
+  const dayMonth = DAY_MONTH.exec(before);
+  if (dayMonth) return read(monthOf(dayMonth[2]!), Number(dayMonth[1] ?? 0), dayMonth.index);
+  const first = MONTH_DAY.exec(before);
+  if (first) return read(monthOf(first[1]!), Number(first[2] ?? 0), first.index);
+  const last = AFTER_YEAR.exec(after);
+  return last ? read(monthOf(last[1]!), Number(last[2] ?? 0), at, end + last[0].length) : read();
+}
 
 /** A number that grows with time: the first year, then the month and the day when they are clear. Undefined: no year. */
 export function dateKey(text: string): number | undefined {
   const t = text.toLowerCase();
   const bc = /(\d{1,4})\s*b\.?\s*c\b/.exec(t);
   if (bc) return -Number(bc[1]) * 10000;
-  const year = /(?<!\d)\d{4}(?!\d)/.exec(t);
-  if (!year) {
-    const century = /\b(\d{1,2})(?:st|nd|rd|th)\s+(?:century|c\.)/.exec(t);
-    return century ? (Number(century[1]) - 1) * 1_000_000 : undefined;
-  }
-  const before = t.slice(0, year.index), after = t.slice(year.index + 4);
-  const key = (month = 0, day = 0) => Number(year[0]) * 10000 + (month <= 12 ? month * 100 + (month && day <= 31 ? day : 0) : 0);
-  // "12/6/1899" is June or December. Only the order that starts with the year says which.
-  const iso = /^[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?!\d)/.exec(after);
-  if (iso) return key(Number(iso[1]), Number(iso[2] ?? 0));
-  // Next to the year, or it can be the month of another one ("1886 to May 1887").
-  const dayMonth = new RegExp(`(?:${DAY}\\s+(?:of\\s+)?)?${MONTH},?\\s*$`).exec(before);
-  if (dayMonth) return key(monthOf(dayMonth[2]!), Number(dayMonth[1] ?? 0));
-  const monthDay = new RegExp(`${MONTH}\\s+${DAY},?\\s*$`).exec(before) ?? new RegExp(`^,?\\s+${MONTH}(?:\\s+${DAY})?`).exec(after);
-  return monthDay ? key(monthOf(monthDay[1]!), Number(monthDay[2] ?? 0)) : key();
+  const date = readDate(t);
+  if (date) return date.year * 10000 + date.month * 100 + date.day;
+  const century = /\b(\d{1,2})(?:st|nd|rd|th)\s+(?:century|c\.)/.exec(t);
+  return century ? (Number(century[1]) - 1) * 1_000_000 : undefined;
+}
+
+/** The text with its date as 1961-04-14 or 1961-04, for a search: people write one day in many ways. A year alone, and a
+ *  date that is not clear, stay as they are. */
+export function isoDates(text: string): string {
+  const t = text.toLowerCase(), date = t.length === text.length ? readDate(t) : undefined;
+  if (!date?.month) return text;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${text.slice(0, date.from)}${date.year}-${two(date.month)}${date.day ? `-${two(date.day)}` : ""}${text.slice(date.to)}`;
 }
 
 /** The item's date as it was written, "" without one. A collection of another museum brings it as a field that is only called Date. */
