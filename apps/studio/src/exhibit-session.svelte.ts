@@ -19,6 +19,7 @@ import { openExhibitAnnotationsDir } from "./store.js";
 import { openLibraryId } from "./open-library.js";
 import { parkNotes, parkedNotes, unparkNotes } from "./parked-notes.js";
 import { enqueueSave, mayPersist } from "./save-queue.svelte.js";
+import { loadNotes } from "./stored-notes.js";
 
 export interface ExhibitSessionDeps {
   baseUrl: string;
@@ -44,6 +45,8 @@ export interface ExhibitSessionDeps {
  *  the post-swap view routing) so the WHOLE transition lands atomically from a subscriber's view. */
 export interface OpenRequest {
   slug: string;
+  /** The exhibit's items, so that a note at the address of a website shows on its item. */
+  objects?: readonly { id: string }[];
   /** Resolve the incoming exhibit's EAGER assets (the grid/rail thumb blob URLs) BEFORE the swap, so the
    *  overview paints resolved plates. The current object's canvas MASTER is minted separately, on-demand
    *  (App's `assets` store — masters-on-demand, Phase 1.2). App owns that store + the editor cursor; this
@@ -176,13 +179,13 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
         nextSession = deps.seedFor(req.slug)?.() ?? new AnnotationSession(deps.author);
       } else {
         nextDir = await openExhibitAnnotationsDir(req.slug);
-        nextSession = nextDir ? await AnnotationSession.load(nextDir, deps.author) : new AnnotationSession(deps.author);
+        nextSession = nextDir ? await loadNotes(nextDir, deps.author, req.slug, req.objects) : new AnnotationSession(deps.author);
         // Torn store (Issue 19): keep whatever pages survived, and say so. Otherwise the exhibit would only
         // look as if it had fewer notes.
         if (nextSession.loadCorruption.length > 0) deps.onLoadCorruption?.(req.slug, nextSession.loadCorruption);
         else if (nextDir && mayPersist()) {
           // What an earlier visit could not store. Without it here, the next save would drop it for good.
-          const parked = parkedNotes(req.slug);
+          const parked = parkedNotes(req.slug, req.objects);
           nextStored = new Set(nextSession.entries.map((r) => r.rev));
           if (parked.length > 0) nextSession.importChanges(parked);
         }

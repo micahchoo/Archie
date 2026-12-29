@@ -1,13 +1,15 @@
 // The notes of the whole library, for the cite palette and for every export (web publish, zip, folder).
 // Not in publish-flows: App calls this from the startup chunk, and publish-flows is loaded on demand.
-import { AnnotationSession, mapLimit, type AnnotationLog, type ClientId, type FsDirectory } from "@render/core";
+import { mapLimit, type AnnotationLog, type AnnotationSession, type ClientId, type FsDirectory } from "@render/core";
+import { loadNotes } from "./stored-notes.js";
 import { warnAnnotationPublishCorruption, type CorruptLogFinding } from "./publish-warnings.js";
 
 /** Exhibits read at the same time. Most of the wait is for storage. */
 const EXHIBITS_AT_ONCE = 8;
 
 export interface AllLogsRequest {
-  exhibits: readonly { id: string; slug: string }[];
+  /** With `objects`, a note at the address of a website is given at the one that Studio uses. */
+  exhibits: readonly { id: string; slug: string; objects?: readonly { id: string }[] }[];
   author: ClientId;
   /** The live session of `slug`, or null if that exhibit is not the open one. It also has the notes that are
    *  not stored yet. */
@@ -22,11 +24,11 @@ export interface AllLogsRequest {
 export async function loadAllLogs(req: AllLogsRequest): Promise<{ byId: Record<string, AnnotationLog>; damaged: CorruptLogFinding[] }> {
   const byId: Record<string, AnnotationLog> = {};
   const damaged: CorruptLogFinding[] = [];
-  const read = await mapLimit(req.exhibits, EXHIBITS_AT_ONCE, async ({ id, slug }) => {
+  const read = await mapLimit(req.exhibits, EXHIBITS_AT_ONCE, async ({ id, slug, objects }) => {
     const open = req.openSession(slug);
     if (open) return { id, slug, session: open };
     const dir = await req.openDir(slug);
-    return { id, slug, session: dir ? await AnnotationSession.load(dir, req.author) : null };
+    return { id, slug, session: dir ? await loadNotes(dir, req.author, slug, objects) : null };
   });
   // After all of them are read, because they do not end in library order.
   for (const { id, slug, session } of read) {

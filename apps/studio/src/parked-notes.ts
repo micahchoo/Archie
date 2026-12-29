@@ -6,7 +6,7 @@
 // Each revision has its own key, so a second parking, or one by another tab, adds and never replaces. The key
 // names the library too: the notes of a library that was replaced must not go into an exhibit of the same
 // address in the new one.
-import { AnnotationSession, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory } from "@render/core";
+import { AnnotationSession, toWorkingAddresses, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory } from "@render/core";
 import { openLibraryId } from "./open-library.js";
 import { readJson, safeGet, safeKeys, safeRemove, safeSet } from "./persisted.js";
 
@@ -53,18 +53,19 @@ export function keepParkedNotes(slug: string): () => void {
   return () => { for (const [key, value] of kept) if (value !== null) safeSet(key, value); };
 }
 
-/** What is parked for `slug`, in the order of the edits. */
-export function parkedNotes(slug: string): AnnotationRecord[] {
+/** What is parked for `slug`, in the order of the edits. `objects`: the items of the exhibit. With them, a note that was
+ *  parked at the address of a website comes back at the one that Studio uses, as the stored notes have it. */
+export function parkedNotes(slug: string, objects: readonly { id: string }[] = []): AnnotationLog {
   const parked = safeKeys(prefixFor(slug)).sort() // a revision id starts with its time
     .map((key) => readJson(key, isRecord)).filter((r): r is AnnotationRecord => r !== null);
-  return [...(readJson(oldKeyFor(slug), isLog) ?? []), ...parked];
+  return toWorkingAddresses([...(readJson(oldKeyFor(slug), isLog) ?? []), ...parked], slug, objects.map((o) => o.id));
 }
 
 /** Merge the parked records into the stored log. The merge skips every revision that did reach storage.
  *  Over a damaged store it does nothing and keeps the records parked: a merge writes the whole index
  *  again, which would drop the pages that could not be read. */
-export async function restoreParkedNotes(slug: string, dir: FsDirectory, author: () => ClientId, baseUrl: string): Promise<void> {
-  const records = parkedNotes(slug);
+export async function restoreParkedNotes(slug: string, dir: FsDirectory, author: () => ClientId, baseUrl: string, objects?: readonly { id: string }[]): Promise<void> {
+  const records = parkedNotes(slug, objects);
   if (records.length === 0) return;
   const session = await AnnotationSession.load(dir, author);
   if (session.loadCorruption.length > 0) return;

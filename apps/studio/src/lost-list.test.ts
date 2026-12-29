@@ -19,7 +19,7 @@ const exhibit = (slug: string, seedVersion?: number): ExhibitMeta =>
 const EXAMPLE = exhibit("example", 1);
 const MINE: LibraryMeta = { title: "Mine", exhibits: [EXAMPLE, exhibit("mine")] };
 const NOTE = "exhibits/mine/annotations/history/N.json", PICTURE = "exhibits/mine/assets/P-mine.png";
-const MARKER = '{"idScheme":2}';
+const MARKER = '{"idScheme":2,"notesAt":"https://archie.demo/"}';
 
 let opfs: ReturnType<typeof stubOpfs>, local: Map<string, string>;
 let shown: LibraryMeta | undefined, saves: number;

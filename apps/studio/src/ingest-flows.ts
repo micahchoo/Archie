@@ -7,7 +7,7 @@
 // an explicit IngestContext — store handles, reactive getters, and state setters — so nothing closes
 // over App's module scope. App constructs the context once and spreads the returned flows.
 import {
-  AnnotationSession, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
+  AnnotationSession, toWorkingAddresses, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
   mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
   readExifCaptureDate, mapLimit, writeStructure,
   type Filesystem, type FsDirectory,
@@ -1381,7 +1381,8 @@ export function createIngestFlows(ctx: IngestContext) {
   // `srcFs` is the tree the library was loaded from. Its media and section history are not in `loaded`.
   // Resolves to the media files that the source could not give. They are absent in the new library, so its
   // copy there must not be saved over.
-  async function replaceProjectFrom(loaded: LoadedLibrary, srcFs?: Filesystem): Promise<{ missing: string[] }> {
+  async function replaceProjectFrom(incoming: LoadedLibrary, srcFs?: Filesystem): Promise<{ missing: string[] }> {
+    const loaded = atWorkingAddresses(incoming);
     // Studio always has a current exhibit.
     if (loaded.library.exhibits.length === 0) throw new NotAnArchieLibraryError("That library has no exhibits, so there is nothing to open. Your library was not changed.");
     assertMayPersist();
@@ -1422,6 +1423,12 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     void removeOldLibraries().catch((e: unknown) => console.warn("[store] the replaced library could not all be removed; the next start tries again", e));
     return { missing };
+  }
+  /** The same library with each note at the address where Studio looks for it. Every opening comes through here. */
+  function atWorkingAddresses(loaded: LoadedLibrary): LoadedLibrary {
+    const logs = { ...loaded.logs };
+    for (const { slug, objects } of loaded.library.exhibits) if (logs[slug]) logs[slug] = toWorkingAddresses(logs[slug], slug, objects.map((o) => o.id));
+    return { ...loaded, logs };
   }
   /** Write all of a loaded library into the empty directory `dir`, in the layout of the store. */
   async function writeLibrary(dir: FsDirectory, loaded: LoadedLibrary, meta: LibraryMeta, srcFs?: Filesystem): Promise<string[]> {
