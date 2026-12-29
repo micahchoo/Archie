@@ -190,7 +190,7 @@ test("a list that was imported in one exhibit can be taken back after the person
   await page.locator("button.card").filter({ hasText: "1961 Choir" }).click();
   await page.getByRole("button", { name: "Add media" }).click();
   await page.getByRole("button", { name: "Import metadata…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Import metadata" }), said = page.getByText("Updated 1 item from your spreadsheet."), undo = page.getByRole("button", { name: "Undo", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Import metadata" }), said = page.getByText("Updated 1 item from your spreadsheet.", { exact: true }), undo = page.getByRole("button", { name: "Undo", exact: true });
   await dialog.locator("input[type=file]").setInputFiles({ name: "choir.csv", mimeType: "text/csv", buffer: Buffer.from("File name,Title\nIMG_0001.jpg,The choir\n") });
   await dialog.getByRole("button", { name: "Import 1 item" }).click();
   await expect(said).toBeVisible();

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { AnnotationSession, asClientId } from "@render/core";
-import { createExhibitLine, createUndoLine } from "./undo-line.svelte.js";
+import { createExhibitLine, createUndoLine, undone } from "./undo-line.svelte.js";
 import { createUndoWire } from "./undo-wire.js";
 
 it("offers the newest act that still has something to take back, and does not ask the older ones", () => {
@@ -84,4 +84,32 @@ it("after an Undo that left something, both lines say so until the next act, and
     await line.undo();
     expect([line.message, line.tells]).toEqual([null, false]);
   }
+});
+
+it("says what was undone, when it is, and nothing when it did not work", async () => {
+  const line = createUndoLine(() => true);
+  let done!: () => void;
+  line.offer({ message: () => "Moved 1 item.", undo: () => new Promise<boolean>((resolve) => { done = () => resolve(true); }) });
+  const going = line.undo();
+  expect(undone.said).toBe("");
+  done();
+  await going;
+  expect(undone.said).toBe("Undone: Moved 1 item.");
+  line.offer({ message: () => "Deleted 1 exhibit.", undo: async () => false });
+  await line.undo();
+  expect(undone.said).toBe("");
+
+  const session = new AnnotationSession(asClientId("alice")), wire = createUndoWire(() => session, () => {}), here = createExhibitLine(wire, () => true, () => {});
+  let hidden = true;
+  here.offer({ message: () => (hidden ? "Hidden from visitors." : null), undo: () => { hidden = false; } }); // it has no words when it is taken back
+  await here.undo();
+  expect(undone.said).toBe("Undone: Hidden from visitors.");
+  wire.createNote({ target: "https://example.org/canvas/1" });
+  await here.undoNewest();
+  expect(undone.said).toBe("Undone: note change.");
+  here.redo();
+  expect(undone.said).toBe("Redone: note change.");
+  here.offer({ message: () => "fails", undo: async () => false });
+  await here.undo();
+  expect(undone.said).toBe("");
 });

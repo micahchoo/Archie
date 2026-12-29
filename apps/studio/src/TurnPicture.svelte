@@ -6,7 +6,9 @@
   // “About this image”: turn it by a quarter. The notes turn with it (turn-picture.ts).
   import type { Quarter } from "@render/core";
   import { outlineIsBegun } from "@render/mount";
+  import { tick } from "svelte";
   import { scrimmed } from "./modality.svelte.js";
+  import { undone } from "./undo-line.svelte.js";
 
   let { mayWrite, onturn }: {
     mayWrite: () => boolean;
@@ -16,6 +18,14 @@
 
   let turning = $state(false);
   let problem = $state<string | null>(null);
+  // The Undo of a turn goes with its line, and the focus with it. It comes here, where the author can turn on.
+  let right: HTMLButtonElement, turned = false;
+  $effect(() => {
+    void undone.turn;
+    if (!turned) return;
+    turned = false;
+    void tick().then(() => { if (document.activeElement === document.body) right?.focus(); });
+  });
   async function turn(quarter: Quarter) {
     if (turning || !mayWrite()) return;
     if (outlineIsBegun()) {
@@ -26,6 +36,7 @@
     problem = null;
     try {
       problem = await onturn(quarter);
+      turned = problem === null;
     } catch (e) {
       console.error("[turn] it failed", e);
       problem = "That did not work. Reload the page, then try again.";
@@ -36,7 +47,7 @@
 
 <div class="turn">
   <button type="button" class="soft-btn" onclick={() => turn(-1)}>Turn left</button>
-  <button type="button" class="soft-btn" onclick={() => turn(1)}>Turn right</button>
+  <button type="button" class="soft-btn" bind:this={right} onclick={() => turn(1)}>Turn right</button>
 </div>
 <p class="problem" role="alert">{problem ?? ""}</p>
 {#if turning}

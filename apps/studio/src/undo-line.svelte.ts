@@ -9,8 +9,11 @@ import type { UndoWire } from "./undo-wire.js";
 export type Act = OtherAct & { kept?: () => string | null };
 
 /** One more after each Undo and Redo. A field is made again then ({#key}): the browser's own Undo in it remembers
- *  positions in a text that is no longer there, and would mix the two. */
-export const undone = $state({ turn: 0 });
+ *  positions in a text that is no longer there, and would mix the two. `said`: what was taken back, for a screen reader,
+ *  because the line only goes. App has the status. */
+export const undone = $state({ turn: 0, said: "" });
+const starts = () => { undone.turn += 1; undone.said = ""; };
+const says = (what: string, verb = "Undone") => { undone.said = `${verb}: ${what.replace(/\.?$/, ".")}`; };
 
 /** The library's acts. */
 export function createUndoLine(canWrite: () => boolean) {
@@ -34,6 +37,7 @@ export function createUndoLine(canWrite: () => boolean) {
       if (later) return void later.then(() => this.offer(act));
       acts = [...acts, act];
       quiet = false;
+      undone.said = ""; // it is no news any more
     },
     async undo() {
       const act = newest;
@@ -41,9 +45,10 @@ export function createUndoLine(canWrite: () => boolean) {
       acts = acts.filter((a) => a !== act);
       quiet = true;
       kept = null;
-      const wait = act.undo();
-      undone.turn += 1;
+      const what = act.message(), wait = act.undo();
+      starts();
       if ((await wait) === false) { acts = [...acts, act]; quiet = false; }
+      else says(what!);
       kept = act.kept?.() ?? null;
     },
     clear() { acts = []; kept = null; },
@@ -61,15 +66,14 @@ export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, chang
     return quiet || !canWrite() ? undefined : [...wire.others()].reverse().find((act) => !waiting.includes(act) && act.message() !== null);
   });
   async function take(act: Act | undefined, undo: () => void | Promise<void>) {
-    const before = wire.others().length;
+    const before = wire.others().length, what = act?.message();
     quiet = true;
     kept = null;
     const wait = undo();
-    undone.turn += 1;
-    if (wait) {
-      await wait;
-      if (wire.others().length === before) quiet = false; // it did not work
-    }
+    starts();
+    if (wait) await wait;
+    if (wait && wire.others().length === before) quiet = false; // it did not work
+    else if (what) says(what);
     kept = act?.kept?.() ?? null;
   }
   return {
@@ -78,6 +82,7 @@ export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, chang
     /** `later`: the act is in its place at once, and the line comes then. */
     offer(act: Act, later?: Promise<void>) {
       wire.offer(act);
+      undone.said = "";
       if (!later) { quiet = false; return; }
       waiting = [...waiting, act];
       void later.then(() => { waiting = waiting.filter((a) => a !== act); if (wire.others().includes(act)) quiet = false; });
@@ -91,10 +96,11 @@ export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, chang
     undoNewest() {
       if (wire.newest !== "notes") return canWrite() ? take(wire.newest ?? undefined, () => wire.undo()) : Promise.resolve();
       void wire.undo();
-      undone.turn += 1;
+      starts();
+      says("note change");
       return Promise.resolve();
     },
-    redo() { kept = null; wire.redo(); undone.turn += 1; },
+    redo() { if (!wire.canRedo) return; kept = null; wire.redo(); starts(); says("note change", "Redone"); },
     /** The line goes. ⌘Z still takes the act back, or it would skip it. */
     dismiss() { quiet = true; kept = null; },
     clear() { kept = null; wire.forgetOthers(); },
