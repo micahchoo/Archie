@@ -1,6 +1,6 @@
 // The record of a move that has not ended (move-content.ts, ADR-0031). This part is in the startup bundle, so it is only
 // what a start needs: the move itself comes when there is something to end.
-import { isNotFound, type FsDirectory, type Move } from "@render/core";
+import { isNotFound, type FsDirectory, type Move, type WorkingObjectMeta } from "@render/core";
 import { safeKeys } from "./persisted.js";
 import { residentProjectDir } from "./resident-store.js";
 import { mayPersist } from "./save-queue.svelte.js";
@@ -15,6 +15,10 @@ export interface Moving {
   gone: string[];
   /** The item of each note that goes with an item. */
   notes: Record<string, string>;
+  /** The items as they are in their new exhibit: a file whose name was taken there has another one. */
+  items: Record<string, WorkingObjectMeta>;
+  /** What else the same save changes, by the id of the exhibit. Null: the field goes. */
+  also: Record<string, Record<string, unknown>>;
   /** Of the move that this one takes back (`Mixed` in move-content.ts). */
   mixed: Record<string, string>;
 }

@@ -1,6 +1,6 @@
 // A move of an exhibit or of items, over the real store, save queue and library, in memory. The first test here is the
 // proof of ADR-0031: a page that stops after any single write leaves all of the old, or all of the new.
-import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClientId, asExhibitId, appendNewSection, canvasIdFor, mintLogicalId, sectionKey, writeStructure, type FsDirectory, type LogicalId, type Move } from "@render/core";
+import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClientId, asExhibitId, appendNewSection, canvasIdFor, libraryToWorking, loadLibrary, mintLogicalId, publishLibrary, readStructureReport, sectionKey, workingToLibrary, writeStructure, type AnnotationLog, type FsDirectory, type LogicalId, type Move } from "@render/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addressesInStore, isInUse } from "./exhibit-addresses.js";
 import { createExhibitSession } from "./exhibit-session.svelte.js";
@@ -198,11 +198,33 @@ describe("an exhibit gets another address", () => {
     expect(await stored()).toEqual(before);
   });
 
-  it("moves nothing when the device is full", async () => {
+  it("saved to a folder and opened again: each exhibit has its own notes, also one that took the first address", async () => {
+    const { lib } = await library();
+    const words = async (logs: Record<string, AnnotationLog>) => Object.fromEntries(Object.entries(logs).map(([slug, log]) => [slug, log.map((r) => r.rev).sort()]));
+    const letters = (await words({ x: await notesOf("letters") })).x, atlas = (await words({ x: await notesOf("atlas") })).x;
+    lib.patchExhibit("letters", { cover: "letters/assets-thumb/page-scan.jpg" }); // what a library that was opened has
+    await lib.persist();
+    await moveContent(RENAME, open(lib));
+    await moveContent([{ from: { slug: "atlas" }, to: { slug: "letters" } }], open(lib));
+    const logs = Object.fromEntries(await Promise.all(lib.meta.exhibits.map(async (e) => [e.id, await notesOf(e.slug)] as const)));
+    const folder = new MemoryFilesystem();
+    await publishLibrary(folder, workingToLibrary(lib.meta), (id) => logs[id]!, { getStructure: async (id, slug) => (await readStructureReport((await openExhibitStructureDir(slug))!, "working", asExhibitId(id))).log });
+    const opened = await loadLibrary(folder);
+    expect(opened.library.exhibits.map((e) => [e.id, e.title])).toEqual([["post", "Letters"], ["letters-2", "Letters 2"], ["letters", "Atlas"]]);
+    expect(await words(opened.logs)).toMatchObject({ post: letters, letters: atlas });
+    const files = await textsIn(await folder.root());
+    expect(JSON.stringify(files)).not.toMatch(/ex-letters|ex-atlas/);
+    expect(JSON.parse(files["exhibits.json"]!).exhibits[0].cover).toMatch(/^post\//);
+    const meta = libraryToWorking(opened.library);
+    expect(meta.exhibits[2]!.summary).toContain("archie:post/#/o/page");
+    expect(["post", "letters"].map((slug) => isInUse(meta.exhibits, slug))).toEqual([true, true]);
+  });
+
+  it("moves nothing when the device is full, and says so", async () => {
     const { lib } = await library(), before = await stored(), meta = lib.meta;
     let writes = 0;
     on = (change) => { if (change.startsWith("fill") && ++writes > 9) throw new DOMException("full", "QuotaExceededError"); };
-    await expect(moveContent(RENAME, open(lib))).rejects.toThrow("full");
+    await expect(moveContent(RENAME, open(lib))).rejects.toThrow(/not enough free space.*Nothing was changed/);
     expect(await stored()).toEqual(before);
     expect(lib.meta).toBe(meta);
   });
@@ -236,14 +258,25 @@ describe("while a move has not ended", () => {
     expect((await finishMoves())!.sort()).toEqual(["atlas", "post"]);
     expect(JSON.stringify(await stored())).not.toMatch(/archie:letters[/)]/);
   });
-  it("an edit of the library with the old address, kept by the page that stopped, does not put that address back", async () => {
-    const old = createLibraryStore({ exhibits: [] });
-    await stopped();
-    await loadLibraryMeta();
-    parkLibrary(old.meta);
-    expect(parkedLibrary()).not.toBe(null);
+  it.each([["exhibit", RENAME], ["item", PAGE]])("an edit that the page could not store any more goes along (%s)", async (what, moves) => {
+    const { lib } = await library();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const also = (meta: LibraryMeta) => (what === "exhibit" ? meta : { ...meta, exhibits: meta.exhibits.map((e) => (e.slug === "letters" ? { ...e, sections: [] } : e)) });
+    let saved = false;
+    on = (change) => {
+      if (saved) throw new Error("the page is gone");
+      if (!(saved = change.startsWith("fill") && change.endsWith("library.json"))) return;
+      // As App does when a page closes: this edit is nowhere else.
+      parkLibrary({ ...lib.meta, title: "Edited", exhibits: lib.meta.exhibits.map((e) => (e.slug === "letters" ? { ...e, summary: "New words, [here](archie:letters/#/o/page)" } : e)) });
+    };
+    await moveContent(moves, open(lib), { also });
+    newPage();
     await finishMoves();
-    expect(parkedLibrary()).toBe(null);
+    const stored = (await loadLibraryMeta())!, edited = parkedLibrary()!;
+    expect(edited.title).toBe("Edited");
+    const [letters, ...others] = edited.exhibits, [was, ...rest] = stored.exhibits;
+    expect(others).toEqual(rest);
+    expect(letters).toEqual({ ...was, summary: `New words, [here](archie:${what === "exhibit" ? "post" : "letters-2"}/#/o/page)` });
   });
   it("a tab that may not write leaves it alone", async () => {
     await stopped();

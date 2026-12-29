@@ -21,7 +21,7 @@ edited one of those notes meanwhile, that note would have a conflict that nobody
 3. **One pure function decides what changes**, `readdressLog` and `readdressText` in `spine/readdress.ts`. An address
    matches whole: a move of `letters` does not touch `letters-2`. The moves of one call are made at once, not one
    after the other.
-4. **An exhibit keeps its `id`, and an item keeps its `id`.** So a new exhibit must not get an address `x` while an
+4. **An exhibit keeps its `id` in the library of this browser, and an item keeps its `id` everywhere.** So a new exhibit must not get an address `x` while an
    exhibit has the id `ex-x`. An exhibit that moves may have such an address, because it brings its own id.
 5. **It is stored with one save that counts.** The new place is written completely, then `library.json` is saved once,
    then the links of other exhibits change and the old place goes. A file in the library's own directory says before the
@@ -36,7 +36,11 @@ edited one of those notes meanwhile, that note would have a conflict that nobody
   the local library with `readdressLog`, and then joins. A log that is joined without this puts notes at an address that
   does not exist here.
 - **A file does not keep the id of an exhibit.** `loadLibrary` gives an opened exhibit its address as its id. So two copies
-  of an exhibit are known by an item that both have, and not by the id of the exhibit.
+  of an exhibit are known by an item that both have, and not by the id of the exhibit. Nothing that is stored has the old
+  id after that: notes, links and the import freshness go by address, and `chosenCover` makes the cover again.
+- **An edit that a closing page could not store** (`parked-library.ts`) has the old address and no other copy. It goes along.
+- **A full device shows only when a write fails.** `navigator.storage.estimate` gives a fixed number in Chromium. So a move
+  does not ask it. The failed write takes the move back, and the person hears that nothing was changed.
 - **"The same `rev`" is not "the same content" any more.** Each place that compares by `rev`:
 
   | Place | What it would do | What happens now |
