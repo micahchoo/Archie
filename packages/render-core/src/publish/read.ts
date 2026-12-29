@@ -2,6 +2,7 @@
 // the byte SOURCE (JsonSource: fs walk or HTTP) and an optional note TRANSFORM (portable's blob rewrite).
 
 import { readyForShapes } from "../geometry/shapes-on-demand.js";
+import { withParts } from "../geometry/section-part.js";
 import { objectsFromManifest, canvasIdMap, sectionsFromManifest, annotationsFromManifest } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
@@ -283,7 +284,7 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
   const manifest = await src.get<IIIFManifest>(`${slug}/manifest.json`);
   const objects0 = objectsFromManifest(manifest);
   const canvasIdByObject = canvasIdMap(manifest);
-  const sections = sectionsFromManifest(manifest);
+  const sections = await withParts(sectionsFromManifest(manifest));
 
   // Issue 23: an OPTIONAL authored layer that FAILED to load (5xx / torn JSON — a `FailedReadError`, not a
   // genuine 404-absent) must NOT be silently rendered as "no data". Each optional read catches

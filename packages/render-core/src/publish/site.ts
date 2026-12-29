@@ -28,6 +28,7 @@ import { rightsFromIIIF } from "../iiif/rights.js";
 import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
 import type { AnnotationLike } from "../geometry/selector.js";
 import { readyForShapes } from "../geometry/shapes-on-demand.js";
+import { withParts } from "../geometry/section-part.js";
 import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, withoutPixelUnit, type SelectorScale } from "../geometry/rescale.js";
 import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.js";
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
@@ -1076,6 +1077,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
         }),
       };
     }
+    if (manifestExhibit.sections) manifestExhibit = { ...manifestExhibit, sections: await withParts(manifestExhibit.sections) };
     // SELECTOR RESCALE, half 1 of 2 (Archie-4b0a): a Section's `start` is a media fragment in the SAME
     // image-pixel space as a note selector (`model.ts:245` — `xywh=…` for an image object, `t=…` for
     // AV), and it becomes the Range's `start` id + FragmentSelector in the manifest

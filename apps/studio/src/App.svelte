@@ -49,7 +49,7 @@
   import type { CorruptLogFinding } from "./publish-warnings.js";
   import type { Filesystem } from "@render/core";
   import {
-    asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
+    asClientId, shownPart, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, smallPicture, thumbnailUrl,
     tagsOf, commentAs, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     shownKeys,
@@ -1752,7 +1752,7 @@
     void epochTick; // re-derive when the log changes (the epoch tick bridges the signals atom)
     return undoWire.notes().filter((r) => !r.deleted).map((r) => {
       const objectId = (srcOf(r.target) ?? "").split("/canvas/")[1] ?? "";
-      const start = selectorValue(r);
+      const start = shownPart(selectorValue(r));
       const prose = commentOf(r);
       return { id: r.logicalId, objectId, ...(start ? { start } : {}), ...(prose.trim() ? { prose } : {}) };
     }).filter((n) => vs.OBJECTS.some((o) => o.id === n.objectId));

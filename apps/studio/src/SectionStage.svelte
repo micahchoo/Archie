@@ -7,7 +7,7 @@
  */
   // The item that the section at work shows, as a visitor sees it, and the controls that change it.
   import { tick, untrack } from "svelte";
-  import { formatClock, fragmentSelector, mediaFragmentValue, parseTimeFragment, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
+  import { formatClock, fragmentSelector, mediaFragmentValue, parseTimeFragment, shownPart, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
   import type { MarkerStyle, NativeFetch, SmallPicture } from "@render/mount";
   import type { ObjectMeta } from "./store.js";
   import { isAsset, ASSET_PREFIX } from "./store.js";
@@ -49,10 +49,11 @@
   const ready = $derived(media.ready && media.objectId === item?.id);
   const isAv = $derived(item?.mediaType === "sound" || item?.mediaType === "video");
   const kind = $derived(isAv ? "recording" : item?.tileSource?.kind === "xyz" ? "map" : "image");
+  const part = $derived((void ready, shownPart(section.start))); // a shape of another program is read when the notes are here
   const view = $derived.by(() => {
-    if (!section.start) return `Whole ${kind}`;
+    if (!part) return `Whole ${kind}`;
     if (!isAv) return `Part of the ${kind}, in the frame`;
-    const t = parseTimeFragment(section.start);
+    const t = parseTimeFragment(part);
     return t ? `${formatClock(t.start)} – ${formatClock(t.end ?? t.start)}` : "A moment";
   });
 
@@ -68,7 +69,7 @@
   const ALL = "xywh=0,0,1000000000,1000000000";
   let moved = $state(false); // by the author's hand, since the section's view was shown
   let atAll = $state(false);
-  const focus = $derived(setting && atAll ? ALL : (section.start ?? ALL));
+  const focus = $derived(setting && atAll ? ALL : (part ?? ALL));
   $effect(() => { void section.id; void section.start; void section.objectId; untrack(() => { moved = false; }); });
 
   function startSetting() {
@@ -103,9 +104,9 @@
   const notes = $derived(notesOn ? media.annotations : []);
   // The view, as a mark that nobody sees: the canvas tells where a mark is on the screen, and the frame goes there.
   const VIEW = "archie:section-view";
-  const viewMark = $derived<W3CAnnotation[]>(!section.start || isAv ? [] : [{
+  const viewMark = $derived<W3CAnnotation[]>(!part || isAv ? [] : [{
     "@context": "http://www.w3.org/ns/anno.jsonld", id: VIEW, type: "Annotation", body: [],
-    target: { type: "SpecificResource", source: media.canvasId, selector: fragmentSelector(section.start) },
+    target: { type: "SpecificResource", source: media.canvasId, selector: fragmentSelector(part) },
   } as unknown as W3CAnnotation]);
   const annotations = $derived((void drawn, [...notes, ...viewMark]));
   const HIDDEN: MarkerStyle = { fillOpacity: 0, strokeOpacity: 0, strokeWidth: 0 };
@@ -147,7 +148,7 @@
         {#if canChange}
           <button type="button" class="act" onclick={onchangeitem}>{!item ? "Choose an item" : kind === "image" ? "Change image" : "Change item"}</button>
         {/if}
-        {#if item && section.start}<button type="button" class="act quiet" onclick={() => set(null)}>Show whole {kind}</button>{/if}
+        {#if item && part}<button type="button" class="act quiet" onclick={() => set(null)}>Show whole {kind}</button>{/if}
       {/if}
       {#if ready && media.annotations.length > 0}
         <button type="button" class="act quiet" onclick={() => (notesOn = !notesOn)}>{notesOn ? "Hide notes" : `Show ${media.annotations.length === 1 ? "1 note" : `${media.annotations.length} notes`}`}</button>
@@ -166,7 +167,7 @@
           <AvEditorLazy.current bind:this={av} source={media.source} mediaType={item.mediaType} {slug} objectId={item.id}
             assetName={isAsset(item.source) ? item.source.slice(ASSET_PREFIX.length) : null}
             annotations={notes} marks={notesOn ? media.marks : []} purpose={setting ? "moment" : "play"} oncreate={onMoment}
-            section={{ title: section.title || `Section ${number}`, ...(section.start ? { start: section.start } : {}) }} />
+            section={{ title: section.title || `Section ${number}`, ...(part ? { start: part } : {}) }} />
         {:else}{@render loading(AvEditorLazy)}{/if}
       {/key}
     {:else}
