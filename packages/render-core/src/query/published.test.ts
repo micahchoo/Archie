@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { commentOfAnnotation, commentTextOf, tagsOfAnnotation, readingIdOf, transcriptTextOf, overlay, wholeObjectFlagOf, emphasisOf, emphasisModifiers } from "./published.js";
+import { commentOfAnnotation, commentTextOf, commentAs, tagsOfAnnotation, readingIdOf, transcriptTextOf, overlay, wholeObjectFlagOf, emphasisOf, emphasisModifiers } from "./published.js";
 import { ARCHIE_READING } from "../wadm/types.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 
@@ -28,6 +28,16 @@ describe("published-annotation accessors", () => {
     expect(commentTextOf({ body: { type: "TextualBody", value: "" } })).toBe("");
     expect(commentTextOf({ body: tag })).toBeUndefined();
     expect(commentTextOf({})).toBeUndefined();
+  });
+
+  it("commentAs: words that change keep the purpose they had, and those of a new note get `commenting`", () => {
+    const line = { type: "TextualBody" as const, value: "Helo", format: "text/plain", purpose: "supplementing" };
+    expect(commentAs({ body: line }, "Hello")).toEqual({ ...line, value: "Hello" });
+    expect(commentAs({ body: [{ ...line, value: "" }] }, "Hello")).toEqual({ ...line, value: "Hello" }); // emptied, and typed again
+    const own = { type: "TextualBody", value: "Hello", purpose: "commenting" };
+    expect(commentAs({ body: [{ type: "TextualBody", value: "", purpose: "supplementing" }] }, "Hello")).toEqual(own); // a moment that was marked by hand
+    expect(commentAs({ body: [line, { type: "TextualBody", value: "x", purpose: "commenting" }] }, "Hello")).toEqual(own); // its words are not the line
+    expect(commentAs({}, "Hello")).toEqual(own);
   });
 
   it("tagsOfAnnotation: purpose:tagging values, KEEPS empties (viewer parity, unlike filter.ts)", () => {

@@ -3,7 +3,7 @@
 // notify pulses, the importChanges re-baseline, session-following (history never crosses an
 // exhibit switch), and the ⌘Z / ⇧⌘Z matcher vocabulary.
 import { describe, it, expect, vi } from "vitest";
-import { AnnotationSession, asClientId, type AnnotationLog } from "@render/core";
+import { AnnotationSession, asClientId, commentAs, type AnnotationLog } from "@render/core";
 import { createUndoWire } from "./undo-wire.js";
 import { matches } from "./shortcuts.js";
 
@@ -498,5 +498,22 @@ describe("createUndoWire — a note with two versions", () => {
     expect(wire.notes()).toEqual([]);
     change.undo();
     expect(wire.conflicts()).toEqual([id]);
+  });
+
+  it("a corrected line of the captions stays a line: in both versions, in the chosen one, and through Undo and Redo", () => {
+    const line = (value: string) => ({ type: "TextualBody" as const, value, format: "text/plain", purpose: "supplementing" });
+    const session = new AnnotationSession(alice), other = new AnnotationSession(asClientId("bob"));
+    const id = session.createNote({ target: rect, body: line("Helo"), motivation: "supplementing" });
+    other.importChanges(session.entries);
+    other.editNote(id, { body: [commentAs(other.notes()[0]!, "Hello, all")] });
+    const wire = createUndoWire(() => session, () => {});
+    wire.editNote(id, { body: [commentAs(wire.notes()[0]!, "Hello")] });
+    wire.undo();
+    expect(wire.notes()[0]!.body).toEqual(line("Helo"));
+    wire.redo();
+    expect(wire.notes()[0]!.body).toEqual([line("Hello")]);
+    wire.importChanges(other.entries);
+    wire.keepVersion(id, wire.conflictHeads(id).find((h) => h.lastEditor === "bob")!.rev);
+    expect(wire.notes()[0]).toMatchObject({ motivation: "supplementing", body: [line("Hello, all")] });
   });
 });

@@ -51,4 +51,11 @@ test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt wi
   await editor.getByRole("button", { name: "Delete note" }).click();
   await expect(notes).not.toContainText("Goodbye now");
   expect(await save(".srt")).toEqual({ name: "clip.srt", cues: [{ start: 0.5, end: 1.5, text: "Hello there, corrected" }] });
+
+  // For a visitor the corrected line is still one of the captions: it plays on past its end.
+  await expectNoteSaved(page, "Hello there, corrected");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const reader = page.getByRole("dialog", { name: "Preview" }).locator("archie-viewer");
+  await reader.locator(".note-row", { hasText: "corrected" }).click();
+  await expect.poll(() => reader.locator("audio").evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(1.9);
 });

@@ -1,7 +1,7 @@
 // Gives the words that typing-draft.svelte.ts kept back to the note, section, reading or item that they were typed in.
 // Only over a text that they were typed over: when it is another one now, that one is newer and stays, and the person
 // is told and gets the words to copy. Apart from the rest, because hardly any start needs it.
-import { AnnotationSession, asClientId, asExhibitId, commentTextOf, localSectionId, readStructureReport, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
+import { AnnotationSession, asClientId, asExhibitId, commentAs, commentTextOf, localSectionId, readStructureReport, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
 import { hasParkedNotes, parkedNotes, parkNotes } from "./parked-notes.js";
 import { readJson, safeGet } from "./persisted.js";
 import { openExhibitAnnotationsDir, openExhibitStructureDirIfExists, type ExhibitMeta, type LibraryMeta } from "./store.js";
@@ -40,7 +40,7 @@ async function toNote(d: Draft, id: LogicalId, part: string): Promise<boolean> {
   if (text(head).trim() === words) return true; // typed, and taken back
   const known = new Set(session.entries.map((r) => r.rev));
   const body: W3CBody[] = [
-    { type: "TextualBody", value: part === "tags" ? commentTextOf(head) ?? "" : d.text, purpose: "commenting" },
+    commentAs(head, part === "tags" ? commentTextOf(head) ?? "" : d.text),
     ...(part === "tags" ? tagList(d.text) : tagsOf(head)).map((value) => ({ type: "TextualBody" as const, value, purpose: "tagging" as const })),
   ];
   session.editNote(id, { body });
