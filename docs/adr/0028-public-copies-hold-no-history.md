@@ -55,7 +55,14 @@ every public copy for its words and its picture.
 
 - Its notes go with it. A link to it becomes plain text. A section about it stays, without a picture. The next item
   gives the cover.
-- A save, a working copy (`.archie.zip`) and a deposit keep the item, with its mark. They are not for the public.
+- A save and a working copy (`.archie.zip`) keep the item, with its mark. They are the author's, or a colleague's who
+  works on the library.
+- A deposit leaves it out, also from the history that a deposit has. Archives such as Zenodo show what they get. It is
+  the rule that already holds for original photographs with place and camera data. `writeBag` applies it.
+- No reader shows a hidden item, whatever it opens: a site, a zip, a file, or the library of the author's own browser
+  (`publish/shown-source.ts`). This is a second lock, because people do put a working copy on the web. It does not
+  replace the first. **The file still holds the item**, and its text pages show it when somebody unpacks and hosts them.
+  A reader from before this lock (the embed up to v1.4) shows it.
 - The rule works on the next publish. Copies from before keep the item until they are made again.
 - Words that the author wrote about the item somewhere else stay: a title, a story, the text of a reading.
 - It is not the same as an `unlisted` exhibit, which opens for anyone who has its address.

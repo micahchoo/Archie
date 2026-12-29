@@ -1,15 +1,19 @@
 // D1: "Hide from visitors" is a promise about privacy. Each test looks through EVERY file of a copy for the words, the
 // numbers and the bytes of a hidden item, so a kind of file that somebody adds later is looked through as well.
 // The copies that Studio makes from this, one by one: apps/studio/src/hidden-item-copies.test.ts.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publishLibrary, loadLibrary, type LogLookup, type PublishOptions } from "./site.js";
 import { publicLibrary } from "./public-library.js";
+import { loadPortableExhibit, loadPortableGallery, openedSource } from "./portable.js";
+import { shownSource } from "./shown-source.js";
+import { fsJsonSource, readExhibitTree } from "./read.js";
 import { writeBag } from "./bag.js";
 import { collectFiles } from "./snapshot.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import type { Filesystem } from "../fs/seam.js";
 import { appendEdit, appendNew } from "../spine/log.js";
+import { appendEditSection, appendNewSection, orderKeyBetween, sectionKey, type SectionLog } from "../spine/structure.js";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 import type { AObject, Exhibit, Library } from "../model/model.js";
 import type { AnnotationLog } from "../wadm/types.js";
@@ -144,13 +148,54 @@ describe("a hidden item", () => {
     expect(back.exhibits[0]!.sections!.map((s) => [s.title, s.objectId])).toEqual([["Section one", ""], ["Section two", "o1"]]);
   });
 
-  it("stays in the author's own copies and in a deposit, with its mark", async () => {
-    const own = new MemoryFilesystem(), bag = new MemoryFilesystem();
+  it("stays in the author's own copies, with its mark", async () => {
+    const own = new MemoryFilesystem();
     await publishLibrary(own, library, getLog, FULL);
     const back = (await loadLibrary(own)).library.exhibits[0]!.objects;
     expect(back.map((o) => [o.id, o.hidden])).toEqual([["SECRET-id", true], ["o1", undefined], ["SECRET-tiled", true], ["SECRET-film", true], ["SECRET-map", true], ["SECRET-iiif", true]]);
-    await writeBag(bag, library, getLog, without("fixity"), { baggingDate: "2026-12-28" });
-    expect(await withSecret(bag)).toContain("data/plates/manifest.json");
+  });
+
+  const sections: SectionLog = appendEditSection(appendNewSection([], { key: sectionKey(asExhibitId("ex1"), "s1"), order: orderKeyBetween(null, null), objectId: "SECRET-id", start: "xywh=pixel:7919,6271,1,1", title: "Section one", prose: "Words that stay. [linked](archie:plates/#/o/SECRET-id)", lastEditor: ada, now: 1 }).log, sectionKey(asExhibitId("ex1"), "s1"), { objectId: "o1", start: "xywh=pixel:1,1,1,1", lastEditor: ada, now: 2 }).log;
+  const deposit = async () => {
+    const bag = new MemoryFilesystem();
+    await writeBag(bag, library, getLog, { ...without("fixity"), getStructure: (_id, slug) => (slug === "plates" ? sections : null) }, { baggingDate: "2026-12-28" });
+    return bag;
+  };
+  it("is in no file of a deposit, which still has the history of the rest", async () => {
+    const before = library;
+    showAll();
+    expect(await withSecret(await deposit())).toEqual(expect.arrayContaining(["data/plates/manifest.json", "data/plates/structure/history/s1.json", "data/plates/assets/SECRET-file.jpg"]));
+    library = before;
+    const bag = await deposit(), files = await filesIn(bag);
+    expect(await withSecret(bag)).toEqual([]);
+    expect(files.get("data/plates/structure/history/s1.json")).toContain("Words that stay. linked");
+    const moved = logs.ex1!.find((r) => JSON.stringify(r.body).includes("Shown, moved"))!.logicalId;
+    expect(files.get(`data/plates/annotations/history/${moved}.json`)).toContain(`${moved}/v2`); // a citation still finds it
+  });
+
+  it("is in nothing that a reader reads of an author's own copy, in a file or on a server", async () => {
+    const own = new MemoryFilesystem(), said: unknown[] = [];
+    await publishLibrary(own, library, getLog, FULL);
+    expect((await withSecret(own)).length).toBeGreaterThan(20); // the file has all of it
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    for (const source of [await openedSource(own), shownSource(fsJsonSource(own))]) {
+      for (const path of ["exhibits.json", "images.json", "search.json", "plates/readings.json", "plates/manifest.json", "other/manifest.json", "nothing-left/manifest.json"]) said.push(await source.get(path));
+      for (const slug of ["plates", "other", "nothing-left"]) said.push(await readExhibitTree(source, slug));
+    }
+    said.push(await loadPortableGallery(own));
+    for (const slug of ["plates", "other", "nothing-left"]) said.push((await loadPortableExhibit(own, slug)).exhibit);
+    expect(said.filter((s) => SECRET.test(JSON.stringify(s)))).toEqual([]);
+    const [gallery, , , , , , , plates] = said as [{ exhibits: { cover?: string }[] }, ...unknown[]] & [unknown, unknown, unknown, unknown, unknown, unknown, unknown, { objects: unknown[]; sections: { title: string; prose: string }[] }];
+    expect(gallery.exhibits.map((e) => e.cover)).toEqual([expect.stringContaining("one.jpg"), expect.stringContaining("one.jpg"), undefined]);
+    expect(plates.objects).toHaveLength(1);
+    expect(plates.sections[0]).toMatchObject({ title: "Section one", objectId: "", prose: expect.stringContaining("Words that stay. Shown linked item and linked note") });
+  });
+
+  it("costs a public site no request", async () => {
+    const fs = await forPublic(new MemoryFilesystem()), paths: string[] = [], from = fsJsonSource(fs);
+    const counted = { get: <T>(p: string) => { paths.push(p); return from.get<T>(p); }, getOptional: <T>(p: string) => { paths.push(p); return from.getOptional<T>(p); } };
+    await shownSource(counted, await from.get("archie.json")).get("plates/manifest.json");
+    expect(paths).toEqual(["plates/manifest.json"]);
   });
 
   // Waits for site.ts, which another session has now. When this one is red, the call is there: then take `publicLibrary`

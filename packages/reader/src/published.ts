@@ -9,7 +9,7 @@ import {
   loadPortableExhibit, loadPortableGallery, readExhibitTree,
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
-  openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, fsJsonSource, assertArchieTreeMarker,
+  openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, openedSource, shownSource, assertArchieTreeMarker,
   migratingJsonSource, validateArchieMarker,
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
@@ -96,7 +96,7 @@ async function loadTreeGallery(fs: Filesystem, urls: PictureUrls): Promise<Exhib
 }
 /** The image index of an in-memory tree, with pictures that load. Null when the tree has none. */
 async function loadTreeImageIndex(fs: Filesystem, urls: PictureUrls): Promise<ImageIndex | null> {
-  const index = await fsJsonSource(fs).getOptional<ImageIndex>("images.json");
+  const index = await (await openedSource(fs)).getOptional<ImageIndex>("images.json");
   return index && { images: await Promise.all(index.images.map(async (image) => {
     const thumbnail = await treeAssetBlobUrl(fs, image.thumbnail, urls);
     return thumbnail === undefined ? image : { ...image, thumbnail };
@@ -231,6 +231,8 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     siteOpened = false;
     hostedCache.clear();
     hostedGeneration = null;
+    hostedMarker = undefined;
+    hostedShown = null;
   }
 
   // --- hosted rebase (ADR-0010 portable read seam) ----------------------------------------------
@@ -569,10 +571,10 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
         return { ...none, state: "failed" };
       }
     };
-    if (portableFs) return read(fsJsonSource(portableFs));
+    if (portableFs) return read(await openedSource(portableFs));
     const hosted: LibraryWords = PUBLISHED ? await read(hostedSource()) : { ...none, state: "absent" };
     if (!liveFs) return hosted;
-    const slugs = liveSlugs, live = await read(fsJsonSource(liveFs));
+    const slugs = liveSlugs, live = await read(await openedSource(liveFs));
     return {
       items: [...live.items, ...hosted.items.filter((i) => !slugs.has(i.exhibitSlug))],
       exhibits: [...live.exhibits, ...hosted.exhibits.filter((e) => !slugs.has(e.slug))],
@@ -658,11 +660,17 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   // raw `httpSource` read left is the gate's own `archie.json` marker read, which must not migrate.)
   let hostedSchemaFrom: number | null = null;
   let hostedPublishedAt: string | undefined;
+  /** Its marker, once it has been read. */
+  let hostedMarker: Partial<ArchieMarker> | null | undefined;
+  /** Kept, because it asks once which items are hidden. */
+  let hostedShown: JsonSource | null = null;
   function hostedSource(): JsonSource {
-    return hostedSchemaFrom === null ? httpSource : migratingJsonSource(httpSource, hostedSchemaFrom);
+    return (hostedShown ??= shownSource(hostedSchemaFrom === null ? httpSource : migratingJsonSource(httpSource, hostedSchemaFrom), hostedMarker));
   }
   /** Remember what the gate found, so reads after it migrate. Absent/malformed marker → no migration. */
   function rememberHostedSchema(marker: Partial<ArchieMarker> | null): void {
+    hostedMarker = marker;
+    hostedShown = null;
     hostedPublishedAt = typeof marker?.publishedAt === "string" ? marker.publishedAt : undefined;
     hostedSchemaFrom = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : null;
   }

@@ -3,7 +3,7 @@ import { publicLibrary, asExhibitId, asLibraryId, asObjectId, type Library } fro
 import { detailsAct, type DetailsOf, type DetailsPatches } from "./details-edits.js";
 import { patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta, ObjectMeta } from "./store.js";
-import { emptyExhibitsText, hiddenAct, hiddenStayText, hidePatches, lostLinksText, stillHasThemText } from "./hidden-items.js";
+import { depositLeavesOutText, emptyExhibitsText, hiddenAct, hiddenStayText, hidePatches, lostLinksText, stillHasThemText } from "./hidden-items.js";
 
 /** The items of one exhibit, changed by the store's own reducer. */
 function itemsOf(objects: Pick<ObjectMeta, "id" | "label" | "hidden">[]) {
@@ -56,8 +56,12 @@ describe("what a publish says of hidden items", () => {
     expect(emptyExhibitsText(hidden)).toBe("“Post” goes online without any item, because all of its items are hidden.");
     expect(emptyExhibitsText(none)).toBeNull();
   });
+  it("that a deposit does not have them", () => {
+    expect(depositLeavesOutText(hidden)).toBe("Archives show what they get, so your 2 hidden items are not in this copy.");
+    expect(depositLeavesOutText(none)).toBeNull();
+  });
   it("that a copy to work on has them", () => {
-    expect(stillHasThemText(hidden)).toBe("This copy has your 2 hidden items too. Give it only to people who may see them.");
+    expect(stillHasThemText(hidden)).toBe("This copy has your 2 hidden items too. Give it only to people who may see them, and do not put it on a website.");
     expect(stillHasThemText(none)).toBeNull();
   });
 });

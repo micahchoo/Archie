@@ -12,7 +12,7 @@ export const SHOW = "Show to visitors";
 /** The sign on a hidden item. */
 export const IS_HIDDEN = "Hidden from visitors";
 /** Beside the button, before the first press. */
-export const WHAT_HIDE_DOES = "Visitors get nothing of a hidden item: not its picture, its details or its notes. You keep all of it here, and your own copies have it too. A site or a file from before keeps it, until you make that one again.";
+export const WHAT_HIDE_DOES = "Visitors get nothing of a hidden item: not its picture, its details or its notes. You keep all of it here, and in a working copy. A site or a file from before keeps it, until you make that one again.";
 /** After a publish to GitHub that took an item away. */
 export const GITHUB_KEEPS_OLD = "Hidden items are gone from the site. GitHub keeps the older version in the repository's history.";
 
@@ -45,7 +45,11 @@ export function emptyExhibitsText({ empty }: HiddenReport): string | null {
   const one = empty.length === 1;
   return `${some(empty.map((e) => `“${e.title}”`))} ${one ? "goes" : "go"} online without any item, because all of ${one ? "its" : "their"} items are hidden.`;
 }
-/** Beside a working copy and a deposit: both hold everything. */
+/** Beside a deposit, before it is made. */
+export function depositLeavesOutText({ items }: HiddenReport): string | null {
+  return items.length === 0 ? null : `Archives show what they get, so your ${count(items.length, "hidden item")} ${items.length === 1 ? "is" : "are"} not in this copy.`;
+}
+/** Beside a working copy, before it is made: it holds everything, and people put such files on the web. */
 export function stillHasThemText({ items }: HiddenReport): string | null {
-  return items.length === 0 ? null : `This copy has your ${count(items.length, "hidden item")} too. Give it only to people who may see ${items.length === 1 ? "it" : "them"}.`;
+  return items.length === 0 ? null : `This copy has your ${count(items.length, "hidden item")} too. Give it only to people who may see ${items.length === 1 ? "it" : "them"}, and do not put it on a website.`;
 }

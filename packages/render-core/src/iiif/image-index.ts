@@ -9,7 +9,8 @@
 import type { Filesystem } from "../fs/seam.js";
 import type { Library, MediaType } from "../model/model.js";
 import { fsJsonSource } from "../publish/read.js";
-import { objectsFromManifest } from "./manifest.js";
+import { notesOnHidden, objectsFromManifest } from "./manifest.js";
+import { hiddenNames, type HiddenNames } from "../publish/hidden-links.js";
 import type { IIIFManifest } from "./presentation.js";
 import type { XyzTileSource } from "./resolve.js";
 import { thumbnailCandidates } from "./thumb-fallback.js";
@@ -37,6 +38,9 @@ export interface ImageIndexEntry {
 /** The `images.json` payload (pre-`stamp()`): entries in library order, then per-exhibit reading order. */
 export interface ImageIndex {
   images: ImageIndexEntry[];
+  /** Only in an author's own copy with items that are hidden from visitors, which are not in `images`: how a reader that
+   *  opens such a copy knows what must not be shown (shown-source.ts). */
+  hidden?: HiddenNames;
 }
 
 /**
@@ -57,9 +61,12 @@ export async function buildImageIndex(fs: Filesystem, library: Library): Promise
   // EVERY publish, incremental included — a 100-manifest sequential re-read). `mapLimit` preserves input
   // order, so entries stay in library order then per-exhibit canvas order (the ADR-0023 pinned format).
   const perExhibit = await mapLimit(library.exhibits, PUBLISH_CONCURRENCY, async (exhibit) => {
+    const { slug } = exhibit;
     const manifest = await src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`); // torn → throws (loud); absent → null (omit)
-    if (!manifest) return [];
-    return objectsFromManifest(manifest).map((object, i): ImageIndexEntry => {
+    if (!manifest) return { slug, objects: [], notesOn: [], images: [] };
+    const objects = objectsFromManifest(manifest);
+    const images = objects.flatMap((object, i): ImageIndexEntry | [] => {
+      if (object.hidden) return [];
       const canvas = manifest.items[i]!;
       const map = object.tileSource?.kind === "xyz" ? object.tileSource : undefined;
       const isImage = !map && object.mediaType === undefined;
@@ -78,6 +85,8 @@ export async function buildImageIndex(fs: Filesystem, library: Library): Promise
         ...(object.height !== undefined ? { height: object.height } : {}),
       };
     });
+    return { slug, objects, notesOn: notesOnHidden(manifest), images };
   });
-  return { images: perExhibit.flat() };
+  const hidden = hiddenNames(perExhibit);
+  return { images: perExhibit.flatMap((e) => e.images), ...(hidden ? { hidden } : {}) };
 }

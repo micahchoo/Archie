@@ -132,6 +132,38 @@ describe("when a library was published", () => {
   });
 });
 
+describe("an author's own copy with a hidden item", () => {
+  const own: Library = { ...library, exhibits: [
+    { ...library.exhibits[0]!, cover: "https://SECRET.example/iiif/full/480,/0/default.jpg", objects: [{ id: asObjectId("SECRET"), source: "https://SECRET.example/iiif/info.json", label: "SECRET title", hidden: true }, ...library.exhibits[0]!.objects] },
+    { id: asExhibitId("e2"), slug: "other", title: "Other", summary: "See [the letter](archie:voynich/#/o/SECRET)", objects: [{ id: asObjectId("o2"), source: "https://img.example/two.jpg", label: "two" }] },
+  ] };
+  const log = appendNew([], { target: `${BASE}${SLUG}/canvas/SECRET`, body: { type: "TextualBody", value: "SECRET note" }, lastEditor: author, modifiedAt: "t", now: 1 }).log;
+  const copy = async <F extends MemoryFilesystem | ZipFilesystem>(fs: F) => { await publishLibrary(fs, own, (id) => (id === "e1" ? log : []), { baseUrl: BASE, getAsset: async () => PNG_BYTES.slice().buffer }); return fs; };
+  const fromServer = async () => {
+    const fs = await copy(new MemoryFilesystem());
+    vi.stubGlobal("fetch", async (url: string) => {
+      const file = await tryResolveFile(fs, url.replace(/^.*\/(?:published|lib)\//, "").replace(/\?.*/, "").split("/"));
+      return file ? new Response(await file.readable()) : new Response(null, { status: 404 });
+    });
+  };
+  it.each<[string, () => Promise<ReturnType<typeof createOpenLibrary>>]>([
+    ["a file", async () => { const r = createOpenLibrary(); await r.openLibraryFromFile(new Blob([(await copy(new ZipFilesystem())).toZip().slice().buffer])); return r; }],
+    ["a folder on somebody's server", async () => { await fromServer(); const r = createOpenLibrary(); await r.openLibraryFromSrc("https://museum.example/lib/"); return r; }],
+    ["the site of this page", async () => { await fromServer(); return createOpenLibrary(HOME); }],
+    ["this browser's Studio library", async () => { vi.stubGlobal("fetch", async () => new Response(null, { status: 404 })); const fs = await copy(new MemoryFilesystem()); const r = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs, slugs: new Set([SLUG, "other"]), store: "s" }) }); await r.initLiveSource(); return r; }],
+  ])("from %s shows nothing of it, whatever is opened first", async (_, open) => {
+    for (const exhibitFirst of [true, false]) {
+      const reader = await open(), read = [() => reader.loadGallery(), () => reader.loadImageIndex(), () => reader.loadWords()], seen: unknown[] = [];
+      const exhibits = [() => reader.loadPublishedExhibit(SLUG), () => reader.loadPublishedExhibit("other")];
+      for (const next of exhibitFirst ? [...exhibits, ...read] : [...read, ...exhibits]) seen.push(await next());
+      expect(JSON.stringify(seen)).toContain("folio 1");
+      expect(JSON.stringify(seen)).toContain("See the letter");
+      expect(JSON.stringify(seen)).not.toContain("SECRET");
+      reader.dispose();
+    }
+  });
+});
+
 describe("two open libraries", () => {
   it("opening, reading and closing one leaves the other as it was", async () => {
     const one = createOpenLibrary(HOME);

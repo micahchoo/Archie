@@ -59,9 +59,10 @@ function textsOf(exhibit: Exhibit, notes: readonly AnnotationRecord[], baseUrl: 
 }
 
 /** `notesOf`: the notes of an exhibit as they are now, on the addresses of `baseUrl`. An exhibit that is hidden from the
- *  gallery is not in the file, because the file is public and would tell its name. */
+ *  gallery is not in the file, because the file is public and would tell its name. A hidden item is not in it in any copy:
+ *  only a reader opens this file, and Studio does not need it. */
 export function buildSearchFile(library: Library, notesOf: (exhibit: Exhibit) => readonly AnnotationRecord[], baseUrl: string): SearchFile {
-  const listed = library.exhibits.filter((e) => !e.unlisted).map((exhibit) => ({ exhibit, notes: notesOf(exhibit) }));
+  const listed = library.exhibits.filter((e) => !e.unlisted).map((all) => ({ exhibit: { ...all, objects: all.objects.filter((o) => !o.hidden) }, notes: notesOf(all) }));
   const exhibits = listed.map(({ exhibit, notes }) => {
     const texts = textsOf(exhibit, notes, baseUrl);
     return { slug: exhibit.slug, words: itemWords({ label: "", metadata: exhibit.metadata }), ...(texts.length > 0 ? { texts } : {}) };

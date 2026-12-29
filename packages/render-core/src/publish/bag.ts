@@ -23,6 +23,7 @@
 // torn before it has no tag manifest, and `bagit.py --validate` on a bag whose payload manifest is
 // missing or short fails loudly rather than passing on a subset.
 
+import { publicLibrary } from "./public-library.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import { sha256Hex } from "../fs/hashing.js";
 import type { Library, MetadataEntry } from "../model/model.js";
@@ -131,23 +132,28 @@ export function formatBagInfo(fields: readonly { label: string; value: string }[
  * Publish `library` into `target` as a BagIt bag: the whole published tree under `data/`, plus
  * `bagit.txt`, `manifest-sha256.txt`, `bag-info.txt` and `tagmanifest-sha256.txt`.
  *
+ * It holds the history of the notes, and nothing of an item that is hidden from visitors.
+ *
  * `publishOpts.fixity` is forced on (the payload manifest IS the tree's manifest, prefixed) and
  * `publishOpts.incremental` is refused: a deposit is a full, self-contained copy, and a carried-forward
  * manifest line has no byte size, so `Payload-Oxum` could not be computed honestly.
  */
 export async function writeBag(
   target: Filesystem,
-  library: Library,
-  getLog: LogLookup,
+  whole: Library,
+  wholeLog: LogLookup,
   publishOpts: PublishOptions,
   bagOpts: BagOptions,
 ): Promise<BagResult> {
   if (publishOpts.incremental !== undefined) {
     throw new Error("writeBag: a deposit bag is always a full publish — PublishOptions.incremental is not supported");
   }
+  // A deposit goes to an archive that shows it to everybody (Zenodo), so hidden items are not in it: ADR-0028.
+  const { library, getLog, sectionsOf } = publicLibrary(whole, wholeLog), { getStructure } = publishOpts;
   const root = await target.root();
   const result = await publishLibrary(new SubtreeFilesystem(target, BAG_PAYLOAD_DIR), library, getLog, {
     ...publishOpts,
+    ...(getStructure ? { getStructure: async (id, slug) => { const log = await getStructure(id, slug); return log && sectionsOf(slug, log); } } : {}),
     fixity: true,
   });
   const published = result.fixity ?? [];

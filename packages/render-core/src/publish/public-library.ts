@@ -5,8 +5,8 @@
 import type { AObject, Exhibit, Library } from "../model/model.js";
 import type { AnnotationLog, AnnotationRecord } from "../wadm/types.js";
 import type { LogLookup } from "./site.js";
-import { ASSET_PREFIX } from "./asset-prefix.js";
-import { thumbFileName } from "./thumb-name.js";
+import type { SectionLog } from "../spine/structure.js";
+import { hiddenNames, mapTexts, withoutHiddenLinks } from "./hidden-links.js";
 import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
 import { headsByLogicalId } from "../spine/heads.js";
 import { targetSource } from "../spine/serialize.js";
@@ -34,85 +34,43 @@ export interface HiddenReport {
 
 export interface PublicLibrary {
   library: Library;
-  /** The notes, by the id of the exhibit. A note that came from a hidden item still has its earlier versions, because
-   *  its address counts them: only `presentLog` makes these fit for the public. */
+  /** The notes, by the id of the exhibit. Versions from when a note was on a hidden item are not there; the others keep
+   *  their numbers, because these are in citations. */
   getLog: LogLookup;
+  /** The history of the sections of an exhibit, for a copy that has it. */
+  sectionsOf: (slug: string, log: SectionLog) => SectionLog;
   hidden: HiddenReport;
 }
 
-/** The files that an item has in a published exhibit, by name. */
-function filesOf(o: AObject): string[] {
-  const names = [o.source, o.thumbnail].flatMap((ref) => /\/assets(?:-thumb)?\/([^/?#]+)$/.exec(ref ?? "")?.[1] ?? []);
-  return [...names.flatMap((name) => [name, thumbFileName(name), `${name}_files`]), `${o.id}_files`, ...(o.originalName ? [o.originalName] : [])];
-}
-/** Where a picture on another server is, without what a IIIF address asks of it. */
-const remoteOf = (o: AObject): string[] => (o.source && !o.source.startsWith(ASSET_PREFIX) ? [o.source.replace(/\/info\.json$/, "")] : []);
-
-/** The step before a name in an address of an item, a note or a file. See `route.ts`, `link.ts` and `site.ts`. */
-const BEFORE_A_NAME = new Set(["o", "a", "canvas", "assets", "assets-thumb", "assets-original", "annotations", "history"]);
-const decoded = (part: string): string => { try { return decodeURIComponent(part); } catch { return part; } };
-
-/** `gone`: by exhibit, the ids and file names that only hidden items have. `remote`: the same for other servers. */
-function leadsToHidden(url: string, gone: ReadonlyMap<string, ReadonlySet<string>>, remote: readonly string[]): boolean {
-  if (remote.some((from) => url === from || url.startsWith(`${from}/`))) return true;
-  const parts = url.replace(/[.,;:!?]+$/, "").split(/[/#:?&=]+/).map(decoded);
-  return parts.some((slug, i) => {
-    const names = gone.get(slug);
-    return names !== undefined && parts.slice(i + 1, i + 5).some((part, j) => {
-      const anchor = /^(?:object|note)-(.+)$/.exec(part)?.[1];
-      if (anchor !== undefined && names.has(anchor)) return true;
-      return (BEFORE_A_NAME.has(parts[i + j]!) && j > 0 && names.has(part.replace(/\.json$/, ""))) || (part.endsWith("_files") && names.has(part));
-    });
+/** The log without some versions. What came after one of these comes after the version before it. */
+function withoutVersions(log: AnnotationLog, isOut: (r: AnnotationRecord) => boolean): AnnotationLog {
+  const out = new Map(log.filter(isOut).map((r) => [r.rev, r]));
+  if (out.size === 0) return log;
+  const before = (rev: AnnotationRecord["parent"]): AnnotationRecord["parent"] => { let at = rev; while (at !== null && out.has(at)) at = out.get(at)!.parent; return at; };
+  return log.filter((r) => !out.has(r.rev)).map(({ mergeParents, ...r }) => {
+    const others = mergeParents?.filter((rev) => !out.has(rev));
+    return { ...r, parent: before(r.parent), ...(others && others.length > 0 ? { mergeParents: others } : {}) };
   });
-}
-
-const IMAGE = /!\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s[^)]*)?\)/g;
-const LINK = /(?<!!)\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s[^)]*)?\)/g;
-const BARE = /[^\s"'()<>[\]]+/g;
-
-/** `value` with each text in it changed. What does not change stays the same object. */
-function mapTexts<T>(value: T, change: (text: string) => string): T {
-  if (typeof value === "string") return change(value) as T;
-  if (typeof value !== "object" || value === null) return value;
-  if (Array.isArray(value)) {
-    const next = value.map((v) => mapTexts(v, change));
-    return next.some((v, i) => v !== value[i]) ? next as T : value;
-  }
-  const next = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapTexts(v, change)]));
-  return Object.entries(value).some(([k, v]) => next[k] !== v) ? next as T : value;
 }
 
 export function publicLibrary(library: Library, getLog: LogLookup): PublicLibrary {
   const report: HiddenReport = { items: [], links: [], sections: [], empty: [] };
-  if (!library.exhibits.some((e) => e.objects.some((o) => o.hidden))) return { library, getLog, hidden: report };
+  if (!library.exhibits.some((e) => e.objects.some((o) => o.hidden))) return { library, getLog, sectionsOf: (_, log) => log, hidden: report };
 
-  const gone = new Map<string, ReadonlySet<string>>();
   const logs = new Map<string, AnnotationLog>();
-  for (const { id, slug, title, objects } of library.exhibits) {
-    const away = objects.filter((o) => o.hidden), shown = objects.filter((o) => !o.hidden);
-    if (away.length === 0) continue;
+  const found = library.exhibits.map(({ id, slug, title, objects }) => {
+    const away = objects.filter((o) => o.hidden), notesOn = new Set<string>();
+    if (away.length === 0) return { slug, objects, notesOn: [] };
     report.items.push(...away.map((o) => ({ exhibitSlug: slug, objectId: o.id, label: o.label })));
-    if (shown.length === 0) report.empty.push({ slug, title });
-    const names = new Set(away.flatMap(filesOf));
-    for (const name of shown.flatMap(filesOf)) names.delete(name);
+    if (away.length === objects.length) report.empty.push({ slug, title });
     const ids = new Set<string>(away.map((o) => o.id)), canvases = new Set([...ids].map((o) => canvasIdFor("", slug, o)));
     const isAway = (note: AnnotationRecord) => canvases.has(rebaseCanvasId(targetSource(note), "", slug, (o) => ids.has(o)).split("#")[0]!);
-    const log = getLog(id), notes = new Set<string>();
-    for (const [note, heads] of headsByLogicalId(log)) if (heads.length > 0 && heads.every(isAway)) notes.add(note);
-    logs.set(id, notes.size > 0 ? log.filter((r) => !notes.has(r.logicalId)) : log);
-    gone.set(slug, new Set([...ids, ...names, ...notes]));
-  }
-  const kept = new Set(library.exhibits.flatMap((e) => e.objects.filter((o) => !o.hidden).flatMap(remoteOf)));
-  const remote = library.exhibits.flatMap((e) => e.objects.filter((o) => o.hidden).flatMap(remoteOf)).filter((from) => !kept.has(from));
-
-  /** Links to a hidden item become their words. `slug`: a text in an exhibit can name its files without it. */
-  const inText = (slug: string | undefined, tell: (words: string) => void) => (text: string): string => {
-    const isGone = (url: string) => leadsToHidden(url, gone, remote) || (slug !== undefined && /^\/?assets/.test(url) && leadsToHidden(`${slug}/${url}`, gone, remote));
-    const words = (whole: string, label: string, url: string) => { if (!isGone(url)) return whole; tell(label || url); return label; };
-    if (!text.includes("/")) return text;
-    return text.replace(IMAGE, words).replace(LINK, words).replace(BARE, (word) => { if (!word.includes("/") || !isGone(word)) return word; tell(word); return ""; });
-  };
-  const silent = () => {};
+    const log = getLog(id);
+    for (const [note, heads] of headsByLogicalId(log)) if (heads.length > 0 && heads.every(isAway)) notesOn.add(note);
+    logs.set(id, withoutVersions(log, (r) => notesOn.has(r.logicalId) || isAway(r)));
+    return { slug, objects, notesOn: [...notesOn] };
+  });
+  const inText = withoutHiddenLinks(hiddenNames(found)!);
 
   const { exhibits, ...ofLibrary } = library;
   const top = mapTexts(ofLibrary, inText(undefined, (text) => report.links.push({ in: "library", name: library.title ?? "", text })));
@@ -120,7 +78,7 @@ export function publicLibrary(library: Library, getLog: LogLookup): PublicLibrar
     const { slug } = exhibit;
     const { objects, sections, readings, cover, ...own } = exhibit;
     const cleaned = <T>(value: T, where: HiddenLink["in"], name: string): T => mapTexts(value, inText(slug, (text) => report.links.push({ exhibitSlug: slug, in: where, name, text })));
-    const chosen = cover && inText(slug, silent)(cover);
+    const chosen = cover && inText(slug)(cover);
     const away = new Set<string>(objects.flatMap((o) => (o.hidden ? o.id : [])));
     const next: Exhibit = {
       ...cleaned(own, "exhibit", exhibit.title),
@@ -136,10 +94,17 @@ export function publicLibrary(library: Library, getLog: LogLookup): PublicLibrar
     const log = logs.get(exhibit.id) ?? getLog(exhibit.id);
     const now = new Set([...headsByLogicalId(log).values()].flat().filter((r) => !r.deleted));
     logs.set(exhibit.id, log.map((r) => {
-      const body = now.has(r) ? cleaned(r.body, "note", exhibit.title) : mapTexts(r.body, inText(slug, silent));
+      const body = now.has(r) ? cleaned(r.body, "note", exhibit.title) : mapTexts(r.body, inText(slug));
       return body === r.body || body === undefined ? r : { ...r, body };
     }));
     return next;
   });
-  return { library: { ...top, exhibits: shownExhibits }, getLog: (id) => logs.get(id) ?? getLog(id), hidden: report };
+  const sectionsOf = (slug: string, log: SectionLog): SectionLog => {
+    const away = new Set<string>(exhibits.find((e) => e.slug === slug)?.objects.flatMap((o) => (o.hidden ? o.id : [])));
+    return log.map((record) => {
+      const { start: _place, ...rest } = record;
+      return mapTexts(away.has(record.objectId) ? { ...rest, objectId: "" } : record, inText(slug));
+    });
+  };
+  return { library: { ...top, exhibits: shownExhibits }, getLog: (id) => logs.get(id) ?? getLog(id), sectionsOf, hidden: report };
 }

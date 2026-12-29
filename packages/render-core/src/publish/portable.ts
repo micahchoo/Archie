@@ -18,7 +18,8 @@ import type { Reading } from "../model/model.js";
 import type { W3CAnnotation } from "../wadm/types.js";
 import type { ExhibitsJson } from "../iiif/exhibits.js";
 import type { PublishedExhibitData } from "./site.js";
-import { readExhibitTree, migratedFsJsonSource, type NoteTransform } from "./read.js";
+import { readExhibitTree, migratedFsJsonSource, type JsonSource, type NoteTransform } from "./read.js";
+import { shownSource } from "./shown-source.js";
 
 /** `PublishedExhibitData` PLUS the Readings registry (the legend needs it) — structurally what the
  *  Viewer consumes. `readExhibitTree` returns it; `loadPortableExhibit` adds only the blob rewrite. */
@@ -35,6 +36,9 @@ export interface PortableLoad {
   blobUrls: string[];
   revoke(): void;
 }
+
+/** The files of an opened library as a reader reads them: of this version's shape, and without hidden items. */
+export const openedSource = async (fs: Filesystem): Promise<JsonSource> => shownSource(await migratedFsJsonSource(fs));
 
 const ASSET_SEG = "/assets/";
 const THUMB_SEG = "/assets-thumb/";
@@ -146,7 +150,7 @@ export async function loadPortableExhibit(fs: Filesystem, slug: string): Promise
   // Archie-69f9: read through the migrating source, so an OLDER published tree opens instead of
   // refusing. Identity today (empty registry / v1) and identity forever for a current tree — the
   // decorator returns `src` unchanged when there is nothing to bring forward.
-  const exhibit = await readExhibitTree(await migratedFsJsonSource(fs), slug, transform);
+  const exhibit = await readExhibitTree(await openedSource(fs), slug, transform);
   return {
     exhibit,
     blobUrls,
@@ -160,5 +164,5 @@ export async function loadPortableExhibit(fs: Filesystem, slug: string): Promise
 /** Read the Library Gallery index (`exhibits.json`) from the opened Filesystem — the portable
  *  equivalent of the Viewer's HTTP `loadGallery`. No media, so no blob lifecycle. */
 export async function loadPortableGallery(fs: Filesystem): Promise<ExhibitsJson> {
-  return (await migratedFsJsonSource(fs)).get<ExhibitsJson>("exhibits.json"); // Archie-69f9
+  return (await openedSource(fs)).get<ExhibitsJson>("exhibits.json"); // Archie-69f9
 }
