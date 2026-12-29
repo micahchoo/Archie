@@ -8,7 +8,7 @@
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
   import { rectCenter, type FrameOverlay, type MarkerStyle, type HeldBack, type PageGestures, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
-  import { dotsVisibleForBand, PIN_RADIUS, shownKeys, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
+  import { dotsVisibleForBand, PIN_RADIUS, shownKeys, whyNotLoaded, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
   import NoteMark from "./NoteMark.svelte";
   import { mapCredit } from "./map-credit.js";
@@ -173,7 +173,8 @@
   $effect(() => onpicture?.(seen));
   const what = $derived(tileSource ? "map" : "image");
   const credit = $derived(mapCredit(tileSource));
-  const failure = $derived(`This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`);
+  let failure = $state("");
+  const sayWhy = () => { failure = whyNotLoaded(what, source, "img-src", "connect-src") ?? `This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`; };
 
   onMount(open);
   async function open() {
@@ -184,7 +185,7 @@
     try {
       surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), ...(small ? { small } : {}),
         page: { shared: () => pageScroll, onHeldBack: hint },
-        onPicture: (arrived) => { picture = arrived ? "here" : "failed"; onsettled?.(); },
+        onPicture: (arrived) => { if (!arrived) sayWhy(); picture = arrived ? "here" : "failed"; onsettled?.(); },
         onSmall: (here) => { smallHere = here; if (!here) place(); },
         numberAt: (x, y) => [...pinAt].findLast(([, at]) => Math.hypot(at.x - (x - dotOrigin.left), at.y - (y - dotOrigin.top)) <= PIN_RADIUS)?.[0] ?? null,
         // Not at once: the viewer is still at work when it tells this, and `close` destroys it.
@@ -215,6 +216,7 @@
     }
   }
   function fail() {
+    sayWhy();
     status = "error";
     onsettled?.();
   }

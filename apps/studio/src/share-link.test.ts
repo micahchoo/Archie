@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import { parseRoute } from "@render/core";
-import { viewerShareLink, viewerEmbedSnippet } from "./share-link.js";
+import { embedPolicy, viewerShareLink, viewerEmbedSnippet } from "./share-link.js";
 
 const VIEWER = "https://micahchoo.github.io/Archie/viewer/";
 const ZIP = "https://example.org/my library.archie.zip"; // a space, so encoding is exercised
@@ -59,5 +59,13 @@ describe("viewerEmbedSnippet", () => {
 
   it("empty in, empty out", () => {
     expect(viewerEmbedSnippet("")).toBe("");
+  });
+});
+
+// That these lines are enough: apps/viewer/e2e/element-blocked.spec.ts.
+describe("embedPolicy", () => {
+  it("names the sites, and not the files", () => {
+    expect(embedPolicy(` ${ZIP} `, "https://cdn.example/a/archie-viewer.js")).toBe("script-src https://cdn.example; connect-src https://example.org; img-src blob:; media-src blob:");
+    expect(embedPolicy("javascript:alert(1)", "https://cdn.example/a.js")).toBe("");
   });
 });

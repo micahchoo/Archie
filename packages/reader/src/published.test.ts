@@ -3,7 +3,7 @@
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { FailedReadError, MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendEdit, appendNew, publicLibrary, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
-import { StudioHasToFinishError, createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, mergeGalleries, type HomeLibrary } from "./published.js";
+import { StudioHasToFinishError, createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, whyNoAnswer, mergeGalleries, type HomeLibrary } from "./published.js";
 
 /** What Archie's own site gives its reader; this browser has no Studio library. */
 const CANONICAL_BASE = "https://archie.example/viewer/published/";
@@ -322,15 +322,34 @@ describe("bootErrorMessage — offline vs deploy-problem copy (Archie-a2b9)", ()
 });
 
 describe("libraryFailure — why the library that a page chose does not open", () => {
-  it("blames the connection only when nothing answered", () => {
-    expect(libraryFailure(new FailedReadError("archie.json", new TypeError("Failed to fetch")))).toBe(bootErrorMessage("offline"));
-    expect(libraryFailure(new FailedReadError("archie.json", new DOMException("timed out", "TimeoutError")))).toBe(bootErrorMessage("offline"));
-    expect(libraryFailure(new TypeError("Failed to fetch"))).toBe(bootErrorMessage("offline"));
-    expect(libraryFailure(new Error("a part of Archie", { cause: new TypeError("Failed to fetch dynamically imported module") }))).toBe(bootErrorMessage("offline"));
+  it("blames the connection only when nothing answered", async () => {
+    expect(await libraryFailure(new FailedReadError("archie.json", new TypeError("Failed to fetch")))).toBe(bootErrorMessage("offline"));
+    expect(await libraryFailure(new FailedReadError("archie.json", new DOMException("timed out", "TimeoutError")))).toBe(bootErrorMessage("offline"));
+    expect(await libraryFailure(new TypeError("Failed to fetch"))).toBe(bootErrorMessage("offline"));
+    expect(await libraryFailure(new Error("a part of Archie", { cause: new TypeError("Failed to fetch dynamically imported module") }))).toBe(bootErrorMessage("offline"));
   });
-  it("says that the site is broken when it answered with something else than a library", () => {
+  it("says that the site is broken when it answered with something else than a library", async () => {
     for (const e of [new SyntaxError("Unexpected token <"), new Error("no such file: exhibits.json"), new FailedReadError("exhibits.json", new Error("HTTP 500"), { status: 500 })])
-      expect(libraryFailure(e)).toBe(bootErrorMessage("broken"));
+      expect(await libraryFailure(e)).toBe(bootErrorMessage("broken"));
+  });
+  describe("and nothing came from another site", () => {
+    /** A host: does it answer, and does it let this page read? */
+    const host = (answers: boolean, reads: boolean) => (async (_file, init) => {
+      if (answers && (reads || init?.mode === "no-cors")) return new Response(null);
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    const page = "https://page.test/article";
+    beforeEach(() => { vi.stubGlobal("location", new URL(page)); });
+    afterEach(() => { vi.unstubAllGlobals(); });
+    it("says when the host is there and lets no other page read", async () => {
+      expect(await whyNoAnswer("https://files.test/a.archie.zip", host(true, false))).toMatch(/^files\.test does not let other pages read this library\..*CORS/);
+      expect(await whyNoAnswer("https://files.test/tree/", host(true, false))).toMatch(/^files\.test does not/);
+    });
+    it("does not guess: a host that is silent, one that lets it read by now, and the page's own", async () => {
+      expect(await whyNoAnswer("https://files.test/a.archie.zip", host(false, false))).toBeNull();
+      expect(await whyNoAnswer("https://files.test/a.archie.zip", host(true, true))).toBeNull();
+      expect(await whyNoAnswer("a.archie.zip", host(true, false))).toBeNull();
+    });
   });
 });
 

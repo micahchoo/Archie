@@ -170,6 +170,7 @@ export * from "./iiif/manifest.js";
 export * from "./iiif/canvas-id.js";
 export * from "./iiif/collection.js";
 export * from "./iiif/exhibits.js";
+export * from "./page-policy.js";
 // Library-level image index baked at publish (ADR-0023) — the Viewer Gallery wall's one-fetch source.
 export * from "./iiif/image-index.js";
 export * from "./publish/search-file.js";

@@ -245,6 +245,7 @@ export class ArchieViewerElement extends HTMLElement {
         return this.#place(library);
       },
       fixed,
+      src: fixed ? this.#address() ?? undefined : undefined,
       likely: open && asked ? parseRoute(asked) : undefined, // with no library, there is nothing that needs the code
     };
     this.#session = session;

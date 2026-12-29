@@ -2,7 +2,7 @@
   // A recording and where its notes fall in it: the picture or the wave, the browser's own controls, and a strip with
   // a mark for each note. The words are beside it, in the host's panel, and the two share one clock. The notes carry
   // `t=start,end`, and a note on a video can carry a box too (ADR-0006).
-  import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { whyNotLoaded, mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { recordingFailed } from "../product-copy.js";
@@ -232,7 +232,7 @@
       {#if blocked}
         <Status text={OFFLINE_ITEM} />
       {:else if mediaError}
-        <Status error text={recordingFailed(object.source)} action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
+        <Status error text={whyNotLoaded("recording", object.source, "media-src") ?? recordingFailed(object.source)} action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}
         <div class="video-wrap" class:film style:--film-width={film?.width} style:--film-height={film?.height}>
           <!-- V29: the recording plays but has no picture — say so, instead of leaving a black plate
