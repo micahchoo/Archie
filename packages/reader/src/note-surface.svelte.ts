@@ -11,6 +11,7 @@ import {
   geoCenter,
   formatLngLat,
   type NoteMediaItem,
+  type NotePart,
   type W3CAnnotation,
 } from "@render/core";
 import { noteInReading } from "./note-list.js";
@@ -60,6 +61,7 @@ export interface NotePlace {
 export interface NoteWords {
   text: string;
   media: NoteMediaItem[];
+  parts: NotePart[];
   /** Longitude and latitude, for a note on a map. */
   geo: string | null;
   tags: string[];

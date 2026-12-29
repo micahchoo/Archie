@@ -23,10 +23,18 @@ export interface NoteMediaItem {
   alt?: string;
 }
 export interface NoteContent {
-  /** Media items in (roughly) document order. */
+  /** Media items in document order. */
   media: NoteMediaItem[];
   /** The note's prose: the body without its media, but with the names that its sentences give them. */
   text: string;
+  /** The same, in the author's order: some lines, and the media that stand in the last of them or after it. */
+  parts: NotePart[];
+}
+export interface NotePart {
+  text: string;
+  media: NoteMediaItem[];
+  /** The place of its first medium in the `media` of the note. */
+  from: number;
 }
 
 const EXT: Record<NoteMediaKind, RegExp> = {
@@ -72,34 +80,47 @@ function altOf(raw: string | undefined): { alt?: string } {
   return a ? { alt: a } : {};
 }
 
+const SPOT = /\uE000(\d+)\uE001/g; // where a medium stood; private-use characters, so no author's text has them
+const tidy = (text: string): string => text.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+
 export function splitNoteMedia(markdown: string): NoteContent {
-  const media: NoteMediaItem[] = [];
+  const found: NoteMediaItem[] = [];
+  const lift = (kind: NoteMediaKind, url: string, name: string | undefined) => `\uE000${found.push({ kind, url, ...altOf(name) }) - 1}\uE001`;
 
   // HTML media tags first (they'd otherwise be left as raw text).
-  let text = markdown.replace(HTML_MEDIA, (m: string, url: string) => {
+  const lifted = markdown.replace(SPOT, "").replace(HTML_MEDIA, (m: string, url: string) => {
     const k = kindOf(url);
-    if (!k || !isSafeMediaUrl(url)) return m;
-    media.push({ kind: k, url, ...altOf(HTML_ALT.exec(m)?.[1]) });
-    return "";
-  });
+    return k && isSafeMediaUrl(url) ? lift(k, url, HTML_ALT.exec(m)?.[1]) : m;
+  })
   // Markdown image embeds — media (default to image when the extension is unknown), unless an unsafe scheme.
-  text = text.replace(MD_IMAGE, (_m, alt: string, url: string) => {
-    if (!isSafeMediaUrl(url)) return _m;
-    media.push({ kind: kindOf(url) ?? "image", url, ...altOf(alt) });
-    return "";
-  });
-  // Markdown links — only those pointing at a (safe) media file (others, e.g. web pages, stay as prose).
-  // A media link's LABEL is the author describing it, same as an image's alt. It is also a word of the sentence that
-  // it stands in, so it stays there; on a line of nothing but media it would only repeat the tile.
-  text = text.split("\n").map((line) => {
-    const rest = line.replace(MD_LINK, (m, label: string, url: string) => {
-      const k = kindOf(url);
-      if (!k || !isSafeMediaUrl(url)) return m;
-      media.push({ kind: k, url, ...altOf(label) });
-      return "";
-    });
-    return rest.trim() ? line.replace(MD_LINK, (m, label: string, url: string) => (kindOf(url) && isSafeMediaUrl(url) ? label : m)) : "";
-  }).join("\n");
+    .replace(MD_IMAGE, (m, alt: string, url: string) => (isSafeMediaUrl(url) ? lift(kindOf(url) ?? "image", url, alt) : m));
 
-  return { media, text: text.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim() };
+  const media: NoteMediaItem[] = [], parts: NotePart[] = [], lines: string[] = [];
+  let open: { lines: string[]; from: number } | null = null; // the part whose media have not come yet
+  const end = () => {
+    if (!open) return;
+    const text = tidy(open.lines.join("\n")), own = media.slice(open.from), last = parts.at(-1);
+    if (!text && last) last.media.push(...own); // pictures that follow each other are one row
+    else if (text || own.length > 0) parts.push({ text, media: own, from: open.from });
+    open = null;
+  };
+  for (const line of lifted.split("\n")) {
+    const before = media.length;
+    // Markdown links — only those pointing at a (safe) media file (others, e.g. web pages, stay as prose).
+    // A media link's LABEL is the author describing it, same as an image's alt. It is also a word of the sentence that
+    // it stands in, so it stays there; on a line of nothing but media it would only repeat the tile.
+    const marked = line.replace(MD_LINK, (m, label: string, url: string) => {
+      const k = kindOf(url);
+      return k && isSafeMediaUrl(url) ? lift(k, url, label) : m;
+    });
+    for (const [, i] of marked.matchAll(SPOT)) media.push(found[Number(i)]!);
+    const text = marked.replace(SPOT, "").trim()
+      ? line.replace(MD_LINK, (m, label: string, url: string) => (kindOf(url) && isSafeMediaUrl(url) ? label : m)).replace(SPOT, "") : "";
+    lines.push(text);
+    open ??= { lines: [], from: before };
+    open.lines.push(text);
+    if (media.length > before) end();
+  }
+  end();
+  return { media, text: tidy(lines.join("\n")), parts };
 }
