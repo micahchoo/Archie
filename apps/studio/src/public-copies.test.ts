@@ -92,6 +92,7 @@ const ways: ["public" | "whole", string, (f: Flows) => Promise<unknown>][] = [
   ["public", "the desktop's publish", async (f) => { h.out = await f.projectSiteFs(); }],
   ["public", "the token form's publish", (f) => f.publish(target)],
   ["public", "one .html file", async (f) => { await f.exportSelfContained(); h.out = ZipFilesystem.fromZip(Buffer.from(/library\+base64">([^<]+)</.exec(h.html)![1]!, "base64")); }],
+  ["public", "a zip for visitors", (f) => f.downloadForVisitors()],
   ["public", "the preview", async (f) => { h.out = (await f.previewTree()).fs; }],
   ["whole", "a working copy", (f) => f.download()],
   ["whole", "a deposit copy", (f) => f.depositBag()],

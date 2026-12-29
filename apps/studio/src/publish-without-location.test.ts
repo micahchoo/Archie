@@ -78,6 +78,7 @@ const target = { owner: "me", repo: "site", branch: "gh-pages", token: "t" };
 const shared: [string, boolean, (f: Flows) => Promise<unknown>][] = [
   ["a working copy", false, (f) => f.download()],
   ["a working copy with the original photos", true, (f) => f.download({ originals: true })],
+  ["a zip for visitors", false, (f) => f.downloadForVisitors()],
   ["a site in a folder", false, (f) => f.localPublishFolder()],
   ["a deposit copy", false, (f) => f.depositBag()],
   ["one .html file", false, async (f) => { await f.exportSelfContained(); h.out = ZipFilesystem.fromZip(Buffer.from(/library\+base64">([^<]+)</.exec(h.html)![1]!, "base64")); }],
