@@ -4,6 +4,7 @@ export * from "./log.js";
 export * from "./merge.js";
 export * from "./heads.js";
 export * from "./put-back.js";
+export * from "./readdress.js";
 // The section structure family (Archie-08af): SectionRecord + its append family ride the same
 // generic DAG primitives; content helpers are parallel to (not shared with) the annotation ones.
 export * from "./structure.js";
