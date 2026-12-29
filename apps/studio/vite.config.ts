@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, type PluginOption } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { readerFiles } from "./reader-files.js";
@@ -30,6 +31,7 @@ const rootRedirect: PluginOption = {
 export default defineConfig({
   base: "/studio/",
   plugins: [readerFiles(), svelte(), rootRedirect],
+  resolve: { alias: { pako: fileURLToPath(new URL("src/tiff-inflate.ts", import.meta.url)) } }, // that file says why
   build: {
     // Not served, and not read by the app: the manifest exists so `scripts/bundle-size.mjs` can walk
     // the entry's STATIC closure (`imports`, never `dynamicImports`) and ratchet page-load weight
