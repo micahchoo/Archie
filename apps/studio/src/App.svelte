@@ -542,6 +542,13 @@
     sess.parkPending();
     lib.parkUnsaved();
   }
+  /** View > Viewer in the desktop app (src-tauri/src/lib.rs). That page reads the store once, so what is typed is stored
+   *  first, and not only parked. A disk that does not answer keeps nobody here: what is not stored is parked. */
+  async function openViewer(address: string) {
+    typed.commit();
+    await Promise.race([storeForCopy().catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    location.replace(address);
+  }
   /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
   function fetchAhead() {
     const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); void import("./last-list.js").then((m) => m.keepLastList()).catch(() => {}); };
@@ -586,6 +593,7 @@
     // read the store before this tab hears of it.
     window.addEventListener("beforeunload", parkPending);
     window.addEventListener("blur", parkPending);
+    window.addEventListener("archie:viewer", (e) => { e.preventDefault(); void openViewer((e as CustomEvent<string>).detail); });
     document.addEventListener("visibilitychange", () => { if (document.hidden) parkPending(); void restartIfIdle(); });
     // Give the role up only when the page really goes. A page that the browser kept and shows again has an
     // old copy and no role, so it starts again.
