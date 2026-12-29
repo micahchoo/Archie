@@ -139,6 +139,12 @@ function textOf(body: W3CBody | W3CBody[] | undefined): string | null {
   return null;
 }
 
+/** Is this note a line of a caption file, as it came in? Its words then have the purpose that `cuesToNotes` gives them.
+ *  Words that somebody wrote in Studio are `commenting`, and so are those of a line that was corrected there. */
+export function isCaptionLine({ motivation, body }: Pick<TranscriptNoteLike, "motivation" | "body">): boolean {
+  return isSupplementing(motivation) && [body ?? []].flat().some((b) => b.purpose === "supplementing" && "value" in b && b.value !== "");
+}
+
 /**
  * The exact inverse of cuesToNotes: collect the notes that are cues — motivation:supplementing, a
  * TextualBody, and a FragmentSelector `t=start,end` on `source` — back into VttCues, sorted by time

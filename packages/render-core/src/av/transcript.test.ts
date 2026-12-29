@@ -4,6 +4,7 @@ import {
   cuesToNotes,
   importTranscript,
   notesToCues,
+  isCaptionLine,
   serializeVtt,
   serializeSrt,
   exportTranscript,
@@ -204,5 +205,14 @@ describe("exportTranscript", () => {
     log = importTranscript(log, SRT, { source: "https://ex.org/canvas/video", lastEditor: asClientId("i"), now: 10 });
     expect(parseCues(exportTranscript(log, { source: "https://ex.org/canvas/video" }))).toEqual(parseCues(SRT));
     expect(parseCues(exportTranscript(log, { source: SOURCE }))).toEqual(parseCues(VTT));
+  });
+});
+
+describe("isCaptionLine", () => {
+  it("knows a line of a caption file from a note that somebody wrote", () => {
+    expect(cuesToNotes(parseCues(VTT), "urn:av").every(isCaptionLine)).toBe(true);
+    expect(isCaptionLine({ motivation: "supplementing", body: [{ type: "TextualBody", value: "What she means", purpose: "commenting" }] })).toBe(false);
+    expect(isCaptionLine({ motivation: "supplementing", body: [{ type: "TextualBody", value: "", purpose: "supplementing" }] })).toBe(false); // marked, and not written yet
+    expect(isCaptionLine({})).toBe(false);
   });
 });
