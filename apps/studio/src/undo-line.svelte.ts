@@ -1,8 +1,8 @@
 // The line on the screen that says what was just done, with its Undo. App has two: one for the library, and one for the
 // exhibit that is open. The line offers the newest act only, and goes when that is taken back: a second press on Undo,
 // out of habit, must not take back something else that the author has forgotten. The older acts are for ⌘Z, where one
-// more press is known to go one step further.
-import type { OtherAct } from "@render/core";
+// more press is known to go one step further, and the library's line says which.
+import { shownKeys, type OtherAct } from "@render/core";
 import type { UndoWire } from "./undo-wire.js";
 
 /** `kept`: after its Undo, what stays because somebody changed it since, as one sentence. */
@@ -16,13 +16,15 @@ export type More = { text: string; label: string } & ({ run: () => void; href?: 
  *  because the line only goes. App has the status. */
 export const undone = $state({ turn: 0, said: "" });
 const starts = () => { undone.turn += 1; undone.said = ""; };
-const says = (what: string, verb = "Undone") => { undone.said = `${verb}: ${what.replace(/\.?$/, ".")}`; };
+const sentence = (verb: string, what: string) => `${verb}: ${what.replace(/\.?$/, ".")}`;
+const says = (what: string, verb = "Undone") => { undone.said = sentence(verb, what); };
 
-/** The library's acts. */
+/** The library's acts. An Undo by the keys can change exhibits that are not on the screen, so the line stays and says what it
+ *  took back. A screen reader reads it there too. */
 export function createUndoLine(canWrite: () => boolean) {
   let acts = $state.raw<Act[]>([]);
-  let quiet = $state(false); // the last thing that happened here was an Undo
-  let kept = $state<string | null>(null); // and what it left
+  let quiet = $state(false); // no newer act than the last Undo, or than the press on its cross
+  let told = $state<string | null>(null); // what that Undo took back, and what it left
   // Newest first, and stop there: an older act on many items is slow to ask, and this runs at every change.
   const newest = $derived.by(() => {
     if (!canWrite()) return undefined;
@@ -30,31 +32,35 @@ export function createUndoLine(canWrite: () => boolean) {
     return undefined;
   });
   return {
-    /** For the line on the screen. After an Undo it says only what that left, until the next act. */
-    get message(): string | null { return quiet ? kept : newest?.message() ?? null; },
+    /** For the line on the screen. After an Undo it says what that did, until the next act. */
+    get message(): string | null {
+      const next = newest?.message() ?? null;
+      if (!quiet) return next;
+      return told && next ? `${told} ${sentence(`${shownKeys("⌘Z")} again takes back`, next)}` : told;
+    },
     /** The line only tells something: its button would take back an older act. */
-    get tells(): boolean { return quiet && kept !== null; },
+    get tells(): boolean { return quiet && told !== null; },
     /** For ⌘Z. */
     get canUndo(): boolean { return newest !== undefined; },
     offer(act: Act, later?: Promise<void>) {
       if (later) return void later.then(() => this.offer(act));
       acts = [...acts, act];
       quiet = false;
-      undone.said = ""; // it is no news any more
     },
     async undo() {
       const act = newest;
       if (!act) return;
       acts = acts.filter((a) => a !== act);
       quiet = true;
-      kept = null;
+      told = null;
       const what = act.message(), wait = act.undo();
       starts();
-      if ((await wait) === false) { acts = [...acts, act]; quiet = false; }
-      else says(what!);
-      kept = act.kept?.() ?? null;
+      if ((await wait) === false) { acts = [...acts, act]; quiet = false; return; }
+      told = [sentence("Undone", what!), act.kept?.()].filter(Boolean).join(" ");
     },
-    clear() { acts = []; kept = null; },
+    /** The line goes. ⌘Z still takes the acts back. */
+    dismiss() { quiet = true; told = null; },
+    clear() { acts = []; told = null; },
   };
 }
 
