@@ -9,16 +9,22 @@
  * @constraint {only when this browser had a library with an exhibit of the person's and its store is empty now; it stays until it is dismissed or an exhibit is here}
  */
   let { lost, onopenfile, onopenfolder, ondismiss }: { lost: LostLibrary; onopenfile: () => void; /** Where the browser can open a folder. */ onopenfolder: (() => void) | undefined; ondismiss: () => void } = $props();
+  const { kind, name } = $derived(lost.savedTo ?? { kind: null, name: "" });
+  // The browser gives access to a folder again only after a click, so what is in it is not known yet.
+  const where = $derived(kind === "folder" ? `It was linked to the folder “${name}”, which has it as it was last saved there. Open that folder to go on.`
+    : kind === "file" ? `You saved it to the file “${name}”. Open that file to go on. What you did after that save cannot be brought back.`
+    : `If you saved it to a file${onopenfolder ? " or a folder" : ""}, open that ${onopenfolder ? "" : "file "}to go on. If you never saved it, Archie cannot bring it back.`);
 </script>
 
 <div class="lost" role="alert">
   <span class="alert" aria-hidden="true"><Icon of={icon.alert} /></span>
   <p>
     {isTauri() ? "Archie had a library on this computer, and it is no longer there." : "Archie had a library in this browser, and the browser no longer has it."}
-    {lost.savedTo ? `You saved it to the ${lost.savedTo.kind} “${lost.savedTo.name}”. Open that to go on.` : "If you saved it to a file, open that file to go on."}
+    {where}
   </p>
+  {#if onopenfolder && kind === "folder"}<button type="button" class="btn btn-ghost" onclick={onopenfolder}>Open the folder “{name}”</button>{/if}
   <button type="button" class="btn btn-ghost" onclick={onopenfile}>Open a library file…</button>
-  {#if onopenfolder}<button type="button" class="btn btn-ghost" onclick={onopenfolder}>Open a library folder…</button>{/if}
+  {#if onopenfolder && kind !== "folder"}<button type="button" class="btn btn-ghost" onclick={onopenfolder}>Open a library folder…</button>{/if}
   <button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss" title="Dismiss"><Icon of={icon.close} /></button>
 </div>
 

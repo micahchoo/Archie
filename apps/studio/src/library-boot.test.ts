@@ -1,6 +1,8 @@
 // What a start does to the stored library, over the real store. App.svelte claims the writer role first.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { saveLastBinding } from "./binding.js";
+import { render } from "svelte/server";
+import LostLibraryStrip from "./LostLibrary.svelte";
 import { forgetLostLibrary, lostLibrary, noteLibrary } from "./had-library.js";
 import { bootLibrary, startWith } from "./library-boot.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
@@ -79,13 +81,23 @@ it("an empty store where a library was is no first visit, at each start until th
   noteLibrary(true);
   saveLastBinding({ kind: "folder", name: "Letters", handleKey: "k" });
   await boot();
-  expect(lostLibrary()).toEqual({ lost: true, savedTo: { kind: "folder", name: "Letters" } });
+  expect(lostLibrary()).toEqual({ lost: true, savedTo: { kind: "folder", name: "Letters", id: "k" } });
   noteLibrary(false); // the empty library that this start stored
   await boot();
   expect(lostLibrary()).toMatchObject({ lost: true });
   forgetLostLibrary();
   await boot();
   expect(lostLibrary()).toBeNull();
+});
+
+it("says where a lost library can still be, or that it cannot come back", () => {
+  const nothing = () => {};
+  const words = (savedTo?: { kind: "folder" | "file"; name: string }, onopenfolder: (() => void) | null = nothing) =>
+    render(LostLibraryStrip, { props: { lost: { lost: true, ...(savedTo ? { savedTo } : {}) }, onopenfile: nothing, onopenfolder: onopenfolder ?? undefined, ondismiss: nothing } }).body.replace(/<!--.*?-->/g, "");
+  expect(words({ kind: "folder", name: "Letters" })).toMatch(/It was linked to the folder “Letters”, which has it as it was last saved there\. Open that folder to go on\.[^]*Open the folder “Letters”/);
+  expect(words({ kind: "file", name: "mine.zip" })).toContain("You saved it to the file “mine.zip”. Open that file to go on. What you did after that save cannot be brought back.");
+  expect(words()).toContain("If you saved it to a file or a folder, open that to go on. If you never saved it, Archie cannot bring it back.");
+  expect(words(undefined, null)).toContain("If you saved it to a file, open that file to go on. If you never saved it, Archie cannot bring it back.");
 });
 
 it("no library is missed by a first visit, by one who only looked, or by one who deleted all exhibits", async () => {

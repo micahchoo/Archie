@@ -62,12 +62,12 @@ test("the items that were done are in the exhibit, and the message counts them",
   const { next, sources } = await cutShort(page, context, scans(info.outputPath("Box"), { "": 10 }));
   await next.locator("main > ul .card").filter({ hasText: "Box" }).click();
   await expect(next.locator("main [data-plate-id]")).toHaveCount(sources.length);
-  await expect(next.getByText(`An import stopped when the page closed. ${sources.length} of 10 items are here.`)).toBeVisible();
+  await expect(next.getByText(`The import into “Box” stopped when the page closed. ${sources.length} of 10 items are here.`)).toBeVisible();
 });
 
 test("Undo takes the exhibits of a stopped import with all their items", async ({ page, context }, info) => {
   const { next, sources } = await cutShort(page, context, scans(info.outputPath("Archive"), { "box-1": 8, "box-2": 2 }));
-  await expect(next.getByText("The import of “Archive” stopped when the page closed. 1 of 2 exhibits is here, and the last can lack some of its items.")).toBeVisible();
+  await expect(next.getByText(`The import of “Archive” stopped when the page closed. 1 of 2 exhibits is here, and “box-1” has ${sources.length} of its 8 files.`)).toBeVisible();
   await next.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(next.locator("main > ul .card").filter({ hasText: "box-1" })).toHaveCount(0);
   await expect.poll(async () => { const now = await stored(next); return [now.sources.length, now.files.filter((name) => sources.includes(name)).length]; }).toEqual([0, 0]);

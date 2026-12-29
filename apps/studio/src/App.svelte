@@ -2507,6 +2507,11 @@
   // Two acts, because no picker of a browser takes a file and a folder.
   function pickLibraryFile(then: (file: File) => Promise<unknown>) { messages.dismiss(LIBRARY); takeZip = then; zipInputEl?.click(); }
   const openLibraryFile = () => pickLibraryFile(openZipFile);
+  /** The folder that the lost library was linked to, or the one that the person picks. */
+  function openLostFolder() {
+    const known = bnd.recents.find((r) => r.id === lost?.savedTo?.id);
+    if (known) unlessReadOnly(bnd.openRecent(known, openLibraryFolder)); else openLibraryFolder();
+  }
   function openLibraryFolder() { messages.dismiss(LIBRARY); unlessReadOnly(bnd.openProjectFolder()); }
   // The Save dialog (SaveZipDialog): shown only when this Save lands in a `.archie.zip` — a file
   // binding, or the first save on a browser with no folder picker. A folder-bound Save writes the
@@ -2682,7 +2687,7 @@
 {/snippet}
 {#if vs.view === "library"}
   {#if lost && LostLibraryLazy.current}
-    <LostLibraryLazy.current {lost} onopenfile={openLibraryFile} onopenfolder={bnd.canFolder ? openLibraryFolder : undefined} ondismiss={() => { lost = null; forgetLostLibrary(); }} />
+    <LostLibraryLazy.current {lost} onopenfile={openLibraryFile} onopenfolder={bnd.canFolder ? openLostFolder : undefined} ondismiss={() => { lost = null; forgetLostLibrary(); }} />
   {/if}
   {#if collabNote}
     <!-- ⑧ collaboration summary (draft copy — human-gated): amber=transient, the playground
