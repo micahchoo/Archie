@@ -47,7 +47,13 @@ pub fn run() {
             video::video_transcode,
         ])
         .setup(|app| {
-            let file = SubmenuBuilder::new(app, "File").quit().build()?;
+            let file = SubmenuBuilder::new(app, "File");
+            // The stock Quit does not exist on Linux (muda 0.19.3, items/predefined.rs), and File was empty there.
+            #[cfg(target_os = "linux")]
+            let file = file.text("quit", "Quit");
+            #[cfg(not(target_os = "linux"))]
+            let file = file.quit();
+            let file = file.build()?;
             let view = SubmenuBuilder::new(app, "View")
                 .text("nav_studio", "Studio")
                 .text("nav_viewer", "Viewer")
@@ -59,6 +65,13 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(|app, event| {
+            if event.id().as_ref() == "quit" {
+                // As the window's close button does, so that what runs at a close runs here too.
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.close();
+                }
+                return;
+            }
             // Same-origin navigation within the single "main" webview. location.replace keeps the
             // history clean; the OPFS working store is shared across both paths.
             let js = match event.id().as_ref() {
