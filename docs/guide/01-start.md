@@ -79,8 +79,8 @@ copies files between them came in between. Archie stops, so that it does not mix
 - The folder is newer: open it again with **Open a library folder…**. It takes the place of the library in this browser.
 - This browser is newer: select **Overwrite the folder**.
 
-If both have new work, do not choose yet. Make a working copy of the library in this browser, open the folder, and then add
-the copy. [Page 8](08-copies.md#work-with-somebody) says how.
+If both have new work, do not choose yet. Make a working copy of the library in this browser. Then open the folder, select
+**Replace**, and add the copy. [Page 8](08-copies.md#work-with-somebody) says how.
 
 To work on two computers without this question, finish on the first one, wait until the line at the top says
 “Saved”, and let the files arrive on the second one. Then open the folder there.
