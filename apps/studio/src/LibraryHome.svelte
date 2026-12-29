@@ -582,14 +582,14 @@
   <!-- Multi-select entry (Phase 2, §9). Only where there is something selectable. A live selection also surfaces the
        selection bar by the power path (⌘/ctrl-click) without this. -->
   {#if selectable.length > 0}
-    <button type="button" aria-pressed={selectMode} onclick={toggleSelectMode}>{selectMode ? "Done" : "Select"}</button>
+    <button type="button" class:on={selectMode} onclick={toggleSelectMode}>{selectMode ? "Done" : "Select"}</button>
   {/if}
 {/snippet}
 
 <!-- The items of all exhibits: what the Items page has for those of one. -->
 {#snippet itemTools()}
   <button type="button" onclick={() => (listOpen = true)} disabled={readOnly} title={readOnlyWhy}>Import metadata…</button>
-  <button type="button" aria-pressed={choosing} onclick={() => { if (choosing) stopChoosing(); else { clearLibrarySelection(); selectMode = false; choosing = true; } }}>{choosing ? "Done" : "Select"}</button>
+  <button type="button" class:on={choosing} onclick={() => { if (choosing) stopChoosing(); else { clearLibrarySelection(); selectMode = false; choosing = true; } }}>{choosing ? "Done" : "Select"}</button>
 {/snippet}
 
 <svelte:window onkeydown={onSelectionKey} />

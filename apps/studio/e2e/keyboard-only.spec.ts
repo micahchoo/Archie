@@ -409,3 +409,11 @@ test("the keys of one character can be turned off, and stay off", async ({ page 
   await expect(box).toBeVisible();
   await nothing();
 });
+
+test("the button Select says once what it does", async ({ page }) => {
+  await forkExample(page);
+  await toPage(page, "Items");
+  await enterOn(page, page.getByRole("button", { name: "Select", exact: true }));
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).not.toHaveAttribute("aria-pressed");
+});

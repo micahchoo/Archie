@@ -501,7 +501,7 @@
   {/if}
   <!-- Read-only (O1): ENTERING select-mode is inert (its acts are refused), but a tab already IN it when the lock flips
        can still leave it. -->
-  <button type="button" aria-pressed={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
+  <button type="button" class:on={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
     onclick={() => { if (canWrite || selectMode) onselectmode(); }}
     title={canWrite || selectMode ? "Select several items to tag, credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
 {/snippet}

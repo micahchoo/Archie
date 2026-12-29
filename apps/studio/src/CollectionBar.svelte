@@ -89,7 +89,7 @@
     transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
   }
   .tools :global(button:hover:not([aria-disabled])) { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
-  .tools :global(button[aria-pressed="true"]) { background: var(--accent-muted); border-color: var(--accent); }
+  .tools :global(:is(button.on, button[aria-pressed="true"])) { background: var(--accent-muted); border-color: var(--accent); }
   .tools :global(select.on) { border-color: var(--accent); }
   /* One ring, round the whole field: the one of the input alone lay inside it like a second box. */
   .search-field { flex: 0 1 17rem; min-width: 11.5rem; }
