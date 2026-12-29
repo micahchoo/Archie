@@ -20,7 +20,7 @@ import {
   type ArchieMarker, type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
-import { lesser, type LibraryWords } from "./library-search.js";
+import { lesser, wordsIn, type LibraryWords } from "./library-search.js";
 
 /** Copies that Archie made before 2026-12-29 lead to this address from every link in their texts, wherever the copy is.
  *  Not from archie.config.json: that says where Archie is now, and those copies keep the old address when it moves. */
@@ -607,7 +607,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
       try {
         // A file of another shape is a person's own that was there first, so it says nothing about this library.
         const file = asSearchFile(await from.getOptional<SearchFile>(SEARCH_FILE));
-        return file ? { items: file.items, exhibits: file.exhibits ?? [], state: file.exhibits ? "whole" : "items" } : { ...none, state: "absent" };
+        return file ? { ...wordsIn(file), state: !file.exhibits ? "items" : file.credits ? "whole" : "no-credits" } : { ...none, state: "absent" };
       } catch {
         return { ...none, state: "failed" };
       }

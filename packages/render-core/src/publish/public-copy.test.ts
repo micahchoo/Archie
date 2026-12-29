@@ -104,6 +104,19 @@ describe("a copy for the public", () => {
     }
   });
 
+  it("has each credit once in search.json, and no name of a file, though the author can search for it", async () => {
+    const now = library.exhibits[0]!, credit = (value: string) => ({ requiredStatement: { label: "Credit", value } });
+    library = { ...library, exhibits: [
+      { ...now, ...credit("The parish"), objects: now.objects.map((o, i) => ({ ...o, fileName: "SECRET-0257.tif", ...credit(o.id === "av" ? "SECRET credit" : "Tollmar Studio"), ...(i === 2 ? { hidden: true as const } : {}) })) },
+      { ...now, id: asExhibitId("hidden"), slug: "HIDDEN-slug", title: "HIDDEN exhibit", unlisted: true, ...credit("HIDDEN credit") },
+    ] };
+    const fs = await publish(new MemoryFilesystem(), { presentOnly: true });
+    const file = JSON.parse(new Map(await readAll(fs)).get("search.json")!);
+    expect(file.credits).toEqual(["The parish", "Tollmar Studio"]);
+    expect([file.exhibits, file.items].map((of) => of.map((e: { credit?: number }) => e.credit))).toEqual([[0], [1, 1]]);
+    expect(await secretsIn(fs)).toEqual([]);
+  });
+
   it("has the narrative, the readings and the details of an exhibit in search.json, as a visitor reads them", async () => {
     const now = library.exhibits[0]!;
     const reading = (id: string, more: object) => ({ id, name: `Reading ${id}`, ...more });

@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { ExhibitCard, ImageIndexEntry, SearchExhibit, SearchItem } from "@render/core";
-import { corpusOf, findInLibrary, lesser } from "./library-search.js";
+import { corpusOf, findInLibrary, lesser, type Credited } from "./library-search.js";
 
 const cards: ExhibitCard[] = [{ slug: "a", title: "Letters", description: "Found in a dry attic", order: 0 }, { slug: "b", title: "Café maps", order: 1 }];
 const images: ImageIndexEntry[] = [{ exhibitSlug: "a", objectId: "o1", title: "Sheet one" }, { exhibitSlug: "a", objectId: "o2", title: "Harbour in May" }, { exhibitSlug: "b", objectId: "o1", title: "Sheet three" }];
-const words: SearchItem[] = [
+const words: Credited<SearchItem>[] = [
   { exhibitSlug: "a", objectId: "o1", words: "Sheet one\nTo her sister\n3 May 1887", notes: [{ id: "n1", text: "The ink is brown here", tags: ["ink"] }, { id: "n2", text: "Brown ink" }] },
   { exhibitSlug: "a", objectId: "o2", words: "Harbour in May" },
   { exhibitSlug: "b", objectId: "o1", words: "Sheet three", notes: [{ id: "n3", text: "A scale bar" }] },
   { exhibitSlug: "gone", objectId: "o9", words: "Ink", notes: [{ id: "n9", text: "ink" }] },
 ];
-const more: SearchExhibit[] = [
+const more: Credited<SearchExhibit>[] = [
   { slug: "a", words: "Inês Falk", texts: [{ title: "The bridge", text: "An island by noon", sectionId: "s1" }, { title: "Noon", text: "Water", sectionId: "s2" }] },
   { slug: "gone", words: "Island", texts: [{ title: "Island", text: "island", sectionId: "s9" }] },
 ];
@@ -49,8 +49,15 @@ describe("a search in the whole library", () => {
     expect(find("falk")).toEqual({ ...nothing, cards: ["a"] });
     expect(findInLibrary(all, "falk", true).cards[0]!.where).toBe("Details: Inês Falk");
   });
+  it("finds an item and an exhibit by the credit, and says so", () => {
+    const at = corpusOf(cards, images, [{ ...words[0]!, credit: "Tollmar Studio" }, words[1]!], [{ ...more[0]!, credit: "Tollmar heirs" }]);
+    expect(find("tollmar", at)).toEqual({ ...nothing, cards: ["a"], items: ["a/o1"] });
+    const { cards: [card], items: [item] } = findInLibrary(at, "tollmar", true);
+    expect([card!.where, item!.where]).toEqual(["Credit: Tollmar heirs", "Credit: Tollmar Studio"]);
+    expect(find("tollmar ink", at).notes).toEqual(["n1", "n2"]);
+  });
   it("two sites in one gallery say no more than the lesser of them", () => {
-    expect([lesser("whole", "items"), lesser("absent", "items"), lesser("whole", "failed"), lesser("whole", "whole")]).toEqual(["items", "absent", "failed", "whole"]);
+    expect([lesser("whole", "items"), lesser("absent", "items"), lesser("whole", "failed"), lesser("whole", "whole"), lesser("whole", "no-credits")]).toEqual(["items", "absent", "failed", "whole", "no-credits"]);
   });
   it("finds what has words of the exhibit and of the item, the note or the text together, and not all that is in an exhibit by its name", () => {
     expect(find("letters sheet")).toEqual({ ...nothing, items: ["a/o1"] });

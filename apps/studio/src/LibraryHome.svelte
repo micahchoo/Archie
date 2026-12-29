@@ -407,6 +407,8 @@
   // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
   const found = $derived(lookingInNotes ? searchWithDates(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
   const shownNotes = $derived(findIn ? findIn(notesHere, filterQuery, found) : []);
+  /** It names what was searched, so that nobody reads it as "it is not here": the narratives are not searched. */
+  const notFound = (of: string, withNotes = false) => `No “${filterQuery.trim()}” in the titles, descriptions, details, credits${withNotes ? ", file names and notes" : " and file names"} ${of}.`;
   const FIRST_NOTES = 12;
   let allNotesFor = $state("");
   const foundNotes = $derived(allNotesFor === filterQuery ? shownNotes : shownNotes.slice(0, FIRST_NOTES));
@@ -797,7 +799,7 @@
     {#if hasQuery}
     <CloseMatches search={found} query={filterQuery} />
     {#if shownExhibits.length > 0}<h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
-    {:else if shownImages.length === 0 && shownNotes.length === 0 && !lookingInNotes}<p class="no-match">Nothing in this library has “{filterQuery.trim()}”.</p>{/if}
+    {:else if shownImages.length === 0 && shownNotes.length === 0 && !lookingInNotes}<p class="no-match">{notFound("of this library", !notesFailed)}</p>{/if}
     <!-- The search stays while an exhibit is open, and "Exhibits 0" was read as "they are gone". -->
     {#if shownExhibits.length === 0 && ownExhibits.length > 0 && !lookingInNotes}
       {@const one = ownExhibits.length === 1}
@@ -822,7 +824,7 @@
 
 {#if hasQuery}
     {#if onlyItems}<CloseMatches search={found} query={filterQuery} />{/if}
-    {#if itemsFound.length === 0 && onlyItems && (only === "all" || wallImages.length > 0)}<p class="no-match">None of {only === "all" ? "your items" : "these items"} has “{filterQuery.trim()}”.</p>{/if}
+    {#if itemsFound.length === 0 && onlyItems && (only === "all" || wallImages.length > 0)}<p class="no-match">{notFound(only === "all" ? "of your items" : "of these items")}</p>{/if}
     {#if itemsFound.length > 0}
       <h2 class="group-head" id="found-items" tabindex="-1">Items ({itemsFound.length})</h2>
       <GalleryWall images={foundImages} why={(im) => whyItemFound(im, filterQuery, found)} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={choosing ? chooseItem : undefined} />

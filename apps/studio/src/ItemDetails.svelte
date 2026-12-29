@@ -15,7 +15,7 @@
   import { rightsOf } from "./rights-of.js";
 
   let { item, ids, thumb, onitem, onclose, readonly, ...rest }: {
-    item: RightsFields & { id: string; label: string; summary?: string };
+    item: RightsFields & { id: string; label: string; summary?: string; fileName?: string };
     /** The items as the page showed them when this opened. A name can move an item in that view, not here. */
     ids: readonly string[];
     thumb: string;
@@ -64,7 +64,7 @@
       {/if}
     </div>
     {#key item.id}
-      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" {readonly} {...rest} />
+      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" fileName={item.fileName} {readonly} {...rest} />
     {/key}
   </div>
 </PropsDrawer>

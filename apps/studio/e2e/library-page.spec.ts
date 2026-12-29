@@ -36,7 +36,7 @@ test("the examples can be put away for good, and the Library menu brings them ba
 
   await seed(page, 2);
   await search(page).fill("Rosettes");
-  await expect(page.getByText("Nothing in this library has “Rosettes”.")).toBeVisible(); // away means away: not in a search either
+  await expect(page.getByText("No “Rosettes” in the titles, descriptions, details, credits, file names and notes of this library.")).toBeVisible(); // away means away: not in a search either
   await search(page).fill("");
 
   await libraryMenu(page, "Show examples");
@@ -69,6 +69,23 @@ test("in a library of hundreds a letter in the search keeps the cards, shows the
   await expect(page.locator(".tile")).toHaveCount(1110); // 1, 10 to 19 and 100 to 199
 });
 
+test("a photographer and the number in a file name find the item, and Item details says that visitors do not see that name", async ({ page }) => {
+  await page.route("https://fixture.test/**", (route) => route.abort());
+  await seed(page, 2);
+  await page.evaluate(async () => {
+    const store = await import("/studio/src/store.ts" as string), meta = await store.loadLibraryMeta();
+    Object.assign(meta.exhibits.find((e: { slug: string }) => e.slug === "big-1").objects[4], { requiredStatement: { label: "Credit", value: "Tollmar Studio" }, fileName: "TA-0257.tif" });
+    await store.saveLibraryMeta(meta);
+  });
+  await page.reload();
+  await search(page).fill("tollmar");
+  await expect(page.locator(".tile")).toHaveText(["Harbour 1, 4 Box 1 Credit: Tollmar Studio"]);
+  await search(page).fill("ta-0257");
+  await expect(page.locator(".tile")).toHaveText(["Harbour 1, 4 Box 1 File name: TA-0257.tif"]);
+  await page.locator(".tile").click();
+  await expect(page.locator(".field").filter({ hasText: "File name" })).toHaveText("File name TA-0257.tif Not shown to visitors.");
+});
+
 test("a word of a note, or of an item's details, finds the item; a press on the note opens it", async ({ page }) => {
   await page.route("https://fixture.test/**", (route) => route.abort());
   await seed(page, 3);
@@ -91,7 +108,7 @@ test("a word of a note, or of an item's details, finds the item; a press on the 
   await expect(page.locator("main > ul .card")).toHaveCount(0); // the item is what has the date
 
   await search(page).fill("windmill");
-  await expect(page.getByText("Nothing in this library has “windmill”.")).toBeVisible();
+  await expect(page.getByText("No “windmill” in the titles, descriptions, details, credits, file names and notes of this library.")).toBeVisible();
   await search(page).fill("lighthouse");
   const note = page.getByRole("button", { name: /The lighthouse keeper signed here/ });
   await expect(note).toContainText("Harbour 1, 7 · Box 1");
@@ -313,7 +330,7 @@ test("while the notes are on their way the page says that it is still looking, a
   await expect(page.getByText("Looking in the notes…")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Items 0/ })).toBeVisible(); // the search has run
   await expect(page.getByRole("button", { name: "Notes 0" })).toHaveCount(0);
-  await expect(page.getByText(/Nothing in this library/)).toHaveCount(0);
+  await expect(page.getByText(/No “lighthouse”/)).toHaveCount(0);
   letThrough();
   await expect(page.getByRole("button", { name: /The lighthouse keeper/ })).toBeVisible();
 });

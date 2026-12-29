@@ -64,7 +64,7 @@ test.describe("the gallery", () => {
     await expect(page.locator("h2.group-head").first()).toHaveText(/^Items \(\d+\)$/);
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.locator("input.search").fill("zeppelin");
-    await expect(page.locator(".results")).toHaveText("No “zeppelin” in the titles, texts, details and notes of this library.");
+    await expect(page.locator(".results")).toHaveText("No “zeppelin” in the titles, texts, details, credits and notes of this library.");
   });
 });
 
@@ -130,7 +130,7 @@ test.describe("the search of the whole library", () => {
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.unroute(SEARCH);
     await failed.getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator(".results .empty")).toHaveText("No “zeppelin” in the titles, texts, details and notes of this library.");
+    await expect(page.locator(".results .empty")).toHaveText("No “zeppelin” in the titles, texts, details, credits and notes of this library.");
     await expect(failed).toHaveCount(0);
   });
 });
@@ -245,7 +245,8 @@ test.describe("an exhibit of many items", () => {
       const first = manifest.items.slice(0, 12);
       manifest.items = Array.from({ length: count }, (_, i) => {
         const canvas = structuredClone(first[i % first.length]);
-        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; delete canvas.summary; delete canvas.metadata; delete canvas.archieMetadata; }
+        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; delete canvas.summary; delete canvas.metadata; delete canvas.requiredStatement; delete canvas.archieMetadata; }
+        if (i === 41) canvas.requiredStatement = { label: { none: ["Credit"] }, value: { none: ["Tollmar Studio"] } };
         if (i === 40) canvas.archieMetadata = [{ property: "dcterms:date", value: "May 1887" }];
         if (!notes || i > 0) for (const annotations of canvas.annotations) annotations.items = [];
         return canvas;
@@ -281,12 +282,15 @@ test.describe("an exhibit of many items", () => {
     await expect(items(page)).toHaveCount(60);
   });
 
-  test("an item is found by its details, and says which one", async ({ page }) => {
+  test("an item is found by its details and its credit, and says which one", async ({ page }) => {
     await open(page, "voynich", 60, false);
     await search(page).fill("1887");
     await expect(items(page)).toHaveCount(1);
     await expect(items(page)).toContainText("Harbour 40");
     await expect(items(page)).toContainText("Date: May 1887");
+    await search(page).fill("tollmar");
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page)).toContainText("Credit: Tollmar Studio");
   });
 
   // By its caption: offline, the name of the button also says that the picture is missing.

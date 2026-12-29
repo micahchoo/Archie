@@ -29,6 +29,8 @@ describe("foundItems — what a grid's search shows, and what Previous and Next 
   });
   it("finds an item by its description and its details too", () => {
     const dated = many.map((o) => (o.id === "o7" ? { ...o, summary: "The old quay", metadata: [{ property: "dcterms:date", value: "3 May 1887" }] } : o));
+    const credited = many.map((o, i) => (i === 4 ? { ...o, requiredStatement: { label: "Credit", value: "Tollmar" } } : o));
+    expect(foundItems(credited, "tollmar").map((o) => o.id)).toEqual(["o4"]);
     expect(foundItems(dated, "1887").map((o) => o.id)).toEqual(["o7"]);
     expect(foundItems(dated, "harbour quay").map((o) => o.id)).toEqual(["o7"]);
   });

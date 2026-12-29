@@ -39,6 +39,7 @@
     readonly = false,
     readonlyWhy = "Read-only — take over editing to make changes.",
     inPlace = false,
+    fileName,
     children,
   }: {
     showTitle?: boolean;
@@ -75,6 +76,8 @@
     readonlyWhy?: string | undefined;
     /** On a page of its own there is room for both parts, so neither waits behind a tab. */
     inPlace?: boolean;
+    /** The name that the file of an item had on the disk of the author. */
+    fileName?: string | undefined;
     /** A field of this level only, after the others. */
     children?: Snippet;
   } = $props();
@@ -179,6 +182,13 @@
     </label>
     </GivenValue>
     <RightsEditor value={rights} scope={noun} onchange={onrights} />
+    {#if fileName}
+      <div class="field">
+        <span class="field-head">File name</span>
+        <span class="file-name" dir="auto">{fileName}</span>
+        <span class="hint">Not shown to visitors.</span>
+      </div>
+    {/if}
     {#if onunlisted}
       <!-- Gallery visibility (Archie-bdc0): an exhibit-only lever, so it renders only where a host wires
            onunlisted. Copy leads with what it does for the curator; the mechanic (still reachable by link)
@@ -255,7 +265,8 @@
     width: auto; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--accent);
   }
   .cb-text { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary); }
-  .visibility .hint { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
+  .file-name { font-family: var(--font-ui); font-size: var(--text-ui-sm); overflow-wrap: anywhere; user-select: all; }
+  .hint { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
 
   /* Destructive remove (3f4c): a quiet soft button that warms into a semantic-error fill on the armed second-click guard. */
   .danger { margin-top: var(--space-1); }

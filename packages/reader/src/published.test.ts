@@ -84,10 +84,17 @@ describe("the words of a library", () => {
     expect(reader.isLiveSlug(SLUG)).toBe(false); // the same exhibit, but from a file
     expect((await reader.loadWords()).items).toMatchObject([{ exhibitSlug: SLUG, words: "folio 1", notes: [{ text: "a head note" }] }]);
   });
+  it("have the credit of each item and exhibit", async () => {
+    const by = (value: string) => ({ requiredStatement: { label: "Credit", value } }), e = library.exhibits[0]!;
+    serve(await treeOf({ ...library, exhibits: [{ ...e, ...by("The parish"), objects: e.objects.map((o) => ({ ...o, ...by("Tollmar") })) }] }));
+    expect(await createOpenLibrary(HOME).loadWords()).toMatchObject({ items: [{ credit: "Tollmar" }], exhibits: [{ credit: "The parish" }] });
+  });
   it.each([
     ["an older site has none", () => new Response(null, { status: 404 }), "absent"],
     ["a person's own file", () => Response.json({ items: [{ name: "x" }] }), "absent"],
     ["a site from before the texts were in it", () => Response.json({ items: [] }), "items"],
+    ["a site from before the credits were in it", () => Response.json({ items: [], exhibits: [] }), "no-credits"],
+    ["a credit that is not in the list", () => Response.json({ items: [{ exhibitSlug: "a", objectId: "o", words: "x", credit: 3 }], exhibits: [], credits: [] }), "absent"],
     ["a server that is down", () => new Response(null, { status: 503 }), "failed"],
     ["half a file", () => new Response('{"items":[{"ex'), "failed"],
   ])("%s", async (_, search, state) => {

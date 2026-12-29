@@ -48,7 +48,7 @@ const library = (hidden: boolean): Library => ({
     id: asExhibitId("ex"), slug: "plates", title: "Plates", cover: "/assets-thumb/SECRET-file.txt",
     objects: [
       { id: asObjectId("SECRET-id"), source: "/assets/SECRET-file.txt", thumbnail: "/assets-thumb/SECRET-file.txt", originalName: "SECRET original.txt", fileName: "Disk SECRET.txt", label: "SECRET title", summary: "SECRET description", width: 10, height: 10, ...(hidden ? { hidden: true as const } : {}) },
-      { id: asObjectId("o1"), source: "https://img.example/one.jpg", fileName: "Disk name of one.jpg", label: "Item one", width: 10, height: 10 },
+      { id: asObjectId("o1"), source: "https://img.example/one.jpg", fileName: "Disk name of one.jpg", label: "Item one", requiredStatement: { label: "Credit", value: "Tollmar Studio" }, width: 10, height: 10 },
     ],
     sections: [{ id: "s", title: "About it", objectId: "SECRET-id", start: "xywh=pixel:1,1,1,1", prose: "Words that stay" }],
   }],
@@ -90,7 +90,12 @@ describe.each(WAYS_OUT)("%s", (_name, make) => {
   });
 
   it("never has the name that a file had on the author's disk, whether items are hidden or not", async () => {
-    for (const hidden of [false, true]) { h.picked = null; expect(withDiskName(await make(flowsFor(hidden)))).toEqual([]); }
+    for (const hidden of [false, true]) {
+      h.picked = null;
+      const files = await make(flowsFor(hidden));
+      expect(withDiskName(files)).toEqual([]);
+      expect((files["search.json"] as { text: string }).text).toContain("Tollmar Studio"); // the search for visitors has what is on the page
+    }
   });
 
   it("has nothing of it when it is hidden", async () => {
