@@ -43,6 +43,7 @@
   import { isTauri } from "./tauri-fs.js";
   import { viewPrefs, type LibrarySort, type OverviewDensity } from "./view-prefs.svelte.js";
   import { receiveFolderDrop } from "./folder-drop.js";
+  import { fetchExampleNotes } from "./seed-data.js";
   import CollectionBar from "./CollectionBar.svelte";
   import SelectionBar from "./SelectionBar.svelte";
   import UndoLine from "./UndoLine.svelte";
@@ -202,6 +203,7 @@
   // Archie's Back returns to the exhibit, as the browser's does. The scroll place first, so that nothing moves; then
   // the card has the focus, and comes into view if a new sort order has put it somewhere else.
   onMount(() => {
+    if (exhibits.some((e) => isTemplate(e.slug))) (window.requestIdleCallback ?? window.setTimeout)(fetchExampleNotes);
     if (!cameFrom) return;
     window.scrollTo(0, cameFrom.top);
     const at = `[data-exhibit="${CSS.escape(cameFrom.slug)}"]`;

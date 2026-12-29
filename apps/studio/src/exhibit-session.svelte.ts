@@ -28,7 +28,7 @@ export interface ExhibitSessionDeps {
   /** Is this slug a bundled EXAMPLE (a playground — annotations never persist)? */
   isTemplate: (slug: string) => boolean;
   /** The notes that a bundled example comes with, by slug (seededFor). Asked for examples only. */
-  seedFor: (slug: string) => (() => AnnotationSession) | null;
+  seedFor: (slug: string) => (() => Promise<AnnotationSession>) | null;
   /** The notes of this exhibit were stored and differ from what the bound copy holds. */
   markExhibitDirty: (slug: string) => void;
   /** Mirror the library to a bound folder, if that folder is behind. */
@@ -158,7 +158,8 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
      * (asset resolve + log load/seed) into LOCALS, and only then applies the session/annDir/storeReady
      * swap in one synchronous batch — no `await` sits between the related state writes, so subscribers
      * never observe a half-opened exhibit. `prevSlug` is flushed under the OLD annDir before the swap.
-     * False: a later open, or another library, took its place, and this one changed nothing.
+     * False: a later open, or another library, took its place, and this one changed nothing. Or the notes of an
+     * example did not load. Then no notes are open: "Keep a copy" must not take those of the exhibit before it.
      */
     async open(prevSlug: string, req: OpenRequest): Promise<boolean> {
       // 1) Flush the outgoing exhibit against the CURRENT session/dir (Archie-788e) before anything moves.
@@ -172,11 +173,15 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       await req.resolveAssets();
       // 3) Compute the incoming session + dir into LOCALS — all awaits happen here, BEFORE any state write.
       let nextDir: FsDirectory | null = null;
-      let nextSession: AnnotationSession, nextStored: Set<string> | undefined;
+      let nextSession: AnnotationSession, nextStored: Set<string> | undefined, loaded = true;
       if (deps.isTemplate(req.slug)) {
         // Example = playground: in-memory only — never touch OPFS, always seed fresh (no leak from a
         // prior session's persisted notes).
-        nextSession = deps.seedFor(req.slug)?.() ?? new AnnotationSession(deps.author);
+        const seeded = await deps.seedFor(req.slug)?.().catch((e: unknown) => {
+          loaded = false;
+          console.error("The notes of an example didn't load:", e); // the page says it: missing-part.svelte.ts
+        });
+        nextSession = seeded ?? new AnnotationSession(deps.author);
       } else {
         nextDir = await openExhibitAnnotationsDir(req.slug);
         nextSession = nextDir ? await loadNotes(nextDir, deps.author, req.slug, req.objects) : new AnnotationSession(deps.author);
@@ -203,7 +208,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       // Here, because App's own listener must run before it: that one takes the text that is still in a field.
       // To add the same function again does nothing.
       globalThis.addEventListener?.("beforeunload", askIfLost);
-      return true;
+      return loaded;
     },
   };
 }

@@ -1,7 +1,7 @@
 // The seed CARRY CONTRACT, asserted (Archie-f4fb / Archie-4524).
 //
 // The shared fixtures under `apps/viewer/fixtures/` are read TWICE — by the Viewer's published bake
-// (`sample-data.ts`) and by the Studio's seeded session (`seed-data.ts`) — and the two mapping loops
+// (`sample-data.ts`) and by the Studio's seeded session (`example-notes.ts`) — and the two mapping loops
 // are hand-written. A field only one of them carries is a SILENT divergence: both apps compile, both
 // suites pass, and the Studio simply boots without a note the published demo shows. `sampler.ts:84-90`
 // already writes that contract down for `SamplerTimeNote.tags`; nothing enforced it.
@@ -13,17 +13,17 @@
 import { describe, it, expect } from "vitest";
 import { asClientId, selectorOf, shapeLabel, type W3CAnnotation, type W3CSelector } from "@render/core";
 import { seededFor } from "./seed-data.js";
-import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes } from "../../viewer/fixtures/voynich.js";
+import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes } from "../../viewer/fixtures/voynich-notes.js";
 
 const author = asClientId("test-author");
-const notesOf = (slug: string) => {
+const notesOf = async (slug: string) => {
   const make = seededFor(author, slug);
   expect(make, `no seed factory for ${slug}`).not.toBeNull();
-  return make!().notes(); // the head projection — what the Studio actually renders, not the raw log
+  return (await make!()).notes(); // the head projection — what the Studio actually renders, not the raw log
 };
 
 describe("the Studio seed carries what the Viewer's bake carries", () => {
-  it("seeds the polygon region on both o9 exhibits, with the IDENTICAL selector value", () => {
+  it("seeds the polygon region on both o9 exhibits, with the IDENTICAL selector value", async () => {
     // Byte-identical markup, not merely "a polygon": the two seeds mint the value through the same
     // shared helper precisely so a curator opening `voynich` in the Studio sees the same geometry the
     // published demo shows. Comparing the VALUE is what would catch one side reformatting the points.
@@ -43,8 +43,8 @@ describe("the Studio seed carries what the Viewer's bake carries", () => {
     // Sorting both sides drops ONLY the ordering, which was never part of the claim. Every byte of every
     // polygon is still compared, so this still answers *which* polygons, not merely how many — the
     // property BLOCKER-1's fix exists for. A count, or a set-membership check, would not.
-    const values = (slug: string) =>
-      notesOf(slug)
+    const values = async (slug: string) =>
+      (await notesOf(slug))
         .map((r) => selectorOf(r as unknown as W3CAnnotation))
         .filter((s): s is W3CSelector => s !== null && shapeLabel(s) === "Polygon")
         .map((s) => s.value)
@@ -59,22 +59,22 @@ describe("the Studio seed carries what the Viewer's bake carries", () => {
       expect(n, `no polygon fixture authored on ${objectId}`).toBeDefined();
       return n!;
     };
-    expect(values("voynich"), "the grid does not seed both polygons").toHaveLength(2);
-    expect(values("voynich")).toEqual(expected);
+    expect(await values("voynich"), "the grid does not seed both polygons").toHaveLength(2);
+    expect(await values("voynich")).toEqual(expected);
     // The o9-only exhibit: one polygon, and the RIGHT one. Single-element, so order cannot bite here —
     // but it is asserted by VALUE rather than by count for the same reason as above. This is the
     // assertion that goes red when `keep()` stops filtering.
-    expect(values("voynich-rosettes"), "the o9-only exhibit no longer filters the o5 polygon out").toHaveLength(1);
-    expect(values("voynich-rosettes")[0]).toBe(polygonSelectorValue(polygonOn("ex-voynich.o9").points));
+    expect(await values("voynich-rosettes"), "the o9-only exhibit no longer filters the o5 polygon out").toHaveLength(1);
+    expect((await values("voynich-rosettes"))[0]).toBe(polygonSelectorValue(polygonOn("ex-voynich.o9").points));
   });
 
-  it("seeds the AV note's `reading`, which is the field a legend will read", () => {
+  it("seeds the AV note's `reading`, which is the field a legend will read", async () => {
     // Archie-4524's fixture half. The Studio's AV loop spreads `reading` conditionally
-    // (`seed-data.ts` seededVoynich); dropping that spread is a one-character edit that nothing else
+    // (`example-notes.ts` seededVoynich); dropping that spread is a one-character edit that nothing else
     // would notice, and it would make the eventual legend list nothing in the Studio while the
     // published demo listed it.
     const expected = voynichAvNotes.find((a) => a.reading)!.reading;
-    const readings = notesOf("voynich")
+    const readings = (await notesOf("voynich"))
       .filter((r) => {
         const s = selectorOf(r as unknown as W3CAnnotation);
         return s !== null && s.type === "FragmentSelector" && s.value.startsWith("t=");

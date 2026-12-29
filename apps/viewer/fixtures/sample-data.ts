@@ -3,9 +3,11 @@
 // publishLibrary and reads it back per-exhibit, exactly as a static consumer would. One log per exhibit;
 // each note targets its object's canvas.
 import { appendNew, asClientId, asExhibitId, asLibraryId, fragmentSelector, type AObject, type AnnotationLog, type Library } from "@render/core";
-import { voynichObjects, voynichNotes, voynichReadings, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue, voynichSections, voynichCredits, voynichExhibitMetadata, BEINECKE_RIGHTS } from "./voynich.js";
+import { voynichNotes, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue } from "./voynich-notes.js";
+import { voynichObjects, voynichReadings, voynichSections, voynichCredits, voynichExhibitMetadata, BEINECKE_RIGHTS } from "./voynich.js";
 import { canvasIdFor } from "../src/published-base.js";
-import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects, atlasNotes } from "./atlas.js";
+import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects } from "./atlas.js";
+import { atlasNotes } from "./atlas-notes.js";
 import { geoTitle, geoSummary, geoRights, geoObjects, geoCover, geoNotes } from "./geo.js";
 import { samplerTitle, samplerSummary, samplerCredits, samplerObjects, samplerVideoNotes, samplerAudioNotes, samplerMediaNotes } from "./sampler.js";
 
@@ -94,7 +96,7 @@ function buildSamplerLog(slug: string): AnnotationLog {
     ({ log } = appendNew(log, {
       target: { type: "SpecificResource", source: canvasIdFor(slug, n.objectId), selector: fragmentSelector(`t=${n.t}`) },
       // Tagging bodies alongside the comment (V53) — `SamplerTimeNote.tags` is read HERE and in
-      // `apps/studio/src/seed-data.ts`; a tag only one of them carries is a silent seed divergence.
+      // `apps/studio/src/example-notes.ts`; a tag only one of them carries is a silent seed divergence.
       body: addBody(n.comment, n.tags),
       motivation: "commenting", lastEditor: author, now: ++now, rng,
     }));

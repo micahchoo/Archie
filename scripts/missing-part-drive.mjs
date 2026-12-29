@@ -18,6 +18,7 @@ const MIME = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html
 let publishGone = false;
 let editorGone = false;
 let readerGone = false;
+let notesGone = false;
 /** True for a file that is lost at this request. An answer, not a broken connection: a browser repeats some of those itself. */
 let lost = () => false;
 let blocked = 0;
@@ -29,8 +30,9 @@ const server = createServer(async (req, res) => {
   const isPublish = /^assets\/(Publish|publish-flows)[.-].*\.js$/.test(rel);
   if (publishGone && isPublish) blocked += 1;
   const isEditor = /^assets\/editor-parts[.-].*\.js$/.test(rel);
+  const isNotes = /^assets\/example-notes[.-].*\.js$/.test(rel);
   const isReader = /^reader-[^/]+\//.test(rel);
-  const body = (readerGone && isReader) || (publishGone && isPublish) || (editorGone && isEditor) ? null : await readFile(path.join(DIST, rel)).catch(() => null);
+  const body = (readerGone && isReader) || (publishGone && isPublish) || (editorGone && isEditor) || (notesGone && isNotes) ? null : await readFile(path.join(DIST, rel)).catch(() => null);
   if (!body) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": MIME[path.extname(rel)] ?? "application/octet-stream" }).end(body);
 });
@@ -131,10 +133,10 @@ try {
 
   // What the first page leaves out is fetched once it is idle, before anything asks for it.
   const fresh = await (await browser.newContext()).newPage();
-  const ahead = ["editor-parts", "library-tree"].map((name) => fresh.waitForResponse((r) => r.url().includes(`/assets/${name}-`) && r.ok()));
+  const ahead = ["editor-parts", "library-tree", "example-notes"].map((name) => fresh.waitForResponse((r) => r.url().includes(`/assets/${name}-`) && r.ok()));
   await fresh.goto(studio);
   await Promise.all(ahead);
-  console.log("  [PASS] the library page fetches the editor and the library reader ahead");
+  console.log("  [PASS] the library page fetches the editor, the library reader and the notes of the examples ahead");
 
   editorGone = true;
   const bare = await (await browser.newContext()).newPage();
@@ -143,6 +145,20 @@ try {
   await bare.getByLabel("This item and its notes").getByText("This part of Archie didn't load. Reload to try again.").waitFor();
   console.log("  [PASS] without the editor's part, the item opens and says that a part did not load");
   editorGone = false;
+
+  // An example without its notes would look as if it had none, and a copy of it would have none for good.
+  notesGone = true;
+  const empty = await (await browser.newContext()).newPage();
+  for (const start of [`${studio}#/voynich-rosettes`, studio]) {
+    await empty.goto("about:blank");
+    await empty.goto(start);
+    if (start === studio) await empty.locator('[data-exhibit="voynich-rosettes"]').first().click();
+    await empty.getByRole("alert").filter({ hasText: "Part of Archie didn't load. Reload to continue." }).waitFor();
+    await empty.getByRole("button", { name: /New exhibit/ }).waitFor();
+    assert.equal(await empty.getByRole("button", { name: "Keep a copy", exact: true }).count(), 0, "an example opened without its notes");
+  }
+  console.log("  [PASS] without the notes of the examples, an example does not open and the page says why");
+  notesGone = false;
 
   // The look of the first page is one stylesheet, which index.html names; the dev server has no such file.
   const home = await readFile(path.join(DIST, "index.html"), "utf8");
