@@ -20,7 +20,8 @@ test("FLOW-042 surfaces a quota write failure and retries successfully", async (
     if (fileProto?.createWritable) {
       const original = fileProto.createWritable;
       Object.defineProperty(fileProto, "createWritable", { configurable: true, value: async function(this: object, ...args: unknown[]) {
-        if (g.__archieFailNextWrite) {
+        // Not the note on the linked copy: Studio goes on without that one, and says nothing.
+        if (g.__archieFailNextWrite && (this as FileSystemFileHandle).name !== ".linked-copy.json") {
           g.__archieFailNextWrite = false;
           g.__archieQuotaHits = (g.__archieQuotaHits ?? 0) + 1;
           throw new DOMException("device full", "QuotaExceededError");
