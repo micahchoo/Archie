@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from "node:zlib";
 import { test, expect, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
@@ -182,6 +183,40 @@ test("before the press, the form names what goes from the branch, and it does no
   await publish.click();
   await expect(dialog.getByRole("alert")).toBeInViewport({ timeout: 60_000 });
   await expect(dialog.getByLabel("Access token")).toHaveValue("");
+});
+
+/** A picture of one colour, so that a large one is a small file. */
+function plainPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), crc = Buffer.alloc(4);
+    size.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, crc]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; // 8 bits, grey
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.alloc((width + 1) * height))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("before the press, the form says when GitHub may stop the publish, and only at the quality that sends so much", async ({ page }) => {
+  await fakeGitHub(page);
+  await page.goto("/studio/#/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [{ name: "map.png", mimeType: "image/png", buffer: plainPng(6000, 5000) }]);
+  await page.getByRole("dialog").getByLabel(/title|name/i).first().fill("Large Map");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expectStored(page, "large-map");
+  const dialog = await toGitHub(page), limit = dialog.locator("[data-github-limit]");
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/rosettes");
+  const before = dialog.getByRole("region", { name: "When you press Publish" });
+  await before.getByText("Change", { exact: true }).click();
+  await before.getByRole("radio", { name: /^Web quality/ }).check();
+  await expect(limit).toHaveCount(0);
+  await before.getByRole("radio", { name: /^Full quality/ }).check();
+  await expect(limit).toHaveText(/^A first publish to a place sends about \d+ files\. GitHub takes only a limited number in a short time/);
+  await dialog.getByLabel("Access token").fill("not-a-real-token");
+  await expect(limit).toHaveText(/^This publish sends about \d+ files\./); // nothing is there yet
+  await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
+  if (process.env.SHOT) await before.screenshot({ path: process.env.SHOT });
 });
 
 test("a file that stops the publish is named alone, with the reason at the button, and is forgotten once it is repaired", async ({ page }) => {

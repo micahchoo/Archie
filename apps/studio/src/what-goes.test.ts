@@ -47,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("names the exhibits whose original photos go, in the words of the screen, also of a hidden item", async () => {
   const asked = online(await site(["letters", "secret"]));
   const going = await goes();
-  expect(going).toEqual({ canBeMore: false, entries: [{ name: "letters/assets-original", folder: true, originalsOf: "Family letters" }, { name: "secret/assets-original", folder: true, originalsOf: "Hidden box" }] });
+  expect(going).toEqual({ canBeMore: false, media: 4, entries: [{ name: "letters/assets-original", folder: true, originalsOf: "Family letters" }, { name: "secret/assets-original", folder: true, originalsOf: "Hidden box" }] });
   expect(asked).toEqual(["trees/gh-pages?recursive=1", "blobs/archie.json", "blobs/archie-files.json"]); // no question for each exhibit
   expect(said(going)).toContain(LETTERS);
   expect(said(going)).not.toContain("assets-original");
@@ -79,7 +79,7 @@ it.each([["an older Archie made it", false], ["GitHub cut the list", true]])("sa
 
 it("says nothing of originals when the site has none, and does not guess when it cannot know", async () => {
   online(await site([]));
-  expect(await goes()).toEqual({ canBeMore: false, entries: [] });
+  expect(await goes()).toEqual({ canBeMore: false, media: 4, entries: [] });
   expect(said(await goes())).toContain("Archie found no other files there");
   const { "archie-files.json": _, ...old } = await site([]);
   online(old);

@@ -11,13 +11,14 @@ import type { FsDirectory } from "../fs/seam.js";
 export type FileContent = { text: string } | { bytes: Uint8Array<ArrayBuffer> };
 
 /** Media, which is bytes without a look at it. */
+export const isMediaName = (name: string): boolean => BINARY_EXT_RE.test(name);
 const BINARY_EXT_RE = /\.(jpe?g|png|webp|avif|heic|gif|tiff?|bmp|ico|mp4|webm|mov|m4v|ogv|m4a|mp3|wav|ogg|oga|opus|flac|aac|pdf)$/i;
 /** Of all else, text only when it gives the same bytes back. The name does not tell: a list of endings forgets the next new kind of
  *  file, and a decoder that is not `fatal` then damages it without a word. */
 const exact = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 function contentOf(name: string, bytes: ArrayBuffer): FileContent {
   const asBytes = () => ({ bytes: new Uint8Array(bytes) });
-  if (BINARY_EXT_RE.test(name)) return asBytes();
+  if (isMediaName(name)) return asBytes();
   try {
     const text = exact.decode(bytes);
     return text.includes("\0") ? asBytes() : { text }; // git's own sign of a file that is not text

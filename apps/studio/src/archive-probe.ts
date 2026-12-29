@@ -162,17 +162,28 @@ export interface GithubPagesLimits {
    *  scans = 4,132 uploads ≈ a 52-minute floor). Desktop deploys with one git pack push
    *  (`gh_push_tree`), which re-sends all the bytes but has no such limit. */
   readonly contentWritesPerMinute: number;
-  /** Above this many files the upload time stops being reasonable — derived, not a GitHub limit. */
+  /** Above this many files the GitHub row refuses, and so the other quality or another place is recommended. It is NOT
+   *  what GitHub takes in an hour: that is 500 (`BROWSER_UPLOADS_THAT_FIT`). */
   readonly practicalFileCeiling: number;
 }
 export const GITHUB_PAGES_LIMITS: GithubPagesLimits = {
   maxSiteBytes: 1024 * 1024 * 1024,
   maxFileBytes: GITHUB_MAX_FILE_BYTES,
   contentWritesPerMinute: 80,
-  // 80 writes/min x 60 min = 4,800 files is one hour of uploading. Past that the publish is an
-  // afternoon, which is a refusal in practice even though GitHub never says no.
+  // 80 a minute for an hour. GitHub also documents 500 an hour, so a browser cannot send this many. The number stays
+  // because it decides which quality is recommended, also on the desktop, where one pack has no such limit.
   practicalFileCeiling: 4_800,
 };
+
+/** How many files a browser can send to GitHub before GitHub may stop it. The browser sends each picture by itself, as
+ *  fast as the line allows. GitHub documents "no more than 80 content-generating requests per minute and no more than
+ *  500 content-generating requests per hour" (docs.github.com, "Rate limits for the REST API", read 2026-12-28), and
+ *  our own probe was stopped at about 180 in a minute (decision Q-13). Below 180 a warning would mostly be wrong. */
+export const BROWSER_UPLOADS_THAT_FIT = 180;
+
+/** The files of this tier that a browser sends one by one: each master with its thumbnail, and each tile. Pages and
+ *  notes are text and go in one request. */
+export const uploadsOf = (t: Pick<TierEstimate, "objects" | "tileFiles">): number => 2 * t.objects + t.tileFiles;
 
 /** Cloudflare R2 Standard, from developers.cloudflare.com/r2/pricing (page last updated 2026-05-28,
  *  read 2026-07-27): $0.015 / GB-month, 10 GB-month free, egress free, and usage rounds UP to the

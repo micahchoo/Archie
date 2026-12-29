@@ -1227,8 +1227,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     /** What a publish of this library takes away from a place on GitHub. It only reads. */
     async whatGoes(target: GitHubTarget): Promise<Going> {
       const { exhibits } = deps.buildFullLibrary(); // with the hidden items: an earlier version can have their originals too
-      const { entries, canBeMore } = await whatPublishRemoves(target, exhibits.map((e) => e.slug));
-      return { canBeMore, entries: entries.map(({ original, ...entry }) => {
+      const { entries, ...found } = await whatPublishRemoves(target, exhibits.map((e) => e.slug));
+      return { ...found, entries: entries.map(({ original, ...entry }) => {
         const of = original && exhibits.find((e) => entry.name.startsWith(`${e.slug}/`));
         // Without one here, the site can have the only copy: then the folder is named as it is.
         return of && of.objects.some((o) => o.originalName !== undefined) ? { ...entry, originalsOf: of.title } : entry;
