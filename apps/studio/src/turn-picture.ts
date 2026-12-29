@@ -236,7 +236,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
     });
     // Only the page of current notes, which Archie does not read here, can be missing then. Anything else is told by the
     // save status, and the next start does it.
-    if (!(await storePlaces(slug)) && await deps.session.isStoredAnyway(slug).catch(() => false)) forgetFailedSaves(slug, "ann");
+    if (!(await storePlaces(slug)) && await holdSaves([`ann:${slug}`], () => deps.session.isStoredAnyway(slug)).catch(() => false)) forgetFailedSaves(slug, "ann");
     return did;
   }
 

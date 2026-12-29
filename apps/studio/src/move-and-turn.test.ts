@@ -67,7 +67,7 @@ async function page(on: (change: string) => void = () => {}) {
     close: async () => { await turns.idle(); if (session.openSlug) await session.save(session.openSlug); session.forgetCurrent(); structure.reset(); turns.forget(); return true; },
   };
   return {
-    lib, session, structure, acts, told, turn: turns.turn,
+    lib, session, structure, acts, told, turn: turns.turn, failed: queue.failedKeys,
     open: async (slug: string) => {
       await session.open("", { slug, objects: lib.meta.exhibits.find((x) => x.slug === slug)!.objects, resolveAssets: async () => {} });
       const e = lib.meta.exhibits.find((x) => x.slug === slug)!;
@@ -362,6 +362,26 @@ describe("a full device", () => {
     }
     expect([...results].sort()).toEqual(["false", "true"]);
   }, 120_000);
+
+  it("no status says that notes are not stored when a turn is taken back and the store has them", async () => {
+    const first = await begin(false), used = await sizeOf(first);
+    let refused = 0, looked = 0;
+    for (let room = 0; room < 12_000; room += 150) {
+      fs = await copyOf(first); stubLocalStorage(); space = Infinity;
+      const p = await page();
+      await p.open("a");
+      space = used + room;
+      const look = p.session.isStoredAnyway; // App saves by itself, so a save can come in the moment when the turn looks at the store
+      p.session.isStoredAnyway = (slug) => { looked++; void p.session.save(slug); return look(slug); };
+      if (await p.turn("scan", 1) === null) continue;
+      refused++;
+      await p.session.save("a");
+      expect(p.failed().filter((key) => key.startsWith("ann:")), `room ${room}`).toEqual([]);
+      expect(p.session.dirty).toBe(false);
+    }
+    expect(refused).toBeGreaterThan(5);
+    expect(looked).toBeGreaterThan(0);
+  }, 60_000);
 
   it("the same for its Undo", async () => {
     const first = await begin();
