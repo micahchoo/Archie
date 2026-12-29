@@ -42,11 +42,25 @@
     if (tool === "rectangle") return { how: `Draw a box on the ${medium}`, key: ", or press Enter on it", end: redrawing === null ? ". Esc to stop." : ` for “${redrawing}”.` };
     return { how: `${outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.`, key: "", end: redrawing === null ? "" : ` For “${redrawing}”.` };
   });
+  // How far in the picture is. Whoever does not see it is told once, when the picture has come to rest, and not at each
+  // step (so does ScaleCue in the reader). How a picture opens is no news. The number describes both buttons.
+  const zoomId = $props.id();
+  const zoomSaid = $derived(`Zoom ${formatZoomRatio(zoom)}`);
+  let zoomTold = $state("");
+  let rest: string | undefined;
+  $effect(() => {
+    const now = zoomSaid, wait = setTimeout(() => {
+      if (rest !== undefined && rest !== now) zoomTold = now;
+      rest = now;
+    }, 500);
+    return () => clearTimeout(wait);
+  });
 </script>
 
 <!-- Always here: a screen reader does not tell a status that comes together with its words. -->
 <div class="heard" role="status">{need ? need.how + need.end : ""}</div>
 <div class="heard" role="status">{told}</div>
+<div class="heard" role="status">{zoomTold}</div>
 <div class="mark-tools" class:outlining={tool === "polygon" && redrawing === null} class:waiting={tool !== null && waiting}>
   <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
   {#each TOOLS as [id, name, sign] (id)}
@@ -66,9 +80,9 @@
     {#if tool}{@render say()}{/if}
     <span class="rest">
       {@render history()}
-      <span class="zoom" aria-live="polite">Zoom {formatZoomRatio(zoom)}</span>
-      <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" title="Zoom out">−</button>
-      <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" title="Zoom in">+</button>
+      <span class="zoom" id={zoomId} aria-hidden="true">{zoomSaid}</span>
+      <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" aria-describedby={zoomId} title="Zoom out">−</button>
+      <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" aria-describedby={zoomId} title="Zoom in">+</button>
       <button type="button" onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
     </span>
   {/if}
