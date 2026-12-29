@@ -29,5 +29,14 @@
     <span class="small">Picture: Beinecke Rare Book &amp; Manuscript Library, Yale University, MS 408</span>
   </a>
 </main>
+<script>
+  // Most readers of this page go on to Studio, so its first files come while they read. Two seconds after the page
+  // is complete, so that nothing here waits for them. build.mjs gives the names, which change with each build.
+  // Not <link rel="prefetch">, because Safari has none.
+  addEventListener("load", () => setTimeout(() => {
+    if (navigator.connection?.saveData) return;
+    for (const file of {{STUDIO_START}}) fetch(file, { priority: "low" }).then((answer) => answer.blob()).catch(() => {});
+  }, 2000));
+</script>
 </body>
 </html>
