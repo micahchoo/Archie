@@ -10,10 +10,10 @@
 // JSON import works in both node (gen) and the Astro client bundle (cf. og-image.ts).
 
 import { canvasIdFor as mintCanvasId } from "@render/core";
-import config from "../../../archie.config.json";
+import { canonicalOrigin, viewerPath } from "../../../archie.config.json";
 
 /** Build-time default base for published-tree IDs, from archie.config.json (canonicalOrigin + viewerPath). */
-const CONFIG_BASE = `${config.canonicalOrigin}${config.viewerPath}published/`;
+const CONFIG_BASE = `${canonicalOrigin}${viewerPath}published/`;
 
 export const BASE =
   typeof process !== "undefined" && process.env?.PUBLISH_BASE
@@ -27,6 +27,6 @@ export const BASE =
 export const VIEWER_BASE =
   typeof process !== "undefined" && process.env?.PUBLIC_CANONICAL_ORIGIN
     ? process.env.PUBLIC_CANONICAL_ORIGIN
-    : `${config.canonicalOrigin}${config.viewerPath}`;
+    : `${canonicalOrigin}${viewerPath}`;
 
 export const canvasIdFor = (slug: string, objectId: string): string => mintCanvasId(BASE, slug, objectId);

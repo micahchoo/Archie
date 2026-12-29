@@ -3,12 +3,12 @@
 // runs, and after a page that stopped in the middle, a file beside library.json says so. Only Studio can end the act.
 import { isNotFound, openLibraryDir, type FsDirectory } from "@render/core";
 import { StudioHasToFinishError } from "@render/reader/library";
-import config from "../../../archie.config.json";
+import { studioPath, viewerPath } from "../../../archie.config.json"; // by name: its comments are not for visitors
 
 const LOOKS = 20, WAIT_MS = 250; // a move of a long film takes longer, and then Studio says when it is done (LIVE_CHANNEL)
 
 /** Studio is beside this app on the same site, or the two would not share a library. */
-const STUDIO = `${import.meta.env.BASE_URL.replace(/\/*$/, "/").replace(new RegExp(`${config.viewerPath}$`), "")}${config.studioPath}`;
+const STUDIO = `${import.meta.env.BASE_URL.replace(/\/*$/, "/").replace(new RegExp(`${viewerPath}$`), "")}${studioPath}`;
 
 /** Run `read` over the library in `folder`, again if an act of Studio went through it. Rejects when an act does not end. */
 export async function readWhole<T>(folder: () => Promise<FsDirectory>, read: () => Promise<T>): Promise<T> {
