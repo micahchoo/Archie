@@ -50,7 +50,7 @@ export interface BindingDeps {
    *  something in the tree needs repair, so the next write must be full. `taken`, `inTheWay`: what it does not
    *  have, because something else in the folder has the name. `changed`: what the person had changed there. `unproven`: what stays in the place of
    *  something deleted, because Archie did not make it. */
-  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null } & Partial<Pick<PublishResult, "taken" | "inTheWay" | "changed" | "unproven">>>;
+  writeToFolder: (fs: Filesystem, plan?: FolderWritePlan) => Promise<{ receipt: FolderReceipt | null } & Partial<Pick<PublishResult, "taken" | "inTheWay" | "changed" | "unproven" | "waiting">>>;
   /** Download the library as .archie.zip (size-guarded). False = the user declined/cancelled.
    *  `opts` = the Save dialog's custom name / exhibit subset (ZipExportFields); absent = bound
    *  name, whole library — what the automatic safety flushes always pass. */
@@ -256,10 +256,12 @@ export function createBindingStore(deps: BindingDeps) {
     const token = m.next ?? newMirrorToken();
     const stamped = await writeMirrorToken(fs, token);
     if (m !== mirror) return false;
+    // For the next write: what was deleted during this one, and what stays until its new place is written.
+    const waits = (r: Removal) => !removals.includes(r) || !!written.waiting?.some((w) => w.slug === r.slug && w.objId === r.objId);
+    m.removals = [...m.owed, ...m.removals].filter(waits);
     // What we wrote, and not what is there now: another computer's can have come since.
     m.owed = []; m.marker = m.nextMarker ?? m.marker; m.nextMarker = null;
     if (stamped) m.next = null;
-    m.removals = m.removals.filter((r) => !removals.includes(r)); // what was deleted during the write waits for the next
     s.error = null; s.stopped = null;
     if (written.changed?.length) deps.tell(changedText(written.changed, s.binding.name), true, true);
     if (written.unproven?.length) deps.tell(staysText(written.unproven, s.binding.name), true, true);

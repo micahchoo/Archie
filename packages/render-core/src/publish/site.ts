@@ -16,6 +16,7 @@ import { ZipFilesystem } from "../fs/zip.js";
 import type { Library } from "../model/model.js";
 import { sanitizeMetadataEntries } from "../model/model.js";
 import { readReadings } from "../model/colour.js";
+import { fromHistoryPage } from "../spine/deserialize.js";
 import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CAnnotationPage } from "../wadm/types.js";
 import { publicLibrary } from "./public-library.js";
 import { buildLinkIndex, encodeLinkRef, resolveViewerLink, validateLink, rewriteArchieLinks, type LinkTarget } from "../link/link.js";
@@ -380,6 +381,9 @@ export interface PublishResult {
   /** Files in Archie's own directories that stay because nothing proves that Archie made them. They go online with a
    *  site. Without {@link PublishOptions.presentOnly} nobody looks for them, so only those that a removal met are here. */
   unproven: string[];
+  /** Asked to go, and still here: the thing is in the library at another place, and that is not completely written. The
+   *  caller asks again at its next write. */
+  waiting: Waiting[];
   /**
    * The fixity manifest this publish wrote, as records — present only when
    * {@link PublishOptions.fixity} was set. Exactly the lines of `manifest-sha256.txt`, plus each
@@ -390,6 +394,9 @@ export interface PublishResult {
    */
   fixity?: PublishedFixity[];
 }
+
+/** An exhibit, or one of its items. */
+export interface Waiting { slug: string; objId?: string }
 
 /** One line of the written `manifest-sha256.txt`; `bytes` is null for a carried-forward entry
  *  (see {@link PublishResult.fixity}). */
@@ -579,6 +586,31 @@ async function leftExhibitsIn(own: OwnFiles, src: JsonSource, library: Library):
 async function removeHistories(own: OwnFiles, left: readonly LeftExhibit[]): Promise<void> {
   for (const { slug } of left) await own.sweep(slug, (path) => !/^(?:annotations|structure)\/history\//.test(path));
 }
+/** Is something of the exhibit that was at `slug` in the library, but not written at its new place? The items say it,
+ *  because an exhibit has no id in a file (ADR-0031). One without items looks like each other one without items. */
+async function isWaitedFor(src: JsonSource, slug: string, isUnwritten: (id: string) => boolean, notWritten: readonly Exhibit[]): Promise<boolean> {
+  const manifest = await src.getOptional<IIIFManifest>(`${slug}/manifest.json`).catch(() => null);
+  const items = manifest && Array.isArray(manifest.items) ? objectsFromManifest(manifest) : [];
+  return items.length === 0 ? notWritten.some((e) => e.objects.length === 0) : items.some((o) => isUnwritten(o.id));
+}
+/** Delete the history of each note that went from `slug` to another exhibit with its item: the index does not name it any
+ *  more, and it holds old wordings. Only when another exhibit has every version that the file has. A note that no exhibit has
+ *  could not be read in this browser, and then the file can be the only good copy. */
+async function removeMovedHistory(own: OwnFiles, src: JsonSource, slug: string, logs: Readonly<Record<string, AnnotationLog>>): Promise<void> {
+  const here = new Set<string>(logs[slug]!.map((r) => r.logicalId)), left: string[] = [], moved = new Set<string>();
+  // The list of own files says what is there, so a save reads no directory.
+  await own.removeListed(slug, (path) => {
+    const id = /^annotations\/history\/([^/]+)\.json$/.exec(path)?.[1];
+    if (id !== undefined && id !== "index" && !here.has(id)) left.push(path);
+    return false;
+  });
+  for (const path of left) {
+    const page = await src.getOptional<W3CAnnotationPage>(`${slug}/${path}`).catch(() => null);
+    const revs = page && Array.isArray(page.items) ? fromHistoryPage(page).map((r) => r.rev) : [];
+    if (revs.length > 0 && Object.entries(logs).some(([at, log]) => at !== slug && revs.every((rev) => log.some((r) => r.rev === rev)))) moved.add(path);
+  }
+  if (moved.size > 0) await own.removeListed(slug, (path) => moved.has(path));
+}
 /** Delete the section history of an exhibit that has none now. This may be the only copy, so one file that
  *  cannot be read, or that `writeStructure` did not write, keeps all of it. The index goes last: a removal
  *  that stopped part-way is finished by the next write. */
@@ -756,6 +788,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // theirs. Nothing else has to wait for that.
   const taken: LeftExhibit[] = [];
   for (const { slug, title } of library.exhibits) if (!await own.claim(slug)) taken.push({ slug, title });
+  const notWritten = library.exhibits.filter((e) => taken.some((t) => t.slug === e.slug));
   if (taken.length > 0) library = { ...library, exhibits: library.exhibits.filter((e) => !taken.some((t) => t.slug === e.slug)) };
   const known = new Set<string>(); // the exhibits that Archie wrote here before
   for (const { slug } of opts.presentOnly ? library.exhibits : []) if (await getDirOptional(root, slug)) known.add(slug);
@@ -1253,13 +1286,21 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
   await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
   if (!hashing) await putOrRemove(own, root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
-  // What the author removed goes only now, when nothing in the tree names it any more: a write that stopped in the middle
-  // of a deletion left an index with an exhibit that was gone, and such a folder does not open.
-  // Runs on full writes too (a full republish overwrites but never removes). Removing a MISSING entry is a no-op. A list
-  // of removals can be older than the library, and the write above may have been unable to read a file again: so what
-  // the library has stays.
-  for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await own.removeExhibit(slug);
+  // What went from the library, or to another place in it. Only now, when all that has a new place is there and nothing in
+  // the tree names the old one: a write that stopped before this point took nothing away, and one that stops in the middle
+  // of a deletion leaves an index that opens. A list of removals can be older than the library, and the write may be
+  // unable to read a file again: so what the library has at that place stays.
+  const waiting: Waiting[] = [];
+  const homeless = library.exhibits.filter((e) => own.inTheWay.some((path) => path.startsWith(`${e.slug}/`)));
+  /** Does another exhibit have the item, but not all of its files? */
+  const isUnwritten = (slug: string, id: string): boolean =>
+    [...notWritten, ...homeless].some((e) => e.slug !== slug && e.objects.some((o) => o.id === id)) || [...missingAssets, ...missingOriginals].some((m) => m.exhibitSlug !== slug && m.objectId === id);
+  for (const slug of opts.removedExhibits ?? []) {
+    if (library.exhibits.some((e) => asDiskCompares(e.slug) === asDiskCompares(slug))) continue; // on some disks one folder
+    if (await isWaitedFor(src, slug, (id) => isUnwritten(slug, id), notWritten)) waiting.push({ slug }); else await own.removeExhibit(slug);
+  }
   for (const r of opts.removedObjects ?? []) {
+    if (isUnwritten(r.slug, r.objId)) { waiting.push({ slug: r.slug, objId: r.objId }); continue; }
     const exDir = await getDirOptional(root, r.slug);
     if (!exDir) continue;
     const kept = library.exhibits.find((e) => e.slug === r.slug)?.objects ?? [];
@@ -1282,6 +1323,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       if (originals) await removeIfExists(originals, originalName);
     }
   }
+  if (!opts.presentOnly) for (const { slug } of library.exhibits) if (!inc || inc.exhibits.has(slug)) await removeMovedHistory(own, src, slug, logsBySlug);
   // The folder of a website is online, so what the last publish left and this one does not have must go (ADR-0028):
   // pictures of another quality, files of removed items, histories. Only now, when the whole new site is there: a write
   // that stopped before this point took nothing away.
@@ -1315,7 +1357,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
   await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.libraryMark !== undefined ? { library: opts.libraryMark } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}) });
   await own.done();
-  return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, inTheWay: own.inTheWay, changed: [...own.changed].sort(), unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
+  return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, waiting, inTheWay: own.inTheWay, changed: [...own.changed].sort(), unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
 }
 
 /** Read the tree's existing `manifest-sha256.txt`, or `[]` when there is none / it cannot be read.

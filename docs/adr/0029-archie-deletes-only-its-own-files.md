@@ -55,6 +55,10 @@ proof. A new call cannot forget it.
   computer's work before its token. So `archie.json` must be the one that we left too, or the one that the cut-off save was
   about to write. That one is stored just before it lands. A start that finds "behind", or no such file, writes the
   folder again. localStorage alone could not say this: a killed Chromium loses its last seconds.
+- **A thing that has another place now** (ADR-0031). The old place goes only when the new one is completely written: when a
+  file is missing there, or a person's folder has the address, the old one stays and the next save asks again. The
+  history of a note goes only when another exhibit has every version in it. A note that no exhibit has could not be read in
+  this browser, and the file can be its only good copy.
 - **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins
