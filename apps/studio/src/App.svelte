@@ -56,7 +56,7 @@
   import type { DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
-  import { ReadOnlyTabError, enqueueSave, forgetFailedSaves, holdSaves, retryFailedSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
+  import { ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFailedSaves, holdSaves, retryFailedSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import SaveProblem from "./SaveProblem.svelte";
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
@@ -1310,10 +1310,16 @@
         await openExhibit(made);
       },
     });
+    let started = false; // after this, a part can be stored already
     try {
+      // The window that asks can be open while another tab takes over. Notes would come on the screen here and be
+      // called added, and a file that was refused would be blamed on a full device.
+      assertMayPersist();
+      started = true;
       return await start(flows);
     } catch (e) {
-      console.error("Import failed", e);
+      if (!started && e instanceof ReadOnlyTabError) failMessage = `Nothing was added. ${e.message}`;
+      else console.error("Import failed", e);
       const message = e instanceof NotStoredError ? e.message : failMessage;
       if (run) run.say({ message, ok: false }); else window.alert(message);
       return undefined;
