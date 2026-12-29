@@ -2567,6 +2567,7 @@
     <MetadataImportLazy.current
       open={metadataImportOpen}
       exhibit={vs.currentExhibit}
+      others={lib.meta.exhibits.filter((e) => e.slug !== vs.currentExhibit?.slug)}
       objects={vs.OBJECTS}
       onapply={applyMetadataImport}
       onclose={() => (metadataImportOpen = false)}

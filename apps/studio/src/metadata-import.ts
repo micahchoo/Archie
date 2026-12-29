@@ -151,6 +151,9 @@ export interface MetadataImportPlan {
   skipped: { row: number; reason: string }[];
   /** One column says which rows are for this exhibit, by its name (`value`), or, without a `value`, by the folder of each item. */
   chosen?: { rows: number; others: number; column: string; value?: string; /** Its cells are the example beside each column. */ first: readonly string[] };
+  /** The list says that its rows are about other folders or exhibits, and no row is about this one: their file names fit, but
+   *  every camera makes an IMG_001. The updates are for a person who says that the rows are right all the same. */
+  elsewhere?: { names: string[] };
   /** Rows that were left out, because several different ones fit one item. */
   repeated?: { rows: number; items: number };
   /** Set when the FILE could not be read at all — no header, or a match column that isn't there. A
@@ -274,7 +277,8 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey)
 export function matchRow(index: MatchIndex, cell: string): MatchResult {
   const raw = lower(cell);
   if (raw === "") return { kind: "none" };
-  const candidates = index.key === "filename" ? dedupe([raw, lower(basename(cell)), lower(stripExt(basename(cell)))])
+  const file = basename(cell.replaceAll("\\", "/"));
+  const candidates = index.key === "filename" ? dedupe([raw, lower(file), lower(stripExt(file))])
     : index.key === "identifier" ? [raw, ...splitValues(cell).map(lower)]
     : [raw];
   for (const tier of [index.exact, index.loose]) {
@@ -458,6 +462,8 @@ export interface MetadataImportContext {
   objects: readonly ImportObject[];
   /** To find the rows of this exhibit in a list of the whole archive. */
   exhibit?: { title: string; slug: string };
+  /** The other exhibits of the library: a column that names them says what its rows are about. */
+  others?: readonly { title: string; slug: string }[];
   /** Lines above the header, such as the name of the list, so that a report names the line that the person sees. */
   above?: number;
 }
@@ -534,8 +540,11 @@ export function planMetadataImport(source: string | readonly (readonly string[])
   }
 
   skipped.sort((a, b) => a.row - b.row);
+  const changing = new Set(updates.map((u) => u.row));
+  const elsewhere = own.chosen || mapping.matchKey !== "filename" ? [] : namesElsewhere(all, all.filter((row) => changing.has(row.line)), header, mapping.matchColumn, ctx.others ?? []);
   return {
     updates, unchanged, skipped,
+    ...(elsewhere.length > 0 ? { elsewhere: { names: elsewhere } } : {}),
     ...(own.chosen && (own.chosen.others > 0 || own.chosen.value === undefined) ? { chosen: own.chosen } : {}),
     ...(repeated.rows > 0 ? { repeated } : {}),
   };
@@ -555,8 +564,9 @@ function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
   return groups;
 }
 
-const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
-const foldersFirst = (header: readonly string[]) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) })).sort((a, b) => Number(b.folder) - Number(a.folder));
+const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|collection|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
+/** What stands before a file name is a folder too. */
+const foldersFirst = (header: readonly string[], matchColumn: number) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) || i === matchColumn })).sort((a, b) => Number(b.folder) - Number(a.folder));
 const isExhibit = (cell: string, exhibit: { title: string; slug: string }) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
 const twice = (rows: readonly ListRow[]) => [...byItem(rows).values()].some((g) => g.length > 1);
 
@@ -578,7 +588,7 @@ function rowsByFolder(all: readonly ListRow[], header: readonly string[], mappin
   const indexes = new Map([...byFolder].map(([f, some]) => [f, buildMatchIndex(some, mapping.matchKey)]));
   const repeats = twice(all) || all.some((row) => row.match.kind === "ambiguous");
 
-  for (const { i, name, folder } of foldersFirst(header)) {
+  for (const { i, name, folder } of foldersFirst(header, mapping.matchColumn)) {
     if (!folder && !repeats) break;
     const inName = i === mapping.matchColumn;
     const fileOf = (row: ListRow) => {
@@ -640,7 +650,7 @@ function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: Colu
   if (!exhibit || (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier")) return as;
   const names = (cell: string) => isExhibit(cell, exhibit);
   const repeats = twice(rows);
-  for (const { i, name, folder } of foldersFirst(header)) {
+  for (const { i, name, folder } of foldersFirst(header, mapping.matchColumn)) {
     if (!folder && !repeats) break;
     const parts = (row: ListRow) => {
       const cell = (row.cells[i] ?? "").trim(), path = cell.split(/[\\/]/);
@@ -649,11 +659,34 @@ function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: Colu
     const named = (row: ListRow) => parts(row).find(names);
     const mine = rows.filter((row) => named(row) !== undefined);
     if (mine.length === 0 || (!folder && (twice(mine) || byItem(mine).size === 0))) continue;
-    const unnamed = i === mapping.matchColumn ? [] : rows.filter((row) => (row.cells[i] ?? "").trim() === "");
-    const skipped = unnamed.map(({ line }) => ({ row: line, reason: `“${name}” is empty` }));
+    const unnamed = rows.filter((row) => (i === mapping.matchColumn ? parts(row).length === 0 : (row.cells[i] ?? "").trim() === ""));
+    const skipped = unnamed.map(({ line, cells }) => ({ row: line, reason: i === mapping.matchColumn && cells[i]?.trim() ? `“${cells[i].trim()}” has no folder before it` : `“${name}” is empty` }));
     return { rows: mine, skipped, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: name, value: named(mine[0]!)!.trim(), first: mine[0]!.cells } };
   }
   return as;
+}
+
+/**
+ * What a list is about, when none of its rows is about this exhibit: the folders that `changing` rows name, or [] when no
+ * column plainly names one. Plainly is a column that is called a folder, a folder before the file name, or a column where
+ * every cell is another exhibit of this library. A column that only repeats a value is no sign: it can be the photographer.
+ */
+function namesElsewhere(all: readonly ListRow[], changing: readonly ListRow[], header: readonly string[], matchColumn: number, others: readonly { title: string; slug: string }[]): string[] {
+  const stem = (part: string) => lower(stripExt(part));
+  for (const { i, folder } of foldersFirst(header, matchColumn)) {
+    const cellOf = (row: ListRow) => (row.cells[i] ?? "").trim();
+    const nameOf = (row: ListRow) => {
+      const cell = cellOf(row), parts = cell.split(/[\\/]/).map((part) => part.trim());
+      if (/^[a-z]+:\/\//i.test(cell) || (/^location/.test(lower(header[i]!)) && parts.length === 1)) return ""; // an address on the web, or a town
+      if (i === matchColumn || stem(parts.at(-1)!) === stem((row.cells[matchColumn] ?? "").split(/[\\/]/).at(-1)!)) parts.pop();
+      return parts.filter((part) => !/^(\.*|[a-z]:)$/i.test(part)).at(-1) ?? "";
+    };
+    const isOther = (cell: string) => others.some((o) => isExhibit(cell, o));
+    if (!folder && !all.every((row) => cellOf(row) === "" || isOther(cellOf(row)))) continue;
+    const names = dedupe(changing.map(folder ? nameOf : cellOf).filter((n) => n !== ""));
+    if (names.length > 0) return names;
+  }
+  return [];
 }
 
 /**

@@ -52,6 +52,7 @@
   let {
     open,
     exhibit,
+    others = [],
     objects,
     onapply,
     onclose,
@@ -59,6 +60,8 @@
     open: boolean;
     /** The one that is updated. Its title and address also find its rows in a list of the whole archive. */
     exhibit: { title: string; slug: string };
+    /** The other exhibits of the library, to see that a list is about one of them. */
+    others?: readonly { title: string; slug: string }[];
     objects: ImportObject[];
     /** The planned updates, each carrying a KEYED PARTIAL patch. The host forwards each to
      *  lib.patchObjects — it must NOT reconstruct anything from them
@@ -127,6 +130,7 @@
     matchKey = guessed?.key ?? "filename";
     matchColumn = guessed?.column ?? -1;
     chosenSign = undefined;
+    allTheSame = false;
     from = name;
     table = taken;
     await tick();
@@ -161,7 +165,7 @@
   const SIGNS: Record<TagSeparator, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
 
   const plan = $derived<MetadataImportPlan | null>(
-    table && planMetadataImport(table.rows, { targets: fields, matchColumn, matchKey, tagSeparator }, { objects, exhibit, above: table.above }),
+    table && planMetadataImport(table.rows, { targets: fields, matchColumn, matchKey, tagSeparator }, { objects, exhibit, others, above: table.above }),
   );
   /** The first row that is used, shown beside each column so the curator maps against real values, not guesses. In a list of
    *  the whole archive the first row of all is about another exhibit. */
@@ -177,7 +181,15 @@
   const lost = $derived(losing.reduce((n, u) => n + loses(u), 0));
   // The items that lose something come first, because only the first few are shown.
   const preview = $derived([...losing, ...(plan?.updates.filter((u) => loses(u) === 0) ?? [])].slice(0, 5));
-  const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0);
+  let allTheSame = $state(false); // the person says that a list about another folder is right for this exhibit
+  const elsewhere = $derived(allTheSame ? undefined : plan?.elsewhere?.names.map((n) => `“${n}”`));
+  const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0 && !elsewhere);
+  let importButton = $state<HTMLButtonElement>();
+  async function useAllTheSame() {
+    allTheSame = true;
+    await tick();
+    importButton?.focus(); // the button that had the focus is gone
+  }
 
   function downloadTemplate() {
     const csv = buildMetadataCsvTemplate(objects);
@@ -342,9 +354,10 @@
 
     <div class="actions">
       <!-- Beside the button, because the preview can be below the edge of the window. -->
-      <p class="need" role="status">{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for “{exhibit.title}”. Add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}</p>
+      <p class="need" role="status">{#if elsewhere}This list is about {elsewhere.length > 3 ? `${elsewhere.slice(0, 2).join(", ")} and ${elsewhere.length - 2} more` : elsewhere.length > 1 ? `${elsewhere.slice(0, -1).join(", ")} and ${elsewhere.at(-1)}` : elsewhere[0]}, not “{exhibit.title}”. {:else}{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for “{exhibit.title}”. Add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}{/if}</p>
+      {#if elsewhere}<button type="button" class="btn btn-ghost" onclick={useAllTheSame}>Use these rows all the same</button>{/if}
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-      <button type="button" class="btn btn-primary" disabled={!canImport} onclick={importNow}>
+      <button type="button" class="btn btn-primary" bind:this={importButton} disabled={!canImport} onclick={importNow}>
         {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
       </button>
     </div>

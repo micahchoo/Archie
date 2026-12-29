@@ -644,6 +644,53 @@ ${folder("1979 Fair")},IMG_003.jpg,Fair three
   });
 });
 
+describe("a list that is about another exhibit, with each file name once", () => {
+  const PHOTOS = [1, 2, 3].map((n) => obj({ id: `p${n}`, source: `/assets/p${n}-IMG_00${n}.jpg`, label: `IMG_00${n}` }));
+  const exhibit = { title: "1961 Choir Outing", slug: "1961-choir-outing" };
+  const others = [{ title: "1922 First Communion", slug: "1922-first-communion" }, { title: "The fair", slug: "1979-fair" }];
+  const plan = (csv: string) => {
+    const rows = parseCsv(csv), header = rows[0]!;
+    return planMetadataImport(rows, { targets: suggestMapping(header), matchColumn: suggestMatchColumn(header, "filename"), matchKey: "filename" }, { objects: PHOTOS, exhibit, others });
+  };
+  const two = (head: string, a: string, b = a) => `${head},File name,Title\n${a},IMG_001.jpg,One\n${b},IMG_002.jpg,Two\n`;
+
+  it.each([
+    ["a folder", two("Folder", "1922 First Communion"), ["1922 First Communion"]],
+    ["two folders that are not here", two("Folder", "1923 Harvest", "1924 Bell Tower"), ["1923 Harvest", "1924 Bell Tower"]],
+    ["a collection", two("Collection", "Harvest"), ["Harvest"]],
+    ["a path with the file", two("Path", "D:\\Scans\\1922\\IMG_001.jpg", "D:\\Scans\\1922\\IMG_002.jpg"), ["1922"]],
+    ["a column with any name, when each cell is an exhibit of this library", two("Occasion", "1979-fair", "1922 first communion"), ["1979-fair", "1922 first communion"]],
+    ["the folder before the file name", "File name,Title\n1922 First Communion/IMG_001.jpg,One\n1922 First Communion\\IMG_002.jpg,Two\n", ["1922 First Communion"]],
+  ])("says so: %s", (_, csv, names) => {
+    const p = plan(csv);
+    expect(p.elsewhere).toEqual({ names });
+    expect(p.updates.map((u) => u.patch.label)).toEqual(["One", "Two"]); // for the person who says that these rows are right
+  });
+
+  it.each([
+    ["no such column", "File name,Title\nIMG_001.jpg,One\n"],
+    ["a column that only repeats a value", two("Photographer", "Hession")],
+    ["a column where one cell is by chance an exhibit", two("Keywords", "The fair", "Choir")],
+    ["a path that is only the file", two("Path", "IMG_001.jpg", "./IMG_002.jpg")],
+    ["a place", two("Location", "Galway")],
+    ["an address on the web", "File name,Title\nhttps://example.org/scans/IMG_001.jpg,One\n"],
+    ["an empty folder", two("Folder", "")],
+    ["a folder with no picture of this exhibit", "Folder,File name,Title\n1922,IMG_009.jpg,Nine\n"],
+  ])("says nothing: %s", (_, csv) => expect(plan(csv).elsewhere).toBeUndefined());
+
+  it("with a row of this exhibit in the list, only that row is used, also with a Windows path and names that come once", () => {
+    const p = plan("File name,Title\n1922 First Communion/IMG_001.jpg,Communion\n1961 Choir Outing\\IMG_002.jpg,Choir\nIMG_003.jpg,Three\n");
+    expect(p.updates.map((u) => u.patch.label)).toEqual(["Choir"]);
+    expect(p.elsewhere).toBeUndefined();
+    expect(p.skipped).toEqual([{ row: 4, reason: "“IMG_003.jpg” has no folder before it" }]);
+  });
+
+  it("an item id or an identifier is enough by itself", () => {
+    const rows = parseCsv("Folder,archie_id,Title\n1922,p1,One\n");
+    expect(planMetadataImport(rows, { targets: suggestMapping(rows[0]!), matchColumn: 1, matchKey: "archieId" }, { objects: PHOTOS, exhibit, others }).elsewhere).toBeUndefined();
+  });
+});
+
 describe("one exhibit from a folder of folders, where each item keeps its folder", () => {
   const photo = (folder: string, n: number) => {
     const id = `${folder || "loose"}#${n}`;

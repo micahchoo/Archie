@@ -149,6 +149,7 @@ test.describe("the list, however a person has it", () => {
 
     await dialog.getByRole("button", { name: "Use another list" }).click();
     await take(list("Folder").replace("Voynich", "1961"));
+    await dialog.getByRole("button", { name: "Use these rows all the same" }).click();
     await expect(dialog.getByText("Left out 2 rows: a name is in the list more than once, and no column says which rows are for “voynich”.")).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(dialog.getByText(/^Left out 2 rows/)).toBeInViewport({ ratio: 1 });
@@ -158,6 +159,29 @@ test.describe("the list, however a person has it", () => {
     await take(list("Folder"));
     await shot(page, "whole-390");
     await dialog.getByRole("button", { name: "Import 1 item" }).click();
+    await expectStored(page, "The herbal page");
+  });
+
+  test("a list about another folder changes nothing until the person says that it is right", async ({ page }) => {
+    const dialog = await openDialog(page);
+    const take = (folder: string) => dialog.locator("input[type=file]").setInputFiles({ name: "other.csv", mimeType: "text/csv", buffer: Buffer.from(`Folder,File name,Title\n${folder},herbal.png,The herbal page\n`) });
+    const said = dialog.getByText("This list is about “1922 First Communion”, not “voynich”.");
+    const anyway = dialog.getByRole("button", { name: "Use these rows all the same" }), go = dialog.getByRole("button", { name: "Import 1 item" });
+    await take("1922 First Communion");
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const it of [said, anyway, go]) await expect(it).toBeInViewport({ ratio: 1 });
+      await expect(go).toBeDisabled();
+      await shot(page, `elsewhere-${width}`);
+    }
+    await anyway.press("Enter");
+    await expect(said).toHaveCount(0);
+    await expect(go).toBeFocused();
+    await dialog.getByRole("button", { name: "Use another list" }).click();
+    await take("1922 First Communion");
+    await expect(go).toBeDisabled(); // the answer was for the other list
+    await anyway.click();
+    await page.keyboard.press("Enter");
     await expectStored(page, "The herbal page");
   });
 
