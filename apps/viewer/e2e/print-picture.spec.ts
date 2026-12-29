@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { goOffline, openPainted } from "./offline.js";
-import { expectTrueOnPaper } from "./paper.js";
+import { expect, test, type Page } from "@playwright/test";
+import { canvasInk, goOffline, openPainted } from "./offline.js";
+import { drawnOn, expectTrueOnPaper } from "./paper.js";
 
 // A picture on paper, with its marks. Paper has another width than the window. When the picture alone follows it, the
 // marks stand on another part, and what is written about them is not true. So this reads what the PDF draws.
@@ -43,6 +43,47 @@ test("a long list of notes is on as many sheets as it needs, with every word", a
   await page.emulateMedia({ media: "print" });
   expect(await words.first().evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
   expect((await page.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length).toBeGreaterThan(3);
+});
+
+/** Each section as it stands on paper: the height of its picture, and the files that made it. */
+const storyOnPaper = (page: Page) => page.locator(".sections > li").evaluateAll((all) => all.map((li) => ({
+  height: li.querySelector("figure > div")!.getBoundingClientRect().height,
+  over: li.querySelector("figure")!.getBoundingClientRect().bottom <= li.querySelector(".prose")!.getBoundingClientRect().top + 1,
+  drawn: [...li.querySelectorAll("img")].filter((img) => img.complete && img.naturalWidth > 0).map((img) => img.src.replace(/.*\/screenshots\//, "")),
+})));
+/** What a browser says before it makes the paper. */
+const beforePrint = (page: Page) => page.evaluate(() => void dispatchEvent(new Event("beforeprint")));
+
+test("each section of a story has its own picture on paper, wherever the visitor was, and nobody else loads it", async ({ page }) => {
+  await goOffline(page);
+  await openPainted(page, "screenshots/s/sec-4");
+  await expect(page.locator(".sections figure").first()).toBeAttached();
+  await page.waitForLoadState("networkidle");
+  expect((await storyOnPaper(page)).flatMap((s) => s.drawn)).toEqual([]);
+  await beforePrint(page);
+  await expect.poll(async () => (await storyOnPaper(page)).every((s) => s.drawn.some((url) => /^assets\//.test(url)))).toBe(true);
+  const count = await page.locator(".sections > li").count();
+  const { pictures } = drawnOn(await page.pdf({ format: "A4" }));
+  expect(pictures.filter((p) => p.w > 100).length).toBeGreaterThanOrEqual(count);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".narrative > main")).toBeHidden(); // it shows section 4, and the words begin with section 1
+  for (const { height, over } of await storyOnPaper(page)) { expect(height).toBeGreaterThan(50); expect(height).toBeLessThan(361); expect(over).toBe(true); }
+  await page.emulateMedia({ media: null });
+  await expect.poll(() => canvasInk(page)).toBeGreaterThan(50); // the screen has its picture again
+});
+
+test("a section whose picture did not come, or is still on its way, has the name of its item and no empty frame", async ({ page }) => {
+  await goOffline(page);
+  await page.route(/assets-thumb\//, (route) => route.abort());
+  await page.route(/screenshots\/assets\//, (route) => route.abort());
+  await page.goto("./#/screenshots/s/sec-1");
+  await expect(page.locator(".sections figure").first()).toBeAttached();
+  await page.unroute(/screenshots\/assets\//);
+  await page.route(/screenshots\/assets\//, () => {}); // no answer
+  await beforePrint(page);
+  await page.emulateMedia({ media: "print" });
+  for (const { height } of await storyOnPaper(page)) expect(height).toBe(0);
+  for (const name of await page.locator(".sections figcaption").all()) { await expect(name).toBeVisible(); await expect(name).toHaveText(/\S/); }
 });
 
 test("the Notes page is on paper with the whole of each note, and with the name of the exhibit", async ({ page }) => {

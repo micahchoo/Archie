@@ -8,7 +8,7 @@
   import Canvas from "@render/svelte/ReadCanvas.svelte";
   import Status from "@render/svelte/Status.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
-  import { onDestroy, untrack } from "svelte";
+  import { flushSync, onDestroy, untrack } from "svelte";
   import { resolveTileSource, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { createFetchAhead } from "../fetch-ahead.js";
   import { focusedIn, originOf } from "../lib/focus.js";
@@ -31,6 +31,7 @@
   import NoteList from "./NoteList.svelte";
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import ProseCites from "./ProseCites.svelte";
+  import { lazyComponent } from "../lib/lazy.svelte.js";
 
   let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, itemRights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, onlocus, onup, onopenfinder, onzoom, onhidden }: {
     slug?: string;
@@ -470,6 +471,11 @@
   $effect(() => fetchAhead(nextPicture, activeObject?.source));
   onDestroy(() => fetchAhead(undefined, undefined));
 
+  // On paper each section has its own picture, and the canvas, which shows only the section of now, is not there. Nobody
+  // else needs that code, so it comes when this picture is settled. The pictures themselves come only when somebody prints.
+  const StoryPictureLazy = lazyComponent(() => import("./StoryPicture.svelte"));
+  let printing = $state(false); // set with flushSync: a script that prints gives no later moment
+
   let mainEl = $state<HTMLElement | undefined>(undefined);
   let canvas = $state<Canvas>();
   /** For the − and + in the bar above. */
@@ -477,9 +483,9 @@
   export const zoomOut = (): void => canvas?.zoomOut();
 </script>
 
-<svelte:window onkeydown={reader.keys(onkey)} />
+<svelte:window onkeydown={reader.keys(onkey)} onbeforeprint={() => flushSync(() => (printing = true))} />
 
-<div class="narrative" class:stacked={reader.stacked}>
+<div class="narrative" class:stacked={reader.stacked} class:in-sections={shownPane === "sections" && !panelHidden}>
   <!-- Escape leaves the canvas for this element, so it takes focus but is no tab stop (V25). -->
   <main bind:this={mainEl} tabindex="-1">
     {#if activeSection && !activeObject}
@@ -530,9 +536,11 @@
     {#if shownPane === "sections"}
       <ol class="sections">
         {#each sections as s, i (s.id)}
-          {@const item = multiObject ? (objects.find((o) => o.id === s.objectId)?.label ?? "") : ""}
+          {@const object = objects.find((o) => o.id === s.objectId)}
+          {@const item = multiObject ? (object?.label ?? "") : ""}
           <li bind:this={beatEls[i]} class:active={i === activeIndex}>
             <h2><button type="button" aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
+            {#if reader.host.whole && (settled !== undefined || isAV) && object && StoryPictureLazy.current}<StoryPictureLazy.current {slug} {object} start={s.start} {printing} />{/if}
             {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item" dir="auto">{item}</p>{/if}
             <div class="prose prose-body" dir="auto"><ProseCites text={s.prose ?? ""} /></div>
             {#if credits[i]}<p class="item-credit"><Credit rights={credits[i]} /></p>{/if}
@@ -606,5 +614,8 @@
   @media print {
     :global(.whole) .panes { display: none; }
     :global(.whole) h2 { break-after: avoid; }
+    :global(.whole) .in-sections > main { position: absolute; height: 0; overflow: hidden; visibility: hidden; } /* it keeps its size, for the screen after this */
+    :global(.whole) .sections li.active { border-left-color: transparent; }
+    .sections :global(figure + .item) { display: none; } /* the figure has the name */
   }
 </style>
