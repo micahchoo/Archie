@@ -90,7 +90,9 @@ describe("matching, by each key the curator can pick", () => {
 });
 
 describe("the file name decides, and the title does not", () => {
-  const file = (id: string, name: string, over: Partial<ImportObject> = {}) => obj({ id, source: `/assets/${id}-${name.replace(/[^a-zA-Z0-9._-]/g, "_")}`, label: name.replace(/\.[^.]+$/, ""), ...over });
+  /** One that came in before Archie kept the name of the file. */
+  const older = (id: string, name: string, over: Partial<ImportObject> = {}) => obj({ id, source: `/assets/${id}-${name.replace(/[^a-zA-Z0-9._-]/g, "_")}`, label: name.replace(/\.[^.]+$/, ""), ...over });
+  const file = (id: string, name: string, over: Partial<ImportObject> = {}) => older(id, name, { fileName: name, ...over });
   /** Which item each row of a list changes, by its new title. */
   const run = (objects: ImportObject[], ...names: string[]) => {
     const p = planMetadataImport([["file", "title"], ...names.map((n, i) => [n, `new ${i + 1}`])], map([IGNORE, { kind: "native", field: "label" }], 0, "filename"), { objects });
@@ -122,17 +124,71 @@ describe("the file name decides, and the title does not", () => {
     expect(run([file("a", "Père Noël.jpg".normalize("NFD"), { label: "Own" })], "Père Noël.jpg".normalize("NFC"))).toEqual({ a: "new 1" });
   });
 
-  it("two files whose names are one name in storage are unclear, and both are named", () => {
-    const two = [file("a", "scan 1.jpg"), file("b", "scan_1.jpg", { label: "The door" })];
-    expect(run(two, "scan 1.jpg")).toEqual({ out: ["“scan 1.jpg” can be “scan 1” or “The door”: Archie keeps both files under one name"] });
+  const SAME_IN_STORAGE = [["Свадьба 1.jpg", "Процесс 1.jpg"], ["é1.jpg", "è1.jpg"], ["photo (1).jpg", "photo [1].jpg"], ["a b.jpg", "a_b.jpg"], ["日本.tif", "中国.tif"]] as const;
+  it("a name that only storage writes the same is the name of another file", () => {
+    for (const [here, other] of SAME_IN_STORAGE) for (const label of ["Own", here.replace(/\.[^.]+$/, "")]) {
+      const webp = here.endsWith(".tif") ? { source: "/assets/a-__.webp" } : {};
+      const one = file("a", here, { label, ...webp });
+      expect(run([one], other), other).toEqual({ out: [`no item matches “${other}”`] });
+      expect(run([one], other, here.normalize("NFD").toUpperCase())).toEqual({ a: "new 2", out: [`no item matches “${other}”`] });
+      expect(run([one, file("b", other, { label: "Own" })], here, other)).toEqual({ a: "new 1", b: "new 2" });
+    }
+  });
+
+  describe("without the exact name", () => {
+    const [here, other] = SAME_IN_STORAGE[0];
+    const plan = (objects: ImportObject[], names: string[], takeUnproven = false) => planMetadataImport([["file", "title"], ...names.map((n, i) => [n, `new ${i + 1}`])], { ...map([IGNORE, { kind: "native", field: "label" }], 0, "filename"), takeUnproven }, { objects });
+    it("the first title says it, for this file and against another one", () => {
+      expect(run([older("a", here)], here)).toEqual({ a: "new 1" });
+      expect(run([older("a", here)], other)).toEqual({ out: [`no item matches “${other}”`] });
+      expect(run([older("a", here), older("b", other)], other, here)).toEqual({ a: "new 2", b: "new 1" });
+    });
+    it("a row changes nothing by itself when the title is another one, and the person can take it", () => {
+      const own = older("a", here, { label: "The wedding" });
+      for (const name of [here, other]) {
+        const p = plan([own], [name]);
+        expect(p.updates).toEqual([]);
+        expect(p.skipped).toEqual([{ row: 2, why: "unproven", reason: `“${name}” may be “The wedding”, but Archie did not keep the exact file name` }]);
+        expect(p.unproven).toEqual([{ row: 2, name, says: "new 1", objectId: "a", label: "The wedding", source: own.source }]);
+        const taken = plan([own], [name], true);
+        expect(taken.updates.map((u) => u.patch.label)).toEqual(["new 1"]);
+        expect([taken.skipped, taken.unproven]).toEqual([[], p.unproven]);
+      }
+    });
+    it("two rows for one picture say so, and nobody can take both", () => {
+      for (const take of [false, true]) {
+        const p = plan([older("a", here, { label: "The wedding" })], [other, here], take);
+        expect(p.updates).toEqual([]);
+        expect(p.unproven).toBeUndefined();
+        expect(new Set(p.skipped.map((s) => s.reason))).toEqual(new Set([`“${other}” and “${here}” can both be “The wedding”, because Archie did not keep the exact file name`]));
+      }
+    });
+    it("a name in plain letters stays sure, and a row that is sure leaves the other out", () => {
+      const own = older("a", "a b.jpg", { label: "Own" });
+      expect(run([own], "a_b.jpg")).toEqual({ a: "new 1" });
+      expect(run([own], "a b.jpg", "A_B.jpg")).toEqual({ a: "new 2", out: ["no item matches “a b.jpg”"] });
+    });
+    it("a row that says what the picture has already is no question", () => {
+      expect(plan([older("a", here, { label: "new 1" })], [here])).toMatchObject({ updates: [], unchanged: 1, skipped: [] });
+    });
+    it("two pictures with one name in storage are unclear, and both are named", () => {
+      const two = [older("a", "scan 1.jpg", { label: "The house" }), older("b", "scan_1.jpg", { label: "The door" })];
+      expect(run(two, "scan 1.jpg")).toEqual({ out: ["“scan 1.jpg” can be “The house” or “The door”: Archie keeps both files under one name"] });
+    });
+  });
+
+  it("two rows with other endings for one picture are named, not counted", () => {
+    expect(run([file("a", "IMG_001.png")], "IMG_001.jpg", "IMG_001.gif")).toEqual({ out: Array(2).fill("“IMG_001.jpg” and “IMG_001.gif” can both be “IMG_001”") });
   });
 
   it("finds a file whose ending changed when it came in, and never takes it from one that has the ending", () => {
-    const tiff = file("a", "scan.webp"), turned = file("b", "photo.jpg", { provenance: { originalName: "b-photo.jpeg" } });
+    for (const names of [["scan.tif", "photo.jpeg"], []]) {
+    const tiff = older("a", "scan.webp", names[0] ? { fileName: names[0] } : {}), turned = older("b", "photo.jpg", { provenance: { originalName: "b-photo.jpeg" }, ...(names[1] ? { fileName: names[1] } : {}) });
     expect(run([tiff], "scan.tif")).toEqual({ a: "new 1" });
     expect(run([tiff, file("c", "scan.jpg")], "scan.tif", "scan.jpg")).toEqual({ a: "new 1", c: "new 2" });
     expect(run([turned, file("c", "photo.jpg")], "photo.jpeg", "photo.jpg")).toEqual({ b: "new 1", c: "new 2" });
     expect(run([turned], "photo.jpg")).toEqual({ b: "new 1" });
+    }
   });
 
   it("without the ending only when that is clear", () => {

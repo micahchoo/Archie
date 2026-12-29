@@ -24,6 +24,8 @@
   // scrim-click/Esc dismissal, focus trap and focus return as BulkRightsDialog, whose field/actions dress
   // this reuses rather than inventing a second dialog idiom.
   import { tick } from "svelte";
+  import { mimeFromName } from "@render/core";
+  import GalleryThumb from "./GalleryThumb.svelte";
   import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import {
@@ -140,7 +142,7 @@
     chosenSign = undefined;
     commasToo = false;
     allTheSame = false;
-    everyChange = everyLeftOut = false;
+    everyChange = everyLeftOut = everyUnproven = takeUnproven = false;
     from = name;
     table = taken;
     await tick();
@@ -177,7 +179,8 @@
   const tagSeparator = $derived<TagSeparator>(withComma.length > 0 && commasToo ? ";," : sign);
   const SIGNS: Record<Exclude<TagSeparator, ";,">, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
 
-  const mapping = $derived({ targets: fields, matchColumn, matchKey, tagSeparator });
+  let takeUnproven = $state(false); // the person compared them with the pictures
+  const mapping = $derived({ targets: fields, matchColumn, matchKey, tagSeparator, takeUnproven });
   const all = $derived(table && library ? planLibraryImport(table.rows, mapping, { exhibits: library, above: table.above }) : null);
   const plan = $derived<MetadataImportPlan | null>(all ?? (table && planMetadataImport(table.rows, mapping, { objects, ...(exhibit ? { exhibit } : {}), others, above: table.above })));
   const exhibitsOf = (n: number) => (n === 1 ? "1 exhibit" : `${n} exhibits`);
@@ -198,15 +201,20 @@
   const FEW = 5;
   const takesWords = (u: PlannedUpdate) => u.changes.some((c) => c.replaces || c.removes);
   const changing = $derived([...(plan?.updates.filter(takesWords) ?? []), ...(plan?.updates.filter((u) => !takesWords(u)) ?? [])]);
-  let everyChange = $state(false), everyLeftOut = $state(false);
+  let everyChange = $state(false), everyLeftOut = $state(false), everyUnproven = $state(false);
   const preview = $derived(everyChange ? changing : changing.slice(0, FEW));
   const leftOut = $derived(plan?.skipped ?? []);
-  let leftOutHead = $state<HTMLElement>();
+  const unproven = $derived(plan?.unproven ?? []);
+  const kindOf = (source: string) => { const kind = mimeFromName(source).split("/")[0]!; return kind === "audio" ? "sound" : kind; };
+  let leftOutHead = $state<HTMLElement>(), unprovenHead = $state<HTMLElement>();
+  function goTo(head: HTMLElement | undefined) {
+    head?.focus();
+    head?.scrollIntoView({ block: "start" });
+  }
   async function showLeftOut() {
     everyLeftOut = true;
     await tick();
-    leftOutHead?.focus();
-    leftOutHead?.scrollIntoView({ block: "start" });
+    goTo(leftOutHead);
   }
   function saveLeftOut() {
     // The mark at the start tells Excel that the letters are UTF-8.
@@ -377,8 +385,24 @@
               <button type="button" class="text-link" onclick={() => (everyChange = !everyChange)}>{everyChange ? `Show only the first ${FEW}` : `Show all ${changing.length} items that change`}</button>
             {/if}
             {#if plan.respelt}<p class="note">{respeltLine(plan.respelt)}</p>{/if}
-          {:else}
+          {:else if unproven.length === 0}
             <p class="note">Nothing to change yet. Point a column at a field, or check the match column.</p>
+          {/if}
+          {#if unproven.length > 0}
+            <h3 class="field-head left-out" tabindex="-1" bind:this={unprovenHead}>{rowsOf(unproven.length)} that may be about {unproven.length === 1 ? "this picture" : "these pictures"}</h3>
+            <p class="note">Archie did not keep the exact file {unproven.length === 1 ? "name" : "names"}. Is {unproven.length === 1 ? "the" : "each"} row beside its own picture?</p>
+            <table class="pairs" data-unproven>
+              <thead><tr><th scope="col">Your list</th><th scope="col">In Archie</th></tr></thead>
+              <tbody>
+                {#each everyUnproven ? unproven : unproven.slice(0, FEW) as u (u.row)}
+                  <tr>
+                    <td><b>{u.name}</b><span class="of">{u.says}</span></td>
+                    <td><span class="pair"><span class="picture"><GalleryThumb slug={u.slug ?? exhibit!.slug} source={u.source} mediaType={kindOf(u.source)} /></span><span>{u.label}{#if library}<span class="of">{library.find((e) => e.slug === u.slug)?.title}</span>{/if}</span></span></td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+            {#if unproven.length > FEW}<button type="button" class="text-link" onclick={() => (everyUnproven = !everyUnproven)}>{everyUnproven ? `Show only the first ${FEW}` : `Show all ${unproven.length}`}</button>{/if}
           {/if}
           {#if leftOut.length > 0}
             <h3 class="field-head left-out" tabindex="-1" bind:this={leftOutHead}>Left out: {rowsOf(leftOut.length)}</h3>
@@ -406,7 +430,14 @@
             {#if plan.chosen}<p>{plan.chosen.value !== undefined ? `Used the ${rowsOf(plan.chosen.rows)} whose ${plan.chosen.column} is “${plan.chosen.value}”.` : chosenTogether(plan.chosen.column)}</p>{/if}
           {/if}
         </div>
-        {#if !elsewhere && leftOut.length > 0}<button type="button" class="text-link" onclick={showLeftOut}>See {leftOut.length === 1 ? "the row" : "the rows"} left out</button>{/if}
+        {#if !elsewhere && unproven.length > 0}
+          <label class="also"><input type="checkbox" bind:checked={takeUnproven} />
+            <span>{unproven.length === 1 ? "This row is about the picture beside it: import it too" : `These ${unproven.length} rows are about the pictures beside them: import them too`}</span></label>
+        {/if}
+        {#if !elsewhere}<div class="links">
+          {#if unproven.length > 0}<button type="button" class="text-link" onclick={() => goTo(unprovenHead)}>Compare {unproven.length === 1 ? "the row and the picture" : "rows and pictures"}</button>{/if}
+          {#if leftOut.length > 0}<button type="button" class="text-link" onclick={showLeftOut}>See {leftOut.length === 1 ? "the row" : "the rows"} left out</button>{/if}
+        </div>{/if}
         {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
       </div>
       {#if elsewhere}<button type="button" class="btn btn-ghost" onclick={useAllTheSame}>Use these rows all the same</button>{/if}
@@ -496,6 +527,11 @@
   .need p + p { margin-top: var(--space-1); }
   .need { flex: 1 1 14rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
   .also { display: flex; align-items: baseline; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; overflow-wrap: anywhere; cursor: pointer; }
+  .pairs { table-layout: fixed; }
+  .pairs td { overflow-wrap: anywhere; }
+  .pairs b { font-weight: 600; }
+  .pair { display: flex; align-items: center; gap: var(--space-3); }
+  .picture { position: relative; flex: none; width: 96px; height: 72px; overflow: hidden; }
   .of { display: block; font-weight: 400; color: var(--ink-canvas-secondary); }
   .skipped {
     margin: 0;
@@ -509,6 +545,7 @@
   @media (max-width: 640px) {
     .need { flex-basis: 100%; }
     .need:not(:has(p)) { flex-basis: 0; } /* or it pushes Import under Cancel */
+    .pair { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
     .preview thead { display: none; }
     .preview tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-canvas); }
     .preview :is(th, td) { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }

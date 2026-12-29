@@ -92,6 +92,8 @@ export interface ColumnMapping {
   matchKey: MatchKey;
   /** The sign between the tags of one cell, besides `|`. Only tags have it: a comma or a semicolon can be part of a name. */
   tagSeparator?: TagSeparator;
+  /** The person looked at the rows that nothing proves ({@link MetadataImportPlan.unproven}), and says that they are right. */
+  takeUnproven?: boolean;
 }
 
 /** ";," = at each semicolon, and in a cell that has none at each comma: several people often write one list. */
@@ -106,6 +108,8 @@ export interface ImportObject extends RightsFields {
   /** The preserved-original storage name, when the object was imported with one. */
   originalName?: string;
   provenance?: { originalName?: string };
+  /** The name of the file as the author had it; not there on an older item, or on one from the web. */
+  fileName?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -151,9 +155,12 @@ export interface PlannedUpdate {
 }
 
 /** Why a row is left out: it names no item, or more than one, or an item that other rows name too; it says the same as another
- *  row; it does not say its folder; it has a license that is none; or it is about another exhibit or folder. */
-export type Why = "none" | "unclear" | "repeated" | "same" | "place" | "license" | "other";
+ *  row; Archie cannot prove which item it means; it does not say its folder; it has a license that is none; or it is about another exhibit or folder. */
+export type Why = "none" | "unproven" | "unclear" | "repeated" | "same" | "place" | "license" | "other";
 export interface LeftOut { row: number; why: Why; reason: string }
+
+/** A row, by its name for the file and what it says, and the item that it can be about. */
+export interface Unproven { row: number; name: string; says: string; objectId: string; slug?: string; label: string; source: string }
 
 export interface MetadataImportPlan {
   updates: PlannedUpdate[];
@@ -168,6 +175,9 @@ export interface MetadataImportPlan {
   /** The list says that its rows are about other folders or exhibits, and no row is about this one: their file names fit, but
    *  every camera makes an IMG_001. The updates are for a person who says that the rows are right all the same. */
   elsewhere?: { names: string[] };
+  /** Rows that would change something, but Archie did not keep the exact name of the file. Left out, until the person takes
+   *  them all (`ColumnMapping.takeUnproven`); this names them in both cases. */
+  unproven?: Unproven[];
   /** Rows that were left out, because several different ones fit one item. */
   repeated?: { rows: number; items: number };
   /** Set when the FILE could not be read at all — no header, or a match column that isn't there. A
@@ -185,7 +195,7 @@ const stripExt = (s: string) => s.replace(/\.[^./]+$/, "");
 
 /** How storage writes a file name (`addObjectFromFile` in ingest-flows.ts), without capitals. */
 const stored = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_").toLowerCase();
-/** A Mac writes é as two signs and most others as one, and storage makes "e_" of the one and "_" of the other. */
+/** Of é as two signs storage makes "e_", and of é as one it makes "_". */
 const storedForms = (name: string) => dedupe([stored(name.normalize("NFC")), stored(name.normalize("NFD"))]);
 /** An ending has a letter in it: "Plate 1.25" and "St. Mary" have none. */
 const ENDING = /\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,5}$/i;
@@ -208,58 +218,79 @@ function fileIn(source: string): string {
   try { return decodeURIComponent(name); } catch { return name; }
 }
 
-/**
- * The items by the name of their file. The title does not count: people change it, also to the name of another file.
- *
- * A file can have two names. The first is that of the file as it came in; Archie keeps it where it turned the photo. The
- * other is that of the picture that Archie made from it. A TIFF has only the second one: it became a .webp.
- */
-function filesByName(objects: readonly ImportObject[], idOf: (o: ImportObject) => string): (cell: string) => Named {
-  const files = objects.map((o) => {
-    const now = fileIn(o.source), first = fileIn(o.originalName ?? o.provenance?.originalName ?? o.source);
-    return { id: idOf(o), label: o.label.normalize("NFC"), web: isHttpUrl(o.source), kept: [now, first], first: stored(withoutId(o, first)), now: stored(withoutId(o, now)) };
-  });
-  type File = (typeof files)[number];
-  const by = (keys: (f: File) => string[]) => mapped(files.flatMap((f) => keys(f).map((k): [string, string] => [k, f.id])));
-  const first = by((f) => [f.first]), now = by((f) => [f.now, ...f.kept.map(stored)]), stems = by((f) => [stripExt(f.first), stripExt(f.now)]);
-  // An item from the web can have no file name at all, or one that says nothing ("info.json"): then its title is its name.
-  const web = files.filter((f) => f.web), titles = mapped(web.map((f) => [lower(f.label), f.id])), titleStems = mapped(web.map((f) => [lower(f.label.replace(ENDING, "")), f.id]));
-  const kinds = new Map(files.map((f) => [f.id, kindOf(f.now)]));
-
-  return (cell) => {
-    const file = isHttpUrl(cell) ? fileIn(cell) : cell.split(/[\\/]/).at(-1)!, stem = file.replace(ENDING, ""), title = cell.normalize("NFC");
-    const find = (m: ReadonlyMap<string, string[]>, names: readonly string[]) => dedupe(names.flatMap((n) => m.get(n) ?? []));
-    const kind = stem === file ? "" : kindOf(file);
-    const sure = [
-      () => find(first, storedForms(file)),
-      () => find(now, [...storedForms(file), ...(/\.tiff?$/i.test(file) ? storedForms(`${stem}.webp`) : [])]),
-      () => find(stems, storedForms(file)),
-    ];
-    for (const look of sure) { const ids = look(); if (ids.length > 0) return { ids }; }
-    const unsure = [
-      () => find(stems, storedForms(stem)).filter((id) => !kind || !kinds.get(id) || kinds.get(id) === kind), // a film is not a photo
-      () => find(titles, [lower(title)]),
-      () => find(titleStems, [lower(title), lower(stem.normalize("NFC"))]),
-    ];
-    for (const look of unsure) { const ids = look(); if (ids.length > 0) return { ids, unsure: true }; }
-    return { ids: [] };
-  };
-}
+/** Names as they are compared: a Mac writes é as two signs and most others as one, and capitals do not count. */
+const alike = (name: string) => name.normalize("NFC").toLowerCase();
+/** Storage writes such a name as it is. */
+const isPlain = (name: string) => !/[^a-zA-Z0-9._-]/.test(name);
 
 /** Storage puts an id before the name of a file. A copy of an item has a new id, and its file keeps the old one. */
 const withoutId = (o: ImportObject, name: string): string =>
   name.startsWith(`${o.id}-`) ? name.slice(o.id.length + 1) : name.replace(/^[0-9A-HJKMNP-TV-Z]{26}-/, "");
 
-/** The name of the file as the author had it. Storage writes "_" for a space or an accent, and the first title of an item
- *  still has them. */
-function ownFileName(o: ImportObject): string {
-  const name = withoutId(o, basename(o.originalName ?? o.provenance?.originalName ?? o.source));
+/** What storage calls the file as it came in; Archie keeps that one where it turned the photo. */
+const firstStored = (o: ImportObject) => withoutId(o, fileIn(o.originalName ?? o.provenance?.originalName ?? o.source));
+
+/**
+ * The name of the file as the author had it. An item that came in before Archie kept that (`fileName`) can still have it as
+ * its title. Without either, all that is left is what storage wrote, and `exact` is false: each "_" in it can be anything.
+ */
+function ownFileName(o: ImportObject): { name: string; exact: boolean } {
+  if (o.fileName) return { name: o.fileName, exact: true };
+  const name = firstStored(o);
+  if (isHttpUrl(o.source)) return { name, exact: true };
   const written = o.label + name.slice(stripExt(name).length);
-  return written.replace(/[^a-zA-Z0-9._-]/g, "_") === name ? written : name;
+  return written.replace(/[^a-zA-Z0-9._-]/g, "_") === name ? { name: written, exact: true } : { name, exact: !name.includes("_") };
+}
+
+/**
+ * The items by the name of their file. The title does not count: people change it, also to the name of another file.
+ *
+ * A file can have two names. The first is that of the file as it came in. The other is that of the picture that Archie made
+ * from it. A TIFF that came in before Archie kept file names has only the second one: it became a .webp.
+ *
+ * Where the exact name is not known, a cell in plain letters is compared with what storage wrote. A cell with any other
+ * sign can be about that item or about one that is not here ("Процесс 1.jpg" and "Свадьба 1.jpg" are one name in storage),
+ * so that answer is `unproven`, and only a person can say if it is right.
+ */
+function filesByName(objects: readonly ImportObject[], idOf: (o: ImportObject) => string): (cell: string) => Named {
+  const files = objects.map((o) => {
+    const source = fileIn(o.source), { name, exact } = ownFileName(o), now = withoutId(o, source);
+    return {
+      id: idOf(o), label: o.label.normalize("NFC"), web: isHttpUrl(o.source), exact,
+      kept: [source, fileIn(o.originalName ?? o.provenance?.originalName ?? o.source)],
+      first: alike(name), now: alike(exact ? stripExt(name) + now.slice(stripExt(now).length) : now),
+    };
+  });
+  type File = (typeof files)[number];
+  const by = (keys: (f: File) => string[]) => mapped(files.flatMap((f) => keys(f).map((k): [string, string] => [k, f.id])));
+  const first = by((f) => [f.first]), now = by((f) => [f.now, ...f.kept.map(alike)]), stems = by((f) => [stripExt(f.first), stripExt(f.now)]);
+  // An item from the web can have no file name at all, or one that says nothing ("info.json"): then its title is its name.
+  const web = files.filter((f) => f.web), titles = mapped(web.map((f) => [lower(f.label), f.id])), titleStems = mapped(web.map((f) => [lower(f.label.replace(ENDING, "")), f.id]));
+  const kinds = new Map(files.map((f) => [f.id, kindOf(f.now)])), inexact = new Set(files.flatMap((f) => (f.exact ? [] : [f.id])));
+
+  return (cell) => {
+    const file = isHttpUrl(cell) ? fileIn(cell) : cell.split(/[\\/]/).at(-1)!, stem = file.replace(ENDING, ""), title = cell.normalize("NFC");
+    const find = (m: ReadonlyMap<string, string[]>, names: readonly string[]) => dedupe(names.flatMap((n) => m.get(n) ?? []));
+    const kind = stem === file ? "" : kindOf(file);
+    /** By the whole name, then without the ending. `forms`: how a name is written where it is looked for. */
+    const looks = (forms: (name: string) => string[]) => [
+      () => find(first, forms(file)),
+      () => find(now, [...forms(file), ...(/\.tiff?$/i.test(file) ? forms(`${stem}.webp`) : [])]),
+      () => find(stems, forms(file)),
+      () => find(stems, forms(stem)).filter((id) => !kind || !kinds.get(id) || kinds.get(id) === kind), // a film is not a photo
+    ];
+    const byName = looks((name) => [alike(name)]);
+    for (const [i, look] of byName.entries()) { const ids = look(); if (ids.length > 0) return { ids, ...(i === byName.length - 1 ? { unsure: true } : {}) }; }
+    // Before the titles: an item from the web must not take the row of a file without a word.
+    if (!isPlain(file)) for (const look of looks(storedForms)) { const ids = look().filter((id) => inexact.has(id)); if (ids.length > 0) return { ids, unproven: true }; }
+    for (const ids of [find(titles, [lower(title)]), find(titleStems, [lower(title), lower(stem.normalize("NFC"))])]) if (ids.length > 0) return { ids, unsure: true };
+    return { ids: [] };
+  };
 }
 
 /** The title is still what an import made of the file. */
 function isFileName(o: ImportObject): boolean {
+  if (o.fileName && [o.fileName, stripExt(o.fileName)].some((n) => alike(n) === alike(o.label))) return true;
   const title = stored(o.label), names = [o.source, o.originalName ?? o.provenance?.originalName ?? ""].map((s) => stored(withoutId(o, fileIn(s))));
   return o.label === "Untitled object" || names.some((n) => n !== "" && (title === n || title === stripExt(n)));
 }
@@ -294,12 +325,15 @@ export function splitValues(cell: string): string[] {
   return values.map(plain).filter((v) => v !== "");
 }
 
-/** `unsure`: it fits when no other row names the item better, as "a.jpg" for the file a.png. */
+/** `unsure`: it fits when no other row names the item better, as "a.jpg" for the file a.png. `unproven`: only a person can
+ *  say if it fits, because Archie did not keep the exact name of the file. */
 export type MatchResult =
-  | { kind: "one"; objectId: string; unsure?: true }
+  | { kind: "one"; objectId: string; unsure?: true; unproven?: true }
   | { kind: "none" }
   | { kind: "ambiguous"; ids: readonly string[] };
-export interface Named { ids: readonly string[]; unsure?: true }
+export interface Named { ids: readonly string[]; unsure?: true; unproven?: true }
+/** How well a name fits: 0 is sure. */
+export const doubtOf = ({ unsure, unproven }: { unsure?: true; unproven?: true }): number => (unproven ? 2 : unsure ? 1 : 0);
 
 /** An index built once per import, so matching N rows against M objects stays O(N + M) rather than O(N·M)
  *  — a 1,000-row sheet against a 1,000-object exhibit is the case this feature exists for. */
@@ -321,8 +355,8 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey,
 }
 
 export const matchRow = (index: MatchIndex, cell: string): MatchResult => matchOf(index.find(cell));
-export const matchOf = ({ ids, unsure }: Named): MatchResult =>
-  ids.length === 0 ? { kind: "none" } : ids.length > 1 ? { kind: "ambiguous", ids } : { kind: "one", objectId: ids[0]!, ...(unsure ? { unsure } : {}) };
+export const matchOf = ({ ids, unsure, unproven }: Named): MatchResult =>
+  ids.length === 0 ? { kind: "none" } : ids.length > 1 ? { kind: "ambiguous", ids } : { kind: "one", objectId: ids[0]!, ...(unsure ? { unsure } : {}), ...(unproven ? { unproven } : {}) };
 
 // ---------------------------------------------------------------------------------------------
 // Values
@@ -552,28 +586,30 @@ export function changingRows(rows: readonly ListRow[], updates: readonly Planned
 
 /** What these rows change in the items, by the ids that their matches have. `unfit` says why a row has no item, or more
  *  than one, where the caller knows more than the name. */
-export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>, mapping: ColumnMapping, unfit?: (row: ListRow) => string | undefined): Pick<MetadataImportPlan, "updates" | "unchanged" | "skipped" | "repeated" | "respelt"> {
+export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>, mapping: ColumnMapping, unfit?: (row: ListRow) => string | undefined): Pick<MetadataImportPlan, "updates" | "unchanged" | "skipped" | "unproven" | "repeated" | "respelt"> {
   const targets = mapping.targets;
   const updates: PlannedUpdate[] = [];
   const skipped = [...own.skipped];
   let unchanged = 0;
-  const respelt: Respelt[] = [], spelling = spellingIn(tagsInUse([...byId.values()]));
+  const respelt: Respelt[] = [], unproven: Unproven[] = [], spelling = spellingIn(tagsInUse([...byId.values()]));
 
   // A name that comes twice says nothing: camera names are the same in every folder, and the first row is as likely to be
   // the wrong one. Rows that say the same are one row.
   const said = (row: ListRow) => JSON.stringify(targets.map((t, i) => (t.kind === "ignore" ? "" : (row.cells[i] ?? "").trim())));
   const repeated = { rows: 0, items: 0 };
+  /** The files that these rows name. Two of them can fit one item, and then the list has no name twice. */
+  const fileNames = (group: readonly ListRow[]) => [...new Map(group.map((g) => { const name = (g.cells[mapping.matchColumn] ?? "").trim().split(/[\\/]/).at(-1)!; return [alike(name), name]; })).values()];
   const fits = byItem(own.rows);
   for (const [id, group] of fits) {
     if (new Set(group.map(said)).size === 1) fits.set(id, group.slice(0, 1));
-    else { repeated.rows += group.length; repeated.items++; }
+    else if (fileNames(group).length === 1 || rowDoubt(group[0]!) === 0) { repeated.rows += group.length; repeated.items++; }
   }
 
   for (const row of own.rows) {
     const { line, match } = row;
     const cell = (i: number) => (row.cells[i] ?? "").trim();
     const name = cell(mapping.matchColumn);
-    if (match.kind === "none" || (match.kind === "one" && match.unsure && !isUnsure(fits.get(match.objectId)![0]!))) {
+    if (match.kind === "none" || (match.kind === "one" && doubtOf(match) > rowDoubt(fits.get(match.objectId)![0]!))) {
       skipped.push({ row: line, why: "none", reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”` });
       continue;
     }
@@ -583,25 +619,39 @@ export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>,
     }
     const object = byId.get(match.objectId)!, group = fits.get(match.objectId)!;
     if (group.length > 1) {
+      const names = fileNames(group);
+      if (names.length > 1 && doubtOf(match) > 0) {
+        const which = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names, said = which.map((n, i) => (i === 3 ? n : `“${n}”`));
+        skipped.push({ row: line, why: match.unproven ? "unproven" : "unclear", reason: `${said.slice(0, -1).join(", ")} and ${said.at(-1)} can ${names.length === 2 ? "both" : "all"} be “${object.label}”${match.unproven ? `, because ${NOT_KEPT}` : ""}` });
+        continue;
+      }
       const lines = group.map((g) => g.line), few = lines.slice(0, 3);
       skipped.push({ row: line, why: "repeated", reason: `“${name}” is in the list ${lines.length} times (lines ${lines.length > 3 ? `${few.join(", ")}, …` : `${few.slice(0, -1).join(", ")} and ${few.at(-1)}`})` });
       continue;
     }
     if (group[0] !== row) { skipped.push({ row: line, why: "same", reason: `says the same as line ${group[0]!.line}` }); continue; }
 
-    const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "", (tag) => { const to = spelling(tag); if (to !== tag) respelt.push({ from: tag, to }); return to; });
+    const changed: Respelt[] = [];
+    const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "", (tag) => { const to = spelling(tag); if (to !== tag) changed.push({ from: tag, to }); return to; });
     if (built.error) { skipped.push({ row: line, why: "license", reason: built.error }); continue; }
     if (built.changes.length === 0) { unchanged++; continue; }
+    if (match.unproven) {
+      unproven.push({ row: line, name, says: built.changes[0]!.to, objectId: match.objectId, label: object.label, source: object.source });
+      if (!mapping.takeUnproven) { skipped.push({ row: line, why: "unproven", reason: `“${name}” may be “${object.label}”, but ${NOT_KEPT}` }); continue; }
+    }
+    respelt.push(...changed);
     updates.push({ row: line, objectId: match.objectId, objectLabel: object.label, patch: built.patch, changes: built.changes });
   }
 
   skipped.sort((a, b) => a.row - b.row);
-  return { updates, unchanged, skipped, ...(repeated.rows > 0 ? { repeated } : {}), ...(respelt.length > 0 ? { respelt } : {}) };
+  return { updates, unchanged, skipped, ...(unproven.length > 0 ? { unproven } : {}), ...(repeated.rows > 0 ? { repeated } : {}), ...(respelt.length > 0 ? { respelt } : {}) };
 }
+
+const NOT_KEPT = "Archie did not keep the exact file name";
 
 /** Two files can have one name in storage: "scan 1.jpg" and "scan_1.jpg". Then no ending and no title helps, so both are named. */
 export function unclearName(name: string, items: readonly ImportObject[]): string {
-  const one = new Set(items.map((o) => `${folderOf(o)}/${stored(withoutId(o, fileIn(o.originalName ?? o.provenance?.originalName ?? o.source)))}`)).size === 1;
+  const one = new Set(items.map((o) => `${folderOf(o)}/${stored(firstStored(o))}`)).size === 1 && items.some((o) => !ownFileName(o).exact);
   if (one && !isHttpUrl(items[0]!.source)) return `“${name}” can be ${items.map((o) => `“${o.label}”`).join(" or ")}: Archie keeps ${items.length === 2 ? "both" : "these"} files under one name`;
   return `“${name}” matches ${items.length} items — pick a column that names each one once`;
 }
@@ -610,8 +660,8 @@ export interface ListRow { line: number; cells: readonly string[]; match: MatchR
 /** The rows to use, and those that a rule left out with a reason. */
 export interface OwnRows { rows: ListRow[]; skipped: MetadataImportPlan["skipped"]; chosen?: NonNullable<MetadataImportPlan["chosen"]> }
 
-const isUnsure = ({ match }: ListRow) => match.kind === "one" && match.unsure === true;
-/** The rows of each item: those that name it surely, or without them those that can mean it. */
+const rowDoubt = ({ match }: ListRow) => (match.kind === "one" ? doubtOf(match) : 0);
+/** The rows of each item: those that name it surely, or without them those that name it best. */
 export function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
   const groups = new Map<string, ListRow[]>();
   for (const row of rows) {
@@ -620,8 +670,8 @@ export function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
     if (group) group.push(row); else groups.set(row.match.objectId, [row]);
   }
   for (const [id, group] of groups) {
-    const sure = group.filter((row) => !isUnsure(row));
-    if (sure.length > 0) groups.set(id, sure);
+    const least = group.reduce((n, row) => Math.min(n, rowDoubt(row)), 2);
+    groups.set(id, group.filter((row) => rowDoubt(row) === least));
   }
   return groups;
 }
@@ -644,7 +694,7 @@ export const folderOf = (o: ImportObject) => folderKey(o.metadata?.find((m) => m
 function rowsByFolder(all: readonly ListRow[], header: readonly string[], mapping: ColumnMapping, { objects, exhibit }: MetadataImportContext): OwnRows | null {
   if (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier") return null;
   const byFolder = new Map<string, ImportObject[]>();
-  for (const o of objects) byFolder.set(folderOf(o), [...(byFolder.get(folderOf(o)) ?? []), o]);
+  for (const o of objects) { const f = folderOf(o), some = byFolder.get(f); if (some) some.push(o); else byFolder.set(f, [o]); }
   const folders = [...byFolder.keys()].filter((f) => f !== "");
   if (folders.length === 0) return null;
   const indexes = new Map([...byFolder].map(([f, some]) => [f, buildMatchIndex(some, mapping.matchKey)]));
@@ -872,7 +922,7 @@ export const csvOf = (rows: readonly (readonly string[])[]) => rows.map((row) =>
 export function templateRow(o: ImportObject): string[] {
   const dc = (property: string) => joinValues(valuesOf(o.metadata, `dcterms:${property}`));
   return [
-    o.id, ownFileName(o), o.label, o.summary ?? "",
+    o.id, ownFileName(o).name, o.label, o.summary ?? "",
     dc("creator"), dc("date"), dc("identifier"), dc("subject"), dc("type"),
     o.rights ?? "",
   ];

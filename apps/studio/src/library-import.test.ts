@@ -101,8 +101,18 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
 
   it("two files with one name in storage are both named", () => {
     const one = (id: string, label: string) => photo(1, "", { id, source: `/assets/${id}-scan_1.jpg`, label });
-    expect(plan("Folder,File name,Title\nFair,scan 1.jpg,A\n", [exhibit("Fair", [one("a", "scan 1"), one("b", "The door")])]).skipped[0]!.reason)
-      .toBe("“scan 1.jpg” can be “scan 1” or “The door”: Archie keeps both files under one name");
+    expect(plan("Folder,File name,Title\nFair,scan 1.jpg,A\n", [exhibit("Fair", [one("a", "The house"), one("b", "The door")])]).skipped[0]!.reason)
+      .toBe("“scan 1.jpg” can be “The house” or “The door”: Archie keeps both files under one name");
+  });
+
+  it("a row that only a person can prove names its picture and exhibit, and a surer folder or item goes first", () => {
+    const older = (id: string, label: string) => photo(1, "", { id, source: `/assets/${id}-________1.jpg`, label });
+    const all = [exhibit("Fair", [older("a", "The wedding")]), exhibit("Choir", [older("a", "Свадьба 1")])];
+    const csv = "Folder,File name,Title\nFair,Свадьба 1.jpg,A\nChoir,Свадьба 1.jpg,B\nChoir,Процесс 1.jpg,C\n", p = plan(csv, all);
+    expect(p.updates.map((u) => [u.slug, u.patch.label])).toEqual([["choir", "B"]]);
+    expect(p.unproven).toMatchObject([{ row: 2, slug: "fair", objectId: "a", label: "The wedding", name: "Свадьба 1.jpg" }]);
+    expect(p.skipped.map((s) => s.why)).toEqual(["unproven", "none"]);
+    expect(plan("File name,Title\nСвадьба 1.jpg,A\n", all).updates.map((u) => u.slug)).toEqual(["choir"]);
   });
 
   it("rows that say different things about one item are left out", () => {

@@ -7,7 +7,7 @@
 import { itemKey } from "./library-items.js";
 import { slugify } from "./slug.js";
 import {
-  METADATA_TEMPLATE_COLUMNS, applyRows, buildMatchIndex, changingRows, csvOf, folderKey, folderOf, foldersFirst, matchOf, namesElsewhere, readList, templateRow, twice,
+  METADATA_TEMPLATE_COLUMNS, applyRows, buildMatchIndex, changingRows, csvOf, folderKey, folderOf, foldersFirst, doubtOf, matchOf, namesElsewhere, readList, templateRow, twice,
   type ColumnMapping, type ImportObject, type ListRow, type MatchIndex, type MetadataImportPlan, type Named, type OwnRows,
 } from "./metadata-import.js";
 
@@ -54,10 +54,11 @@ export function planLibraryImport(source: string | readonly (readonly string[])[
     return places.size === 1 ? undefined : `“${name}” can be ${ids.length} items, in ${listed([...places].map((e) => e.title))}`;
   });
   const updates = plan.updates.map((u) => ({ ...u, slug: of.get(u.objectId)!.slug, objectId: items.get(u.objectId)!.id }));
+  const unproven = plan.unproven?.map((u) => ({ ...u, slug: of.get(u.objectId)!.slug, objectId: items.get(u.objectId)!.id }));
   const elsewhere = own.chosen || mapping.matchKey !== "filename" ? [] : namesElsewhere(rows, changingRows(rows, updates), header, mapping.matchColumn, []);
   const spoken = new Set(own.rows.flatMap((row) => (row.match.kind === "one" ? [of.get(row.match.objectId)!] : [])));
   return {
-    ...plan, updates,
+    ...plan, updates, ...(unproven ? { unproven } : {}),
     changed: new Set(updates.map((u) => u.slug)).size,
     lacking: exhibits.filter((e) => e.objects.length > 0 && !spoken.has(e)).map((e) => e.title),
     strange: own.strange,
@@ -124,15 +125,15 @@ function rowsByPlace(all: readonly ListRow[], header: readonly string[], mapping
 
 /** All that they name, without a guess when one of them is sure. */
 function bestOf(named: readonly Named[]): Named {
-  const found = named.filter((n) => n.ids.length > 0), sure = found.filter((n) => !n.unsure);
-  return { ids: [...new Set((sure.length > 0 ? sure : found).flatMap((n) => n.ids))], ...(sure.length === 0 ? { unsure: true } : {}) };
+  const found = named.filter((n) => n.ids.length > 0), least = Math.min(...found.map(doubtOf)), best = found.filter((n) => doubtOf(n) === least);
+  return { ids: [...new Set(best.flatMap((n) => n.ids))], ...(least === 1 ? { unsure: true } : least === 2 ? { unproven: true } : {}) };
 }
 
 /** An exhibit that is named without a folder: first its items that have none, then all. */
 function itemsAt({ exhibit, folder }: Fit, file: string): Named {
   if (folder !== undefined) return exhibit.folders.get(folder)!.find(file);
   const loose = exhibit.folders.get("")?.find(file), all = exhibit.all.find(file);
-  return loose && loose.ids.length > 0 && (!loose.unsure || all.unsure) ? loose : all;
+  return loose && loose.ids.length > 0 && doubtOf(loose) <= doubtOf(all) ? loose : all;
 }
 
 const push = <T>(m: Map<string, T[]>, key: string, value: T) => { const at = m.get(key); if (at) at.push(value); else m.set(key, [value]); };

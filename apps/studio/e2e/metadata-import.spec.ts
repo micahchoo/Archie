@@ -13,6 +13,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { cpSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { chooseFiles } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
 
@@ -262,4 +263,46 @@ test.describe("the list, however a person has it", () => {
     await dialog.getByRole("button", { name: "Import 1 item" }).click();
     await expectStored(page, "The bell");
   });
+});
+
+test("a row that only storage takes for a picture waits for a person, who sees both side by side", async ({ page }) => {
+  const picture = await readFile("public/voynich/article.png"), names = ["Свадьба 1.png", "Дом [1].png"];
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "E2E Tester"));
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, names.map((name) => ({ name, mimeType: "image/png", buffer: picture })));
+  await page.getByRole("dialog").getByLabel(/title|name/i).first().fill("Archive");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expectStored(page, "Дом [1].png"); // the name of the file, which its place in storage does not have
+  // The first one as an older Archie stored it: no name, and a title of the author.
+  await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project"), file = await dir.getFileHandle("library.json");
+    const list = JSON.parse(await (await file.getFile()).text()), item = list.exhibits.flatMap((e: any) => e.objects).find((o: any) => o.label === "Свадьба 1");
+    delete item.fileName;
+    item.label = "The wedding";
+    const w = await file.createWritable(); await w.write(JSON.stringify(list)); await w.close();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Add media" }).first().click();
+  await page.getByRole("button", { name: "Import metadata…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import metadata" });
+  await dialog.locator("input[type=file]").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from("File name,Title\nПроцесс 1.png,The trial\nДом (1).png,Another house\nДом [1].png,The house\n") });
+  await expect(dialog.getByRole("button", { name: "Import 1 item" })).toBeEnabled();
+  const pair = dialog.locator("[data-unproven] tbody tr");
+  await expect(pair).toHaveCount(1);
+  await expect(pair).toContainText("Процесс 1.png");
+  await expect(pair).toContainText("The wedding");
+  await dialog.getByRole("button", { name: "Compare the row and the picture" }).click();
+  await expect(pair.locator("img")).toBeVisible(); // it is read when it comes into view
+  const take = dialog.getByRole("checkbox", { name: /^This row is about the picture beside it/ });
+  await expect(take).not.toBeChecked();
+  if (process.env.SHOT) for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await dialog.getByRole("button", { name: "Compare the row and the picture" }).click();
+    await page.screenshot({ path: `${process.env.SHOT}/unproven-${width}.png` });
+  }
+  await take.check();
+  await dialog.getByRole("button", { name: "Import 2 items" }).click();
+  await expect(dialog).toBeHidden();
+  await expectStored(page, "The trial");
 });
