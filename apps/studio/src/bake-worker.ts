@@ -7,9 +7,9 @@
 // text/sanitize.ts and dies on import in a worker (no DOM for DOMPurify to attach to).
 // See packages/render-core/src/worker.ts for the measurement and the failing line.
 import { fitWithin, exceedsCap } from "@render/core/worker";
-import { colorSpaceOf, pictureContext, type ColorSpace } from "./picture-canvas.js";
+import { colorSpaceOf, drawTurned, pictureContext, type ColorSpace, type Turn } from "./picture-canvas.js";
 
-interface MasterMsg { kind: "master"; id: number; file: Blob; maxDim: number; mime: string; quality: number; thumbDim?: number }
+interface MasterMsg { kind: "master"; id: number; file: Blob; maxDim: number; mime: string; quality: number; thumbDim?: number; rotate?: Turn["rotate"] }
 interface ThumbMsg { kind: "thumb"; id: number; master: Blob; dim: number; mime: string; quality: number }
 interface DownscaleMsg { kind: "downscale"; id: number; file: Blob; maxDim: number; mime: string; thumbDim?: number }
 
@@ -19,11 +19,11 @@ const THUMB_QUALITY = 0.8;
 /** Shared encode tail: draw `source` into a target-sized OffscreenCanvas and encode. With `thumbDim`, also
  *  make the thumbnail, from the master's own pixels. The canvas is emptied at the end, because its pixels
  *  (about 17 MB) otherwise stay until garbage collection, and a publish makes hundreds before that. */
-async function encode(source: ImageBitmap | OffscreenCanvas, width: number, height: number, mime: string, quality: number, colors: ColorSpace, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
+async function encode(source: ImageBitmap | OffscreenCanvas, width: number, height: number, mime: string, quality: number, colors: ColorSpace, thumbDim?: number, rotate: Turn["rotate"] = 0): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
   const canvas = new OffscreenCanvas(width, height);
   try {
     const ctx = pictureContext(canvas, colors, "a bake");
-    ctx.drawImage(source, 0, 0, width, height);
+    drawTurned(ctx, source, width, height, { flipX: false, flipY: false, rotate });
     const lossy = mime === "image/jpeg" || mime === "image/webp";
     const blob = await canvas.convertToBlob(lossy ? { type: mime, quality } : { type: mime });
     return { blob, thumb: await thumbFrom(canvas, thumbDim, mime, colors) };
@@ -57,8 +57,9 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
       // imageOrientation: "from-image" — the EXIF bake contract from bake.ts (decode already upright).
       const bmp = await createImageBitmap(msg.file, { imageOrientation: "from-image" });
       try {
-        const t = msg.maxDim > 0 ? fitWithin(bmp.width, bmp.height, msg.maxDim) : { width: bmp.width, height: bmp.height };
-        const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, await colorSpaceOf(msg.file), msg.thumbDim);
+        const [width, height] = (msg.rotate ?? 0) % 180 ? [bmp.height, bmp.width] : [bmp.width, bmp.height];
+        const t = msg.maxDim > 0 ? fitWithin(width, height, msg.maxDim) : { width, height };
+        const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, await colorSpaceOf(msg.file), msg.thumbDim, msg.rotate);
         post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
       } finally { bmp.close(); }
       return;

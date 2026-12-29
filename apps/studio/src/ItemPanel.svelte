@@ -17,9 +17,11 @@
   import { editorLabel, attributionChip } from "./collab-attribution.js";
   import { HIDE, IS_HIDDEN, WHAT_HIDE_DOES } from "./hidden-items.js";
   import MapAreaForm from "./MapAreaForm.svelte";
+  import TurnPicture from "./TurnPicture.svelte";
+  import { canTurn, type Quarter } from "./turn-picture.js";
 
   let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onhide, mayWrite }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onturn, onhide, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -55,6 +57,8 @@
     onreview: () => void;
     /** This map gets another area. Not given: it cannot. */
     onmaparea?: ((map: XyzTileSource) => void) | undefined;
+    /** Turn the picture of this item by a quarter, with its notes. The answer says why it did not. Not given: it cannot. */
+    onturn?: ((id: string, quarter: Quarter) => Promise<string | null>) | undefined;
     /** Hide this item from visitors, or show it again. Not given: it cannot. */
     onhide?: ((hide: boolean) => void) | undefined;
     /** False: this tab can only read, and has said so. */
@@ -268,6 +272,9 @@
     {/if}
     {#if onmaparea && item.tileSource?.kind === "xyz"}
       {#key item.id}<MapAreaForm map={item.tileSource} notes={model.objNotes} nameOf={(r) => stripMarkdown(commentOf(r)) || "No text yet"} {mayWrite} onsave={onmaparea} />{/key}
+    {/if}
+    {#if onturn && canTurn(item)}
+      {#key item.id}<TurnPicture {mayWrite} onturn={(quarter) => onturn(item.id, quarter)} />{/key}
     {/if}
     {@render details()}
     {#if onhide}

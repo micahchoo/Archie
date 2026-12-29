@@ -109,10 +109,10 @@ async function inTurn<T>(job: () => Promise<T>): Promise<T> {
 
 /** Worker-backed {@link bakeDisplayMaster}. Falls back to the DOM implementation off-browser. */
 export const bakeDisplayMasterAsync = (file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> => inTurn(async () => {
-  const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
+  const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim, rotate } = opts;
   if (!ensurePool()) { countBakeFallback(); return bakeDisplayMaster(file, opts); }
   try {
-    const r = await call<BakedMaster>({ kind: "master", file, maxDim, mime, quality, thumbDim });
+    const r = await call<BakedMaster>({ kind: "master", file, maxDim, mime, quality, thumbDim, ...(rotate ? { rotate } : {}) });
     if (!r.blob) throw new Error("bake-worker produced no display master");
     return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
   } catch {

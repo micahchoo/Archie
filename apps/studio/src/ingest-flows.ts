@@ -18,6 +18,7 @@ import {
 // Worker-backed bakes (perf 2026-07-24): identical semantics to bake.ts, off the UI thread. In an
 // environment without Worker/OffscreenCanvas (the vitest run) each one delegates straight back to
 // bake.ts, so `vi.mock("./bake.js")` still intercepts the image path transitively.
+import { THUMB_DIM, TURNED_QUALITY } from "./picture-canvas.js";
 import { bakeDisplayMasterAsync, downscaleIfNeededAsync, bakeThumbnailAsync } from "./bake-async.js";
 import { headerEdge } from "./image-size.js";
 import { isTiffMime, transcodeTiff } from "./tiff-transcode.js";
@@ -62,11 +63,8 @@ const PHOTOS_AT_ONCE = 2;
 /** A photo with a longer side than this, or of unknown size, is not decoded before its turn. A 200-megapixel photo
  *  takes about 800 MB while it is decoded, and two of them at once ended a browser that had 2 GB. */
 const DECODE_AHEAD_MAX_EDGE = 9000;
-/** Above the usual 0.92: a publish at full quality cuts a photo over 4096 px into tiles, which encodes it once more. */
-const TURNED_QUALITY = 0.95;
 /** How long an image server may take until the size is known. A stop costs the item its size for good, so it is long. */
 const IMAGE_SIZE_TIMEOUT_MS = 20_000;
-const THUMB_DIM = 640; // grid/overview thumbnail longest-edge px — covers retina plates, tiny vs the master
 
 // A remote IIIF manifest is JSON, not media — even a huge institutional collection's manifest runs a
 // few MB. 32 MB is generous headroom; above it something is wrong (or hostile) rather than merely big.

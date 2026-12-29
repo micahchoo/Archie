@@ -56,9 +56,10 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     missing: Record<string, true>; // images whose file is not in the store
     masterSlug: string | null; // which EXHIBIT the slot's object belongs to (object ids repeat across exhibits)
     masterId: string | null; // which object's master fills the slot
+    masterSource: string | null; // the `source` that it was read from: a turned picture is another file. Null = not said yet
     masterUrl: string | null; // the current object's canvas/OSD master blob
     masterReady: boolean; // the current object's source is resolved (the canvas mount gate)
-  }>({ thumbUrls: {}, railFallbackUrls: {}, missing: {}, masterSlug: null, masterId: null, masterUrl: null, masterReady: false });
+  }>({ thumbUrls: {}, railFallbackUrls: {}, missing: {}, masterSlug: null, masterId: null, masterSource: null, masterUrl: null, masterReady: false });
   // Monotonic mint token: ensureMaster stamps each call, and a resolve commits only if still current —
   // a rapid switch bumps the token, so an in-flight older mint drops its URL instead of clobbering.
   let mintSeq = 0;
@@ -78,10 +79,11 @@ export function createAssetUrls(deps: AssetUrlDeps) {
     s.masterUrl = null;
     s.masterId = null;
     s.masterSlug = null;
+    s.masterSource = null;
     s.masterReady = false;
   }
   /** True when the slot holds THIS exhibit's THIS object (ids repeat across exhibits, so slug matters). */
-  const slotMatches = (slug: string, obj: AssetObject) => s.masterSlug === slug && s.masterId === obj.id;
+  const slotMatches = (slug: string, obj: AssetObject) => s.masterSlug === slug && s.masterId === obj.id && (s.masterSource ?? obj.source) === obj.source;
   /** An asset that paints a rail/overview plate — AV (sound/video) objects have none, so skip their mint. */
   const paintsPlate = (o: AssetObject) => !o.mediaType || o.mediaType === "image";
 
@@ -153,7 +155,7 @@ export function createAssetUrls(deps: AssetUrlDeps) {
       // A slot with a null URL is settled too: the file is missing. The caller's $effect runs again when
       // the slot changes, so a retry here would repeat without end. Opening another object, or the
       // exhibit again, clears the slot and so tries again.
-      if (slotMatches(slug, obj)) { ++mintSeq; s.masterReady = true; return; }
+      if (slotMatches(slug, obj)) { ++mintSeq; s.masterSource = obj.source; s.masterReady = true; return; }
       const seq = ++mintSeq;
       s.masterReady = false;
       let url: string | null = null;
@@ -169,6 +171,7 @@ export function createAssetUrls(deps: AssetUrlDeps) {
       revokeMaster(); // free the outgoing object's master before installing this one
       s.masterUrl = url; // null → canvasSource falls back to the raw source (a broken read fails visibly, not forever)
       s.masterId = obj.id;
+      s.masterSource = obj.source;
       s.masterSlug = slug;
       s.masterReady = true;
     },
