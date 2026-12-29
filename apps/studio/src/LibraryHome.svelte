@@ -756,6 +756,11 @@
     <CloseMatches search={found} query={filterQuery} />
     {#if shownExhibits.length > 0}<h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
     {:else if shownImages.length === 0 && shownNotes.length === 0 && !lookingInNotes}<p class="no-match">Nothing in this library has “{filterQuery.trim()}”.</p>{/if}
+    <!-- The search stays while an exhibit is open, and "Exhibits 0" was read as "they are gone". -->
+    {#if shownExhibits.length === 0 && ownExhibits.length > 0 && !lookingInNotes}
+      {@const one = ownExhibits.length === 1}
+      <p class="no-match">Your {one ? "exhibit is" : `${ownExhibits.length.toLocaleString()} exhibits are`} still here. The search “{filterQuery.trim()}” hides {one ? "it" : "them"}. <button type="button" class="text-link" onclick={() => bar?.clear()}>Clear the search</button></p>
+    {/if}
   {:else if ownExhibits.length === 0}
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}

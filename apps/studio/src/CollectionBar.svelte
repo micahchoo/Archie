@@ -33,7 +33,7 @@
 
   let bar: HTMLElement;
   let input = $state<HTMLInputElement>();
-  function clear() { onsearch(""); input?.focus(); } // the button that was pressed goes away
+  export function clear() { onsearch(""); input?.focus(); } // the button that was pressed goes away
 
   /** The lower edge of the bar in the window: what is above it is covered. */
   export const bottom = () => bar.getBoundingClientRect().bottom;

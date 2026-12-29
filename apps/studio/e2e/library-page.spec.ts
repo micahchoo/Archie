@@ -317,3 +317,19 @@ test("while the notes are on their way the page says that it is still looking, a
   letThrough();
   await expect(page.getByRole("button", { name: /The lighthouse keeper/ })).toBeVisible();
 });
+
+test("a search from before that hides all exhibits says so, and one press brings them back", async ({ page }) => {
+  await seed(page, 3);
+  await search(page).fill("Harbour 1, 4");
+  await page.locator(".tile").first().click();
+  await expect(page.getByLabel("This item and its notes")).toBeVisible();
+  await page.goBack();
+  await expect(search(page)).toHaveValue("Harbour 1, 4");
+  await search(page).fill("wax");
+  await expect(page.getByText("Your 3 exhibits are still here. The search “wax” hides them.")).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/search.png` });
+  await page.getByRole("button", { name: "Clear the search" }).click();
+  await expect(search(page)).toHaveValue("");
+  await expect(search(page)).toBeFocused();
+  await expect(page.locator('[data-exhibit^="big-"]')).toHaveCount(3);
+});
