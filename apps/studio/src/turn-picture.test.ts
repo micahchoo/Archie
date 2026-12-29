@@ -186,7 +186,7 @@ describe("a turn", () => {
   });
 });
 
-const PATH = { type: "SpecificResource" as const, source: CANVAS, selector: { type: "SvgSelector" as const, value: '<svg><path d="M0 0"/></svg>' } };
+const TEXT = { type: "SpecificResource" as const, source: CANVAS, selector: { type: "SvgSelector" as const, value: '<svg><text x="1" y="1">a</text></svg>' } };
 describe("a turn is no edit (ADR-0033)", () => {
   it("every version keeps its id, its author and its time, and none is added; there and back is the same log", async () => {
     await begin();
@@ -245,6 +245,22 @@ describe("a turn is no edit (ADR-0033)", () => {
   });
 });
 
+it("path data and a transform do not stop a turn, also when only an earlier or a deleted version has them", async () => {
+  await begin();
+  const p = await page();
+  await p.open();
+  const svg = (value: string) => ({ ...TEXT, selector: { type: "SvgSelector" as const, value: `<svg>${value}</svg>` } }), say = (value: string) => [{ type: "TextualBody" as const, value }];
+  const path = p.wire.createNote({ target: svg('<path d="M10,20l50,0l0,40z"/>'), body: say("Mirador") }), gone = p.wire.createNote({ target: svg('<rect x="10" y="20" width="50" height="40" transform="rotate(30 35 40)" />'), body: say("at an angle") });
+  p.wire.editNote(path, { target: box(1, 1, 1, 1) });
+  p.wire.deleteNote(gone);
+  expect(await p.turn("o1", 1)).toBeNull();
+  p.wire.undo();
+  p.wire.undo();
+  const at = (id: string) => (p.wire.notes().find((n) => n.logicalId === id)!.target as ReturnType<typeof svg>).selector.value;
+  expect(at(path)).toBe('<svg><path d="M 280 10 L 280 60 L 240 60 Z"/></svg>');
+  expect(at(gone)).toBe('<svg><rect x="240" y="10" width="40" height="50" transform="rotate(30 260 35)" /></svg>');
+});
+
 describe("what it does not do changes nothing", () => {
   const same = async (before: string, prepare: (p: Page) => Promise<void> | void, say: string) => {
     await begin();
@@ -258,12 +274,12 @@ describe("what it does not do changes nothing", () => {
     expect(p.acts).toEqual([]);
     expect(await record()).toBeNull();
   };
-  it("a shape that cannot be turned", () => same("path", (p) => void p.wire.createNote({ target: PATH, body: [{ type: "TextualBody", value: "odd one" }] }), "“odd one”"));
+  it("a shape that cannot be turned", () => same("text", (p) => void p.wire.createNote({ target: TEXT, body: [{ type: "TextualBody", value: "odd one" }] }), "“odd one”"));
   it("a shape that an earlier version had", () => same("old", (p) => {
-    const id = p.wire.createNote({ target: PATH, body: [{ type: "TextualBody", value: "was odd" }] });
+    const id = p.wire.createNote({ target: TEXT, body: [{ type: "TextualBody", value: "was odd" }] });
     p.wire.editNote(id, { target: box(1, 1, 1, 1) });
   }, "an earlier version of the note “was odd”"));
-  it("a shape of a deleted note", () => same("deleted", (p) => { p.wire.deleteNote(p.wire.createNote({ target: PATH, body: [{ type: "TextualBody", value: "gone" }] })); }, "the deleted note “gone”"));
+  it("a shape of a deleted note", () => same("deleted", (p) => { p.wire.deleteNote(p.wire.createNote({ target: TEXT, body: [{ type: "TextualBody", value: "gone" }] })); }, "the deleted note “gone”"));
   it("a section that shows a part that Archie cannot read", () => same("start", async (p) => { p.lib.patchExhibit("a", { sections: [{ id: "s1", title: "One", objectId: "o1", start: "xywh=1,2" }] }); await p.lib.persist(); }, "“One”"));
   it("a picture that cannot be drawn", () => same("draw", () => void draw.mockRejectedValueOnce(new Error("damaged")), "couldn't read"));
   it("no room for the picture, or for the kept file", async () => {

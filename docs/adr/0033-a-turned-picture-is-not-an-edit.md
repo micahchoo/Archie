@@ -16,8 +16,8 @@ with it. The first form made a new version of each note. Two things were wrong w
 1. **A turn changes the place in every version of every note on the item**, also in old versions and in deleted notes,
    and the part that every version of a section shows. It adds no version. `rev`, `parent`, author and date stay.
 2. **A shape that cannot be turned stops the act before any change**, also when only an old or a deleted version has it.
-   The message names the note. Archie draws boxes and outlines, and both can be turned. A `<path>`, a shape with a
-   `transform`, and `<text>` can come only with imported notes.
+   The message names the note. Archie draws boxes and outlines, and both can be turned. A `<path>` and a shape with a
+   `transform` come with imported notes, and they are turned too. `<text>` and damaged numbers are not.
 3. **The item keeps how many quarters it was turned** to the right (`turned`, 1 to 3; absent = 0). A join takes the
    difference between the two copies and turns the places that come (`pictureTurns` in `geometry/turn.ts`).
 4. **`turning.json` in the library's directory says before the first change what every place will be**, by `rev`. After
