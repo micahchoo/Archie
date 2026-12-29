@@ -21,6 +21,7 @@ import { writeFileSync, mkdirSync, rmSync, existsSync, readFileSync, readdirSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  renderMarkdown,
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, loadLibrary, mergePublishedIndexes, libraryPageHtml, asExhibitId,
   buildImageIndex, buildSearchFile, projectHeads, SEARCH_FILE, stamp,
   type AnnotationLog, type Library, type ExhibitsJson, type IIIFCollection, type PublishedIndexes,
@@ -148,6 +149,7 @@ const pubResult = await publishLibrary(fs, library, getLog, {
   baseUrl: BASE,
   viewerBase: VIEWER_BASE,
   presentOnly: true, // the tree goes online (ADR-0028)
+  renderBody: renderMarkdown, // or its text pages show the signs of Markdown
   ...(getAsset ? { getAsset } : {}),
   ...(getThumbnail ? { getThumbnail } : {}),
 });
