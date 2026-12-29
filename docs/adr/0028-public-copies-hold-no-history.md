@@ -67,7 +67,9 @@ every public copy for its words and its picture.
 - Words that the author wrote about the item somewhere else stay: a title, a story, the text of a reading.
 - It is not the same as an `unlisted` exhibit, which opens for anyone who has its address.
 
-`publishLibrary` does not call the rule yet. Until it does, nothing on the screen may offer to hide an item.
+`publishLibrary` calls the rule itself when a copy is `presentOnly`, so no caller can forget it. In the same place it
+drops the original files: no public copy has them, whatever the caller gives. The token form could add them to a
+website until December 2026. The next publish takes them off.
 
 ## Rejected
 

@@ -3,7 +3,6 @@
 // The copies that Studio makes from this, one by one: apps/studio/src/hidden-item-copies.test.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publishLibrary, loadLibrary, type LogLookup, type PublishOptions } from "./site.js";
-import { publicLibrary } from "./public-library.js";
 import { loadPortableExhibit, loadPortableGallery, openedSource } from "./portable.js";
 import { shownSource } from "./shown-source.js";
 import { fsJsonSource, readExhibitTree } from "./read.js";
@@ -86,10 +85,8 @@ const FULL: PublishOptions = {
 };
 const without = (...keys: (keyof PublishOptions)[]): PublishOptions => Object.fromEntries(Object.entries(FULL).filter(([k]) => !keys.includes(k as keyof PublishOptions)));
 const getLog: LogLookup = (id) => logs[id] ?? [];
-/** A copy for the public. `publishLibrary` is to do the first step itself: see the last test. */
 async function forPublic<F extends Filesystem>(fs: F, opts: PublishOptions = FULL): Promise<F> {
-  const visible = publicLibrary(library, getLog);
-  await publishLibrary(fs, visible.library, visible.getLog, { ...opts, presentOnly: true });
+  await publishLibrary(fs, library, getLog, { ...opts, presentOnly: true });
   return fs;
 }
 /** The path and the content of every file, whatever it is. */
@@ -102,7 +99,7 @@ describe("a hidden item", () => {
     showAll();
     const found = (await withSecret(await forPublic(new MemoryFilesystem()))).join("\n");
     for (const kind of [/^plates\/manifest\.json$/m, /^plates\/index\.html$/m, /^index\.html$/m, /^exhibits\.json$/m, /^images\.json$/m, /^search\.json$/m, /^collection\.json$/m, /^manifest-sha256\.txt$/m, /^archie-files\.json$/m,
-      /\/assets\//, /\/assets-thumb\//, /\/assets-original\//, /_files\/0\//, /\/canvas\//, /\/annotations\/history\//, /\/annotations\/narrative\.json$/m, /\/readings\.json$/m, /\/annotations\/readings\//]) expect(found).toMatch(kind);
+      /\/assets\//, /\/assets-thumb\//, /_files\/0\//, /\/canvas\//, /\/annotations\/history\//, /\/annotations\/narrative\.json$/m, /\/readings\.json$/m, /\/annotations\/readings\//]) expect(found).toMatch(kind);
   });
 
   it("is in no file of a public copy, and its files are not even read", async () => {
@@ -196,13 +193,5 @@ describe("a hidden item", () => {
     const counted = { get: <T>(p: string) => { paths.push(p); return from.get<T>(p); }, getOptional: <T>(p: string) => { paths.push(p); return from.getOptional<T>(p); } };
     await shownSource(counted, await from.get("archie.json")).get("plates/manifest.json");
     expect(paths).toEqual(["plates/manifest.json"]);
-  });
-
-  // Waits for site.ts, which another session has now. When this one is red, the call is there: then take `publicLibrary`
-  // out of `forPublic`, and make this an `it`.
-  it.fails("is taken out by publishLibrary itself, so that no caller can forget it", async () => {
-    const fs = new MemoryFilesystem();
-    await publishLibrary(fs, library, getLog, { ...FULL, presentOnly: true });
-    expect(await withSecret(fs)).toEqual([]);
   });
 });

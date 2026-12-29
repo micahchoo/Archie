@@ -324,6 +324,7 @@ const _linkTargetIdCarry = {
   objectId: "carry", // ← the class-3 field the migration remaps when legacy
   rangeId: "carry", // a section id, not an object id
   xywh: "carry",
+  t: "carry", // a moment in a recording
 } satisfies Record<keyof LinkTarget, CarryDisposition>;
 
 /** Open `{project}/{sub}` for the sample exhibit, else `{project}/exhibits/{slug}/{sub}`. Null if the

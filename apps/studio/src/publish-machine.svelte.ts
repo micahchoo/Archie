@@ -104,7 +104,7 @@ export interface PublishMachineDeps {
    *  flow folded in). Optional: unwired, the advanced screen's Publish button is disabled (the token
    *  form is the fallback when the device flow can't run — a fork with no publish engine offers nothing
    *  to press). `| undefined` explicit for the same live-getter reason as `checkRepoExists` above. */
-  onpublish?: ((target: GitHubTarget, opts: { includeOriginals: boolean }, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>) | undefined;
+  onpublish?: ((target: GitHubTarget, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>) | undefined;
   /** The repository and branch that this library was last published to with a token, to fill the token form. */
   tokenRepo?: { owner: string; repo: string; branch?: string } | null;
   /** What a publish to this place takes away from it (render-core's `whatPublishRemoves`). It only reads. */
@@ -252,7 +252,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       address: string; // the repository, as the person typed or pasted it
       branch: string; // which branch to publish onto ("gh-pages" default)
       token: string; // the paste-in PAT
-      includeOriginals: boolean; // opt-in: ship preserved source originals for citation
       phase: "idle" | "publishing" | "done" | "error";
       commitUrl: string;
       pagesUrl: string; // visitor-facing URL, returned by publishToGitHub (project- vs user-site aware)
@@ -288,7 +287,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       address: "",
       branch: "gh-pages",
       token: "",
-      includeOriginals: false,
       phase: "idle",
       commitUrl: "",
       pagesUrl: "",
@@ -362,7 +360,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
   function fillTokenForm(): void {
     if (s.advanced.library === deps.library.id) return;
     const { owner, repo, branch = "gh-pages" } = deps.tokenRepo ?? deps.remembered?.target ?? {};
-    Object.assign(s.advanced, { library: deps.library.id, address: owner && repo ? `https://github.com/${owner}/${repo}` : "", branch, includeOriginals: false });
+    Object.assign(s.advanced, { library: deps.library.id, address: owner && repo ? `https://github.com/${owner}/${repo}` : "", branch });
   }
   function startAgain(): void {
     s.library = deps.library.id;
@@ -495,7 +493,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     try {
       const target = tokenTarget(), libraryId = s.advanced.library ?? deps.library.id;
       s.advanced.token = ""; // the form keeps no copy while the publish runs, nor after it, however it ends
-      const res = await onpub(target, { includeOriginals: s.advanced.includeOriginals }, (p) => (s.advanced.progress = p));
+      const res = await onpub(target, (p) => (s.advanced.progress = p));
       s.advanced.commitUrl = res.commitUrl;
       s.advanced.pagesUrl = res.pagesUrl;
       await siteIsOn(libraryId, res.pagesUrl, res.pagesEnabled);
@@ -775,8 +773,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     set advBranch(v: string) { s.advanced.branch = v; },
     get advToken(): string { return s.advanced.token; },
     set advToken(v: string) { s.advanced.token = v; },
-    get advIncludeOriginals(): boolean { return s.advanced.includeOriginals; },
-    set advIncludeOriginals(v: boolean) { s.advanced.includeOriginals = v; },
     get advPhase(): "idle" | "publishing" | "done" | "error" { return s.advanced.phase; },
     get advCommitUrl(): string { return s.advanced.commitUrl; },
     get advPagesUrl(): string { return s.advanced.pagesUrl; },

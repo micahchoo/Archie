@@ -70,11 +70,9 @@ function deferredAdvancedPublish() {
   let resolve!: (r: GitHubPublishResult) => void;
   let reject!: (e: unknown) => void;
   let target!: GitHubTarget;
-  let opts!: { includeOriginals: boolean };
-  const onpublish: NonNullable<Deps["onpublish"]> = (t, o, onProgress) =>
+  const onpublish: NonNullable<Deps["onpublish"]> = (t, onProgress) =>
     new Promise<GitHubPublishResult>((res, rej) => {
       target = t;
-      opts = o;
       onP = onProgress;
       resolve = res;
       reject = rej;
@@ -85,7 +83,6 @@ function deferredAdvancedPublish() {
     resolve: (r: GitHubPublishResult) => resolve(r),
     reject: (e: unknown) => reject(e),
     target: () => target,
-    opts: () => opts,
   };
 }
 
@@ -821,7 +818,6 @@ describe("publish machine — advanced token form", () => {
     expect(m.advCommitUrl).toBe("https://github.com/micah/voynich-folios/commit/abc123");
     expect(m.advPagesUrl).toBe("https://micah.github.io/voynich-folios/");
     expect(d.target()).toEqual({ owner: "micah", repo: "voynich-folios", branch: "main", token: "github_pat_secret" });
-    expect(d.opts()).toEqual({ includeOriginals: false });
   });
 
   it.each([[true, false, true], [false, true, true], [false, false, false]])("GitHub says on: %s, the address answers: %s, so the site is on: %s", async (enabled, answers, on) => {
