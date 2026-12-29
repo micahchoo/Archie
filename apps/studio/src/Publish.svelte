@@ -500,6 +500,7 @@
   let checking = $state(false);
   /** The token form is for a site that this person published before: the steps that they do once are gone. */
   let placeIsKnown = $state(false);
+  let addressLeft = $state(false); // the person has gone on from the address
   let dialogEl = $state<HTMLElement>();
   // Each screen starts at its top. The sheet is one element, so on a phone it kept the scroll of the last screen.
   $effect(() => {
@@ -1508,8 +1509,10 @@
                 <h3>2. A place for the site</h3>
                 <p class="line">GitHub calls it a <strong>repository</strong>: a folder with a name, on GitHub's computers. Its name becomes the end of your web address.</p>
                 <p class="line"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>. The page there is filled in, so press <strong>Create repository</strong>. Then copy the address from the top of your browser, and paste it here.</p>
-                <label class="field-head">Address of the repository<input type="text" bind:value={machine.advAddress} placeholder="https://github.com/your-name/my-library" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby={machine.advAddressError ? "address-error" : undefined} aria-invalid={!!machine.advAddressError} /></label>
+                <label class="field-head">Address of the repository<input type="text" bind:value={machine.advAddress} placeholder="https://github.com/your-name/my-library" autocomplete="off" autocapitalize="none" spellcheck="false" onblur={() => (addressLeft = true)} oninput={() => (addressLeft = false)} aria-describedby={machine.advAddressError ? "address-error" : undefined} aria-invalid={!!machine.advAddressError} /></label>
                 {#if machine.advAddressError}<p class="err" id="address-error">{machine.advAddressError}</p>{/if}
+                <!-- The words at the field are heard only in it. So they are told once more on the way out. -->
+                <p class="sr-only" role="status">{addressLeft ? machine.advAddressError : ""}</p>
               </section>
             {/if}
             <section class="step">

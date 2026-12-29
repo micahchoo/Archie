@@ -75,7 +75,12 @@ test("a first publish explains its three steps, and the next one needs only a to
   const address = dialog.getByLabel("Address of the repository");
   await address.fill("rosettes");
   await expect(address).toHaveAccessibleDescription(/It looks like https:\/\/github\.com\/your-name\/my-library/);
+  const told = dialog.getByRole("status").filter({ hasText: "This is not the address of a repository." });
+  await expect(told).toHaveCount(0); // not at each letter
+  await address.press("Tab");
+  await expect(told).toHaveCount(1);
   await address.fill("https://github.com/e2e-tester/rosettes");
+  await expect(told).toHaveCount(0);
   const before = dialog.getByRole("region", { name: "When you press Publish" });
   await expect(before.locator("[data-publish-to]")).toHaveText(SITE);
   await expect(before).toContainText("Everybody on the internet");
