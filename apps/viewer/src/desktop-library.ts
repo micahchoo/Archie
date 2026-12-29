@@ -1,4 +1,4 @@
-// Studio's library in the desktop app: a folder of the computer, not the web view's own storage. home-library.ts
+// Studio's library in the desktop app: a folder of the computer, not the web view's own storage. studio-library.ts
 // imports this file only there, so no visitor of a website downloads it.
 import { ASSET_PREFIX, PUBLISH_CONCURRENCY, loadWorkingLibrary, mapLimit, thumbMime, type AObject, type FsDirectory, type WorkingLibrary } from "@render/core";
 import { defaultLibraryToRead } from "@render/core/desktop";
