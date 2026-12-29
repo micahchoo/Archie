@@ -40,6 +40,10 @@ degrades to the one that leads.
 **Amendment (2026-12-28): `whole-page`.** A page that holds only the viewer sets it, and then the page's address, title and
 Back follow the visitor. `viewer.html` of a published site has it. See ADR-0019, "One reader".
 
+**Amendment (2026-12-28): `loading="lazy"`.** The library opens when the visitor comes near. The word and the default are
+those of `<img>` and `<iframe>`: without it nothing changes. `<model-viewer>` waits by default, but a gallery has words to
+read, print and reach with the keyboard, so a page must ask for the wait.
+
 ## Consequences
 
 - The attribute names + route grammar are a frozen public API once embedders use them (the

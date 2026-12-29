@@ -62,7 +62,7 @@ The [local procedure](README.md#run-the-current-build-locally) copies those file
 
 [ADR-0021](../docs/adr/0021-archie-viewer-target-contract.md) established `src`, `target`, and `offline` as the original stable attributes.
 It permits additive attributes.
-The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has six attributes:
+The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has seven attributes:
 
 | Attribute | Current behavior |
 |---|---|
@@ -72,11 +72,18 @@ The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has six at
 | `show-unlisted` | Includes unlisted exhibits in the gallery. Without it, direct targets can still open those exhibits. |
 | `iiif-content` | Accepts an encoded IIIF Content State as an alternative to `target`. |
 | `whole-page` | For a page that holds only the viewer. The page's address, its title and the browser's Back follow the visitor. |
+| `loading` | `lazy` opens the library when the visitor comes near the viewer. Without it, the library opens with the page. From the release after `v1.4`. |
 
 `offline`, `show-unlisted` and `whole-page` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
 To disable them, remove the attribute.
 Use `whole-page` for one viewer on a page, and set it before the library opens. Without it, the viewer never changes your page's address or title.
+
+Use `loading="lazy"` for viewers below each other on a long page. Without it, all of them load at once and share the visitor's connection.
+Until the visitor comes near, the viewer shows only an **Open this library** button, which the Tab key and a screen reader can reach.
+On paper, a viewer that nobody came near shows the address of the library and not its content.
+`openFile()` and `openLibraryFs()` open at once. `currentContentState()` starts to open the library, and gives `null` until an item is open.
+`loading` does nothing with `whole-page` or without a `src`.
 
 A local file opens without a library download.
 After the library opens, external media can still require network requests unless `offline` blocks them.
