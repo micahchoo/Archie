@@ -134,8 +134,8 @@ modules:
     sources:
       - type: file
         path: ../target/release/archie
-      # The part that plays asset: addresses (ADR-0035, src/media_plugin.rs): the file that Tauri's own bundler takes, with
-      # the checksum that it pins. Not built here: this manifest compiles nothing, and the SDK has no Rust. The name has to be
+      # The part that plays asset: addresses (ADR-0035, src/media_plugin.rs): the official file. Tauri's own bundler
+      # carries the same bytes. Not built here: this manifest compiles nothing, and the SDK has no Rust. The name has to be
       # exact, because GStreamer finds the plugin's first function by it.
       - type: file
         only-arches: [x86_64]

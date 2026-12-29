@@ -15,7 +15,7 @@ GStreamer where it is, and puts `asset` on WebKit's list of schemes. If the plug
 source, a `.deb`, an `.rpm` and an AppImage start as before. Recordings do not play in them, and Studio says that the file is
 still in the library.
 
-The manifest takes the official file by its SHA-256, the one that Tauri's own bundler pins. A build from source would be
+The manifest takes the official file by its SHA-256. Tauri's own bundler carries the same bytes. A build from source would be
 better to check, but this manifest compiles nothing, the GNOME SDK has no Rust, and the plugin needs 90 packages.
 
 ## Why not another way
