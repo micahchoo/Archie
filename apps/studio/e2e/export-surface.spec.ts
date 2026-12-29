@@ -163,54 +163,39 @@ test("a backup is Studio's own save", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 });
 
-test("the embed snippet waits for a URL on the success panel, and a deposit copy is a real BagIt bag", async ({ page }) => {
-  // The decided placement (Archie-c367, 2026-07-27): the snippet is meaningless until a URL exists.
-  // The negative half is the load-bearing one — a snippet that also sat on the chooser would make the
-  // move a no-op, and this test would pass either way without it.
+test("the link and the code wait for an address, and a deposit copy is a real BagIt bag", async ({ page }) => {
   await seedIdentity(page);
-  // Remove the OS save picker so the zip save takes the OPFS-staged sink, which ends in an
-  // `<a download>` anchor — the only sink Playwright's download API can intercept (same reasoning as
-  // loop.spec.ts's `installInit`). The FOLDER picker is deliberately left in place here, so this test
-  // runs against the fully-available option set.
+  // Without the save picker the file comes as a download, which Playwright can see.
   await page.addInitScript(() => {
     // @ts-expect-error non-optional in the lib types, deletable at runtime.
     delete window.showSaveFilePicker;
   });
 
   const dialog = await openPublishOnAFork(page);
-  await expect(dialog.getByRole("button", { name: /Put an exhibit inside another page/i })).toHaveCount(0);
-  await expect(dialog.locator("pre.cmd")).toHaveCount(0);
-
-  // Reach the success panel through the zip destination's own success screen instead of the GitHub
-  // wizard (which needs a network push): the .archie.zip has no address, so its panel carries the
-  // ?src= share form — the snippet appears the moment a URL is supplied there, which is the same
-  // "a URL exists first" rule stated in the other direction.
-  // The zip is reached through the EXPORT MENU now (Q-15) — it is an artifact you carry away, not a
-  // home the library keeps. Two clicks, and the navigation doubles as the menu's wiring proof.
   await toCopies(dialog);
+  const code = dialog.locator("pre");
+  const address = dialog.getByLabel("Address of the file");
+
+  // A working copy is for people who work on the library: its window gives no link and no code (ADR-0028).
   await dialog.locator('[data-export="zip"]').click();
   await expect(dialog.getByRole("heading", { name: /share a working copy/i })).toBeVisible();
+  const [copy] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save copy" }).click()]);
+  expect(copy.suggestedFilename()).toMatch(/\.archie\.zip$/);
+  await expect(dialog.getByText("This copy is not for visitors")).toBeVisible();
+  await expect(address).toHaveCount(0);
+  await expect(code).toHaveCount(0);
 
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    dialog.getByRole("button", { name: "Save copy" }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/\.archie\.zip$/);
-
-  const url = dialog.getByRole("textbox", { name: /Public URL of the uploaded/i });
-  await expect(url).toBeVisible();
-  // No URL yet ⇒ no snippet. That IS the rule.
-  await expect(dialog.locator("pre.cmd")).toHaveCount(0);
-
-  await url.fill("https://example.org/my-library.archie.zip");
-  // Three blocks appear together: the share link, the web-component embed, and the iframe fallback.
-  // Asserted on `pre.cmd` rather than on the raw text, because a <pre><code> nest matches a text
-  // locator twice and the count would then be measuring the markup, not the feature.
-  await expect(dialog.locator("pre.cmd").filter({ hasText: "<iframe" })).toHaveCount(1);
-  await expect(dialog.locator("pre.cmd").filter({ hasText: "<archie-viewer" })).toHaveCount(1);
-  await expect(dialog.locator("pre.cmd")).toHaveCount(3);
-  // The share link and the iframe that wraps it carry the typed URL percent-encoded; the component takes it raw.
-  await expect(dialog.locator("pre.cmd").filter({ hasText: "example.org%2Fmy-library" })).toHaveCount(2);
+  // The file for visitors has them, when it has an address.
+  await dialog.getByRole("button", { name: "make a file for visitors" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save file" }).click()]);
+  expect(file.suggestedFilename()).toMatch(/-for-visitors\.archie\.zip$/);
+  await expect(address).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await address.fill("https://example.org/my-library.archie.zip");
+  await expect(code.filter({ hasText: "<archie-viewer" })).toHaveCount(1);
+  await expect(code).toHaveCount(3); // the link, the code, and the code for a page that takes no script
+  // The link, and the frame around it, carry the address percent-encoded. The component takes it as it is.
+  await expect(code.filter({ hasText: "example.org%2Fmy-library" })).toHaveCount(2);
 
   // The deposit bag, from the header's own way into the export menu. `ondeposit` is a prop, and a prop can
   // be typed and not bound with every gate green (.claude/rules/two-typescript-compilers.md), so this
