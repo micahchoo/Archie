@@ -92,7 +92,8 @@ export interface ColumnMapping {
   tagSeparator?: TagSeparator;
 }
 
-export type TagSeparator = "" | ";" | ",";
+/** ";," = at each semicolon, and in a cell that has none at each comma: several people often write one list. */
+export type TagSeparator = "" | ";" | "," | ";,";
 
 /** What the planner needs to know about one object to match it and to compute a minimal patch. */
 export interface ImportObject extends RightsFields {
@@ -451,8 +452,13 @@ export function tagSeparatorsIn(rows: readonly (readonly string[])[], targets: r
   const found = ([";", ","] as const).filter((sign) => cells.some((c) => splitAt(c, sign).length > 1));
   return found.length === 0 ? null : { found, first: found[0] === ";" ? ";" : "", example: cells.find((c) => splitAt(c, found[0]!).length > 1)!.trim() };
 }
+/** A cell of the list to show what a sign does. With two signs, one for each. */
+export function tagExamples(rows: readonly (readonly string[])[], targets: readonly FieldTarget[], sign: TagSeparator): string[] {
+  const cells = rows.slice(1).flatMap((row) => row.filter((_, i) => isTags(targets[i])));
+  return (sign === ";," ? [";", ","] as const : [sign]).flatMap((s) => cells.find((c) => (s !== "," || sign === "," || !c.includes(";")) && splitAt(c, s).length > 1)?.trim() ?? []);
+}
 const isTags = (t: FieldTarget | undefined) => t?.kind === "dcterms" && t.property === "dcterms:subject";
-export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign)).map(plain).filter((v) => v !== "");
+export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign !== ";," ? sign : cell.includes(";") ? ";" : ",")).map(plain).filter((v) => v !== "");
 
 /** The column a match key would most likely live in, or -1. Same reasoning as {@link suggestMapping}. */
 export function suggestMatchColumn(header: readonly string[], key: MatchKey): number {

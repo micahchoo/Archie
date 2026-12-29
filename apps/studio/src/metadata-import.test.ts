@@ -15,6 +15,7 @@ import {
   resolveLicense,
   suggestMapping,
   suggestMatchColumn,
+  tagExamples,
   tagSeparatorsIn,
   type ColumnMapping,
   type FieldTarget,
@@ -779,7 +780,7 @@ describe("one exhibit from a folder of folders, where each item keeps its folder
 
 describe("several tags in one cell", () => {
   const item = obj({ id: "o1", source: "/assets/o1-a.jpg", label: "a" });
-  const run = (cell: string, tagSeparator?: "" | ";" | ",", head = "Keywords", objects = [item]) => {
+  const run = (cell: string, tagSeparator?: "" | ";" | "," | ";,", head = "Keywords", objects = [item]) => {
     const rows = [["file", head], ["a", cell]];
     return planMetadataImport(rows, { targets: suggestMapping(rows[0]!), matchColumn: 0, matchKey: "filename", ...(tagSeparator !== undefined ? { tagSeparator } : {}) }, { objects });
   };
@@ -790,6 +791,14 @@ describe("several tags in one cell", () => {
     expect(values(p)).toEqual(["choir outing", "people", "winter"]);
     expect(p.updates[0]!.changes[0]!.values).toEqual(["choir outing", "people", "winter"]);
     expect(values(run("choir outing; people", ""))).toEqual(["choir outing; people"]);
+  });
+
+  it("a list can use both signs: a comma divides only a cell that has no semicolon", () => {
+    expect(values(run("choir, people, winter", ";,"))).toEqual(["choir", "people", "winter"]);
+    expect(values(run("Churches, Medieval; choir", ";,"))).toEqual(["Churches, Medieval", "choir"]);
+    const rows = [["Tags"], ["a; b"], ["Churches, Medieval; c"], ["choir, people"]];
+    expect(tagExamples(rows, suggestMapping(rows[0]!), ";,")).toEqual(["a; b", "choir, people"]);
+    expect(tagExamples(rows, suggestMapping(rows[0]!), ";")).toEqual(["a; b"]);
   });
 
   it("no other field is split", () => {
