@@ -43,7 +43,7 @@ test.beforeEach(async () => {
     await held.get(picture);
     res.end(bytes.subarray(50));
   });
-  await new Promise<void>((ready) => { server.listen(0, "localhost", ready); });
+  await new Promise<void>((ready) => { server.listen(0, "127.0.0.1", ready); });
   const port = (server.address() as AddressInfo).port;
   at = `http://localhost:${port}`;
   const far = `http://127.0.0.1:${port}`, photos = ["p0", "p1", "p2", "p3", "p4", "p5"].map((id) => photo(id));
