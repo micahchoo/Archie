@@ -183,6 +183,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     for (const l of selectL) l(null);
   });
   annotator.on("createAnnotation", (drawnAs: W3CImageAnnotation) => {
+    // An outline that ends on its first corner leaves the engine's tool sure that the next press ends one too
+    // (`isClosable` in its RubberbandPolygon stays true), and that one has no corners. This gives it a new tool.
+    if (tool === "polygon") annotator.cancelDrawing();
     const a = onPicture(drawnAs);
     const id = (a as { id?: string } | null)?.id ?? (drawnAs as { id?: string }).id;
     const decision = guard.onCreate(id, a === null || isDegenerateSelectorValue(selectorValue(a)));

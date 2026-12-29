@@ -225,3 +225,53 @@ test("a middle press on the picture pastes nothing into the open note, and in th
   expect((await comment(page).inputValue()).replace("KNOWN", "")).toBe("Mary"); // once
 });
 const tool = (page: Page) => page.getByRole("button", { name: "Box", exact: true });
+
+const inTriangle = (n: number, [x, y]: Point): [Point, Point, Point] => { const top = y - 170 + n * 85; return [[x - 40, top], [x + 40, top], [x + 40, top + 60]]; };
+/** Each outline is a note with its words, and has three corners. */
+async function outlinesAre(page: Page, words: string[]) {
+  await page.keyboard.press("Escape"); // the last text is stored when its note closes
+  await expect.poll(async () => (await persistedTargets(page)).filter((n) => words.includes([n.body].flat()[0]?.value)).map((n) => JSON.stringify(n.target).match(/points=\\*"([^"\\]*)/)?.[1]?.trim().split(/\s+/).length)).toEqual(words.map(() => 3));
+  await expect(cards(page)).toHaveCount(words.length);
+}
+
+test("one outline after another, however each is finished", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  const at = await middle(page), words = ["Corner", "Enter", "Double", "Again"];
+  for (const [n, word] of words.entries()) {
+    const [a, b, c] = inTriangle(n, at);
+    await page.mouse.click(...a);
+    if (n === 1) { // Space moves the picture in the middle of an outline, and a drag of the viewer sets no corner
+      const before = await view(page);
+      for (const back of [false, true]) {
+        await page.keyboard.down("Space");
+        await drawBox(page, back ? [at[0] + 30, at[1]] : at, back ? at : [at[0] + 30, at[1]]);
+        await page.keyboard.up("Space");
+      }
+      expect((await view(page)).split(" ")[0]).toBe(before.split(" ")[0]);
+    }
+    await page.mouse.click(...b);
+    if (word === "Double") await page.mouse.dblclick(...c); else await page.mouse.click(...c);
+    if (word === "Enter") await page.keyboard.press("Enter"); else if (word !== "Double") await page.mouse.click(...a);
+    await expect(cards(page)).toHaveCount(n + 1);
+    await page.keyboard.type(word);
+    await expect(comment(page)).toHaveValue(word);
+  }
+  await outlinesAre(page, words);
+});
+
+test("on a phone, one outline after another", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ ...(baseURL ? { baseURL } : {}), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await openLocalArticle(page);
+  const { drag } = await fingers(page);
+  await page.getByRole("button", { name: "Outline", exact: true }).tap();
+  const at = await middle(page), words = ["One", "Two", "Three"];
+  for (const [n, word] of words.entries()) {
+    const [a, b, c] = inTriangle(n, at);
+    await drag(a, b); await drag(b, c); await drag(c, a);
+    await expect(cards(page)).toHaveCount(n + 1);
+    await comment(page).fill(word);
+  }
+  await outlinesAre(page, words);
+  await page.close();
+});
