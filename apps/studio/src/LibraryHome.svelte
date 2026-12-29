@@ -917,7 +917,7 @@
     header { gap: 0 var(--space-2); padding-top: var(--space-2); }
     .titles { flex-basis: 0; }
     h1 { margin: 0; font-size: 1.75rem; }
-    .safety { order: 1; flex: 1 0 100%; padding: var(--space-1) 0; }
+    .safety { order: 1; flex: 1 0 100%; min-width: 0; padding: var(--space-1) 0; }
     .safety :global(.save-state) { width: 100%; justify-content: flex-start; }
     /* One narrow column: the picture beside the words, so that a screen shows seven exhibits and not two. */
     .comfortable { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
