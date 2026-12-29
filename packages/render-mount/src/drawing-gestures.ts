@@ -17,6 +17,11 @@ import type { DrawTool } from "./surface.js";
  *  rule (`isTouch` in @annotorious/annotorious, which it does not export): it asks for the screen, not for the hand. */
 export const outlineByDragging = (): boolean => "ontouchstart" in window || navigator.maxTouchPoints > 0;
 
+/** The line of the outline that the engine has begun. Before its first corner there is none. */
+const BEGUN = ".a9s-rubberband polygon.a9s-inner";
+/** Has the outline that is in the hand a corner already? What replaces the picture would drop it. */
+export const outlineIsBegun = (): boolean => document.querySelector<SVGPolygonElement>(BEGUN)?.points[0] !== undefined;
+
 /** px on screen. A box that is smaller both ways is a slip of the hand, and draws nothing. */
 export const SLIP = 8;
 
@@ -206,7 +211,7 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
     // On another control the key is for that one. The pressed button is the tool, which has the focus after a click; a
     // person who came to it with Tab does press it.
     if ((e.target as Element | null)?.closest?.("a, input, textarea, select, [contenteditable], button:not([aria-pressed='true']), button:focus-visible")) return;
-    const svg = layer(), shape = svg?.querySelector<SVGPolygonElement>(".a9s-rubberband .a9s-inner");
+    const svg = layer(), shape = svg?.querySelector<SVGPolygonElement>(BEGUN);
     const first = shape?.points[0];
     if (!svg || !first) return; // nothing is drawn yet
     e.preventDefault(); // or the button lets the tool go

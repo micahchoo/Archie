@@ -152,3 +152,53 @@ test("notes that other programs drew with a path or at an angle turn with the pi
   }, CORE_URL);
   await expect.poll(boxes).toEqual({ outline: [210, 40, 50, 80], ellipse: [200, 60, 40, 40], moved: [160, 40, 30, 40], angle: [217, 107, 56, 67] });
 });
+
+test("an outline that is not finished is not dropped by a turn, and “About this image” leads to the buttons of a long list", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await page.goto("/studio/");
+  const plain = Buffer.from(await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(400, 300);
+    canvas.getContext("2d")!.fillRect(0, 0, 400, 300);
+    return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())];
+  }));
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [{ name: "plain.png", mimeType: "image/png", buffer: plain }]);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: "1 plain", exact: true }).click();
+  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  await expect(page.locator(".a9s-osd-drawinglayer > g")).toBeAttached();
+  await page.waitForTimeout(500); // the picture comes to rest
+  const corners = await onScreen(page, [[100, 100], [200, 100], [200, 200]]);
+  for (const [x, y] of corners) { await page.mouse.click(x, y); await page.waitForTimeout(350); } // two quick presses would end it
+  await page.getByRole("button", { name: "Turn right" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "You are drawing an outline, and a turn would drop it." })).toBeVisible();
+  if (process.env.SHOT) for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Turn right" }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${process.env.SHOT}/turn-outline-${width}.png` });
+  }
+  const [first] = await onScreen(page, [[100, 100]]);
+  await page.mouse.move(first![0], first![1]);
+  await page.mouse.click(first![0], first![1]);
+  await page.keyboard.type("an outline");
+  await page.getByRole("button", { name: "Turn right" }).click();
+  await expect(page.getByText("Turned “plain” to the right.")).toBeVisible();
+  await expect(page.locator(".notes-list li")).toHaveCount(1);
+
+  const lines = Array.from({ length: 60 }, (_, i) => `plain,note ${i},${i},10,20,10`).join("\n");
+  await page.getByLabel("Add notes from a CSV file").setInputFiles({ name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from(`object,comment,x,y,w,h\n${lines}\n`) });
+  await page.getByRole("button", { name: "Add the notes" }).click();
+  const about = page.getByRole("button", { name: "About this image" });
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.locator(".notes-list li").first().scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: "Turn left" })).not.toBeInViewport();
+    await about.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Turn left" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Turn left" })).toBeInViewport();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/turn-long-${width}.png` });
+  }
+});
