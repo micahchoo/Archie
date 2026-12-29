@@ -72,9 +72,9 @@ const WAYS_OUT: [string, (flows: Flows) => Promise<Files>][] = [
     return { ...await filesOf(ZipFilesystem.fromZip(new Uint8Array(Buffer.concat(parts)))), "library.html": { text: page } };
   }],
 ];
-const withSecret = (files: Files) => Object.entries(files).filter(([path, c]) => /SECRET/.test(path + ("text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")))).map(([path]) => path);
+const withSecret = (files: Files) => Object.entries(files).filter(([path, c]) => /SECRET/.test(path + ("text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")))).map(([path]) => path);
 
-const withDiskName = (files: Files) => Object.entries(files).filter(([path, c]) => /Disk/.test(path + ("text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")))).map(([path]) => path);
+const withDiskName = (files: Files) => Object.entries(files).filter(([path, c]) => /Disk/.test(path + ("text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")))).map(([path]) => path);
 
 beforeEach(() => {
   Object.assign(h, { pushed: null, zip: null, picked: null, html: "", read: [] });

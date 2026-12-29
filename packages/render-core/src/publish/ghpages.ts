@@ -5,15 +5,15 @@
 // layer (sketched in publishToGitHub, browser-verified — not headless).
 
 import { planPush, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
-import type { FileContent } from "./snapshot.js";
+import { toBase64, type FileContent } from "./snapshot.js";
 import type { ArchieMarker } from "./marker.js";
 import { OwnFiles, SITE_ENTRIES } from "./own-files.js";
 import { mapLimit } from "../concurrency.js";
 
-/** A git-trees entry: inline `content` for text, or `base64` for binary (uploaded as a blob first). */
+/** A git-trees entry: inline `content` for text, or `bytes` for binary (uploaded as a blob first). */
 export type GitTreeEntry =
   | { path: string; mode: "100644"; type: "blob"; content: string }
-  | { path: string; mode: "100644"; type: "blob"; base64: string };
+  | { path: string; mode: "100644"; type: "blob"; bytes: Uint8Array<ArrayBuffer> };
 
 /** Build the GitHub git-trees payload (one entry per file), sorted by path for determinism. */
 export function buildGitTree(files: Record<string, FileContent>): GitTreeEntry[] {
@@ -22,7 +22,7 @@ export function buildGitTree(files: Record<string, FileContent>): GitTreeEntry[]
     .map(([path, fc]) =>
       "text" in fc
         ? { path, mode: "100644", type: "blob", content: fc.text }
-        : { path, mode: "100644", type: "blob", base64: fc.base64 },
+        : { path, mode: "100644", type: "blob", bytes: fc.bytes },
     );
 }
 
@@ -91,13 +91,8 @@ export function assertGitHubAcceptsSize(path: string, bytes: number, maxBytes: n
 export function assertGitHubAcceptsFiles(files: Record<string, FileContent>, maxBytes: number = GITHUB_MAX_FILE_BYTES): void {
   for (const [path, content] of Object.entries(files)) {
     // Text is pages and JSON; its UTF-16 length is a lower bound on its bytes, which is close enough here.
-    assertGitHubAcceptsSize(path, "text" in content ? content.text.length : base64Bytes(content.base64), maxBytes);
+    assertGitHubAcceptsSize(path, "text" in content ? content.text.length : content.bytes.length, maxBytes);
   }
-}
-
-function base64Bytes(b64: string): number {
-  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
-  return (b64.length / 4) * 3 - padding;
 }
 
 /** Map a failed GitHub response to an actionable cause — token / scope / repo, never "undefined.sha". */
@@ -405,7 +400,7 @@ export async function publishToGitHub(
   // 3. binary entries GitHub lacks upload as blobs (git-trees `content` is UTF-8 only); changed text
   //    stays inline; anything unchanged names its existing sha and costs no request at all.
   const entries = buildGitTree(files);
-  const total = entries.filter((e) => "base64" in e && !reference.has(e.path)).length;
+  const total = entries.filter((e) => "bytes" in e && !reference.has(e.path)).length;
   const unchanged = plan.toReference.length;
   let done = 0;
   if (total > 0) onProgress?.({ phase: "uploading", done, total, unchanged });
@@ -413,7 +408,8 @@ export async function publishToGitHub(
     const known = localShas[e.path];
     if (known && reference.has(e.path)) return { path: e.path, mode: e.mode, type: e.type, sha: known };
     if ("content" in e) return { path: e.path, mode: e.mode, type: e.type, content: e.content };
-    const { sha } = await ghJson<{ sha: string }>(`${api}/git/blobs`, { method: "POST", headers, body: JSON.stringify({ content: e.base64, encoding: "base64" }) }, "image upload");
+    // The only place that makes base64: for a file that GitHub lacks, when its turn comes.
+    const { sha } = await ghJson<{ sha: string }>(`${api}/git/blobs`, { method: "POST", headers, body: JSON.stringify({ content: toBase64(e.bytes), encoding: "base64" }) }, "image upload");
     onProgress?.({ phase: "uploading", done: ++done, total, unchanged });
     return { path: e.path, mode: e.mode, type: e.type, sha };
   });

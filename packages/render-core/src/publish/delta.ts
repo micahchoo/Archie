@@ -23,11 +23,11 @@ export interface PublishDelta {
   unchanged: string[];
 }
 
-/** Comparable representation of a FileContent — text and base64 compared on their OWN encoding, so a
- *  file that changed representation (binary <-> text) counts as changed even if the encoded strings
- *  happen to collide (they can't, given the `t:`/`b:` tag, but the tag also documents the intent). */
-function encodedOf(fc: FileContent): string {
-  return "text" in fc ? `t:${fc.text}` : `b:${fc.base64}`;
+/** Text is compared with text and bytes with bytes: a file that changed its form (binary <-> text) counts as
+ *  changed, even when both forms hold the same bytes. */
+function isSame(a: FileContent, b: FileContent): boolean {
+  if ("text" in a || "text" in b) return "text" in a && "text" in b && a.text === b.text;
+  return a.bytes.length === b.bytes.length && a.bytes.every((byte, i) => byte === b.bytes[i]);
 }
 
 /** Diff two published-tree snapshots (path -> FileContent) as `collectFiles` returns them. */
@@ -43,7 +43,7 @@ export function computeDelta(prev: Record<string, FileContent>, next: Record<str
       continue;
     }
     remaining.delete(path);
-    if (encodedOf(prevFc) === encodedOf(fc)) unchanged.push(path);
+    if (isSame(prevFc, fc)) unchanged.push(path);
     else changed.push(path);
   }
   const removed = [...remaining];

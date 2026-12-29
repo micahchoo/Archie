@@ -2,13 +2,13 @@
 // the `path -> FileContent` shape and the walker that builds it. PURE — no transport, no network —
 // so delta.ts and push-delta.ts can depend on the tree's shape without importing the GitHub adapter.
 //
-// Binary-aware (P2-X): JSON pages are text (inline tree `content`); imported image assets are
-// binary → base64 (uploaded as git blobs, referenced by sha). collectFiles classifies by extension.
+// JSON pages are text (inline tree `content`). Media stay bytes: most of them are on GitHub already, so only
+// the upload of one file turns it into base64 (ghpages.ts). On a large library that text form costs seconds.
 
 import type { FsDirectory } from "../fs/seam.js";
 
-/** One published file: UTF-8 text (JSON pages) or base64-encoded bytes (image assets). */
-export type FileContent = { text: string } | { base64: string };
+/** One published file: UTF-8 text (JSON pages), or bytes (media, and all that is not exact UTF-8). */
+export type FileContent = { text: string } | { bytes: Uint8Array<ArrayBuffer> };
 
 /** Media, which is bytes without a look at it. */
 const BINARY_EXT_RE = /\.(jpe?g|png|webp|avif|heic|gif|tiff?|bmp|ico|mp4|webm|mov|m4v|ogv|m4a|mp3|wav|ogg|oga|opus|flac|aac|pdf)$/i;
@@ -16,7 +16,7 @@ const BINARY_EXT_RE = /\.(jpe?g|png|webp|avif|heic|gif|tiff?|bmp|ico|mp4|webm|mo
  *  file, and a decoder that is not `fatal` then damages it without a word. */
 const exact = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 function contentOf(name: string, bytes: ArrayBuffer): FileContent {
-  const asBytes = () => ({ base64: toBase64(new Uint8Array(bytes)) });
+  const asBytes = () => ({ bytes: new Uint8Array(bytes) });
   if (BINARY_EXT_RE.test(name)) return asBytes();
   try {
     const text = exact.decode(bytes);
@@ -32,7 +32,7 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-/** Recursively flatten a published directory into a `path -> FileContent` map (text or base64). */
+/** Recursively flatten a published directory into a `path -> FileContent` map (text or bytes). */
 export async function collectFiles(dir: FsDirectory, prefix = ""): Promise<Record<string, FileContent>> {
   const out: Record<string, FileContent> = {};
   for await (const entry of dir.entries()) {

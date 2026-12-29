@@ -50,7 +50,7 @@ async function studio(m: LibraryMeta, keep: { keptVideoBytes?: number; keptPhoto
 }
 async function videos(fs: MemoryFilesystem): Promise<Record<string, string>> {
   const files: Record<string, FileContent> = await collectFiles(await fs.root());
-  return Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith("a/assets/")).map(([p, b]) => [p.slice("a/assets/".length), Buffer.from((b as { base64: string }).base64, "base64").toString()]));
+  return Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith("a/assets/")).map(([p, b]) => [p.slice("a/assets/".length), Buffer.from((b as { bytes: Uint8Array }).bytes).toString()]));
 }
 type Flows = Awaited<ReturnType<typeof studio>>["flows"];
 async function publish(flows: Flows): Promise<Record<string, string>> {

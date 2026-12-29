@@ -22,9 +22,8 @@ async function site(withOriginals: string[]): Promise<Record<string, string>> {
     getAsset: async () => new Blob(["full"]), getOriginal: async (slug: string) => (withOriginals.includes(slug) ? new Blob(["tif"]) : null),
     getViewerBundle: async () => new Map([["archie-viewer.js", "/*! Archie reader */"]]),
   } as Parameters<typeof publishLibrary>[3]);
-  return Object.fromEntries(await Promise.all(Object.entries(await collectFiles(await fs.root())).map(async ([path, c]) => [path, "text" in c ? c.text : "x".repeat(await sizeOf(c))])));
+  return Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : "x".repeat(c.bytes.length)]));
 }
-const sizeOf = async (c: object): Promise<number> => ("base64" in c ? atob(c.base64 as string).length : (c as { bytes: Blob }).bytes.size);
 /** GitHub with these files on the branch. `cut`: it lists all files but the last one. */
 function online(files: Record<string, string>, cut = false): string[] {
   const asked: string[] = [], paths = Object.keys(files);

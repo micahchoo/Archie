@@ -2,7 +2,7 @@
 //
 // One home for the bytes/files report the publish scripts used to hand-roll after dumping a finished
 // tree to disk: `collectFiles` flattens the seam tree, and this sums the byte counts the way the old
-// per-script write loops did (text → utf8, binary → base64 decode). Consumers: republish-tree.mts,
+// per-script write loops did (text → utf8, binary → its bytes). Consumers: republish-tree.mts,
 // deposit-fixture.mts. A change to any of these belongs HERE,
 // not in a per-script copy.
 import { collectFiles, type Filesystem } from "@render/core";
@@ -12,8 +12,7 @@ export async function treeStats(fs: Filesystem): Promise<{ files: number; bytes:
   const files = await collectFiles(await fs.root());
   let bytes = 0;
   for (const content of Object.values(files)) {
-    const buf = "text" in content ? Buffer.from(content.text, "utf8") : Buffer.from(content.base64, "base64");
-    bytes += buf.length;
+    bytes += "text" in content ? Buffer.byteLength(content.text, "utf8") : content.bytes.length;
   }
   return { files: Object.keys(files).length, bytes };
 }

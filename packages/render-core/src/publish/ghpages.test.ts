@@ -45,15 +45,14 @@ describe("collectFiles — flatten the published tree from the seam", () => {
     expect("text" in coll && JSON.parse(coll.text).type).toBe("Collection");
   });
 
-  it("encodes image assets as base64 (binary), JSON as text", async () => {
+  it("keeps image assets as their own bytes, JSON as text", async () => {
     const fs = new MemoryFilesystem();
     const lib: Library = { id: asLibraryId("lib"), exhibits: [{ id: asExhibitId("c"), slug: "c", title: "C", objects: [{ id: asObjectId("o1"), source: "/assets/pic.png", label: "Imported", width: 4, height: 4 }] }] };
     const bytes = new Uint8Array([0, 1, 254, 255]).buffer; // non-UTF8 bytes
     await publishLibrary(fs, lib, () => [], { baseUrl: base, getAsset: async () => bytes });
     const files = await collectFiles(await fs.root());
     const asset = files["c/assets/pic.png"]!;
-    expect("base64" in asset).toBe(true);
-    if ("base64" in asset) expect(asset.base64).toBe(Buffer.from([0, 1, 254, 255]).toString("base64"));
+    expect(asset).toEqual({ bytes: new Uint8Array([0, 1, 254, 255]) });
     expect("text" in files["c/manifest.json"]!).toBe(true);
   });
 
@@ -61,12 +60,12 @@ describe("collectFiles — flatten the published tree from the seam", () => {
     const fs = new MemoryFilesystem();
     await seedWritableFs(fs, { [`clip.${ext}`]: new Uint8Array([0, 1, 254, 255]) });
     const files = await collectFiles(await fs.root());
-    expect(files[`clip.${ext}`]).toEqual({ base64: Buffer.from([0, 1, 254, 255]).toString("base64") });
+    expect(files[`clip.${ext}`]).toEqual({ bytes: new Uint8Array([0, 1, 254, 255]) });
   });
 });
 
 describe("buildGitTree — GitHub git-trees payload (replace-this-tree)", () => {
-  it("maps text → inline content + binary → base64 blob entries, sorted by path", async () => {
+  it("maps text → inline content + binary → entries with the bytes, sorted by path", async () => {
     const fs = new MemoryFilesystem();
     const lib: Library = { id: asLibraryId("lib"), exhibits: [{ id: asExhibitId("c"), slug: "c", title: "C", objects: [{ id: asObjectId("o1"), source: "/assets/pic.png", label: "Imported", width: 4, height: 4 }] }] };
     await publishLibrary(fs, lib, () => [], { baseUrl: base, getAsset: async () => new Uint8Array([1, 2, 3]).buffer });
@@ -75,10 +74,10 @@ describe("buildGitTree — GitHub git-trees payload (replace-this-tree)", () => 
     for (const e of tree) {
       expect(e.mode).toBe("100644");
       expect(e.type).toBe("blob");
-      expect("content" in e || "base64" in e).toBe(true);
+      expect("content" in e || "bytes" in e).toBe(true);
     }
     const assetEntry = tree.find((e) => e.path === "c/assets/pic.png")!;
-    expect("base64" in assetEntry).toBe(true);
+    expect(assetEntry).toMatchObject({ bytes: new Uint8Array([1, 2, 3]) });
     const paths = tree.map((e) => e.path);
     expect([...paths].sort()).toEqual(paths); // sorted
   });
@@ -96,7 +95,7 @@ describe("pagesUrlFor — project- vs user-site address", () => {
 describe("publishToGitHub — network sequence + error mapping (mocked fetch)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const files = { "index.json": { text: "{}" }, "a/assets/pic.png": { base64: "AAEC" } } as const;
+  const files = { "index.json": { text: "{}" }, "a/assets/pic.png": { bytes: new Uint8Array([0, 1, 2]) } };
   const target = { owner: "alice", repo: "exhibit", token: "github_pat_x" };
   const happy: Route[] = [
     { method: "POST", match: "/git/blobs", json: { sha: "blob1" } },
@@ -198,9 +197,9 @@ describe("publishToGitHub — incremental push: upload only what GitHub can't al
   const files: Record<string, FileContent> = {
     "collection.json": { text: '{"type":"Collection"}' },
     "a/manifest.json": { text: '{"id":"a"}' },
-    "a/tiles/0.jpg": { base64: Buffer.from([1, 1, 1]).toString("base64") },
-    "a/tiles/1.jpg": { base64: tile1Base64 },
-    "a/tiles/2.jpg": { base64: Buffer.from([3, 3, 3]).toString("base64") },
+    "a/tiles/0.jpg": { bytes: new Uint8Array([1, 1, 1]) },
+    "a/tiles/1.jpg": { bytes: new Uint8Array([2, 2, 2]) },
+    "a/tiles/2.jpg": { bytes: new Uint8Array([3, 3, 3]) },
   };
   const target = { owner: "alice", repo: "exhibit", token: "github_pat_x" };
 
@@ -410,7 +409,7 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
     await publishLibrary(fs, { ...library, metadata: [{ property: "dcterms:creator", value: "Ada" }] }, () => logA, {
       baseUrl: base, notFoundPage: true, fixity: true, getViewerBundle: async () => new Map([["archie-viewer.js", "/*! Archie reader */"]]),
     });
-    const written = Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : c.base64]));
+    const written = Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")]));
     expect([...new Set(Object.keys(written).map((p) => p.split("/")[0]!))].sort()).toEqual([...SITE_ENTRIES, "a"].sort());
     await online({ ...written, CNAME: "x.org", "old-exhibit/index.html": "", "README.md": "" });
     expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, entries: [{ name: "README.md", folder: false }, { name: "old-exhibit", folder: true }] });
@@ -441,7 +440,7 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
       baseUrl: base, getAsset: async () => new Blob(["full"]), getThumbnail: async () => new Blob(["small"]),
       getViewerBundle: async () => new Map([["archie-viewer.js", "/*! Archie reader */"]]), ...over,
     });
-    return Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : atob(c.base64)]));
+    return Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")]));
   }
   const names = async (slugs = ["a"]) => (await whatPublishRemoves(target, slugs)).entries.map((g) => `${g.name}${g.folder ? "/" : ""}`);
 

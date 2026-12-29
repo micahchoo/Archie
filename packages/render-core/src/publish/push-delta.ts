@@ -95,13 +95,9 @@ export function planPush(local: Readonly<Record<string, string>>, remote: Remote
 
 const enc = new TextEncoder();
 
-/** The raw bytes a published file will occupy: UTF-8 for text pages, decoded base64 for assets. */
+/** The raw bytes a published file will occupy: UTF-8 for text pages, their own bytes for assets. */
 export function fileContentBytes(fc: FileContent): Uint8Array {
-  if ("text" in fc) return enc.encode(fc.text);
-  const bin = atob(fc.base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+  return "text" in fc ? enc.encode(fc.text) : fc.bytes;
 }
 
 /**

@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 async function media(fs: MemoryFilesystem): Promise<Record<string, string>> {
   const files: Record<string, FileContent> = await collectFiles(await fs.root());
-  return Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("a/assets")).map(([path, b]) => [path, Buffer.from((b as { base64: string }).base64, "base64").toString()]));
+  return Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("a/assets")).map(([path, b]) => [path, Buffer.from((b as { bytes: Uint8Array }).bytes).toString()]));
 }
 async function publish(tier: QualityTier): Promise<MemoryFilesystem> {
   const flows = createPublishFlows(publishDeps(() => workingToLibrary(META)));
@@ -72,7 +72,7 @@ async function reopened(site: MemoryFilesystem): Promise<Record<string, string>>
   const project = new MemoryFilesystem();
   expect(await copyMediaFrom(await site.root(), await project.root(), "a")).toEqual([]);
   const files: Record<string, FileContent> = await collectFiles(await project.root());
-  return Object.fromEntries(Object.entries(files).map(([path, b]) => [path.replace("exhibits/a/", ""), Buffer.from((b as { base64: string }).base64, "base64").toString()]));
+  return Object.fromEntries(Object.entries(files).map(([path, b]) => [path.replace("exhibits/a/", ""), Buffer.from((b as { bytes: Uint8Array }).bytes).toString()]));
 }
 
 it.each<[string, (thumbs: FsDirectory) => Promise<void>]>([

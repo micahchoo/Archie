@@ -114,7 +114,7 @@ async function publishedFolder(flows: ReturnType<typeof createPublishFlows>): Pr
 const textAt = (files: Record<string, FileContent>, path: string): string => {
   const c = files[path];
   if (!c) throw new Error(`no file at ${path}; tree has: ${Object.keys(files).join(", ")}`);
-  return "text" in c ? c.text : Buffer.from(c.base64, "base64").toString("utf8");
+  return "text" in c ? c.text : Buffer.from(c.bytes).toString("utf8");
 };
 
 /**

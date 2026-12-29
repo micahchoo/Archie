@@ -29,7 +29,7 @@ const zip = async (forOthers: boolean): Promise<File> => {
   await publishLibrary(fs, library, () => log, { baseUrl: "", getAsset: bytes("picture"), getThumbnail: bytes("thumbnail"), getOriginal: bytes("ORIGINAL-FILE"), ...(forOthers ? { presentOnly: true } : {}) });
   return new File([fs.toZip() as Uint8Array<ArrayBuffer>], "l.archie.zip");
 };
-const all = async (fs: Filesystem) => Object.entries(await collectFiles(await fs.root())).map(([path, c]) => `${path}\n${"text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")}`).join("\n");
+const all = async (fs: Filesystem) => Object.entries(await collectFiles(await fs.root())).map(([path, c]) => `${path}\n${"text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")}`).join("\n");
 const inFiles = async (file: File) => all(ZipFilesystem.fromZip(new Uint8Array(await file.arrayBuffer())));
 const NOT_FOR_OTHERS = ["HIDDEN", "OLD-WORDING", "DELETED-NOTE", "ORIGINAL-FILE", "assets-original", " as it came.tif"];
 

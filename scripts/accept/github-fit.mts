@@ -51,8 +51,7 @@ async function walk(root: string): Promise<{ rel: string; bytes: number }[]> {
 async function shas(root: string, files: { rel: string; bytes: number }[]): Promise<Record<string, string>> {
   const map: Record<string, string> = {};
   for (const f of files) {
-    const buf = await readFile(path.join(root, f.rel));
-    map[f.rel] = await gitBlobSha({ base64: buf.toString("base64") } as never);
+    map[f.rel] = await gitBlobSha({ bytes: new Uint8Array(await readFile(path.join(root, f.rel))) });
   }
   return map;
 }

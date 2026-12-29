@@ -78,7 +78,7 @@ async function publish(tier?: QualityTier): Promise<MemoryFilesystem> {
 async function text(fs: Filesystem, under = "a/assets-thumb/"): Promise<Record<string, string>> {
   const files: Record<string, FileContent> = await collectFiles(await fs.root());
   return Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(under))
-    .map(([path, b]) => [path, "text" in b ? b.text : Buffer.from(b.base64, "base64").toString()]));
+    .map(([path, b]) => [path, "text" in b ? b.text : Buffer.from(b.bytes).toString()]));
 }
 const manifestThumbs = async (fs: Filesystem) =>
   (JSON.parse((await text(fs, "a/manifest.json"))["a/manifest.json"]!) as { items: { thumbnail?: { id: string }[] }[] }).items.map((c) => c.thumbnail?.[0]?.id);
