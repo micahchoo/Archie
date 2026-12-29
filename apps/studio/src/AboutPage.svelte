@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * @surface paper
- * @composes ExhibitHeader, DetailsEditor (the form that an item and the library have too), with App's Undo line and the example's banner as snippets
+ * @composes ExhibitHeader, AddressField, DetailsEditor (the form that an item and the library have too), with App's Undo line and the example's banner as snippets
  * @variants own exhibit; read-only (an example, or another tab writes)
  * @constraint the facts of the exhibit in place, and not in a dialog; those of an item stay with the item
  */
@@ -9,9 +9,10 @@
   import type { RightsFields } from "@render/core";
   import type { DetailsPatch } from "./details-edits.js";
   import ExhibitHeader from "./ExhibitHeader.svelte";
+  import AddressField from "./AddressField.svelte";
   import DetailsEditor from "./DetailsEditor.svelte";
 
-  let { slug, title, summary, rights, unlisted, itemCount, noteCount, sectionCount, readonly, readonlyWhy, edit, onremove, onback, safety, actions, banner, status }: {
+  let { slug, title, summary, rights, unlisted, itemCount, noteCount, sectionCount, readonly, readonlyWhy, edit, onremove, onback, safety, actions, banner, status, address, onaddress }: {
     slug: string;
     title: string;
     summary: string;
@@ -31,6 +32,9 @@
     actions: Snippet;
     banner?: Snippet | undefined;
     status?: Snippet | undefined;
+    /** What the field "Address" needs beside the slug: see AddressField. Without `onaddress` there is no field. */
+    address?: { base: string; follows: boolean } | undefined;
+    onaddress?: ((slug: string) => Promise<string | null>) | undefined;
   } = $props();
 
   // The one of this exhibit: when another is opened, the props are of that one before the fields here are gone.
@@ -44,7 +48,9 @@
     <DetailsEditor inPlace scope="exhibit" {title} {summary} {rights} {unlisted} {readonly} {readonlyWhy}
       ontitle={(title) => own({ title })} onsummary={(summary) => own({ summary })} onmetadata={(metadata) => own({ metadata })} onunlisted={(unlisted) => own({ unlisted })}
       onrights={(next) => own({ rights: next.rights, requiredStatement: next.requiredStatement })}
-      onremove={readonly ? undefined : onremove} />
+      onremove={readonly ? undefined : onremove}>
+      {#if address && onaddress}<AddressField {slug} {...address} {onaddress} />{/if}
+    </DetailsEditor>
   </main>
   <!-- At the foot, so that a line that comes does not move the field under the pointer. -->
   {#if status}<div class="status" role="status">{@render status()}</div>{/if}
