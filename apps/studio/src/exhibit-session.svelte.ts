@@ -99,6 +99,18 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     s.dirty = unstored().length > 0; // an edit can come while its save runs
     deps.autosaveToFolder();
   }
+  /** A save failed. Read what the store has, because it can have these notes all the same: a change that was taken back
+   *  leaves the store as it was. True: it has all of them, and nothing has to be written. */
+  async function isStoredAnyway(currentSlug: string): Promise<boolean> {
+    const dir = annDir, sess = s.session, log = sess.entries;
+    if (!dir || openSlug !== currentSlug) return false;
+    const has = new Map((await AnnotationSession.load(dir, deps.author)).entries.map((r) => [r.rev, JSON.stringify(r.target)]));
+    if (sess !== s.session || !log.every((r) => has.get(r.rev) === JSON.stringify(r.target))) return false;
+    stored = new Set(log);
+    unparkNotes(currentSlug, new Set(log.map((r) => r.rev)));
+    s.dirty = unstored().length > 0;
+    return true;
+  }
   /** Debounced autosave (800ms). Touches the binding regardless; only schedules a write when bound to OPFS. */
   function scheduleSave(currentSlug: string) {
     deps.touchBinding();
@@ -144,7 +156,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     get storeReady(): boolean { return s.storeReady; },
     get dirty(): boolean { return s.dirty; },
 
-    save, scheduleSave, cancelPendingSave, parkPending, parkUnstored,
+    save, isStoredAnyway, scheduleSave, cancelPendingSave, parkPending, parkUnstored,
 
     /** Mark unsaved (an edit happened) — the bump() path. */
     markDirty() { s.dirty = true; },

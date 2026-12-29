@@ -150,10 +150,11 @@ export async function savesEnded(): Promise<void> {
 /** The bound folder is another one now, or none: what was said of the last one is over. */
 export function forgetFolderFailure(): void { delete s.errors[FOLDER_QUEUE]; }
 
-/** Drop the failed saves of one exhibit, or of all: what they would write belongs to something that is gone. */
-export function forgetFailedSaves(slug?: string): void {
+/** Drop the failed saves of one exhibit, or of all: what they would write belongs to something that is gone. `only`: of
+ *  its notes alone. */
+export function forgetFailedSaves(slug?: string, only?: "ann"): void {
   for (const key of [...failed.keys()]) {
-    if (slug !== undefined && key !== `ann:${slug}` && key !== `structure:${slug}`) continue;
+    if (slug !== undefined && key !== `ann:${slug}` && (only || key !== `structure:${slug}`)) continue;
     failed.delete(key);
     delete s.errors[key];
   }
