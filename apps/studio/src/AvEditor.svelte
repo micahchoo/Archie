@@ -457,7 +457,7 @@
   {/if}
 
   {#snippet waveform()}
-    <div class="wave-row"><div class="wave" bind:this={waveformEl} bind:clientHeight={waveHeight}></div>
+    <div class="wave-row"><div class="wave" class:draws={marking} bind:this={waveformEl} bind:clientHeight={waveHeight}></div>
       {#if drawing === "drawing" || drawing === "failed"}
         <p class="wave-note" role="status">{drawing === "drawing" ? "Drawing the waveform…" : "The waveform could not be drawn. You can still play the recording and add notes."}</p>
       {/if}
@@ -539,6 +539,9 @@
   .wave-row { position: relative; flex: 1; min-height: 4rem; }
   .wave { position: absolute; inset: var(--space-2) 0; }
 
+  /* Along the sound a finger draws, at once, as on a picture; up and down it scrolls. Without this the browser takes the
+     drag, and WaveSurfer gets it only after a hold. Its parts are in a shadow root. */
+  .wave.draws, .wave.draws :global(::part(scroll)), .wave.draws :global(::part(wrapper)) { touch-action: pan-y pinch-zoom; }
   .wave-note { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; pointer-events: none; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); }
   .media-state { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); overflow: auto; text-align: center; text-wrap: balance; background: var(--surface-canvas-raised); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   .media-state p { margin: 0; max-width: 32rem; }
