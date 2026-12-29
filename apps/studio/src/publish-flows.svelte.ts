@@ -406,6 +406,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const folder = deps.canFolder() ? " To save them too, cancel and save to a folder." : "";
     return window.confirm(`With your original photos, this file is about ${gb} GB. Archie can't open a file over 1 GB.\n\nSave it without the original photos? They stay in this browser.${folder}`) ? false : null;
   }
+  /** Write a file that Archie may not open again? The size is that of the media, so near the limit nobody knows. */
+  async function largeFileOk(slugs: string[] | undefined, originals: boolean): Promise<boolean> {
+    const share = (await estimateLibraryBytes(slugs, originals)) / SRC_MAX_BYTES;
+    if (share < 0.95) return true;
+    const size = share < 1.05
+      ? "This file is close to 1 GB. Archie can't open a file over 1 GB, so it may not open this one again."
+      : `This file is about ${share.toFixed(1)} GB. Archie can't open a file over 1 GB.`;
+    const [better, where] = deps.canFolder() ? ["save to a folder", ""] : ["save fewer exhibits in one file", " in Chrome or Edge"];
+    return window.confirm(`${size} It is better to cancel and ${better}.\n\nSave this file anyway? If Archie can't open it later, unzip it and open the folder${where}.`);
+  }
   /** True = ok to build the in-memory zip. Over the threshold, confirm + steer (folder / link-by-URL). */
   async function zipSizeOk(slugs?: string[], originals = false): Promise<boolean> {
     const bytes = await estimateLibraryBytes(slugs, originals);
@@ -848,7 +858,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (!target) return { saved: false };
       try {
         const originals = opts.originals ? await originalsFit(opts.slugs) : false;
-        if (originals === null) { await target.abort(); return { saved: false }; }
+        if (originals === null || !(await largeFileOk(opts.slugs, originals))) { await target.abort(); return { saved: false }; }
         const result = await publishInto(target.fs, kind, opts.slugs, (run) => (originals ? carryOriginals(run) : {})); // writes straight to disk, media released as it goes
         await target.finish(); // central directory + close the handle
         return { saved: true, name: target.name, result }; // target.name = what the picker actually chose
