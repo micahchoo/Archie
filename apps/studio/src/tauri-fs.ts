@@ -92,6 +92,33 @@ export async function fetchRemoteJson(url: string): Promise<unknown> {
   return resp.json();
 }
 
+/** The file that a person chose in a save dialog. They can choose one that exists, for example the last copy of the library.
+ *  So nothing happens on the disk before the first byte comes, and the new file grows beside the old one and takes its place
+ *  only when it is whole. A Cancel, a full disk or a kill leaves the old file.
+ *
+ *  Outside $HOME the dialog lets the app write the chosen file and no other (Tauri's fs scope). There it is written itself,
+ *  and a save that fails does lose the old one. */
+function chosenFile(fsp: typeof import("@tauri-apps/plugin-fs"), path: string) {
+  let at = `${path}.part`;
+  let file: ReturnType<typeof openRawHandle> | undefined;
+  const open = () => (file ??= openRawHandle(fsp, at).catch((e: unknown) => {
+    if (!/forbidden path/.test(String(e))) throw e; // a full disk, say: the old file must not be emptied for that
+    return openRawHandle(fsp, (at = path));
+  }));
+  return {
+    write: async (chunk: Uint8Array): Promise<void> => writeAllToHandle(await open(), chunk),
+    close: async (): Promise<void> => {
+      await (await open()).close();
+      if (at !== path) await fsp.rename(at, path);
+    },
+    /** Never throws: the caller has the error that matters. */
+    abort: async (): Promise<void> => {
+      if (!file || !(await file.catch(() => null))) return;
+      await fsp.remove(at).catch((e: unknown) => console.warn("[save] the unfinished file could not be removed", e));
+    },
+  };
+}
+
 /**
  * Native "Save As" for a generated file (the .archie.zip export). The desktop replacement for the
  * browser blob-`<a download>`, which a webview has no handler for. Returns the chosen path, or null
@@ -104,8 +131,11 @@ export async function saveTauriFile(suggestedName: string, bytes: Uint8Array): P
     filters: [{ name: "Archie library", extensions: ["zip"] }],
   });
   if (!path) return null;
-  const { writeFile } = await import("@tauri-apps/plugin-fs");
-  await writeFile(path, bytes);
+  const file = chosenFile(await import("@tauri-apps/plugin-fs"), path);
+  try {
+    await file.write(bytes);
+    await file.close();
+  } catch (e) { await file.abort(); throw e; }
   return path;
 }
 
@@ -114,13 +144,6 @@ export async function saveTauriFile(suggestedName: string, bytes: Uint8Array): P
  * (SCALE #1): native Save dialog → a raw-byte handle → each published file streams through
  * ZipStreamFilesystem into the handle and is released, so a full-media export runs in
  * bounded memory instead of tripping the eager path's 1 GiB assembly ceiling. `null` = the user cancelled the dialog.
- *
- * Deliberately streams STRAIGHT to the picked path (no temp-then-rename, unlike TauriFilesystem's
- * durable-state writes — see .claude/rules/tauri-fs-seam.md): the dialog's runtime scope grant
- * covers exactly the picked path, so a sibling `.tmp` may be OUTSIDE the static fs scope
- * (`$HOME/**`/`$APPDATA/**`) when the user saves elsewhere, and the export artifact is not app
- * state — on failure `abort()` removes the partial file and the error surfaces, same posture as
- * the eager `saveTauriFile` (truncate-then-write) this replaces on the streaming path.
  */
 export async function openTauriStreamingZipSave(suggestedName: string): Promise<StreamingZipTarget | null> {
   const { save } = await import("@tauri-apps/plugin-dialog");
@@ -130,21 +153,12 @@ export async function openTauriStreamingZipSave(suggestedName: string): Promise<
   });
   if (!path) return null;
   const { ZipStreamFilesystem } = await import("./library-tree.js");
-  const fsp = await import("@tauri-apps/plugin-fs");
-  const fh = await openRawHandle(fsp, path);
-  const fs = new ZipStreamFilesystem({
-    write: (chunk) => writeAllToHandle(fh, chunk),
-    close: () => fh.close(),
-  });
+  const file = chosenFile(await import("@tauri-apps/plugin-fs"), path);
+  const fs = new ZipStreamFilesystem(file);
   return {
     fs,
     name: path.split("/").pop() || suggestedName,
-    finish: () => fs.finish(), // drains queued entries + central directory, then closes the handle
-    // The primary publish failure surfaces to the caller; cleanup failing is a SEPARATE secondary
-    // failure (a stuck partial file) — log rather than mask the primary (tend Issue 4 posture).
-    abort: async () => {
-      try { await fh.close(); } catch { /* already closed by a failed sink close — fine */ }
-      try { await fsp.remove(path); } catch (e) { console.warn("openTauriStreamingZipSave: couldn't remove the partial export", e); }
-    },
+    finish: () => fs.finish(), // drains queued entries + central directory, then closes the file
+    abort: file.abort,
   };
 }

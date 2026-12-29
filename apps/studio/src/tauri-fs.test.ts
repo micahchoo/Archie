@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ZipFilesystem, writeAllToHandle, type TauriWriteHandle } from "@render/core";
-import { openTauriStreamingZipSave, fetchRemoteAsBlobUrl, fetchRemoteJson, makeTauriFilesystem, tauriFsBridge } from "./tauri-fs.js";
+import { openTauriStreamingZipSave, saveTauriFile, fetchRemoteAsBlobUrl, fetchRemoteJson, makeTauriFilesystem, tauriFsBridge } from "./tauri-fs.js";
 
 // The desktop write paths. The @tauri-apps plugins only exist inside the webview, so they're mocked at
 // the module seam by a small disk: a test asserts the bytes that land on it, not which calls put them
@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   jsonBytes: 0,
   /** What the disk keeps of a body. It may keep part of it and then throw, as a full disk does. */
   keep: (body: Uint8Array): Uint8Array => body,
+  /** A path that the app may not write. */
+  refuse: (_path: string): boolean => false,
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
@@ -34,6 +36,7 @@ vi.mock("@tauri-apps/plugin-fs", () => {
   };
   return {
     writeFile: async (path: string, data: Uint8Array, options: { append?: boolean; create?: boolean } = {}) => {
+      if (h.refuse(path)) throw new Error(`forbidden path: ${path}`);
       if (options.create === false) mustExist(path);
       if (!options.append || !h.files.has(path)) h.files.set(path, new Uint8Array(0));
       h.rawBodies.push(data.byteLength);
@@ -95,6 +98,7 @@ beforeEach(() => {
   h.rawBodies = [];
   h.jsonBytes = 0;
   h.keep = (body) => body;
+  h.refuse = () => false;
 });
 
 /** Bytes whose value depends on their position, so a lost, repeated or moved slice is seen. */
@@ -255,7 +259,7 @@ describe("tauri streaming zip — openTauriStreamingZipSave", () => {
     await expect(target.finish()).rejects.toThrow(/bytes/);
   });
 
-  it("finish rejects when the disk fills during the last write, and abort removes the file", async () => {
+  it("a save over an old file that does not end leaves the old one, and nothing else", async () => {
     h.savePath = "/home/u/exports/lib.archie.zip";
     const save = async () => {
       const target = (await openTauriStreamingZipSave("x.archie.zip"))!;
@@ -266,21 +270,54 @@ describe("tauri streaming zip — openTauriStreamingZipSave", () => {
       return target;
     };
     await (await save()).finish();
-    const whole = h.files.get(h.savePath)!.byteLength;
+    const old = h.files.get(h.savePath)!;
 
-    h.keep = fullAfter(whole - 1);
+    h.keep = fullAfter(old.byteLength - 1);
     const target = await save();
     await expect(target.finish()).rejects.toThrow("No space left on device");
     await target.abort();
-    expect([...h.files.keys()]).toEqual([]);
+    expect([...h.files]).toEqual([[h.savePath, old]]);
+    h.keep = (body) => body;
+    await (await save()).finish(); // and a good one takes its place
+    expect([...h.files.keys()]).toEqual([h.savePath]);
+    expect(h.files.get(h.savePath)).not.toBe(old);
   });
 
-  it("abort removes the partial export", async () => {
-    h.savePath = "/home/u/exports/partial.archie.zip";
+  // Archie asks "Save this file anyway?" when the file is chosen already.
+  it("changes nothing on the disk before the first file, so a Cancel leaves all as it was", async () => {
+    h.savePath = "/home/u/exports/lib.archie.zip";
+    const old = patterned(10);
+    h.files.set(h.savePath, old);
     const target = (await openTauriStreamingZipSave("x.archie.zip"))!;
-    expect([...h.files.keys()]).toEqual([h.savePath]);
+    expect([...h.files]).toEqual([[h.savePath, old]]);
     await target.abort();
-    expect([...h.files.keys()]).toEqual([]);
+    expect([...h.files]).toEqual([[h.savePath, old]]);
+  });
+
+  it("outside the folders that Archie may write, it saves into the chosen file itself", async () => {
+    h.savePath = "/media/stick/lib.archie.zip";
+    h.refuse = (path) => path !== h.savePath;
+    const target = (await openTauriStreamingZipSave("x.archie.zip"))!;
+    await target.finish();
+    expect([...h.files.keys()]).toEqual([h.savePath]);
+  });
+
+  it("does not turn to the old file when the new one cannot be begun", async () => {
+    h.savePath = "/home/u/exports/lib.archie.zip";
+    const old = patterned(10);
+    h.files.set(h.savePath, old);
+    h.keep = (body) => { if (h.files.size > 1) throw new Error("No space left on device"); return body; };
+    await expect(saveTauriFile("lib.archie.zip", patterned(5))).rejects.toThrow("No space left on device");
+    expect(h.files.get(h.savePath)).toBe(old);
+  });
+
+  it("a deposit that the disk has no room for leaves the old file", async () => {
+    h.savePath = "/home/u/exports/bag.zip";
+    const old = patterned(10);
+    h.files.set(h.savePath, old);
+    h.keep = fullAfter(20);
+    await expect(saveTauriFile("bag.zip", patterned(30))).rejects.toThrow("No space left on device");
+    expect([...h.files]).toEqual([[h.savePath, old]]);
   });
 });
 
