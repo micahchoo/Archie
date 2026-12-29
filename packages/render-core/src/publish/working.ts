@@ -77,6 +77,8 @@ export interface WorkingObjectMeta extends RightsFields {
    *  tree carries `originalName` but NOT the full `provenance` (exifOrientation+transform), so this slot
    *  lets the import→republish round trip keep the citation ref without inventing a fake provenance. */
   originalName?: string;
+  /** The name of the file as it came in (see `AObject.fileName`). */
+  fileName?: string;
   /** Seconds — for sound/video objects. */
   duration?: number;
   /** Geo-annotation extension (DESIGN.md): when set, this object is a slippy-map basemap — mounted as a
@@ -169,7 +171,7 @@ const _workingExhibitCarry = {
 } satisfies Record<keyof WorkingExhibitMeta, CarryDisposition>;
 const _workingObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", width: "carry", height: "carry",
-  mediaType: "carry", format: "carry", originalName: "carry", duration: "carry", tileSource: "carry",
+  mediaType: "carry", format: "carry", originalName: "carry", fileName: "carry", duration: "carry", tileSource: "carry",
   thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
   provenance: { drop: "exif/transform are Studio-local; only originalName round-trips (→ Library.originalName)" },
 } satisfies Record<keyof WorkingObjectMeta, CarryDisposition>;
@@ -206,6 +208,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
         ...(o.thumbnail ? { thumbnail: o.thumbnail } : {}),
         // originalName: the standalone import slot wins, else the Studio-native provenance (Issue 21).
         ...(o.originalName ?? o.provenance?.originalName ? { originalName: o.originalName ?? o.provenance!.originalName } : {}),
+        ...(o.fileName ? { fileName: o.fileName } : {}),
         ...(o.hidden ? { hidden: true as const } : {}),
         ...rightsOf(o),
       })),
@@ -225,7 +228,7 @@ const _libraryExhibitCarry = {
 const _libraryObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", mediaType: "carry",
   tileSource: "carry", width: "carry", height: "carry", duration: "carry", format: "carry",
-  originalName: "carry", thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
+  originalName: "carry", fileName: "carry", thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
   bakeTiles: { drop: "publish-time opt-in (bake remote → local DZI); never on a Library reconstructed from a published tree" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -263,6 +266,7 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
         ...(o.tileSource !== undefined ? { tileSource: o.tileSource } : {}), // carry the Map basemap (the studio inline version dropped it)
         ...(o.duration !== undefined ? { duration: o.duration } : {}),
         ...(o.originalName !== undefined ? { originalName: o.originalName } : {}), // carry the citation master ref (Issue 21)
+        ...(o.fileName !== undefined ? { fileName: o.fileName } : {}),
         ...(o.thumbnail !== undefined ? { thumbnail: o.thumbnail } : {}), // carry the baked-thumbnail ref
         ...(o.hidden ? { hidden: true as const } : {}), // else an item comes back shown, and the next publish puts it online
         ...rightsOf(o),

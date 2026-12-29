@@ -23,7 +23,7 @@ const ada = asClientId("Ada");
 /** Every field of an item. A field that is added to the type has to be added here, with something to look for. */
 const everyField = {
   id: asObjectId("SECRET-id"), source: "/assets/SECRET-file.jpg", label: "SECRET title", summary: "SECRET description",
-  mediaType: "image", width: 7919, height: 6271, duration: 4273, format: "image/x-SECRET", originalName: "SECRET original.tif",
+  mediaType: "image", width: 7919, height: 6271, duration: 4273, format: "image/x-SECRET", originalName: "SECRET original.tif", fileName: "SECRET on disk.tif",
   tileSource: { kind: "dzi", width: 7919, height: 6271, tileSize: 254, overlap: 1, format: "jpg", filesPath: "/SECRET-tiles" },
   bakeTiles: false, thumbnail: "/assets-thumb/SECRET-file.jpg", hidden: true,
   rights: "https://SECRET.example/licence", requiredStatement: { label: "SECRET label", value: "SECRET credit" },

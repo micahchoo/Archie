@@ -203,6 +203,10 @@ export interface AObject extends RightsFields {
   /** Preserved-original filename, published to `{slug}/assets-original/{name}` for citation when opted in
    *  (EXIF display-master). Set from the bake provenance; absent for non-baked objects. */
   originalName?: string;
+  /** The name that the file had on the author's disk, exactly. Storage changes it (`source`), and a list of the author names
+   *  the file as it was. For the author only: a file name can say what nobody else should read, so `publicLibrary` takes it
+   *  out of every copy for others. Absent on an item from the web, and on one that came in before Archie kept it. */
+  fileName?: string;
   /** A BAKED sized thumbnail for the gallery/overview grid — a small derivative so a multi-object
    *  exhibit doesn't load N full-resolution masters just to paint ~280px plates. Working value
    *  `/assets-thumb/{name}` (published to `{slug}/assets-thumb/{name}`, blob: in portable/live). Set at

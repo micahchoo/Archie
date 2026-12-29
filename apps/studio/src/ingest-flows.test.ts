@@ -116,6 +116,15 @@ describe("a folder of folders as one exhibit", () => {
     await createIngestFlows(ctx).newExhibitFromFolder(files(), "Archive");
     expect(itemsOf(exhibits.find((e) => e.title === "Archive"))).toEqual(wanted);
   });
+  it("and the exact name of its file, which storage and a title change", async () => {
+    const { ctx, exhibits, switchTo } = makeCtx();
+    exhibits.push({ id: "ex-other", slug: "other", title: "Other", objects: [] } as unknown as ExhibitMeta);
+    switchTo("other");
+    const flows = createIngestFlows(ctx), names = ["Свадьба 1.mp3", "photo [1].MP3"], [one, two] = names.map((name) => new File([new Uint8Array([0])], name, { type: "audio/mpeg" }));
+    await flows.addFiles([one!]);
+    await flows.addObjectFromFile(two!);
+    expect(exhibits.find((e) => e.slug === "other")!.objects.map((o) => o.fileName)).toEqual(names);
+  });
   it("does the same in an exhibit that is there already", async () => {
     const { ctx, exhibits, switchTo } = makeCtx();
     exhibits.push({ id: "ex-other", slug: "other", title: "Other", objects: [] } as unknown as ExhibitMeta);
