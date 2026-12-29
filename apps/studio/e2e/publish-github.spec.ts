@@ -281,6 +281,30 @@ test("a place is chosen also when an import ends just as the window opens", asyn
   await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
 });
 
+for (const chosen of [false, true]) test(`a picture that is stored while the places are open: ${chosen ? "the place that the person chose stays" : "a place and a quality with room for it are chosen"}`, async ({ page }) => {
+  await page.addInitScript((large) => {
+    const held = window as unknown as { storing: boolean };
+    const { createWritable, getFile } = FileSystemFileHandle.prototype;
+    held.storing = true;
+    FileSystemFileHandle.prototype.createWritable = async function (...options) {
+      while (held.storing && this.name.endsWith(".png")) await new Promise((go) => setTimeout(go, 20));
+      return createWritable.apply(this, options);
+    };
+    FileSystemFileHandle.prototype.getFile = async function () {
+      const measures = /archive-inventory/.test(new Error().stack!), file = await getFile.call(this);
+      return large && measures ? Object.defineProperty(file, "size", { value: 40 * 1024 ** 3 }) : file; // GitHub has no room for it at full quality
+    };
+  }, !chosen);
+  await ownExhibit(page);
+  const dialog = await openPlaces(page), gitHub = dialog.getByRole("radio", { name: /GitHub Pages/ }), folder = dialog.getByRole("radio", { name: /A folder on this computer/ });
+  await expect(gitHub).toBeChecked(); // for a library without a picture
+  if (chosen) await folder.check();
+  await page.evaluate(() => { Object.assign(window, { storing: false }); });
+  await expect(dialog).toContainText("1 item");
+  if (chosen) await expect(folder).toBeChecked();
+  else await expect(dialog.locator("input[name=destination]:checked:enabled")).toHaveCount(1); // here GitHub too, at Web quality
+});
+
 test("a file that stops the publish is named alone, with the reason at the button, and is forgotten once it is repaired", async ({ page }) => {
   await ownExhibit(page);
   /** Put this text where the picture is; null puts the picture back. */

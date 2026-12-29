@@ -369,27 +369,34 @@
 
   /** Pre-select the probe's recommendation — the surface CONFIRMS a decision rather than posing a fresh
    *  one. Also pushes the tier into the ENGINE: a pre-checked control the engine cannot see would
-   *  publish at a tier the surface never showed. */
+   *  publish at a tier the surface never showed. What the person chose stays. */
   function applyRecommendation(p: ArchiveProbe): void {
     const initial = chooseInitial(p), last = lastDestination(library.id);
-    if (!initial) { destination = null; return; }
+    if (!initial) { if (!placeIsChosen) destination = null; return; }
+    const quality = tierIsChosen ? tier : initial.tier;
+    if (quality !== tier) ontier?.(quality);
+    if (placeIsChosen) return;
     // The setup flow asks where the library LIVES, and a `.archie.zip` is not a place — it is an
     // artifact, and it lives in the export menu now (Q-15). The probe can still recommend it (its
     // verdict layer is destination-complete on purpose), so a zip recommendation must land on the
     // first SITE destination that actually fits rather than pre-selecting a row this screen does not
     // draw — an invisible selection is the greyed-row swap wearing a different hat.
-    if (last && isPublishable(p, last, initial.tier)) {
+    if (last && isPublishable(p, last, quality)) {
       destination = last;
-    } else if (!SITE_DESTINATIONS.includes(initial.destination)) {
-      const fallback = SITE_DESTINATIONS.find((id) => isPublishable(p, id, initial.tier));
+    } else if (!SITE_DESTINATIONS.includes(initial.destination) || !isPublishable(p, initial.destination, quality)) {
+      const fallback = SITE_DESTINATIONS.find((id) => isPublishable(p, id, quality));
       destination = fallback ?? null;
     } else {
       destination = initial.destination;
     }
-    if (initial.tier !== tier && !tierIsChosen) ontier?.(initial.tier);
   }
-  /** The person chose the quality in Export. Another choice of what goes does not undo that. */
+  /** The person chose the quality. Another choice of what goes does not undo that. */
   let tierIsChosen = false;
+  let placeIsChosen = false;
+  // The library is measured again when an import ends (App.svelte), and what fitted before can be too large now.
+  $effect(() => {
+    if (probe && !probing) untrack(() => { if (open && (menuPhase === "start" || menuPhase === "name" || menuPhase === "choose")) applyRecommendation(probe); });
+  });
   async function choosePart(slug: string | null) {
     const weighed = await onchoosepart?.(slug);
     if (weighed) applyRecommendation(weighed);
@@ -407,6 +414,7 @@
   const copyName = $derived(baseNameOf(chosenExhibit ? zipNameFor(chosenExhibit.title) : suggestedZipName));
   function selectDestination(id: DestinationId): void {
     destination = id;
+    placeIsChosen = true;
     destErrorMsg = "";
   }
   /** Switching quality re-states every number on every row AND re-projects the next publish (the cache
@@ -415,7 +423,7 @@
    *  miniature. */
   function selectTier(t: QualityTier): void {
     ontier?.(t);
-    if (probe && destination && !isPublishable(probe, destination, t)) destination = null;
+    if (probe && destination && !isPublishable(probe, destination, t)) { destination = null; placeIsChosen = false; }
   }
   /** The same line on the screen just above the button that sends. The findings below it are of the other
    *  quality now, so build again; a library that no longer fits goes back to the places, which say why. */
@@ -465,7 +473,7 @@
       if (again) machine.openAdvanced();
       placeIsKnown = again;
       checking = again;
-      copies = undefined; tierIsChosen = false;
+      copies = undefined; tierIsChosen = placeIsChosen = false;
       menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : home || last ? "choose" : "start";
       if (menuPhase !== "export" && only !== null) void onchoosepart?.(null);
       // Probe the library on every open (Archie-c367). Not once-ever: the author edits between opens,
@@ -1069,7 +1077,7 @@
         {canPublishHere}
         {unscaledSelectors}
         onselectdestination={selectDestination}
-        onselecttier={selectTier}
+        onselecttier={(t) => { tierIsChosen = true; selectTier(t); }}
         onconfirm={publishChosen}
         notes={visitorNotes}
         onpreview={previewtree ? () => (menuPhase = "preview") : undefined}
