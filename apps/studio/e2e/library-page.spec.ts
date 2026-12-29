@@ -37,7 +37,7 @@ test("the examples can be put away for good, and the Library menu brings them ba
 
   await seed(page, 2);
   await search(page).fill("Rosettes");
-  await expect(page.getByText("No “Rosettes” in the titles, descriptions, details, credits, file names and notes of this library.")).toBeVisible(); // away means away: not in a search either
+  await expect(page.getByText("No “Rosettes” in the titles, descriptions, details, credits, file names, notes and narratives of this library.")).toBeVisible(); // away means away: not in a search either
   await search(page).fill("");
 
   await libraryMenu(page, "Show examples");
@@ -109,13 +109,31 @@ test("a word of a note, or of an item's details, finds the item; a press on the 
   await expect(page.locator("main > ul .card")).toHaveCount(0); // the item is what has the date
 
   await search(page).fill("windmill");
-  await expect(page.getByText("No “windmill” in the titles, descriptions, details, credits, file names and notes of this library.")).toBeVisible();
+  await expect(page.getByText("No “windmill” in the titles, descriptions, details, credits, file names, notes and narratives of this library.")).toBeVisible();
   await search(page).fill("lighthouse");
   const note = page.getByRole("button", { name: /The lighthouse keeper signed here/ });
   await expect(note).toContainText("Harbour 1, 7 · Box 1");
   await note.click();
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("Harbour 1, 7");
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("The **lighthouse** keeper signed here"); // open, not only in the list
+});
+
+test("a sentence of a narrative is found in the library, and a press opens its section", async ({ page }) => {
+  await page.route("https://fixture.test/**", (route) => route.abort());
+  await seed(page, 2);
+  await page.evaluate(async () => {
+    const store = await import("/studio/src/store.ts" as string), meta = await store.loadLibraryMeta();
+    meta.exhibits.find((e: { slug: string }) => e.slug === "big-1").sections = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, title: `Part ${i}`, objectId: "big-1-2", prose: i === 7 ? "The **marzipan** was gone by noon." : "Words. ".repeat(80) }));
+    await store.saveLibraryMeta(meta);
+  });
+  await page.reload();
+  await search(page).fill("marzipan was gone");
+  await expect(page.getByRole("heading", { name: "Sections (1)" })).toBeVisible();
+  const found = page.getByRole("list", { name: "Sections that were found" }).getByRole("button");
+  await expect(found).toHaveText("The marzipan was gone by noon. Section “Part 7” · Box 1");
+  await found.click();
+  await expect(page).toHaveURL(/#\/big-1\/s\/s7$/);
+  await expect(page.locator('[data-section-id="s7"]').first()).toBeInViewport();
 });
 
 test("a note far down in a recording opens from the library's search at its time, and its row is in view", async ({ page }) => {
