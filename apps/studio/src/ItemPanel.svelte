@@ -15,10 +15,11 @@
   import { placeLabel } from "./geo-notes.js";
   import { serializePlace } from "./place.js";
   import { editorLabel, attributionChip } from "./collab-attribution.js";
+  import { HIDE, IS_HIDDEN, WHAT_HIDE_DOES } from "./hidden-items.js";
   import MapAreaForm from "./MapAreaForm.svelte";
 
   let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, mayWrite }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onhide, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -54,6 +55,8 @@
     onreview: () => void;
     /** This map gets another area. Not given: it cannot. */
     onmaparea?: ((map: XyzTileSource) => void) | undefined;
+    /** Hide this item from visitors, or show it again. Not given: it cannot. */
+    onhide?: ((hide: boolean) => void) | undefined;
     /** False: this tab can only read, and has said so. */
     mayWrite: () => boolean;
   } = $props();
@@ -120,6 +123,8 @@
     </span>
   {/if}
 </div>
+
+{#if item?.hidden}<p class="is-hidden">{IS_HIDDEN}</p>{/if}
 
 <div class="readings" role="group" aria-label="Readings">
   {#if readings.length > 0 || !rdg.isVisible(BASE)}
@@ -265,6 +270,12 @@
       {#key item.id}<MapAreaForm map={item.tileSource} notes={model.objNotes} nameOf={(r) => stripMarkdown(commentOf(r)) || "No text yet"} {mayWrite} onsave={onmaparea} />{/key}
     {/if}
     {@render details()}
+    {#if onhide}
+      <div class="hide">
+        <label><input type="checkbox" checked={item.hidden ?? false} onchange={(e) => onhide(e.currentTarget.checked)} aria-describedby="what-hide-does" /> {HIDE}</label>
+        <p id="what-hide-does">{WHAT_HIDE_DOES}</p>
+      </div>
+    {/if}
   </section>
 {/if}
 
@@ -327,5 +338,10 @@
 
   .about { margin-top: var(--space-4); padding-block: var(--space-4) var(--space-5); border-top: 1px solid var(--border-paper); }
   .about h2 { margin-bottom: var(--space-3); scroll-margin-top: 5rem; }
+  .is-hidden { margin: 0 0 var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
+  .hide { margin-top: var(--space-5); font-family: var(--font-ui); }
+  .hide label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui-sm); cursor: pointer; }
+  .hide input { margin: 0; accent-color: var(--accent); }
+  .hide p { margin: var(--space-1) 0 0; font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
   .shown-in { margin: 0 0 var(--space-3); font-size: var(--text-note); line-height: 1.5; color: var(--ink-paper-secondary); }
 </style>
