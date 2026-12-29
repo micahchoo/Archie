@@ -10,7 +10,7 @@ const REASONS: readonly [Why, one: string, many: string][] = [
   ["unclear", "can mean more than one item", "can mean more than one item"],
   ["repeated", "is in the list more than once", "are in the list more than once"],
   ["place", "has no folder", "have no folder"],
-  ["license", "has a license that Archie can't publish", "have a license that Archie can't publish"],
+  ["license", "has a licence that Archie can't publish", "have a licence that Archie can't publish"],
   ["other", "is about another exhibit or folder", "are about other exhibits or folders"],
   ["same", "says the same as another row", "say the same as another row"],
 ];

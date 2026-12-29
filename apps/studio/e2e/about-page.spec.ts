@@ -137,7 +137,7 @@ test("text typed in one exhibit does not land in its copy when Back leaves for t
 test("the license, the gallery and Undo work in place, and there is no dialog", async ({ page }) => {
   await keepExample(page, "about");
   const before = await storedFacts(page);
-  await page.getByRole("combobox", { name: "License" }).selectOption(LICENSE);
+  await page.getByRole("combobox", { name: "Licence" }).selectOption(LICENSE);
   await expect.poll(async () => (await storedFacts(page)).rights).toBe(LICENSE);
   await page.getByRole("checkbox", { name: /^Hide this exhibit/ }).check();
   await expect.poll(async () => (await storedFacts(page)).unlisted).toBe(true);

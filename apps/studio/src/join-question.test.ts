@@ -19,8 +19,8 @@ it("names items that somebody can have removed on purpose: a few in the line, ma
   expect([many.text.slice(0, 7), many.list, many.mark]).toEqual(["4 items", ["“A”", "“B”", "“C”", "“Untitled item”"], true]);
 });
 it("lists each detail that it fills, also of the library", () => {
-  const filled = [{ title: "Choir", item: "1", exhibit: "a", fields: ["description", "credit"] }, { title: "Mill", fields: ["license"] }];
-  expect(lines({ filled })).toEqual([{ text: "3 empty details are filled in.", list: ["“Choir”: description, credit", "The library: license"] }]);
+  const filled = [{ title: "Choir", item: "1", exhibit: "a", fields: ["description", "credit"] }, { title: "Mill", fields: ["licence"] }];
+  expect(lines({ filled })).toEqual([{ text: "3 empty details are filled in.", list: ["“Choir”: description, credit", "The library: licence"] }]);
 });
 const differing = (field: string, mine: string, theirs: string) => ({ title: "Choir", item: "1", exhibit: "a", key: field, field, mine, theirs });
 it("says how many details are not the same, and counts those that were taken", () => {
@@ -30,7 +30,7 @@ it("says how many details are not the same, and counts those that were taken", (
 });
 it("shows the two values of a detail as a person reads them", () => {
   const shown = (field: string, mine: string, theirs: string) => { const { of, mine: a, theirs: b } = choicesOf([differing(field, mine, theirs)])[0]!; return [of, a, b]; };
-  expect(shown("license", "http://creativecommons.org/licenses/by/4.0/", "https://my.example/terms")).toEqual(["“Choir”: license", "CC BY 4.0", "https://my.example/terms"]);
+  expect(shown("licence", "http://creativecommons.org/licenses/by/4.0/", "https://my.example/terms")).toEqual(["“Choir”: licence", "CC BY 4.0", "https://my.example/terms"]);
   expect(shown("description", "**Old** [mill](archie:a/#/o/1)", "New mill")).toEqual(["“Choir”: description", "Old mill", "New mill"]);
   // Without the marks these would look the same.
   expect(shown("description", "**Old** mill", "Old mill")).toEqual(["“Choir”: description", "**Old** mill", "Old mill"]);

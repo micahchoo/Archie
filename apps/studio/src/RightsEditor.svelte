@@ -66,7 +66,7 @@
   </GivenValue>
 
   <label class="field">
-    <span class="field-head">License</span>
+    <span class="field-head">Licence</span>
     <select value={license} onchange={(e) => setLicense((e.currentTarget as HTMLSelectElement).value)}>
       {#each LICENSES as opt (opt.uri)}
         <option value={opt.uri}>{opt.label}</option>

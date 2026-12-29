@@ -130,7 +130,7 @@ export interface ObjectFieldsPatch {
 
 /** One planned change, in the curator's words — what the preview table shows. */
 export interface PlannedChange {
-  /** The Archie field's display name, as the object's own editor says it ("Title", "Creator", "License"). */
+  /** The Archie field's display name, as the object's own editor says it ("Title", "Creator", "Licence"). */
   field: string;
   /** The stored value this would replace, absent when the field is empty today. */
   from?: string;
@@ -381,13 +381,13 @@ export function resolveLicense(cell: string): string | undefined {
 }
 
 /** The display name a preview/report uses for a target. These are the words the object's own editor
- *  uses — Title / Description (DetailsEditor.svelte:143,148), License / Attribution / credit
+ *  uses — Title / Description (DetailsEditor.svelte:143,148), Licence / Attribution / credit
  *  (RightsEditor.svelte:50,60) — so one field is not named two things across two surfaces. */
 export function targetLabel(target: Exclude<FieldTarget, { kind: "ignore" }>): string {
   if (target.kind === "native") {
     return target.field === "label" ? "Title"
       : target.field === "summary" ? "Description"
-      : target.field === "rights" ? "License"
+      : target.field === "rights" ? "Licence"
       : "Attribution / credit";
   }
   return editLabelOf(target.property) ?? target.property.slice("dcterms:".length);
@@ -866,10 +866,10 @@ function buildObjectPatch(
         const uri = resolveLicense(value);
         // A row-level refusal, per csv-import's precedent: the license is unusable, so say which cell and
         // what a usable one looks like rather than storing a rights statement that is not a URI.
-        if (!uri) return { patch, changes, error: `“${value}” isn’t a license Archie can publish — use a license URL, or one of the names in the license picker` };
+        if (!uri) return { patch, changes, error: `“${value}” isn’t a licence Archie can publish — use the URL of a licence, or one of the names in the licence picker` };
         if (uri === object.rights) break;
         patch.rights = uri;
-        changes.push({ field: "License", ...(object.rights ? { from: object.rights, replaces: true } : {}), to: uri });
+        changes.push({ field: "Licence", ...(object.rights ? { from: object.rights, replaces: true } : {}), to: uri });
         break;
       }
       case "credit": {

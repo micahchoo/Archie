@@ -29,7 +29,7 @@ This works when the menus say **Reading order** and **All items**, and the searc
 
 ## Give credit
 
-Open the pencil of an item, and fill in **Attribution / credit** and **License**. Visitors read both.
+Open the pencil of an item, and fill in **Attribution / credit** and **Licence**. Visitors read both.
 
 For many items at the same time: select **Select**, choose the items, open **More**, and select **Rights…**. To find those that have
 none, choose **No licence** in the menu.

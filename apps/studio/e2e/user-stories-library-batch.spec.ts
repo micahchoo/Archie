@@ -87,19 +87,19 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
   await page.getByRole('button', { name: 'Rights…' }).click();
   const dialog = page.getByRole('dialog', { name: /rights/i });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('checkbox', { name: 'Change license' }).check();
-  await dialog.getByRole('combobox', { name: /License/ }).selectOption({ label: 'CC BY 4.0' });
+  await dialog.getByRole('checkbox', { name: 'Change licence' }).check();
+  await dialog.getByRole('combobox', { name: /Licence/ }).selectOption({ label: 'CC BY 4.0' });
   await dialog.getByRole('checkbox', { name: 'Change attribution' }).check();
   await dialog.getByPlaceholder(/credit/i).fill('Shared credit');
   await dialog.getByRole('button', { name: /Apply/ }).click();
   await expectStored(page, 'Shared credit'); // one save holds both exhibits
   await page.reload();
   await openAbout(page, 'Alpha');
-  await expect(page.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
+  await expect(page.getByRole('combobox', { name: 'Licence' })).toHaveValue(/by/i);
   await expect(page.getByPlaceholder(/credit/i)).toHaveValue('Shared credit');
   await backToLibrary(page);
   await openAbout(page, 'Beta');
-  await expect(page.getByRole('combobox', { name: 'License' })).toHaveValue(/by/i);
+  await expect(page.getByRole('combobox', { name: 'Licence' })).toHaveValue(/by/i);
   await expect(page.getByPlaceholder(/credit/i)).toHaveValue('Shared credit');
   await backToLibrary(page);
   await openAbout(page, 'Gamma');

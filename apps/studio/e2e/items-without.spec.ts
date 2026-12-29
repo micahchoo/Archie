@@ -61,7 +61,7 @@ test("the filter stays while an item is open, and the count follows; the exhibit
   await page.getByRole("button", { name: "More for the selected items" }).click();
   await page.getByRole("menuitem", { name: "Rights…" }).click();
   const dialog = page.getByRole("dialog", { name: "Rights — 1 item" });
-  await dialog.getByRole("combobox", { name: "License" }).selectOption(BY);
+  await dialog.getByRole("combobox", { name: "Licence" }).selectOption(BY);
   await dialog.getByRole("button", { name: "Apply to 1 item" }).click();
   await expect(page.getByText("Every item that visitors see has a licence.")).toBeVisible();
   await expect(page.getByText("1 selected, 1 not shown")).toBeVisible();
@@ -97,12 +97,12 @@ test("Rights of exhibits says that items keep their own, and gives it to those t
   await page.getByRole("button", { name: "Select all (2)" }).click();
   await page.getByRole("button", { name: "Rights…" }).click();
   const dialog = page.getByRole("dialog", { name: "Rights — 2 exhibits" });
-  await expect(dialog.getByText(/^Items keep their own, and visitors do not see the license or credit of an exhibit on its items\.\s+Of the 5 items here, 4 have no license and 5 have no credit\.$/)).toBeVisible();
-  await dialog.getByRole("combobox", { name: "License" }).selectOption({ label: "CC BY-SA 4.0" });
+  await expect(dialog.getByText(/^Items keep their own, and visitors do not see the licence or credit of an exhibit on its items\.\s+Of the 5 items here, 4 have no licence and 5 have no credit\.$/)).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Licence" }).selectOption({ label: "CC BY-SA 4.0" });
   await expect(dialog.getByRole("button", { name: "Apply to 2 exhibits", exact: true })).toBeEnabled();
   await dialog.getByRole("checkbox", { name: "Also give it to the items that have none of their own" }).check();
   await dialog.getByRole("button", { name: "Apply to 2 exhibits and 4 items" }).click();
-  await expect(page.getByText("Changed the license of 2 exhibits, and of 4 of their items that had none.")).toBeVisible();
+  await expect(page.getByText("Changed the licence of 2 exhibits, and of 4 of their items that had none.")).toBeVisible();
   await expect.poll(stored).toEqual([["SA", "SA", "BY", "SA"], ["SA", "SA", "SA"]]);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(stored).toEqual(before);
@@ -117,9 +117,9 @@ test("Rights of items of several exhibits, from All items without a licence", as
   await page.getByRole("button", { name: "Rights…" }).click();
   const dialog = page.getByRole("dialog", { name: "Rights — 3 items" });
   await expect(dialog.getByText(/^Items keep their own/)).toHaveCount(0);
-  await dialog.getByRole("combobox", { name: "License" }).selectOption(BY);
+  await dialog.getByRole("combobox", { name: "Licence" }).selectOption(BY);
   await dialog.getByRole("button", { name: "Apply to 3 items" }).click();
-  await expect(page.getByText("Changed the license of 3 items.")).toBeVisible();
+  await expect(page.getByText("Changed the licence of 3 items.")).toBeVisible();
   await expect(page.getByText(/^Every item that visitors see has a licence/)).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(tiles(page)).toHaveText(["Mill", "Quay", "Mill wheel"]);

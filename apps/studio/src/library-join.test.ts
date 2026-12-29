@@ -224,7 +224,7 @@ describe("details, marks and pictures", () => {
     expect(two).toMatchObject({ summary: "[1](archie:a/#/o/1)", rights: "https://x/by", requiredStatement: { value: "Bo" } });
     expect(plan.joined.meta.exhibits[0]!.summary).toBe("About");
     expect(plan.filled).toEqual([
-      { title: "Item 1", exhibit: "a", item: "1", fields: ["Date Created"] }, { title: "Item 2", exhibit: "a", item: "2", fields: ["description", "license", "credit"] },
+      { title: "Item 1", exhibit: "a", item: "1", fields: ["Date Created"] }, { title: "Item 2", exhibit: "a", item: "2", fields: ["description", "licence", "credit"] },
       { title: "Exhibit a", exhibit: "a", fields: ["description"] },
     ]);
     expect(plan.differs).toEqual([

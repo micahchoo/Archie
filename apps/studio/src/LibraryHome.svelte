@@ -474,7 +474,7 @@
     if (choosing) return onlibrarydetails?.(new Map([...chosen.selection].map((key) => [key, patch])));
     if (!alsoItems) return onbulkrights([...selection], patch);
     const patches = new Map(selectedExhibits.flatMap((e) => e.objects.flatMap((o) => { const fill = patchWhereNone(o, patch); return fill ? [[itemKey(e.slug, o.id), fill] as const] : []; })));
-    const words = ["rights" in patch ? "license" : "", "requiredStatement" in patch ? "credit" : ""].filter(Boolean).join(" and ");
+    const words = ["rights" in patch ? "licence" : "", "requiredStatement" in patch ? "credit" : ""].filter(Boolean).join(" and ");
     return onbulkrights([...selection], patch, { patches, said: `Changed the ${words} of ${selectedCount} ${selectedCount === 1 ? "exhibit" : "exhibits"}, and of ${patches.size} of ${selectedCount === 1 ? "its" : "their"} items that had none.` });
   }
 
