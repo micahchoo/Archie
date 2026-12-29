@@ -143,7 +143,16 @@ export function whyItemFound(im: GalleryImage, query: string, search = searchFor
   const has = (s: Search) => details.find((d) => d.value && s.finds(foldForSearch(d.value)));
   const day = isoDates(dateOf(im)), date = day && search.finds(foldForSearch(day)) ? details.find((d) => d.value.trim() === dateOf(im)) : undefined;
   const hit = has(search) ?? date ?? single.map(has).find(Boolean);
+  if (!hit && search.finds(foldForSearch(im.exhibitTitle))) return null; // the tile has the name of its exhibit already
   return hit ? `${hit.name}: ${excerpt(hit.value, query, 16)}` : "found in its details"; // two lines of about 28 letters each
+}
+
+/** For choosing items: after those that a search finds, all of an exhibit whose name has the words, because no exhibit is on
+ *  the screen then. */
+export function itemsToChoose(images: readonly GalleryImage[], query: string, search: Search): readonly GalleryImage[] {
+  const hits = filterImages(images, query, search), found = new Set(hits);
+  const named = new Set([...new Set(images.map((im) => im.exhibitTitle))].filter((title) => search.finds(foldForSearch(title))));
+  return named.size === 0 ? hits : [...hits, ...images.filter((im) => !found.has(im) && named.has(im.exhibitTitle))];
 }
 
 export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string, number> {

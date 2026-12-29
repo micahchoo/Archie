@@ -90,7 +90,7 @@ describe("a file", () => {
   });
 
   /** The smallest file that Excel would open. `cells` is one row below the header. */
-  async function xlsx(cells: string, styles = "", book = "") {
+  async function xlsx(cells: string, styles = "", book = "", { sheets = "", header = '<x:c t="str"><x:v>File</x:v></x:c><x:c t="str"><x:v>Title</x:v></x:c>' } = {}) {
     const zip = new ZipFilesystem();
     const put = async (path: string, text: string) => {
       const names = path.split("/"), leaf = names.pop()!;
@@ -99,10 +99,10 @@ describe("a file", () => {
       const w = await (await dir.getFile(leaf, { create: true })).writable();
       await w.write(text); await w.close();
     };
-    await put("xl/workbook.xml", `<x:workbook xmlns:x="m" xmlns:r="r">${book}<x:sheets><x:sheet name="Old" state="hidden" r:id="a"/><x:sheet name="List" r:id="b"/></x:sheets></x:workbook>`);
+    await put("xl/workbook.xml", `<x:workbook xmlns:x="m" xmlns:r="r">${book}<x:sheets><x:sheet name="Old" state="hidden" r:id="a"/><x:sheet name="List" r:id="b"/>${sheets}</x:sheets></x:workbook>`);
     await put("xl/_rels/workbook.xml.rels", `<Relationships><Relationship Id="b" Target="/xl/worksheets/two.xml"/></Relationships>`);
     await put("xl/styles.xml", `<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/>${styles}</cellXfs></styleSheet>`);
-    await put("xl/worksheets/two.xml", `<x:worksheet xmlns:x="m"><x:sheetData><x:row><x:c t="str"><x:v>File</x:v></x:c><x:c t="str"><x:v>Title</x:v></x:c></x:row><x:row>${cells}</x:row></x:sheetData></x:worksheet>`);
+    await put("xl/worksheets/two.xml", `<x:worksheet xmlns:x="m"><x:sheetData><x:row>${header}</x:row><x:row>${cells}</x:row></x:sheetData></x:worksheet>`);
     return tableFromFile(file("list.xlsx", zip.toZip()));
   }
   it("says so when the file does not say the order of day and month", async () => {
@@ -112,6 +112,10 @@ describe("a file", () => {
   });
   it("counts from 1904 when the file does, and leaves an error cell empty", async () => {
     expect((await xlsx(`<x:c t="e"><x:v>#REF!</x:v></x:c><x:c s="1"><x:v>17230</x:v></x:c>`, "", `<x:workbookPr date1904="1"/>`)).rows[1]).toEqual(["", "1951-03-05"]);
+  });
+  it("says that there are more sheets when the first one has no list", async () => {
+    await expect(xlsx("", "", "", { header: '<x:c t="str"><x:v>Parish archive</x:v></x:c>', sheets: '<x:sheet name="Photos" r:id="c"/>' }))
+      .rejects.toThrow("The first sheet, “List”, has no list, and this file has 2 sheets. Open it in Excel, go to the sheet with your list, copy the table and paste it here.");
   });
   it("puts a cell in its own column, and joins the pieces of a text", async () => {
     expect((await xlsx(`<x:c r="C2" t="inlineStr"><x:is><x:r><x:t>The </x:t></x:r><x:r><x:t>bell</x:t></x:r><x:rPh><x:t>beru</x:t></x:rPh></x:is></x:c>`)).rows[1]).toEqual(["", "", "The bell"]);
