@@ -389,6 +389,17 @@ describe("an item goes to another exhibit", () => {
     expect(JSON.parse(file("pending-notes.json")!)).toMatchObject({ letters: [{ id: "w2" }], "letters-2": [{ id: "w1" }] });
     expect(lib.meta.exhibits[2]!.summary).toBe(`[all](archie:letters/) [page](archie:letters-2/#/o/page) [film](archie:letters/#/o/film?t=2) [note](archie:letters-2/#/a/${onPage}) [2](archie:letters-2/)`);
   });
+  it("a note on an item that stays does not go along because its words link to one that goes", async () => {
+    const { lib, onFilm } = await library(), dir = (await openExhibitAnnotationsDir("letters"))!;
+    const session = await AnnotationSession.load(dir, () => ada);
+    session.editNote(onFilm, { body: text("[page](archie:letters/#/o/page)") });
+    await session.save(dir, { baseUrl: BASE });
+    await moveContent(PAGE, open(lib));
+    const stays = (await notesOf("letters")).filter((r) => r.logicalId === onFilm);
+    expect(stays.map((r) => r.target)).toEqual(stays.map(() => box("letters", "film")));
+    expect(JSON.stringify(stays.at(-1))).toContain("archie:letters-2/#/o/page");
+    expect((await notesOf("letters-2")).some((r) => r.logicalId === onFilm)).toBe(false);
+  });
   it("keeps a file that an item which stays uses too", async () => {
     const { lib } = await library();
     lib.patchObjects("letters", new Map([["film", { source: "/assets/page-scan.jpg" } as never]]));
