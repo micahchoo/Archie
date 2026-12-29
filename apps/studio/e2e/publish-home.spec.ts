@@ -121,3 +121,30 @@ test("a library opened from a file is asked where it should live, not offered th
   await expect(dialog.locator("[data-home-url]")).toHaveCount(0);
   await expect.poll(() => homesStored(page)).toEqual([]);
 });
+
+test("a website that stops half-way in its folder, after Escape closed the window, says so on the page", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).showDirectoryPicker = async () => {
+      const held = new Promise<void>((go) => { (window as any).go = go; }), make = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (...options) {
+        if (this.name !== "manifest.json") return make.apply(this, options);
+        await held;
+        throw new Error("The disk was taken out.");
+      };
+      return (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true });
+    };
+  });
+  const dialog = await openPublishOnAFork(page, null);
+  await dialog.locator('[data-action="change-home"]').click();
+  await dialog.getByRole("radio", { name: /A folder on this computer/ }).check();
+  await dialog.getByRole("button", { name: "Choose a folder…" }).click();
+  await expect(dialog.getByRole("heading", { name: "Writing your website…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => typeof (window as any).go)).toBe("function");
+  await page.evaluate(() => (window as any).go());
+  await expect(page.getByText(/^Archie couldn't finish your website\. .+/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "That didn't work." })).toBeVisible();
+  expect(await homesStored(page), "the old site is still the home").not.toEqual([]);
+});

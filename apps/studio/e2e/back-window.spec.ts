@@ -200,30 +200,56 @@ test("Back does not stop an import that runs", async ({ page }) => {
   await expect(page.getByRole("dialog").getByText(/2 (exhibits|of 2)/).first()).toBeVisible(); // both came: nothing was cancelled
 });
 
-test("Back does not hide a copy that is being made, and its end is said", async ({ page }) => {
-  await page.addInitScript(() => { delete (window as any).showSaveFilePicker; }); // a save is then a download
-  await page.goto("/studio/");
-  await newExhibit(page);
-  await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
-  await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
-  await openExport(page);
-  const dialog = page.getByRole("dialog"), work = dialog.getByRole("button", { name: "Saving…" });
-  await dialog.getByText("Work on it together").click();
-  await expect(dialog.getByRole("button", { name: "Save copy" })).toBeEnabled();
-  await page.evaluate(() => { // a large library takes long to read
-    const { getFile } = FileSystemFileHandle.prototype, held = new Promise<void>((go) => { (window as any).go = go; });
-    FileSystemFileHandle.prototype.getFile = async function () { await held; return getFile.call(this); };
+for (const way of ["Back", "Escape"] as const) {
+  test(`a copy that is being made goes on when ${way} closes its window, and the page says how it ended`, async ({ page }) => {
+    await page.addInitScript(() => { delete (window as any).showSaveFilePicker; }); // a save is then a download
+    await page.goto("/studio/");
+    await newExhibit(page);
+    await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
+    await page.getByRole("button", { name: /Create exhibit/ }).click();
+    await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
+    const dialog = page.getByRole("dialog"), work = dialog.getByRole("button", { name: "Saving…" }), show = page.getByRole("button", { name: "Show", exact: true });
+    const close = async () => { await (way === "Back" ? page.goBack() : page.keyboard.press("Escape")); await expect(dialog).toHaveCount(0); };
+    await openExport(page);
+    await dialog.getByText("Work on it together").click();
+    await expect(dialog.getByRole("button", { name: "Save copy" })).toBeEnabled();
+    await page.evaluate(() => { // a large library takes long to read
+      const { getFile } = FileSystemFileHandle.prototype, held = new Promise<void>((go) => { (window as any).go = go; });
+      FileSystemFileHandle.prototype.getFile = async function () { await held; return getFile.call(this); };
+      const make = URL.createObjectURL;
+      URL.createObjectURL = (of) => { if ((window as any).breaks) throw new Error("There is no space for the file."); return make(of); };
+      (window as any).breaks = true;
+    });
+    await dialog.getByRole("button", { name: "Save copy" }).click();
+    await expect(work).toBeVisible();
+    await close();
+    // The button leads back to the work, and not to the first question.
+    await openExport(page);
+    await expect(work).toBeVisible();
+    await close();
+    await page.evaluate(() => (window as any).go());
+    await expect(page.getByText("Archie couldn't save your copy. There is no space for the file.")).toBeVisible();
+    await show.click();
+    await expect(dialog.getByText("There is no space for the file.")).toBeVisible();
+    await expect(show).toHaveCount(0);
+
+    await page.evaluate(() => {
+      const { getFile } = FileSystemFileHandle.prototype, held = new Promise<void>((go) => { (window as any).go = go; });
+      FileSystemFileHandle.prototype.getFile = async function () { await held; return getFile.call(this); };
+      (window as any).breaks = false;
+    });
+    await dialog.getByRole("button", { name: "Save copy" }).click();
+    await expect(work).toBeVisible();
+    await close();
+    const file = page.waitForEvent("download");
+    await page.evaluate(() => (window as any).go());
+    await file;
+    await expect(page.getByText("Your copy is saved.", { exact: true })).toBeVisible();
+    await show.click();
+    await expect(dialog.getByRole("heading", { name: "Your working copy is saved." })).toBeVisible();
+    // It was seen. The next export begins at the start.
+    await page.keyboard.press("Escape");
+    await openExport(page);
+    await expect(dialog.getByRole("heading", { name: "Export a copy" })).toBeVisible();
   });
-  await dialog.getByRole("button", { name: "Save copy" }).click();
-  await expect(work).toBeVisible();
-  await page.goBack();
-  await expect.poll(() => page.evaluate(() => history.state.step)).toBe(1);
-  await expect(work).toBeVisible();
-  const file = page.waitForEvent("download");
-  await page.evaluate(() => (window as any).go());
-  await file;
-  await expect(dialog.getByRole("heading", { name: "Your working copy is saved." })).toBeVisible();
-  await page.goBack();
-  await expect(dialog).toHaveCount(0);
-});
+}

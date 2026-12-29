@@ -321,6 +321,8 @@
   const AboutPageLazy = lazyComponent(() => import("./AboutPage.svelte"));
   // The Publish surface loads alongside the publish flows (ensurePub) — it only renders under {#if pub}.
   // ONE component now (Archie-1921 — PublishDialog + the Publish wizard merged into one scrimmed surface).
+  /** How a publish or an export ended after its window was closed. */
+  let publishEnded = $state<{ message: string; ok: boolean } | null>(null);
   const PublishLazy = lazyComponent(() => import("./Publish.svelte"));
   const PreviewDialogLazy = lazyComponent(() => import("./PreviewDialog.svelte"));
   // CmdK (⌘K cite palette — text Search + image Browse in one surface) loads on first open (rare at startup).
@@ -2425,7 +2427,7 @@
       vs.currentSlug = lib.meta.exhibits[0]!.slug;
       vs.view = "library";
       pendingNotes = [];
-      messages.forget();
+      messages.forget(); publishEnded = null;
       void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); // a save of the old ones may have waited for the change-over
       signalLibraryChanged();
       focusHeading();
@@ -2647,6 +2649,11 @@
 {#snippet freeSpace()}{@render unusedMedia(false)}{/snippet}
 {#snippet unusedMediaRow()}{@render unusedMedia(true)}{/snippet}
 {#if freeing && FreeSpaceDialogLazy.current}<FreeSpaceDialogLazy.current offer={freeing} space={librarySpace} onclose={() => (freeing = null)} />{/if}
+{#if publishEnded}
+  <div class="status-strip elsewhere" class:problem={!publishEnded.ok} role="status">
+    <ImportNote message={publishEnded.message} ok={publishEnded.ok} act="Show" onopen={() => pub?.reopen()} ondismiss={() => (publishEnded = null)} />
+  </div>
+{/if}
 {#each messages.elsewhere as said (said.slug)}
   {@const exhibit = lib.meta.exhibits.find((e) => e.slug === said.slug)}
   <div class="status-strip elsewhere" class:problem={!said.ok} role="status">
@@ -3097,7 +3104,7 @@
        PublishDialog was before the merge. -->
   <PublishLazy.current
     open={p.open}
-    onclose={() => p.close()}
+    onclose={() => p.close()} onended={(end) => (publishEnded = end)}
     onfolder={p.localPublishFolder}
     ondownload={p.download}
     ondownloadvisitors={p.downloadForVisitors}
