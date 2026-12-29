@@ -25,7 +25,7 @@ type Page = Awaited<ReturnType<typeof start>>;
 const told: string[] = [];
 let rest: () => Promise<unknown> = () => Promise.resolve();
 /** A page of Studio over the two disks. `alive` is asked before each change of one. */
-async function start(disk: Filesystem, alive: (change: string) => void) {
+async function start(disk: Filesystem, alive: (change: string) => void | Promise<void>) {
   await rest(); // the disks are globals: a page before this one may not write to these
   vi.resetModules();
   stubStore(watchedFs(disk, alive));
@@ -211,4 +211,123 @@ it("a library that is taken off its folder stays off it", async () => {
   expect(next.store.binding).toEqual({ kind: "unbound" });
   await next.store.autosaveToFolder();
   expect(await inFolder()).toBe(asText(BEFORE));
+});
+
+const LINK = "archie.activeBinding.v1", FILE = "archie-demo-project/.linked-copy.json";
+const tokenIn = async (fs: Filesystem) => (await import("./mirror-stamp.js")).readMirrorToken(fs);
+
+it("a token stands for one content: what comes after a save that a crash cut off gets a new one", async () => {
+  let known = 0;
+  await atEachMoment((p) => p.edit({ ...BEFORE, title: "A one" }), async (disk, at) => {
+    const seen = await tokenIn(folder), had = await inFolder(); // another computer opens the folder now, and knows this token
+    const page = await start(disk, always);
+    await page.edit({ ...page.meta!, title: "A two" });
+    expect([page.store.error, page.says(), await inFolder()], at).toEqual([null, "saved", asText({ ...BEFORE, title: "A two" })]);
+    expect(await tokenIn(folder), at).not.toBe(seen);
+    if (had.includes("A one") && seen !== await tokenIn(folder0)) known++;
+  });
+  expect(known).toBeGreaterThan(0);
+});
+
+it("what Studio stores of itself at a start is no edit: the folder stays as it is, also for another computer", async () => {
+  const changes: string[] = [];
+  const page = await start(store0, (change) => { changes.push(change); });
+  const { bootLibrary } = await import("./library-boot.js");
+  const { saveLibraryMeta, openExhibitStructureDir } = await import("./store.js");
+  let shown = page.meta as unknown;
+  const example = { id: "ex-new", slug: "new", title: "A new example", objects: [item("N")], seedVersion: "2" };
+  expect(await bootLibrary({ defaults: [example as never], install: (m) => { shown = m; }, persist: async () => { await saveLibraryMeta(shown as never); return true; } })).toBeNull();
+  expect(changes).toContain("fill archie-demo-project/library.json");
+  const { createStructureSession } = await import("./structure-session.svelte.js");
+  const { enqueueSave } = await import("./save-queue.svelte.js");
+  const sections = createStructureSession({ enabled: () => true, openStructDir: openExhibitStructureDir, isTemplate: () => false, author: () => "me" as never, enqueue: enqueueSave } as never);
+  await sections.ensureLoaded("a", "ex-a", [{ id: "s1", title: "One", objectId: "A1", prose: "" }] as never);
+  await vi.waitFor(() => expect(changes.some((c) => c.startsWith("fill archie-demo-project/exhibits/a/structure/"))).toBe(true));
+  expect(page.says()).toBe("saved");
+  changes.length = 0;
+  const next = await start(store0, (change) => { changes.push(change); });
+  await next.store.autosaveToFolder();
+  expect([next.says(), changes]).toEqual(["saved", []]);
+  await next.edit({ ...BEFORE, title: "Mine" }); // and an edit is one
+  expect(await inFolder()).toContain("Mine");
+});
+
+/** What an older Archie leaves: it writes the fields that it knows, and only in localStorage. */
+function olderWrote(change: (record: Record<string, unknown>) => Record<string, unknown> | null) {
+  const { noted: _new, nextToken: _next, ...record } = JSON.parse(local.get(LINK) ?? "{}") as Record<string, unknown>;
+  const next = change(record);
+  if (next) local.set(LINK, JSON.stringify(next)); else local.delete(LINK);
+}
+it.each<[string, (r: Record<string, unknown>) => Record<string, unknown> | null, string | null]>([
+  ["edited, and did not reach the folder", ({ saved: _s, ...r }) => r, "F"],
+  ["linked another folder", (r) => ({ ...r, name: "Two", handleKey: "two" }), "Two"],
+  ["took the library off its folder", () => null, null],
+])("an older Archie ran in between and %s: the next start believes that, and not its \u201csaved\u201d", async (_what, change, name) => {
+  await start(store0, always);
+  await rest();
+  olderWrote(change);
+  const page = await start(store0, always);
+  expect([page.store.binding.name ?? null, page.store.dirty && page.store.binding.kind === "folder"]).toEqual([name, name !== null]);
+  await page.edit({ ...BEFORE, title: "Later" });
+  expect((await inFolder()).includes("Later")).toBe(name !== null);
+  await rest();
+  const last = await start(store0, always); // from now on the file counts again
+  expect([last.store.binding.name ?? null, last.store.binding.saved ?? false]).toEqual([name, name !== null]);
+});
+
+it("an older Archie saved the folder in between: no question, and the folder gets the next edit", async () => {
+  const { writeMirrorToken } = await import("./mirror-stamp.js");
+  await writeMirrorToken(folder, "token-of-old");
+  olderWrote((r) => ({ ...r, mirrorToken: "token-of-old", saved: true }));
+  const page = await start(store0, always);
+  expect(page.store.dirty).toBe(true); // it could have lost its own note in a crash
+  await page.edit({ ...BEFORE, title: "Later" });
+  expect([page.store.error, page.says(), await inFolder()]).toEqual([null, "saved", asText({ ...BEFORE, title: "Later" })]);
+});
+
+it("a note that the store never finishes does not hold the library, and the next start does not believe the file", async () => {
+  let hangs = true;
+  const page = await start(store0, (change) => (hangs && change === `fill ${FILE}` ? new Promise(() => {}) : undefined));
+  const began = performance.now();
+  await page.edit({ ...BEFORE, title: "One" });
+  await page.edit({ ...BEFORE, title: "Two" });
+  expect(performance.now() - began).toBeLessThan(5_000); // it waited once
+  expect([page.says(), await inFolder()]).toEqual(["saved", asText({ ...BEFORE, title: "Two" })]);
+  rest = () => Promise.resolve();
+  hangs = false;
+  const next = await start(store0, always);
+  expect([next.meta!.title, next.says()]).toEqual(["Two", "saving"]);
+  await next.store.autosaveToFolder();
+  expect([next.store.error, next.says()]).toEqual([null, "saved"]);
+  await rest();
+  expect((await start(store0, always)).says()).toBe("saved");
+});
+
+it("a note that comes late counts again", async () => {
+  let go = () => {};
+  const page = await start(store0, (change) => (change === `fill ${FILE}` ? new Promise<void>((done) => { go = done; }) : undefined));
+  await page.edit({ ...BEFORE, title: "One" });
+  const all = setInterval(() => go(), 1);
+  await vi.waitFor(() => expect(local.get("archie.linkNoted.v1")).toBe("linked"));
+  await rest();
+  clearInterval(all);
+  expect((await start(store0, always)).says()).toBe("saved");
+});
+
+it("a library that is saved as a file stays saved after the update, until an edit", async () => {
+  store0 = new MemoryFilesystem(); local = stubLocalStorage(new Map());
+  await (await start(store0, always)).edit(BEFORE);
+  await rest();
+  local.set(LINK, JSON.stringify({ kind: "file", name: "L.archie.zip", saved: true })); // an older Archie wrote this
+  for (const _start of [1, 2]) {
+    const page = await start(store0, always);
+    expect(page.says()).toBe("saved");
+    await rest();
+  }
+  const page = await start(store0, always);
+  const before = new Map(local);
+  await page.edit({ ...BEFORE, title: "Not in the file" });
+  await rest();
+  local = stubLocalStorage(before); // the browser was killed
+  expect((await start(store0, always)).store.dirty).toBe(true);
 });

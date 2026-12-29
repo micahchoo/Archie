@@ -327,7 +327,7 @@ it("a folder that is closed during its write is not called saved", async () => {
   release();
   await autosave;
   expect(pc.store.binding).toEqual({ kind: "unbound" });
-  expect(storage.size).toBe(1); // Recents. No binding came back.
+  expect(storage.has("archie.activeBinding.v1")).toBe(false); // no binding came back
   expect(pc.store.error).toBeNull();
 });
 

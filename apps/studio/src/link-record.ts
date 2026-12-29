@@ -9,16 +9,25 @@
 // (resident-store.ts asks before each one). When it cannot be written it is removed, because no file means "not known",
 // and Studio then writes the folder again. SQLite does the same with its journal: it is on the disk before the page is.
 //
+// An older Archie knows only localStorage. When it ran in between, what it left there is newer than this file. A second
+// key shows that: `NOTED_KEY` says how this version left the record, and an older one does not know the key.
+//
 // A save of the folder ends in the folder, so a kill can fall between its stamp and this file. The file therefore has
 // the token of the NEXT save from the moment that the copy is behind, and a folder with either token is as we left it.
 import type { Binding } from "@render/core";
 import { newMirrorToken } from "./mirror-stamp.js";
 import { openLibraryId } from "./open-library.js";
+import { readJson, safeGet, safeRemove, safeSet } from "./persisted.js";
 import { residentProjectDir, watchLibrary } from "./resident-store.js";
 import { mayPersist } from "./save-queue.svelte.js";
 
 /** Its name begins with a dot, so nobody takes a store with only this file for one with work in it. */
 export const LINK_FILE = ".linked-copy.json";
+const BINDING_KEY = "archie.activeBinding.v1", NOTED_KEY = "archie.linkNoted.v1";
+/** How this version left the record. `file-stuck`: the file did not get what the record says. */
+type Noted = "linked" | "unlinked" | "file-stuck";
+/** The library never waits longer than this for the file. */
+const FILE_ANSWERS_MS = 2_000;
 
 /** Something the author deleted that the bound folder may still have. No `objId` = the whole exhibit. */
 export interface Removal { slug: string; objId?: string; assetName?: string; originalName?: string }
@@ -51,12 +60,45 @@ export function linkIn(b: StoredBinding | null): StoredBinding | null {
   };
 }
 
+/** What localStorage says, or null when that is no link. Every tab reads this one. */
+export const lastLink = (): StoredBinding | null => linkIn(readJson<StoredBinding>(BINDING_KEY));
+/** `noted` is in the record so that a record of an older version, which has it not, is known as one. */
+function setLastLink(next: StoredBinding): void {
+  const noted: Noted = isStuck ? "file-stuck" : next.kind === "unbound" ? "unlinked" : "linked";
+  if (next.kind === "unbound") safeRemove(BINDING_KEY);
+  else if (!safeSet(BINDING_KEY, JSON.stringify({ ...next, noted: true }))) {
+    // Without the removals: files then stay in the folder, but what is known of the folder is right.
+    const { removals, ...rest } = next;
+    if (!removals || !safeSet(BINDING_KEY, JSON.stringify({ ...rest, noted: true }))) return;
+  }
+  if (noted !== "unlinked" || safeGet(NOTED_KEY) !== null) safeSet(NOTED_KEY, noted);
+}
+/** True when localStorage is newer than the file: an older Archie wrote it since, or the file did not take the last note.
+ *  A record that a killed browser put back is no such one: it took the second key back with it. */
+function recordIsNewer(): boolean {
+  const noted = safeGet(NOTED_KEY) as Noted | null;
+  if (noted === null) return false;
+  const record = readJson<{ noted?: boolean }>(BINDING_KEY);
+  return noted === "file-stuck" || (record === null ? noted !== "unlinked" : record.noted !== true);
+}
+/** What to believe at a start. Of a folder that only localStorage knows, nobody can say that it has every change. A saved
+ *  file is not written without a click, so to doubt it would only be a false alarm at each start. */
+function believed(text: string | null): StoredBinding | null {
+  const last = lastLink(), isOfThis = last !== null && last.kind !== "unbound" && (last.library ?? null) === library;
+  if (text !== null && !recordIsNewer()) try { return linkIn(JSON.parse(text) as StoredBinding | null); } catch { return null; }
+  if (last === null) return text === null ? null : { kind: "unbound" };
+  if (!isOfThis || (text === null && last.kind === "folder")) return null;
+  const { saved, ...rest } = last;
+  return saved && last.kind === "file" ? last : rest;
+}
+
 /** The library that the rest is about. A page can open another one, whose directory has no link yet. */
 let library: string | null | undefined;
 let link: StoredBinding | null = null; // what the file must say. Null: nothing is known
 let held: string | null | undefined; // the text of the file. Null: there is none. Undefined: not looked yet
 let isNews = true; // an "unbound" says more than no file does
 let tail: Promise<unknown> = Promise.resolve();
+let isStuck = false; // the file does not answer
 
 async function fileText(): Promise<string | null> {
   try {
@@ -71,7 +113,7 @@ async function look(): Promise<void> {
   if (library === id || id !== openLibraryId()) return; // a link that was kept meanwhile is newer
   library = id;
   held = text;
-  try { link = text === null ? null : linkIn(JSON.parse(text) as StoredBinding | null); } catch { link = null; }
+  link = believed(text);
 }
 async function write(): Promise<void> {
   if (link === null || library !== openLibraryId() || !mayPersist()) return;
@@ -98,16 +140,39 @@ const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
   return run;
 };
 
+/** Wait until the file has what was asked, but not for ever: the library comes first. From then on the record says that
+ *  the file cannot be believed, until it answers again. */
+async function inTime(job: Promise<unknown>): Promise<void> {
+  if (isStuck) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const isLate = await Promise.race([job.then(() => false, () => false), new Promise<boolean>((done) => { timer = setTimeout(() => done(true), FILE_ANSWERS_MS); })]);
+  clearTimeout(timer);
+  if (!isLate || isStuck) return;
+  console.warn("[link] the browser's store does not answer about the linked copy");
+  isStuck = true;
+  if (library !== openLibraryId()) { library = openLibraryId(); link = null; } // it was never read
+  again();
+  void tail.then(() => { isStuck = false; again(); });
+}
+/** The record as it is, with what is known of the file now. */
+function again(): void { const last = link ?? lastLink(); if (last && mayPersist()) setLastLink(last); }
+
 /** The link as the last page left it, with what this one has changed. Null: this library has no record of one. */
-export const storedLink = (): Promise<StoredBinding | null> => inTurn(async () => { await look(); return link; });
+export const storedLink = async (): Promise<StoredBinding | null> => { await inTime(inTurn(look)); return link; };
 
 /** The same at once, or undefined while the file was not looked at. A start finds its library long before it asks this. */
 export const linkSoFar = (): StoredBinding | null | undefined => (library === openLibraryId() ? link : undefined);
 
-/** Keep `next` as the link of the library that is open. `wasLinked`: false = as far as the caller knows there was none, so
- *  a store without this file needs none now. Resolves when the store has it. */
-export function keepLink(next: StoredBinding, wasLinked = true): Promise<void> {
-  const id = openLibraryId();
+/** True when both places have this link. */
+export function isKept(it: StoredBinding | null): boolean {
+  const linked = it?.kind === "unbound" ? null : it;
+  return !recordIsNewer() && JSON.stringify(linked) === JSON.stringify(lastLink()) && (linked === null || held !== null);
+}
+
+/** Keep `next` as the link of the library that is open. Resolves when the store has it. */
+export function keepLink(next: StoredBinding): Promise<void> {
+  const id = openLibraryId(), wasLinked = safeGet(BINDING_KEY) !== null; // without one, a store with no file needs none
+  setLastLink(next);
   if (library !== id) { library = id; held = undefined; }
   link = next;
   isNews = wasLinked;
@@ -122,7 +187,7 @@ watchLibrary({
   opened: () => { void inTurn(look); },
   async beforeChange(isContent) {
     if (isContent) {
-      await inTurn(look);
+      await inTime(inTurn(look));
       onChange();
       // At a start the store changes before anybody has the link (library-boot.ts).
       if (link?.saved && library === openLibraryId()) {
@@ -130,9 +195,9 @@ watchLibrary({
         void keepLink({ ...behind, ...(behind.kind === "folder" ? { nextToken: newMirrorToken() } : {}) });
       }
     }
-    await tail;
+    await inTime(tail);
   },
 });
 
 /** Test seam: a page that has read nothing yet. */
-export function forgetLinkForTests(): void { library = undefined; held = undefined; link = null; tail = Promise.resolve(); onChange = () => {}; }
+export function forgetLinkForTests(): void { library = undefined; held = undefined; link = null; tail = Promise.resolve(); isStuck = false; onChange = () => {}; }
