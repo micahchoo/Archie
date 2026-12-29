@@ -1,5 +1,5 @@
 // The help at a text says which signs make a heading, a list or a link.
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative, writeSection } from "./narrative-page.js";
 
@@ -53,4 +53,33 @@ test("on a phone the examples lie over the page, and the text keeps its room", a
   expect(await room()).toEqual(before);
   // The words, the place of the note and the reading come first.
   expect((await format.boundingBox())!.y).toBeGreaterThan((await comment(page).boundingBox())!.y + (await comment(page).boundingBox())!.height + 40);
+});
+
+test.describe("with a finger", () => {
+  const { defaultBrowserType: _, ...PIXEL } = devices["Pixel 7"];
+  test.use(PIXEL);
+  test("Back closes the examples, and then the window that they lie on", async ({ page }) => {
+    await newNote(page);
+    await comment(page).fill("A note");
+    const here = await page.evaluate(() => location.hash), format = page.getByRole("button", { name: "Format", exact: true });
+    await format.tap();
+    await expect(help(page)).toBeVisible();
+    await page.goBack();
+    await expect(help(page)).toBeHidden();
+    await expect(comment(page)).toHaveValue("A note");
+    expect(await page.evaluate(() => location.hash)).toBe(here);
+
+    await page.getByRole("button", { name: /Manage readings|New reading/i }).first().tap();
+    const readings = page.getByRole("dialog").filter({ hasText: "New reading" });
+    await readings.getByRole("textbox", { name: "New reading" }).fill("Sceptic");
+    await readings.getByRole("button", { name: "Add", exact: true }).tap();
+    await readings.getByRole("button", { name: "Format", exact: true }).tap();
+    await expect(help(page)).toBeVisible();
+    await page.goBack();
+    await expect(help(page)).toBeHidden();
+    await expect(readings).toBeVisible();
+    await page.goBack();
+    await expect(readings).toHaveCount(0);
+    expect(await page.evaluate(() => location.hash)).toBe(here);
+  });
 });

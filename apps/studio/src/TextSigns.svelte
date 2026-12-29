@@ -6,17 +6,21 @@
    * @constraint takes one line, and its examples lie over the page: they take no room from the text
    */
   // A field for text is plain, so it says which signs make a heading, a list or a link.
+  import { untrack } from "svelte";
+  import { nextModalityId, registerFloater } from "./modality.svelte";
   import { TEXT_SIGNS } from "./text-signs.js";
   let { short = false }: { short?: boolean } = $props();
   const uid = $props.id();
   let open = $state(false);
   let examples = $state<HTMLElement | null>(null);
+  // Known to Studio as a menu is, so the Back of a phone closes the examples and not what is under them.
+  $effect(() => { if (open) return untrack(() => registerFloater({ id: nextModalityId(), close: () => examples?.hidePopover() })); });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (the browser closes the examples at Esc, and the note behind them stays) -->
 <div class="signs" onkeydown={(e) => { if (e.key === "Escape" && examples?.matches(":popover-open")) e.stopPropagation(); }}>
   <button type="button" popovertarget="{uid}-signs" aria-expanded={open} title="Signs that make a heading, a list or a link"><b>Format</b> <span aria-hidden="true"><code>## heading</code>{#if !short} <code>- list</code> <code>[link](…)</code>{/if}</span></button>
-  <div bind:this={examples} popover id="{uid}-signs" role="dialog" aria-labelledby="{uid}-name" ontoggle={(e) => (open = e.newState === "open")}>
+  <div bind:this={examples} popover id="{uid}-signs" role="dialog" aria-labelledby="{uid}-name" onbeforetoggle={(e) => (open = e.newState === "open")}>
     <p id="{uid}-name">Type these signs in the text. Visitors see the format.</p>
     <dl>{#each TEXT_SIGNS as { typed, makes } (typed)}<div><dt><code>{typed}</code></dt><dd>{makes}</dd></div>{/each}</dl>
     <button type="button" class="btn btn-ghost" popovertarget="{uid}-signs" popovertargetaction="hide">Close</button>

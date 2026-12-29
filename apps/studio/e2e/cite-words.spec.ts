@@ -54,3 +54,18 @@ test("Cite makes the selected words the link, in a note and in a section", async
   await page.keyboard.press("Control+z");
   await expect(passage).toHaveText("Seen from elsewhere too");
 });
+
+test("the selected words are still the link when the list comes late", async ({ page }) => {
+  let come = () => {};
+  const late = new Promise<void>((resolve) => { come = resolve; });
+  await page.route(/cmdk-entry/, async (route) => { await late; await route.continue(); });
+  await page.reload();
+  await newNote(page);
+  await comment(page).fill("Known from elsewhere too");
+  await comment(page).evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(11, 20); });
+  await page.locator(".note-editor-region").getByRole("button", { name: /Cite/ }).click(); // the field loses the focus
+  await expect(page.getByRole("dialog", { name: "Cite a note or exhibit" })).toHaveCount(0);
+  come();
+  await pick(page, "article");
+  await expect(comment(page)).toHaveValue(/^Known from \[elsewhere\]\(archie:[^)]+\) too$/);
+});
