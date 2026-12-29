@@ -46,6 +46,22 @@ at full quality.
   A save has a stamp (`.archie-mirror.json`), and a website has `history: "present"`. A folder with a reader and
   neither of the two is a website from an older Archie, which can lie over a save. Studio writes nothing there.
 
+## Hidden items
+
+An author can hide an item from visitors. "What a visitor can see" then leaves it out, by one rule before the publish
+begins: `publicLibrary` in `publish/public-library.ts`. What comes after that rule never sees the item, so a new kind
+of file cannot show it. `publish/hidden-item.test.ts` and Studio's `hidden-item-copies.test.ts` search every file of
+every public copy for its words and its picture.
+
+- Its notes go with it. A link to it becomes plain text. A section about it stays, without a picture. The next item
+  gives the cover.
+- A save, a working copy (`.archie.zip`) and a deposit keep the item, with its mark. They are not for the public.
+- The rule works on the next publish. Copies from before keep the item until they are made again.
+- Words that the author wrote about the item somewhere else stay: a title, a story, the text of a reading.
+- It is not the same as an `unlisted` exhibit, which opens for anyone who has its address.
+
+`publishLibrary` does not call the rule yet. Until it does, nothing on the screen may offer to hide an item.
+
 ## Rejected
 
 - **Ask the author at each publish.** Nobody expects the old text to go out, so there is nothing to ask. WordPress,
