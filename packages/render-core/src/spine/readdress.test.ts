@@ -144,6 +144,11 @@ describe("readdressText", () => {
     const both: Move[] = [...rename, { from: { slug: "letters", objectId: "page" }, to: { slug: "maps" } }];
     expect(readdressText("[1](archie:letters/) [2](archie:letters/#/o/page)", both, nowhere)).toBe("[1](archie:post/) [2](archie:maps/#/o/page)");
   });
+  it("there and back again leaves a link that was typed by hand as it was", () => {
+    const md = "[a](archie:letters) [b](archie:letters/#/o/page?t=1)";
+    expect(readdressText(md, rename, nowhere)).toBe(md.replaceAll("letters", "post"));
+    expect(readdressText(readdressText(md, rename, nowhere), back, nowhere)).toBe(md);
+  });
   it("leaves words, other links and broken links as they are", () => {
     const md = "archie:letters/ is no link. [w](https://x.test/letters/) [b](archie:letters/#/zz) [e](archie:) letters";
     expect(readdressText(md, rename, nowhere)).toBe(md);
