@@ -130,6 +130,23 @@ describe("a search in the gallery", () => {
     expect(said()).toEqual(["No “xylophone” in the titles, texts, details and notes of this library."]);
     expect(answers.asked).toBe(1);
   });
+  it("tells a screen reader what it found, and that it found nothing, in a status that is there before", async () => {
+    answers.words = [whole];
+    open("");
+    const told = one('.told[role="status"]');
+    expect(told.textContent).toBe("");
+    type("input.search", "zeppelin");
+    expect(told.textContent).toBe("Looking in the notes…");
+    await arrive();
+    expect(told.textContent).toBe("Notes 1");
+    type("input.search", "came");
+    expect(told.textContent).toBe("Texts 1");
+    type("input.search", "xylophone");
+    expect(told.textContent).toBe("No “xylophone” in the titles, texts, details and notes of this library.");
+    type("input.search", "");
+    expect(told.textContent).toBe("");
+    expect(one(".told").isConnected && told.isConnected).toBe(true);
+  });
   it("says that the notes did not come, never that nothing was found, and can try again", async () => {
     answers.words = [{ state: "failed", items: [], exhibits: [] }, whole];
     open("zeppelin");
@@ -306,7 +323,7 @@ describe("what the finder says of its results", () => {
     type(".finder-input", "star");
     expect(all(".locus-reading").map((r) => r.textContent!.trim())).toEqual(["General notes", "Cipher"]);
     type(".finder-input", "zeppelin");
-    expect(one(".finder-count").textContent).toBe(""); // the sentence below says it
+    expect(all('[role="status"]').map((s) => s.textContent).filter(Boolean)).toEqual(["No notes match “zeppelin”."]);
   });
 
   it("no reading where the exhibit has none", () => {
