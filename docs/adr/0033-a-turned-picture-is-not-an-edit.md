@@ -17,7 +17,8 @@ with it. The first form made a new version of each note. Two things were wrong w
    and the part that every version of a section shows. It adds no version. `rev`, `parent`, author and date stay.
 2. **A shape that cannot be turned stops the act before any change**, also when only an old or a deleted version has it.
    The message names the note. Archie draws boxes and outlines, and both can be turned. A `<path>` and a shape with a
-   `transform` come with imported notes, and they are turned too. `<text>` and damaged numbers are not.
+   `transform` come with imported notes, and they are turned too. `<text>` and damaged numbers are not: the message says to
+   add the picture again as a new item.
 3. **The item keeps how many quarters it was turned** to the right (`turned`, 1 to 3; absent = 0). A join takes the
    difference between the two copies and turns the places that come (`pictureTurns` in `geometry/turn.ts`).
 4. **`turning.json` in the library's directory says before the first change what every place will be**, by `rev`. After

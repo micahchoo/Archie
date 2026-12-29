@@ -274,7 +274,7 @@ describe("what it does not do changes nothing", () => {
     expect(p.acts).toEqual([]);
     expect(await record()).toBeNull();
   };
-  it("a shape that cannot be turned", () => same("text", (p) => void p.wire.createNote({ target: TEXT, body: [{ type: "TextualBody", value: "odd one" }] }), "“odd one”"));
+  it("a shape that cannot be turned", () => same("text", (p) => void p.wire.createNote({ target: TEXT, body: [{ type: "TextualBody", value: "odd one" }] }), "the shape of the note “odd one”. To turn the picture, add it again as a new item."));
   it("a shape that an earlier version had", () => same("old", (p) => {
     const id = p.wire.createNote({ target: TEXT, body: [{ type: "TextualBody", value: "was odd" }] });
     p.wire.editNote(id, { target: box(1, 1, 1, 1) });

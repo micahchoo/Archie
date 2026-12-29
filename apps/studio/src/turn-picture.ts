@@ -156,7 +156,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
   /** What has to change with the picture, or why it cannot. */
   function plan(slug: string, id: string, width: number, height: number, quarter: Quarter): Pick<Turning, "places" | "starts" | "sections"> | string {
     const canvas = canvasIdFor(deps.baseUrl, slug, id), places: Turning["places"] = {}, starts: Turning["starts"] = {}, sections: Turning["sections"] = {};
-    const { session } = deps.session, no = (what: string) => `The picture was not turned: Archie can't turn ${what}.`;
+    const { session } = deps.session, no = (what: string) => `The picture was not turned: Archie can't turn ${what}. To turn the picture, add it again as a new item. The notes stay with this one.`;
     if (session.loadCorruption.length > 0) return UNREAD;
     const ofId = new Map<LogicalId, string>(session.notes().map((r) => [r.logicalId, wordsOf(r)]));
     for (const r of session.entries) {
