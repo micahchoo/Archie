@@ -140,12 +140,24 @@ interface LibraryWatch {
 let watch: LibraryWatch | null = null;
 export function watchLibrary(by: LibraryWatch): void { watch = by; }
 const CONTENT = /^(?:library\.json$|(?:exhibits\/[^/]+\/)?(?:annotations|structure)(?:\/|$))/;
-function libraryDir(dir: FsDirectory, path = ""): FsDirectory {
+// What Studio stores of itself, with no change to the person's work, is no reason to write their linked folder: it would
+// take the folder from another computer that is working in it. Such a write gets the same care, but is no content.
+let isOwnWrite = false;
+/** For a start, before anybody can edit: all that `write` stores is Studio's own, such as the examples of a new version. */
+export async function asNoEdit<T>(write: () => Promise<T>): Promise<T> {
+  isOwnWrite = true;
+  try { return await write(); } finally { isOwnWrite = false; }
+}
+const ownWriters = new WeakMap<FsDirectory, () => FsDirectory>();
+/** `dir` of the library, for a write of Studio's own while the person may be working. */
+export const noEditDir = (dir: FsDirectory): FsDirectory => ownWriters.get(dir)?.() ?? dir;
+
+function libraryDir(dir: FsDirectory, path = "", isOwn = false): FsDirectory {
   // The names with a dot are Archie's notes about the library. One of them is what the watch itself writes.
-  const asked = (name: string): Promise<void> | undefined => (name.startsWith(".") ? undefined : watch?.beforeChange(CONTENT.test(path + name)));
-  return {
+  const asked = (name: string): Promise<void> | undefined => (name.startsWith(".") ? undefined : watch?.beforeChange(!isOwn && !isOwnWrite && CONTENT.test(path + name)));
+  const watched: FsDirectory = {
     entries: () => dir.entries(),
-    getDirectory: async (name, opts) => libraryDir(await dir.getDirectory(name, opts), `${path}${name}/`),
+    getDirectory: async (name, opts) => libraryDir(await dir.getDirectory(name, opts), `${path}${name}/`, isOwn),
     getFile: async (name, opts) => {
       const file = await dir.getFile(name, opts);
       return { ...file, writable: async () => {
@@ -155,6 +167,8 @@ function libraryDir(dir: FsDirectory, path = ""): FsDirectory {
     },
     remove: async (name) => { await asked(name); await dir.remove(name); },
   };
+  ownWriters.set(watched, () => libraryDir(dir, path, true));
+  return watched;
 }
 
 let kept: { store: string; dir: FsDirectory } | null = null;

@@ -7,7 +7,7 @@
 // reassigned, so getters stay live across the module boundary.
 import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type Library, type PublishResult, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
-import { linkSoFar, onLibraryChange, storedLink, type Removal, type StoredBinding } from "./link-record.js";
+import { isKept, linkSoFar, onLibraryChange, storedLink, type Removal, type StoredBinding } from "./link-record.js";
 import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
@@ -199,6 +199,12 @@ export function createBindingStore(deps: BindingDeps) {
     // Also with the token of a write that a crash cut off before this browser knew that it was complete.
     const isOurs = onDisk !== null && (onDisk === s.binding.mirrorToken || onDisk === m.next);
     const isTheirs = onDisk !== null && !isOurs;
+    if (isOurs && onDisk === m.next) {
+      // The folder has that save, and another computer may have opened it since. What comes now is new, so it gets a
+      // token of its own: with the same one, that computer would take our work for its copy and write over it.
+      m.next = null;
+      s.binding = { ...s.binding, mirrorToken: onDisk };
+    }
     if (!overwrite) {
       // Issue 25 row (c). An unreadable token says nothing. One that is there while we stored none is not ours.
       if (isTheirs) {
@@ -452,7 +458,7 @@ export function createBindingStore(deps: BindingDeps) {
         const isSaved = link !== null && show(link);
         if (isSaved && edited === at) s.binding = { ...s.binding, saved: true };
         else if (isSaved) keepLater = true;
-        if (keepLater || JSON.stringify(link) !== JSON.stringify(loadLastBinding())) { keepLater = false; keepBinding(); }
+        if (keepLater || !isKept(link)) { keepLater = false; keepBinding(); }
       };
       const link = linkSoFar();
       if (link !== undefined) believe(link);

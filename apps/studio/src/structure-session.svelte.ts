@@ -28,6 +28,7 @@ import {
 } from "@render/core";
 import { reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
 import { structureRevlogEnabled } from "./feature-flags.js";
+import { noEditDir } from "./resident-store.js";
 
 export interface StructureSessionDeps {
   /** The live editor identity (reactive — read per append), stamped as lastEditor. */
@@ -98,14 +99,15 @@ export function createStructureSession(deps: StructureSessionDeps) {
     projMemo.delete(slug);
   }
 
-  function schedulePersist(slug: string): void {
+  /** `isSeed`: the same sections in a second place. That is no edit, so a linked folder is not behind for it. */
+  function schedulePersist(slug: string, isSeed = false): void {
     const dir = dirs.get(slug);
     if (!dir || corrupt.has(slug)) return; // unpersistable (no OPFS / template) or torn store (refuse)
     const gen = gens.get(slug) ?? 0;
     const write = deps.enqueue(`structure:${slug}`, "Narrative structure", async () => {
       if ((gens.get(slug) ?? 0) !== gen) return;
       const log = s.logs[slug];
-      if (log !== undefined) await writeStructure(dir, "working", log);
+      if (log !== undefined) await writeStructure(isSeed ? noEditDir(dir) : dir, "working", log);
     });
     pendingWrites.set(slug, write);
     void write.then(() => {
@@ -178,7 +180,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
         loaded.add(slug);
         // Only the seed is new to the disk. Writing back a log that was just read would replace every page,
         // and drop any item or field the reader skipped because a newer version wrote it.
-        if (seeding) schedulePersist(slug); // no-op when dir is null
+        if (seeding) schedulePersist(slug, true); // no-op when dir is null
       })();
       loading.set(slug, job);
       try {

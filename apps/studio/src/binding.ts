@@ -6,12 +6,11 @@
 
 import { parseRecents, serializeRecents, type Binding, type RecentProject, type ZipFilesystem, type Filesystem } from "@render/core";
 import { isTauri, saveTauriFile, openTauriStreamingZipSave } from "./tauri-fs.js";
-import { keepLink, linkIn, type StoredBinding } from "./link-record.js";
-import { safeGet, safeSet, safeRemove, readJson, writeJson } from "./persisted.js";
+import { keepLink, lastLink, type StoredBinding } from "./link-record.js";
+import { safeGet, safeSet } from "./persisted.js";
 import { slugify } from "./slug.js";
 
 const RECENTS_KEY = "archie.recentProjects.v1";
-const BINDING_KEY = "archie.activeBinding.v1";
 
 /** Chromium-class browsers expose a writable directory picker; Firefox/Safari do not (→ zip-as-file).
  *  This is the ONLY place capability is read — the user never sees it. */
@@ -315,15 +314,8 @@ export function subscribeRecents(onChange: (list: RecentProject[]) => void): () 
  *  The folder handle itself lives in IndexedDB (handleKey); permission is re-granted lazily on the
  *  next write (a user gesture). Returns unbound if nothing was stored or the record is malformed. */
 export function loadLastBinding(): StoredBinding {
-  return linkIn(readJson<StoredBinding>(BINDING_KEY)) ?? { kind: "unbound" };
+  return lastLink() ?? { kind: "unbound" };
 }
 
-/** Persist (or clear, when unbound) the active binding descriptor. When the removals do not fit, the rest is
- *  stored without them: files then stay in the folder, but what is known of the folder is right. */
-export function saveLastBinding(b: StoredBinding): void {
-  void keepLink(b, safeGet(BINDING_KEY) !== null); // the next start believes that one
-  if (b.kind === "unbound") { safeRemove(BINDING_KEY); return; }
-  if (safeSet(BINDING_KEY, JSON.stringify(b)) || !b.removals) return;
-  const { removals: _removals, ...rest } = b;
-  writeJson(BINDING_KEY, rest);
-}
+/** Persist (or clear, when unbound) the active binding descriptor. */
+export function saveLastBinding(b: StoredBinding): void { void keepLink(b); }
