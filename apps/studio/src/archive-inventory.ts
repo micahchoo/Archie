@@ -14,6 +14,7 @@
 // every size guard — this one runs it with bounded concurrency and yields the main thread between
 // chunks, so a 10,000-object library cannot wedge the UI while the surface is opening.
 
+import { assetMime } from "./publish-tier.js";
 import { mapLimit, PUBLISH_CONCURRENCY, type Exhibit } from "@render/core";
 import { ARCHIVAL_WEBP_BYTES_PER_PIXEL, type ProbedFile } from "./archive-probe.js";
 import { assetSize, isAsset, ASSET_PREFIX } from "./store.js";
@@ -39,11 +40,13 @@ interface Pending {
 
 /** MIME for an object, preferring what ingest recorded. `probedKind` classifies on this, so an object
  *  whose `format` never made it into the model still lands in the right bucket via its media type. */
-function mimeOf(o: { format?: string; mediaType?: string }): string {
+function mimeOf(o: { format?: string; mediaType?: string }, assetName: string | null): string {
   if (o.format) return o.format;
   if (o.mediaType === "sound") return "audio/mpeg";
   if (o.mediaType === "video") return "video/mp4";
-  return "image/jpeg";
+  // An import records no format for a picture. The name says it, and the plan of a publish reads it too (`assetMime`).
+  const named = assetName === null ? "" : assetMime(assetName);
+  return named.startsWith("image/") ? named : "image/jpeg";
 }
 
 /** The file NAME the probe should see. For a stored asset that is the real one (its extension is what
@@ -69,7 +72,7 @@ export async function libraryInventory(
   for (const ex of exhibits) {
     for (const o of ex.objects) {
       const stored = isAsset(o.source) ? o.source.slice(ASSET_PREFIX.length) : null;
-      const mime = mimeOf(o);
+      const mime = mimeOf(o, stored);
       const name = nameOf(o, stored, mime);
       pending.push({
         slug: ex.slug,
@@ -81,6 +84,7 @@ export async function libraryInventory(
           relativePath: `${ex.slug}/${name}`,
           type: mime,
           bytes: 0, // filled below
+          ...(stored ? { isStored: true } : {}),
           ...(typeof o.width === "number" && typeof o.height === "number" ? { width: o.width, height: o.height } : {}),
           ...(typeof o.duration === "number" ? { durationSec: o.duration } : {}),
         },

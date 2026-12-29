@@ -37,6 +37,8 @@ import type { VideoTargetParams } from "./video-profiles.js";
 export interface ProbedFile extends PickedFile {
   /** File.size in bytes. */
   bytes: number;
+  /** It is in the library already, so no import will make it smaller: `bytes` is what an archival copy sends. */
+  isStored?: boolean;
   /** Pixel width, when the caller sampled it. */
   width?: number;
   /** Pixel height, when the caller sampled it. */
@@ -477,7 +479,7 @@ function imageFacts(f: ProbedFile, sample: FolderSample): ImageFacts {
     pixels,
     aspect,
     sourceBytes: f.bytes,
-    reencodedAtIngest: isTiff || longEdgeOf(pixels, aspect) > MAX_MASTER_DIM,
+    reencodedAtIngest: !f.isStored && (isTiff || longEdgeOf(pixels, aspect) > MAX_MASTER_DIM),
   };
 }
 
