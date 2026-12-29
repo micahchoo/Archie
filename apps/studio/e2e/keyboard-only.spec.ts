@@ -7,7 +7,9 @@ import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative, writeSection } from "./narrative-page.js";
+import { openOwnedMap } from "./owned-map.js";
 import { outputFolder } from "./output-folder.js";
+import { persistedTargets } from "./persisted-targets.js";
 import { makeWav } from "./wav.js";
 
 /** Press Tab until this has the focus, as a person does who looks for it. */
@@ -130,4 +132,75 @@ test("the arrows, + and - move the picture with Box in the hand, and while a sec
   await tabTo(page, page.getByRole("button", { name: "Use what is on screen" }), "Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Part of the image, in the frame")).toBeVisible();
+});
+
+const corner = (page: Page) => page.getByRole("button", { name: "Corner 1 of 4 of the outline. Move it with the arrow keys." });
+const words = (page: Page) => page.locator(".note-editor-region textarea");
+/** The stored notes of this visit: the map lies in a copy of an example, which has its own. */
+const made = async (page: Page, own = 0) => (await persistedTargets(page)).slice(own);
+const places = async (page: Page, own = 0) => (await made(page, own)).map((n) => n.target.selector?.value as string | undefined);
+/** Press Enter on this, as soon as Tab has come to it. */
+async function enterOn(page: Page, what: ReturnType<Page["locator"]>, key = "Tab") {
+  await tabTo(page, what, key);
+  await page.keyboard.press("Enter");
+}
+
+for (const [name, open, medium] of [["an image", openLocalArticle, "image"], ["a map", openOwnedMap, "map"]] as const) {
+  test(`a note gets a place on ${name}, is moved, is written, and Undo takes it away`, async ({ page }) => {
+    await open(page);
+    await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+    const own = (await persistedTargets(page)).length;
+    await enterOn(page, page.getByRole("button", { name: "Box", exact: true }));
+    await expect(page.getByRole("status").filter({ hasText: `Draw a box on the ${medium}, or press Enter on it` })).toBeVisible();
+    await tabTo(page, picture(page));
+    await expect(picture(page)).toHaveAccessibleName(/Enter puts a box in the middle$/);
+    await page.keyboard.press("Enter");
+    await expect(corner(page)).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: `The place is in the middle of the ${medium}. The arrow keys move its corners.` })).toHaveCount(1);
+    await expect.poll(() => places(page, own)).toHaveLength(1);
+    const [at] = await places(page, own) as [string];
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => places(page, own)).not.toEqual([at]);
+    await expect(corner(page)).toBeFocused();
+    if (medium === "map") expect((await made(page, own))[0].geo).toBeTruthy();
+    await tabTo(page, words(page));
+    await page.keyboard.type("By hand");
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => JSON.stringify(await persistedTargets(page))).toContain("By hand");
+    await page.keyboard.press("Control+z"); // the words
+    await page.keyboard.press("Control+z"); // the move
+    await expect.poll(() => places(page, own)).toEqual([at]);
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => places(page, own)).toEqual([]);
+  });
+}
+
+test("Outline gives four corners, and a place that nobody moved or wrote about leaves with its note", async ({ page }) => {
+  await openLocalArticle(page);
+  await enterOn(page, page.getByRole("button", { name: "Outline", exact: true }));
+  await enterOn(page, picture(page));
+  await expect(corner(page)).toBeFocused();
+  await expect.poll(() => places(page)).toEqual([expect.stringContaining("<polygon")]);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => places(page)).toEqual([]);
+});
+
+test("Draw a place, and Place on image, put the place in the view", async ({ page }) => {
+  await openLocalArticle(page);
+  await enterOn(page, page.getByRole("button", { name: /Whole image/ }));
+  await expect(words(page)).toBeFocused();
+  await page.keyboard.type("Somewhere");
+  await enterOn(page, page.getByRole("button", { name: "Draw a place" }));
+  await expect(corner(page)).toBeFocused();
+  await expect(words(page)).toHaveValue("Somewhere");
+  await expect.poll(() => places(page)).toEqual([expect.stringMatching(/^xywh=/)]);
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => places(page)).toEqual([undefined]);
+
+  await page.getByLabel("Add notes from a CSV file").setInputFiles({ name: "n.csv", mimeType: "text/csv", buffer: Buffer.from("object,comment,x,y,w,h,tags\narticle,Waits here,,,,,\n") });
+  await enterOn(page, page.getByRole("button", { name: "Place on image" }));
+  await expect(corner(page)).toBeFocused();
+  await expect.poll(() => places(page)).toHaveLength(2);
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("button", { name: "Place on image" })).toBeVisible();
 });

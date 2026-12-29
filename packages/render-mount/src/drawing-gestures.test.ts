@@ -6,7 +6,7 @@ import { createDrawingGestures, type DrawingGestures } from "./drawing-gestures.
 
 let hands: DrawingGestures, svg: SVGSVGElement, panel: HTMLButtonElement, field: HTMLTextAreaElement;
 let engine: string[], nav: boolean, shift: number, pan: ReturnType<typeof vi.fn>;
-const on = { cancelDrawing: vi.fn(), press: vi.fn(() => false), box: vi.fn() };
+const on = { cancelDrawing: vi.fn(), press: vi.fn(() => false), box: vi.fn(), place: vi.fn() };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -186,5 +186,22 @@ describe("the keys of the picture", () => {
   it("wait while a box is being drawn", () => {
     down();
     expect(press("ArrowLeft")).toBe(false);
+  });
+});
+
+describe("Enter on the picture", () => {
+  const enter = (at: Element) => at.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  const canvas = () => document.querySelector("#canvas")!;
+  it.each(["rectangle", "polygon"] as const)("asks for a place with %s in the hand", (tool) => {
+    hands.setTool(tool);
+    enter(canvas());
+    expect(on.place).toHaveBeenCalledOnce();
+  });
+  it("means nothing without a tool, and on something else it is for that", () => {
+    enter(panel);
+    enter(canvas().appendChild(document.createElement("button"))); // a corner of an outline
+    hands.setTool(null);
+    enter(canvas());
+    expect(on.place).not.toHaveBeenCalled();
   });
 });

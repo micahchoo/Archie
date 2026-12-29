@@ -1894,8 +1894,25 @@
     takeTool(null);
     focusOn(".archie-outline-handle"); // the button that was pressed is gone
   }
+  // Who has no mouse gets a place in the middle of the view, and the arrow keys move it and its corners. As in Hypothesis,
+  // whose shortcut puts a small box on the page for the arrow keys, and Figma, where Enter puts text in the middle.
+  let placedByKey = $state("");
+  function placeByKey() {
+    if (!canvas?.placeInMiddle("rectangle")) focusOn(".canvas-plate .openseadragon-canvas"); // it is still loading: Enter there, later
+  }
+  /** Give the new place to the hands, and not yet the cursor to the words. */
+  async function holdPlace(id: LogicalId) {
+    placedByKey = "";
+    vs.selected = id;
+    vs.creating = null; // with a tool in the hand an outline has no corners
+    await tick();
+    placedByKey = `The place is in the middle of the ${isMapCurrent ? "map" : "image"}. The arrow keys move its corners.`;
+    focusOn(".archie-outline-handle");
+    await tick();
+  }
   // --- canvas lifecycle ---
-  function onCreate(a: W3CAnnotation) {
+  function onCreate(a: W3CAnnotation, byKey = false) {
+    const open = (id: LogicalId) => (byKey ? holdPlace(id) : writeNote(id));
     if (!mayWrite()) return resync();
     if (placingPendingId) {
       // Placing a coordinate-free import: the drawn box gives the staged note its geometry, then it's
@@ -1915,7 +1932,7 @@
         placed.set(id, { id: p.id, back: takePending(p.id) });
         goOn(); // the message of the import counts it as waiting
         placingPendingId = null;
-        void writeNote(id).then(() => askNameFor(id));
+        void open(id).then(() => askNameFor(id));
       }
       placingPendingId = null;
       return;
@@ -1926,13 +1943,14 @@
     if (redrawn) {
       const cgeo = isMapCurrent ? geoOf(a) ?? null : undefined;
       undoWire.editNote(redrawn.logicalId, { target: oneTarget(a.target), ...(cgeo !== undefined ? { geo: cgeo } : {}) });
-      void writeNote(redrawn.logicalId);
+      void open(redrawn.logicalId);
       return;
     }
     // On a Map, capture the region's geo-truth (lng/lat) alongside the pixel selector (Q4/ADR-0015).
     const geo = geoOf(a);
     const id = undoWire.createNote({ target: oneTarget(a.target), ...(geo ? { geo } : {}), ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) }); // the PEN, never visibility (Q1)
-    void writeNote(id).then(() => askNameFor(id));
+    if (byKey) onePressNote = { id, place: selectorValue({ target: oneTarget(a.target) }) };
+    void open(id).then(() => askNameFor(id));
   }
   // Whole-object (Object-level) Note — a BARE canvas IRI target, no selector (ADR-0018). The toolbar toggle
   // CREATES one (there's no region to draw). CONVERTING an existing note is a separate, EXPLICIT affordance
@@ -1948,7 +1966,7 @@
   // beside the note it acts on. "whole" drops the selector → bare IRI (clearing any geo); "region" arms a box
   // so the next draw gives the note geometry (onCreate's whole→region branch performs the edit). Both are
   // versioned `target` edits, reversible.
-  function setNoteScope(scope: "whole" | "region") {
+  function setNoteScope(scope: "whole" | "region", byKey = false) {
     if (!vs.editing || !mayWrite()) return;
     if (scope === "whole") {
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
@@ -1960,6 +1978,7 @@
       // "Draw a place" (whole→region) OR "Draw it again" (replace a region): arm a draw that re-targets
       // THIS note. Default to a box; the toolbar can switch to Outline before drawing (the redraw persists).
       vs.redraw(vs.editing);
+      if (byKey) placeByKey();
     }
   }
   // Geometry edit on canvas → re-derive geo-truth on a Map (null clears it if the new shape is unparseable).
@@ -1995,7 +2014,7 @@
     focusOn(next);
   };
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
-  let canvas = $state<{ zoomIn: () => void; zoomOut: () => void; fitAll: () => void } | null>(null);
+  let canvas = $state<{ zoomIn: () => void; zoomOut: () => void; fitAll: () => void; placeInMiddle: (tool: DrawTool) => boolean } | null>(null);
   let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
@@ -2890,7 +2909,7 @@
       {#if vs.current && !isAvCurrent}
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
-          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={inHand} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
+          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={inHand} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} told={placedByKey} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
             ontool={takeTool} onwhole={createWholeObjectNote} onzoomin={() => canvas?.zoomIn()} onzoomout={() => canvas?.zoomOut()} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
             {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
@@ -2939,7 +2958,7 @@
         {:else if vs.current && assets.sourceReadyFor(vs.currentSlug, vs.current)}
           {#key `${vs.canvasId} ${xyzSource?.bounds}`}
             {#if CanvasLazy.current}
-              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} small={currentSmall} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} onwaiting={(on) => (canvasWaiting = on)} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
+              <CanvasLazy.current bind:this={canvas} source={currentSource} tileSource={currentTileSource} small={currentSmall} canvasId={vs.canvasId} annotations={model.canvasAnnotations} frame={model.studioFrame} tool={drawShape} drawing={drawArmed} onwaiting={(on) => (canvasWaiting = on)} styleOf={model.styleOfLive} locator editable={canWriteNow && !!model.sel} dots={model.dotItems} bind:selected={() => vs.selected, chooseNote} oncreate={onCreate} onplace={(a) => onCreate(a, true)} onupdate={onUpdate} ondelete={ondelete} onzoom={(r) => (zoomRatio = r)} nativeFetch={nativeFetch} />
             {:else}
               {@render loading(CanvasLazy)}
             {/if}
@@ -2956,7 +2975,7 @@
       {#if EditorParts.current}
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} placingNote={redrawn !== undefined || placingPendingId !== null} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
           name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
-          onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
+          onplace={(id, byKey) => { if (!mayWrite()) return; startPlacing(id); if (byKey) placeByKey(); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
           onhide={canWriteNow ? (hide) => hideItems([vs.currentObjectId], hide) : undefined}
           onmaparea={(tileSource) => editObject(vs.currentObjectId, { tileSource })}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}

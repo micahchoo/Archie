@@ -57,7 +57,8 @@
   setNoteEmphasis: (emphasis: Emphasis) => void;
   /** Change this note's scope (ADR-0018): "whole" drops its region → whole-object; "region" arms a draw,
    *  or on a recording gives it a time. */
-  setNoteScope: (scope: "whole" | "region") => void;
+  /** `byKey`: the person pressed the button without a pointer, and gets a place to move instead of a tool to draw with. */
+  setNoteScope: (scope: "whole" | "region", byKey?: boolean) => void;
   /** Put the drawing tool away, so that the outline can be moved. Only while one is in the hand. */
   onreshape: (() => void) | undefined;
   /** Make a reading, and put this note in it. */
@@ -196,7 +197,7 @@
    {:else if recording && !isRegion}
     <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
    {:else if !recording}
-    <button type="button" class="text-link" onclick={() => setNoteScope("region")} title="Draw it with Box or Outline">{isRegion ? "Draw it again" : "Draw a place"}</button>
+    <button type="button" class="text-link" onclick={(e) => setNoteScope("region", e.detail === 0)} title="Draw it with Box or Outline. With the keyboard, a box comes in the middle">{isRegion ? "Draw it again" : "Draw a place"}</button>
    {/if}
    {#if isRegion && !readonly}
     <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>

@@ -3,6 +3,7 @@
 // the vocabulary gate without importing a RENDERER.
 
 import type { ContentSize } from "./fitbounds.js";
+import type { DrawTool } from "./surface.js";
 import {
   parseFragmentXYWH,
   parseMediaFragment,
@@ -71,6 +72,17 @@ export function isFlat(shape: OverlayShape): boolean {
   if (shape.kind === "rect") return shape.box.w < 1 || shape.box.h < 1;
   const xs = shape.points.map((p) => p.x), ys = shape.points.map((p) => p.y);
   return Math.max(...xs) - Math.min(...xs) < 1 || Math.max(...ys) - Math.min(...ys) < 1;
+}
+
+/** The place that a person without a mouse gets, to move and to reshape: a third of what is on the screen, in the middle.
+ *  Null when no part of the picture is there. */
+export function middlePlace(tool: DrawTool, seen: Box, size: ContentSize | undefined): OverlayShape | null {
+  const { box } = clipShape({ kind: "rect", box: seen }, size) as OverlayShape & { kind: "rect" };
+  const place: OverlayShape = { kind: "rect", box: { x: box.x + box.w / 3, y: box.y + box.h / 3, w: box.w / 3, h: box.h / 3 } };
+  if (isFlat(place)) return null;
+  if (tool === "rectangle") return place;
+  const { x, y, w, h } = place.box;
+  return { kind: "polygon", points: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] };
 }
 
 const at = (n: number) => String(Math.round(n * 100) / 100);

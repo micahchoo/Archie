@@ -9,7 +9,7 @@
   import type { Reading } from "@render/core";
   import NotesInto from "./NotesInto.svelte";
 
-  let { medium, tool, waiting, redrawing, readings, into, zoom, history, ontool, onwhole, onzoomin, onzoomout, onfit, oninto }: {
+  let { medium, tool, waiting, redrawing, told, readings, into, zoom, history, ontool, onwhole, onzoomin, onzoomout, onfit, oninto }: {
     medium: "image" | "map";
     /** The tool in the author's hand. Null: a press on the picture chooses a note. */
     tool: DrawTool | null;
@@ -17,6 +17,8 @@
     waiting: boolean;
     /** The words of the note that gets another place. Null: the next drawing makes a new note. */
     redrawing: string | null;
+    /** What just came of a key, for a screen reader. Empty most of the time. */
+    told: string;
     readings: readonly Reading[];
     /** The reading that a new note goes to, or BASE. */
     into: string;
@@ -35,6 +37,8 @@
   const TOOLS = [["rectangle", "Box", icon.square], ["polygon", "Outline", icon.pentagon]] as const;
 </script>
 
+<!-- Always here: a screen reader does not tell a status that comes together with its words. -->
+<div class="heard" role="status">{told}</div>
 <div class="mark-tools" class:outlining={tool === "polygon" && redrawing === null} class:waiting={tool !== null && waiting}>
   <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
   {#each TOOLS as [id, name, sign] (id)}
@@ -43,8 +47,8 @@
   {/each}
   {#snippet say()}
     <span class="say" role="status">{#if waiting}Wait for the {medium}…
-      {:else if tool === "rectangle"}{redrawing === null ? `Draw a box on the ${medium} for each note. Esc to stop.` : `Draw a box on the ${medium} for “${redrawing}”.`}
-      {:else if tool}{outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}{/if}</span>
+      {:else if tool === "rectangle"}Draw a box on the {medium}<span class="keys">, or press Enter on it</span>{redrawing === null ? ". Esc to stop." : ` for “${redrawing}”.`}
+      {:else if tool}{outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}<span class="heard"> Enter on the {medium} puts one with four corners in the middle.</span>{/if}</span>
   {/snippet}
   {#if tool && redrawing !== null}
     {@render say()}
@@ -79,6 +83,8 @@
   .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); }
   .outlining :is(.whole, .zoom) { display: none; } /* how an outline ends takes more words */
   .say { flex: 0 1 auto; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (pointer: coarse) { .keys { display: none; } }
   .cancel { border-color: var(--border-canvas-emphasis); }
   kbd { margin-left: var(--space-1); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-canvas-secondary); }
   .rest { flex: none; display: flex; align-items: center; margin-left: auto; }

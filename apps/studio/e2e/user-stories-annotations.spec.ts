@@ -130,7 +130,7 @@ test('a cancelled redraw lets go of the note, and a redraw that changes shape do
   };
 
   await box.click();
-  await expect(strip).toContainText('each note');
+  await expect(strip).toContainText('Esc to stop');
   await draw(.16);
   await write('Finished work');
   const finished = await placeOf('Finished work');
@@ -176,7 +176,7 @@ test('a draw makes a new note when the note to redraw is deleted first', async (
   await expect(page.locator('.mark-tools')).toContainText('“Untitled note”');
   await page.keyboard.press('Backspace');
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('.mark-tools')).toContainText('for each note');
+  await expect(page.locator('.mark-tools')).toContainText('Esc to stop');
   await draw(.5);
   await expect(rows).toHaveCount(1);
 });

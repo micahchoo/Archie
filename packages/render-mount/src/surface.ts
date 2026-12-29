@@ -99,6 +99,12 @@ export interface MountSurface extends ReadSurface {
   setDrawingTool(tool: DrawTool): void;
   /** Subscribe to a newly-drawn annotation (the create path). Returns unsubscribe. */
   onCreate(cb: (annotation: W3CAnnotation) => void): () => void;
+  /** Put a place in the middle of what is on the screen, for a person who cannot draw it, with this tool or the one in the
+   *  hand. It comes out through `onPlace`. False: there is no picture to put it on. */
+  placeInMiddle(tool?: DrawTool): boolean;
+  /** Subscribe to a place that was not drawn: it is where Archie put it, and the person wants to move it next. Enter on
+   *  the picture asks for one, once somebody listens. */
+  onPlace(cb: (annotation: W3CAnnotation) => void): () => void;
   /** Subscribe to an edited annotation (geometry change on canvas). Returns unsubscribe. */
   onUpdate(cb: (annotation: W3CAnnotation) => void): () => void;
   /** Subscribe to a deleted annotation (by id). Returns unsubscribe. */
