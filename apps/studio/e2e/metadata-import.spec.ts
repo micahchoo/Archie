@@ -14,6 +14,7 @@ import { readFile } from "node:fs/promises";
 import { cpSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chooseFiles } from "./from-computer.js";
+import { backToLibrary } from "./exhibit-pages.js";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
 
@@ -190,6 +191,23 @@ test.describe("the list, however a person has it", () => {
     const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save these rows as a spreadsheet" }).click()]);
     const saved = await readFile((await file.path())!, "utf8");
     expect(saved.split("\n").slice(0, 2)).toEqual(["\uFEFFLine in your list,Why Archie left it out,File name,Title,Description", "4,no item matches “scan 0.png”,scan 0.png,x,y"]);
+  });
+
+  test("the library no longer offers an import that was taken back in the exhibit", async ({ page }) => {
+    const dialog = await openDialog(page);
+    const list = "File name,Title,Creator,Date,Description\nherbal.png,The herb,Ada,1931,A herb\nscript.png,The script,Ada,1932,A script\n";
+    await dialog.locator("input[type=file]").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(list) });
+    await dialog.getByRole("button", { name: "Import 2 items" }).click();
+    const said = page.getByText(/^Updated 2 items from your spreadsheet/).filter({ visible: true });
+    await expect(said.first()).toBeVisible();
+    await expectStored(page, "The herb");
+    await page.locator("[data-undo]").filter({ visible: true }).first().click();
+    await expect(said).toHaveCount(0);
+    await backToLibrary(page);
+    await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(said).toHaveCount(0);
+    await expect(page.locator("[data-undo]")).toHaveCount(0);
   });
 
   test("a list about another folder changes nothing until the person says that it is right", async ({ page }) => {

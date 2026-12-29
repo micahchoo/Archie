@@ -25,7 +25,8 @@ export interface DetailsOf {
 
 const fieldsOf = (patch: DetailsPatch) => Object.keys(patch) as (keyof DetailsPatch)[];
 const pick = (from: DetailsPatch, fields: readonly (keyof DetailsPatch)[]): DetailsPatch => Object.fromEntries(fields.map((f) => [f, from[f]]));
-const same = (a: unknown, b: unknown) => JSON.stringify(a || null) === JSON.stringify(b || null); // "" and false are the same as no value
+const valueOf = (v: unknown) => (Array.isArray(v) && v.length === 0 ? null : v || null); // "", false and an empty list are the same as no value
+const same = (a: unknown, b: unknown) => JSON.stringify(valueOf(a)) === JSON.stringify(valueOf(b));
 
 const has = (list: readonly MetadataEntry[], entry: MetadataEntry) => list.some((e) => same(e, entry));
 /** `from` without `those`, each once. */
@@ -84,12 +85,13 @@ export function detailsAct(of: DetailsOf, were: DetailsPatches, said?: string): 
     const patch: DetailsPatch = {};
     let kept = false;
     for (const f of thing ? fields : []) {
+      if (same(thing![f], was[f])) continue; // it is back already, by this Undo in another line or by hand
       if (same(thing![f], now[f])) patch[f] = was[f];
       else if (f === "metadata") {
         const meta = putMetadataBack(thing![f] ?? [], now[f] ?? [], was[f] ?? []);
         if (!same(meta.back, thing![f])) patch[f] = meta.back;
         kept ||= meta.kept;
-      } else kept ||= !same(thing![f], was[f]);
+      } else kept = true;
     }
     return { patch, kept };
   };

@@ -97,6 +97,24 @@ describe("Undo of metadata goes value by value", () => {
     expect(back([D("1960")], [D("1961")], [D("1961")])).toEqual([[D("1960")], null]);
   });
 
+  // One act is offered in two lines, on the exhibit's page and on the library's.
+  it("is over after its Undo, where there was no metadata before", () => {
+    const { of } = media({ a: { label: "A" }, b: { label: "B" } });
+    const wrote = [{ label: "Creator", value: "Ada" }, { label: "Date", value: "1931" }];
+    of.put(new Map([["a", { label: "New", metadata: wrote }], ["b", { metadata: wrote }]]));
+    const act = detailsAct(of, new Map([["a", { label: "A", metadata: undefined }], ["b", { metadata: undefined }]]))!;
+    void act.undo();
+    expect([act.message(), act.kept!()]).toEqual([null, null]);
+    void act.undo(); // pressed in the other line
+    expect(act.kept!()).toBeNull();
+  });
+  it("is over when somebody cleared all that it wrote", () => {
+    const { of } = media({ a: { label: "A", metadata: [{ label: "Creator", value: "Ada" }] } });
+    const act = detailsAct(of, new Map([["a", { metadata: undefined }]]))!;
+    of.put(new Map([["a", { metadata: [] }]]));
+    expect(act.message()).toBeNull();
+  });
+
   it("offers nothing when each value was changed by hand", () => {
     const { of: list } = media({ a: { label: "Quay", metadata: [D("1961")] } });
     const act = detailsAct(list, new Map([["a", { metadata: [D("1960")] }]]))!;
