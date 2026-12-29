@@ -78,8 +78,22 @@ export function beforeFolderMarker(fs: Filesystem, then: (text: string) => Promi
 
 const hasFile = async (fs: Filesystem, name: string): Promise<boolean> =>
   (await fs.root()).getFile(name).then(() => true, () => false);
-/** Did a write to this folder begin, and not end? The list of what it is about to make goes when it is complete. */
-export const isUnfinishedSave = (fs: Filesystem): Promise<boolean> => hasFile(fs, NEW_LIST_FILE);
+const EMPTY_LIST_WAIT_MS = 500;
+/** Whose save runs here, or stopped? Its second list has the token of that save, and goes when the save is complete.
+ *  Undefined = no save. Null = the list stays empty: it is made so, before the first file, so that save wrote nothing. One
+ *  that begins just now has its name there a moment later, so an empty list is read again. "" = it does not say, as an
+ *  older Archie's. The token is at the top, so a list that was cut short has it too. */
+export async function whoSaves(fs: Filesystem): Promise<string | null | undefined> {
+  const read = async () => new TextDecoder().decode(await (await (await fs.root()).getFile(NEW_LIST_FILE)).readable());
+  let text: string;
+  try {
+    text = await read();
+    if (text === "") { await new Promise((done) => setTimeout(done, EMPTY_LIST_WAIT_MS)); text = await read(); }
+  } catch { return undefined; }
+  if (text === "") return null;
+  try { if (JSON.parse(text)?.format !== "archie-files") return undefined; } catch { /* cut short */ }
+  return /^\s*"by": "([^"]+)"/m.exec(text)?.[1] ?? "";
+}
 /** Is the folder a website that Archie made? Such a one carries a reader, and a save never does. */
 export const isWebsite = (fs: Filesystem): Promise<boolean> => hasFile(fs, TREE_VIEWER_PAGE);
 /** Does the folder hold a library that Archie saved, with its earlier versions? Only a save has a stamp, and each website

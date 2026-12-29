@@ -78,6 +78,8 @@ export interface FolderWritePlan {
   reuse?: { receipt: FolderReceipt; reassets: ReadonlySet<string> };
   /** Nobody pressed Save: also a full write leaves what the folder has already (`PublishOptions.leaveSame`). */
   leaveSame?: true;
+  /** The token of this save (`PublishOptions.savedBy`). */
+  savedBy?: string;
   removedExhibits?: string[];
   removedObjects?: NonNullable<PublishOptions["removedObjects"]>;
 }

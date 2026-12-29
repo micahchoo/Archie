@@ -12,7 +12,7 @@ import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolder
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
-import { beforeFolderMarker, isOfNewerArchie, isUnfinishedSave, isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
+import { beforeFolderMarker, isOfNewerArchie, isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, whoSaves, writeMirrorToken } from "./mirror-stamp.js";
 import { changedText, inTheWayText, staysText, takenFoldersText } from "./folder-texts.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
@@ -195,6 +195,13 @@ export function createBindingStore(deps: BindingDeps) {
     if (!ok) throw failure;
     return wrote;
   }
+  /** Both the token and `archie.json` come last, so while a save runs they say nothing of it. Its second list does: that has
+   *  the token of the save, and the store had ours before the list was there. Beside our own list, or none, a tool that
+   *  syncs can have brought files of another computer. A folder that cannot be read says nothing here: the write says why. */
+  async function isOthersSave(m: Mirror, fs: Filesystem): Promise<boolean> {
+    const by = await whoSaves(fs);
+    return by !== null && ((by !== undefined && by !== m.next) || await import("./library-tree.js").then((tree) => tree.hasOthersWork(fs)).catch(() => false));
+  }
   async function writeNow(m: Mirror, anyFs: Filesystem, { by, overwrite = false }: WriteMode): Promise<boolean> {
     if (m !== mirror) return false;
     const fs = writerFs(anyFs);
@@ -202,11 +209,13 @@ export function createBindingStore(deps: BindingDeps) {
       if (s.running > 0) return false; // a Save writes all of it next, or a replace is about to change the library
       if (s.binding.saved) return true; // a Save that was ahead in the queue wrote it
     }
+    const isOthers = await isOthersSave(m, fs); // first: when that save ends meanwhile, the next two are its own
     const onDisk = await readMirrorToken(fs), marker = await readFolderMarker(fs);
     // Ours: both are as we left them, or as a write of ours that a crash cut off left them. What is there while we stored
     // none is not ours, and one of ours beside one of somebody else's is a copy that has come in part.
     const isTheirs = (onDisk !== null && onDisk !== s.binding.mirrorToken && onDisk !== m.next)
-      || (marker !== m.marker && (marker === null ? onDisk !== null : marker !== m.nextMarker));
+      || (marker !== m.marker && (marker === null ? onDisk !== null : marker !== m.nextMarker))
+      || isOthers;
     // The writer refuses the folder of a newer Archie and says why. So it does not become the one that we know: after an
     // update the next write would take its content for ours.
     const isNewer = isOfNewerArchie(marker);
@@ -238,7 +247,7 @@ export function createBindingStore(deps: BindingDeps) {
     const removedObjects = removals.flatMap(({ objId, ...r }) => (objId !== undefined ? { ...r, objId } : []));
     let written: Awaited<ReturnType<BindingDeps["writeToFolder"]>>;
     try {
-      const plan: FolderWritePlan = { ...(by === "autosave" ? { leaveSame: true as const } : {}), ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), removedExhibits, removedObjects };
+      const plan: FolderWritePlan = { ...(by === "autosave" ? { leaveSame: true as const } : {}), ...(by === "autosave" && m.receipt ? { reuse: { receipt: m.receipt, reassets } } : {}), ...(m.next !== null ? { savedBy: m.next } : {}), removedExhibits, removedObjects };
       written = await deps.writeToFolder(beforeFolderMarker(fs, async (text) => {
         if (m !== mirror) return;
         m.nextMarker = text;
@@ -372,7 +381,9 @@ export function createBindingStore(deps: BindingDeps) {
   async function openFolder(fb: { fs: Filesystem; name: string; key: string }, asItIs = false): Promise<void> {
     await enqueueSave(FOLDER_QUEUE, FOLDER_LABEL, async () => {}); // a write that still runs may be to this very folder
     // This browser's own save stopped there. It has the rest, so it completes the folder, and there is nothing to ask.
-    if (s.binding.kind === "folder" && !s.binding.saved && s.stopped !== "changed" && await isUnfinishedSave(fb.fs) && await isSameFolder(s.binding.handleKey, fb.key)) {
+    // Of somebody else's save it has nothing. That one can be running now, so the question below comes.
+    if (s.binding.kind === "folder" && !s.binding.saved && s.stopped !== "changed" && await whoSaves(fb.fs) !== undefined
+      && await isSameFolder(s.binding.handleKey, fb.key) && !(await isOthersSave(mirror, fb.fs))) {
       try { await writeBound(fb.fs, { by: "save" }); } catch { return; } // `error` says why
     }
     const token = await readMirrorToken(fb.fs), marker = await readFolderMarker(fb.fs); // before the content: a change after this must show

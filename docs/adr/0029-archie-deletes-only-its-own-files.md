@@ -71,8 +71,20 @@ proof. A new call cannot forget it.
   brought only a part. It opens, as a mix. So an open looks first (`publish/whole-tree.ts`): the second list, the
   generation in both files, and the size of each text file of the library. Archie then asks before it replaces anything.
   A person who opens it all the same gets a library that is not linked to the folder, as after an open with missing media.
-  No autosave from there can meet the rest of the save. The browser whose own save stopped is not asked: it completes the
-  folder first. The list has sizes only, so a file that changed and kept its size is not seen while a tool still copies.
+  No autosave from there can meet the rest of the save. The list has sizes only, so a file that changed and kept its size is not seen while a tool still copies.
+- **Whose save it is.** `archie.json` and the stamp come last, so while a save runs they say nothing of it. So a save into a
+  linked folder puts its token (`by`) into the second list, which the browser has stored before the list is there. A
+  browser that finds its own token there completes the folder and does not ask. With another token, or none (an older
+  Archie), it writes nothing: an open asks if the folder may be read before it is complete, and a start says that the
+  folder was changed outside Archie. A mark only in the browser is weaker: with our save stopped and another one running
+  now, it says "ours". An empty second list is read again after half a second, for a save that begins just now. If it
+  stays empty, its save wrote no file, so nothing is lost. Neither the first list nor
+  `archie.json` has the token, because a website publishes both.
+- **Another computer's files beside our second list.** A tool that syncs can bring them before their `archie.json`. Each
+  text file must have a size that one of the two lists has, or be cut short. Just before the first list the save also
+  writes into the second one which `generation` the first one gets (`next`), so another computer's first list is seen.
+  Without a second list no save stopped here, so a first list of another `generation` than `archie.json` is theirs too. A
+  file of theirs with the size of ours is not.
 - **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins

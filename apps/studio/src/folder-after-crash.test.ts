@@ -549,3 +549,223 @@ it("the browser that was killed opens its own folder before its save is complete
   });
   expect(began).toBeGreaterThan(5);
 });
+
+// ——— Whose save is it that did not end? The second list says that ———
+
+/** The text of the folder's second list, or "" when there is none. It is made empty, before the first file of a save. */
+const LIST = "archie-files.json", NEW_LIST = "archie-files-new.json", TOKEN = ".archie-mirror.json", MARKER = "archie.json";
+const textOf = async (path: string) => { try { return await (await (await (await folder.root()).getFile(path)).getFile()).text(); } catch { return ""; } };
+const secondList = () => textOf(NEW_LIST);
+const putText = async (path: string, text: string) => {
+  const names = path.split("/"), last = names.pop()!;
+  let dir = await folder.root();
+  for (const name of names) dir = await dir.getDirectory(name);
+  const w = await (await dir.getFile(last, { create: true })).writable(); await w.write(text); await w.close();
+};
+const THEIRS: Lib = { ...BEFORE, title: "Theirs, with another name" };
+type Computer = { store: Filesystem; local: [string, string][] };
+/** A computer with an edit that the folder has not: the browser gave no access. */
+async function behind(): Promise<Computer> {
+  const store = await copyOf(store0);
+  local = stubLocalStorage(new Map(local0));
+  const page = await start(store, always);
+  granted = watchedFs(folder, () => { throw new Error("no access"); });
+  await page.edit({ ...BEFORE, title: "Mine" }).catch(() => {});
+  await rest();
+  return { store, local: [...local] };
+}
+/** Another computer that is linked to this folder. */
+async function linked(): Promise<Computer> {
+  const store = new MemoryFilesystem();
+  await rest();
+  local = stubLocalStorage(new Map());
+  const page = await start(store, always);
+  await page.store.openProjectFolder();
+  await rest();
+  return { store, local: [...local] };
+}
+/** It opens the folder by hand, or starts with access. By hand, a folder that is complete by now opens. */
+async function come(it: Computer, how: "by hand" | "at a start") {
+  await rest();
+  local = stubLocalStorage(new Map(it.local));
+  half.length = 0;
+  const page = await start(await copyOf(it.store), always);
+  await (how === "by hand" ? page.store.openProjectFolder() : page.store.autosaveToFolder());
+  const isOpened = how === "by hand" && page.store.binding.saved === true && half.length === 0 && asText(page.meta!) === await inFolder();
+  return { asked: half.length > 0 || /changed outside Archie/.test(page.store.error ?? ""), isOpened, title: page.meta!.title, says: page.says() };
+}
+const WAYS = ["by hand", "at a start"] as const;
+/** Each thing that another computer's save leaves when it stops after N changes of a disk, over `from`. */
+async function atEachMomentOf(other: Computer, from: Filesystem, check: (at: string) => Promise<void>): Promise<number> {
+  const was = [store0, folder0, local0] as const;
+  [store0, folder0, local0] = [other.store, from, other.local];
+  let moments = 0;
+  try {
+    await atEachMoment(async (p) => { p.store.markLibraryDirty(); p.meta = THEIRS; await p.store.saveProject(); if (p.store.stopped) await p.store.saveProject(); }, async (_disk, at) => {
+      if (await secondList() === "") return;
+      moments++;
+      await check(at);
+    });
+  } finally { [store0, folder0, local0] = was; }
+  return moments;
+}
+
+it("another computer's save runs, or stopped: this one asks and writes nothing", async () => {
+  const mine = await behind(), other = await linked();
+  let opened = 0;
+  const moments = await atEachMomentOf(other, folder0, async (at) => {
+    const was = folder, there = await bytesIn(folder);
+    for (const how of WAYS) {
+      folder = await copyOf(was);
+      const it = await come(mine, how);
+      if (it.isOpened) { opened++; expect(await bytesIn(folder), at).toBe(there); continue; }
+      expect([it, await bytesIn(folder)], `${how}, ${at}`).toEqual([{ asked: true, isOpened: false, title: "Mine", says: expect.anything() }, there]);
+    }
+  });
+  expect(moments).toBeGreaterThan(5);
+  expect(opened).toBe(1); // after its `archie.json` all of it is there
+});
+
+it("this browser's save was stopped, and then another computer saves: the list is the other one's, so this one asks", async () => {
+  const other = await linked();
+  let mixed = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk) => {
+    if (await secondList() === "" || mixed++ % 6 !== 0) return; // every sixth one: each has all moments of the other save
+    const mine: Computer = { store: disk, local: [...local0] }, stopped = folder, signed = await secondList();
+    const moments = await atEachMomentOf(other, stopped, async (at) => {
+      if (await secondList() === signed) return; // the other one has not begun
+      const was = folder, there = await bytesIn(folder);
+      for (const how of WAYS) {
+        folder = await copyOf(was);
+        const it = await come(mine, how);
+        expect([it.asked || it.isOpened, await bytesIn(folder)], `${how}, ${at}`).toEqual([true, there]);
+      }
+    });
+    expect(moments).toBeGreaterThan(3);
+  });
+  expect(mixed).toBeGreaterThan(6);
+});
+
+it("a second list without a name, from an older Archie: this one asks", async () => {
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const text = await secondList();
+    if (text === "") return;
+    const { by: _by, ...list } = JSON.parse(text) as Record<string, unknown>;
+    await putText(NEW_LIST, JSON.stringify(list, null, 1));
+    const was = folder, there = await bytesIn(folder);
+    for (const how of WAYS) {
+      folder = await copyOf(was);
+      const it = await come({ store: disk, local: [...local0] }, how);
+      expect([it.asked || it.isOpened, await bytesIn(folder)], `${how}, ${at}`).toEqual([true, there]);
+    }
+  });
+});
+
+it.each([["and its list of files", [TOKEN, MARKER, NEW_LIST]], ["and not its list of files", [TOKEN, MARKER, NEW_LIST, LIST]]] as const)("this browser's save was stopped, and a tool brings another computer's files %s, before its token: this one asks", async (_what, old) => {
+  let came = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    if (await secondList() === "") return;
+    came++;
+    const kept = await Promise.all(old.map(async (path) => [path, await textOf(path)] as const));
+    await publishLibrary(folder, THEIRS as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]) });
+    for (const [path, text] of kept) await putText(path, text);
+    const was = folder, there = await bytesIn(folder);
+    for (const how of WAYS) {
+      folder = await copyOf(was);
+      const it = await come({ store: disk, local: [...local0] }, how);
+      expect([it.asked || it.isOpened, await bytesIn(folder)], `${how}, ${at}`).toEqual([true, there]);
+    }
+  });
+  expect(came).toBeGreaterThan(10);
+});
+
+it("a drive that keeps half of a file: the browser whose save it was completes it, and does not ask", async () => {
+  let cut = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const last = /fill (.+\.json)$/.exec(at)?.[1];
+    if (await secondList() === "" || last === undefined || last === NEW_LIST || last === MARKER || (await textOf(last)) === "") return;
+    cut++;
+    await putText(last, (await textOf(last)).slice(0, -20));
+    const was = folder;
+    for (const how of WAYS) {
+      folder = await copyOf(was);
+      expect([await come({ store: disk, local: [...local0] }, how), await inFolder()], `${how}, ${at}`).toEqual([{ asked: false, isOpened: how === "by hand", title: NEXT.title, says: "saved" }, asText(NEXT)]);
+    }
+  });
+  expect(cut).toBeGreaterThan(3);
+});
+
+it("the name is in the second list only, and the store has it before that list is there", async () => {
+  let named = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const list = await secondList();
+    if (list !== "") {
+      named++;
+      const { nextToken } = JSON.parse(await (await (await (await (await disk.root()).getDirectory("archie-demo-project")).getFile(".linked-copy.json")).getFile()).text()) as { nextToken: string };
+      expect(JSON.parse(list).by, at).toBe(nextToken);
+      expect((await textOf(LIST)) + (await textOf(MARKER)), at).not.toContain(nextToken);
+    }
+  });
+  expect(named).toBeGreaterThan(10);
+});
+
+it("this browser's save is stopped, and so is the one that completes it: the next one completes it, and does not ask", async () => {
+  let moments = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk) => {
+    if (await secondList() === "" || moments++ % 4 !== 0) return;
+    const was = [store0, folder0] as const;
+    [store0, folder0] = [disk, folder];
+    try {
+      await atEachMoment((p) => p.store.autosaveToFolder(), async (again, at) => {
+        if (!(await files(folder)).includes(NEW_LIST)) return;
+        const there = folder;
+        for (const how of WAYS) {
+          folder = await copyOf(there);
+          expect([(await come({ store: again, local: [...local] }, how)).asked, await inFolder()], `${how}, ${at}`).toEqual([false, asText(NEXT)]);
+        }
+      });
+    } finally { [store0, folder0] = was; }
+  });
+  expect(moments).toBeGreaterThan(10);
+});
+
+it("the second list was cut short: it still says whose save it is", async () => {
+  let cut = 0;
+  await atEachMoment((p) => p.edit(NEXT), async (disk, at) => {
+    const list = await secondList();
+    if (list === "") return;
+    cut++;
+    const was = folder, mine: Computer = { store: disk, local: [...local0] };
+    for (const how of WAYS) for (const [text, asked] of [[list.slice(0, -20), false], [list.replace(/"by": "[^"]*"/, '"by": "somebody"').slice(0, -20), true]] as const) {
+      folder = await copyOf(was);
+      await putText(NEW_LIST, text);
+      const it = await come(mine, how);
+      expect(it.asked || it.isOpened && asked, `${how}, ${at}`).toBe(asked);
+    }
+  });
+  expect(cut).toBeGreaterThan(10);
+});
+
+it("a tool brings another computer's files and list before its `archie.json`, and no save stopped here: this one asks", async () => {
+  const mine = await behind(), kept = await Promise.all([TOKEN, MARKER].map(async (path) => [path, await textOf(path)] as const));
+  await publishLibrary(folder, THEIRS as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]) });
+  for (const [path, text] of kept) await putText(path, text);
+  const was = folder, there = await bytesIn(folder);
+  for (const how of WAYS) {
+    folder = await copyOf(was);
+    expect([(await come(mine, how)).asked, await bytesIn(folder)], how).toEqual([true, there]);
+  }
+});
+
+it("another computer's save begins just now, and its second list is still empty: this one waits for the name, and asks", async () => {
+  const mine = await behind(), was = folder;
+  for (const how of WAYS) {
+    folder = await copyOf(was);
+    await putText(NEW_LIST, "");
+    const { files: _files, ...list } = JSON.parse(await textOf(LIST)) as Record<string, unknown>;
+    const at = folder, soon = new Promise<void>((done) => setTimeout(() => void (async () => { folder = at; await putText(NEW_LIST, JSON.stringify({ ...list, by: "somebody", files: {} }, null, 1)); done(); })(), 150));
+    const it = await come(mine, how);
+    await soon;
+    expect([it.asked, await inFolder()], how).toEqual([true, asText(BEFORE)]);
+  }
+});
