@@ -54,18 +54,21 @@ const put = async (fs: Filesystem, path: string, data: Uint8Array) => {
 const remove = async (fs: Filesystem, path: string) => { const [dir, name] = await place(fs, path); await dir.remove(name); };
 const tree = async (fs: Filesystem) => collectFiles(await fs.root());
 const isPicture = (path: string) => /assets|_files\//.test(path);
-/** The folder, with a list of what is written to it. `fails`: a path that cannot be read. */
+/** The folder, with a list of what is written to it. `fails`: a path that cannot be read. `stopsAt`: from the write of
+ *  this path on, nothing comes to the disk. */
 const watched = (inner: Filesystem, { fails, stopsAt }: { fails?: string; stopsAt?: string } = {}) => {
   const written: string[] = [];
+  let isGone = false;
+  const reach = (path: string) => { if (isGone ||= path === stopsAt) throw new Error("the drive is gone"); };
   const dir = (d: FsDirectory, at: string): FsDirectory => ({
-    entries: () => d.entries(), remove: (name) => d.remove(name),
+    entries: () => d.entries(), remove: async (name) => { reach(""); await d.remove(name); },
     getDirectory: async (name, o) => dir(await d.getDirectory(name, o), `${at}${name}/`),
     getFile: async (name, o) => {
       const path = at + name;
-      if (path === stopsAt) throw new Error("the drive is gone");
+      if (o?.create) reach("");
       const file = await d.getFile(name, o);
       return {
-        readable: () => file.readable(), size: () => file.size(), writable: async () => { written.push(path); return file.writable(); },
+        readable: () => file.readable(), size: () => file.size(), writable: async () => { reach(path); written.push(path); return file.writable(); },
         getFile: async () => {
           const there = await file.getFile();
           if (path === fails) Object.defineProperty(there, "slice", { value: () => { throw new Error("cannot be read"); } });
@@ -353,5 +356,40 @@ describe("something else is at the path of a picture", () => {
     expect(cuts).toEqual(["big.jpg"]);
     const manifest = JSON.parse(((await tree(disk))["e/manifest.json"] as { text: string }).text);
     expect(manifest.items[0]["archie:tileSource"].filesPath).toBe("https://a.example/e/big.jpg_files");
+  });
+});
+
+describe("a save that stopped, and left a half-written file of Archie's own", () => {
+  const NEW = "archie-files-new.json", halves: Record<string, (all: Uint8Array) => Uint8Array> = { empty: () => new Uint8Array(0), half: (all) => all.slice(0, all.length >> 1), zeros: (all) => new Uint8Array(all.length) };
+  const tear = async (disk: Filesystem, path: string, how: string) => put(disk, path, halves[how]!(await read(disk, path)));
+  const stopped = async (disk: Filesystem, lib: Library, stopsAt: string) => expect(save(watched(disk, { stopsAt }).fs, lib)).rejects.toThrow("the drive is gone");
+
+  for (const how of Object.keys(halves)) for (const [torn, stopsAt] of [[NEW, "e/assets/a.jpg"], ["archie.json", "archie.json"]] as const) {
+    it(`${torn}, ${how}: a person's file that has the name of a picture, a small copy or an original stays`, async () => {
+      const disk = await saved(library([item("a")])), lib = library(three()), mine = ["e/assets-original/b.jpg", "e/assets-thumb/b.jpg", "e/assets/b.jpg"];
+      for (const path of mine) await put(disk, path, bytes(3, 777));
+      expect((await save(disk, lib)).inTheWay.sort()).toEqual(mine);
+      await stopped(disk, lib, stopsAt);
+      await tear(disk, torn, how);
+      for (const write of [autosave, save]) {
+        expect((await write(disk, lib)).inTheWay.sort()).toEqual(mine);
+        for (const path of mine) expect(await read(disk, path)).toEqual(bytes(3, 777));
+      }
+    });
+  }
+
+  it("after a stop at any file, with the second list torn, the save is completed and no file of Archie's is in the way", async () => {
+    const before = library([item("a")]), lib = { ...library(three()), exhibits: [...library(three()).exhibits, ...library([item("c")], "f").exhibits] };
+    const all = await saved(before); await save(all, lib);
+    const bad: string[] = [];
+    for (const stopsAt of Object.keys(await tree(all))) for (const how of Object.keys(halves)) {
+      const disk = await saved(before);
+      await stopped(disk, lib, stopsAt);
+      const hasList = await read(disk, NEW).then(() => true, () => false);
+      if (hasList) await tear(disk, NEW, how);
+      const { inTheWay } = await autosave(disk, lib);
+      if (inTheWay.length > 0) bad.push(`${stopsAt} ${how}: ${inTheWay.join(" ")}`);
+    }
+    expect(bad).toEqual([]);
   });
 });

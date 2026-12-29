@@ -496,7 +496,7 @@ async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBu
  *  False: a person's file is at the path of one, so none is written. A picture with a hole is worse than one without
  *  tiles, and the next save that finds no tiles in the manifest cuts them again. */
 async function writeTilePyramid(own: OwnFiles, exDir: FsDirectory, slug: string, name: string, tiles: Map<string, Blob>): Promise<boolean> {
-  if (await own.areTilesInTheWay(`${slug}/${name}`, tiles.keys())) return false;
+  if (await own.areTilesInTheWay(`${slug}/${name}`, tiles)) return false;
   await own.willWrite(`${slug}/${name}`, tiles);
   const filesDir = await exDir.getDirectory(name, { create: true });
   const levelDirs = new Map<string, FsDirectory>();
