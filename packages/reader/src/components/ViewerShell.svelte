@@ -16,13 +16,13 @@
   import CanvasStepper from "./CanvasStepper.svelte";
   import Notice from "./Notice.svelte";
   import ScaleCue from "./ScaleCue.svelte";
-  import Gallery from "./Gallery.svelte";
   import { galleryStart, hasLibraryPage, onlyExhibit } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
   // @render/svelte → @render/mount/read) pulls OpenSeadragon, which the gallery landing does not need.
   // Static-importing it here forced that chunk onto the highest-traffic page.
   import Status from "@render/svelte/Status.svelte";
-  import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
+  import { EXHIBIT_FAILED, LIBRARY_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
+  import { lazyComponent } from "../lib/lazy.svelte.js";
   import EmptyHall from "./EmptyHall.svelte";
 
   let { host, home, given, onready, onownlibrary }: {
@@ -74,6 +74,10 @@
     return here;
   }
 
+  // Whoever follows a link to an exhibit does not see the gallery, and most of them never do. Its code comes with the
+  // list of exhibits when the gallery is what opens (`boot`), and else when the visitor goes to it. Not sooner: a browser can remember
+  // that a script did not arrive, and then the click fails also when the connection is good again.
+  const GalleryLazy = lazyComponent(() => import("./Gallery.svelte"));
   let galleryPlace = $state(galleryStart());
   let frame = $state<HTMLElement>();
   let routeElement = $state<HTMLElement>();
@@ -180,6 +184,8 @@
   async function loadAndShow(): Promise<boolean> {
     try {
       const g = await loadGallery();
+      // It is there before the page takes away its own gallery, or the line that says what is opening.
+      if (route.view === "gallery" && !onlyExhibit(g, host.showUnlisted)) await GalleryLazy.preload();
       gallery = g;
       // ADR-0023 wall source — fire-and-forget so the landing (esp. on the only exhibit, below)
       // never waits on images.json; the wall populates reactively when it resolves, null → cards-only.
@@ -262,7 +268,7 @@
     if (first.view === "exhibit") {
       import("./ExhibitView.svelte").catch(() => {});
       if (first.objectId) import("./Reader.svelte").catch(() => {});
-    }
+    } else void GalleryLazy.preload();
     if (given && !given.open) { phase = "empty"; return; }
     if (given?.open) {
       try {
@@ -544,7 +550,13 @@
     <Status error text={EXHIBIT_FAILED} action={reload} />
   {/await}
 {:else if gallery}
-  <Gallery {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} />
+  {#if GalleryLazy.current}
+    <GalleryLazy.current {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} />
+  {:else if GalleryLazy.failed}
+    <Status error text={LIBRARY_FAILED} action={reload} />
+  {:else}
+    <Status text={OPENING_LIBRARY} />
+  {/if}
 {/if}
 </div>
 </div>

@@ -29,22 +29,21 @@ import type { Component } from "svelte";
 export function lazyComponent<T extends Component<never>>(load: () => Promise<{ default: T }>) {
   let mod = $state<T | null>(null);
   let failed = $state(false);
-  let started = false;
+  let started: Promise<void> | undefined;
   return {
-    /** Begin loading (idempotent). Safe to call from render — it never sets state synchronously. */
-    preload(): void {
-      if (started) return;
-      started = true;
-      void load().then((m) => { mod = m.default; }).catch((e) => {
+    /** Begin loading (idempotent). Safe to call from render — it never sets state synchronously. The promise is kept once
+     *  the component is there, or has failed. */
+    preload(): Promise<void> {
+      return (started ??= load().then((m) => { mod = m.default; }).catch((e) => {
         failed = true;
         console.error("Archie: a viewer component could not be loaded", e);
-      });
+      }));
     },
     /** True once the load has failed. Reading it does not start the load. */
     get failed(): boolean { return failed; },
     /** The component once loaded, else null. Reading it also starts the load. */
     get current(): T | null {
-      this.preload();
+      void this.preload();
       return mod;
     },
   };

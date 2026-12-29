@@ -52,7 +52,7 @@ export function partsByPlace(metafile) {
   };
   const [entry, ...start] = needs("packages/archie-viewer/src/index.ts");
   const beside = (component, there) => needs(`packages/reader/src/components/${component}.svelte`).filter((name) => name !== entry && !there.includes(name));
-  const exhibit = beside("ExhibitView", start);
+  const [gallery, exhibit] = ["Gallery", "ExhibitView"].map((component) => beside(component, start));
   const [item, story, notes] = ["Reader", "NarrativeReader", "NotesPage"].map((component) => beside(component, [...start, ...exhibit]));
-  return { start, exhibit, item, story, notes };
+  return { start, gallery, exhibit, item, story, notes };
 }

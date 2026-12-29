@@ -207,7 +207,7 @@ for (const [name, hash, place, shown] of [
 test("a viewer.html that a browser kept opens with the scripts of a newer site", async ({ page }) => {
   const parts = await listOfParts();
   const gone = (names: string[]) => names.map((name) => name.replace(/-[^-]+\.js$/, "-GONE.js"));
-  const asked = await openSite(page, "#/voynich/o/ex-voynich.o2", { start: gone(parts.start), exhibit: gone(parts.exhibit), item: gone(parts.item), story: gone(parts.story), notes: gone(parts.notes) });
+  const asked = await openSite(page, "#/voynich/o/ex-voynich.o2", { start: gone(parts.start), gallery: gone(parts.gallery), exhibit: gone(parts.exhibit), item: gone(parts.item), story: gone(parts.story), notes: gone(parts.notes) });
   await expect(page.locator("archie-viewer .openseadragon-canvas").first()).toBeVisible();
   expect(asked).toContain("Reader-GONE.js");
 });
@@ -227,13 +227,13 @@ for (const [name, from, click, held, place, shown] of [
     const link = page.locator(`archie-viewer ${click}`).first();
     await expect(link).toBeVisible();
     await page.waitForLoadState("networkidle");
-    const needed = [...new Set([...parts.start, ...(from ? parts.exhibit : [])])];
+    const needed = [...new Set([...parts.start, ...(from ? parts.exhibit : parts.gallery)])];
     expect(asked.filter((file) => file !== TREE_VIEWER_ENTRY).sort()).toEqual(needed.sort()); // nothing before the click
     expect(data).toHaveLength(from ? 2 : 0);
 
     const release = await hold(page, new RegExp(`/_viewer/${parts[held][0]}`));
     await link.click();
-    const all = [...new Set([TREE_VIEWER_ENTRY, ...parts.start, ...parts.exhibit, ...parts[place]])].sort();
+    const all = [...new Set([TREE_VIEWER_ENTRY, ...needed, ...parts.exhibit, ...parts[place]])].sort();
     await expect.poll(() => [...asked].sort()).toEqual(all);
     await expect.poll(() => data.length).toBe(2);
     release();

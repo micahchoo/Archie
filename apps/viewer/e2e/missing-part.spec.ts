@@ -49,6 +49,22 @@ test("a search that cannot load says so and leaves the exhibit in place", async 
   expect(asked(), "the search script was never requested").toBeGreaterThan(0);
 });
 
+test("an exhibit's page does not load the gallery, and the way up says when that cannot load", async ({ page }) => {
+  await goOffline(page);
+  const asked = await withoutPart(page, "Gallery");
+  await page.goto("./#/voynich");
+  await expect(page.locator("button.object").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(asked()).toBe(0);
+  const up = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
+  await up.click();
+  const said = page.getByRole("alert");
+  await expect(said).toContainText("This library couldn’t be opened. Reload to try again.");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await said.getByRole("button", { name: "Reload" }).click();
+  await expect(page.locator("a.card").first()).toBeVisible();
+});
+
 test("a gallery whose app cannot load says so, and its links stay", async ({ page }) => {
   await goOffline(page);
   await withoutPart(page, "AppWindow");
