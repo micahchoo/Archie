@@ -4,7 +4,7 @@ import { joinLines, joinedMessage, overMessage } from "./join-question.js";
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
   changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-  review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], waits: [], ...more,
+  review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], turned: [], waits: [], ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));
@@ -30,6 +30,11 @@ it("says what waits, what does not come, and why", () => {
     { text: "The exhibit “New” does not come: all its items are in other exhibits here.", mark: true },
     { text: "1 note or section does not come: its picture was turned, and its place can't be turned with it.", list: ["“Choir” in “A”: odd"], mark: true },
   ]);
+});
+it("says that a turn does not come, whoever made it", () => {
+  const choir = { title: "Choir", item: "1", exhibit: "a" };
+  expect(lines({ turned: [choir] })).toEqual([{ text: "“Choir” is turned another way there. It stays as it is here, and notes and sections that come are put in the right place on it." }]);
+  expect(lines({ turned: [choir, choir, choir, choir] })).toEqual([{ text: "4 items are turned another way there. They stay as they are here, and notes and sections that come are put in the right place on them.", list: ["“Choir”", "“Choir”", "“Choir”", "“Choir”"] }]);
 });
 it("the line after it counts the same, and its end names the copy", () => {
   expect(joinedMessage(plan({ media: media(1), review: { notes: 1, sections: 0, in: ["maps"] }, filled: [{ title: "", fields: ["credit"] }] }), "bo.archie.zip", () => "Maps")).toBe("Added “bo.archie.zip”: 1 item and 1 filled detail. 1 note waits in Review, in the exhibit “Maps”.");
