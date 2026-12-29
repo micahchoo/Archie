@@ -51,3 +51,12 @@ export function typingInField(e: { target: EventTarget | null }): boolean {
   if (!t) return false;
   return t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable;
 }
+
+/** Fields without text: the browser has nothing to undo in them. */
+const NO_TEXT = /^(checkbox|radio|range|color|file|button|submit|reset|image)$/;
+/** Does this field have an undo of its own, for the words that are typed in it? A tick box and a list box have none, so
+ *  Ctrl+Z is Archie's there. So does tldraw with tick boxes and sliders (useKeyboardShortcuts.ts, shouldSkipEvent). */
+export function undoesItself(e: { target: EventTarget | null }): boolean {
+  const t = e.target as HTMLInputElement | null;
+  return typingInField(e) && t!.tagName !== "SELECT" && !(t!.tagName === "INPUT" && NO_TEXT.test(t!.type));
+}
