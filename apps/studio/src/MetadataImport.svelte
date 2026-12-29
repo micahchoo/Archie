@@ -77,8 +77,6 @@
   let matchColumn = $state(-1);
 
   const header = $derived(table?.rows[0] ?? []);
-  /** The first data row, shown beside each column so the curator maps against real values, not guesses. */
-  const sample = $derived(table?.rows[1] ?? []);
 
   const MATCH_KEYS: { key: MatchKey; label: string; hint: string }[] = [
     { key: "filename", label: "File name", hint: "Matches the name each file had when you added it." },
@@ -160,11 +158,14 @@
   const tagSigns = $derived(table && tagSeparatorsIn(table.rows, fields));
   let chosenSign = $state<TagSeparator>(); // undefined: the person did not say it
   const tagSeparator = $derived(tagSigns ? chosenSign ?? tagSigns.first : "");
-  const SIGNS: Record<TagSeparator, string> = { ";": "A semicolon ;", ",": "A comma ,", "": "Nothing: each cell is one tag" };
+  const SIGNS: Record<TagSeparator, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
 
   const plan = $derived<MetadataImportPlan | null>(
     table && planMetadataImport(table.rows, { targets: fields, matchColumn, matchKey, tagSeparator }, { objects, exhibit, above: table.above }),
   );
+  /** The first row that is used, shown beside each column so the curator maps against real values, not guesses. In a list of
+   *  the whole archive the first row of all is about another exhibit. */
+  const sample = $derived([...(plan?.chosen?.first ?? table?.rows[1] ?? [])]);
   const rowsOf = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
   const loses = (u: PlannedUpdate) => u.changes.reduce((n, c) => n + (c.removes ?? 0), 0);
   const losing = $derived(plan?.updates.filter((u) => loses(u) > 0) ?? []);
@@ -276,7 +277,7 @@
         {@const tags = splitAt(tagSigns.example, tagSeparator)}
         <div class="field">
           <label class="control">
-            <span class="field-head">Between the tags of one cell stands</span>
+            <span class="field-head">Tags in one cell are separated by</span>
             <select value={tagSeparator} onchange={(e) => (chosenSign = e.currentTarget.value as TagSeparator)}>
               {#each [...tagSigns.found, ""] as const as sign (sign)}<option value={sign}>{SIGNS[sign]}</option>{/each}
             </select>

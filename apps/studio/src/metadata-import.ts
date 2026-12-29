@@ -150,7 +150,7 @@ export interface MetadataImportPlan {
   /** Per-row reasons, numbered as the SPREADSHEET shows them. */
   skipped: { row: number; reason: string }[];
   /** The list has rows for other exhibits too, and one column says which rows are for this one. */
-  chosen?: { rows: number; others: number; column: string; value: string };
+  chosen?: { rows: number; others: number; column: string; value: string; /** Its cells are the example beside each column. */ first: readonly string[] };
   /** Rows that were left out, because several different ones fit one item. */
   repeated?: { rows: number; items: number };
   /** Set when the FILE could not be read at all — no header, or a match column that isn't there. A
@@ -578,7 +578,7 @@ function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: Colu
     const mine = rows.filter((row) => named(row) !== undefined);
     if (mine.length === 0 || (!folder && (twice(mine) || byItem(mine).size === 0))) continue;
     const unnamed = i === mapping.matchColumn ? [] : rows.filter((row) => (row.cells[i] ?? "").trim() === "");
-    return { rows: mine, unnamed, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: h.trim() || `Column ${i + 1}`, value: named(mine[0]!)!.trim() } };
+    return { rows: mine, unnamed, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: h.trim() || `Column ${i + 1}`, value: named(mine[0]!)!.trim(), first: mine[0]!.cells } };
   }
   return as;
 }

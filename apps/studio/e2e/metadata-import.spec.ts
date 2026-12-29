@@ -140,10 +140,11 @@ test.describe("the list, however a person has it", () => {
     await expect(dialog.getByText("“plants; people; winter” becomes 3 tags.")).toBeVisible();
     await expect(dialog.locator(".values > span")).toHaveText(["plants", "people", "winter"]);
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "1961", exact: true })).toBeVisible();
+    await expect(dialog.locator("table.mapping").getByRole("row", { name: /^Title/ })).toContainText("The herbal page"); // the first row that is used
     await shot(page, "whole");
-    await dialog.getByLabel("Between the tags of one cell stands").selectOption("");
+    await dialog.getByLabel("Tags in one cell are separated by").selectOption("");
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "plants; people; winter" })).toBeVisible();
-    await dialog.getByLabel("Between the tags of one cell stands").selectOption(";");
+    await dialog.getByLabel("Tags in one cell are separated by").selectOption(";");
 
     await dialog.getByRole("button", { name: "Use another list" }).click();
     await take(list("Folder").replace("Voynich", "1961"));

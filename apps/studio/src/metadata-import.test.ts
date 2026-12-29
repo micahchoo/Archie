@@ -615,7 +615,7 @@ ${folder("1979 Fair")},IMG_003.jpg,Fair three
   it("the folder can stand before the file name in the same cell", () => {
     const p = plan("File name,Title\n1922/IMG_001.jpg,Communion one\n1961 Choir Outing/IMG_001.jpg,Choir one\n");
     expect(titles(p)).toEqual(["Choir one"]);
-    expect(p.chosen).toEqual({ rows: 1, others: 1, column: "File name", value: "1961 Choir Outing" });
+    expect(p.chosen).toEqual({ rows: 1, others: 1, column: "File name", value: "1961 Choir Outing", first: ["1961 Choir Outing/IMG_001.jpg", "Choir one"] });
   });
 
   it("without a column that names it, the repeated names are left out", () => {
