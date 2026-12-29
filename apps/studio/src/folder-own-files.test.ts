@@ -48,7 +48,8 @@ beforeEach(async () => {
   folder = new TauriFilesystem(diskBridge(), dir);
   reopened = async () => ({ fs: folder, name: "Papers", key: "k" });
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+// A test can end while a last write still runs. That write can put a file in a folder that is just being removed.
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }));
 
 it("deleting an exhibit leaves the person's files in its folder", async () => {
   const page = await start(library(exhibit("map", ONE), exhibit("b", TWO)));
