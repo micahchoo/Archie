@@ -47,10 +47,12 @@ export function lazyFile(name: string, size: number, read: () => Promise<Uint8Ar
 export type ReadPart = (from: number, length: number) => Promise<Uint8Array>;
 const parts = new WeakMap<Blob, ReadPart>();
 
-/** The last `length` bytes of a file of any backend, or all of a shorter one. It throws when it does not get them all. */
-export async function lastBytes(file: Blob, length: number): Promise<Uint8Array> {
-  const from = Math.max(0, file.size - length), want = file.size - from, readPart = parts.get(file);
-  const got = readPart ? await readPart(from, want) : new Uint8Array(await file.slice(from).arrayBuffer());
+/** `length` bytes of a file of any backend from `from` on, or as many as it has there. It throws when it does not get them all. */
+export async function bytesFrom(file: Blob, from: number, length: number): Promise<Uint8Array> {
+  const want = Math.min(length, file.size - from), readPart = parts.get(file);
+  const got = readPart ? await readPart(from, want) : new Uint8Array(await file.slice(from, from + want).arrayBuffer());
   if (got.byteLength !== want) throw new Error(`${got.byteLength} of ${want} bytes could be read`);
   return got;
 }
+/** The last `length` bytes of a file of any backend, or all of a shorter one. */
+export const lastBytes = (file: Blob, length: number): Promise<Uint8Array> => bytesFrom(file, Math.max(0, file.size - length), length);

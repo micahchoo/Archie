@@ -13,7 +13,7 @@
 //   - every other file stays, and the caller gets its name.
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
 import { listChildren } from "../fs/flat-paths.js";
-import { lastBytes } from "../fs/lazy-file.js";
+import { bytesFrom, lastBytes } from "../fs/lazy-file.js";
 import { NEW_LIST_FILE, OWN_LIST_FILE } from "./own-list-names.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { dziPyramid, DZI_OVERLAP, DZI_TILE_SIZE, tileExt } from "../geometry/dzi.js";
@@ -112,6 +112,7 @@ export class OwnFiles implements Filesystem {
   private readonly now = new Set<string>();
   private readonly begun = new Set<string>(); // what this run wrote or is writing, and did not leave as it was
   private readonly gridsNow: Grids = new Map();
+  private readonly doubted = new Set<string>();
   private readonly isNew = new Map<string, Promise<boolean>>(); // nobody else's file can be in a new directory
   private generation: string | undefined;
   private readonly generations = new Set<string | undefined>(); // of the lists that were there
@@ -130,7 +131,8 @@ export class OwnFiles implements Filesystem {
    *
    *  `leavesSame`: do not write what the file on the disk has already. On a slow drive a write costs far more than a
    *  read. It looks at the file at each save and remembers nothing. A text is read whole, so one that something else
-   *  changed, also to the same size or with an old time, is written. Of a picture it reads only the end ({@link endsAs}). */
+   *  changed, also to the same size or with an old time, is written. Of a picture it reads only the end ({@link endsAs}), but
+   *  all of one that {@link doubts} names. */
   static async open(fs: Filesystem, sink: Filesystem, opts: { leavesSame?: boolean } = {}): Promise<OwnFiles> {
     return (await OwnFiles.read(fs, sink, { ...opts, adopts: true })).own;
   }
@@ -279,6 +281,8 @@ export class OwnFiles implements Filesystem {
     this.folders.set(key, slug);
     return true;
   }
+  /** The file at `path` can be another item's, and nothing at its end tells two of one size apart. So all of it is compared. */
+  doubts(path: string): void { this.doubted.add(asDiskCompares(path)); }
   /** Before the first write or removal. The second list is there from now on, so the next run knows if this one stopped. */
   async begin(): Promise<void> {
     if (!this.journal) return;
@@ -592,7 +596,7 @@ export class OwnFiles implements Filesystem {
             await put(data);
           },
           close: async () => {
-            if (waits === null || !this.knows(path, size) || !await holds(await open(), waits)) {
+            if (waits === null || !this.knows(path, size) || !await holds(await open(), waits, this.doubted.has(asDiskCompares(path)))) {
               if (waits !== null) await put(waits);
               to ??= await start(0);
               await to.close();
@@ -608,11 +612,11 @@ export class OwnFiles implements Filesystem {
   }
 }
 
-/** Has the file these bytes now? One that cannot be read has not. */
-async function holds(file: FsFile, content: string | Blob): Promise<boolean> {
+/** Has the file these bytes now? One that cannot be read has not. `all`: compare a picture as a whole. */
+async function holds(file: FsFile, content: string | Blob, all = false): Promise<boolean> {
   try {
     const now = await file.getFile();
-    if (typeof content !== "string") return await endsAs(now, content);
+    if (typeof content !== "string") return await endsAs(now, content) && (!all || await isSame(now, content));
     const want = new TextEncoder().encode(content);
     if (now.size !== want.length) return false;
     const has = new Uint8Array(await now.arrayBuffer());
@@ -624,11 +628,20 @@ const hasContent = (end: Uint8Array): boolean => end.some((byte) => byte !== 0);
 /** Has a picture, a film or a recording in the folder the size and the last 4 KB of ours? That is a short look and no proof.
  *  It finds another file, one that was cut short, and one whose end never came to the disk: a drive that was pulled out can
  *  leave the right size with zeros. So an end of zeros says nothing, also when ours has one. It does not find damage in the
- *  middle: that waits for the next Save. */
+ *  middle, and nothing repairs that by itself: only a Save writes each file, and with "Saved" on the screen a Save writes
+ *  nothing. */
 async function endsAs(now: Blob, ours: Blob): Promise<boolean> {
   if (now.size !== ours.size) return false;
   const [has, want] = await Promise.all([lastBytes(now, END), lastBytes(ours, END)]);
   return hasContent(has) && has.every((byte, i) => byte === want[i]);
+}
+const PART = 1 << 22; // a film can be larger than the memory
+async function isSame(now: Blob, ours: Blob): Promise<boolean> {
+  for (let from = 0; from < ours.size; from += PART) {
+    const [has, want] = await Promise.all([bytesFrom(now, from, PART), bytesFrom(ours, from, PART)]);
+    if (!has.every((byte, i) => byte === want[i])) return false;
+  }
+  return true;
 }
 async function isEmpty(dir: FsDirectory): Promise<boolean> { for await (const _ of dir.entries()) return false; return true; }
 async function hasFiles(dir: FsDirectory): Promise<boolean> {
