@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deletedExhibitsMessage, deletionQuestion, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
+import { deletedExhibitsMessage, deletionQuestion, putBack, removedItemsMessage, sectionsLosing, sectionsLosingAcross, movedItemsMessage } from "./removal.js";
 
 const list = (ids: string) => [...ids].map((id) => ({ id }));
 const back = (now: string, before: string, gone: string) => putBack(list(now), list(before), new Set(gone)).map((o) => o.id).join("");
@@ -31,6 +31,17 @@ describe("what a removal says", () => {
     expect(sectionsLosing(new Set(["c"]), sections)).toBeNull();
     expect(sectionsLosing(new Set(["b"]), sections)).toBe("Section “Noon” shows this item. The section stays, without it.");
     expect(sectionsLosing(new Set(["a"]), sections)).toBe("2 sections show this item: “Dawn”, “Section 3”. The sections stay, without it.");
+  });
+
+  it("for items of two exhibits, names only the sections that show them", () => {
+    const exhibits = [{ slug: "x", sections: [section("Dawn", "a"), section("", "b")] }, { slug: "y", sections: [section("Noon", "a")] }, { slug: "z" }];
+    expect(sectionsLosingAcross([{ slug: "x", objectId: "b" }, { slug: "y", objectId: "a" }], exhibits)).toBe("2 sections show these items: “Section 2”, “Noon”. The sections stay, without them.");
+    expect(sectionsLosingAcross([{ slug: "y", objectId: "b" }, { slug: "z", objectId: "a" }], exhibits)).toBeNull();
+  });
+
+  it("says where the items went", () => {
+    expect(movedItemsMessage(["Folio 1"], "Atlas")).toBe("Moved “Folio 1” to “Atlas”.");
+    expect(movedItemsMessage(["Folio 1", "Folio 2"], "Atlas")).toBe("Moved 2 items to “Atlas”.");
   });
 
   it("names three of many sections", () => {
