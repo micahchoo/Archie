@@ -52,7 +52,7 @@
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
-  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
+  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitsForGood, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, forgetFailedSaves, holdSaves, retryFailedSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import SaveProblem from "./SaveProblem.svelte";
@@ -860,6 +860,10 @@
     vs.view = "library";
     const gone = before.filter((e) => putLogsBack.has(e.slug));
     // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
+  /** Its Undo is offered only until the author opens an exhibit, so nobody wrote in these, and nothing brings them back. */
+  async function undoImport(slugs: string[]) {
+    await clearExhibitsForGood([...(await removeExhibitsById(slugs)).keys()]);
+  }
     const undoable = () => gone.filter((e) => !lib.meta.exhibits.some((now) => now.slug === e.slug));
     libraryActs.offer({
       message: () => (undoable().length > 0 ? deletedExhibitsMessage(undoable()) : null),
@@ -2426,7 +2430,8 @@
       // outcome to the dialog, which owns the progress/summary/undo UI (Archie-cbf6).
       libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
     oncreatefromfolders={(files, hooks) => libraryFlows.newExhibitsFromFolder(files, hooks)}
-    onundoimport={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
+    bind:imported
+    onundoimport={(slugs) => unlessReadOnly(undoImport(slugs))}
     {isTemplate}
     readOnly={tabReadOnly}
     binding={bnd.binding}

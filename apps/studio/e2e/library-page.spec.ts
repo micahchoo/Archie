@@ -135,6 +135,12 @@ test("a folder of folders becomes exhibits while the library stays on screen, an
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(cards).toHaveCount(before);
   await expect(page.getByText("Added 3 files to 3 exhibits.")).toHaveCount(0);
+  // The same folder again gets the same addresses, because the Undo left no picture behind.
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, folder);
+  await page.getByRole("button", { name: "Create 3 exhibits" }).click();
+  await expect(cards).toHaveCount(before + 3);
+  expect(await page.locator("[data-exhibit^='box-']").evaluateAll((all) => all.map((el) => el.getAttribute("data-exhibit")))).toEqual(["box-3", "box-2", "box-1"]);
   expect(told).toEqual([]);
 });
 

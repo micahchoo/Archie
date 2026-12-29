@@ -447,6 +447,19 @@ export async function clearExhibitStructure(slug: string): Promise<void> {
   await removeExhibitSubdir(slug, "structure");
 }
 
+/** Remove all that is stored for these exhibits, their media too, so that their addresses are free again. Only for
+ *  exhibits that nobody can bring back: a deleted one keeps its media, because its Undo puts back only the list and the
+ *  logs. What cannot be removed stays, and does no harm: its address is then taken. */
+export async function clearExhibitsForGood(slugs: readonly string[]): Promise<void> {
+  try {
+    // Asked for once: this is the directory of the library that is open now, also when another one is opened meanwhile.
+    const exhibits = await (await residentProjectDir(false))?.getDirectory("exhibits");
+    if (exhibits) for (const slug of slugs) if (slug !== SAMPLE_SLUG) await removeWhenFree(exhibits, slug);
+  } catch (e) {
+    if (!isNotFound(e)) console.warn("[store] files of an undone import stay behind", e);
+  }
+}
+
 type KeptDir = Map<string, ArrayBuffer | KeptDir>;
 async function readDir(dir: FsDirectory): Promise<KeptDir> {
   const kept: KeptDir = new Map(), reads: Promise<unknown>[] = [];
