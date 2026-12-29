@@ -85,9 +85,11 @@ Only the addresses can differ, because each keeps its own.
   are copied first, to places where nothing is. Then one file, `joining.json`, says all else that changes. When it is
   whole, the join counts, and the stores follow, as after a turn (ADR-0033). A page that stops leaves all of the join or
   none of it, and the next start ends it (`stopped-join.ts`). If that start cannot end it, it opens nothing and says why:
-  a session on half of a join would write over the other half.
+  a session on half of a join would write over the other half. That screen tries again, or saves the joined library as one
+  file (`stopped-join-copy.ts`), so nobody is locked out.
 - **Undo writes what was there, by the same way.** It is exact. So it is not offered any more when something in the library,
-  or a note in one of the joined exhibits, changed since.
+  or a note, changed since. The question says so before the act and can save a copy of the library first. When the Undo
+  ends, the page says that, and names the copy.
 - **The places of notes come to the address that Studio uses first** (`readThere` in `join-store.ts`), then the ids, then the plan.
 
 ## Prior art

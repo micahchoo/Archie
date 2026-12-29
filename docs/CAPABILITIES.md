@@ -18,4 +18,6 @@ Evidence is layered. Core tests cover data and filesystem contracts. Studio and 
 
 No cross-browser certification, universal offline cache, multi-file atomic folder transaction, or validated large-library memory ceiling is claimed. Local-only work can still be lost when its storage is removed. Export a portable copy when a separate copy is needed.
 
+A colleague's copy can be added to the open library, as a file or as a folder (ADR-0032). A copy of a published site cannot. The Undo ends at the next change.
+
 What an author deletes while a linked folder cannot be reached is removed from the folder later, also after a restart. If the folder was changed elsewhere since Archie last wrote it, those files stay in it.
