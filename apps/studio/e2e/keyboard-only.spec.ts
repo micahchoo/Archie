@@ -307,3 +307,18 @@ test("Enter on a mark opens its note, also with Box in the hand", async ({ page 
   await expect(words(page)).toBeVisible();
   expect(await persistedTargets(page)).toHaveLength(before);
 });
+
+test("each stop of Tab on an open note has a name", async ({ page }) => {
+  await forkExample(page);
+  await enterOn(page, page.locator(".note-opt").first());
+  const last = page.getByRole("button", { name: "The whole outline. Move it with the arrow keys." });
+  await expect(last).toBeVisible();
+  await tabTo(page, picture(page), "Shift+Tab");
+  const stops: string[] = [];
+  for (let i = 0; i < 12 && !(await last.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+    stops.push((await focused(page)).name);
+  }
+  expect(stops.filter((s) => !/ \S/.test(s))).toEqual([]);
+  expect(stops.at(-1)).toContain("The whole outline");
+});
