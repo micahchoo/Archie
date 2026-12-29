@@ -4,13 +4,25 @@ import type { LeftExhibit } from "@render/core";
 import type { LikeSite } from "./folder-place.js";
 import { someOf } from "./folder-texts.js";
 
-/** What the finished screen says of exhibits that are gone from the library and still in the folder of the site.
- *  Archie does not delete them: the folder is the author's. */
+/** What the finished screen says of exhibits that the library has not at the address of their folder. One that is gone from
+ *  the library stays, because only the author can say that it must go. One that has another address now stays when its new
+ *  folder is not complete, or when a page in the old one is not as Archie left it. */
 export function leftExhibitsText(left: readonly LeftExhibit[], before: string): string {
-  if (left.length === 1) return `This folder still has “${left[0]!.title}”, which is not in your library any more. Delete the folder ${left[0]!.slug} before you ${before}.`;
-  const names = left.slice(0, 3).map((e) => `“${e.title}” (folder ${e.slug})`);
-  if (left.length > 3) names.push(`${left.length - 3} more`);
-  return `This folder still has ${names.slice(0, -1).join(", ")} and ${names.at(-1)}. They are not in your library any more. Delete their folders before you ${before}.`;
+  const moved = left.filter((e) => e.now), gone = left.filter((e) => !e.now);
+  return [gone.length > 0 ? goneText(gone, before) : [], moved.length > 0 ? movedText(moved, before) : []].flat().join(" ");
+}
+function goneText(gone: readonly LeftExhibit[], before: string): string {
+  if (gone.length === 1) return `This folder still has “${gone[0]!.title}”, which is not in your library any more. Delete the folder ${gone[0]!.slug} before you ${before}.`;
+  return `This folder still has ${listed(gone.map((e) => `“${e.title}” (folder ${e.slug})`))}. They are not in your library any more. Delete their folders before you ${before}.`;
+}
+function movedText(moved: readonly LeftExhibit[], before: string): string {
+  if (moved.length === 1) return `“${moved[0]!.now!.title}” has the address ${moved[0]!.now!.slug} now, but its old folder ${moved[0]!.slug} is still here, so visitors can find it at the old address too. If you don't want that, delete the folder ${moved[0]!.slug} before you ${before}.`;
+  return `These exhibits have a new address, but their old folders are still here, so visitors can find them at the old address too: ${listed(moved.map((e) => `“${e.now!.title}” (old folder ${e.slug})`))}. If you don't want that, delete the old folders before you ${before}.`;
+}
+/** At most three, and how many more. */
+function listed(names: readonly string[]): string {
+  const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
 
 /** Files among Archie's own that it cannot tell from the author's. They can be private, and go online with the rest. */
