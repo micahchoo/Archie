@@ -4,8 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the last release, `v1.5` (2026-12-28), which the CDN examples name.
-[From v1.4 to v1.5](#from-v14-to-v15) lists what differs.
+This reference describes the release `v1.7`, which the CDN examples name.
+[From v1.5 to v1.7](#from-v15-to-v17) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -15,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.5/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.7/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -37,20 +37,19 @@ A working copy is also a `.archie.zip`, but do not upload it. It holds the items
 A viewer from `v1.5` on does not show hidden items, but anyone who downloads the file has all of it.
 Original photos, from before Archie turned them upright, are in neither copy for visitors.
 
-The script URL pins the `v1.5` git tag, so your page keeps that version until you change the URL.
+The script URL pins the `v1.7` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-tZnV/xpk3EK+VUiObKYOd0l53nMll7mk8ZNv74NQClA+wNKDlVnAA1Jjz7VvagkX"
+integrity="sha384-FsW0zbgJ3OCtbPKLmZz5mJyjCRUUovyohqL0YCGOtkn4gvnlC5mNtG0xEdXR+rbH"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the `v1.5` git tag.
-On 2026-12-28 every file in `dist/` came from the CDN with the bytes of that tag.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.7` git tag.
 The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash, so a build of your own needs another one.
 
@@ -62,7 +61,7 @@ The [local procedure](README.md#run-the-current-build-locally) copies those file
 
 [ADR-0021](../docs/adr/0021-archie-viewer-target-contract.md) established `src`, `target`, and `offline` as the original stable attributes.
 It permits additive attributes.
-The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has seven attributes:
+The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has eight attributes:
 
 | Attribute | Current behavior |
 |---|---|
@@ -73,6 +72,7 @@ The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has seven 
 | `iiif-content` | Accepts an encoded IIIF Content State as an alternative to `target`. |
 | `whole-page` | For a page that holds only the viewer. The page's address, its title and the browser's Back follow the visitor. |
 | `loading` | `lazy` opens the library when the visitor comes near the viewer. Without it, the library opens with the page. From `v1.5` on. |
+| `gesture-handling` | Whose the wheel and one finger over a picture are. `cooperative`: they move your page. `greedy`: they move the picture. Without it, the viewer finds out if your page scrolls. From `v1.7` on. |
 
 `offline`, `show-unlisted` and `whole-page` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
@@ -84,6 +84,9 @@ Until the visitor comes near, the viewer shows only an **Open this library** but
 On paper, a viewer that nobody came near shows the address of the library and not its content.
 `openFile()` and `openLibraryFs()` open at once. `currentContentState()` starts to open the library, and gives `null` until an item is open.
 `loading` does nothing with `whole-page` or without a `src`.
+
+In a page that scrolls, a visitor holds Ctrl or ⌘ with the wheel, or uses two fingers, to move the picture. A short line says so.
+A mouse still drags the picture, and the keys and buttons work as before.
 
 A local file opens without a library download.
 After the library opens, external media can still require network requests unless `offline` blocks them.
@@ -123,7 +126,8 @@ A target can precede the library load, including a local file open.
 New navigation cancels pending reader work in the current build.
 
 Missing objects, notes, and sections open the exhibit, with a short message.
-A missing exhibit opens the gallery.
+A missing exhibit opens the gallery, or the only exhibit of the library.
+Without a target, a library with one exhibit opens that exhibit.
 An unsupported image region can leave the object view unchanged.
 These fallbacks concern unresolved addresses.
 When a library, an exhibit, or media does not load, a visitor sees a short notice in its place. The reason is in the browser console.
@@ -254,6 +258,20 @@ The files inside the zip reach the page as `blob:`. For a published tree, name i
 Also name each server that holds an item outside the library, such as an IIIF server: in `connect-src` and `img-src`.
 When the policy keeps something out, the viewer says which source is missing.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
+
+## From v1.5 to v1.7
+
+A page that names `v1.5` stays as it is. When you change the URL to `v1.7`, the attributes, target routes, methods and height messages work as before.
+These things differ:
+
+- In a page that scrolls, the wheel and one finger move the page, not the picture. If the picture must have them, set `gesture-handling="greedy"`. See [Attributes](#attributes).
+- A library with one exhibit opens that exhibit, not a list with one card.
+- A link keeps the reading, or the two readings, that the sender chose. See [Targets](#targets).
+- When your page or the library's server keeps the files out, the viewer names the rule that does it. Without a network, it says so.
+- On paper, the marks stand on the same part of the picture as on the screen.
+- A search tells how much it found, also to a screen reader.
+- The two zoom buttons are there on a phone too.
+- A shape or a place in percent from another program stands where its file says. This is in `v1.6` too.
 
 ## From v1.4 to v1.5
 
