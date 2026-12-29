@@ -72,6 +72,13 @@ describe("thumbnailCandidates — non-IIIF sources have exactly one derived form
   });
 });
 
+describe("thumbnailCandidates — a map shows its own area", () => {
+  it("so Europe and Japan have two pictures", () => {
+    const of = (bounds: [number, number, number, number]) => { const tileSource: XyzTileSource = { kind: "xyz", template: "https://tile.example/{z}/{x}/{y}.png", maxZoom: 14, bounds }; return thumbnailCandidates({ tileSource, source: tileSource.template }); };
+    expect([of([-11, 35, 32, 60]), of([128, 30, 146, 46])]).toEqual([["https://tile.example/3/4/2.png"], ["https://tile.example/5/28/12.png"]]);
+  });
+});
+
 describe("thumbnailCandidates — dedupe", () => {
   it("a baked thumbnail equal to the derived candidate appears once", () => {
     expect(thumbnailCandidates({ thumbnail: "https://example.org/photo.jpg", source: "https://example.org/photo.jpg" })).toEqual([

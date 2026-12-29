@@ -85,3 +85,29 @@ export function geoCenter(g: GeoAnchor): LngLat {
 export function formatLngLat(ll: LngLat, dp = 4): string {
   return `${ll.lat.toFixed(dp)}°, ${ll.lng.toFixed(dp)}°`;
 }
+
+/**
+ * The one tile that shows most of a Map's area and least of the rest: its picture in a grid. The deepest tile that holds
+ * all of the area is no good answer, because an edge of the tiles goes through London, and that tile is the world.
+ */
+export function areaTile(d: BoundedDescriptor & { minZoom?: number }): { z: number; x: number; y: number } {
+  const size = d.tileSize ?? 256, top = d.minZoom ?? 0;
+  let best = { z: top, x: 0, y: 0 }, bestShare = 0;
+  if (!d.bounds) return best;
+  for (let z = top; z <= d.maxZoom; z++) {
+    const { x: left, y: up, w, h } = regionPixelRect({ tileSize: size, maxZoom: z, bounds: d.bounds });
+    if (Math.max(w, h) > 3 * size) break; // from here on a tile shows less and less of it
+    for (let x = Math.floor(left / size); x * size < left + w; x++) for (let y = Math.floor(up / size); y * size < up + h; y++) {
+      const both = (Math.min(left + w, (x + 1) * size) - Math.max(left, x * size)) * (Math.min(up + h, (y + 1) * size) - Math.max(up, y * size));
+      const share = (both / (w * h)) * Math.sqrt(both / size ** 2); // how much of the area, and how little else
+      if (share > bestShare && x >= 0 && y >= 0 && x < 2 ** z && y < 2 ** z) [best, bestShare] = [{ z, x, y }, share];
+    }
+  }
+  return best;
+}
+
+/** Does no part of this place lie in the area? A new area does not move a note, but a visitor cannot get to this one. */
+export function isOutside(g: GeoAnchor, [west, south, east, north]: LngLatBounds): boolean {
+  const lngs = g.type === "bbox" ? [g.west, g.east] : g.coordinates.map((c) => c[0]), lats = g.type === "bbox" ? [g.south, g.north] : g.coordinates.map((c) => c[1]);
+  return Math.max(...lngs) < west || Math.min(...lngs) > east || Math.max(...lats) < south || Math.min(...lats) > north;
+}
