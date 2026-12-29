@@ -387,7 +387,7 @@ test('the overview gives an instruction only when it can be followed', async ({ 
   await expect(dragHint).toHaveText(/handle/);
   await page.getByRole('combobox', { name: 'Sort items' }).selectOption('name');
   await expect(dragHint).toHaveCount(0);
-  await expect(page.getByText(/^Reordering is off/)).toBeVisible();
+  await expect(page.getByText(/^You see the items sorted/)).toBeVisible();
 });
 
 test('the media come first, and a drag past the last item puts it at the end', async ({ page }) => {
@@ -400,7 +400,7 @@ test('the media come first, and a drag past the last item puts it at the end', a
   expect(await top()).toBeLessThan(205); // a fifth of the window, with the hint of the first visit
   const start = await top();
   await page.getByRole('combobox', { name: 'Sort items' }).selectOption('name');
-  await expect(page.getByRole('button', { name: 'Set as reading order' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep this order' })).toBeVisible();
   expect(await top()).toBe(start);
   await page.getByRole('combobox', { name: 'Sort items' }).selectOption('reading');
 

@@ -20,7 +20,7 @@
   import { type LayoutType, type Section } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import type { DetailsPatches } from "./details-edits.js";
-  import { byDate, dateOf } from "./item-date.js";
+  import { byDate, dateOf, undated } from "./item-date.js";
   import { addTags, tagsInUse } from "./item-tags.js";
   import { foundLine, searchItems, wordsToFind } from "./found-line.js";
   import { coverOf } from "./gallery-data.js";
@@ -33,6 +33,8 @@
   import CollectionBar from "./CollectionBar.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import SelectionBar from "./SelectionBar.svelte";
+  import OrderMark from "./OrderMark.svelte";
+  import PositionForm from "./PositionForm.svelte";
   import UndoLine from "./UndoLine.svelte";
   import ShowSelect from "./ShowSelect.svelte";
   import ViewSelect from "./ViewSelect.svelte";
@@ -276,13 +278,9 @@
     if (reorderable && e.pointerType !== "touch") drag.down(e, id);
   }
 
-  let place = $state<number | null>(null);
-  function moveSelection(e: SubmitEvent) {
-    e.preventDefault();
-    if (!place || !reorderable) return;
-    const first = moveToPlace(ids, selection, place).find((id) => selection.has(id));
-    reorder(moveToPlace(ids, selection, place), selection);
-    place = null;
+  function moveSelection(place: number) {
+    const next = moveToPlace(ids, selection, place), first = next.find((id) => selection.has(id));
+    reorder(next, selection);
     void tick().then(() => { if (first) itemEl(first)?.scrollIntoView({ block: "center" }); });
   }
 
@@ -290,12 +288,17 @@
   const commitSortAvailable = $derived(canWrite && canCommitSort(sortMode, search, lack !== "all"));
   const commitSortReason = $derived(canWrite ? commitSortBlockedMessage(sortMode, search, lack !== "all") : READ_ONLY_MSG);
   const ORDERED_BY: Record<OverviewSortMode, string> = { reading: "reading", name: "their names", date: "their dates", recent: "their newest notes" };
-  function commitSortAsReadingOrder(): void {
+  const withoutDate = $derived(sortMode === "date" ? undated(displayObjects) : 0);
+  const undatedSay = $derived(withoutDate === 0 ? "" : withoutDate === 1 ? "1 item without a clear date is last." : `${withoutDate} items without a clear date are last, in the order that they had.`);
+  function keepThisOrder(): void {
     if (!commitSortAvailable) return;
     const next = displayObjects.map((o) => o.id);
-    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: `The items are in the order of ${ORDERED_BY[sortMode]}.` });
-    sortMode = "reading"; // the view and the canonical order are now the same thing
+    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: [`Visitors now get the items in the order of ${ORDERED_BY[sortMode]}.`, undatedSay].filter(Boolean).join(" ") });
+    showReadingOrder(); // the view and the canonical order are now the same thing
+    sortSelect?.focus(); // the button that was pressed goes away
   }
+  let sortSelect = $state<HTMLSelectElement>();
+  function showReadingOrder() { sortMode = "reading"; }
 
   // --- The ⠿ grip with the keyboard (Archie-f260, docs/research/a11y-interactions.md §1): Enter lifts the row, arrows
   // move it, Home/End jump, Enter drops, Escape cancels. The list renders the working order while a row is lifted, and
@@ -487,13 +490,17 @@
 
 {#snippet tools()}
   <label class="sort-field">
-    <select bind:value={sortMode} onchange={fromStart} aria-label="Sort items">
+    <select bind:value={sortMode} bind:this={sortSelect} onchange={fromStart} aria-label="Sort items">
       <option value="reading">Reading order</option>
       <option value="name">Name</option>
       <option value="date">Date</option>
       <option value="recent">Recently annotated</option>
     </select>
   </label>
+  <!-- Beside the sort, because a sort looks like an order that is kept. Disabled with the reason, not hidden. -->
+  {#if sortMode !== "reading"}
+    <button type="button" class="keep" disabled={!commitSortAvailable} title={commitSortReason || "Makes this the reading order, which visitors get"} onclick={keepThisOrder}>Keep this order</button>
+  {/if}
   <ViewSelect label="View items as" onview={fromStart} />
   <ShowSelect bind:value={lack} counts={lacking} onchange={fromStart} />
   <!-- Read-only (O1): ENTERING select-mode is inert (its acts are refused), but a tab already IN it when the lock flips
@@ -580,11 +587,7 @@
         <SelectionBar label="Selection actions" count={selection.size} hidden={selectedHidden} all={displayObjects.length} allChosen={displayObjects.every((o) => selection.has(o.id))}
           onall={() => onmarquee(displayObjects.map((o) => o.id))} {onclear} warning={bulkWarning}>
           {#if objects.length > 1}
-            <!-- A position by its number is the way over a long distance, and the way by touch and by keys (WCAG 2.2, 2.5.7). -->
-            <form onsubmit={moveSelection}>
-              <label><span class="to">Move to position</span><span class="to-short" aria-hidden="true">Position</span> <input type="number" min="1" max={objects.length} bind:value={place} disabled={!reorderable} title={reorderMessage || undefined} /> <span class="to">of {objects.length}</span></label>
-              <button type="submit" disabled={!reorderable || !place} title={reorderMessage || undefined}>Move</button>
-            </form>
+            <PositionForm count={objects.length} off={reorderMessage} onshoworder={commitSortAvailable ? showReadingOrder : undefined} onmove={moveSelection} />
           {/if}
           <button type="button" onclick={() => (tagsOpen = true)} disabled={!canWrite}
             title={canWrite ? "Add tags to the selected items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
@@ -606,10 +609,7 @@
       <div class="above-media">
         {#if lack === "licence"}<p>{noLicenceMeans(objects)}</p>{/if}
         <p>{reorderMessage || "Click an item to open it and add notes."}</p>
-        <!-- Disabled with the reason, not hidden, so that "why can't I?" has an answer where it is asked. -->
-        {#if sortMode !== "reading"}
-          <button type="button" class="text-link" disabled={!commitSortAvailable} title={commitSortReason} onclick={commitSortAsReadingOrder}>Set as reading order</button>
-        {/if}
+        {#if undatedSay}<p>{undatedSay}</p>{/if}
       </div>
     {/if}
 
@@ -693,10 +693,7 @@
   </div>
   {/if}
 
-  {#if drag.now}
-    <div class="drop-mark" aria-hidden="true" style:left="{drag.now.mark.left}px" style:top="{drag.now.mark.top}px" style:width="{drag.now.mark.width}px" style:height="{drag.now.mark.height}px"></div>
-    <div class="drag-label" aria-hidden="true" style:left="{drag.now.x + 14}px" style:top="{drag.now.y + 14}px">{dragPlace}</div>
-  {/if}
+  <OrderMark drag={drag.now} place={dragPlace} />
   <UndoLine note={undoNote} />
   {#if bulkRightsOpen && canWrite && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
@@ -740,10 +737,6 @@
   .empty-page .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
   .empty-page .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
   @media not ((hover: hover) and (pointer: fine)) { .empty-page .drop-hint { display: none; } } /* a finger has nothing to drop */
-
-  form { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
-  form label { white-space: nowrap; }
-  form input { box-sizing: border-box; width: 4.5rem; height: 2rem; padding: 0 var(--space-2); font: inherit; font-variant-numeric: tabular-nums; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
 
   /* --- An item: its picture, its name, and its notes. No frame: the picture has its own edge, as in the library. --- */
   /* Of equal width, so that the row is full. --tile-w and --tile-h (view-prefs) go together: the height is the estimate
@@ -808,12 +801,10 @@
 
   /* --- A drag: what moves is dim, a mark shows where it lands, and its new number goes with the pointer. --- */
   .dragging { opacity: 0.4; }
-  .drop-mark { position: fixed; z-index: 11; pointer-events: none; background: var(--accent); border-radius: var(--radius); }
-  .drag-label { position: fixed; z-index: 30; pointer-events: none; padding: var(--space-1) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-on-accent); background: var(--accent); border-radius: var(--radius-sm); }
   .marquee { position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: var(--radius); }
 
   @media (pointer: coarse) { .grip { width: 2.75rem; } }
-  .to-short, .short { display: none; }
+  .short { display: none; }
   @media (max-width: 49rem) {
     /* The facts below the name, so that a name has the width of the row. */
     .open { display: grid; grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); gap: 0 var(--space-3); }
@@ -823,11 +814,7 @@
     .open .use { display: none; }
     .open .facts { grid-column: 3; align-self: start; width: auto; justify-content: flex-start; }
     .open .name { -webkit-line-clamp: 3; line-clamp: 3; }
-    form { gap: var(--space-1); }
-    form input { width: 2.9rem; padding: 0 var(--space-1); }
-    /* All acts in one row. The button next to it says the rest. */
-    form .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    form .to-short, .short { display: inline; }
+    .short { display: inline; }
     .long { display: none; }
   }
   @media (max-width: 600px) {

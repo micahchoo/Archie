@@ -94,7 +94,7 @@ test("the chosen items go to a position by its number, on a phone too", async ({
   await expect(item(page, "scan_20")).toBeInViewport(); // the page goes with them
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await page.getByRole("combobox", { name: "Sort items" }).selectOption("name");
-  await expect(acts.getByRole("spinbutton")).toBeDisabled(); // this is a view, and has no places
+  await expect(acts.getByRole("button", { name: "Move to position…" })).toBeVisible(); // it leads to the reading order
 });
 
 test("a row moves with the keys over the whole list, and keeps the keyboard", async ({ page }) => {
@@ -261,8 +261,8 @@ test("the search reads the description and the details, and the date gives an or
   await expect.poll(() => order(page)).toEqual(["scan_05", "scan_02", "scan_03", "scan_01", "scan_04"]);
   await expect(page.locator("main [data-row]").nth(1)).toContainText("3 May 1887"); // the order explains itself
   await expect(page.locator("main [data-row]").nth(4)).toContainText("No date");
-  await page.getByRole("button", { name: "Set as reading order" }).click();
-  await expect(page.getByText("The items are in the order of their dates.")).toBeVisible();
+  await page.getByRole("button", { name: "Keep this order" }).click();
+  await expect(page.getByText("Visitors now get the items in the order of their dates. 2 items without a clear date are last, in the order that they had.")).toBeVisible();
   await expect(sort(page)).toHaveValue("reading");
   await undo(page).click();
   await expect.poll(() => order(page)).toEqual(names(5));

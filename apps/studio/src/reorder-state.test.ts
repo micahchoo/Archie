@@ -38,10 +38,10 @@ describe("reorderBlockedMessage", () => {
 
   it("names ONLY sort when sort alone blocks it — never tells the user to clear a search they never typed", () => {
     expect(reorderBlockedMessage("name", "")).toBe(
-      "Reordering is off while sort is active — switch back to reading order to turn it back on.",
+      "You see the items sorted. Visitors still get the reading order.",
     );
     expect(reorderBlockedMessage("recent", "")).toBe(
-      "Reordering is off while sort is active — switch back to reading order to turn it back on.",
+      "You see the items sorted. Visitors still get the reading order.",
     );
   });
 
@@ -96,7 +96,7 @@ describe("only some items are shown", () => {
 describe("the order by date", () => {
   it("is a view, as the others are: nothing is dragged in it, and it can become the reading order", () => {
     expect(isReorderable("date", "")).toBe(false);
-    expect(reorderBlockedMessage("date", "")).toMatch(/sort is active/);
+    expect(reorderBlockedMessage("date", "")).toMatch(/Visitors still get the reading order/);
     expect(canCommitSort("date", "")).toBe(true);
     expect(canCommitSort("date", "harbour")).toBe(false);
   });
