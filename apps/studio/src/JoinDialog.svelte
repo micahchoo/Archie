@@ -1,0 +1,91 @@
+<script lang="ts">
+/**
+ * @surface dialog
+ * @composes DialogHead, canvas-dialog (atmosphere.css), modality
+ * @variants comparing; the question; nothing new; it can't be added
+ * @constraint while it adds, nothing closes it: the store is in between
+ */
+  // What changes when a colleague's library is added to this one, before it does.
+  import DialogHead from "./DialogHead.svelte";
+  import type { createJoin, Incoming } from "./join-library.svelte.js";
+  import { joinLines } from "./join-question.js";
+  import { scrimmed, trapFocus, modality } from "./modality.svelte";
+
+  let { join, incoming, name, titleOf, onclose }: {
+    join: ReturnType<typeof createJoin>;
+    incoming: Incoming;
+    /** Of the file or the folder. */
+    name: string;
+    titleOf: (slug: string) => string | undefined;
+    onclose: () => void;
+  } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const plan = join.preview(incoming); // the dialog is made for one library
+  let doing = $state<"save" | "add" | null>(null);
+  let copy = $state<string | null>(null);
+  let refused = $state<string | null>(null);
+  const close = () => { if (!doing) onclose(); };
+  async function save() {
+    doing = "save";
+    refused = null;
+    try { copy = (await join.saveCopy()) ?? copy; }
+    catch (e) { console.error("[join] the copy was not saved", e); refused = "The copy was not saved. Try again."; }
+    doing = null;
+  }
+  async function add() {
+    doing = "add";
+    refused = await join.add(incoming, name, copy);
+    doing = null;
+    if (refused === null) onclose();
+  }
+</script>
+
+<div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="join-title" aria-busy={doing !== null} tabindex="-1" use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
+  <DialogHead id="join-title" title={`Add “${name}” to your library`} onclose={close} />
+  {#await plan}
+    <p role="status">Archie is comparing the two libraries…</p>
+    <div class="actions"><button type="button" class="btn btn-ghost" onclick={close}>Cancel</button></div>
+  {:then found}
+    {#if typeof found === "string"}
+      <p role="alert">{found}</p>
+    {:else}
+      {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
+      <p>{found.changes ? "Your exhibits, items and notes stay. This changes:" : `Everything that can come from “${name}” is in your library already.`}</p>
+      {#if lines.length > 0}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
+        <ul class="lines" tabindex="0" aria-label="What changes">
+          {#each lines as line, i (i)}
+            <li class:mark={line.mark}>
+              {#if line.list}<details><summary>{line.text}</summary><ul>{#each line.list as one, n (n)}<li>{one}</li>{/each}</ul></details>
+              {:else}{line.text}{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if found.changes}
+        <p>You can undo this until you change something.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
+        {#if copy !== null}<p role="status">Your library is saved in “{copy}”.</p>{/if}
+      {/if}
+    {/if}
+    <div class="actions">
+      {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
+      {#if typeof found !== "string" && found.changes}
+        <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={close}>Cancel</button>
+        <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={save}>{doing === "save" ? "Saving…" : copy === null ? "Save a copy first…" : "Save again…"}</button>
+        <button type="button" class="btn btn-primary" disabled={doing !== null} onclick={add}>{doing === "add" ? "Adding…" : "Add to my library"}</button>
+      {:else}<button type="button" class="btn btn-primary" onclick={close}>Close</button>{/if}
+    </div>
+  {/await}
+</div>
+
+<style>
+  .dialog { display: flex; flex-direction: column; width: min(34rem, calc(100vw - var(--space-8))); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; font-family: var(--font-ui); overflow-wrap: anywhere; }
+  p { margin: 0 0 var(--space-3); }
+  .lines { flex: none; max-height: 40dvh; overflow-y: auto; margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+  .lines > li { padding: var(--space-2) 0; border-top: 1px solid var(--border-canvas); }
+  .mark { font-weight: 600; }
+  summary { cursor: pointer; }
+  details ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); font-weight: 400; }
+</style>

@@ -61,7 +61,7 @@ export interface BindingDeps {
   replaceProjectFrom: (loaded: LoadedLibrary, srcFs?: Filesystem) => Promise<{ missing: string[] }>;
   /** Ask whether `incoming` may take the place of the library that is here. `from` names what is opened; it has
    *  a `key` when that is a folder. */
-  confirmReplace: (incoming: LoadedLibrary, from: { name: string; key?: string }) => Promise<boolean>;
+  confirmReplace: (incoming: LoadedLibrary, from: { name: string; key?: string; fs: Filesystem }) => Promise<boolean>;
   /** Open a library file that was found in a chosen folder. */
   openFile: (file: File) => Promise<void>;
   /** The library as it is saved. Its name and its items find its place in a folder. */

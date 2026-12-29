@@ -948,6 +948,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     return zip.saved;
   }
 
+  /** The same, for a person who goes back to it one day: nothing is linked to it. Resolves to its name, or null: they said no. */
+  async function saveCopy(name: string): Promise<string | null> {
+    const zip = await saveProjectZip(OWN_COPY, { name, originals: true });
+    return zip.saved ? zip.name : null;
+  }
+
   /** What the author has to know before any copy for visitors, whichever way it goes. The window is modal, so what is
    *  true when it opens is true when the copy is made. */
   let looks = 0;
@@ -1211,6 +1217,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  the tree has something to repair, so the next write must be full. */
     writeToFolder,
     downloadProjectZip,
+    saveCopy,
     /** The Publish-dialog zip download (SCALE #1: streams in bounded memory wherever
      *  `supportsStreamingZipSave()` is true). Returns whether a save
      *  actually HAPPENED — done-download must not claim a save the user cancelled. */

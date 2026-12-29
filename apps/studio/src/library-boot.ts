@@ -27,6 +27,9 @@ export interface BootLibraryDeps {
   moved?: (end: EndedMove) => void;
 }
 
+/** A start could not end a join. StoppedJoin.svelte shows it. */
+export interface StoppedJoin { stoppedJoin: true; message: string }
+
 const ANSWER_KEY = "archie.damagedList";
 /** What to put in the place of a damaged list: a new one, the last good one, or the one that a closing page left. */
 export type ListChoice = "new" | "last" | "parked";
@@ -90,7 +93,7 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
 /** Load the stored library and bring it up to date. Resolves to null, or to what to tell the author when it
  *  could not be opened. Then nothing was installed, and the session must not start: it would write over a
  *  library that it could not read. */
-export async function bootLibrary(deps: BootLibraryDeps): Promise<string | DamagedList | null> {
+export async function bootLibrary(deps: BootLibraryDeps): Promise<string | DamagedList | StoppedJoin | null> {
   const wanted = answer();
   // Before anything reads the library: until then it can be half at the old address. When it fails, the record stays for
   // the next start, and `openStored` says what is wrong with the store.
@@ -112,7 +115,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   } catch (e) {
     // A session on a half of it would write over what the next start still has to write.
     console.error("[store] a join could not be ended", e);
-    return "Archie was adding another library to yours when the page closed, and couldn't finish it now. Your work is safe. Close other tabs with Archie, free some space on this device, then reload to try again.";
+    return { stoppedJoin: true, message: "Archie was adding a library to yours when the page closed, and it couldn't finish it now. Nothing is lost. Free some space on this device, then try again." };
   }
   let opened = await openStored(LOOK_AGAIN_MS);
   if (opened instanceof DamagedListError) {

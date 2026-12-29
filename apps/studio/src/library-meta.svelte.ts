@@ -46,6 +46,7 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
   const s = $state<{ meta: LibraryMeta }>({ meta: initial });
   let lastStored = $state.raw(s.meta); // unsaved = `s.meta` is not this one; every change makes a new object
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let noteChanges = $state(0);
   /** For "Recently changed" in the library. */
   function stampChanged(slug: string): void { s.meta = patchExhibitIn(s.meta, slug, { changedAt: new Date().toISOString() }); }
   // Every edit of an exhibit says so here before it is stored, so this is the one place that dates them.
@@ -103,9 +104,12 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
       schedulePersist();
     },
 
+    /** How often notes changed in this page: their exhibit's date does not follow each time. */
+    get noteChanges(): number { return noteChanges; },
     /** Its notes changed. They have a store of their own, so the whole library.json is written for the date alone:
      *  only when the order changes by it, or after a minute. */
     notesChanged(slug: string) {
+      noteChanges += 1;
       const at = s.meta.exhibits.find((e) => e.slug === slug)?.changedAt ?? "";
       const newest = s.meta.exhibits.every((e) => (e.changedAt ?? "") <= at);
       if (newest && Date.now() - Date.parse(at) < NOTES_STAMP_MS) return;

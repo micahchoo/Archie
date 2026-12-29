@@ -46,6 +46,7 @@
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { loadAllLogs } from "./all-logs.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";
+  import type { Filesystem } from "@render/core";
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, smallPicture, thumbnailUrl,
@@ -61,11 +62,12 @@
   import { createWriterLock } from "./writer-lock.svelte.js";
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
-  import { bootLibrary } from "./library-boot.js";
+  import { bootLibrary, type StoppedJoin } from "./library-boot.js";
+  import { isWebsite } from "./mirror-stamp.js";
   import { TURN_STUCK, turnsOnDemand } from "./turns-on-demand.js";
   import type { DamagedList } from "./damaged-list.js";
   import { addressesInStore, isInUse } from "./exhibit-addresses.js";
-  import { createMoves, tellFolder } from "./moves.svelte.js";
+  import { createMoves, tellFolder, type MovesDeps } from "./moves.svelte.js";
   import type { EndedMove } from "./stopped-move.js";
   import { canStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
@@ -413,7 +415,7 @@
   // Load the entered exhibit's structure log (once per slug; seeds from a pre-revlog `sections` array
   // on the first flag-on run). Reruns on meta changes but ensureLoaded no-ops once loaded.
   $effect(() => {
-    if (!STRUCTURE_REVLOG || vs.view === "library" || moves.running) return; // during a move the log can still have the old links
+    if (!STRUCTURE_REVLOG || vs.view === "library" || moves.running || joinRuns) return; // during a move the log can still have the old links
     const ex = vs.currentExhibit;
     if (!ex) return;
     void structure.ensureLoaded(ex.slug, ex.id, ex.sections ?? []);
@@ -515,7 +517,8 @@
   let started = $state(false);
   // Why the library was not opened. The start then ends here, and the startup screen says so: a "New exhibit"
   // pressed in the app would store the built-in library over the one that was refused.
-  let startupFailure = $state.raw<string | DamagedList | null>(null);
+  let startupFailure = $state.raw<string | DamagedList | StoppedJoin | null>(null);
+  const StoppedJoinLazy = lazyComponent(() => import("./StoppedJoin.svelte"));
   const StartupFailureLazy = lazyComponent(() => import("./StartupFailure.svelte"));
   // Some private windows have no storage at all. Archie works there, but keeps nothing.
   let storesHere = $state(true);
@@ -547,9 +550,9 @@
   onMount(async () => {
     await roleSettled; // before anything reads the store
     storesHere = canStore();
-    let stoppedMove: EndedMove | null = null;
+    const stoppedActs: EndedMove[] = [];
     startupFailure = await bootLibrary({
-      moved: (end) => { stoppedMove = end; },
+      moved: (end) => { stoppedActs.push(end); },
       defaults: DEFAULT_EXHIBITS,
       install: (meta) => lib.setMeta(meta), // set-only: persist stays conditional
       persist: () => lib.persist(),
@@ -564,7 +567,8 @@
     // Restore recents + the active-binding DESCRIPTOR so the chip shows continuity ("bound to X");
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
-    if (stoppedMove) { tellFolder(bnd, stoppedMove); signalLibraryChanged(); }
+    for (const end of stoppedActs) tellFolder(bnd, end);
+    if (stoppedActs.length > 0) signalLibraryChanged();
     // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
     // event, so hiding parks too. Leaving the window parks for a tab in another window: it can take over and
     // read the store before this tab hears of it.
@@ -1083,7 +1087,7 @@
   // dedupes the two events browsers fire together and ignores echoes of the place we already show.
   function onLocationChange() {
     const place = parsePlace(location.hash);
-    if (serializePlace(place) === committedUrl || moves.running) return; // the end of a move reads the address
+    if (serializePlace(place) === committedUrl || moves.running || joinRuns) return; // the end of a move reads the address
     goOn();
     previewing = null; pub?.close(); // they were opened over the screen that Back leaves
     void applyPlace(place, "silent");
@@ -1252,8 +1256,8 @@
       "Couldn't finish adding that folder. What is already in your library stays there; try the rest again.");
   }
   /** The open that waits for an answer: may that library take the place of this one? */
-  let replacing = $state.raw<{ Dialog: typeof import("./ReplaceLibraryDialog.svelte").default; question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: string | undefined; answer: (replace: boolean) => void } | null>(null);
-  async function confirmReplace(incoming: LoadedLibrary, from: { name: string; key?: string }): Promise<boolean> {
+  let replacing = $state.raw<{ Dialog: typeof import("./ReplaceLibraryDialog.svelte").default; question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: string | undefined; answer: (replace: boolean) => void; onjoin: (() => void) | undefined } | null>(null);
+  async function confirmReplace(incoming: LoadedLibrary, from: { name: string; key?: string; fs: Filesystem }): Promise<boolean> {
     if (!safetyHasRealWork) return true; // only the examples are here, and they come with Archie
     if (incoming.library.exhibits.length === 0) return true; // it is refused next, so there is nothing to ask
     // Only an open needs these. When they do not come, the open fails and says so.
@@ -1263,8 +1267,9 @@
     const question = replaceQuestion({ title: lib.meta.title, exhibits }, incoming, from.name, author);
     const here = bnd.binding.handleKey; // Save first can link another folder while the question is open
     const sameFolder = (await isSameFolder(here, from.key)) ? here : undefined;
+    const website = await isWebsite(from.fs);
     try {
-      return await new Promise<boolean>((answer) => { replacing = { Dialog, question, from, sameFolder, answer }; });
+      return await new Promise<boolean>((answer) => { replacing = { Dialog, question, from, sameFolder, answer, onjoin: website ? undefined : () => { answer(false); void askJoin(incoming, from); } }; });
     } finally {
       replacing = null;
     }
@@ -1274,6 +1279,20 @@
     const { default: Dialog } = await import("./TurnedPicturesDialog.svelte");
     try { return await new Promise<boolean>((answer) => { askingTurned = { Dialog, labels, notes, answer }; }); }
     finally { askingTurned = null; }
+  }
+  /** The question what changes when that library is added to this one (ADR-0032). */
+  let joining = $state.raw<{ Dialog: typeof import("./JoinDialog.svelte").default; join: ReturnType<typeof import("./join-library.svelte.js").createJoin>; incoming: { loaded: LoadedLibrary; fs: Filesystem }; name: string } | null>(null);
+  let joinRuns = false;
+  async function askJoin(loaded: LoadedLibrary, { name, fs }: { name: string; fs: Filesystem }) {
+    const parts = await Promise.all([import("./JoinDialog.svelte"), import("./join-library.svelte.js")]).catch(() => null); // by now the open that asked has ended
+    if (!parts) { messages.say(LIBRARY, { message: "A part of Archie did not load. Reload the page, then try again.", ok: false }); return; }
+    const join = parts[1].createJoin({
+      ...actDeps,
+      pause: () => { joinRuns = true; const resume = actDeps.pause(); return () => { joinRuns = false; resume(); }; },
+      tellUntilClosed: (message) => messages.say(LIBRARY, { message, ok: true, stays: true }),
+      saveCopy: async () => { await actDeps.store(); return (await ensurePub()).saveCopy(`${zipNameFor(lib.meta.title || UNNAMED_LIBRARY).replace(/\.archie\.zip$/, "")}-before`); },
+    });
+    joining = { Dialog: parts[0].default, join, incoming: { loaded, fs }, name };
   }
   // Open a .archie.zip then bind to it (the zip is now this Library's canonical file) — App keeps the
   // binding-chip update on its side (the flow stays binding-agnostic).
@@ -2076,7 +2095,7 @@
     endUndo: () => { libraryActs.clear(); exhibitActs.clear(); removedReading = null; },
   };
   let movingItems = $state.raw<ItemPlace[]>([]); // the items that the open question is about
-  const moves = createMoves({
+  const actDeps: MovesDeps = {
     lib, author: () => author, state: librarySpace.state,
     folder: () => bnd,
     pause: () => { suspendSync(); return resumeSync; },
@@ -2121,7 +2140,8 @@
     tell: (message, ok) => { if (message === null) messages.dismiss(LIBRARY); else messages.say(LIBRARY, { message, ok }); },
     create: (title) => createExhibitInLibrary(title),
     remove: (slug) => removeExhibitsById([slug]),
-  });
+  };
+  const moves = createMoves(actDeps);
   // Runtime facts About this app READS (diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
@@ -2417,7 +2437,9 @@
   <div class="archie-boot-shell" role="main">
     <div>
       <h1 class="archie-boot-wordmark">Archie</h1>
-      {#if startupFailure && typeof startupFailure !== "string" && StartupFailureLazy.current}
+      {#if startupFailure && typeof startupFailure !== "string" && "stoppedJoin" in startupFailure && StoppedJoinLazy.current}
+        <StoppedJoinLazy.current message={startupFailure.message} />
+      {:else if startupFailure && typeof startupFailure !== "string" && !("stoppedJoin" in startupFailure) && StartupFailureLazy.current}
         <StartupFailureLazy.current list={startupFailure} />
       {:else if startupFailure}
         <div role="alert">
@@ -2959,8 +2981,12 @@
 {/if}
 {#if askingTurned}<askingTurned.Dialog labels={askingTurned.labels} notes={askingTurned.notes} onanswer={askingTurned.answer} />{/if}
 {#if replacing}
-  {@const { Dialog, question, from, sameFolder, answer } = replacing}
-  <Dialog {question} sameFolder={sameFolder !== undefined && sameFolder === bnd.binding.handleKey} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} />
+  {@const { Dialog, question, from, sameFolder, answer, onjoin } = replacing}
+  <Dialog {question} sameFolder={sameFolder !== undefined && sameFolder === bnd.binding.handleKey} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} {onjoin} />
+{/if}
+{#if joining}
+  {@const { Dialog, ...of } = joining}
+  <Dialog {...of} titleOf={(slug) => lib.meta.exhibits.find((e) => e.slug === slug)?.title} onclose={() => (joining = null)} />
 {/if}
 <!-- The Save dialog for zip-sink saves (file binding / no folder picker): name the file, pick the
      exhibits. Folder-bound saves and the automatic safety flushes bypass it entirely. -->
