@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSearchFile } from "../publish/search-file.js";
-import { isMarkup, valueParts, valueText } from "./given-value.js";
+import { valueParts, valueText } from "./given-value.js";
+import { isMarkup, valueWords } from "./markup.js";
 
 const HOME = `<span><a href="https://digital.bodleian.ox.ac.uk/objects/1/">View on Digital Bodleian</a></span>`;
 
@@ -42,7 +43,7 @@ describe("a value that a museum gave, with HTML in it", () => {
   it("needs no element that ends", () => expect(valueText(`<img src="a.png" alt="Logo"/>`)).toBe("Logo"));
   it("is quick with a text that never ends its marks", () => {
     const start = performance.now();
-    for (const bad of ["<!--", "<", "<x ", "<a href=\"", "<script>", "<p "]) valueText(`${bad.repeat(20_000)}</p>`);
+    for (const bad of ["<!--", "<", "<x ", "<a href=\"", "<script>", "<p "]) for (const read of [valueText, valueWords]) read(`<p>${bad.repeat(20_000)}</p>`);
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 });

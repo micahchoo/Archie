@@ -24,7 +24,7 @@ export function corpusOf(exhibits: readonly ExhibitCard[], images: readonly Imag
   const details = (lines: string) => lines.split("\n").filter(Boolean).map((value) => ({ value })), detailsOf = new Map(more.map((e) => [e.slug, e.words]));
   const cards = exhibits.map((e) => {
     const own = detailsOf.get(e.slug) ?? "";
-    return entry(e, e.title, [e.title, valueText(e.description ?? ""), own].filter(Boolean).join("\n"), "", (q) => whereFound({ label: e.title, summary: valueText(e.description ?? ""), metadata: details(own) }, q));
+    return entry(e, e.title, [e.title, valueText(e.description ?? ""), own].filter(Boolean).join("\n"), "", (q) => whereFound({ label: e.title, summary: e.description, metadata: details(own) }, q));
   });
   const items = images.map((image) => {
     const text = wordsOf.get(keyOf(image.exhibitSlug, image.objectId)) ?? image.title;

@@ -2,7 +2,7 @@
 // stays so: this only finds a number to sort by.
 // Tropy parses its dates with the `edtf` package (tropy/src/format.js) and shows what that refuses as it was typed.
 // EDTF has no "c. 1890" and no "3 May 1887", which is how people here write, so it would leave most items undated.
-import type { MetadataEntry } from "@render/core";
+import { valueWords, type MetadataEntry } from "@render/core";
 
 interface Dated { metadata?: readonly MetadataEntry[] | undefined }
 
@@ -64,7 +64,7 @@ export function dateOf({ metadata = [] }: Dated): string {
   const entry = metadata.find((m) => m.property === "dcterms:date")
     ?? metadata.find((m) => m.property === undefined && m.label?.trim().toLowerCase() === "date")
     ?? metadata.find((m) => m.property === "dcterms:created");
-  return entry?.value.trim() ?? "";
+  return valueWords(entry?.value ?? "").trim();
 }
 
 /** Oldest first. What has no date that can be read comes last, and what is equal keeps the order it came in. */
