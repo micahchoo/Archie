@@ -362,6 +362,7 @@
     prevSelected = selected;
   });
 
+  let captionsEl = $state<HTMLInputElement>();
   async function loadTranscript(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -479,7 +480,8 @@
       <button class="mark" onclick={() => oncreatewhole?.()} title="A note about the WHOLE recording — no time range"><Icon of={icon.scan} /> Whole recording</button>
     {/if}
     {#if onimport}
-      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><Icon of={icon.captions} /> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onclick={(e) => { if (!mayWrite()) e.preventDefault(); }} onchange={loadTranscript} /></label>
+      <button type="button" class="import" onclick={() => { if (mayWrite()) captionsEl?.click(); }} title="From a .vtt or .srt file. Each line becomes a note at its time"><Icon of={icon.captions} /> Add captions</button>
+      <input bind:this={captionsEl} type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" hidden aria-label="Add captions from a file" onchange={loadTranscript} />
     {/if}
     {#if ondownloadcaptions}
       <span class="download" role="group" aria-label="Download captions">
@@ -537,7 +539,6 @@
   .markbar .add:hover:not(:disabled) { background: var(--accent-hover); }
   .markbar .import { display: inline-flex; align-items: center; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); transition: border-color 0.18s ease, color 0.18s ease; }
   .markbar .import:hover { color: var(--accent-2); border-color: var(--accent-2); }
-  .markbar .import input { display: none; }
   .markbar .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .markbar .download button { color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); }
   .markbar .download button:hover { color: var(--accent-2); border-color: var(--accent-2); }

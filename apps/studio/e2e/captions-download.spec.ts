@@ -21,7 +21,7 @@ test("FLOW-049 imported captions survive a reload, and leave as .vtt and .srt wi
   const group = page.getByRole("group", { name: "Download captions" });
   await expect(group).toHaveCount(0); // nothing to download yet
 
-  await page.locator('.import input[type="file"]').setInputFiles({ name: "clip.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT) });
+  await page.getByLabel('Add captions from a file').setInputFiles({ name: "clip.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT) });
   await expect(page.getByText(/Added 2 notes from your captions/)).toBeVisible({ timeout: 15_000 });
   await expect(group).toBeVisible();
 
