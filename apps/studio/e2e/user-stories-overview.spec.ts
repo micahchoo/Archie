@@ -317,7 +317,7 @@ test('at 390 px and at 200% zoom every control and dialog of an exhibit is on th
 
     await page.getByRole('button', { name: /Add media/ }).first().click();
     await page.getByRole('dialog').getByText('A map', { exact: true }).click();
-    await expect(page.getByRole('application', { name: /Region locator/ })).toBeVisible();
+    await expect(page.getByRole('application', { name: /^Map of the area/ })).toBeVisible();
     await fits();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
