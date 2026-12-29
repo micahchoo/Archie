@@ -2,14 +2,15 @@
 // would ever remove it. The crash is real, as in typed-text-crash.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
 import { chooseFiles } from "./from-computer.js";
+import { readStored } from "./stored-text.js";
 
 test.setTimeout(60_000);
-const media = (page: Page) => page.evaluate(async () => {
+const media = (page: Page) => readStored(() => page.evaluate(async () => {
   const out: string[] = [];
   const walk = async (dir: any, at: string): Promise<void> => { for await (const e of dir.values()) if (e.kind === "directory") await walk(e, `${at}${e.name}/`); else if (/\/assets[^/]*\/$/.test(at)) out.push(e.name); };
   await walk(await navigator.storage.getDirectory(), "/");
   return out;
-});
+}));
 const add = async (page: Page, file: string) => {
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFiles(page, file);

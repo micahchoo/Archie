@@ -1,16 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { persistedTargets } from "./persisted-targets.js";
+import { readStored } from "./stored-text.js";
 
 /** The sizes of the note pages in the open exhibit's history. `cutIndex` first leaves a 0-byte index.json there. */
-const pageSizes = (page: Page, cutIndex = false) => page.evaluate(async (cutIndex) => {
+const pageSizes = (page: Page, cutIndex = false) => readStored(() => page.evaluate(async (cutIndex) => {
   let dir: any = await navigator.storage.getDirectory();
   for (const part of ["archie-demo-project", "exhibits", location.hash.split("/")[1]!, "annotations", "history"]) dir = await dir.getDirectoryHandle(part);
   if (cutIndex) await (await (await dir.getFileHandle("index.json", { create: true })).createWritable()).close();
   const sizes: number[] = [];
   for await (const file of dir.values()) if (file.name !== "index.json") sizes.push((await file.getFile()).size);
   return sizes;
-}, cutIndex);
+}, cutIndex));
 
 test("an exhibit opens with every note after a reload cut its save short", async ({ page }) => {
   // The browser creates a file, and only then fills it. While `holdPages` is set, a note's page stops between the two.

@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { passageOf, sectionAct, stage, titles, toNarrative, writeSection } from "./narrative-page.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 
 const FOLDER = "picked-folder";
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -65,17 +65,17 @@ test("many items come back at once, also in the linked folder", async ({ page })
   await page.addInitScript((name) => {
     (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
   }, FOLDER);
-  const files = () => page.evaluate(async (name) => {
+  const files = () => readStored(() => page.evaluate(async (name) => {
     const out: string[] = [];
     const walk = async (dir: any, prefix: string) => {
       for await (const [child, handle] of dir.entries()) {
-        if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`).catch(() => {}); // deleted as we looked
+        if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`);
         else out.push(`${prefix}${child}`);
       }
     };
     await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }), "");
     return out.filter((p) => /\/(assets[^/]*|canvas)\//.test(p)).sort();
-  }, FOLDER);
+  }, FOLDER));
   await openLocalArticle(page);
   await page.getByRole("link", { name: /^Items/ }).click();
   await page.keyboard.press("Control+s");

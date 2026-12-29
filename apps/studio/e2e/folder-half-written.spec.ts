@@ -5,15 +5,16 @@ import { expect, test, type Page } from "@playwright/test";
 import { libraryMenu, toPage } from "./exhibit-pages.js";
 import { chooseFiles } from "./from-computer.js";
 import { replaceQuestion } from "./replace-answer.js";
+import { readStored } from "./stored-text.js";
 
 test.setTimeout(120_000);
 const state = (page: Page) => page.locator(".safety-state").first();
-const manifests = (page: Page): Promise<string> => page.evaluate(async () => {
+const manifests = (page: Page): Promise<string> => readStored(() => page.evaluate(async () => {
   let all = "";
   const walk = async (dir: any, at: string): Promise<void> => { for await (const e of dir.values()) e.kind === "directory" ? await walk(e, `${at}${e.name}/`) : /\.json$/.test(e.name) && (all += at + e.name + await (await e.getFile()).text()); };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("picked"), "");
   return all;
-});
+}));
 async function newExhibit(page: Page, name: string): Promise<void> {
   const picture = Buffer.from(await page.evaluate(async () => [...new Uint8Array(await (await new OffscreenCanvas(40, 30).getContext("2d")!.canvas.convertToBlob()).arrayBuffer())]));
   await page.getByRole("button", { name: /New exhibit/ }).first().click();

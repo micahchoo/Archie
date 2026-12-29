@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { goTo } from "./exhibit-pages.js";
 import { openLocalArticle } from "./local-article.js";
+import { readStored } from "./stored-text.js";
 import { outputFolder } from "./output-folder.js";
 
 test.setTimeout(120_000);
@@ -40,12 +41,12 @@ async function kill(profile: string): Promise<void> {
   await gone;
 }
 const state = (page: Page) => page.locator(".safety-state").first();
-const inFolder = (page: Page, path: string): Promise<string> => page.evaluate(async (path) => {
+const inFolder = (page: Page, path: string): Promise<string> => readStored(() => page.evaluate(async (path) => {
   let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("picked-folder");
   const names = path.split("/"), file = names.pop()!;
   for (const name of names) dir = await dir.getDirectoryHandle(name);
   return (await (await dir.getFileHandle(file)).getFile()).text();
-}, path);
+}, path));
 
 // "": before the first file. The stamp: all of the edit is there, and only this browser does not know it yet.
 for (const [when, file] of [["before the folder is written", ""], ["just before the folder's stamp", ".archie-mirror"]] as const) {

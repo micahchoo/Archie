@@ -2,14 +2,14 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
-import { storedExhibits } from "./stored-text.js";
+import { storedExhibits, readStored } from "./stored-text.js";
 import { toPage } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
 const COPY = "library.json.corrupt";
 
 /** Every file of the store with its size, and the text of the copies. */
-const stored = (page: Page) => page.evaluate(async () => {
+const stored = (page: Page) => readStored(() => page.evaluate(async () => {
   const files: Record<string, number> = {}, copies: Record<string, string> = {};
   const walk = async (dir: any, at: string) => {
     for await (const [name, handle] of dir.entries()) {
@@ -21,7 +21,7 @@ const stored = (page: Page) => page.evaluate(async () => {
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project"), "");
   return { files, copies };
-});
+}));
 const put = (page: Page, name: string, text: string) => page.evaluate(async ([n, t]) => {
   const w = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project")).getFileHandle(n!, { create: true })).createWritable();
   await w.write(t!);

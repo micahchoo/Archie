@@ -3,7 +3,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
-import { storedExhibits } from "./stored-text.js";
+import { storedExhibits, readStored } from "./stored-text.js";
 import { titleOf, toNarrative, writeSection } from "./narrative-page.js";
 import { toPage } from "./exhibit-pages.js";
 
@@ -23,17 +23,17 @@ async function createEmpty(page: Page, title: string) {
 }
 
 /** Every file of the exhibits in the linked folder, with its size. */
-const folderFiles = (page: Page) => page.evaluate(async (name) => {
+const folderFiles = (page: Page) => readStored(() => page.evaluate(async (name) => {
   const out: string[] = [];
   const walk = async (dir: any, prefix: string) => {
     for await (const [child, handle] of dir.entries()) {
-      if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`).catch(() => {}); // deleted as we looked
+      if (handle.kind === "directory") await walk(handle, `${prefix}${child}/`);
       else if (prefix) out.push(`${prefix}${child}`);
     }
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }), "");
   return out.sort();
-}, FOLDER);
+}, FOLDER));
 
 test("an open exhibit comes back with its note, its section and its place, also in the linked folder", async ({ page }) => {
   await page.addInitScript((name) => {
@@ -54,7 +54,7 @@ test("an open exhibit comes back with its note, its section and its place, also 
   await page.locator(".note-editor-region textarea").first().fill("The bath is green");
   await page.locator(".note-editor-region textarea").first().blur();
   await expectNoteSaved(page, "The bath is green");
-  await expect.poll(() => page.evaluate(async ([name, slug]) => {
+  await expect.poll(() => readStored(() => page.evaluate(async ([name, slug]) => {
     const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(name!)).getDirectoryHandle(slug!);
     const walk = async (d: any): Promise<string> => {
       let text = "";
@@ -65,7 +65,7 @@ test("an open exhibit comes back with its note, its section and its place, also 
       return text;
     };
     return walk(dir);
-  }, [FOLDER, slug]), { timeout: 20_000 }).toContain("The bath is green");
+  }, [FOLDER, slug])), { timeout: 20_000 }).toContain("The bath is green");
   await page.getByRole("link", { name: /^Items/ }).click();
   const saved = await folderFiles(page);
 

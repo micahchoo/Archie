@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { CORE_URL } from "./persisted-targets.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 import { answerReplace } from "./replace-answer.js";
 import { libraryButton, libraryMenu } from "./exhibit-pages.js";
 import { unlink } from "./unlink.js";
@@ -154,12 +154,12 @@ test("the first folder autosave after opening it does not put the old exhibit's 
 });
 
 /** The names in the working store that hold a library. */
-const librariesStored = (page: Page) => page.evaluate(async () => {
+const librariesStored = (page: Page) => readStored(() => page.evaluate(async () => {
   const names: string[] = [];
   const project = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
   for await (const name of (project as any).keys()) if (name === "library.json" || name.startsWith("lib-")) names.push(name);
   return names;
-});
+}));
 /** From now on, a write of a file like `file` inside the incoming library calls `act`. */
 const onIncomingWrite = (page: Page, file: RegExp, act: "fail" | "never end") => page.evaluate(({ file, act }) => {
   const files = FileSystemFileHandle.prototype as any, open = files.createWritable;

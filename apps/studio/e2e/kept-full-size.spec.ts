@@ -5,6 +5,7 @@ import { openLocalArticle } from "./local-article.js";
 import { makeWav } from "./wav.js";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
+import { readStored } from "./stored-text.js";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -28,14 +29,14 @@ async function openPublishAtWebQuality(page: Page) {
 }
 
 /** The images in the picked folder. */
-const writtenImages = (page: Page) => page.evaluate(async () => {
+const writtenImages = (page: Page) => readStored(() => page.evaluate(async () => {
   const out: string[] = [];
   const walk = async (dir: any, at: string): Promise<void> => {
     for await (const [name, h] of dir.entries()) h.kind === "directory" ? await walk(h, `${at}${name}/`) : out.push(at + name);
   };
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true }), "");
   return out.filter((p) => /\/assets\/[^/]+$/.test(p));
-});
+}));
 
 async function publishToFolder(dialog: Awaited<ReturnType<typeof openPublishAtWebQuality>>) {
   await toCopies(dialog);

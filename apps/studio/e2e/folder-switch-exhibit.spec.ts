@@ -4,7 +4,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { serveRosettes } from "./local-rosettes.js";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { answerReplace } from "./replace-answer.js";
 import { libraryButton, libraryMenu } from "./exhibit-pages.js";
@@ -16,7 +16,7 @@ const NOTE_B = "Note of the second exhibit";
 /** What each exhibit's directory in the bound folder holds: `page` is the notes on its published page,
  *  `data` the notes anywhere in its JSON. */
 async function notesInFolder(page: Page, slugs: string[], folder = FOLDER): Promise<{ page: string[]; data: string[] }[]> {
-  return page.evaluate(async ({ folder, slugs, notes }) => {
+  return readStored(() => page.evaluate(async ({ folder, slugs, notes }) => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
     const read = async (file: any): Promise<string> => (await file.getFile()).text();
     const jsonOf = async (dir: any): Promise<string> => {
@@ -34,7 +34,7 @@ async function notesInFolder(page: Page, slugs: string[], folder = FOLDER): Prom
       out.push({ page: notes.filter((n) => html.includes(n)), data: notes.filter((n) => json.includes(n)) });
     }
     return out;
-  }, { folder, slugs, notes: [NOTE_A, NOTE_B] });
+  }, { folder, slugs, notes: [NOTE_A, NOTE_B] }));
 }
 
 /** The token Archie writes last in every folder write. Empty before the first one. */

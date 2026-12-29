@@ -373,10 +373,10 @@ test("the tab crashes just after a section was left, before the library has it: 
   await page.evaluate(() => { (window as any).noMore = true; });
   await page.keyboard.type("ee four.");
   await page.keyboard.press("Tab");
-  await expect.poll(() => page.evaluate(async () => {
+  await expect.poll(() => readStored(() => page.evaluate(async () => {
     const walk = async (dir: any): Promise<string> => { let all = ""; for await (const e of dir.values()) all += e.kind === "directory" ? await walk(e) : dir.name === "history" ? await e.getFile().then((f: File) => f.text()).catch(() => "") : ""; return all; }; // one that is being written cannot be read: the next look has it
     return walk(await navigator.storage.getDirectory());
-  })).toContain("Two three four.");
+  }))).toContain("Two three four.");
   await page.evaluate(() => localStorage.removeItem("archie.typed")); // a killed browser had not written it to the disk
   await crash(page);
   page = await startAgain(context, narrative);

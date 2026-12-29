@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 /** Wait until `text` is in Studio's browser storage. Studio saves shortly after an edit. */
 export async function expectStored(page: Page, text: string): Promise<void> {
-  await expect.poll(() => page.evaluate(async (wanted) => {
+  await expect.poll(() => readStored(() => page.evaluate(async (wanted) => {
     async function holds(dir: any): Promise<boolean> {
       for await (const entry of dir.values()) {
         if (entry.kind === "directory") { if (await holds(entry)) return true; }
@@ -15,10 +15,12 @@ export async function expectStored(page: Page, text: string): Promise<void> {
       return false;
     }
     return holds(await navigator.storage.getDirectory());
-  }, text), { message: `"${text}" was never saved`, intervals: [100], timeout: 15_000 }).toBe(true);
+  }, text)), { message: `"${text}" was never saved`, intervals: [100], timeout: 15_000 }).toBe(true);
 }
 
-/** Read Studio's storage, again if a save is replacing the files just then. An error that stays is thrown. */
+/** Read Studio's storage, again if Archie replaces or removes a file just then. An error that stays is thrown. Every walk
+ *  through the store or a linked folder goes through this: Chromium ends the listing of a folder with NotFoundError when
+ *  a file in it goes away, and `expect.poll` ends at the first error. */
 export async function readStored<T>(read: () => Promise<T>): Promise<T> {
   for (let tries = 0; ; tries++) {
     try { return await read(); } catch (error) {
