@@ -372,6 +372,7 @@ export const matchOf = ({ ids, unsure, unproven }: Named): MatchResult =>
 export function resolveLicense(cell: string): string | undefined {
   const v = cell.trim();
   if (v === "") return undefined;
+  if (/^cc-?0(?: 1\.0)?$/i.test(v)) return "http://creativecommons.org/publicdomain/zero/1.0/"; // its label in the picker is longer than its name
   const byUri = LICENSES.find((l) => l.uri !== "" && l.uri.toLowerCase() === v.toLowerCase());
   if (byUri) return byUri.uri;
   const byLabel = LICENSES.find((l) => l.uri !== "" && l.label.toLowerCase() === v.toLowerCase());

@@ -486,6 +486,7 @@ describe("resolveLicense", () => {
   it("takes a picker label, the canonical URI, or any https URI", () => {
     expect(resolveLicense("CC BY 4.0")).toBe("http://creativecommons.org/licenses/by/4.0/");
     expect(resolveLicense("cc by 4.0")).toBe("http://creativecommons.org/licenses/by/4.0/");
+    for (const cell of ["CC0", "cc0 1.0", "CC-0"]) expect(resolveLicense(cell)).toBe("http://creativecommons.org/publicdomain/zero/1.0/");
     expect(resolveLicense("http://creativecommons.org/licenses/by/4.0/")).toBe("http://creativecommons.org/licenses/by/4.0/");
     expect(resolveLicense("https://rightsstatements.org/page/InC/1.0/")).toBe("https://rightsstatements.org/page/InC/1.0/");
   });
