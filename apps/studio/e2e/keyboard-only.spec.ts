@@ -34,3 +34,18 @@ test("captions are added from a button that Tab reaches", async ({ page }) => {
   await (await chooser).setFiles({ name: "a.vtt", mimeType: "text/vtt", buffer: Buffer.from("WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n") });
   await expect(page.getByText(/Added 1 note from your captions/)).toBeVisible();
 });
+
+test("a recording goes to a time with the keys of a slider, and a note is made there", async ({ page }) => {
+  await openRecording(page, 180);
+  const place = page.getByRole("slider", { name: "Place in the recording" });
+  await tabTo(page, place);
+  const says = (text: string) => expect(place).toHaveAttribute("aria-valuetext", text);
+  await says("0:00 of 3:00");
+  for (const [key, text] of [["ArrowRight", "0:05"], ["ArrowUp", "0:10"], ["ArrowLeft", "0:05"], ["ArrowDown", "0:00"], ["ArrowLeft", "0:00"], ["PageUp", "1:00"], ["End", "3:00"], ["PageDown", "2:00"], ["Home", "0:00"], ["PageUp", "1:00"]] as const) {
+    await page.keyboard.press(key);
+    await says(`${text} of 3:00`);
+  }
+  await page.keyboard.press("n");
+  await expect(page.getByRole("list", { name: "Notes on this item" }).getByRole("textbox").first()).toBeVisible();
+  await expect(page.locator("fieldset.time input").first()).toHaveValue("1:00");
+});

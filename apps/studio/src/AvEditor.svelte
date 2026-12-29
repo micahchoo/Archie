@@ -241,6 +241,7 @@
   function seek(t: number) {
     if (isVideo) { if (mediaEl) mediaEl.currentTime = t; }
     else ws?.setTime?.(t);
+    currentTime = t; // the player tells it later, and a second key counts from here
   }
   // Initialise WaveSurfer for an audio object (dynamic import — never runs for video or during SSR).
   $effect(() => {
