@@ -331,7 +331,8 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas
   .head { --head-row: 44px; }
   /* No names of keys where there is no keyboard, and no line that is about keys. The list of shortcuts keeps them: only "?" opens it here. */
   kbd:not(dt > kbd), p:has(> kbd) { display: none; }
-  :where(.canvas-dialog, .drawer) :where(select, textarea, input) { font-size: var(--text-note); } /* below 16 px, iOS zooms the page in on the field */
+  /* Below 16 px, iOS zooms the page in on the field. Over each form's own size, but for the titles, which are larger. */
+  :is(select, textarea, input):not(.item-name, .title > textarea) { font-size: var(--text-note) !important; }
 }
 
 /* The tick on a chosen card is drawn with colours alone, so it keeps its own where the system gives the others. */

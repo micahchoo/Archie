@@ -126,4 +126,6 @@
     .has-search.has-views.has-tools { top: calc(-1 * var(--row) - var(--tool) - 2 * var(--space-1)); }
     .has-search:is(.selecting, :has(:is(.views, .tools) :global(:focus-visible))) { top: 0; }
   }
+  /* The letters of a list are larger for a finger (atmosphere.css): what has no room for its words goes to a second row. */
+  @media (max-width: 49rem) and (pointer: coarse) { .tools { flex-wrap: wrap; } }
 </style>

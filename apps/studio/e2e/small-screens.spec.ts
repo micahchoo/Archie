@@ -1,5 +1,8 @@
 // Studio at 320 px (a window at 400 %), and on a phone: what a finger types in and what the page says is there.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { chooseFiles } from "./from-computer.js";
 import { keepExample, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
@@ -42,5 +45,51 @@ test.describe("on a phone", () => {
     await expect(save).toHaveText("Save");
     await save.click();
     await expect(page.getByRole("dialog", { name: "Save your library" })).toContainText("use “Export…” in the menu at the top of the page");
+  });
+
+  test("with four controls above the items each list shows its words whole", async ({ page }) => {
+    await page.goto("/studio/");
+    await page.getByRole("button", { name: "New exhibit" }).click();
+    await chooseFiles(page, [{ name: "scan.jpg", mimeType: "image/jpeg", buffer: readFileSync(resolve(process.cwd(), "public/voynich/script.jpg")) }]);
+    await page.getByRole("textbox", { name: "Exhibit title" }).fill("Scans");
+    await page.getByRole("button", { name: "Create exhibit" }).click();
+    await expect(page.getByRole("combobox", { name: "Show items" })).toBeVisible({ timeout: 30_000 });
+    expect(await page.locator(".tools select").evaluateAll((all) => all.map((n) => {
+      const shown = (n as HTMLElement).offsetWidth;
+      (n as HTMLElement).style.width = "max-content"; // as wide as its words
+      const whole = (n as HTMLElement).offsetWidth;
+      (n as HTMLElement).style.width = "";
+      return Math.max(0, whole - shown);
+    }))).toEqual([0, 0, 0]);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+  });
+
+  test("each field and list has letters of 16 px or more, and no page scrolls sideways", async ({ page }) => {
+    await keepExample(page, "about");
+    const small = () => page.locator("input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select").evaluateAll((all) => all
+      .filter((n) => (n as HTMLElement).offsetParent && parseFloat(getComputedStyle(n).fontSize) < 16)
+      .map((n) => `${n.tagName} ${n.getAttribute("aria-label") ?? n.id ?? ""} ${n.className} ${getComputedStyle(n).fontSize}`));
+    const check = async (where: string) => { expect(await small(), where).toEqual([]); expect(await sideways(page), where).toBeLessThanOrEqual(0); };
+    await check("About");
+    await toPage(page, "Notes");
+    await expect(page.locator("[data-note-id]").first()).toBeVisible();
+    await check("Notes");
+    await toPage(page, "Narrative");
+    await expect(page.locator(".passage").first()).toBeVisible();
+    await check("Narrative");
+    await toPage(page, "Items");
+    await expect(page.locator("main [data-plate-id]").first()).toBeVisible();
+    await check("Items");
+    await page.locator("main [data-plate-id]").first().click();
+    await expect(page.locator(".item-name")).toBeVisible();
+    expect(await page.locator(".item-name").evaluate((n) => getComputedStyle(n).fontSize)).toBe("18px"); // a title stays larger
+    for (const more of await page.locator("aside summary, .panel summary").all()) await more.click();
+    await check("one item");
+    await page.locator(".notes-list button, [data-note-id]").first().click();
+    await expect(page.locator(".wadm textarea").first()).toBeVisible();
+    await check("a note");
+    await page.goto("/studio/#/");
+    await expect(page.locator(".card").first()).toBeVisible();
+    await check("Library");
   });
 });
