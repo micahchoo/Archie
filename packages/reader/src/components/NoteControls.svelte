@@ -1,9 +1,11 @@
 <script lang="ts">
   // Which notes are on the item: the readings (ADR-0007), or two of them to compare. A visit starts with the general
   // notes, so no reading is preferred. What a reading is about can be unfolded here, and stands before nothing.
+  import { tick } from "svelte";
   import { readingLook, type Reading } from "@render/core";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import type { ReadingSession } from "../reading-session.svelte.js";
+  import { bringIntoPane } from "../lib/bring-into-pane.js";
   import { opensTogether, type NoteGroup } from "../note-list.js";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import ProseCites from "./ProseCites.svelte";
@@ -29,7 +31,8 @@
     session.notesHidden = false;
     surface.changeReading(id, (r) => (session.activeReading = r));
   }
-  function compare(first: string, second: string) {
+  let controls = $state<HTMLElement>();
+  async function compare(first: string, second: string) {
     session.notesHidden = false;
     surface.changeReading(first, () => {
       session.activeReading = first;
@@ -37,6 +40,9 @@
     });
     // Stay at a place that both speak about. Else go to the first one, so that one press always shows both texts.
     if (pair && !pair.notes.some((n) => n.id === surface.selected)) surface.open(opensTogether([pair])[0]![0]!.id);
+    // The list has now gone to the open note. A visitor who compares goes on with these controls, and the pair is below them.
+    await tick();
+    if (controls) bringIntoPane(controls);
   }
   /** The arrows choose (ARIA Authoring Practices, Radio Group). The event ends here: on the page they step to another item. */
   function onArrow(e: KeyboardEvent) {
@@ -51,7 +57,7 @@
   function toggle() {
     if (comparing) return choose(session.activeReading);
     const first = here.find((r) => r.id === session.activeReading && count(r.id) > 0) ?? here[0]!;
-    compare(first.id, here.find((r) => r.id !== first.id)!.id);
+    void compare(first.id, here.find((r) => r.id !== first.id)!.id);
   }
 </script>
 
@@ -69,11 +75,11 @@
 {/snippet}
 
 {#if here.length > 0}
-  <div class="note-controls">
+  <div class="note-controls" bind:this={controls}>
     {#if comparing}
       <div class="sides" role="group" aria-label="Readings to compare">
-        {@render side(session.activeReading, session.comparedReading, "First reading", (id) => compare(id, session.comparedReading!))}
-        {@render side(session.comparedReading, session.activeReading, "Second reading", (id) => compare(session.activeReading!, id))}
+        {@render side(session.activeReading, session.comparedReading, "First reading", (id) => void compare(id, session.comparedReading!))}
+        {@render side(session.comparedReading, session.activeReading, "Second reading", (id) => void compare(session.activeReading!, id))}
       </div>
     {:else}
       <div class="legend" role="radiogroup" aria-label="Readings of this source" tabindex="-1" onkeydown={onArrow}>

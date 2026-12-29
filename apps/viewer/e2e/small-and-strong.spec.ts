@@ -1,6 +1,8 @@
 // The reader on a phone, at a high zoom and in strong contrast: each control is there, and what is chosen can be seen.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { goOffline, openPainted } from "./offline.js";
+
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 test("in strong contrast the chosen view of the front page has a line that the other one has not", async ({ page }) => {
   await goOffline(page);
@@ -33,3 +35,21 @@ for (const width of [320, 390, 700])
     }
   });
 
+test.describe("on a phone", () => {
+  test.use(phone);
+  const inPane = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {
+    let pane = el.parentElement!;
+    while (!/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement!;
+    const box = el.getBoundingClientRect(), view = pane.getBoundingClientRect();
+    return box.top >= view.top - 1 && box.top + Math.min(box.height, 60) <= Math.min(view.bottom, innerHeight) + 1;
+  });
+
+  test("Compare two readings leaves its own controls in view, with the first of the two notes", async ({ page }) => {
+    await goOffline(page);
+    await page.goto("./#/voynich-reading/o/ex-voynich.o5");
+    await page.getByRole("button", { name: "Compare two readings" }).tap();
+    await expect(page.locator(".note-row[aria-expanded=true]").first()).toBeVisible();
+    for (const what of [".sides select", ".compare", ".notes-list li.open"]) await expect.poll(() => inPane(page, what), what).toBe(true);
+  });
+
+});
