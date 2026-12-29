@@ -136,7 +136,7 @@
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
   // Place-addressable navigation (ADR-0024): the pure place model (parse/serialize/resolve) + Tauri detection.
-  import { parsePlace, serializePlace, resolvePlace, librarySnapshot, wordsForPlace, type Place, type Missing } from "./place.js";
+  import { followAddress, parsePlace, serializePlace, resolvePlace, librarySnapshot, wordsForPlace, type Place, type Missing } from "./place.js";
   import { isTauri, fetchRemoteAsBlobUrl, fetchRemoteJson } from "./tauri-fs.js";
 
   // The library is Studio's entry surface. Keep overview-only UI and closed dialogs out of its
@@ -2109,7 +2109,7 @@
     reopen: async () => {
       const turned = undoWire.others().filter((act) => turnActs.has(act));
       // Back can be pressed while this reads, and `onLocationChange` leaves it to the move.
-      do await applyPlace(parsePlace(location.hash), "replace"); while (serializePlace(parsePlace(location.hash)) !== committedUrl);
+      await followAddress(() => location.hash, (place) => applyPlace(place, "replace"), () => committedUrl);
       for (const act of turned) if (!undoWire.others().includes(act)) undoWire.offer(act); // for ⌘Z; the line is for the move
     },
     offer: (act, again) => {

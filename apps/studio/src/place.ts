@@ -126,3 +126,11 @@ export function librarySnapshot(
     hasSection: (slug, id) => exhibits.some((e) => e.slug === slug && !!e.sections?.some((s) => id === undefined || s.id === id)),
   };
 }
+
+/** Show the page of the address, for a time in which nobody else follows it. Again when somebody went elsewhere meanwhile, and
+ *  only then: `apply` corrects an address that names nothing, and a browser can refuse that (Chromium drops a change of the
+ *  address when there were many). So an address that is still the one that was read ends it. */
+export async function followAddress(address: () => string, apply: (place: Place) => Promise<void>, shown: () => string | null): Promise<void> {
+  let read: string;
+  do { read = address(); await apply(parsePlace(read)); } while (address() !== read && serializePlace(parsePlace(address())) !== shown());
+}
