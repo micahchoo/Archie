@@ -2,7 +2,7 @@
 // switches the Viewer's read path to the in-memory Filesystem (core's loadPortableExhibit) with media
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { FailedReadError, MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
+import { FailedReadError, MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendEdit, appendNew, publicLibrary, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
 import { createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, mergeGalleries, type HomeLibrary } from "./published.js";
 
 /** What Archie's own site gives its reader; this browser has no Studio library. */
@@ -161,6 +161,22 @@ describe("an author's own copy with a hidden item", () => {
       expect(JSON.stringify(seen)).not.toContain("SECRET");
       reader.dispose();
     }
+  });
+});
+
+describe("a zip for others, with only what visitors can see", () => {
+  it("opens with its pictures, its notes as they are now, and the words of a section whose item is hidden", async () => {
+    const own: Library = { ...library, exhibits: [{ ...library.exhibits[0]!, objects: [{ id: asObjectId("h"), source: "/assets/h.png", label: "SECRET", hidden: true }, ...library.exhibits[0]!.objects], sections: [{ id: "s", title: "About it", objectId: "h", prose: "Words that stay" }] }] };
+    const first = appendNew([], { target: canvasId, body: { type: "TextualBody", value: "old wording" }, lastEditor: author, now: 1 });
+    const { log } = appendEdit(first.log, first.record.logicalId, { body: { type: "TextualBody", value: "as it is now" }, lastEditor: author });
+    const shown = publicLibrary(own, () => log), fs = new ZipFilesystem();
+    await publishLibrary(fs, shown.library, shown.getLog, { presentOnly: true, getAsset: async () => PNG_BYTES.slice().buffer });
+    await openLibraryFromFile(new Blob([fs.toZip().slice().buffer]));
+    expect((await loadGallery()).exhibits.map((e) => [e.title, e.cover?.slice(0, 5)])).toEqual([["Voynich", "blob:"]]);
+    const { objects, annotationsByObject, sections } = await loadPublishedExhibit(SLUG);
+    expect(objects.map((o) => [o.label, o.source.slice(0, 5)])).toEqual([["folio 1", "blob:"]]);
+    expect(annotationsByObject.o1!.map((n) => (n.body as { value: string }).value)).toEqual(["as it is now"]);
+    expect(sections!.map((s) => [s.objectId, s.prose])).toEqual([["", "Words that stay"]]);
   });
 });
 
