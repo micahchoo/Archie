@@ -151,7 +151,7 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await toLibrary(page);
   await expect(page.getByText("Deleted 2 exhibits.")).toBeVisible();
   await createEmpty(page, "Beta"); // nothing is stored for the deleted one, so this takes its address
-  await expect(page.getByText("Deleted “voynich” and its 5 media items.")).toBeVisible();
+  await expect(page.getByText("Deleted “voynich” and its 5 items.")).toBeVisible();
   await undo(page).click();
   await expect(own(page)).toHaveText(["Beta", "voynich", "voynich"]);
 });
