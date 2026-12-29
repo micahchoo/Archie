@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RightsFields, W3CAnnotation } from "@render/core";
-import { referenceOf, titleOfNote } from "./cited.js";
+import { titleOfNote } from "./cited.js";
+import { referenceOf } from "./reference.js";
 
 const note = (value: string, more: object = {}) => ({ id: "n", type: "Annotation", target: "c", body: [{ type: "TextualBody", value: "river", purpose: "tagging" }, { type: "TextualBody", value, purpose: "commenting" }], ...more }) as unknown as W3CAnnotation;
 const byline = { creator: { type: "Person", name: "Odile Tarrant" }, created: "2025-03-01T00:00:00Z" };

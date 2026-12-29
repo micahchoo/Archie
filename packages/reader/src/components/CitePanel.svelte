@@ -11,17 +11,18 @@
   import * as icon from "@render/svelte/icons";
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
+  import { referenceOf, type Cited, type CitedExhibit } from "../reference.js";
 
   const reader = useReader();
 
-  let { label, link, citation, contentState, onclose }: {
+  let { label, link, cited, exhibit, contentState, onclose }: {
     /** What is being shared, in words — the dialog's accessible name and its heading. */
     label: string;
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
     link: string | null;
-    /** The rendered reference (render-core `citationFor`). */
-    citation: string;
+    cited: Cited;
+    exhibit: CitedExhibit;
     /** IIIF Content State (ADR-0022), or null when the current rung has no annotation to encode —
      *  Content State names an annotation on a canvas, so an exhibit-level cite genuinely has none.
      *  Absent beats a fabricated payload that decodes to nothing. */
@@ -62,7 +63,7 @@
 
   const grains = $derived([
     ...(link ? [{ key: "link", title: "Link", hint: "Send it to anyone. It opens this same place.", value: link }] : []),
-    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: citation },
+    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: referenceOf(cited, exhibit, link) },
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]
       : []),

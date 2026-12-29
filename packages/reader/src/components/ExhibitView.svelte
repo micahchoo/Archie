@@ -12,7 +12,8 @@
     type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
-  import { referenceOf, titleOfNote, type Cited } from "../cited.js";
+  import { titleOfNote } from "../cited.js";
+  import type { Cited } from "../reference.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
@@ -285,8 +286,7 @@
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
     // drift, and then one of them is wrong. `locus` is what was just written there.
     const url = host.link();
-    const text = referenceOf(s.cited, { title: data?.title ?? slug, rights: exhibitRights, publishedAt: data?.publishedAt }, url);
-    return { label: s.title, link: url, citation: text, contentState: citeContentState };
+    return { label: s.title, link: url, cited: s.cited, exhibit: { title: data?.title ?? slug, rights: exhibitRights, publishedAt: data?.publishedAt }, contentState: citeContentState };
   });
 
   // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
@@ -648,7 +648,8 @@
     <CitePanelLazy.current
       label={citeData.label}
       link={citeData.link}
-      citation={citeData.citation}
+      cited={citeData.cited}
+      exhibit={citeData.exhibit}
       contentState={citeData.contentState}
       onclose={() => (citeOpen = false)}
     />
