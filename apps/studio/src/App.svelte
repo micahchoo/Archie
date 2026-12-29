@@ -827,6 +827,8 @@
   /** The button that removed the thing is often gone with it. Here, and not where the line is drawn: the next
    *  view draws the line again, and must not take the keyboard. */
   const focusUndo = () => focusOn("[data-undo]");
+  /** The page that is here now starts again, as after a way to another page (page-heading.ts). */
+  const focusHeading = () => focusOn("h1[tabindex]");
 
   /** Remove items with their notes: one stored change, and one Undo for all of it. False = refused. */
   async function removeItems(ids: ReadonlySet<string>, refusalSubject: string): Promise<boolean> {
@@ -1324,6 +1326,7 @@
     const join = parts[1].createJoin({
       ...actDeps,
       pause: () => { joinRuns = true; const resume = actDeps.pause(); return () => { joinRuns = false; resume(); }; },
+      offer: (act, again) => actDeps.offer({ ...act, undo: async () => { const done = (await act.undo()) !== false; if (done) focusHeading(); return done; } }, again),
       tellUntilClosed: (message) => messages.say(LIBRARY, { message, ok: true, stays: true }),
       saveCopy: async () => { await actDeps.store(); return (await ensurePub()).saveCopy(`${zipNameFor(lib.meta.title || UNNAMED_LIBRARY).replace(/\.archie\.zip$/, "")}-before`); },
     });
@@ -1852,7 +1855,8 @@
   const toReview = $derived.by(() => {
     void epochTick;
     const parts = reviewing === null ? null : ReviewParts.current;
-    return parts && vs.currentExhibit ? parts.reviewCases({ you: () => author, wire: undoWire, readings: () => currentReadings, structure, slug: () => vs.currentSlug, sections: () => sectionStoreOf(vs.currentSlug, libraryTurn), itemName: (id) => vs.OBJECTS.find((o) => o.id === id)?.label, offerUndo }) : [];
+    return parts && vs.currentExhibit ? parts.reviewCases({ you: () => author, wire: undoWire, readings: () => currentReadings, structure, slug: () => vs.currentSlug, sections: () => sectionStoreOf(vs.currentSlug, libraryTurn), itemName: (id) => vs.OBJECTS.find((o) => o.id === id)?.label,
+      offerUndo: (act) => offerUndo({ ...act, undo: () => { const done = act.undo(); if (reviewing === null) focusOn("[data-review]"); return done; } }) }) : []; // while more is left, the window has the keyboard
   });
   // A note made with one press (whole item, or this moment) that nobody wrote in leaves with its form. A drawn
   // region stays: the outline is work too, and its text can come later.
@@ -2376,6 +2380,7 @@
       messages.forget();
       void enqueueSave("pending-notes", "Pending notes", () => savePendingNotes({})); // a save of the old ones may have waited for the change-over
       signalLibraryChanged();
+      focusHeading();
     },
     confirmReplace, confirmTurned,
     alert: (msg) => window.alert(msg),
@@ -2953,7 +2958,7 @@
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
             <span class="ss-merge">
               <span class="ss-msg">{needsLook}</span>
-              <button type="button" class="ss-cancel" onclick={() => { if (mayWrite()) reviewing = ""; }}>Review</button>
+              <button type="button" class="ss-cancel" data-review onclick={() => { if (mayWrite()) reviewing = ""; }}>Review</button>
             </span>
           {/if}
         </div>

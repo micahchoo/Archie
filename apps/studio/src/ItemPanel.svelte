@@ -242,7 +242,7 @@
           {#if review}
             <!-- Two versions of the note: an edit would fail, so the way to Review stands in the place of the fields. -->
             <p>Two people edited this note. Choose in Review what stays; then you can edit it. The other version is kept in its history.</p>
-            <button type="button" class="soft-btn" onclick={onreview}>Review</button>
+            <button type="button" class="soft-btn" data-review onclick={onreview}>Review</button>
           {:else}
             {@render form()}
           {/if}

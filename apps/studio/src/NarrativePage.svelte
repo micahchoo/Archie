@@ -316,7 +316,7 @@
             {/if}
           </div>
           {#if hiddenIds.has(s.id)}<p class="hidden">This item is hidden from visitors. They still read this title and text.</p>{/if}
-          {#if conflicted}<p class="conflict"><span>This section was changed in two places at once. {canWrite ? "Choose which version to keep, then you can write in it again." : "It has more than one version."}</span> <button type="button" class="btn btn-ghost" onclick={() => onreview(s.id)}>Review</button></p>{/if}
+          {#if conflicted}<p class="conflict"><span>This section was changed in two places at once. {canWrite ? "Choose which version to keep, then you can write in it again." : "It has more than one version."}</span> <button type="button" class="btn btn-ghost" data-review onclick={() => onreview(s.id)}>Review</button></p>{/if}
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
           <div class="title" data-text={s.title}>

@@ -56,7 +56,7 @@ test('STU-ANN-011 conflict Review keeps one head and survives reload', async ({ 
   await expect(page.getByText('Kept your version of the note.')).toBeVisible();
   await expect(page.locator('[data-undo]')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: /Review/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Review/ })).toBeFocused(); // the two versions wait there again
   await expect.poll(versions).toEqual(['mine', 'theirs']);
   await page.reload();
   await page.getByRole('button', { name: /Review/ }).click();
@@ -132,6 +132,7 @@ for (const width of [1440, 390]) test(`a section with two versions is told of, c
   await expect(page.locator('[data-undo]')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => storedTitles(page)).toEqual(['The fish market', 'The market']);
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeFocused();
 
   await page.reload();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
@@ -141,4 +142,37 @@ for (const width of [1440, 390]) test(`a section with two versions is told of, c
   await page.getByRole('textbox', { name: 'Title of section 1' }).fill('Written again');
   await page.keyboard.press('Tab');
   await expect.poll(() => storedTitles(page)).toEqual(['The fish market', 'Written again']);
+});
+
+test('while more is left to choose, Undo keeps the keyboard in the Review window', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'alice'));
+  await openLocalArticle(page);
+  const editor = page.locator('.note-editor-region');
+  for (const text of ['One', 'Two']) {
+    await page.getByRole('button', { name: /Whole image/ }).click();
+    await editor.getByRole('textbox').first().fill(text);
+    await editor.getByRole('button', { name: 'Done' }).click();
+    await expectNoteSaved(page, text);
+  }
+  await page.evaluate(async (coreUrl) => {
+    const store = await import('/studio/src/store.ts');
+    const core = await import(/* @vite-ignore */ coreUrl);
+    const dir = await store.openExhibitAnnotationsDir(location.hash.split('/')[1]!);
+    const session = await core.AnnotationSession.load(dir, 'alice');
+    for (const [i, v1] of session.notes().entries()) {
+      session.editNote(v1.logicalId, { body: { type: 'TextualBody', value: `mine ${i}` } });
+      session.importChanges([v1, { ...v1, rev: core.mintRevId(0, () => 0.9 - i / 10), version: v1.version + 1, parent: v1.rev, modifiedAt: 'remote-time', lastEditor: 'bob', body: { type: 'TextualBody', value: `theirs ${i}` } }]);
+    }
+    await session.save(dir);
+  }, CORE_URL);
+  await page.reload();
+  await page.getByRole('button', { name: /Review/ }).click();
+  const review = page.getByRole('dialog', { name: 'This note has two versions' });
+  await expect(review).toContainText('2 are left to review.');
+  await versionBy(review, 'You').getByRole('button', { name: 'Keep this version' }).click();
+  await expect(review).not.toContainText('are left');
+  await review.locator('[data-undo]').focus();
+  await page.keyboard.press('Enter');
+  await expect(review).toContainText('2 are left to review.');
+  await expect(review).toBeFocused();
 });
