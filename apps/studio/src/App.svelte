@@ -95,8 +95,9 @@
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
   import { createExhibitLine, createUndoLine, undone, type Act } from "./undo-line.svelte.js";
-  import { hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
-  import { libraryItemDetails } from "./library-items.js";
+  import { HIDE_TOO, hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
+  import type { ShownToo } from "./same-picture.js";
+  import { itemKey, libraryItemDetails } from "./library-items.js";
   import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
@@ -1713,6 +1714,21 @@
     offer: libraryActs.offer,
     show: (keys) => focusOn(keys.map((key) => { const at = key.indexOf("/"); return `.tile[data-exhibit="${CSS.escape(key.slice(0, at))}"][data-object="${CSS.escape(key.slice(at + 1))}"]`; }).join()),
   });
+  /** After the message of a hide: the same picture is still shown somewhere else. */
+  let stillShown = $state.raw<{ said: string; text: string; label: string; run: () => void } | null>(null);
+  function hideItems(ids: readonly string[], hide: boolean) {
+    const slug = vs.currentSlug, exhibit = vs.currentExhibit!, said = hiddenAct(exhibit.objects.filter((o) => ids.includes(o.id)).map((o) => o.label), hide, hide ? namedAfterHidden(exhibit, ids) : null);
+    stillShown = null;
+    if (!details.many(mediaDetails(), hidePatches(ids, hide), said) || !hide) return;
+    void import("./same-picture.js").then(async ({ shownToo, sameShownText }) => {
+      const same = await shownToo(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)), (at, id) => at === slug && ids.includes(id)), text = sameShownText(same);
+      if (text) stillShown = { said, text, label: HIDE_TOO, run: () => hideThereToo(same) };
+    }).catch((e: unknown) => console.warn("[hide] the same picture could not be looked for", e));
+  }
+  function hideThereToo(same: readonly ShownToo[]) {
+    stillShown = null;
+    details.many({ ...allItems, offer: exhibitDetails().offer }, hidePatches(same.map((s) => itemKey(s.slug, s.objectId)), true), hiddenAct([...new Map(same.map((s) => [itemKey(s.slug, s.objectId), s.label])).values()], true));
+  }
   const libraryDetails: DetailsOf = {
     now: () => new Map([["", lib.meta]]),
     put: (patches) => { for (const patch of patches.values()) lib.patchLibrary(patch); },
@@ -2402,7 +2418,7 @@
 {/if}
 <!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
 {#snippet exhibitUndo()}
-  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} />{/if}
+  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={stillShown?.said === exhibitActs.message && canWriteNow ? stillShown : undefined} />{/if}
 {/snippet}
 {#snippet libraryUndo()}
   {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.clear} />{/if}
@@ -2550,6 +2566,7 @@
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
+      onhide={hideItems}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2788,7 +2805,7 @@
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} placingNote={redrawn !== undefined || placingPendingId !== null} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
           name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
           onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
-          onhide={canWriteNow ? (hide) => details.many(mediaDetails(), hidePatches([vs.currentObjectId], hide), hiddenAct([vs.current?.label ?? ""], hide, vs.currentExhibit && namedAfterHidden(vs.currentExhibit, [vs.currentObjectId]))) : undefined}
+          onhide={canWriteNow ? (hide) => hideItems([vs.currentObjectId], hide) : undefined}
           onmaparea={(tileSource) => editObject(vs.currentObjectId, { tileSource })}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
           oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
@@ -2816,6 +2833,7 @@
     ondownload={p.download}
     ondownloadvisitors={p.downloadForVisitors}
     toKnow={p.toKnow}
+    onhidetoo={canWriteNow ? (same) => { hideThereToo(same); p.lookAgain(); } : undefined}
     onreview={(slug) => { p.close(); void openExhibit(slug).then((there) => { if (there && mayWrite()) reviewing = ""; }); }}
     onenterweb={p.openPublish}
     previewtree={p.previewTree}

@@ -17,6 +17,7 @@
   import { DEPOSIT_HOLDS, FILES_LOSE } from "./export-surface.js";
   import { depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
   import { humanBytes } from "./archive-probe.js";
+  import type { ComponentProps } from "svelte";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES, type ToKnow } from "./publish-flows.svelte.js";
   import PublishNotes from "./PublishNotes.svelte";
@@ -35,6 +36,7 @@
     depositing = false,
     toKnow = null,
     onreview,
+    onhidetoo,
     onzip,
     onvisitors,
     onsinglefile,
@@ -59,6 +61,7 @@
     /** What hidden items and undecided versions do to a copy. Null until it is known. */
     toKnow?: ToKnow | null;
     onreview?: ((slug: string) => void) | undefined;
+    onhidetoo?: ComponentProps<typeof PublishNotes>["onhidetoo"];
     onzip: () => void;
     /** The zip that holds only what visitors see. Absent ⇒ no row, as for the single file. */
     onvisitors?: (() => void) | undefined;
@@ -98,7 +101,7 @@
 {#if purpose !== "keep"}
   <div class="rows" data-purpose="give">
     {#if !purpose}<h3>To give to somebody</h3>{/if}
-    <PublishNotes {toKnow} among {onreview} onleave={onclose} />
+    <PublishNotes {toKnow} among {onreview} {onhidetoo} onleave={onclose} />
     {#if onsinglefile}
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
         <span class="x-title">Send it to somebody to read: one <code>.html</code> file</span>

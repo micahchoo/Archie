@@ -28,7 +28,7 @@
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
   import { sectionUse } from "./section-use.js";
-  import { HIDE, IS_HIDDEN, SHOW, hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
+  import { HIDE, IS_HIDDEN, SHOW } from "./hidden-items.js";
   import Menu, { type MenuAct } from "./Menu.svelte";
   import CollectionBar from "./CollectionBar.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -86,6 +86,7 @@
     banner,
     onbulkrights,
     onbulkdetails,
+    onhide,
     onvisible,
     safety,
     actions,
@@ -152,6 +153,8 @@
     onbulkrights: (patch: RightsFieldsPatch) => boolean | void;
     /** Details for many items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
     onbulkdetails?: (patches: DetailsPatches, said?: string) => boolean | void;
+    /** Hide these items from visitors, or show them again. */
+    onhide: (ids: string[], hide: boolean) => void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -439,8 +442,7 @@
   }
 
   function hide(on: boolean) {
-    const change = selected.filter((o) => !!o.hidden !== on);
-    onbulkdetails?.(hidePatches(change.map((o) => o.id), on), hiddenAct(change.map((o) => o.label), on, on ? namedAfterHidden({ slug, title, objects, sections }, change.map((o) => o.id)) : null));
+    onhide(selected.filter((o) => !!o.hidden !== on).map((o) => o.id), on);
   }
   /** What is done to many items less often than a tag. */
   const moreActs = $derived<MenuAct[]>([

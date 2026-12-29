@@ -55,7 +55,7 @@
   import { blocksPublish, REPO_SIZE_SOFT_LIMIT_BYTES, type PreflightFinding } from "@render/core";
   import type { DeploySession, DeployTarget, DeployProgress } from "./deploy/types.js";
   import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
-  import { tick, untrack, type Snippet } from "svelte";
+  import { type ComponentProps, tick, untrack, type Snippet } from "svelte";
   import { createPublishMachine } from "./publish-machine.svelte.js";
   import { cannotPlay } from "./cannot-play.js";
   import { keptFullSize, type TierFallbacks } from "./kept-full-size.js";
@@ -98,6 +98,7 @@
     ondownloadvisitors,
     toKnow = null,
     onreview,
+    onhidetoo,
     onenterweb,
     previewtree,
     onexportselfcontained,
@@ -156,6 +157,7 @@
     toKnow?: ToKnow | null;
     /** Close this window and open Review for an exhibit. */
     onreview?: (slug: string) => void;
+    onhidetoo?: ComponentProps<typeof PublishNotes>["onhidetoo"];
     /** Entering the GitHub wizard step: starts the site projection (publish-flows' openPublish). */
     onenterweb: () => void;
     /** Build the published tree in memory for the "as a reader sees it" preview (publish-flows'
@@ -951,12 +953,12 @@
 {#snippet pagesOffStep(settings: string, branch: string, url: string)}
   Open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{branch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, url)}>{url}</a>.
 {/snippet}
-{#snippet visitorNotes()}<PublishNotes {toKnow} {onreview} onleave={close} />{/snippet}
+{#snippet visitorNotes()}<PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close} />{/snippet}
 {#snippet aboutToken()}
   <p class="line">An <strong>access token</strong> is a long code that GitHub makes for you. It works like the key to one room: with it Archie can put your site in this repository, and you never give Archie your GitHub password.</p>
 {/snippet}
 {#snippet beforePublish(url: string, isNew: boolean, branch = "gh-pages")}
-  <PublishNotes {toKnow} {onreview} onleave={close}>
+  <PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close}>
     {#if !isNew}<p>{GITHUB_KEEPS_HIDDEN}{" "}{@render removeFromHistory()}</p>{/if}
   </PublishNotes>
   <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
@@ -1043,6 +1045,7 @@
         {depositing}
         {toKnow}
         {onreview}
+        {onhidetoo}
         onzip={() => openZipOptions("work")}
         onvisitors={ondownloadvisitors ? () => openZipOptions("visitors") : undefined}
         onsinglefile={onexportselfcontained ? exportSelfContained : undefined}
@@ -1060,7 +1063,7 @@
       {#if zipIsFor === "visitors"}
         <DialogHead title="Make a file for visitors" onback={() => (menuPhase = "export")} onclose={close} />
         <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe}: about {humanBytes(probe.tiers[tier].zipBytes)} for the whole library{/if}.</p>
-        <PublishNotes {toKnow} {onreview} onleave={close} />
+        <PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close} />
       {:else}
         <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
         <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>

@@ -23,6 +23,7 @@ import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import type { LikeSite } from "./folder-place.js";
+import { shownToo, type ShownToo } from "./same-picture.js";
 import { namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
 import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
@@ -164,7 +165,7 @@ const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
 /** Before a copy for visitors: what stays here because it is hidden, what still has the name of its file, and what two people changed and nobody chose. */
-export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; twoVersions: PreflightFinding | null }
+export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null }
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -937,7 +938,18 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const library = deps.buildFullLibrary(), shown = publicLibrary(library, (id) => logs[id] ?? []);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, await getStructure(id, slug) ?? []);
-    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e) ?? []), twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
+  }
+
+  function look(): void {
+    const now = ++looks;
+    void lookAhead().then(async (found) => {
+      if (now !== looks) return;
+      s.toKnow = found;
+      if (found.hidden.items.length === 0) return;
+      const same = await shownToo(deps.buildFullLibrary().exhibits); // it opens files, so the rest does not wait for it
+      if (now === looks) s.toKnow = { ...found, same };
+    }).catch((e: unknown) => console.error("Publish: what the author has to know before a copy could not be found", e));
   }
 
   return {
@@ -1099,14 +1111,15 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     openMenu(intent: PublishIntent = "publish") {
       s.intent = intent;
       s.toKnow = null;
-      const look = ++looks;
-      void lookAhead().then((found) => { if (look === looks) s.toKnow = found; }, (e: unknown) => console.error("Publish: what the author has to know before a copy could not be found", e));
+      look();
       // The library may have changed since a finding blocked a publish. Keeping it would hold the button off
       // with no way to check again; the next publish finds it again if it is still true.
       s.preflight = s.preflight.filter((f) => f.severity !== "block");
       s.open = true;
     },
     close() { s.open = false; },
+    /** Something was changed from inside the window. */
+    lookAgain: look,
 
     /**
      * The published tree, in memory, for an in-Studio preview (archie-ux Q-6) — handed straight to

@@ -7,12 +7,12 @@
  */
   // What was just removed or changed, and the way back. It has no clock: it stays until the author undoes it,
   // dismisses it or leaves the exhibit, because after that nothing brings the old state back.
-  let { message, onundo, ondismiss }: { message: string; onundo?: (() => void) | undefined; ondismiss: () => void } = $props();
+  let { message, more, onundo, ondismiss }: { message: string; /** One sentence more, with its own act. */ more?: { text: string; label: string; run: () => void } | undefined; onundo?: (() => void) | undefined; ondismiss: () => void } = $props();
   const uid = $props.id();
 </script>
 
 <p class="note">
-  <span id="{uid}-what">{message}</span>
+  <span id="{uid}-what">{message}{#if more}{" "}{more.text}{" "}<button type="button" class="text-link" onclick={more.run}>{more.label}</button>{/if}</span>
   {#if onundo}<button type="button" class="undo" data-undo aria-describedby="{uid}-what" onclick={onundo}>Undo</button>{/if}
   <button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss" title="Dismiss"><Icon of={icon.close} /></button>
 </p>

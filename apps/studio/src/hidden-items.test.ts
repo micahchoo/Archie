@@ -46,7 +46,7 @@ describe("what a publish says of hidden items", () => {
   it("how many stay here", () => {
     expect(hiddenStayText(hidden)).toBe("2 hidden items stay here: visitors do not get their pictures, their details or their notes.");
     expect(hiddenStayText({ ...hidden, items: hidden.items.slice(1) })).toBe("1 hidden item stays here: visitors do not get its picture, its details or its notes.");
-    expect(hiddenStayText(hidden, true)).toBe("2 hidden items stay out of these copies. Only the working copy has them.");
+    expect(hiddenStayText(hidden, true)).toBe("2 hidden items are not in the copies for visitors.");
     expect(hiddenStayText(none)).toBeNull();
   });
   it("which sections about one keep their words", () => {
@@ -54,7 +54,7 @@ describe("what a publish says of hidden items", () => {
     expect(sectionsStayText(hidden)).toBeNull();
   });
   it("which links lose their place", () => {
-    expect(lostLinksText(hidden)).toBe("1 link leads to a hidden item. Visitors see its words without the link: “the letter” in “Letters”.");
+    expect(lostLinksText(hidden)).toEqual({ says: "1 link to a hidden item becomes plain text.", links: ["“the letter” in “Letters”"] });
     expect(lostLinksText(none)).toBeNull();
   });
   it("which exhibit has nothing to show", () => {
@@ -76,10 +76,9 @@ describe("an exhibit that still has the name of a hidden file", () => {
   const made = (title: string, slug: string, more: object = {}) => ({ slug, title, objects: [{ id: ID, source: `/assets/${ID}-Letter_Elm.JPG`, hidden: true as const }, { id: "2", source: "/assets/2-map.png" }], ...more });
   const said = (e: Parameters<typeof namedAfterHidden>[0], also?: string[]) => { const n = namedAfterHidden(e, also); return n && namedAfterHiddenText(n); };
   it("says which of its names it is, and what to do about an address", () => {
-    const address = " An address cannot be changed. For another one, make a new exhibit with another title, add the items there, and delete this one.";
-    expect(said(made("Letter_Elm", "letter-elm"))).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them." + address);
+    expect(said(made("Letter_Elm", "letter-elm"))).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them. The address stays letter-elm; Archie cannot change it yet.");
     expect(said(made("letter elm", "post"))).toBe("The title of “letter elm” is still the name of a hidden file. Visitors see it.");
-    expect(said(made("Post", "letter-elm-2"))).toBe("The address of “Post” is still the name of a hidden file: letter-elm-2. Visitors see it." + address);
+    expect(said(made("Post", "letter-elm-2"))).toBe("The address of “Post” is still the name of a hidden file: letter-elm-2. Visitors see it. Archie cannot change it yet.");
     expect(said(made("Post", "post", { sections: [{ id: "s", title: "Letter_Elm" }] }))).toBe("The title of the section “Letter_Elm” is still the name of a hidden file. Visitors see it.");
   });
   it("knows a name in another script, which an import stores as lines, by the title that the item got from it", () => {

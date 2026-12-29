@@ -11,6 +11,8 @@ import { quoted } from "./removal.js";
 
 export const HIDE = "Hide from visitors";
 export const SHOW = "Show to visitors";
+/** Beside the sentence that the same picture is somewhere else, where visitors see it. */
+export const HIDE_TOO = "Hide there too";
 /** The sign on a hidden item. */
 export const IS_HIDDEN = "Hidden from visitors";
 /** Beside the button, before the first press. */
@@ -48,10 +50,10 @@ const stillNamed = ({ slug, title, byTitle, byAddress, section }: NamedAfterHidd
     : byTitle ? `The title of “${title}” is still the name of a hidden file. Visitors see it.`
     : byAddress ? `The address of “${title}” is still the name of a hidden file: ${slug}. Visitors see it.`
     : `The title of the section “${section!.title}” is still the name of a hidden file. Visitors see it.`;
-/** In the publish window. A title can be changed. An address cannot, so it says what the person can do. */
+/** In the publish window. A title can be changed. An address cannot, and what goes to a new exhibit by hand loses its notes. */
 export function namedAfterHiddenText(named: NamedAfterHidden): string {
   const says = stillNamed(named);
-  return named.byAddress ? `${says} An address cannot be changed. For another one, make a new exhibit with another title, add the items there, and delete this one.` : says;
+  return named.byAddress ? `${says}${named.byTitle ? ` The address stays ${named.slug}; Archie` : " Archie"} cannot change it yet.` : says;
 }
 
 /** The message with the Undo. `titles`: of the items that changed. `named`: what still has the name of one of them. */
@@ -65,12 +67,12 @@ const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1
 /** Up to three, and how many more. */
 const some = (all: readonly string[]) => (all.length > 3 ? `${all.slice(0, 3).join(", ")} and ${all.length - 3} more` : all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(""));
 
-/** In the publish window. Each of these is null when there is nothing to say. `among`: above a list that has the working
- *  copy too, and that one holds them. */
+/** In the publish window. Each of these is null when there is nothing to say. `among`: above a list that has
+ *  copies with everything too. */
 export function hiddenStayText({ items }: HiddenReport, among = false): string | null {
   if (items.length === 0) return null;
   const one = items.length === 1;
-  return among ? `${count(items.length, "hidden item")} ${one ? "stays" : "stay"} out of these copies. Only the working copy has ${one ? "it" : "them"}.`
+  return among ? `${count(items.length, "hidden item")} ${one ? "is" : "are"} not in the copies for visitors.`
     : `${count(items.length, "hidden item")} ${one ? "stays" : "stay"} here: visitors do not get ${one ? "its picture, its" : "their pictures, their"} details or ${one ? "its" : "their"} notes.`;
 }
 export function sectionsStayText({ sections }: HiddenReport): string | null {
@@ -78,10 +80,10 @@ export function sectionsStayText({ sections }: HiddenReport): string | null {
   const one = sections.length === 1;
   return `${count(sections.length, "section")} ${one ? "is" : "are"} about a hidden item. Visitors still read ${one ? "its" : "their"} title and text: ${some(sections.map((s) => `“${s.title}”`))}.`;
 }
-export function lostLinksText({ links }: HiddenReport): string | null {
+/** One short line, and each link for who opens it. */
+export function lostLinksText({ links }: HiddenReport): { says: string; links: string[] } | null {
   if (links.length === 0) return null;
-  const one = links.length === 1;
-  return `${count(links.length, "link")} ${one ? "leads" : "lead"} to a hidden item. Visitors see ${one ? "its" : "their"} words without the link: ${some(links.map((l) => `“${l.text}” in “${l.name}”`))}.`;
+  return { says: `${count(links.length, "link")} to ${links.length === 1 ? "a hidden item becomes" : "hidden items become"} plain text.`, links: links.map((l) => `“${l.text}” in “${l.name}”`) };
 }
 export function emptyExhibitsText({ empty }: HiddenReport): string | null {
   if (empty.length === 0) return null;
