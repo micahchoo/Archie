@@ -41,6 +41,9 @@ export default defineConfig({
   vite: {
     plugins: [noDrawingCode],
     server: { strictPort: true },
+    // For the dev server: the Svelte plugin leaves a package without Svelte code to Node, and Node cannot load the
+    // TypeScript source of this one. The pages render the gallery on the server, so without this none of them opens.
+    ssr: { noExternal: ["@render/core"] },
     build: {
       // Without this Astro minifies for the newest browsers only: `@media (max-height: 480px)` becomes
       // `(height <= 480px)`, which Safari before 16.4 drops, and vendor prefixes may go (Astro 7 upgrade guide, "vendor
