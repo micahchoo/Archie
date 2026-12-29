@@ -39,7 +39,11 @@
   const movedText = (n: number): string =>
     n === 0 ? "It had no notes." : n === 1 ? "Its note is now a general note." : `Its ${n} notes are now general notes.`;
 
+  /** The palette's colours in words. A press chooses by the name, for a person who does not see the colour. */
+  const COLOUR_NAMES: Record<string, string> = { "#0072B2": "Blue", "#D55E00": "Orange", "#CC79A7": "Pink", "#6F4FD8": "Violet", "#006E6E": "Teal", "#8C5000": "Brown" };
+
   let newName = $state("");
+  let newField: HTMLInputElement;
 
   /** Drop empty description/prose rather than storing "" (byte-stable absence, either field). */
   const clean = (r: Reading): Reading => {
@@ -60,6 +64,8 @@
     onchange([...readings, { id, name: nm, colour: nextReadingColour(readings.flatMap((r) => r.colour ?? [])) }]);
     onadd?.(id);
     newName = "";
+    // The new reading stands above the field, and pushes it out of the window. "Add" is off now, so it can't keep the keyboard.
+    void tick().then(() => { newField.focus(); newField.form!.scrollIntoView({ block: "nearest" }); });
   }
 </script>
 
@@ -81,7 +87,7 @@
       <div class="field" role="group" aria-label="Colour for {r.name}">Colour
         <span class="swatches">
           {#each READING_PALETTE as c (c)}
-            <button type="button" class="swatch" class:on={r.colour === c} style="background:{c}" onclick={() => patch(r.id, { colour: c })} aria-pressed={r.colour === c} aria-label="Use this colour" title="Use this colour"></button>
+            <button type="button" class="swatch" class:on={r.colour === c} style="background:{c}" onclick={() => patch(r.id, { colour: c })} aria-pressed={r.colour === c} aria-label={COLOUR_NAMES[c] ?? c} title={COLOUR_NAMES[c] ?? c}></button>
           {/each}
         </span>
       </div>
@@ -104,7 +110,7 @@
 {/each}
 <form class="add" onsubmit={(e) => { e.preventDefault(); add(); }}>
   <label class="field name">New reading
-    <input bind:value={newName} placeholder="For example: Conservation" />
+    <input bind:this={newField} bind:value={newName} placeholder="For example: Conservation" />
   </label>
   <button type="submit" class="btn btn-primary" disabled={newName.trim() === ""}>Add</button>
 </form>
