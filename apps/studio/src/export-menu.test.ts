@@ -143,3 +143,10 @@ it("says that the first page will be empty, and where to change that", () => {
   expect(said(letters, { slug: "maps", title: "Maps" })).toBe("The first page shows no exhibit, because all 2 are hidden from the public gallery. Visitors need the direct links to them. You can change this on the About page of each exhibit.");
   expect(said()).toBe("");
 });
+it("says before any copy which items are on another server, also beside the copies to keep", () => {
+  const away = { hidden: { items: [], links: [], sections: [], empty: [] }, named: [], same: [], twoVersions: null, elsewhere: [{ slug: "maps", label: "Northumbria", kind: "map" as const, sections: [] }] };
+  for (const purpose of [undefined, "give", "keep"]) expect(words(menu({ toKnow: away, purpose })).split("The map “Northumbria” is on another server").length).toBe(2);
+  expect(row(menu({ toKnow: away }), "single-file")).toContain("1 item does not show in it");
+  expect(row(menu({ toKnow: { ...away, elsewhere: [] } }), "single-file")).not.toContain("does not show");
+  expect(words(render(PublishNotes, { props: { toKnow: away } }).body).trim()).toBe(""); // visitors of a website have internet
+});

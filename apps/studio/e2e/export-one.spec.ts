@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { chooseFiles } from "./from-computer.js";
 import { openExport } from "./exhibit-pages.js";
+import { openOwnedMap } from "./owned-map.js";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 async function newExhibit(page: Page, title: string, item: string) {
@@ -95,4 +96,22 @@ test("an exhibit that is hidden from the public gallery is seen in a copy of it 
   const one = await opened("one.html");
   await expect(one.getByText("Old cuttings").first()).toBeVisible();
   await expect(one.locator("a.card"), "it opens by itself").toHaveCount(0);
+});
+
+test("a map is named before the one file is made and after it, because the file does not show it", async ({ page, context }, info) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "E2E Tester"));
+  await openOwnedMap(page);
+  await openExport(page);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("[data-elsewhere]")).toContainText(/^2 items are on other servers, so no copy holds them: the picture “.*Rosettes foldout\)” and the map “Map note probe”\./);
+  const [saved] = await Promise.all([page.waitForEvent("download"), dialog.locator('[data-export="single-file"]').click()]);
+  await expect(dialog.locator("[data-not-in-copy]")).toHaveText(/^Not in this file: .* and the map “Map note probe”\. They are on other servers, and this file never shows them, also with internet\.$/);
+  // The same words are true: the reader in the file asks no server, although there is internet.
+  await saved.saveAs(info.outputPath("map.html"));
+  const visitor = await context.newPage(), asked: string[] = [];
+  visitor.on("request", (r) => { if (/^https?:/.test(r.url())) asked.push(r.url()); });
+  await visitor.goto(`file://${info.outputPath("map.html")}`);
+  await visitor.getByText("Map note probe").first().click();
+  await expect(visitor.getByText(/can't be shown while the viewer is offline/).first()).toBeVisible();
+  expect(asked).toEqual([]);
 });

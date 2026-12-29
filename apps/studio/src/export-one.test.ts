@@ -218,3 +218,13 @@ describe("an exhibit that is hidden from the public gallery", () => {
     expect(await found(flowsOf())).toEqual([]);
   });
 });
+
+it("the window names the items on other servers in what goes, and no hidden one", async () => {
+  const all = library(), map = (label: string, hidden = false) => ({ id: mintObjectId(), label, source: "https://t.example/{z}/{x}/{y}.png", tileSource: { kind: "xyz" as const, template: "https://t.example/{z}/{x}/{y}.png", maxZoom: 9 }, ...(hidden ? { hidden: true as const } : {}) });
+  all.exhibits[0]!.objects.push(map("Here"), map("Hidden", true)); all.exhibits[1]!.objects.push(map("There"));
+  const flows = createPublishFlows(publishDeps(() => all)), labels = () => flows.toKnow?.elsewhere?.map((e) => e.label);
+  flows.openMenu("export", "letters");
+  await vi.waitFor(() => expect(labels()).toEqual(["Here"]));
+  await flows.choosePart(null);
+  await vi.waitFor(() => expect(labels()).toEqual(["Here", "There"]));
+});

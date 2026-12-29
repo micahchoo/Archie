@@ -70,6 +70,7 @@
   import DialogHead from "./DialogHead.svelte";
   import ZipExportFields from "./ZipExportFields.svelte";
   import ZipForVisitors from "./ZipForVisitors.svelte";
+  import { notInText } from "./elsewhere-items.js";
   import PublishNotes from "./PublishNotes.svelte";
   import { GITHUB_KEEPS_HIDDEN, GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-texts.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
@@ -824,6 +825,11 @@
 <!-- The round-trip-loss advisory (2026-07-19): a folder or file that refers to images it doesn't contain
      must say so on the screen that reports it written. The console alone let an incomplete copy pass for a
      complete one. -->
+<!-- What the copy just made does not hold, because it is on another server. -->
+{#snippet elsewhereNotice(copy: "one-file" | "other", sent?: Record<string, boolean>)}
+  {@const text = notInText((toKnow?.elsewhere ?? []).filter((e) => !sent || sent[e.slug]), copy)}
+  {#if text}<div class="broken" role="status" data-not-in-copy><p class="b-sub">{text}</p></div>{/if}
+{/snippet}
 {#snippet missingNotice(where: string, effect: string)}
   {#if missingAssets.length > 0}
     <div class="broken" role="status">
@@ -1136,6 +1142,7 @@
       <div class="result">
         {@render savedAs(`${exportBase.trim()}.archie.zip`)}
         {@render placeNotice()}
+        {@render elsewhereNotice("other", exportSel)}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the copy will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then save again.")}
         {@render linksNotice()}
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, add their notes, and send it back. Then choose “Add a colleague’s copy…” in the Library menu: their work comes in, and yours stays. So you can both work in the meantime.</p>
@@ -1154,6 +1161,7 @@
         {@render savedAs(`${exportBase.trim()}.archie.zip`)}
         {@render keptNotice()}
         {@render placeNotice()}
+        {@render elsewhereNotice("other", exportSel)}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so visitors will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then make the file again.")}
         {@render linksNotice()}
       </ZipForVisitors>
@@ -1167,6 +1175,7 @@
         <p class="line">It holds {chosenName ? `the exhibit “${chosenName}”` : "your library"} and a reader together, and opens by double-click.</p>
         {@render keptNotice()}
         {@render placeNotice()}
+        {@render elsewhereNotice("one-file")}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
         {@render linksNotice()}
         <p class="line">It is for reading only. To let someone add notes and send them back, export a working copy instead. For a backup, use Save.</p>
@@ -1190,6 +1199,7 @@
       <p class="lede">A finished website, with no server needed to build it.</p>
       <div class="result">
         {@render leftNotice("put the site online")}
+        {@render elsewhereNotice("other")}
         {@render missingNotice("the folder", "Their files weren't in this library's storage, so those images will be broken for anyone reading the site. Re-add the originals, then publish again.")}
         {@render linksNotice()}
         {@render keptNotice()}
@@ -1247,6 +1257,7 @@
       <p class="lede">{chosenName ? `The exhibit “${chosenName}”` : "Your library"}, with a checksum recorded for every file in the copy.</p>
       <div class="result">
         {#if depositName}{@render savedAs(depositName)}{/if}
+        {@render elsewhereNotice("other")}
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
         {@render placeNotice()}
