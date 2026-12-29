@@ -13,12 +13,12 @@ export interface PreparedThumbnails {
   bytes: number;
 }
 
-/** Encode the small, same-extension PNG used by the published gallery and exhibit overview. */
-export async function bakePngThumbnail(source: ArrayBuffer): Promise<ArrayBuffer> {
-  const output = await sharp(Buffer.from(source))
-    .resize({ width: THUMBNAIL_EDGE, height: THUMBNAIL_EDGE, fit: "inside", withoutEnlargement: true })
-    .png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 })
-    .toBuffer();
+/** Encode the small picture used by the published gallery and exhibit overview. It keeps the format, and so the name, of its source. */
+export async function bakeThumbnail(source: ArrayBuffer): Promise<ArrayBuffer> {
+  const image = sharp(Buffer.from(source));
+  const { format } = await image.metadata();
+  const small = image.resize({ width: THUMBNAIL_EDGE, height: THUMBNAIL_EDGE, fit: "inside", withoutEnlargement: true });
+  const output = await (format === "webp" ? small.webp({ quality: 80 }) : small.png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 })).toBuffer();
   return Uint8Array.from(output).buffer;
 }
 
@@ -38,7 +38,7 @@ export async function prepareCuratedThumbnails(library: Library, getAsset: Asset
 
     const objects = await Promise.all(exhibit.objects.map(async (object) => {
       if (object.thumbnail || (object.mediaType ?? "image") !== "image") return object;
-      const match = /^\/assets\/([^/]+\.png)$/i.exec(object.source);
+      const match = /^\/assets\/([^/]+\.(?:png|webp))$/i.exec(object.source);
       if (!match?.[1]) return object;
 
       const name = match[1];
@@ -46,7 +46,7 @@ export async function prepareCuratedThumbnails(library: Library, getAsset: Asset
       if (!source) return object;
 
       try {
-        const thumbnail = await bakePngThumbnail(source);
+        const thumbnail = await bakeThumbnail(source);
         thumbnails.set(`${exhibit.slug}\0${name}`, thumbnail);
         bytes += thumbnail.byteLength;
         return { ...object, thumbnail: `/assets-thumb/${name}` };

@@ -1,4 +1,4 @@
-// The guide and the tutorial show in bold the words that stand on a control or a heading of Archie. This fails when Archie does
+// The guide, the tutorial and the tour in the sample library show in bold the words that stand on a control or a heading of Archie. This fails when Archie does
 // not have such words any more, so that nobody looks for a button that is gone. Plain node, no deps:
 //   node --test scripts/lib/*.test.mjs
 // It reads the source and not the screen: it finds words that are nowhere, not a button that is at another place.
@@ -25,6 +25,7 @@ const source = plain(files) + files.replace(/\s+/g, " "); // the second also has
 
 const pages = [
   ...filesIn("docs/guide", /\.md$/).map((file) => ({ file, bold: /\*\*([^*]+)\*\*/g })),
+  { file: at("scripts/lib/tour.mjs"), bold: /\*\*([^*\n]+)\*\*/g }, // "Archie, Annotated"
   ...filesIn("docs/learn", /\.html$/).map((file) => ({ file, bold: /<b>([\s\S]+?)<\/b>/g })),
 ];
 

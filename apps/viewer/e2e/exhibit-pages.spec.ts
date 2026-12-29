@@ -3,7 +3,7 @@ import { openPage, PUBLISHED } from "./element.js";
 import { goOffline } from "./offline.js";
 
 // The Notes and About pages of an exhibit (ADR-0021, amendment of 2026-12-28).
-// `screenshots`: 21 items, a narrative, 87 notes, all in readings. `voynich-reading`: a narrative with general notes too.
+// `screenshots`: 16 items, a narrative, 62 notes, all in readings. `voynich-reading`: a narrative with general notes too.
 
 const link = (page: Page, name: string) => page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name, exact: true });
 const rows = (page: Page) => page.locator(".notes-page li");
@@ -90,9 +90,9 @@ test("a word with a typing mistake finds what is close, and the list says so", a
 test("a note opens on its item, and Back leads to its row: same search, same place", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/screenshots/notes");
-  await expect(rows(page)).toHaveCount(87);
+  await expect(rows(page)).toHaveCount(62);
   await page.getByRole("searchbox").fill("the");
-  await expect(found(page)).toHaveText(/ of 87$/);
+  await expect(found(page)).toHaveText(/ of 62$/);
   const row = rows(page).nth(20).getByRole("link");
   await row.scrollIntoViewIfNeeded();
   const before = await top(page);
@@ -125,7 +125,7 @@ test("a search stays through a reload, before and after a note was opened", asyn
   await expect.poll(() => page.evaluate(() => history.state?.notes?.query)).toBe("the");
   await page.reload();
   await expect(field).toHaveValue("the");
-  await expect(found(page)).toHaveText(/ of 87$/);
+  await expect(found(page)).toHaveText(/ of 62$/);
   await rows(page).nth(3).getByRole("link").click();
   await expect(page.locator(".open-note")).toBeVisible();
   await page.goBack();
@@ -164,7 +164,7 @@ for (const [where, open] of [
 test("on paper Notes and About are whole", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/screenshots/notes");
-  await expect(rows(page)).toHaveCount(87);
+  await expect(rows(page)).toHaveCount(62);
   const sheets = async () => (await page.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length;
   const many = await sheets();
   expect(many).toBeGreaterThan(5);
@@ -179,11 +179,11 @@ test("on paper Notes and About are whole", async ({ page }) => {
 test("the list keeps its place through a reload and a visit to another page", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/screenshots/notes");
-  await expect(rows(page)).toHaveCount(87);
+  await expect(rows(page)).toHaveCount(62);
   await list(page).evaluate((el) => { el.scrollTop = 2000; });
   await expect.poll(() => page.evaluate(() => history.state?.notes?.top)).toBe(2000);
   await page.reload();
-  await expect(rows(page)).toHaveCount(87);
+  await expect(rows(page)).toHaveCount(62);
   await expect.poll(() => top(page)).toBe(2000);
   await link(page, "About").click();
   await expect(page.locator(".about-page")).toBeVisible();

@@ -251,7 +251,7 @@ test.describe("focused user-story baseline", () => {
     // Leaving for another section and coming back shows the section's own view, not the region.
     await page.getByRole("button", { name: "Sections", exact: true }).click();
     const sections = page.locator(".sections h2 button");
-    await expect(sections).toHaveCount(21);
+    await expect(sections).toHaveCount(16);
     const read = async (i: number) => {
       await sections.nth(i).click();
       await expect(sections.nth(i)).toHaveAttribute("aria-current", "true");

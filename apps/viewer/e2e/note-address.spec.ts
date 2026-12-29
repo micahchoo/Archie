@@ -45,7 +45,7 @@ test.describe("a cited note resolves from its address (V100)", () => {
     for (const id of ["01ZZZZZZZZZZZZZZZZZZZZZZZZ", "not-a-real-id"]) {
       await page.goto(`./#/screenshots/a/${id}`);
       await expect(notice).toContainText(/note isn’t in this exhibit/i);
-      await expect(page.locator(".sections li")).toHaveCount(21);
+      await expect(page.locator(".sections li")).toHaveCount(16);
       await expect(page.locator("h1, h2").first()).toBeVisible({ timeout: 20000 });
       // Dismissed, so the next address has to raise its own.
       await notice.getByRole("button", { name: "Dismiss" }).click();

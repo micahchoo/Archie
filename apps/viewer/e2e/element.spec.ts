@@ -65,7 +65,7 @@ test.describe("what the page asks for", () => {
     await expect(viewer(page).locator(".reader")).toBeVisible();
     await expect(viewer(page).getByRole("navigation", { name: "Items in this exhibit" })).toContainText("2 of 12");
     await set(page, "target", "#/screenshots/s/sec-2");
-    await expect(viewer(page).locator(".panes")).toContainText("Section 2 of 21");
+    await expect(viewer(page).locator(".panes")).toContainText("Section 2 of 16");
     await set(page, "target", "#/");
     await expect(heading(page, "Archie Library")).toBeVisible();
     await set(page, "target", "#/nothing-here");
@@ -385,8 +385,8 @@ test.describe("the page and the element leave each other alone", () => {
     await a.locator("a.card", { hasText: "Archie, Annotated" }).click();
     await expect(a.locator(".narrative:not(.stacked)")).toBeVisible();
     await b.locator(".panes .canvas-nav button").last().click();
-    await expect(b.locator(".canvas-nav").first()).toContainText("2 of 21");
-    await expect(a.locator(".canvas-nav").first()).toContainText("1 of 21");
+    await expect(b.locator(".canvas-nav").first()).toContainText("2 of 16");
+    await expect(a.locator(".canvas-nav").first()).toContainText("1 of 16");
     await page.keyboard.press("/");
     await expect(b.locator(".finder")).toBeVisible();
     await expect(a.locator(".finder")).toHaveCount(0);

@@ -5,7 +5,7 @@ import { goOffline, goOfflineCounting } from "./offline.js";
 //
 // Offline throughout: the spine, its beats, their prose and every control asserted here render from
 // the LOCAL manifest, so none of this needs a tile to arrive (see offline.ts's header for which
-// exhibits have local images). `voynich-reading` has 6 sections over 6 objects; `screenshots` has 21 over 21.
+// exhibits have local images). `voynich-reading` has 6 sections over 6 objects; `screenshots` has 16 over 16.
 //
 // The assertions are geometric wherever they can be, because the thing under test is a relationship
 // between a scroll position and a highlighted card — and "the highlight moved" is exactly the kind of
@@ -114,7 +114,7 @@ test.describe("scroll → camera: the spine drives the read (V81)", () => {
     //
     // Injected defect that reddens it: pin `activeObject` in NarrativeReader to the first section's object.
     const traffic = await goOfflineCounting(page);
-    await openNarrative(page, "screenshots", 21);
+    await openNarrative(page, "screenshots", 16);
     const fetched = (file: string) => [...traffic.images].some((url) => url.endsWith(file));
     const first = await imageOfSection(page, "screenshots", 0);
     await expect.poll(() => fetched(first), { message: "the canvas never opened the first section's image" }).toBe(true);
@@ -224,7 +224,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // sweep whose line must cross beat 2's box (the beats are stacked contiguously, so a line moving
     // from beat 1's box to beat 3's box cannot skip it — which is what makes this non-vacuous, and the
     // before/after centre-line readings below assert the premise rather than assuming it).
-    await openNarrative(page, "screenshots", 21);
+    await openNarrative(page, "screenshots", 16);
     await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     await page.evaluate(() => {
@@ -287,7 +287,7 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // gap to lose. (A synthetic `.click()` is the right tool here and not the trap
     // `[[osd-overlay-wrapper]]` warns about: nothing in this test is a hit-test, and the real-mouse
     // path over these same buttons is in the multi-beat test above.)
-    await openNarrative(page, "screenshots", 21);
+    await openNarrative(page, "screenshots", 16);
     await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     // WHAT IS MEASURED: the worst STALENESS during the sweep — how many beats behind the column the
@@ -296,9 +296,9 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // The first version counted distinct sections over a 60-frame (~1s) sweep. That races
     // `INTENT_MAX_MS`: under load the wedge simply expires mid-loop and the count recovers. The second
     // asserted the FINAL section after 12 frames, and instrumenting the injected build showed why that
-    // is no better — the wedge is real (frames 0-4 pinned at "Section 3 of 21" while the column crossed
+    // is no better — the wedge is real (frames 0-4 pinned at "Section 3 of 16" while the column crossed
     // 36% of its range) but a single natural 160ms frame stall let the 150ms quiet timer fire, and by
-    // the last frame the highlight had caught up to "Section 21 of 21". A defect that visibly freezes
+    // the last frame the highlight had caught up to "Section 21 of 16". A defect that visibly freezes
     // the reader for a third of a page, measured directly, was reported as green by both.
     //
     // Staleness has no such escape: the freeze happened, so the peak is recorded whether or not the
@@ -375,13 +375,13 @@ test.describe("the two directions do not fight (the reentrancy guard)", () => {
     // without any input event, and wait past the ceiling.
     //
     // Injected defect that reddens it: delete the `timer = schedule(...)` line in scroll-intent.ts `arm()`.
-    await openNarrative(page, "screenshots", 21);
+    await openNarrative(page, "screenshots", 16);
     await expect(page.locator(ACTIVE_POS)).toHaveText("1");
 
     await page.evaluate(async () => {
       const col = document.querySelector(".panel");
       const lis = Array.from(document.querySelectorAll<HTMLElement>(".sections li"));
-      const far = lis.at(18)?.querySelector("button");
+      const far = lis.at(14)?.querySelector("button");
       if (!(col instanceof HTMLElement) || !(far instanceof HTMLElement)) throw new Error("spine column or beat buttons missing");
       far.click();
       await new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -502,7 +502,7 @@ test.describe("hiding the spine is per-exhibit and plainly reversible (Archie-c5
     await expect(page.locator(SPINE)).toHaveClass(/collapsed/);
 
     await page.goto("./#/screenshots");
-    await expect(page.locator(BEATS)).toHaveCount(21);
+    await expect(page.locator(BEATS)).toHaveCount(16);
     // Injected defect that reddens it: the unscoped key, `loadSessionCollapsed(ASIDE_COLLAPSED_KEY)`.
     await expect(page.locator(SPINE)).not.toHaveClass(/collapsed/);
     await expect(page.locator(BEATS).first()).toBeVisible();

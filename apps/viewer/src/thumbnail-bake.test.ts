@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { asExhibitId, asObjectId, type Library } from "@render/core";
-import { bakePngThumbnail, prepareCuratedThumbnails } from "./thumbnail-bake.js";
+import { bakeThumbnail, prepareCuratedThumbnails } from "./thumbnail-bake.js";
 
 async function sourcePng(): Promise<ArrayBuffer> {
   const bytes = await sharp({
@@ -14,7 +14,7 @@ describe("published screenshot thumbnails", () => {
   it("makes a 640px PNG without changing the source bytes", async () => {
     const source = await sourcePng();
     const before = new Uint8Array(source).slice();
-    const thumbnail = await bakePngThumbnail(source);
+    const thumbnail = await bakeThumbnail(source);
     const metadata = await sharp(Buffer.from(thumbnail)).metadata();
 
     expect(metadata.format).toBe("png");
@@ -22,6 +22,24 @@ describe("published screenshot thumbnails", () => {
     expect(metadata.height).toBe(400);
     expect(thumbnail.byteLength).toBeLessThan(source.byteLength);
     expect(new Uint8Array(source)).toEqual(before);
+  });
+
+  it("makes a WebP for a WebP, so that the thumbnail keeps the name of its picture", async () => {
+    const source = Uint8Array.from(await sharp(Buffer.from(await sourcePng())).webp().toBuffer()).buffer;
+    const library = {
+      id: "thumbnail-test",
+      title: "Thumbnail test",
+      exhibits: [{
+        id: asExhibitId("screenshots"), slug: "screenshots", title: "Screenshots",
+        objects: [{ id: asObjectId("o1"), label: "One", source: "/assets/o1.webp" }],
+      }],
+    } as Library;
+
+    const prepared = await prepareCuratedThumbnails(library, async () => source);
+    const thumbnail = await prepared.getThumbnail("screenshots", "o1.webp");
+
+    expect(prepared.library.exhibits[0]?.objects[0]?.thumbnail).toBe("/assets-thumb/o1.webp");
+    expect(await sharp(Buffer.from(thumbnail!)).metadata()).toMatchObject({ format: "webp", width: 640, height: 400 });
   });
 
   it("adds only successfully encoded local PNGs to the curated exhibit", async () => {

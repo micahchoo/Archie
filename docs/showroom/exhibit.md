@@ -1,5 +1,7 @@
 # Showroom exhibit — assembly manifest
 
+This is the plan of the first version. `pnpm guide:pictures` now makes the exhibit, with the texts in `scripts/lib/tour.mjs`.
+
 The "Archie annotates Archie" showroom. 21 Objects (screenshots), 4 readings (feature
 tracks), a narrative tour spine. Annotations live in `csv/<code>.csv`, one file per Object,
 imported via Studio's CSV bulk-import (`apps/studio/src/csv-import.ts`). All notes are

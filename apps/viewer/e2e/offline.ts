@@ -9,8 +9,8 @@ import { wholeReader } from "./element.js";
 // must be there whether or not a single tile ever arrives. A spec that needed a Yale tile to pass
 // would be testing Yale's uptime.
 //
-// ONE exhibit is different, and the difference is load-bearing: `screenshots` owns its images. All 21
-// of its canvases paint from `published/screenshots/assets/*.png`, served by the same preview server
+// ONE exhibit is different, and the difference is load-bearing: `screenshots` owns its images. All 16
+// of its canvases paint from `published/screenshots/assets/*.webp`, served by the same preview server
 // that serves the app. Measured on this build with the route below installed: ZERO aborted remote
 // requests, ZERO responses >= 400, and an OpenSeadragon canvas carrying real ink (860x720, 660
 // distinct sampled colours). The exhibit is a NARRATIVE — it shows one object per section — so a
