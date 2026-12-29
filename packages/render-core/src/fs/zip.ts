@@ -370,6 +370,7 @@ export class ZipFilesystem implements Filesystem {
       throw zipDecodeError(e instanceof Error ? e.message : String(e));
     }
     for (const [k, v] of Object.entries(unzipped)) {
+      if (k.endsWith("/")) continue; // a folder: most programs write an entry for each, and it holds nothing
       // Torn-body verification: a decoded entry must actually hold what its directory declared. A
       // mismatch means the archive's body doesn't match its index — corruption, never an empty/short
       // file. Well-formed entries (every real .archie.zip) match, so this only fires on the lie.

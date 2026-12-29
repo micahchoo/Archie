@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { zipSync, type Zippable, type ZipOptions } from "fflate";
 import { ZipFilesystem, ZIP_LIMITS } from "./zip.js";
+import type { FsDirectory } from "./seam.js";
 import { tryResolveFile } from "./resolve.js";
 import { writeAnnotations, readAnnotations } from "../spine/persist.js";
 import { appendNew, appendEdit } from "../spine/log.js";
@@ -248,6 +249,17 @@ describe("ZipFilesystem — toZip entry-count format guard", () => {
 // onto the guarded tauri/node/http backends. The zip's store can't escape itself, so the gate is
 // defense-in-depth (same trust boundary as the untrusted-archive open seam): getFile/getDirectory
 // refuse a hostile segment with the shared fs wording "unsafe path segment" (fs/names.ts).
+describe("ZipFilesystem — a zip of another program", () => {
+  it("does not take the entry of a folder for a file without a name", async () => {
+    const text = new TextEncoder().encode("x");
+    const root = await ZipFilesystem.fromZip(zipSync({ "a/": new Uint8Array(0), "a/assets/": new Uint8Array(0), "a/assets/photo.jpg": text, "a/empty/": new Uint8Array(0) })).root();
+    const names = async (dir: FsDirectory) => { const out: string[] = []; for await (const e of dir.entries()) out.push(`${e.kind} ${e.name}`); return out; };
+    const a = await root.getDirectory("a");
+    expect([await names(root), await names(a), await names(await a.getDirectory("assets"))]).toEqual([["directory a"], ["directory assets"], ["file photo.jpg"]]);
+    await expect(a.getDirectory("empty")).rejects.toThrow(/no such directory/); // as in a zip of Archie, which has no empty folders
+  });
+});
+
 describe("ZipFilesystem — hostile entry-name containment (assertSafeName gate)", () => {
   const enc = (s: string) => new TextEncoder().encode(s);
 
