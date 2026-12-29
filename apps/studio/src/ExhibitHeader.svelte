@@ -84,6 +84,8 @@
   nav a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; font-family: var(--font-heading); font-size: var(--text-note); word-spacing: 0.08em; text-decoration: none; color: var(--ink-canvas-secondary); border-bottom: 3px solid transparent; transition: color 120ms ease; }
   nav a:hover { color: var(--ink-canvas-primary); }
   nav a[aria-current] { color: var(--ink-canvas-primary); border-bottom-color: var(--accent); }
+  /* The system's colours make a transparent line visible, so every page would look like the one that is open. */
+  @media (forced-colors: active) { nav a { border-bottom-color: Canvas; } nav a[aria-current] { border-bottom-color: Highlight; } }
   .count { font-family: var(--font-ui); word-spacing: 0; font-size: var(--text-ui-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .row { flex-wrap: nowrap; gap: var(--space-4); min-height: 48px; padding: 0 var(--space-4); }
   .row .back { padding: var(--space-1) var(--space-2); }
