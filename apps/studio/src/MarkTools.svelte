@@ -72,7 +72,7 @@
 
 <style>
   .mark-tools {
-    user-select: none; container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; min-height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
+    user-select: none; container: mark-tools / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: none; min-height: 40px; box-sizing: border-box; padding: 1px var(--space-3);
     background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-primary);
   }
   .lead { flex: none; margin-right: var(--space-1); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
@@ -82,7 +82,8 @@
   /* In the hand. The darker amber carries the light text at AA. */
   .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); }
   .outlining :is(.whole, .zoom) { display: none; } /* how an outline ends takes more words */
-  .say { flex: 0 1 auto; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); font-size: var(--text-ui-sm); line-height: 1.3; } /* two lines have room in the row */
+  /* A basis, or a long text would go to a line of its own while there is room beside the tools. */
+  .say { flex: 1 1 8rem; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); font-size: var(--text-ui-sm); line-height: 1.3; } /* two lines have room in the row */
   .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (pointer: coarse) { .keys { display: none; } }
   .cancel { border-color: var(--border-canvas-emphasis); }
@@ -91,7 +92,7 @@
   .step { min-width: 32px; padding: 0; font-size: 1.15rem; line-height: 1; }
   .zoom { margin-inline: var(--space-2) var(--space-1); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* The container is the row itself, so its children answer. What gives way first is what the picture shows anyway. */
-  @container mark-tools (max-width: 44rem) { .zoom, .sign, .mark-tools:not(.outlining, .waiting) > .say:not(:has(~ .cancel)) { display: none; } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
+  @container mark-tools (max-width: 44rem) { .zoom, .sign { display: none; } .mark-tools:not(.outlining, .waiting) > .say:not(:has(~ .cancel)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
   @container mark-tools (max-width: 34rem) {
     .lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .cancel { margin-left: auto; }

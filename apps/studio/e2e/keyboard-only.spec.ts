@@ -223,3 +223,24 @@ test("the words for the tool in the hand are never cut", async ({ page }) => {
     }
   }
 });
+
+for (const [name, open] of [["one group of notes", openLocalArticle], ["readings", forkExample]] as const) {
+  test(`at 200 % and 400 % each tool that has the focus is seen, on an item with ${name}`, async ({ page }) => {
+    await open(page);
+    const row = page.locator(".mark-tools");
+    await expect(row).toBeVisible();
+    for (const [width, height] of [[640, 400], [320, 640]] as const) { // of a window that is 1280 wide
+      await page.setViewportSize({ width, height });
+      const box = (await row.boundingBox())!, plate = (await page.locator(".canvas-plate").first().boundingBox())!;
+      expect(plate.y, "the row lies over the picture").toBeGreaterThanOrEqual(box.y + box.height - 1);
+      const buttons = row.locator("button:visible:enabled, select");
+      for (const button of await buttons.all()) {
+        await tabTo(page, button, "Shift+Tab");
+        const at = (await button.boundingBox())!, said = `${await button.innerText()} at ${width}`;
+        expect(at.x, said).toBeGreaterThanOrEqual(box.x);
+        expect(at.x + at.width, said).toBeLessThanOrEqual(box.x + box.width);
+        expect(at.y + at.height, said).toBeLessThanOrEqual(box.y + box.height);
+      }
+    }
+  });
+}
