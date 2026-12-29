@@ -138,8 +138,8 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     return b;
   };
 
-  /** Let this element move that part. */
-  const takes = <T extends HTMLElement | SVGElement>(b: T, part: Part, finger = true): T => {
+  /** Let the pointer move that part with this element. */
+  const drags = <T extends HTMLElement | SVGElement>(b: T, part: Part, finger = true): T => {
     b.addEventListener("mousedown", (e) => e.preventDefault()); // the focus stays in the text: the author writes on after the drag
     b.addEventListener("pointerdown", (event) => {
       const e = event as PointerEvent;
@@ -159,8 +159,13 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
     });
     b.addEventListener("pointerup", () => { if (held?.part === part) { held = null; commit(); } });
     b.addEventListener("pointercancel", () => { if (held?.part === part) { held = null; draw(stored!); } });
-    b.addEventListener("keydown", (event) => {
-      const e = event as KeyboardEvent;
+    return b;
+  };
+  /** The keys too, for a button. An SVG shape that hears `blur` or `keydown` is a stop of Tab in Chromium, without a name:
+   *  the line has the button "The whole outline" for its keys. */
+  const takes = (b: HTMLButtonElement, part: Part): HTMLButtonElement => {
+    drags(b, part);
+    b.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && shape !== stored) { e.preventDefault(); e.stopPropagation(); draw(stored!); return; }
       if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); e.stopPropagation(); return; } // they delete the note elsewhere
       const dx = e.key === "ArrowLeft" ? -STEP : e.key === "ArrowRight" ? STEP : 0, dy = e.key === "ArrowUp" ? -STEP : e.key === "ArrowDown" ? STEP : 0;
@@ -174,7 +179,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
       if (part !== "all" && shape!.kind === "rect" && Math.hypot(view.toScreen(now.x, now.y).x - at.x - dx, view.toScreen(now.x, now.y).y - at.y - dy) > 1) return;
       draw(next);
     });
-    b.addEventListener("keyup", (e) => { if ((e as KeyboardEvent).key.startsWith("Arrow")) commit(); }); // one change for a key that is held
+    b.addEventListener("keyup", (e) => { if (e.key.startsWith("Arrow")) commit(); }); // one change for a key that is held
     b.addEventListener("blur", () => { if (!held) commit(); });
     return b;
   };
@@ -192,7 +197,7 @@ export function createOutlineHandles(view: OutlineHandlesView, on: {
   const outline = (): SVGSVGElement => {
     const svg = document.createElementNS(NS, "svg") as SVGSVGElement;
     Object.assign(svg.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
-    line = takes(document.createElementNS(NS, "polygon") as SVGPolygonElement, "all", false);
+    line = drags(document.createElementNS(NS, "polygon") as SVGPolygonElement, "all", false);
     line.setAttribute("class", "archie-outline-line");
     line.setAttribute("fill", "none");
     line.setAttribute("stroke-width", String(GRIP));
