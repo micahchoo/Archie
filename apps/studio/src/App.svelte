@@ -634,7 +634,7 @@
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
   });
 
-  // The exhibit that will replace the library screen when its files are read. Until then the library can still
+  // The exhibit that will replace the library screen, or an item, when its files are read. Until then the library can still
   // be seen, but not used: a dialog opened there would vanish, half filled in, when the exhibit arrives.
   let opening = $state<{ slug: string; title: string } | null>(null);
   // Open an exhibit: load its per-exhibit annotation log (seed the sample if empty) and land on its
@@ -648,7 +648,8 @@
     try {
     const prevSlug = vs.currentSlug;
     const ex = lib.meta.exhibits.find((e) => e.slug === slug);
-    if (vs.view === "library") opening = { slug, title: ex?.title ?? slug };
+    // From an item too: until the notes are here, the editor would show the first picture of this exhibit and no notes.
+    if (vs.view === "library" || (vs.view === "editor" && prevSlug !== slug)) opening = { slug, title: ex?.title ?? slug };
     // The editor CURSOR + reading display are App-owned VIEW state — reset them synchronously up front
     // (cheap, no await), matching the original ordering where currentSlug moves before the async load.
     vs.currentSlug = slug;
@@ -1537,7 +1538,7 @@
   // exhibit at open; the full-res master (canvas/OSD source) is read only for the object in view, and
   // re-read on object/exhibit switch. ensureMaster id-guards so a rapid switch commits only the last mint.
   // Only the editor and the narrative show it, so no other view reads it.
-  $effect(() => { if (vs.view === "editor" || narrativeObjectId) void assets.ensureMaster(vs.currentSlug, vs.current); });
+  $effect(() => { if ((vs.view === "editor" && !opening) || narrativeObjectId) void assets.ensureMaster(vs.currentSlug, vs.current); });
   // Resolved image URL for an object's rail thumbnail (asset → baked-thumb blob, or a master fallback for
   // a legacy no-thumb import; else a RENDERABLE derivative — a bare IIIF service base isn't an image, so
   // thumbnailUrl derives a sized JPEG; plain files pass through).
@@ -2795,6 +2796,8 @@
   {:else}
     {@render loading(AboutPageLazy)}
   {/if}
+{:else if opening}
+  <span class="opening" role="status"><span><Spinner size={12} /> Opening “{opening.title}”…</span></span>
 {:else}
   <ExhibitHeader page={null} up={{ label: itemFrom, go: () => { goOn(); void leaveItem(); } }} slug={vs.currentSlug} title={vs.currentExhibit?.title ?? ""}
     itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit?.sections?.length ?? 0} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions} />

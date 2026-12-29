@@ -178,3 +178,65 @@ test("a missing full-size file is looked up once, and shows again after its retu
   await roundTrips(page);
   expect.soft(await count(page, "reads"), "after the file came back").toBe(1);
 });
+
+/** A second exhibit with two images. Returns the addresses of both exhibits, and of an item in each. */
+async function anotherExhibit(page: Page) {
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  const dir = outputFolder("archie-others");
+  for (const f of ["article.png", "herbal.jpg"]) copyFileSync(resolve(process.cwd(), "public/voynich", f), `${dir}/other-${f}`);
+  await chooseFolder(page, dir);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(plates(page)).toHaveCount(2, { timeout: 15_000 });
+  const exhibit = new URL(page.url()).hash;
+  await plates(page).nth(1).click();
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  const item = new URL(page.url()).hash;
+  await roundTrips(page);
+  await toOverview(page).click();
+  await toLibrary(page).click();
+  await card(page).click();
+  await overviewSettled(page);
+  await plates(page).first().click();
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  await roundTrips(page);
+  await forget(page);
+  return { exhibit, item };
+}
+/** What the page of an item says from now on, at each change: the exhibit, and whether it says that there are no notes. */
+const watchItems = (page: Page) => page.evaluate(() => {
+  const seen = new Set<string>();
+  Object.assign(window, { seen });
+  new MutationObserver(() => {
+    if (!document.querySelector(".canvas-plate")) return;
+    const text = document.body.textContent ?? "";
+    seen.add(`${["archie-masters", "archie-others"].filter((title) => text.includes(title)).join()}${text.includes("No notes yet") ? ": No notes yet" : ""}`);
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+});
+const seen = (page: Page) => page.evaluate(() => [...(window as never as { seen: Set<string> }).seen]);
+const goTo = (page: Page, hash: string) => page.evaluate((hash) => { location.hash = hash; }, hash);
+
+test("an address leads from an item to another exhibit, and shows no item of it first", async ({ page }) => {
+  const { exhibit } = await anotherExhibit(page);
+  await watchItems(page);
+  await goTo(page, exhibit);
+  await expect(plates(page)).toHaveCount(2);
+  await roundTrips(page);
+  expect.soft((await seen(page)).filter((what) => what.includes("archie-others"))).toEqual([]);
+  expect(await count(page, "reads")).toBe(0);
+});
+
+test("an address leads from an item to an item of another exhibit and reads only that one, and so does Back", async ({ page }) => {
+  const { item } = await anotherExhibit(page), first = page.url();
+  await goTo(page, item);
+  await expect(page.getByRole("navigation", { name: "All items" }).getByRole("button", { name: /other-herbal/ })).toBeVisible();
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  await roundTrips(page);
+  expect(await page.evaluate(() => window.masters.reads.map((path) => path.split("/").pop()))).toEqual([expect.stringContaining("other-herbal")]);
+  await forget(page);
+  await page.goBack();
+  await expect(page).toHaveURL(first);
+  await expect(page.getByRole("navigation", { name: "All items" }).getByRole("button", { name: /balneological/ })).toBeVisible();
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  await roundTrips(page);
+  expect(await count(page, "reads")).toBe(1);
+});
