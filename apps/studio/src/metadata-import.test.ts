@@ -8,7 +8,6 @@ import {
   METADATA_TEMPLATE_COLUMNS,
   buildMatchIndex,
   buildMetadataCsvTemplate,
-  filenameKeysOf,
   matchRow,
   mergeMetadata,
   planMetadataImport,
@@ -70,25 +69,10 @@ describe("matching, by each key the curator can pick", () => {
     expect(matchRow(idx, "o9")).toEqual({ kind: "none" });
   });
 
-  it("filename matches the label, the stored source basename, and either without its extension", () => {
+  it("filename matches the name the file had, with or without its ending, and in a path", () => {
     const idx = buildMatchIndex(OBJECTS, "filename");
-    expect(matchRow(idx, "plate-01")).toEqual({ kind: "one", objectId: "o1" }); // the label, verbatim
-    expect(matchRow(idx, "plate-01.jpg")).toEqual({ kind: "one", objectId: "o1" }); // ext dropped
-    expect(matchRow(idx, "plate-01.tif")).toEqual({ kind: "one", objectId: "o1" }); // ext CHANGED by the TIFF path
-    expect(matchRow(idx, "o1-plate-01.jpg")).toEqual({ kind: "one", objectId: "o1" }); // the storage name
-    expect(matchRow(idx, "scans/2024/plate-02.jpg")).toEqual({ kind: "one", objectId: "o2" }); // a path cell
-  });
-
-  it("filename prefers an EXACT name over an extension-stripped one, so two formats of one plate stay distinct", () => {
-    const both = [
-      obj({ id: "a", source: "/assets/a-plate.tif", label: "plate.tif" }),
-      obj({ id: "b", source: "/assets/b-plate.jpg", label: "plate.jpg" }),
-    ];
-    const idx = buildMatchIndex(both, "filename");
-    expect(matchRow(idx, "plate.tif")).toEqual({ kind: "one", objectId: "a" });
-    expect(matchRow(idx, "plate.jpg")).toEqual({ kind: "one", objectId: "b" });
-    // "plate" is only reachable through the loose tier, where both objects sit — an ambiguity, not a guess.
-    expect(matchRow(idx, "plate")).toEqual({ kind: "ambiguous", count: 2 });
+    for (const cell of ["plate-01.jpg", "PLATE-01.JPG", "plate-01", "o1-plate-01.jpg", "scans/2024/plate-01.jpg", "D:\\scans\\plate-01.jpg", "plate-01.tif"])
+      expect(matchRow(idx, cell), cell).toMatchObject({ kind: "one", objectId: "o1" });
   });
 
   it("path matches the object's source as stored, including a remote one", () => {
@@ -103,16 +87,69 @@ describe("matching, by each key the curator can pick", () => {
     expect(matchRow(idx, "ACC-003")).toEqual({ kind: "one", objectId: "o3" });
     expect(matchRow(idx, "ACC-001")).toEqual({ kind: "none" }); // o1 carries no identifier yet
   });
+});
 
-  it("filenameKeysOf splits exact from loose and never repeats a key", () => {
-    const keys = filenameKeysOf(obj({ id: "o1", source: "/assets/o1-plate-01.jpg", label: "plate-01" }));
-    expect(keys.exact).toContain("plate-01");
-    expect(keys.exact).toContain("o1-plate-01.jpg");
-    expect(keys.loose).toContain("plate-01.jpg");
-    expect(keys.exact.some((k) => keys.loose.includes(k))).toBe(false);
-    const repeated = filenameKeysOf(obj({ id: "o1", source: "/assets/plate.jpg", label: "plate.jpg" }));
-    expect(repeated.exact).toEqual(["plate.jpg"]);
-    expect(repeated.loose).toEqual(["plate"]);
+describe("the file name decides, and the title does not", () => {
+  const file = (id: string, name: string, over: Partial<ImportObject> = {}) => obj({ id, source: `/assets/${id}-${name.replace(/[^a-zA-Z0-9._-]/g, "_")}`, label: name.replace(/\.[^.]+$/, ""), ...over });
+  /** Which item each row of a list changes, by its new title. */
+  const run = (objects: ImportObject[], ...names: string[]) => {
+    const p = planMetadataImport([["file", "title"], ...names.map((n, i) => [n, `new ${i + 1}`])], map([IGNORE, { kind: "native", field: "label" }], 0, "filename"), { objects });
+    return { ...Object.fromEntries(p.updates.map((u) => [u.objectId, u.patch.label])), ...(p.skipped.length > 0 ? { out: p.skipped.map((s) => s.reason) } : {}) };
+  };
+
+  for (const other of ["png", "mp4"]) it(`IMG_001.jpg is never IMG_001.${other}, whatever their titles are`, () => {
+    for (const titles of [["IMG_001", "IMG_001"], ["Mine", "IMG_001"], ["IMG_001", "Mine"], ["IMG_001.png", "IMG_001.jpg"]]) {
+      const two = [file("a", "IMG_001.jpg", { label: titles[0]! }), file("b", `IMG_001.${other}`, { label: titles[1]! })];
+      expect(run(two, "IMG_001.jpg")).toEqual({ a: "new 1" });
+      expect(run(two, `IMG_001.${other}`, "IMG_001.jpg")).toEqual({ a: "new 2", b: "new 1" });
+      expect(run(two, "IMG_001")).toMatchObject({ out: [expect.stringContaining("2 items")] });
+    }
+  });
+
+  it("titles that are the names of other files change nothing", () => {
+    const off = [file("a", "scan 1.jpg", { label: "scan 2" }), file("b", "scan 2.jpg", { label: "scan 3.jpg" }), file("c", "scan 3.jpg", { label: "scan 1" })];
+    expect(run(off, "scan 1.jpg", "scan 2.jpg", "scan 3")).toEqual({ a: "new 1", b: "new 2", c: "new 3" });
+  });
+
+  it("the same list works again after the titles changed", () => {
+    for (const name of ["scan 1.jpg", "Père Noël (1).jpg", "Photo #3?.jpg", "a+b & c.jpg", "St. Mary.jpg"]) {
+      let one = [file("a", name)];
+      for (const cell of [name, name.replace(/\.jpg$/, ""), name.normalize("NFD"), `1970/${name}`]) {
+        expect(run(one, cell), cell).toEqual({ a: "new 1" });
+        one = [{ ...one[0]!, label: "An own title" }];
+      }
+    }
+    expect(run([file("a", "Père Noël.jpg".normalize("NFD"), { label: "Own" })], "Père Noël.jpg".normalize("NFC"))).toEqual({ a: "new 1" });
+  });
+
+  it("two files whose names are one name in storage are unclear, and both are named", () => {
+    const two = [file("a", "scan 1.jpg"), file("b", "scan_1.jpg", { label: "The door" })];
+    expect(run(two, "scan 1.jpg")).toEqual({ out: ["“scan 1.jpg” can be “scan 1” or “The door”: Archie keeps both files under one name"] });
+  });
+
+  it("finds a file whose ending changed when it came in, and never takes it from one that has the ending", () => {
+    const tiff = file("a", "scan.webp"), turned = file("b", "photo.jpg", { provenance: { originalName: "b-photo.jpeg" } });
+    expect(run([tiff], "scan.tif")).toEqual({ a: "new 1" });
+    expect(run([tiff, file("c", "scan.jpg")], "scan.tif", "scan.jpg")).toEqual({ a: "new 1", c: "new 2" });
+    expect(run([turned, file("c", "photo.jpg")], "photo.jpeg", "photo.jpg")).toEqual({ b: "new 1", c: "new 2" });
+    expect(run([turned], "photo.jpg")).toEqual({ b: "new 1" });
+  });
+
+  it("without the ending only when that is clear", () => {
+    const png = file("a", "IMG_001.png");
+    expect(run([png], "IMG_001.jpg")).toEqual({ a: "new 1" });
+    expect(run([png], "IMG_001.jpg", "IMG_001.png")).toEqual({ a: "new 2", out: ["no item matches “IMG_001.jpg”"] });
+    expect(run([png], "IMG_001.mp4")).toEqual({ out: ["no item matches “IMG_001.mp4”"] }); // a film is not a photo
+    expect(run([png, file("b", "IMG_001.webp")], "IMG_001.jpg")).toMatchObject({ out: [expect.stringContaining("2 items")] });
+  });
+
+  it("the title counts only for an item from the web, and only when no file has that name", () => {
+    const web = obj({ id: "w", source: "https://example.org/iiif/9/info.json", label: "folio 9.jpg" });
+    expect(run([web], "folio 9.jpg")).toEqual({ w: "new 1" });
+    expect(run([web], "folio 9")).toEqual({ w: "new 1" });
+    expect(run([web, file("a", "folio 9.jpg", { label: "Own" })], "folio 9.jpg")).toEqual({ a: "new 1" });
+    expect(run([obj({ id: "w", source: "https://example.org/plate%201.jpg?x=1", label: "Own" })], "plate 1.jpg")).toEqual({ w: "new 1" });
+    expect(run([file("a", "x.jpg", { label: "The harbour" })], "The harbour")).toEqual({ out: ["no item matches “The harbour”"] });
   });
 });
 
@@ -172,7 +209,7 @@ describe("the patch is a KEYED PARTIAL — it carries only what a column was map
   });
 
   it("a credit patch preserves an object's own custom attribution label", () => {
-    const custom = [obj({ id: "o1", label: "plate-01", requiredStatement: { label: "Collection", value: "Old" } })];
+    const custom = [obj({ id: "o1", source: "/assets/o1-plate-01.jpg", label: "plate-01", requiredStatement: { label: "Collection", value: "Old" } })];
     const plan = planMetadataImport(
       "file,credit\nplate-01,New credit\n",
       map([IGNORE, { kind: "native", field: "credit" }], 0, "filename"),
@@ -201,7 +238,7 @@ describe("a blank cell says nothing — it never clears", () => {
     // duplicate collapsed) while no VALUE differs. The planner must not preview an empty row or write
     // a tidy-up the sheet never asked for.
     const doubled = [obj({
-      id: "o1", label: "plate-01",
+      id: "o1", source: "/assets/o1-plate-01.jpg", label: "plate-01",
       metadata: [{ property: "dcterms:creator", value: "Unknown" }, { property: "dcterms:creator", value: "Unknown" }],
     })];
     const plan = planMetadataImport(
@@ -335,7 +372,7 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
   });
 
   it("an ambiguous row names the count instead of guessing", () => {
-    const twins = [obj({ id: "a", label: "plate.tif" }), obj({ id: "b", label: "plate.jpg" })];
+    const twins = [obj({ id: "a", source: "/assets/a-plate.png" }), obj({ id: "b", source: "/assets/b-plate.jpg" })];
     const plan = planMetadataImport("file,Object Title\nplate,Which one?\n", mapping, { objects: twins });
     expect(plan.updates).toHaveLength(0);
     expect(plan.skipped[0]!.reason).toContain("matches 2 items");
@@ -694,8 +731,8 @@ describe("a list that is about another exhibit, with each file name once", () =>
 
 describe("one exhibit from a folder of folders, where each item keeps its folder", () => {
   const photo = (folder: string, n: number) => {
-    const id = `${folder || "loose"}#${n}`;
-    return obj({ id, source: `/assets/${id.replaceAll("/", "+")}-IMG_00${n}.jpg`, label: `IMG_00${n}`, ...(folder ? { metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : {}) });
+    const id = `${folder.replaceAll("/", "+") || "loose"}#${n}`;
+    return obj({ id, source: `/assets/${id}-IMG_00${n}.jpg`, label: `IMG_00${n}`, ...(folder ? { metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : {}) });
   };
   const exhibit = { title: "Parish Archive", slug: "parish-archive" };
   const plan = (csv: string, objects: ImportObject[]) => {
@@ -764,9 +801,9 @@ describe("one exhibit from a folder of folders, where each item keeps its folder
   it("a folder inside a folder fits its whole path, and its last part when only one has it", () => {
     const deep = [photo("1922/front", 1), photo("1961/front", 1), photo("1961/back", 1)];
     const p = plan("Folder,File name,Title\n1922/front,IMG_001.jpg,A\n1961\\front,IMG_001.jpg,B\nback,IMG_001.jpg,C\n", deep);
-    expect(got(p)).toEqual({ "1922/front#1": "A", "1961/front#1": "B", "1961/back#1": "C" });
+    expect(got(p)).toEqual({ "1922+front#1": "A", "1961+front#1": "B", "1961+back#1": "C" });
     const q = plan("Folder,File name,Title\nfront,IMG_001.jpg,A\nback,IMG_001.jpg,C\n", deep);
-    expect(got(q)).toEqual({ "1961/back#1": "C" });
+    expect(got(q)).toEqual({ "1961+back#1": "C" });
     expect(q.skipped).toEqual([{ row: 2, reason: "“front” can be more than one folder" }]);
   });
 
