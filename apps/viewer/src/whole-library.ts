@@ -1,0 +1,56 @@
+// One read of the working library that shows no half of an act. Studio keeps a library in many files. A move (ADR-0031)
+// or a turned picture (ADR-0033) changes several of them, one after the other. While it runs, and after a page that
+// stopped in the middle, a file beside library.json says so. Only Studio can end the act.
+import { isNotFound, openLibraryDir, type FsDirectory } from "@render/core";
+
+const RECORDS = ["moving.json", "turning.json"];
+const LOOKS = 20, WAIT_MS = 250; // a move of a long film takes longer, and then Studio says when it is done (LIVE_CHANNEL)
+
+export class UnfinishedActError extends Error {
+  override name = "UnfinishedActError";
+  constructor() { super("Studio is still changing this library, or was closed in the middle of a change. Open Studio, and it finishes the change."); }
+}
+
+/** Run `read` over the library in `folder`, again if an act of Studio went through it. Rejects when an act does not end. */
+export async function readWhole<T>(folder: () => Promise<FsDirectory>, read: () => Promise<T>): Promise<T> {
+  for (let look = 0; look < LOOKS; look++) {
+    if (look > 0) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+    const before = await places(folder);
+    if (!before) continue;
+    let result: T;
+    try { result = await read(); } catch (e) {
+      if (staysIn(before, await places(folder))) throw e; // no act is the reason
+      continue;
+    }
+    if (staysIn(before, await places(folder))) return result;
+  }
+  throw new UnfinishedActError();
+}
+
+type Places = ReadonlyMap<string, string>;
+/** Where each exhibit and item is, and which picture it has. Null while an act has not ended. */
+async function places(folder: () => Promise<FsDirectory>): Promise<Places | null> {
+  const found = new Map<string, string>();
+  let dir: FsDirectory;
+  try { dir = (await openLibraryDir(await folder())).dir; } catch (e) {
+    if (isNotFound(e)) return found;
+    throw e;
+  }
+  for (const name of RECORDS) if (await textOf(dir, name) !== null) return null;
+  let library: { exhibits?: { id: string; slug: string; objects?: { id: string; source: string; width?: number }[] }[] };
+  try { library = JSON.parse(await textOf(dir, "library.json") ?? "{}") as typeof library; } catch { return found; } // `read` says what is wrong
+  for (const { id, slug, objects = [] } of library.exhibits ?? []) {
+    found.set(id, slug);
+    for (const o of objects) found.set(`${id} ${o.id}`, `${slug} ${o.source} ${o.width}`);
+  }
+  return found;
+}
+/** Is all that was there still there? What came in addition is no matter: an import adds item after item. */
+const staysIn = (before: Places, now: Places | null): boolean => now !== null && [...before].every(([what, where]) => now.get(what) === where);
+
+async function textOf(dir: FsDirectory, name: string): Promise<string | null> {
+  try { return new TextDecoder().decode(await (await dir.getFile(name)).readable()); } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
+}

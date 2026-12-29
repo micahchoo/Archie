@@ -1,6 +1,6 @@
 // Studio's library in the desktop app: a folder of the computer, not the web view's own storage. home-library.ts
 // imports this file only there, so no visitor of a website downloads it.
-import { ASSET_PREFIX, PUBLISH_CONCURRENCY, loadWorkingLibrary, mapLimit, thumbMime, type AObject, type WorkingLibrary } from "@render/core";
+import { ASSET_PREFIX, PUBLISH_CONCURRENCY, loadWorkingLibrary, mapLimit, thumbMime, type AObject, type FsDirectory, type WorkingLibrary } from "@render/core";
 import { defaultLibraryToRead } from "@render/core/desktop";
 
 /** An image without a thumbnail is small as a rule, and is then its own thumbnail. One over this size is not copied
@@ -22,6 +22,9 @@ async function copyOf(key: string, file: File, name: string): Promise<string> {
   copies.set(key, { of, url: marked });
   return marked;
 }
+
+/** The folder of that library. */
+export const desktopFolder = async (): Promise<FsDirectory> => (await defaultLibraryToRead()).root();
 
 /** Studio's library, read only. A full-size image or a recording gets the address at which the web view reads it from
  *  the disk: a `File` made from a native path is empty inside a blob: URL (fs/lazy-file.ts), and a copy of each would
