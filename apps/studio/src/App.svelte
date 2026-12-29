@@ -2631,8 +2631,8 @@
   {@const slug = vs.view === "library" ? null : vs.currentSlug}
   <LibraryActions {library}
     onpreview={exportableExhibits.length > 0 && !(slug && isTemplate(slug)) ? () => (previewing = { slug }) : undefined}
-    onpublish={() => void ensurePub().then((p) => p.openMenu("publish"))}
-    onexport={() => void ensurePub().then((p) => p.openMenu("export"))}
+    onpublish={() => void ensurePub().then((p) => p.openMenu("publish", slug))}
+    onexport={() => void ensurePub().then((p) => p.openMenu("export", slug))}
     ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)} onabout={() => (aboutOpen = true)} />
 {/snippet}
 {#snippet loading(part: { readonly failed: boolean })}
@@ -3007,12 +3007,13 @@
     ondownload={p.download}
     ondownloadvisitors={p.downloadForVisitors}
     toKnow={p.toKnow}
+    only={p.only} about={p.about} onchoosepart={p.choosePart}
     onhidetoo={canWriteNow ? (same) => { hideThereToo(same); p.lookAgain(); } : undefined}
     onreview={(slug) => { p.close(); void openExhibit(slug).then((there) => { if (there && mayWrite()) reviewing = ""; }); }}
     onenterweb={p.openPublish}
     previewtree={p.previewTree}
-    onexportselfcontained={(name) => p.exportSelfContained({ name })}
-    ondeposit={() => p.depositBag()}
+    onexportselfcontained={p.exportSelfContained}
+    ondeposit={p.depositBag}
     probe={p.probe}
     probing={p.probing}
     building={p.building}

@@ -185,3 +185,24 @@ it("tells a library from media among dropped files", () => {
   expect(libraryAmong(folder, true)).toContain("“Open a library folder…”");
   expect(libraryAmong(folder, false)).toContain(".archie.zip");
 });
+
+it("keeps the website of the whole library when one exhibit of it goes into a folder", async () => {
+  const mine = library("Marsh"), more = library("x", "ex-voynich.o1").exhibits.map((e) => ({ ...e, slug: "maps" }));
+  const whole = { ...mine, exhibits: [...mine.exhibits, ...more] } as Library, one = { ...mine, title: "Photos" } as Library;
+  const site = async (fs: MemoryFilesystem, name: string | null, lib: Library) => {
+    const dir = name === null ? await fs.root() : await (await fs.root()).getDirectory(name, { create: true }), there = { root: async () => dir } as unknown as MemoryFilesystem;
+    await publishLibrary(there, lib, () => [], { presentOnly: true, libraryMark: "MINE" });
+    await put(there, "viewer.html", "<!doctype html>");
+  };
+  const fs = new MemoryFilesystem();
+  await site(fs, null, whole);
+  await expect(placeInside(fs, one, "part", "Site", "MINE")).rejects.toThrow("“Site” is a website with more exhibits");
+  await expect(placeInside(fs, one, "part", "Site")).rejects.toThrow(WrongFolderError); // nor when nothing proves whose it is
+  const above = new MemoryFilesystem();
+  await put(above, "letter.txt");
+  await site(above, "Photos website", { ...whole, title: "Photos" } as Library);
+  expect(await placeInside(above, one, "part", "Docs", "MINE")).toBe("Photos website 2");
+  expect(await likeSitesIn(above, one, undefined, true)).toEqual([]); // so nobody is asked to replace it
+  await site(above, "Photos website 2", one);
+  expect(await placeInside(above, one, "part", "Docs", "MINE")).toBe("Photos website 2"); // its own, again
+});

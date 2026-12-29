@@ -6,7 +6,7 @@
   // (PluginPrePublishPanel), and the button stays on.
   import type { Snippet } from "svelte";
   import { HIDE_TOO, stillNamed } from "./hidden-items.js";
-  import { emptyExhibitsText, hiddenStayText, lostLinksText, sectionsStayText } from "./hidden-texts.js";
+  import { emptyExhibitsText, hiddenStayText, leftLinksText, lostLinksText, sectionsStayText } from "./hidden-texts.js";
   import { sameShownText, type ShownToo } from "./same-picture.js";
   import { serializePlace } from "./place.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
@@ -26,12 +26,12 @@
     children?: Snippet | undefined;
   } = $props();
   const lines = $derived(toKnow ? [hiddenStayText(toKnow.hidden, among), sectionsStayText(toKnow.hidden), emptyExhibitsText(toKnow.hidden)].filter((line) => line !== null) : []);
-  const lost = $derived(toKnow && lostLinksText(toKnow.hidden)), same = $derived(toKnow?.same ?? []), alsoShown = $derived(sameShownText(same));
+  const lost = $derived(toKnow ? [lostLinksText(toKnow.hidden), leftLinksText(toKnow.left ?? [])].filter((l) => l !== null) : []), same = $derived(toKnow?.same ?? []), alsoShown = $derived(sameShownText(same));
   const named = $derived(toKnow?.named ?? []), SHOWN = 3;
   const two = $derived(toKnow?.twoVersions);
 </script>
 
-{#if lines.length > 0 || two}
+{#if lines.length > 0 || lost.length > 0 || two}
   <div class="know" role="status" data-to-know>
     {#each lines as line, i}
       <p>{line}</p>
@@ -42,7 +42,7 @@
       <p>{stillNamed(n)}{" "}<a class="text-link" href={serializePlace(isSection ? { kind: "narrative", slug: n.slug, sectionId: n.section!.id } : { kind: "about", slug: n.slug })} onclick={onleave}>{isSection ? "Open the section" : "Open About"}</a></p>
     {/each}
     {#if named.length > SHOWN}<p>{named.length - SHOWN} more {named.length - SHOWN === 1 ? "exhibit has" : "exhibits have"} the name of a hidden file.</p>{/if}
-    {#if lost}<details><summary>{lost.says}</summary><ul>{#each lost.links as link}<li>{link}</li>{/each}</ul></details>{/if}
+    {#each lost as { says, links } (says)}<details><summary>{says}</summary><ul>{#each links as link}<li>{link}</li>{/each}</ul></details>{/each}
     {#if toKnow?.hidden.items.length}{@render children?.()}{/if}
     {#if two}
       {@const slug = two.undecided?.slug}
