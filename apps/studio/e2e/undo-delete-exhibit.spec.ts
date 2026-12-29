@@ -127,7 +127,7 @@ test("a double click on Delete deletes nothing, and the whole library comes back
 /** The address of the open exhibit. */
 const address = (page: Page) => new URL(page.url()).hash.split("/")[1];
 
-test("Undo stays while other exhibits are opened, and ends for an address that is used again", async ({ page }) => {
+test("the keys take back a deletion after other exhibits are made, but not at an address that is used again", async ({ page }) => {
   await openLocalArticle(page);
   const deleted = address(page);
   await page.getByRole("button", { name: /Whole image/ }).click();
@@ -150,10 +150,11 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await expect(page.getByText("The old note")).toHaveCount(0);
   await page.getByRole("link", { name: /^Items/ }).click();
   await toLibrary(page);
-  await expect(page.getByText("Deleted 2 exhibits.")).toBeVisible();
+  await expect(undo(page)).toHaveCount(0); // to make an exhibit is a newer act, which ends the line; the keys still go back to the older one
   await createEmpty(page, "Beta"); // nothing is stored for the deleted one, so this takes its address
-  await expect(page.getByText("Deleted “voynich” and its 5 items.")).toBeVisible();
-  await undo(page).click();
+  await expect(own(page)).toHaveCount(2);
+  await page.keyboard.press("Control+z");
+  await expect(page.getByText("Undone: Deleted “voynich” and its 5 items.")).toBeVisible();
   // Both are there with one title, so each shows its address too.
   await expect(own(page)).toHaveText(["Beta", `voynich (${second})`, `voynich (${deleted})`]);
 });
