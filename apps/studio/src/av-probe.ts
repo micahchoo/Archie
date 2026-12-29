@@ -12,6 +12,8 @@
 // every wait is bounded — a file whose codec the engine lacks never fires `loadedmetadata` at all, so
 // an unbounded `await` would hang the whole import queue on one bad file.
 
+import { isTauri } from "@render/core/is-tauri";
+
 /** What a probe managed to learn. Every field is optional — absence is the normal, expected outcome. */
 export interface AvProbe {
   /** Seconds. Absent when the engine could not decode metadata, or reported a non-finite duration
@@ -69,7 +71,15 @@ export interface AvProbeDeps {
 }
 
 const domDeps: AvProbeDeps = {
-  createMedia: (kind) => document.createElement(kind) as HTMLVideoElement | HTMLAudioElement,
+  createMedia: (kind) => {
+    const el = document.createElement(kind);
+    // WebKitGTK gives a black picture from a player that is not in the page. The probe takes it out again.
+    if (kind === "video" && isTauri()) {
+      el.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+      document.body.append(el);
+    }
+    return el;
+  },
   createCanvas: () => document.createElement("canvas"),
   objectUrl: (blob) => URL.createObjectURL(blob),
   revokeUrl: (url) => URL.revokeObjectURL(url),
@@ -168,6 +178,7 @@ export async function probeAvFile(
     try {
       el?.removeAttribute("src");
       el?.load?.();
+      el?.remove?.();
     } catch { /* teardown is best-effort too */ }
     // Only revoke what was actually minted — `objectUrl` itself may be what threw.
     if (url !== undefined) deps.revokeUrl(url);
