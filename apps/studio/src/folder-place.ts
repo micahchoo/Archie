@@ -51,6 +51,18 @@ export function folderNameFor(title: string): string {
 /** The chosen folder must not take this, and the message says why. */
 export class WrongFolderError extends Error {}
 
+/** The folders in `root` with this name, also with a number after it, by number. One of them can be missing: people delete. */
+async function numbered(root: FsDirectory, base: string): Promise<{ name: string; dir: FsDirectory }[]> {
+  const found: { n: number; name: string }[] = [], start = same(base);
+  for await (const { name, kind } of root.entries()) {
+    const rest = same(name).startsWith(start) ? same(name).slice(start.length) : null;
+    if (kind === "directory" && rest !== null && /^( [1-9]\d*)?$/.test(rest)) found.push({ n: Number(rest || 1), name });
+  }
+  found.sort((a, b) => a.n - b.n);
+  const open = await Promise.all(found.map(async ({ name }) => ({ name, dir: await root.getDirectory(name).catch(() => null) })));
+  return open.flatMap(({ name, dir }) => (dir ? [{ name, dir }] : []));
+}
+
 /** The name of the folder to make, or to use again, inside `fs`. Null = write into `fs` itself.
  *  A website and a saved library never share a folder (ADR-0028): a save there would put earlier versions and
  *  deleted notes online, and a website would take them out of the save. `folder` is its name, for the message. */
@@ -72,27 +84,24 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
   }
   if (await versionOf(root) === "newer") return null; // the writer refuses it, and says to update Archie
   const base = folderNameFor(library.title ?? "") + (as === "site" ? " website" : "");
+  // A site is made again and again, and each time replaces the last one. The working library has this name too when its
+  // title ends so, and an older website can lie over a save. In doubt the site gets another folder.
+  if (as === "site") for (const { name, dir } of await numbered(root, base)) {
+    if (await isCopyOf(dir, library, mark) && await holdsSavedLibrary({ root: async () => dir }) === "no") return name;
+  }
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base} ${n}`;
     if (!taken.has(same(name))) return name;
-    // A site is made again and again, and each time replaces the last one. The working library has this name too
-    // when its title ends so, and an older website can lie over a save. In doubt the site gets another folder.
-    if (as !== "site") continue;
-    const there = await root.getDirectory(name).catch(() => null);
-    if (there && await isCopyOf(there, library, mark) && await holdsSavedLibrary({ root: async () => there }) === "no") return name;
   }
 }
 
 /** A website that an older Archie made of `library`, in `fs`. It keeps its folder and gets no update, so what the author
  *  deleted since is still in it. Null = none. */
 export async function olderSiteIn(fs: Filesystem, library: Library, mark?: string): Promise<string | null> {
-  const root = await fs.root(), base = `${folderNameFor(library.title ?? "")} website`;
-  for (let n = 1; ; n++) {
-    const name = n === 1 ? base : `${base} ${n}`, dir = await root.getDirectory(name).catch(() => null);
-    if (!dir) return null;
-    const there: Filesystem = { root: async () => dir };
-    if (await isCopyOf(dir, library, mark) && await holdsSavedLibrary(there) === "unsure") return name;
+  for (const { name, dir } of await numbered(await fs.root(), `${folderNameFor(library.title ?? "")} website`)) {
+    if (await isCopyOf(dir, library, mark) && await holdsSavedLibrary({ root: async () => dir }) === "unsure") return name;
   }
+  return null;
 }
 
 /** A website with items of this library that nothing proves to be this library's. `name`: of the folder, null = the chosen one. */
@@ -106,10 +115,8 @@ export interface LikeSite {
 /** Such websites in the chosen folder: that folder itself, and those that `placeInside` would name. One can be the person's own,
  *  from an Archie that wrote no mark or from a browser that forgot it, and then it still shows what they hid or deleted since. */
 export async function likeSitesIn(fs: Filesystem, library: Library, mark?: string): Promise<LikeSite[]> {
-  const root = await fs.root(), base = `${folderNameFor(library.title ?? "")} website`, found: LikeSite[] = [];
-  for (let n = 0; ; n++) {
-    const name = n === 0 ? null : n === 1 ? base : `${base} ${n}`, dir = name === null ? root : await root.getDirectory(name).catch(() => null);
-    if (!dir) return found;
+  const root = await fs.root(), found: LikeSite[] = [];
+  for (const { name, dir } of [{ name: null, dir: root }, ...await numbered(root, `${folderNameFor(library.title ?? "")} website`)]) {
     const there: Filesystem = { root: async () => dir };
     if (!(await isWebsite(there)) || !(await isLibrary(dir)) || await isCopyOf(dir, library, mark) || !(await sharesItem(dir, library, () => true))) continue;
     const hidden: string[] = [];
@@ -118,6 +125,7 @@ export async function likeSitesIn(fs: Filesystem, library: Library, mark?: strin
     }
     found.push({ name, hidden, canReplace: await holdsSavedLibrary(there) === "no" });
   }
+  return found;
 }
 
 /** What can be opened in a folder that is no library itself. A lone zip with a name of its own can be one too. */

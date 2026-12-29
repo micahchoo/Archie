@@ -77,6 +77,10 @@ it("finds such a website in a folder that the export itself would name, and says
   await site("Marsh website 2", "MINE"); // its own, which it writes again
   await site("Marsh website 3", "THEIRS");
   expect((await likeSitesIn(fs, mine, "MINE")).map((s) => s.name)).toEqual(["Marsh website", "Marsh website 3"]);
+  await (await fs.root()).remove("Marsh website"); // the person deleted the first: the others are found all the same
+  expect((await likeSitesIn(fs, mine, "MINE")).map((s) => s.name)).toEqual(["Marsh website 3"]);
+  expect(await placeInside(fs, mine, "site", "Docs", "MINE")).toBe("Marsh website 2");
+  await site("Marsh website");
   await writeMirrorToken(await inside("Marsh website"), "t"); // a save under it: never written over
   expect((await likeSitesIn(fs, mine, "MINE"))[0]).toEqual({ name: "Marsh website", hidden: ["One"], canReplace: false });
 });
