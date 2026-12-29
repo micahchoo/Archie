@@ -12,7 +12,7 @@ import {
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
-import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
+import { probeArchive, probedKind, TILE_MIN_EDGE, type ArchiveProbe, type ProbedFile } from "./archive-probe.js";
 import { headerEdge } from "./image-size.js";
 import { neededPart } from "./missing-part.svelte.js";
 import { inlineFonts, readerFiles } from "./reader-files.js";
@@ -391,8 +391,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   }
   /** What the stored files of a copy for visitors come to at Web quality, by their sizes in pixels and seconds. Nothing converts sound yet. */
   async function webBytes(slugs?: string[]): Promise<number> {
-    const videoTarget = pickTarget((await resolveVideoCapabilities()).caps);
-    const { web, archival } = probeArchive(await libraryInventory(storedOnly(slugs, true)), { videoTarget }).tiers;
+    const files = await libraryInventory(storedOnly(slugs, true));
+    const caps = await capsForVideoIn(files);
+    const { web, archival } = probeArchive(files, { videoTarget: caps && pickTarget(caps) }).tiers;
     return web.zipBytes - web.bytesByMedia.audio + archival.bytesByMedia.audio;
   }
   /** What a tree in memory holds. */
@@ -533,6 +534,18 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     return videoCapsOnce;
   }
 
+  /** The same answer, or null when none of `files` is a video. The question loads 134 KB of code in a browser and
+   *  starts ffmpeg on the desktop, so a library of pictures and sound does not ask it. By `probedKind`, as the
+   *  numbers of `probeArchive` are. */
+  async function capsForVideoIn(files: ProbedFile[]): Promise<VideoCapabilities | null> {
+    return files.some((f) => probedKind(f) === "video") ? (await resolveVideoCapabilities()).caps : null;
+  }
+
+  /** May a publish of `lib` meet a video? The tier sorts a stored file by `assetMime`: the projection with the
+   *  item's format, the reading without it. So each of the two is enough here. */
+  const mayHaveVideo = (lib: Library): boolean => lib.exhibits.some((e) => e.objects.some((o) =>
+    o.mediaType === "video" || [assetMime(o.source, o.format), assetMime(o.source)].some((mime) => mime.startsWith("video/"))));
+
   /**
    * The video encoder for this platform, resolved only when a web-tier publish asks.
    *
@@ -613,11 +626,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       ? withoutPrivateData(file, name, () => doubts.set(`${slug}/${name}`, { exhibitSlug: slug, name }))
       : file;
     // ASYNC only because video capability is. The probe is skipped entirely at the archival tier —
-    // today's default — so the ordinary publish pays nothing for a question it never asks. Resolving
-    // it HERE, before `projectLibraryForTier`, is not incidental: the profile decides the published
-    // file's extension and MIME, so a target that arrived after the projection would name files the
-    // encoder does not produce.
-    const enc: TierEncoders = tier === "archival" ? tierEncoders : { ...tierEncoders, ...(await resolveVideoEncoder()) };
+    // today's default — and for a library without a video, so the ordinary publish pays nothing for a
+    // question it never asks. Resolving it HERE, before `projectLibraryForTier`, is not incidental: the
+    // profile decides the published file's extension and MIME, so a target that arrived after the
+    // projection would name files the encoder does not produce.
+    const enc: TierEncoders = tier === "archival" || !mayHaveVideo(lib) ? tierEncoders : { ...tierEncoders, ...(await resolveVideoEncoder()) };
     const caps = capsFor(enc);
     const proj = projectLibraryForTier(lib, tier, caps);
     // What the author is told, one entry per FILE. The module counters cannot say it: they count reads, so
@@ -1048,8 +1061,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         // probe's web tier quote the honest `bitrate × duration` figure instead of full size, and an
         // unreachable one is exactly when the surface must say why. Same memoised probe the publish
         // projection uses, so the estimate and the encoder can never disagree about the platform.
-        const { caps } = await resolveVideoCapabilities();
-        const videoTarget = pickTarget(caps);
+        const caps = await capsForVideoIn(files);
+        const videoTarget = caps && pickTarget(caps);
         const probe = probeArchive(files, {
           // `folderSinkSupported()` is the ONE definition of "can this platform write a folder"
           // (`folder-backend.ts`) — read here rather than re-derived, so the greyed folder and
@@ -1064,7 +1077,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         // reachable the web-tier figure the probe just quoted is the full-size over-estimate, so the
         // surface quotes what a conversion WOULD cost and both ways out, in the author's numbers.
         // `bytes` is the archival tier's video tally — the originals, whatever the web tier modelled.
-        s.videoTell = videoTarget
+        s.videoTell = !caps || videoTarget
           ? ""
           : videoTierTell(
               {
