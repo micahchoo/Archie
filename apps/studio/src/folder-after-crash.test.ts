@@ -161,6 +161,20 @@ it("the first save of a library: the next start knows the folder and completes t
   expect(stopped).toBeGreaterThan(3);
 });
 
+it("a first save over a folder that a person chose, with a save of another library in it: the next start completes it, and does not ask", async () => {
+  // `folder0` has the save of the first browser; this one is another browser.
+  local = stubLocalStorage(new Map()); store0 = new MemoryFilesystem();
+  await (await start(store0, always)).edit({ ...BEFORE, title: "Ours" });
+  await rest();
+  local0 = [...local];
+  await atEachMoment((p) => p.store.saveProject(), async (disk, at) => {
+    const page = await start(disk, always);
+    if (page.store.binding.kind === "unbound") return; // nothing began
+    await page.store.autosaveToFolder();
+    expect([page.store.error, page.says(), await inFolder()], at).toEqual([null, "saved", asText({ ...BEFORE, title: "Ours" })]);
+  });
+});
+
 it("after such a death, a folder that another computer saved to is left alone, and Archie asks", async () => {
   const { writeMirrorToken } = await import("./mirror-stamp.js");
   await atEachMoment((p) => p.edit({ ...BEFORE, title: "Mine" }), async (disk, at) => {

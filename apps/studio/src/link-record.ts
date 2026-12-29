@@ -65,13 +65,14 @@ export const lastLink = (): StoredBinding | null => linkIn(readJson<StoredBindin
 /** `noted` is in the record so that a record of an older version, which has it not, is known as one. */
 function setLastLink(next: StoredBinding): void {
   const noted: Noted = isStuck ? "file-stuck" : next.kind === "unbound" ? "unlinked" : "linked";
-  if (next.kind === "unbound") safeRemove(BINDING_KEY);
-  else if (!safeSet(BINDING_KEY, JSON.stringify({ ...next, noted: true }))) {
+  // A browser can die between the two keys. In this order, that never looks like the work of an older Archie.
+  if (next.kind === "unbound") { if (safeGet(NOTED_KEY) !== null) safeSet(NOTED_KEY, noted); safeRemove(BINDING_KEY); return; }
+  if (!safeSet(BINDING_KEY, JSON.stringify({ ...next, noted: true }))) {
     // Without the removals: files then stay in the folder, but what is known of the folder is right.
     const { removals, ...rest } = next;
     if (!removals || !safeSet(BINDING_KEY, JSON.stringify({ ...rest, noted: true }))) return;
   }
-  if (noted !== "unlinked" || safeGet(NOTED_KEY) !== null) safeSet(NOTED_KEY, noted);
+  safeSet(NOTED_KEY, noted);
 }
 /** True when localStorage is newer than the file: an older Archie wrote it since, or the file did not take the last note.
  *  A record that a killed browser put back is no such one: it took the second key back with it. */
