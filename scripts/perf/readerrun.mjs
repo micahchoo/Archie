@@ -110,6 +110,8 @@ for (const { path: route, ready } of ROUTES) {
     hydrated = Date.now() - t0;
     cards = await page.evaluate((sel) => document.querySelectorAll(sel).length, ready);
   } catch { /* left null — reported as a MISS, never silently as 0 */ }
+  // The front page has its cards in the HTML, so they can be there before a script is. Without this it counted 0 KB.
+  await page.waitForLoadState("networkidle").catch(() => {});
 
   console.log(`  ${route.padEnd(20)} DCL ${String(dcl).padStart(4)} ms   load ${String(load).padStart(4)} ms   cards ${hydrated === null ? "MISS" : String(cards).padStart(2) + " @" + String(hydrated).padStart(4) + "ms"}   JS ${(jsBytes / 1024).toFixed(0).padStart(4)} KB in ${jsRequests}   media-req ${String(mediaRequests.length).padStart(2)}${errors.length ? `   [${errors.length} pageerror]` : ""}`);
   if (errors.length) for (const e of errors.slice(0, 2)) console.log(`      ! ${e}`);
