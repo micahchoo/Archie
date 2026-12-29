@@ -303,7 +303,7 @@
   .looking:empty { margin: 0; }
 
   .cover { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background-color: var(--surface-canvas-overlay); border-radius: var(--radius); }
-  .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
+  .cover-fallback { min-height: 0; overflow: hidden; display: flex; align-items: safe center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
   .caption, .t-caption { display: flex; flex-direction: column; gap: var(--space-1); }
   /* LARAZ has one weight and narrow spaces. */
   .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
