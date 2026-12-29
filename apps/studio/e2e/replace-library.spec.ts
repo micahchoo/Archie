@@ -7,6 +7,7 @@ import { CORE_URL } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
 import { answerReplace } from "./replace-answer.js";
 import { libraryButton, libraryMenu } from "./exhibit-pages.js";
+import { unlink } from "./unlink.js";
 
 const FOLDER = "picked-folder";
 type Notes = { texts: string[]; damaged: number };
@@ -100,7 +101,7 @@ async function twoLibraries(page: Page, as: "folder" | "zip"): Promise<string | 
   }
   await storeX(page, BROWSER);
   // Not bound to the saved copy any more, but it stays under Recents.
-  await page.evaluate(() => localStorage.removeItem("archie.activeBinding.v1"));
+  await unlink(page);
   await page.reload();
   await started(page);
   return zip;

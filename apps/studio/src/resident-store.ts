@@ -130,6 +130,33 @@ export async function residentStoreRoot(create = true): Promise<FsDirectory | nu
   return residentProjectAtRoot() ? root : root.getDirectory(PROJECT, { create });
 }
 
+interface LibraryWatch {
+  /** This page has found its library, and has not read it yet. */
+  opened(): void;
+  /** Runs before each file of the open library lands or goes, and the change waits for it. `isContent`: the file holds
+   *  what the author made, and not a picture that the list names, or something of Studio's own. */
+  beforeChange(isContent: boolean): Promise<void>;
+}
+let watch: LibraryWatch | null = null;
+export function watchLibrary(by: LibraryWatch): void { watch = by; }
+const CONTENT = /^(?:library\.json$|(?:exhibits\/[^/]+\/)?(?:annotations|structure)(?:\/|$))/;
+function libraryDir(dir: FsDirectory, path = ""): FsDirectory {
+  // The names with a dot are Archie's notes about the library. One of them is what the watch itself writes.
+  const asked = (name: string): Promise<void> | undefined => (name.startsWith(".") ? undefined : watch?.beforeChange(CONTENT.test(path + name)));
+  return {
+    entries: () => dir.entries(),
+    getDirectory: async (name, opts) => libraryDir(await dir.getDirectory(name, opts), `${path}${name}/`),
+    getFile: async (name, opts) => {
+      const file = await dir.getFile(name, opts);
+      return { ...file, writable: async () => {
+        const w = await file.writable();
+        return { write: (data) => w.write(data), close: async () => { await asked(name); await w.close(); } };
+      } };
+    },
+    remove: async (name) => { await asked(name); await dir.remove(name); },
+  };
+}
+
 let kept: { store: string; dir: FsDirectory } | null = null;
 
 /**
@@ -145,13 +172,15 @@ let kept: { store: string; dir: FsDirectory } | null = null;
 export async function residentProjectDir(create = true): Promise<FsDirectory | null> {
   if (!create && libraryIsKnown()) {
     const id = openLibraryId();
-    if (id === null) return residentStoreRoot(false);
+    if (id === null) { const root = await residentStoreRoot(false); return root && libraryDir(root); }
     if (kept?.store === id) return kept.dir;
   }
   const root = await residentStoreRoot(create);
   if (!root) return null;
-  const { dir, store } = await openLibraryDir(root);
+  const { dir: found, store } = await openLibraryDir(root), isFirst = !libraryIsKnown();
   assertSameLibrary(store);
+  if (isFirst) watch?.opened();
+  const dir = libraryDir(found);
   kept = store === null ? null : { store, dir };
   return dir;
 }

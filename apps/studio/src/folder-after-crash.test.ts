@@ -1,0 +1,214 @@
+// A browser that dies at any moment of an edit, with a library that is linked to a folder. What the next start says of
+// the folder must be true, the folder must still open, and it must get the edit without a question.
+// Real here: the store, the link's record, the save queue, the writer of the folder. A death is every change to a disk
+// after the Nth that does not happen, and localStorage as it was before the edit: Chromium writes that late.
+import { beforeEach, expect, it, vi } from "vitest";
+import { MemoryFilesystem, copyTree, loadLibrary, publishLibrary, type Filesystem, type Library } from "@render/core";
+import { stubLocalStorage } from "./stub-local-storage.js";
+import { stubStore, watchedFs } from "./stub-store.js";
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 20_000 });
+let local = new Map<string, string>();
+let folder: Filesystem, granted: Filesystem;
+vi.mock("./folder-backend.js", () => ({
+  placeIn: async (chosen: unknown) => chosen, folderSinkSupported: () => true, forgetFolderBinding: async () => {}, isSameFolder: async () => false,
+  pickFolderBinding: async () => ({ fs: granted, name: "F", key: "k" }), reopenFolderBinding: async () => ({ fs: granted, name: "F", key: "k" }),
+}));
+
+const item = (id: string) => ({ id, label: id, source: `/assets/${id}.jpg`, width: 10, height: 10 });
+const exhibit = (slug: string, title: string, ...ids: string[]) => ({ id: `ex-${slug}`, slug, title, objects: ids.map(item) });
+const lib = (title: string, ...exhibits: ReturnType<typeof exhibit>[]) => ({ id: "lib", title, exhibits });
+const BEFORE = lib("L", exhibit("a", "Alpha", "A1", "A2"), exhibit("b", "Beta", "B1"));
+type Lib = typeof BEFORE;
+type Page = Awaited<ReturnType<typeof start>>;
+
+const told: string[] = [];
+let rest: () => Promise<unknown> = () => Promise.resolve();
+/** A page of Studio over the two disks. `alive` is asked before each change of one. */
+async function start(disk: Filesystem, alive: (change: string) => void) {
+  await rest(); // the disks are globals: a page before this one may not write to these
+  vi.resetModules();
+  stubStore(watchedFs(disk, alive));
+  granted = watchedFs(folder, alive);
+  const { loadLibraryMeta, saveLibraryMeta } = await import("./store.js");
+  const { createBindingStore } = await import("./binding-store.svelte.js");
+  const { computeSafetyState } = await import("./safety-state.svelte.js");
+  const { saveStatus } = await import("./save-queue.svelte.js");
+  rest = (await import("./link-record.js")).storedLink; // resolves after the writes of the link
+  const page = { meta: (await loadLibraryMeta().catch(() => null)) as Lib | null };
+  const store = createBindingStore({
+    flushExhibit: async () => {},
+    writeToFolder: async (fs, plan) => {
+      await publishLibrary(fs, page.meta as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]), ...plan });
+      return { receipt: null };
+    },
+    downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: (t) => { told.push(t); },
+  });
+  await store.boot();
+  return Object.assign(page, {
+    store,
+    /** What App does: mark, store, then write the folder. */
+    async edit(next: Lib, mark: () => void = store.markLibraryDirty) {
+      page.meta = next;
+      mark();
+      await saveLibraryMeta(next as never);
+      store.touch();
+      await store.autosaveToFolder();
+    },
+    says: () => computeSafetyState({
+      sessDirty: false, saveHealth: saveStatus.health, bindingKind: store.binding.kind, bindingDirty: store.dirty,
+      bindingBusy: store.busy, bindingError: store.error, bindingStopped: store.stopped, hasRealWork: true,
+    }),
+  });
+}
+const always = () => {};
+const files = async (fs: Filesystem, path = "") => {
+  const out: string[] = [];
+  let dir = await fs.root();
+  for (const name of path.split("/").filter(Boolean)) dir = await dir.getDirectory(name);
+  const walk = async (d: typeof dir, at: string): Promise<void> => { for await (const { name, kind } of d.entries()) kind === "directory" ? await walk(await d.getDirectory(name), `${at}${name}/`) : out.push(at + name); };
+  await walk(dir, "");
+  return out.sort();
+};
+const inFolder = async () => {
+  const { library } = await loadLibrary(folder);
+  return JSON.stringify([library.title, ...library.exhibits.map((e) => [e.slug, e.title, ...e.objects.map((o) => o.id)])]);
+};
+const asText = (l: Lib) => JSON.stringify([l.title, ...l.exhibits.map((e) => [e.slug, e.title, ...e.objects.map((o) => o.id)])]);
+async function copyOf(fs: Filesystem): Promise<Filesystem> { const to = new MemoryFilesystem(); await copyTree(fs, to); return to; }
+
+let store0: Filesystem, folder0: Filesystem, local0: [string, string][];
+beforeEach(async () => {
+  told.length = 0;
+  for (const level of ["error", "warn"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+  local = stubLocalStorage(new Map());
+  store0 = new MemoryFilesystem(); folder = new MemoryFilesystem();
+  const page = await start(store0, always);
+  await page.edit(BEFORE);
+  await page.store.saveProject();
+  expect(page.says()).toBe("saved");
+  await rest();
+  folder0 = folder; local0 = [...local];
+});
+
+/** `act`, on a browser that dies before its Nth change of a disk, for each N until it lives. */
+async function atEachMoment(act: (page: Page) => Promise<void>, check: (disk: Filesystem, at: string) => Promise<void>): Promise<number> {
+  for (let n = 0; ; n++) {
+    local = stubLocalStorage(new Map(local0));
+    const disk = await copyOf(store0);
+    folder = await copyOf(folder0);
+    let changes = 0, last = "";
+    const page = await start(disk, (change) => { if (changes++ >= n) throw new Error(`dead before ${change}`); last = change; });
+    await act(page).catch(() => {});
+    await rest();
+    if (changes <= n) return n;
+    local = stubLocalStorage(new Map(local0));
+    await check(disk, `after ${n} changes, the last one ${last}`);
+  }
+}
+
+const EDITS: Record<string, { next: Lib; mark?: (p: Page) => () => void }> = {
+  "a title": { next: { ...BEFORE, title: "New title" } },
+  "a new item": { next: lib("L", exhibit("a", "Alpha", "A1", "A2", "A3"), BEFORE.exhibits[1]!), mark: (p) => () => p.store.markAssetsDirty("a") },
+  "a deleted item": { next: lib("L", exhibit("a", "Alpha", "A1"), BEFORE.exhibits[1]!), mark: (p) => () => p.store.markObjectRemoved("a", "A2", "A2.jpg") },
+  "a deleted exhibit": { next: lib("L", BEFORE.exhibits[0]!), mark: (p) => () => p.store.markExhibitRemoved("b") },
+};
+for (const [name, { next, mark }] of Object.entries(EDITS)) {
+  it(`${name}: whenever the browser dies, the next start tells the truth about the folder and completes it`, async () => {
+    let behind = 0;
+    const moments = await atEachMoment((p) => p.edit(next, mark?.(p)), async (disk, at) => {
+      const folderHad = await inFolder().catch((e: unknown) => `cannot be opened: ${String(e)}`);
+      expect([asText(BEFORE), asText(next)], at).toContain(folderHad); // it opens, and it is no mixture
+      const page = await start(disk, always);
+      const stored = asText(page.meta!);
+      if (page.says() === "saved") expect(folderHad, at).toBe(stored); else behind++;
+      await page.store.autosaveToFolder(); // what App asks at the start
+      expect([page.store.error, page.says(), await inFolder()], at).toEqual([null, "saved", stored]);
+      if (stored === asText(next)) {
+        if (name === "a deleted item") expect((await files(folder, "a")).filter((f) => f.includes("A2")), at).toEqual([]);
+        if (name === "a deleted exhibit") expect((await files(folder)).filter((f) => f.startsWith("b/")), at).toEqual([]);
+      }
+    });
+    expect(moments).toBeGreaterThan(15); // it did die in each of the two disks
+    expect(behind).toBeGreaterThan(10);
+  });
+}
+
+it("the first save of a library: the next start knows the folder and completes the save, and another browser is told that it stopped", async () => {
+  // Not linked yet, and an empty folder.
+  local = stubLocalStorage(new Map()); local0 = []; folder0 = new MemoryFilesystem(); store0 = new MemoryFilesystem();
+  const first = await start(store0, always);
+  await first.edit(BEFORE);
+  let stopped = 0;
+  await atEachMoment((p) => p.store.saveProject(), async (disk, at) => {
+    const page = await start(disk, always);
+    if ((await files(folder)).length === 0 && page.store.binding.kind === "unbound") return; // nothing began
+    expect(page.store.binding.kind, at).toBe("folder");
+    if (await inFolder().then(() => false, () => true) && (await files(folder)).includes("archie-files-new.json")) {
+      stopped++;
+      told.length = 0;
+      local = stubLocalStorage(new Map());
+      const other = await start(new MemoryFilesystem(), always);
+      await other.store.openProjectFolder();
+      expect(told, at).toEqual([expect.stringMatching(/stopped before it was complete.*browser that saved it/)]);
+    }
+    local = stubLocalStorage(new Map());
+    const again = await start(disk, always);
+    await again.store.autosaveToFolder();
+    expect([again.store.error, again.says(), await inFolder()], at).toEqual([null, "saved", asText(BEFORE)]);
+  });
+  expect(stopped).toBeGreaterThan(3);
+});
+
+it("after such a death, a folder that another computer saved to is left alone, and Archie asks", async () => {
+  const { writeMirrorToken } = await import("./mirror-stamp.js");
+  await atEachMoment((p) => p.edit({ ...BEFORE, title: "Mine" }), async (disk, at) => {
+    await publishLibrary(folder, { ...BEFORE, title: "Theirs" } as unknown as Library, () => [], { getAsset: async () => new Blob(["img"]) });
+    await writeMirrorToken(folder, "their token");
+    const page = await start(disk, always);
+    await page.edit({ ...page.meta!, title: "Mine too" });
+    expect(await inFolder(), at).toContain("Theirs");
+    expect(page.store.error, at).toMatch(/changed outside Archie/);
+  });
+});
+
+it("a start without an edit writes nothing, and keystrokes write no more than the first one", async () => {
+  const changes: string[] = [];
+  const page = await start(store0, (change) => { changes.push(change); });
+  await page.store.autosaveToFolder();
+  expect(page.says()).toBe("saved");
+  expect(changes).toEqual([]);
+  for (let i = 0; i < 50; i++) page.store.markLibraryDirty();
+  await vi.waitFor(() => expect(changes.length).toBeGreaterThan(0));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(changes.filter((c) => c.startsWith("fill"))).toHaveLength(1);
+});
+
+it("a change that no part of Archie told is one too", async () => {
+  const page = await start(store0, always);
+  expect(page.says()).toBe("saved");
+  await (await import("./store.js")).saveLibraryMeta({ ...BEFORE, title: "Quiet" } as never);
+  expect(page.store.dirty).toBe(true);
+  expect((await start(store0, always)).store.dirty).toBe(true);
+});
+
+it("when the store cannot keep the note, the next start does not call the folder saved", async () => {
+  let full = false;
+  const page = await start(store0, (change) => { if (full && /linked-copy/.test(change) && !/^remove/.test(change)) throw new DOMException("no space left", "QuotaExceededError"); });
+  full = true;
+  await page.edit({ ...BEFORE, title: "On a full device" }).catch(() => {});
+  local = stubLocalStorage(new Map(local0));
+  expect((await start(store0, always)).says()).not.toBe("saved");
+});
+
+it("a library that is taken off its folder stays off it", async () => {
+  const page = await start(store0, always);
+  page.store.closeProject();
+  await (await import("./store.js")).saveLibraryMeta({ ...BEFORE, title: "Only here" } as never);
+  local = stubLocalStorage(new Map(local0)); // it still names the folder
+  const next = await start(store0, always);
+  expect(next.store.binding).toEqual({ kind: "unbound" });
+  await next.store.autosaveToFolder();
+  expect(await inFolder()).toBe(asText(BEFORE));
+});

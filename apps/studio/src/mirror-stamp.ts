@@ -16,7 +16,7 @@
 // untouched (e.g. a git pull with the stamp git-ignored) — a full mtime scan would; that is deliberately
 // out of scope for a "cheap" check. The next full resync (source of truth = the OPFS working copy) still
 // self-heals the tree regardless.
-import { TREE_VIEWER_PAGE, isNotFound, type ArchieMarker, type Filesystem } from "@render/core";
+import { NEW_LIST_FILE, TREE_VIEWER_PAGE, isNotFound, type ArchieMarker, type Filesystem } from "@render/core";
 
 /** The dotfile that holds the generation token, at the bound folder's root. */
 export const MIRROR_STAMP_FILE = ".archie-mirror.json";
@@ -47,6 +47,8 @@ export async function readFolderMarker(fs: Filesystem): Promise<string | null> {
 
 const hasFile = async (fs: Filesystem, name: string): Promise<boolean> =>
   (await fs.root()).getFile(name).then(() => true, () => false);
+/** Did a write to this folder begin, and not end? The list of what it is about to make goes when it is complete. */
+export const isUnfinishedSave = (fs: Filesystem): Promise<boolean> => hasFile(fs, NEW_LIST_FILE);
 /** Is the folder a website that Archie made? Such a one carries a reader, and a save never does. */
 export const isWebsite = (fs: Filesystem): Promise<boolean> => hasFile(fs, TREE_VIEWER_PAGE);
 /** Does the folder hold a library that Archie saved, with its earlier versions? Only a save has a stamp, and each website

@@ -28,7 +28,7 @@ import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 /** At the top of each tree. In a website it is public, so it has only the names of files that are public there too. */
 export const OWN_LIST_FILE = "archie-files.json";
 /** Beside it while a write runs, and after a write that stopped. */
-const NEW_LIST_FILE = "archie-files-new.json";
+export const NEW_LIST_FILE = "archie-files-new.json";
 const MARKER = "archie.json", CITATION = "CITATION.cff", FIXITY = "manifest-sha256.txt";
 /** Everything Archie writes at the top of a site, besides a folder for each exhibit. */
 export const SITE_ENTRIES: ReadonlySet<string> = new Set([

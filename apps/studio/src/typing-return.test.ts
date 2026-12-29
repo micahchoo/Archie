@@ -1,8 +1,9 @@
 // What a start does with the words that were in a field when the last page crashed. The store is real, over memory.
 import { AnnotationSession, asClientId, tagsOf, commentTextOf, type LogicalId } from "@render/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadLastBinding, saveLastBinding } from "./binding.js";
+import { saveLastBinding } from "./binding.js";
 import { bootLibrary } from "./library-boot.js";
+import { forgetLinkForTests, storedLink } from "./link-record.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
@@ -18,7 +19,7 @@ const alice = asClientId("alice");
 const settled = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
 let opfs: ReturnType<typeof stubOpfs>;
 beforeEach(() => { opfs = stubOpfs(); stubLocalStorage(); opfs.put(`${PROJECT}id-scheme.json`, `{"idScheme":2}`); }); // or the start brings the ids up to date
-afterEach(async () => { await settled(); forgetLost(); await settled(); resetSaveQueueForTests(); forgetLibraryForTests(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(async () => { await settled(); forgetLost(); await settled(); resetSaveQueueForTests(); forgetLibraryForTests(); forgetLinkForTests(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const EXHIBIT = {
   id: "ex-a", slug: "a", title: "A", objects: [{ id: "o1", source: "/m.png", label: "Item", width: 4, height: 4 }],
@@ -29,7 +30,8 @@ const draft = (field: string, over: string, text: string, more: Partial<Draft> =
 const keep = (...drafts: Draft[]) => opfs.put(FILE, JSON.stringify(drafts));
 /** A start, up to where App has stored the parked notes. */
 async function start(): Promise<ExhibitMeta> {
-  forgetLibraryForTests();
+  await storedLink();
+  forgetLibraryForTests(); forgetLinkForTests();
   let shown!: LibraryMeta;
   expect(await bootLibrary({ defaults: [], install: (m) => { shown = m; }, persist: async () => { await saveLibraryMeta(shown); return true; } })).toBeNull();
   if (hasParkedNotes("a")) await restoreParkedNotes("a", (await openExhibitAnnotationsDir("a"))!, () => alice, "/");
@@ -64,7 +66,9 @@ it("each kind of field gets its words back as one edit, and the file goes", asyn
   const [head] = session.conflictHeads(id);
   expect([commentTextOf(head!), tagsOf(head!)]).toEqual(["Old and new", ["red", "blue"]]);
   expect([opfs.text(FILE), lost()]).toEqual([undefined, []]);
-  expect(loadLastBinding()).toEqual({ kind: "folder", name: "x" }); // the folder does not have the words yet
+  await storedLink();
+  forgetLinkForTests();
+  expect(await storedLink()).toEqual({ kind: "folder", name: "x", nextToken: expect.any(String) }); // the folder does not have the words yet
   const before = opfs.dump();
   await start();
   expect(opfs.dump()).toBe(before); // once

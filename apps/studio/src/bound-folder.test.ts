@@ -4,6 +4,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { MemoryFilesystem, asExhibitId, asLibraryId, publishLibrary, type Filesystem } from "@render/core";
 import { stubLocalStorage } from "./stub-local-storage.js";
+import { stubStore } from "./stub-store.js";
 
 const h = vi.hoisted(() => ({
   /** The folders on disk, by reopen key. */
@@ -29,6 +30,7 @@ vi.mock("./folder-backend.js", () => ({
 import { createBindingStore, type BindingDeps } from "./binding-store.svelte.js";
 import { computeSafetyState } from "./safety-state.svelte.js";
 import { readMirrorToken } from "./mirror-stamp.js";
+import { LINK_FILE, forgetLinkForTests, storedLink } from "./link-record.js";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
 import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 
@@ -38,7 +40,7 @@ const settled = () => new Promise<void>((r) => setTimeout(r, 20));
 
 /** One computer's Studio: its library is one text, and a folder write puts that text in the folder. */
 function computer(over: Partial<BindingDeps> = {}) {
-  const own = { text: "", record: new Map<string, string>() };
+  const own = { text: "", record: new Map<string, string>(), disk: new MemoryFilesystem() };
   const writes: string[] = [];
   let hold: Promise<void> | null = null;
   const start = () => createBindingStore({
@@ -60,17 +62,21 @@ function computer(over: Partial<BindingDeps> = {}) {
     tell,
     ...over,
   });
+  /** Its own store is the one that this page has. */
+  const here = () => { forgetLinkForTests(); stubStore(own.disk); };
+  here();
   let store = start();
   return {
     writes,
+    disk: own.disk,
     get store() { return store; },
     edit(text: string) { own.text = text; store.touch(); store.markExhibitDirty("a"); },
     /** Close Studio and start it again. The library in the browser stays. */
-    restart() { resetSaveQueueForTests(); store = start(); store.boot(); },
+    async restart() { await storedLink(); resetSaveQueueForTests(); here(); store = start(); await store.boot(); },
     /** The next folder write waits, with the text that it has read, until the returned function runs. */
     holdNextWrite() { let go!: () => void; hold = new Promise((r) => { go = r; }); return go; },
     /** This computer's own browser storage becomes the current one. */
-    use() { storage.clear(); for (const [k, v] of own.record) storage.set(k, v); },
+    use() { here(); storage.clear(); for (const [k, v] of own.record) storage.set(k, v); },
     leave() { own.record = new Map(storage); },
     state: () => computeSafetyState({
       sessDirty: false, saveHealth: saveStatus.health, bindingKind: store.binding.kind, bindingDirty: store.dirty,
@@ -104,7 +110,7 @@ it("the first autosave after a restart leaves a folder that another computer cha
   await desktop.store.saveProject(); // its own storage: it picks the same folder
   laptop.use();
 
-  laptop.restart();
+  await laptop.restart();
   laptop.edit("laptop 2");
   await laptop.store.autosaveToFolder();
   expect(await inFolder()).toBe("desktop 1");
@@ -127,7 +133,7 @@ it("a Save that is the first to see the other computer's work stops too", async 
   pc.leave();
   await other.store.saveProject();
   pc.use();
-  pc.restart();
+  await pc.restart();
   pc.edit("mine 2");
   await pc.store.saveProject();
   expect(await inFolder()).toBe("theirs");
@@ -142,7 +148,7 @@ it("a restart alone does not look like a change by someone else", async () => {
   await pc.store.saveProject();
   pc.edit("2");
   await pc.store.autosaveToFolder();
-  pc.restart();
+  await pc.restart();
   pc.edit("3");
   await pc.store.autosaveToFolder();
   expect(await inFolder()).toBe("3");
@@ -159,7 +165,7 @@ it("a folder that did not take the new token is not mistaken for a changed one",
     ...root, getDirectory: root.getDirectory.bind(root), remove: root.remove.bind(root), entries: root.entries.bind(root),
     getFile: (name: string, opts?: { create?: boolean }) => (opts?.create && name.startsWith(".archie") ? Promise.reject(new Error("full")) : real(name, opts)),
   }) };
-  pc.restart();
+  await pc.restart();
   for (const text of ["2", "3"]) { pc.edit(text); await pc.store.autosaveToFolder(); }
   expect(await inFolder()).toBe("3");
   expect(pc.store.error).toBeNull();
@@ -229,10 +235,10 @@ for (const kind of ["folder", "zip"] as const) {
     const pc = computer();
     pc.edit("1");
     await pc.store.saveProject();
-    pc.restart();
+    await pc.restart();
     expect(pc.store.dirty).toBe(false);
     pc.edit("2");
-    pc.restart();
+    await pc.restart();
     expect(pc.store.dirty).toBe(true);
     if (kind === "zip") { expect(pc.state()).toBe("action-needed"); return; }
     await pc.store.autosaveToFolder(); // what App asks at the start
@@ -246,7 +252,7 @@ it("without permission autosave asks nothing and says that action is needed; the
   pc.edit("1");
   await pc.store.saveProject();
   h.allowed = false;
-  pc.restart();
+  await pc.restart();
   expect(pc.state()).toBe("saved");
   pc.edit("2");
   await pc.store.autosaveToFolder();
@@ -265,7 +271,7 @@ it("the Save click asks for the folder before it stores anything, while the brow
   pc.edit("1");
   await pc.store.saveProject();
   h.allowed = false;
-  pc.restart();
+  await pc.restart();
   pc.edit("2");
   order.length = 0;
   await pc.store.saveProject();
@@ -329,8 +335,10 @@ it("a binding that an earlier version stored loads, and does not overwrite a fol
   const pc = computer();
   pc.edit("1");
   await pc.store.saveProject();
+  await storedLink();
+  await (await (await pc.disk.root()).getDirectory("archie-demo-project")).remove(LINK_FILE);
   storage.set("archie.activeBinding.v1", JSON.stringify({ kind: "folder", name: "docs", handleKey: "docs" }));
-  pc.restart();
+  await pc.restart();
   expect(pc.store.binding).toEqual({ kind: "folder", name: "docs", handleKey: "docs" });
   pc.edit("2");
   await pc.store.autosaveToFolder();
@@ -344,7 +352,7 @@ it("the folder bound now cannot be forgotten", async () => {
   pc.edit("1");
   await pc.store.saveProject();
   pc.store.forgetRecent(pc.store.recents[0]!);
-  pc.restart();
+  await pc.restart();
   pc.edit("2");
   await pc.store.autosaveToFolder();
   expect(await inFolder()).toBe("2");
@@ -398,13 +406,13 @@ it("a page that dies between the change of library and its binding does not save
   pc.edit("the old library");
   await pc.store.saveProject();
   openedLibrary("lib-new");
-  pc.restart();
+  await pc.restart();
   expect(pc.store.binding).toEqual({ kind: "unbound" });
   pc.edit("the new library");
   await pc.store.autosaveToFolder();
   expect(await inFolder()).toBe("the old library");
   await pc.store.saveProject(); // binds the new one
-  pc.restart();
+  await pc.restart();
   expect(pc.store.binding.kind).toBe("folder");
 });
 
@@ -435,7 +443,7 @@ it("a folder that needs access again: Save asks for it and keeps the newer work 
   await pc.store.saveProject();
   const folder = h.disk.docs;
   delete h.disk.docs; // moved, or its drive is not there
-  pc.restart();
+  await pc.restart();
   pc.edit("2");
   await pc.store.saveProject();
   h.disk.docs = folder;

@@ -37,6 +37,14 @@ proof. A new call cannot forget it.
   second list into the first one. A good write deletes it, after `archie.json`.
 - **Order.** The second list, the content, the deletions, the new list, `archie.json`. The files that wait at the same
   moment go into the second list together. After 300 names they go into the first list, so the second one stays small.
+- **What a stop leaves opens.** The deletions come after `exhibits.json`, so it never names an exhibit that has no
+  manifest. Before the first `exhibits.json` there is no library to open: the second list shows that a save stopped, and
+  Archie says so.
+- **Who completes it.** The browser that was saving. `.linked-copy.json`, in the library's own directory of the browser's
+  store, says "behind" before a change of the library lands and before a save writes its first file
+  (`apps/studio/src/link-record.ts`). It has the token that the next save will stamp, so the stamp of a save that was cut
+  off is known as ours. A start that finds "behind", or no such file, writes the folder again. localStorage alone could
+  not say this: a killed Chromium loses its last seconds.
 - **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins

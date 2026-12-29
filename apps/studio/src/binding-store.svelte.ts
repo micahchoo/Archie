@@ -6,12 +6,13 @@
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
 import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type Library, type PublishResult, type RecentProject } from "@render/core";
-import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents, type Removal } from "./binding.js";
+import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
+import { linkSoFar, onLibraryChange, storedLink, type Removal, type StoredBinding } from "./link-record.js";
 import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
 import { writerFs } from "./writer-only-fs.js";
-import { isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
+import { isUnfinishedSave, isWebsite, newMirrorToken, readFolderMarker, readMirrorToken, writeMirrorToken } from "./mirror-stamp.js";
 import { changedText, inTheWayText, takenFoldersText } from "./folder-texts.js";
 import type { FolderReceipt, FolderWritePlan } from "./publish-flows.svelte.js";
 
@@ -29,9 +30,10 @@ interface Mirror {
   // that name can be somebody else's. So they stay apart from `removals` until a write has ended well.
   owed: Removal[];
   marker: string | null; // the folder's `archie.json` after our last write
+  next: string | null; // the token of the next write, stored before that begins (link-record.ts)
   silent: boolean; // it was asked for its names and has not answered yet: an import must not wait at each exhibit
 }
-const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removals: [], owed: [], marker: null, silent: false });
+const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removals: [], owed: [], marker: null, next: null, silent: false });
 const FOLDER_ANSWERS_MS = 1_500;
 
 /** Why autosave to the bound folder has stopped, until a click repairs it. `unreachable`: the browser gives no
@@ -90,13 +92,20 @@ export function createBindingStore(deps: BindingDeps) {
   const EXTERNAL_CHANGE_MSG =
     "This folder may have been changed outside Archie since this browser last wrote it (another computer, a sync tool, or a second Archie window). To avoid mixing versions, Archie paused folder autosave. You can overwrite the folder with your current library. What you deleted here stays in the folder, because it may be someone else's now. Or open the folder again to load its version, which replaces your library in this browser.";
 
+  // At a start the store has not said yet how the copy is. Until then it is not called saved, and no write to it begins.
+  let known: Promise<void> | null = null;
+  let keepLater = false;
   /** Store the binding for the next start. Every tab shares this record, so only the writing tab may set it. */
   function keepBinding() {
     if (!mayPersist()) return;
+    if (known) { keepLater = true; return; } // it would replace what the last page knew
+    const behind = s.binding.kind === "folder" && !s.binding.saved;
+    if (behind) mirror.next ??= newMirrorToken();
     const library = openLibraryId(), removals = s.binding.kind === "folder" ? [...mirror.owed, ...mirror.removals] : [];
     saveLastBinding({
       ...s.binding, ...(library !== null ? { library } : {}),
       ...(mirror.marker !== null ? { folderMarker: mirror.marker } : {}), ...(removals.length > 0 ? { removals } : {}),
+      ...(behind ? { nextToken: mirror.next! } : {}),
     });
   }
   let keeping = false;
@@ -119,14 +128,15 @@ export function createBindingStore(deps: BindingDeps) {
     bind({ kind: "unbound" }, null);
     keepBinding();
   }
-  /** An edit: the bound copy is behind. Stored at once, or a restart would call it saved. */
-  function touch() {
-    edited += 1;
+  function callBehind() {
     if (!s.binding.saved) return;
     const { saved: _saved, ...behind } = s.binding;
     s.binding = behind;
     keepBinding();
   }
+  /** An edit: the bound copy is behind. Stored at once, or a restart would call it saved. */
+  function touch() { edited += 1; callBehind(); }
+  onLibraryChange(touch); // also for a change that nobody told
   /** The one place that calls the bound copy saved. `at` = the edit count when the write read the library.
    *  `mirrorToken` = the token that the folder holds now. */
   function settle(at: number, mirrorToken?: string) {
@@ -186,20 +196,28 @@ export function createBindingStore(deps: BindingDeps) {
       if (s.binding.saved) return true; // a Save that was ahead in the queue wrote it
     }
     const onDisk = await readMirrorToken(fs);
+    // Also with the token of a write that a crash cut off before this browser knew that it was complete.
+    const isOurs = onDisk !== null && (onDisk === s.binding.mirrorToken || onDisk === m.next);
+    const isTheirs = onDisk !== null && !isOurs;
     if (!overwrite) {
       // Issue 25 row (c). An unreadable token says nothing. One that is there while we stored none is not ours.
-      if (onDisk !== null && onDisk !== s.binding.mirrorToken) {
+      if (isTheirs) {
         s.stopped = "changed"; s.error = EXTERNAL_CHANGE_MSG;
         return false;
       }
     }
     await deps.flushExhibit(); // it can count as an edit, so read the count after it
     // Somebody else wrote it. What has the name of something deleted here can be theirs, so it stays.
-    if (onDisk !== null && onDisk !== s.binding.mirrorToken) m.removals = [];
+    if (isTheirs) m.removals = [];
     if (m.owed.length > 0) {
-      const asWeLeftIt = onDisk !== null && onDisk === s.binding.mirrorToken && m.marker !== null && m.marker === await readFolderMarker(fs);
+      const asWeLeftIt = isOurs && m.marker !== null && m.marker === await readFolderMarker(fs);
       if (!asWeLeftIt) m.owed = [];
     }
+    // From its first file the folder is not whole, also when a Save writes again what it has. The store knows that first.
+    callBehind();
+    keepBinding();
+    await storedLink();
+    if (m !== mirror) return false;
     const at = readAt = edited;
     const { reassets } = m, removals = [...m.owed, ...m.removals];
     m.reassets = new Set(); // edits during the write collect here
@@ -222,10 +240,11 @@ export function createBindingStore(deps: BindingDeps) {
       throw e;
     }
     if (m !== mirror) return false;
-    const token = newMirrorToken();
+    const token = m.next ?? newMirrorToken();
     const stamped = await writeMirrorToken(fs, token), marker = await readFolderMarker(fs);
     if (m !== mirror) return false;
     m.owed = []; m.marker = marker;
+    if (stamped) m.next = null;
     m.removals = m.removals.filter((r) => !removals.includes(r)); // what was deleted during the write waits for the next
     s.error = null; s.stopped = null;
     if (written.changed?.length) deps.tell(changedText(written.changed, s.binding.name), true, true);
@@ -242,6 +261,7 @@ export function createBindingStore(deps: BindingDeps) {
   /** Mirror the library to the bound folder, if it is behind (spike-0002). Fire-and-forget; it never prompts.
    *  A failure shows through `error` and the save queue, a stop through `stopped`. */
   async function autosave(): Promise<void> {
+    if (known) await known;
     if (s.binding.kind !== "folder" || s.binding.saved || s.stopped === "changed" || autosaving || s.running > 0 || !mayPersist()) return;
     autosaving = true;
     let again = false;
@@ -320,9 +340,11 @@ export function createBindingStore(deps: BindingDeps) {
     try { loaded = await tree.loadLibrary(fb.fs); }
     catch (e) {
       // A disk that did not answer says nothing about what the folder holds. (A desktop file error is a string.)
-      const known = refusalIn(e) !== null || (!isNotFound(e) && (e instanceof DOMException || typeof e === "string"));
-      if (!known && await openInside(fb)) return;
-      replaceFailed(fb.name, known ? e : new NotAnArchieLibraryError("That folder isn't an Archie library."));
+      const isKnown = refusalIn(e) !== null || (!isNotFound(e) && (e instanceof DOMException || typeof e === "string"));
+      if (!isKnown && await openInside(fb)) return;
+      replaceFailed(fb.name, isKnown ? e : new NotAnArchieLibraryError(await isUnfinishedSave(fb.fs)
+        ? "A save to that folder stopped before it was complete. Open Archie in the browser that saved it, wait until it says “Saved”, then try again."
+        : "That folder isn't an Archie library."));
       return;
     }
     let missing: string[];
@@ -349,6 +371,7 @@ export function createBindingStore(deps: BindingDeps) {
     s.running++; s.error = null;
     let wrote = false;
     try {
+      if (known) await known;
       // Before another library opens, its own folder is no place for this one, and nor is a folder that another
       // computer changed: Save writes over that only for a person who was told.
       const elsewhere = opening !== undefined && (s.stopped === "changed" || await isSameFolder(s.binding.handleKey, opening.key));
@@ -410,18 +433,35 @@ export function createBindingStore(deps: BindingDeps) {
 
     /** Boot: restore recents + the active-binding DESCRIPTOR (continuity chip), with what it says of unsaved
      *  edits. We never auto-reload from disk without a gesture. */
-    boot() {
+    boot(): Promise<void> {
       s.recents = loadRecents();
-      // A page can die between a change of library and the binding of the new one. The binding is then of a
-      // library that is gone, and autosave would write this one over its only copy.
-      const { folderMarker = null, removals = [], ...last } = loadLastBinding();
-      if ((last.library ?? null) === openLibraryId()) {
-        s.binding = last;
-        mirror.marker = folderMarker; mirror.owed = removals;
-      } else s.binding = { kind: "unbound" };
+      const m = mirror, at = edited;
+      const show = ({ folderMarker, nextToken, removals = [], saved, ...last }: StoredBinding): boolean => {
+        // A page can die between a change of library and the binding of the new one. The binding is then of a
+        // library that is gone, and autosave would write this one over its only copy.
+        const isOfThis = (last.library ?? null) === openLibraryId();
+        s.binding = isOfThis ? last : { kind: "unbound" };
+        if (isOfThis) { m.marker = folderMarker ?? null; m.next = nextToken ?? null; m.owed = removals; }
+        return isOfThis && saved === true;
+      };
+      show(loadLastBinding());
+      // The store's own record counts. Without one nobody knows if the copy has every change, so it is written again.
+      const believe = (link: StoredBinding | null): void => {
+        known = null;
+        if (m !== mirror) return; // the person opened something meanwhile
+        const isSaved = link !== null && show(link);
+        if (isSaved && edited === at) s.binding = { ...s.binding, saved: true };
+        else if (isSaved) keepLater = true;
+        if (keepLater || JSON.stringify(link) !== JSON.stringify(loadLastBinding())) { keepLater = false; keepBinding(); }
+      };
+      const link = linkSoFar();
+      if (link !== undefined) believe(link);
+      else known = storedLink().then(believe);
+      const looked = known ?? Promise.resolve();
       // Issue 22 (docs/state/TABS.md): adopt another tab's recents write the instant it lands, so this tab
       // never saves its stale boot-time snapshot over a project another tab just opened (lost update).
       subscribeRecents((list) => { s.recents = list; });
+      return looked;
     },
     /** Mark the Library unsaved-to-disk. */
     touch,
