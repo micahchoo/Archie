@@ -644,6 +644,92 @@ ${folder("1979 Fair")},IMG_003.jpg,Fair three
   });
 });
 
+describe("one exhibit from a folder of folders, where each item keeps its folder", () => {
+  const photo = (folder: string, n: number) => {
+    const id = `${folder || "loose"}#${n}`;
+    return obj({ id, source: `/assets/${id.replaceAll("/", "+")}-IMG_00${n}.jpg`, label: `IMG_00${n}`, ...(folder ? { metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : {}) });
+  };
+  const exhibit = { title: "Parish Archive", slug: "parish-archive" };
+  const plan = (csv: string, objects: ImportObject[]) => {
+    const rows = parseCsv(csv), header = rows[0]!;
+    return planMetadataImport(rows, { targets: suggestMapping(header), matchColumn: suggestMatchColumn(header, "filename"), matchKey: "filename" }, { objects, exhibit });
+  };
+  const got = (p: ReturnType<typeof plan>) => Object.fromEntries(p.updates.map((u) => [u.objectId, u.patch.label]));
+  const ALL = [photo("1922", 1), photo("1922", 2), photo("1961 Choir", 1), photo("1961 Choir", 2)];
+  const RIGHT = { "1922#1": "A", "1922#2": "B", "1961 Choir#1": "C", "1961 Choir#2": "D" };
+  const LIST = (head: string, one = "1922", two = "1961 Choir", end = (_: number) => "") =>
+    `${head},File name,Title\n${one}${end(1)},IMG_001.jpg,A\n${one}${end(2)},IMG_002.jpg,B\n${two}${end(1)},IMG_001.jpg,C\n${two}${end(2)},IMG_002.jpg,D\n`;
+
+  it.each([
+    ["the folder", LIST("Folder")],
+    ["a column with any name", LIST("Occasion")],
+    ["other capitals and signs", LIST("Folder", "1922", "1961-choir")],
+    ["a path", LIST("Path", "D:\\Scans\\1922", "D:\\Scans\\1961 Choir\\")],
+    ["a path with the file", LIST("Path", "Parish Archive/1922", "Parish Archive/1961 Choir", (n) => `/IMG_00${n}.jpg`)],
+  ])("matches on folder and file name together: %s", (_, csv) => {
+    const p = plan(csv, ALL);
+    expect(got(p)).toEqual(RIGHT);
+    expect(p.skipped).toEqual([]);
+    expect(p.repeated).toBeUndefined();
+    expect(p.chosen).toMatchObject({ rows: 4, others: 0 });
+    expect(p.chosen!.value).toBeUndefined();
+  });
+
+  it("the folder can stand before the file name in the same cell", () => {
+    const p = plan("File name,Title\n1922/IMG_001.jpg,A\n1961 Choir/IMG_001.jpg,C\n", ALL);
+    expect(got(p)).toEqual({ "1922#1": "A", "1961 Choir#1": "C" });
+  });
+
+  it("with only some of the folders, the other rows are for no item here", () => {
+    const p = plan(LIST("Folder"), ALL.slice(2));
+    expect(got(p)).toEqual({ "1961 Choir#1": "C", "1961 Choir#2": "D" });
+    expect(p.chosen).toEqual({ rows: 2, others: 2, column: "Folder", first: ["1961 Choir", "IMG_001.jpg", "C"] });
+  });
+
+  it("an exhibit that has the name of one folder still gets the rows of all", () => {
+    const rows = parseCsv(LIST("Folder")), header = rows[0]!;
+    const p = planMetadataImport(rows, { targets: suggestMapping(header), matchColumn: 1, matchKey: "filename" }, { objects: ALL, exhibit: { title: "1922", slug: "1922" } });
+    expect(got(p)).toEqual(RIGHT);
+  });
+
+  it("a folder that has the name of the exhibit is for no item here, when none is without a folder", () => {
+    const p = plan("Folder,File name,Title\n1922,IMG_001.jpg,A\nParish Archive,IMG_001.jpg,wrong\n", ALL);
+    expect(p.skipped).toEqual([]);
+    expect(p.chosen).toMatchObject({ rows: 1, others: 1 });
+  });
+
+  it("when no column agrees with the folders, the repeated names are left out", () => {
+    const p = plan(LIST("Folder", "Box A", "Box B"), ALL);
+    expect(p.updates).toEqual([]);
+    expect(p.chosen).toBeUndefined();
+    expect(p.skipped).toHaveLength(4);
+  });
+
+  it("an item without a folder takes only a row without one, or a row of the exhibit itself", () => {
+    const loose = [photo("1922", 1), photo("", 2), photo("", 3)];
+    const p = plan("Folder,File name,Title\n1922,IMG_001.jpg,A\n1961,IMG_002.jpg,wrong\n,IMG_002.jpg,loose\nParish Archive,IMG_003.jpg,cover\n,IMG_009.jpg,nobody\n", loose);
+    expect(got(p)).toEqual({ "1922#1": "A", "loose#2": "loose", "loose#3": "cover" });
+    expect(p.skipped).toEqual([{ row: 6, reason: "“Folder” is empty" }]);
+    expect(p.chosen).toMatchObject({ rows: 3, others: 1 });
+  });
+
+  it("a folder inside a folder fits its whole path, and its last part when only one has it", () => {
+    const deep = [photo("1922/front", 1), photo("1961/front", 1), photo("1961/back", 1)];
+    const p = plan("Folder,File name,Title\n1922/front,IMG_001.jpg,A\n1961\\front,IMG_001.jpg,B\nback,IMG_001.jpg,C\n", deep);
+    expect(got(p)).toEqual({ "1922/front#1": "A", "1961/front#1": "B", "1961/back#1": "C" });
+    const q = plan("Folder,File name,Title\nfront,IMG_001.jpg,A\nback,IMG_001.jpg,C\n", deep);
+    expect(got(q)).toEqual({ "1961/back#1": "C" });
+    expect(q.skipped).toEqual([{ row: 2, reason: "“front” can be more than one folder" }]);
+  });
+
+  it("two folders of the list that fit one folder here are both left out, unless one is in this exhibit", () => {
+    const items = [photo("front", 1), photo("back", 1)];
+    const rows = (a: string) => `Folder,File name,Title\n${a}/front,IMG_001.jpg,A\n1970/front,IMG_001.jpg,B\nback,IMG_001.jpg,C\n`;
+    expect(got(plan(rows("1961"), items))).toEqual({ "back#1": "C" });
+    expect(got(plan(rows("Parish Archive"), items))).toEqual({ "front#1": "A", "back#1": "C" });
+  });
+});
+
 describe("several tags in one cell", () => {
   const item = obj({ id: "o1", source: "/assets/o1-a.jpg", label: "a" });
   const run = (cell: string, tagSeparator?: "" | ";" | ",", head = "Keywords", objects = [item]) => {

@@ -168,6 +168,10 @@
   const sample = $derived([...(plan?.chosen?.first ?? table?.rows[1] ?? [])]);
   const tagExample = $derived((plan?.chosen && tagSeparatorsIn([header, sample], fields)?.example) || tagSigns?.example || "");
   const rowsOf = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
+  const chosenTogether = (column: string) => {
+    const name = table?.rows[0]?.[matchColumn]?.trim() || `Column ${matchColumn + 1}`;
+    return column === name ? `Matched on the folder and the name in ${name}.` : `Matched on ${column} and ${name} together.`;
+  };
   const loses = (u: PlannedUpdate) => u.changes.reduce((n, c) => n + (c.removes ?? 0), 0);
   const losing = $derived(plan?.updates.filter((u) => loses(u) > 0) ?? []);
   const lost = $derived(losing.reduce((n, u) => n + loses(u), 0));
@@ -297,7 +301,7 @@
           <p class="spread">
             {plan.updates.length} to update · {plan.unchanged} already match · {plan.skipped.length} skipped
           </p>
-          {#if plan.chosen}<p class="note">{plan.chosen.others === 1 ? "1 other row is" : `${plan.chosen.others} other rows are`} for other exhibits.</p>{/if}
+          {#if plan.chosen && plan.chosen.others > 0}<p class="note">{plan.chosen.others === 1 ? "1 other row is" : `${plan.chosen.others} other rows are`} {plan.chosen.value === undefined ? "from a folder that no item here has" : "for other exhibits"}.</p>{/if}
           {#if preview.length > 0}
             <table class="preview">
               <thead>
@@ -338,7 +342,7 @@
 
     <div class="actions">
       <!-- Beside the button, because the preview can be below the edge of the window. -->
-      <p class="need" role="status">{#if plan?.chosen}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for “{exhibit.title}”. Add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}</p>
+      <p class="need" role="status">{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for “{exhibit.title}”. Add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}</p>
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
       <button type="button" class="btn btn-primary" disabled={!canImport} onclick={importNow}>
         {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} item${plan.updates.length === 1 ? "" : "s"}` : "Import"}

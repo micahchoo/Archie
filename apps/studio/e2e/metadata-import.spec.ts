@@ -11,7 +11,8 @@
 // The exact patch shape is pinned by metadata-import.test.ts; here one title is followed through import and reload.
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { cpSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { openLocalArticle } from "./local-article.js";
 import { expectStored } from "./stored-text.js";
 
@@ -158,6 +159,29 @@ test.describe("the list, however a person has it", () => {
     await shot(page, "whole-390");
     await dialog.getByRole("button", { name: "Import 1 item" }).click();
     await expectStored(page, "The herbal page");
+  });
+
+  test("one exhibit from a folder of folders: the folder and the file name together say which item", async ({ page }, info) => {
+    const folder = info.outputPath("archive");
+    for (const box of ["1922", "1961"]) {
+      mkdirSync(join(folder, box), { recursive: true });
+      cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(folder, box, "IMG_001.jpg"));
+    }
+    await page.goto("/studio/");
+    await page.getByRole("button", { name: /New exhibit/ }).first().click();
+    await page.getByText("From this computer", { exact: true }).click();
+    await page.getByLabel("Choose a folder of media", { exact: true }).setInputFiles(folder);
+    await page.getByText("One exhibit from everything").click();
+    await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
+    await expect(page.locator("main [data-plate-id]")).toHaveCount(2);
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await page.getByRole("button", { name: "Import metadata…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import metadata" });
+    await dialog.locator("input[type=file]").setInputFiles({ name: "all.csv", mimeType: "text/csv", buffer: Buffer.from("Folder,File name,Title\n1961,IMG_001.jpg,The choir\n1922,IMG_001.jpg,First Communion\n1979,IMG_001.jpg,The fair\n") });
+    await expect(dialog.getByText("Matched on Folder and File name together.")).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText("1 other row is from a folder that no item here has.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Import 2 items" }).click();
+    await expect(page.locator("main [data-plate-id]")).toContainText(["First Communion", "The choir"]);
   });
 
   test("a CSV with semicolons and Windows letters", async ({ page }) => {

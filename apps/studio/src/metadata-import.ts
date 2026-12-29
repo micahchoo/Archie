@@ -149,8 +149,8 @@ export interface MetadataImportPlan {
   unchanged: number;
   /** Per-row reasons, numbered as the SPREADSHEET shows them. */
   skipped: { row: number; reason: string }[];
-  /** The list has rows for other exhibits too, and one column says which rows are for this one. */
-  chosen?: { rows: number; others: number; column: string; value: string; /** Its cells are the example beside each column. */ first: readonly string[] };
+  /** One column says which rows are for this exhibit, by its name (`value`), or, without a `value`, by the folder of each item. */
+  chosen?: { rows: number; others: number; column: string; value?: string; /** Its cells are the example beside each column. */ first: readonly string[] };
   /** Rows that were left out, because several different ones fit one item. */
   repeated?: { rows: number; items: number };
   /** Set when the FILE could not be read at all — no header, or a match column that isn't there. A
@@ -494,8 +494,8 @@ export function planMetadataImport(source: string | readonly (readonly string[])
     if (cells.every((c) => c.trim() === "")) continue; // an empty line in the sheet
     all.push({ line: r + 1 + (ctx.above ?? 0), cells, match: matchRow(index, cells[mapping.matchColumn] ?? "") });
   }
-  const own = rowsOfExhibit(all, header, mapping, ctx.exhibit);
-  for (const { line } of own.unnamed) skipped.push({ row: line, reason: `“${own.chosen!.column}” is empty` });
+  const own = rowsByFolder(all, header, mapping, ctx) ?? rowsOfExhibit(all, header, mapping, ctx.exhibit);
+  skipped.push(...own.skipped);
 
   // A name that comes twice says nothing: camera names are the same in every folder, and the first row is as likely to be
   // the wrong one. Rows that say the same are one row.
@@ -536,12 +536,14 @@ export function planMetadataImport(source: string | readonly (readonly string[])
   skipped.sort((a, b) => a.row - b.row);
   return {
     updates, unchanged, skipped,
-    ...(own.chosen && own.chosen.others > 0 ? { chosen: own.chosen } : {}),
+    ...(own.chosen && (own.chosen.others > 0 || own.chosen.value === undefined) ? { chosen: own.chosen } : {}),
     ...(repeated.rows > 0 ? { repeated } : {}),
   };
 }
 
 interface ListRow { line: number; cells: readonly string[]; match: MatchResult }
+/** The rows to use, and those that a rule left out with a reason. */
+interface OwnRows { rows: ListRow[]; skipped: MetadataImportPlan["skipped"]; chosen?: NonNullable<MetadataImportPlan["chosen"]> }
 
 function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
   const groups = new Map<string, ListRow[]>();
@@ -554,6 +556,78 @@ function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
 }
 
 const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
+const foldersFirst = (header: readonly string[]) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) })).sort((a, b) => Number(b.folder) - Number(a.folder));
+const isExhibit = (cell: string, exhibit: { title: string; slug: string }) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
+const twice = (rows: readonly ListRow[]) => [...byItem(rows).values()].some((g) => g.length > 1);
+
+/** A folder's path as one word to compare: no capitals, and a space, "-" and "_" are the same. A Mac writes é as two signs. */
+const folderKey = (path: string) => path.normalize("NFC").split(/[\\/]/).map((part) => lower(part).replace(/[\s_-]+/g, " ").trim()).filter((part) => part !== "").join("/");
+const folderOf = (o: ImportObject) => folderKey(o.metadata?.find((m) => m.label === "Folder")?.value ?? "");
+
+/**
+ * The rows of an exhibit that was made from a folder of folders: camera names come twice in it, but the folder and the file
+ * name together say which item. Used when a column agrees with the "Folder" of the items; null when none does. An item that
+ * has no folder gets only a row that has none, or that names the exhibit.
+ */
+function rowsByFolder(all: readonly ListRow[], header: readonly string[], mapping: ColumnMapping, { objects, exhibit }: MetadataImportContext): OwnRows | null {
+  if (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier") return null;
+  const byFolder = new Map<string, ImportObject[]>();
+  for (const o of objects) byFolder.set(folderOf(o), [...(byFolder.get(folderOf(o)) ?? []), o]);
+  const folders = [...byFolder.keys()].filter((f) => f !== "");
+  if (folders.length === 0) return null;
+  const indexes = new Map([...byFolder].map(([f, some]) => [f, buildMatchIndex(some, mapping.matchKey)]));
+  const repeats = twice(all) || all.some((row) => row.match.kind === "ambiguous");
+
+  for (const { i, name, folder } of foldersFirst(header)) {
+    if (!folder && !repeats) break;
+    const inName = i === mapping.matchColumn;
+    const fileOf = (row: ListRow) => {
+      const cell = row.cells[mapping.matchColumn] ?? "";
+      return mapping.matchKey === "filename" ? cell.split(/[\\/]/).at(-1)! : cell;
+    };
+    const pathOf = (row: ListRow) => {
+      const path = (row.cells[i] ?? "").split(/[\\/]/);
+      const withFile = inName || (path.length > 1 && lower(path.at(-1)!) === lower(fileOf(row)));
+      return folderKey((withFile ? path.slice(0, -1) : path).join("/"));
+    };
+    const place = placeFolders(new Set(all.map(pathOf)), folders, exhibit);
+
+    const rows: ListRow[] = [], skipped: OwnRows["skipped"] = [];
+    let first: ListRow | undefined;
+    for (const row of all) {
+      const path = pathOf(row), at = place(path);
+      if (at === undefined || (at === "" && path !== "" && !indexes.has(""))) continue;
+      if (at === null) { skipped.push({ row: row.line, reason: `“${(row.cells[i] ?? "").trim()}” can be more than one folder` }); continue; }
+      const index = indexes.get(at);
+      const match: MatchResult = index ? matchRow(index, fileOf(row)) : { kind: "none" };
+      if (match.kind === "none" && path === "" && !inName) { skipped.push({ row: row.line, reason: `“${name}” is empty` }); continue; }
+      rows.push({ ...row, match });
+      if (at !== "" && match.kind === "one") first ??= row;
+    }
+    if (!first || (!folder && twice(rows))) continue;
+    return { rows, skipped, chosen: { rows: rows.length, others: all.length - rows.length - skipped.length, column: name, first: first.cells } };
+  }
+  return null;
+}
+
+/**
+ * Which folder of the items a folder of the list is: the same path, or one is the end of the other ("D:/Scans/1922" and
+ * "1922"). "" is an item without a folder, undefined is no folder here, and null is more than one possible answer.
+ */
+function placeFolders(paths: ReadonlySet<string>, folders: readonly string[], exhibit: MetadataImportContext["exhibit"]): (path: string) => string | null | undefined {
+  const fits = (path: string) => (folders.includes(path) ? [path] : path === "" ? [] : folders.filter((f) => f.endsWith(`/${path}`) || path.endsWith(`/${f}`)));
+  const ofExhibit = (path: string) => exhibit !== undefined && path.split("/").some((part) => isExhibit(part, exhibit));
+  const from = new Map<string, string[]>();
+  for (const path of paths) for (const f of fits(path)) from.set(f, [...(from.get(f) ?? []), path]);
+  return (path) => {
+    if (path === "") return "";
+    const here = fits(path);
+    if (here.length > 1) return null;
+    if (here.length === 0) return exhibit && isExhibit(path.split("/").at(-1)!, exhibit) ? "" : undefined;
+    const rivals = from.get(here[0]!)!, sure = rivals.length === 1 ? rivals : rivals.includes(here[0]!) ? [here[0]!] : rivals.filter(ofExhibit);
+    return sure.length !== 1 ? null : sure[0] === path ? here[0] : undefined;
+  };
+}
 
 /**
  * The rows of this exhibit in a list of the whole archive: those where one column has its title or its address, alone or as a
@@ -561,14 +635,12 @@ const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|album|directory|box|ser
  * folder. Any other column is used only when names come twice and it leaves each of them once: a tag can be the title too.
  * An id and a whole path name one item in the archive, so they need none of this.
  */
-function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: ColumnMapping, exhibit: MetadataImportContext["exhibit"]): { rows: ListRow[]; unnamed: ListRow[]; chosen?: NonNullable<MetadataImportPlan["chosen"]> } {
-  const as = { rows, unnamed: [] };
+function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: ColumnMapping, exhibit: MetadataImportContext["exhibit"]): OwnRows {
+  const as = { rows, skipped: [] };
   if (!exhibit || (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier")) return as;
-  const names = (cell: string) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
-  const twice = (some: ListRow[]) => [...byItem(some).values()].some((g) => g.length > 1);
+  const names = (cell: string) => isExhibit(cell, exhibit);
   const repeats = twice(rows);
-  const columns = header.map((h, i) => ({ i, h, folder: FOLDER_COLUMN.test(lower(h)) })).sort((a, b) => Number(b.folder) - Number(a.folder));
-  for (const { i, h, folder } of columns) {
+  for (const { i, name, folder } of foldersFirst(header)) {
     if (!folder && !repeats) break;
     const parts = (row: ListRow) => {
       const cell = (row.cells[i] ?? "").trim(), path = cell.split(/[\\/]/);
@@ -578,7 +650,8 @@ function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: Colu
     const mine = rows.filter((row) => named(row) !== undefined);
     if (mine.length === 0 || (!folder && (twice(mine) || byItem(mine).size === 0))) continue;
     const unnamed = i === mapping.matchColumn ? [] : rows.filter((row) => (row.cells[i] ?? "").trim() === "");
-    return { rows: mine, unnamed, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: h.trim() || `Column ${i + 1}`, value: named(mine[0]!)!.trim(), first: mine[0]!.cells } };
+    const skipped = unnamed.map(({ line }) => ({ row: line, reason: `“${name}” is empty` }));
+    return { rows: mine, skipped, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: name, value: named(mine[0]!)!.trim(), first: mine[0]!.cells } };
   }
   return as;
 }
