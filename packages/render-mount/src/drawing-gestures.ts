@@ -1,6 +1,9 @@
-// What a hand can do while it draws. For a box (and, where there is a touch screen, for an outline) the drawing
-// engine turns off all of the viewer's own navigation, because a drag draws there. The wheel and two fingers draw
-// nothing, so they keep their usual meaning here, and a drag with Space held moves the picture (as in Tropy, Figma and
+// What a hand can do while a tool is in it. One rule says who owns a drag, the tool or the picture (`draws`), and it is
+// applied at the start of each press and each turn of the wheel. The drawing engine keeps a switch of its own for this,
+// the viewer's navigation, and does not keep it right: it turns it on after each shape, and off again only when no note
+// is selected. The next drag then drew and moved the picture at the same time.
+// For a box (and, where there is a touch screen, for an outline) a drag draws. The wheel and two fingers draw nothing,
+// so they keep their usual meaning here, and a drag with Space held moves the picture (as in Tropy, Figma and
 // Photoshop). A press that draws no box is a press on what is there. And Enter finishes an outline.
 import OpenSeadragon from "openseadragon";
 import type { DrawTool } from "./surface.js";
@@ -22,19 +25,23 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   cancelDrawing: () => void;
   /** The picture can be moved, and nothing drawn, until this is told again. */
   movesPicture: (on: boolean) => void;
-  /** A press with Box in the hand, in client pixels. */
-  press: (x: number, y: number) => void;
+  /** A press with Box in the hand, in client pixels. Was there a note? */
+  press: (x: number, y: number) => boolean;
 }): DrawingGestures {
   let tool: DrawTool | null = null;
   const element = viewer.element as HTMLElement, viewport = viewer.viewport;
-  const ours = () => tool !== null && !viewer.isMouseNavEnabled();
+  let space = false;
+  const draws = () => tool !== null && !space && (tool === "rectangle" || outlineByDragging());
+  /** Tell the viewer who has what begins now. It comes before the viewer's own listeners, which are inside this element. */
+  const settle = () => { if (tool !== null) viewer.setMouseNavEnabled(!draws()); };
   const pointAt = (x: number, y: number) => {
     const box = element.getBoundingClientRect();
     return viewport.pointFromPixel(new OpenSeadragon.Point(x - box.left, y - box.top), true);
   };
 
   function onWheel(e: WheelEvent) {
-    if (!ours()) return;
+    settle();
+    if (!draws()) return;
     e.preventDefault();
     // A notch of a wheel is one step of the viewer. A trackpad sends many small parts of one, and smaller ones for a pinch.
     const notches = (e.deltaY * (e.deltaMode ? 40 : 1) * (e.ctrlKey ? 10 : 1)) / 100;
@@ -48,11 +55,19 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
     const [a, b] = [...fingers.values()] as [{ x: number; y: number }, { x: number; y: number }];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
   };
-  let pressed: { x: number; y: number } | null = null, down = false; // `down`: a hand is on the picture
+  let pressed: { x: number; y: number; field: HTMLElement | null } | null = null, down = false; // `down`: a hand is on the picture
   function onPointer(e: PointerEvent) {
-    if (e.type === "pointerdown") { down = true; pressed = e.isPrimary && e.button === 0 && tool === "rectangle" && ours() ? { x: e.clientX, y: e.clientY } : null; }
-    else if (e.type !== "pointermove") {
-      if (e.type === "pointerup" && pressed && !pinching && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < SLIP / 2) on.press(e.clientX, e.clientY);
+    if (e.type === "pointerdown") {
+      settle();
+      down = true;
+      const field = document.activeElement?.closest<HTMLElement>("textarea, input") ?? null;
+      pressed = e.isPrimary && e.button === 0 && tool === "rectangle" && draws() ? { x: e.clientX, y: e.clientY, field } : null;
+    } else if (e.type !== "pointermove") {
+      const made = pressed && Math.max(Math.abs(e.clientX - pressed.x), Math.abs(e.clientY - pressed.y)) >= SLIP;
+      if (e.type === "pointerup" && pressed && !made && !pinching) {
+        // A press on nothing changes nothing: who was writing writes on. A finger puts the keyboard away with it.
+        if (!on.press(e.clientX, e.clientY) && e.pointerType !== "touch") pressed.field?.focus({ preventScroll: true });
+      }
       pressed = null;
     }
     onFinger(e);
@@ -61,11 +76,10 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   /** On another control a key is for that one. The pressed button is the tool, which has the focus after a click; a person
    *  who came to it with Tab does press it. */
   const forControl = (e: KeyboardEvent) => !!(e.target as Element | null)?.closest?.("a, input, textarea, select, summary, [contenteditable], button:not([aria-pressed='true']), button:focus-visible");
-  let space = false;
   function onSpace(e: KeyboardEvent) {
     if (e.key !== " ") return;
     if (e.type === "keyup") { if (space) e.preventDefault(); letGo(); return; } // Firefox presses a button at the release
-    if (!space && (!ours() || down || forControl(e))) return;
+    if (!space && (!draws() || down || forControl(e))) return;
     e.preventDefault();
     if (space) return; // the key repeats
     space = true;
@@ -81,7 +95,7 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   function onFinger(e: PointerEvent) {
     if (e.pointerType !== "touch") return;
     const begins = e.type === "pointerdown";
-    if (begins ? !ours() : !fingers.has(e.pointerId)) return;
+    if (begins ? !draws() : !fingers.has(e.pointerId)) return;
     const before = pinching && fingers.size === 2 ? span() : null;
     if (begins || e.type === "pointermove") fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     else fingers.delete(e.pointerId);

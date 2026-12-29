@@ -279,7 +279,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   const gestures = createDrawingGestures(viewer, {
     cancelDrawing: () => annotator.cancelDrawing(),
     movesPicture: (on) => annotator.setDrawingEnabled(!on && drawing),
-    press: (x, y) => { const id = opts.numberAt?.(x, y) ?? markAt(x, y); if (id !== null) for (const l of selectL) l(id); },
+    press: (x, y) => { const id = opts.numberAt?.(x, y) ?? markAt(x, y); if (id !== null) for (const l of selectL) l(id); return id !== null; },
   });
   const handles = createOutlineHandles({
     element: viewer.canvas as HTMLElement,

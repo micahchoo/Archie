@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { drawBox } from './draw-box.js';
+import { openOwnedMap } from './owned-map.js';
 import { openOwnedOverview } from './owned-overview.js';
 import { persistedTargets } from './persisted-targets.js';
 import { expectStored } from './stored-text.js';
@@ -7,19 +8,6 @@ import { expectStored } from './stored-text.js';
 /** The place stored with a note. The list cannot show that a box lost it: it works the label out again from the pixels. */
 const storedPlace = async (page: import('@playwright/test').Page, comment: string) =>
   (await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes(comment))?.geo;
-
-async function openOwnedMap(page: import('@playwright/test').Page) {
-  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
-  await openOwnedOverview(page);
-  await page.getByRole('button', { name: 'Add media' }).first().click();
-  await page.getByText('A map', { exact: true }).click();
-  await page.locator('#mapName').fill('Map note probe');
-  await page.getByRole('button', { name: 'Greater London' }).click();
-  await page.locator('.dialog').getByRole('button', { name: 'Add to exhibit', exact: true }).click();
-  // Adding a map opens it. Its tile on the overview is on screen only until then.
-  await expect(page.getByRole('textbox', { name: 'Item name' })).toHaveValue('Map note probe', { timeout: 15000 });
-  await expect(page.getByRole('button', { name: 'Box', exact: true })).toBeVisible();
-}
 
 test('STU-ANN-015B map Outline note persists with geo region', async ({ page }) => {
   await openOwnedMap(page);
