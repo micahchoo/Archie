@@ -5,7 +5,7 @@
 // layer (sketched in publishToGitHub, browser-verified — not headless).
 
 import { planPush, localBlobShas, EMPTY_REMOTE_TREE, type RemoteTreeIndex } from "./push-delta.js";
-import { toBase64, type FileContent } from "./snapshot.js";
+import { isMediaName, toBase64, type FileContent } from "./snapshot.js";
 import type { ArchieMarker } from "./marker.js";
 import { OwnFiles, SITE_ENTRIES } from "./own-files.js";
 import { mapLimit } from "../concurrency.js";
@@ -289,8 +289,10 @@ export async function updateLeavesOnGitHub(target: GitHubTarget, history: Record
  *  named: they are somebody's own photos. */
 export interface RemovedEntry { name: string; folder: boolean; original?: true }
 /** `canBeMore`: `entries` can lack a file of a person's. GitHub did not list every file, or an older Archie made the site
- *  and nothing proves whose each file is. */
-export interface RemovedFromSite { entries: RemovedEntry[]; canBeMore: boolean }
+ *  and nothing proves whose each file is.
+ *  `media`: how many pictures, thumbnails, tiles and recordings of these exhibits are on the branch, so that the author
+ *  can hear how much is left to send. Absent when GitHub did not list every file. */
+export interface RemovedFromSite { entries: RemovedEntry[]; canBeMore: boolean; media?: number }
 
 const ORIGINALS = /^([^/]+\/assets-original)\/[^/]+$/;
 
@@ -338,7 +340,9 @@ export async function whatPublishRemoves(target: GitHubTarget, exhibitSlugs: rea
   if (entries.length === 0 && canBeMore) {
     throw new GitHubPublishError("Archie can't tell whether a person's files are in the folders of this site: an older Archie made it, or it is too large to list");
   }
-  return { entries, canBeMore };
+  const slugs = new Set(exhibitSlugs);
+  const media = staying.filter((path) => slugs.has(path.slice(0, path.indexOf("/"))) && isMediaName(path) && !ORIGINALS.test(path)).length;
+  return { entries, canBeMore, ...(all.truncated ? {} : { media }) };
 }
 /** `a/b/c.txt` → `a`, `a/b`. */
 const foldersOf = (path: string): string[] => path.split("/").slice(0, -1).map((_, i, names) => names.slice(0, i + 1).join("/"));

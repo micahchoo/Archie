@@ -961,7 +961,7 @@
   <PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close}>
     {#if !isNew}<p>{GITHUB_KEEPS_HIDDEN}{" "}{@render removeFromHistory()}</p>{/if}
   </PublishNotes>
-  <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
+  <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} oneByOne={!isTauriEnv} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
 {/snippet}
 
 <!-- The person comes back from GitHub to this window. -->

@@ -412,7 +412,7 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
     const written = Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")]));
     expect([...new Set(Object.keys(written).map((p) => p.split("/")[0]!))].sort()).toEqual([...SITE_ENTRIES, "a"].sort());
     await online({ ...written, CNAME: "x.org", "old-exhibit/index.html": "", "README.md": "" });
-    expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, entries: [{ name: "README.md", folder: false }, { name: "old-exhibit", folder: true }] });
+    expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, media: 0, entries: [{ name: "README.md", folder: false }, { name: "old-exhibit", folder: true }] });
   });
 
   /** GitHub with this site on the branch. `asked`: what was asked, in order. */
@@ -455,7 +455,7 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
 
   it("gives the original photos of an exhibit as one, though Archie put them there, and a person's file beside them by its path", async () => {
     await online({ ...await published({ getOriginal: async () => new Blob(["tif"]) }), "a/assets-original/mine.tif": "MINE" });
-    expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, entries: [
+    expect(await whatPublishRemoves(target, ["a"])).toEqual({ canBeMore: false, media: 1, entries: [
       { name: "a/assets-original", folder: true, original: true },
       { name: "a/assets-original/mine.tif", folder: false },
     ] });
@@ -490,6 +490,14 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
     await expect(names()).rejects.toThrow(/can't tell/);
   });
 
+  it("counts the pictures of the exhibits that stay, and says no number when GitHub cut the list", async () => {
+    const site = { ...await published({ getOriginal: async () => new Blob(["tif"]) }), "a/assets-thumb/scan é.jpg": "", "a/assets/film.mp4": "", "gone/assets/x.jpg": "", "_viewer/mine.png": "" };
+    await online(site);
+    expect((await whatPublishRemoves(target, ["a"])).media).toBe(3); // the picture, its thumbnail and the film
+    await online({ ...site, "z.txt": "MINE" }, { listed: (paths) => paths.slice(0, -1) });
+    expect(await whatPublishRemoves(target, ["a"])).not.toHaveProperty("media");
+  });
+
   it("throws when the list of Archie's files cannot be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await online({ ...await published(), "a/my-photo.txt": "MINE" }, { refuses: "archie-files.json" });
@@ -498,7 +506,7 @@ describe("whatPublishRemoves — what goes from the branch, asked before anythin
 
   it.each([404, 409])("has nothing to name when GitHub answers %i", async (status) => {
     stub([{ match: at, status }]);
-    expect(await whatPublishRemoves(target, ["a"])).toEqual({ entries: [], canBeMore: false });
+    expect(await whatPublishRemoves(target, ["a"])).toEqual({ entries: [], canBeMore: false, media: 0 });
   });
 
   it.each([{ status: 401 }, { status: 500 }, { json: { tree: [], truncated: true } }, { json: {} }])("throws when it could not look: %j", async (answer) => {

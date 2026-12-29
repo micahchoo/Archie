@@ -5,11 +5,11 @@
   // Prior art: Google Sites asks for the web address and who can see the site in its Publish box, before the
   // button (support.google.com/sites/answer/6372880).
   import type { Going } from "./publish-flows.svelte.js";
-  import { humanBytes, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
+  import { BROWSER_UPLOADS_THAT_FIT, humanBytes, uploadsOf, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
   import { FILES_LOSE } from "./export-surface.js";
   import QualityChoice from "./QualityChoice.svelte";
 
-  let { url, probe, tier, exhibitCount, branch = "gh-pages", isNew = false, going, unscaledSelectors = [], onselecttier }: {
+  let { url, probe, tier, exhibitCount, branch = "gh-pages", isNew = false, going, unscaledSelectors = [], oneByOne = false, onselecttier }: {
     url: string;
     /** Null while the library is being measured, or when that failed. */
     probe: ArchiveProbe | null;
@@ -20,10 +20,14 @@
     isNew?: boolean;
     /** What the publish takes away. Null: not known (yet), so the general warning stands. */
     going: Going | null;
+    /** A browser sends each file by itself, so GitHub can stop a large publish. The desktop app sends one pack. */
+    oneByOne?: boolean;
     unscaledSelectors?: { exhibitSlug: string; reason: string }[];
     onselecttier: (t: QualityTier) => void;
   } = $props();
   const SHOWN = 8;
+  /** What is on the branch now is not sent again. Not exact: with another quality than last time, all of it goes. */
+  const toSend = $derived(oneByOne && probe ? uploadsOf(probe.tiers[tier]) - (going?.media ?? 0) : 0);
 </script>
 
 <section class="before" aria-label="When you press Publish">
@@ -34,6 +38,9 @@
       {#if probe}
         {probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}, with the notes: {humanBytes(probe.tiers[tier].publishedBytes)}.
         <QualityChoice {probe} {tier} {unscaledSelectors} {onselecttier} />
+        {#if toSend > BROWSER_UPLOADS_THAT_FIT}
+          <p data-github-limit>{going?.media === undefined ? "A first publish to a place" : "This publish"} sends about {(Math.round(toSend / 10) * 10).toLocaleString()} files. GitHub takes only a limited number in a short time, so it may stop the publish part-way. Then nothing is published, and what is online stays as it is. Archie for desktop sends all files at once.</p>
+        {/if}
       {:else}
         All your exhibits, with their items and notes.
       {/if}
@@ -73,6 +80,7 @@
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   strong { color: var(--ink-paper-primary); }
   code { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-primary); }
+  p { margin: var(--space-2) 0 0; }
   ul { margin: var(--space-1) 0; padding-left: var(--space-4); }
   @media (max-width: 30rem) { dl { grid-template-columns: 1fr; gap: 0; } dd + dt { margin-top: var(--space-2); } }
 </style>

@@ -75,6 +75,12 @@ made, or in a very large one, it cannot always tell your files from its own: the
 screen says that there can be more, or you see the general warning. You see that
 warning also when GitHub gives no answer. You can still publish.
 
+In a browser, Archie sends each picture and each recording by itself. GitHub takes only
+a limited number of files in a short time. So with about 90 pictures or more to send, the
+screen says that GitHub may stop the publish part-way. Then nothing is published, and what
+is online stays as it is. Wait an hour and publish again. If GitHub stops it again, use Archie
+for desktop: it sends all files at once.
+
 A website never has your original photos, the files from before Archie turned them
 upright. An earlier Archie could add them. If your site has some, the list names their
 exhibits, and the next publish takes them off. Your library keeps them.
