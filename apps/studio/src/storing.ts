@@ -6,6 +6,7 @@
 // Prior art: a join lists its media before it copies them (JOIN_MEDIA_FILE in stopped-join.ts).
 import { isNotFound } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
+import { STORING_FILE } from "./asset-store.js";
 import { openLibraryId } from "./open-library.js";
 import { otherTabs } from "./open-tabs.js";
 import { residentProjectDir } from "./resident-store.js";
@@ -14,7 +15,6 @@ import { removeOwnMedia, type ObjectMeta } from "./store.js";
 import { isTauri } from "./tauri-fs.js";
 import { isInTheMiddle } from "./turns-on-demand.js";
 
-export const STORING_FILE = "storing.json";
 /** The files of one picture or recording, as its item will name them. */
 export interface Files { source: string; thumbnail?: string | undefined; provenance?: { originalName: string } | undefined }
 interface Coming extends Files { slug: string; id: string }
