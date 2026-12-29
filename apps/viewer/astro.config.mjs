@@ -41,6 +41,17 @@ export default defineConfig({
   vite: {
     plugins: [noDrawingCode],
     server: { strictPort: true },
+    build: {
+      // Without this Astro minifies for the newest browsers only: `@media (max-height: 480px)` becomes
+      // `(height <= 480px)`, which Safari before 16.4 drops, and vendor prefixes may go (Astro 7 upgrade guide, "vendor
+      // prefixes in production CSS"). These are the first browsers with container queries, which the layout needs.
+      cssTarget: ["chrome105", "edge105", "firefox110", "safari16", "ios16"],
+    },
+    environments: { client: { build: { rolldownOptions: { output: { codeSplitting: {
+      // What every page loads at its start is one file. Without this Rolldown makes 15 small ones of it, and one of them
+      // is found only after the others have arrived.
+      groups: [{ name: "start", tags: ["$initial"] }],
+    } } } } } },
     // The Svelte islands import fflate (zip.ts) / isomorphic-dompurify + snarkdown
     // (sanitize.ts) by bare name through the linked @render/* workspace packages.
     // These are declared as direct viewer deps (so pnpm symlinks them into the app

@@ -58,7 +58,8 @@ export default defineConfig({
     // here: element.spec.ts reads the committed files, which are the ones that ship, and `bundle:check` keeps them fresh.
     command: `pnpm build && pnpm exec vite build --config e2e/two-readers/vite.config.ts && pnpm exec astro preview --port ${PORT}`,
     cwd: VIEWER_DIR,
-    env: { SITE_BASE: "/viewer/" },
+    // Astro 7 detaches the server when a coding agent runs it. Playwright must own it, to stop it at the end.
+    env: { SITE_BASE: "/viewer/", ASTRO_PREVIEW_BACKGROUND: "0" },
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 420_000,

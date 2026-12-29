@@ -15,10 +15,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Astro 6 requires Node 22.12+. Check before starting either backend so a too-old
+# Astro 7 requires Node 22.23.4+. Check before starting either backend so a too-old
 # runtime cannot leave a partial dev stack or a misleading front door behind.
-if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)'; then
-  echo "Archie dev requires Node >=22.12.0 (found $(node -v))." >&2
+if ! node -e 'const [major, minor, patch] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && (minor > 23 || (minor === 23 && patch >= 4))) ? 0 : 1)'; then
+  echo "Archie dev requires Node >=22.23.4 (found $(node -v))." >&2
   exit 1
 fi
 
@@ -66,7 +66,9 @@ STUDIO_PID=$!
 
 echo "=== Viewer (Astro) → :4321 ==="
 # Explicit gen + astro: the sample tree must be baked BEFORE the server binds (stale-public gotcha).
-(cd "$ROOT/apps/viewer" && "${PKG_RUNNER[@]}" gen && SITE_BASE=/viewer/ "$ROOT/apps/viewer/node_modules/.bin/astro" dev --port 4321) &
+# ASTRO_DEV_BACKGROUND=0: when a coding agent runs this, Astro 7 would detach the server, and the
+# supervision below would take that for a crash and leave the server behind.
+(cd "$ROOT/apps/viewer" && "${PKG_RUNNER[@]}" gen && SITE_BASE=/viewer/ ASTRO_DEV_BACKGROUND=0 "$ROOT/apps/viewer/node_modules/.bin/astro" dev --port 4321) &
 VIEWER_PID=$!
 
 # Do not expose a proxy that routes into a failed backend. Wait for both servers before

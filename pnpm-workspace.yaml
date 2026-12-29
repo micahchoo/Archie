@@ -13,8 +13,6 @@ overrides:
   # patched domutils 4. Build-time only, through astro.
   svgo>css-select: '^7.0.0'
   svgo>css-what: '^8.1.0'
-  # astro 6 asks for sharp ^0.34.0. The viewer's own sharp is 0.35; keep one copy of libvips.
-  astro>sharp: '^0.35.6'
 allowBuilds:
   esbuild: true
   sharp: true
