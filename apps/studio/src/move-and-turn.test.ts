@@ -1,7 +1,7 @@
 // A picture is turned and its item, or its exhibit, moves (ADR-0031, ADR-0033), in both orders, over the real store in memory.
 // Only the drawing is not real.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClientId, canvasIdFor, type FsDirectory, type Move } from "@render/core";
+import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClientId, canvasIdFor, collectFiles, publishLibrary, workingToLibrary, type FsDirectory, type Move, type PublishOptions } from "@render/core";
 import type { BootLibraryDeps } from "./library-boot.js";
 import type { Moved } from "./move-content.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
@@ -144,6 +144,37 @@ it("the first picture of a turn goes at the next start, also when its exhibit ha
   expect(await stored()).toEqual({ at: "post", ...UPRIGHT });
   expect(await media("post")).toEqual(["scan-#.scan.png", "stays.png"]);
   expect(await read("turning.json")).toBeNull();
+});
+
+// The file name is what a list of details is matched by. A cast, because the item has the field only from the other branch on.
+it("a turn and a move, and the way back of both, keep the name that the file had on disk; no copy for others has it", async () => {
+  const FILE = "Brücke, 1. Mai.PNG";
+  const nameIt = JSON.parse((await read("library.json"))!) as { exhibits: { objects: object[] }[] };
+  Object.assign(nameIt.exhibits[0]!.objects[0]!, { fileName: FILE });
+  await put("library.json", JSON.stringify(nameIt));
+  const nameNow = async () => (JSON.parse((await read("library.json"))!) as { exhibits: { slug: string; objects: { id: string; fileName?: string }[] }[] }).exhibits.flatMap((e) => e.objects.flatMap((o) => (o.id === "scan" ? [e.slug, o.fileName] : [])));
+  const copy = async (more: PublishOptions) => {
+    const out = new MemoryFilesystem();
+    await publishLibrary(out, workingToLibrary(JSON.parse((await read("library.json"))!) as never), () => [], { baseUrl: BASE, getAsset: async () => new Blob(["x"]), ...more });
+    return JSON.stringify(await collectFiles(await out.root()));
+  };
+  const p = await page();
+  await p.open("a");
+  await p.turn("scan", 1);
+  expect(await nameNow()).toEqual(["a", FILE]);
+  const toB = await p.move(TO_B);
+  expect(await nameNow()).toEqual(["b", FILE]);
+  await p.open("b");
+  await p.turn("scan", 1);
+  expect(await nameNow()).toEqual(["b", FILE]);
+  expect(await copy({ presentOnly: true })).not.toContain(FILE);
+  await p.acts.at(-1)!.undo();
+  await p.back(toB);
+  expect(await nameNow()).toEqual(["a", FILE]);
+  await p.move(RENAME);
+  expect(await nameNow()).toEqual(["post", FILE]);
+  expect(await (await page()).start()).toBeNull(); // the next start ends the turns
+  expect(await nameNow()).toEqual(["post", FILE]);
 });
 
 /** A page that goes when this change of the store comes: nothing is written after it. */
