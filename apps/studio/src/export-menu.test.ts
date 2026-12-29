@@ -135,3 +135,11 @@ it("says which links lose their place in a copy of one exhibit", () => {
   const { body } = render(PublishNotes, { props: { toKnow: { ...nothingHidden, left: [{ text: "the mill", name: "Letters" }] } } });
   expect(words(body).trim()).toBe("1 link to an exhibit that is not in the copy becomes plain text.“the mill” in “Letters”");
 });
+it("says that the first page will be empty, and where to change that", () => {
+  const nothingHidden = { hidden: { items: [], links: [], sections: [], empty: [] }, named: [], same: [], twoVersions: null };
+  const said = (...unseen: { slug: string; title: string }[]) => words(render(PublishNotes, { props: { toKnow: { ...nothingHidden, unseen } } }).body).trim();
+  const letters = { slug: "letters", title: "Letters" };
+  expect(said(letters)).toBe("The first page shows no exhibit, because “Letters” is hidden from the public gallery. Visitors need the direct link to it. Open About");
+  expect(said(letters, { slug: "maps", title: "Maps" })).toBe("The first page shows no exhibit, because all 2 are hidden from the public gallery. Visitors need the direct links to them. You can change this on the About page of each exhibit.");
+  expect(said()).toBe("");
+});

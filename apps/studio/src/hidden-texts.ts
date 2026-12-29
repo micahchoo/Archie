@@ -50,6 +50,12 @@ export function emptyExhibitsText({ empty }: HiddenReport): string | null {
   const one = empty.length === 1;
   return `${some(empty.map((e) => `“${e.title}”`))} ${one ? "goes" : "go"} online without any item, because all of ${one ? "its" : "their"} items are hidden.`;
 }
+/** `unseen`: all the exhibits, when each is hidden from the public gallery. */
+export function emptyGalleryText(unseen: readonly { title: string }[]): string | null {
+  if (unseen.length === 0) return null;
+  const why = unseen.length === 1 ? `“${unseen[0]!.title}” is hidden from the public gallery. Visitors need the direct link to it.` : `all ${unseen.length} are hidden from the public gallery. Visitors need the direct links to them. You can change this on the About page of each exhibit.`;
+  return `The first page shows no exhibit, because ${why}`;
+}
 /** Beside a deposit, before it is made. */
 export function depositLeavesOutText({ items }: HiddenReport): string | null {
   return items.length === 0 ? null : `Archives show what they get, so your ${count(items.length, "hidden item")} ${items.length === 1 ? "is" : "are"} not in this copy.`;
