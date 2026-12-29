@@ -120,7 +120,7 @@ describe("the desktop reader", () => {
       let said: string | undefined;
       void HOME.readLiveTree().then(() => { said = "a library"; }, (e: Error) => { said = e.name; });
       while (said === undefined) { await new Promise((resolve) => setImmediate(resolve)); vi.advanceTimersByTime(250); }
-      expect(said).toBe("UnfinishedActError");
+      expect(said).toBe("StudioHasToFinishError");
     } finally { vi.useRealTimers(); }
   });
 
