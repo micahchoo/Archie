@@ -34,6 +34,9 @@ const isOther = (act: Step | OtherAct): act is OtherAct => "message" in act;
 /** Steps that Undo remembers. More than a visit has, and small in memory: a step refers to records of the log. */
 const DEFAULT_LIMIT = 500;
 
+/** By step: what brings its versions to the places of now, when it is not the same as then. */
+const placesOf = new WeakMap<Step, (note: AnnotationRecord) => AnnotationRecord>();
+
 const isGone = (heads: Heads): boolean => heads.every((h) => h.deleted);
 /** The version that a step wrote, or one that Undo or Redo wrote in its place: those keep its editor and its time. */
 const standsFor = (head: AnnotationRecord, wrote: AnnotationRecord): boolean =>
@@ -44,11 +47,14 @@ export interface UndoOptions {
   /** Called with each version that is about to be put back. The answer is what is stored: something that the version
    *  names can be gone by now. */
   asStored?: (note: AnnotationRecord) => AnnotationRecord;
+  /** Asked at each step. The answer brings a version of that time to its place of now (`AnnotationSession.relocate`). */
+  placesSince?: () => (note: AnnotationRecord) => AnnotationRecord;
 }
 
 export class AnnotationUndoManager {
   private readonly limit: number;
   private readonly asStored: (note: AnnotationRecord) => AnnotationRecord;
+  private readonly placesSince: UndoOptions["placesSince"];
   private pending: Map<LogicalId, { was: Heads; wrote: Heads }> = new Map();
   private isAside = false;
   /** The versions that were written through here. The others came with a colleague's log. */
@@ -62,6 +68,7 @@ export class AnnotationUndoManager {
   constructor(private readonly session: AnnotationSession, options: UndoOptions = {}) {
     this.limit = options.limit ?? DEFAULT_LIMIT;
     this.asStored = options.asStored ?? ((note) => note);
+    this.placesSince = options.placesSince;
   }
 
   // ── Changes: every one goes through here, not to the session directly ──
@@ -190,8 +197,9 @@ export class AnnotationUndoManager {
   /** Take back what is left of a step. Returns the step that this was, so to take that one back is to redo. */
   takeBack(step: Step): Step {
     const done = new Map<LogicalId, { was: Heads; wrote: Heads }>();
+    this.stamp(done);
     for (const [id, change] of step) {
-      const back = this.wayBack(id, change);
+      const back = this.wayBack(step, id, change);
       if (!back) continue;
       const wrote = back.to === "deleted"
         ? [this.session.deleteNote(id, back.from[0])]
@@ -205,12 +213,12 @@ export class AnnotationUndoManager {
 
   /** Is anything of the step there to take back? */
   isLeft(step: Step): boolean {
-    for (const [id, change] of step) if (this.wayBack(id, change)) return true;
+    for (const [id, change] of step) if (this.wayBack(step, id, change)) return true;
     return false;
   }
 
   private left(step: Step): LogicalId[] {
-    return [...step].flatMap(([id, change]) => (this.wayBack(id, change) ? [id] : []));
+    return [...step].flatMap(([id, change]) => (this.wayBack(step, id, change) ? [id] : []));
   }
 
   /** The live notes, straight from the session. */
@@ -219,7 +227,7 @@ export class AnnotationUndoManager {
     return this.session.notes();
   }
 
-  /** `importChanges` is the one change that does not come through here. Call this after it, or `notes()` reports it. */
+  /** `importChanges` and `relocate` are the changes that do not come through here. Call this after them, or `notes()` reports it. */
   resyncLog(): void {
     this.expectedRevision = this.session.revision.get();
   }
@@ -228,7 +236,8 @@ export class AnnotationUndoManager {
 
   /** Which versions to put in place of which, to take one change of one note back. Null when there is nothing to take
    *  back: somebody deleted the note since, or changed the same thing, or a colleague's text would go with the note. */
-  private wayBack(id: LogicalId, { was, wrote }: { was: Heads; wrote: Heads }): { from: Heads; to: Heads | "deleted" } | null {
+  private wayBack(step: Step, id: LogicalId, then: { was: Heads; wrote: Heads }): { from: Heads; to: Heads | "deleted" } | null {
+    const toNow = placesOf.get(step), was = toNow ? then.was.map(toNow) : then.was, wrote = toNow ? then.wrote.map(toNow) : then.wrote;
     const heads = this.session.conflictHeads(id);
     if (wrote.length > 1) {
       // An Undo had opened a conflict again. Settle it as before, but only if it is still that conflict.
@@ -255,6 +264,10 @@ export class AnnotationUndoManager {
     return sides.every((side) => side === now) ? null : { from, to: sides };
   }
 
+  private stamp(step: Step): void {
+    if (this.placesSince) placesOf.set(step, this.placesSince());
+  }
+
   /** O(versions of this note). */
   private othersWroteSince(id: LogicalId, wrote: AnnotationRecord): boolean {
     const versions = this.session.versionsOf(id);
@@ -275,6 +288,7 @@ export class AnnotationUndoManager {
     this.expectedRevision += 1; // each of the four changes appends one version
     const wrote = this.session.conflictHeads(id), before = this.pending.get(id)?.was ?? was;
     this.own.add(wrote[0]!.rev);
+    if (this.pending.size === 0) this.stamp(this.pending);
     if (isGone(before) && isGone(wrote)) this.pending.delete(id); // made and deleted in one step
     else this.pending.set(id, { was: before, wrote });
     if (!this.isAside) this.redos.length = 0;

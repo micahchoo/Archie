@@ -8,6 +8,7 @@ import { newSectionId } from "./section-edits.js";
 import { canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, sideNow, type SectionConflict, type SectionSide } from "./section-versions.js";
 import type { StructureSession } from "./structure-session.svelte.js";
 import type { Act } from "./undo-line.svelte.js";
+import { placesSince } from "./turned-places.js";
 import type { UndoWire } from "./undo-wire.js";
 
 export interface ReviewVersion {
@@ -107,15 +108,17 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
         id: copyId, title: v.title, objectId: v.objectId, ...(v.start !== undefined ? { start: v.start } : {}), ...(v.prose !== undefined ? { prose: v.prose } : {}),
       }));
       store.write([...now.slice(0, at + 1), ...added, ...now.slice(at + 1)]);
+      const since = placesSince();
       deps.offerUndo({
         message: () => (canReopen(deps.structure.openLog(slug) ?? [], id, kept) ? said : null),
         undo: () => {
           // What was written in a copy goes back into the version that it came from.
-          const others = copies.size === 0 ? heads.filter((h) => h !== kept) : [...copies].map(([copyId, v]) => {
+          const others = copies.size === 0 ? heads.filter((h) => h !== kept).map(since.section) : [...copies].map(([copyId, then]) => {
+            const v = since.section(then);
             const [copy, ...more] = headsOfId(deps.structure.openLog(slug) ?? [], copyId);
             return copy && more.length === 0 && !copy.deleted ? { ...sideNow(v, copy), order: v.order } : v;
           });
-          const again = deps.structure.change(slug, (log) => reopenSection(log, id, kept, others));
+          const again = deps.structure.change(slug, (log) => reopenSection(log, id, since.section(kept), others));
           if (again) store.write(again.filter((s) => !copies.has(s.id)));
         },
       });

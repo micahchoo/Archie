@@ -111,3 +111,30 @@ export function turnTarget(target: W3CTarget, width: number, height: number, qua
   if (unscalable !== undefined) return { value: target, unscalable };
   return { value: { ...target, selector: many ? turned.map((t) => t.value) : turned[0]!.value } satisfies W3CSpecificResource };
 }
+
+/** A picture as one copy of a library has it. `turned` counts quarters to the right since it came; absent = 0. */
+export interface TurnedPicture { width?: number; height?: number; turned?: 1 | 2 | 3 }
+
+/** `value` after `quarters` more to the right, 0 to 3. */
+function turnBy<T>(one: (value: T, width: number, height: number, quarter: Quarter) => ScaleOutcome<T>, first: T, { width = 0, height = 0 }: TurnedPicture, quarters: number): ScaleOutcome<T> {
+  const steps: Quarter[] = quarters === 3 ? [-1] : Array.from({ length: quarters }, () => 1);
+  let value = first, [w, h] = [width, height];
+  for (const quarter of steps) {
+    const next = one(value, w, h, quarter);
+    if (next.unscalable !== undefined) return { value: first, unscalable: next.unscalable };
+    value = next.value;
+    [w, h] = [h, w];
+  }
+  return (width && height) || value === first ? { value } : { value: first, unscalable: "the size of the picture is not known" };
+}
+
+/**
+ * For a join of two copies of a library, one of which turned a picture (ADR-0033). The caller takes the difference of
+ * `of` for the two items, 0 to 3, and brings each place that comes to the other side. `item` is the item that the place
+ * comes from. What cannot be turned comes back as it was, with `unscalable`, and is then in the wrong place.
+ */
+export const pictureTurns = {
+  of: (item: TurnedPicture): number => item.turned ?? 0,
+  target: (target: W3CTarget, item: TurnedPicture, quarters: number): ScaleOutcome<W3CTarget> => turnBy(turnTarget, target, item, quarters),
+  fragment: (value: string, item: TurnedPicture, quarters: number): ScaleOutcome<string> => turnBy(turnFragment, value, item, quarters),
+};
