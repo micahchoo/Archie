@@ -1,7 +1,7 @@
 // viewer.html of a published site, in a subfolder of a server: the page that publishing writes, and the reader's files.
 import { readFile } from "node:fs/promises";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { asLibraryId, fontsForPage } from "@render/core";
+import { asLibraryId, fontsForPage, readerFonts } from "@render/core";
 import { viewerShellHtml } from "../../../packages/render-core/src/publish/static-pages.js";
 import { FONTS, PACKAGE } from "./element.js";
 import { goOffline } from "./offline.js";
@@ -131,8 +131,18 @@ for (const [screen, device] of [["a phone", devices["Pixel 5"]], ["a desktop", {
   }
 }
 
+test("a font of the device is called before a text waits in it, on a page of Archie and not on a page of others", async () => {
+  const css = await readFile(`${FONTS}fonts.css`, "utf8"), called = (text: string) => [...text.matchAll(/::\w+\{font-family:([^}]*)\}/g)].flatMap((m) => m[1]!.replaceAll('"', "").split(",")).sort();
+  const ofTheDevice = [...css.matchAll(/@font-face\{font-family:"([^"]+ for \w+)"[^}]*src:local/g)].map((m) => m[1]!).sort();
+  expect(ofTheDevice.length).toBeGreaterThan(4);
+  expect(called(css)).toEqual(ofTheDevice);
+  expect(called(fontsForPage(css))).toEqual(ofTheDevice);
+  const forOthers = (await readerFonts(async (name) => new Uint8Array(await readFile(FONTS + name)).buffer)).get("fonts.css") as string;
+  expect(called(forOthers)).toEqual([]);
+});
+
 test("each font that a text waits in is declared, and has a place in a token", async () => {
   const css = await readFile(`${FONTS}fonts.css`, "utf8"), tokens = await readFile(new URL("../../../packages/render-core/src/tokens.css", import.meta.url), "utf8");
   const standIns = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!).sort();
-  expect(standIns(tokens.replace(/\/\*.*?\*\//gs, ""), /"([^"]+ for \w+)"/g)).toEqual(standIns(css, /font-family:"([^"]+ for \w+)"/g));
+  expect(standIns(tokens.replace(/\/\*.*?\*\//gs, ""), /"([^"]+ for \w+)"/g)).toEqual(standIns(css, /@font-face\{font-family:"([^"]+ for \w+)"/g));
 });

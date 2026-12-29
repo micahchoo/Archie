@@ -49,3 +49,11 @@
 @font-face{font-family:"Georgia for Text";size-adjust:101.7%;ascent-override:101.9%;descent-override:32.9%;line-gap-override:0%;src:local("Georgia"),local("Gelasio"),local("Gelasio Regular");unicode-range:U+20-7E,U+A0-17F,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122}
 @font-face{font-family:"Noto Serif for Text";size-adjust:93.4%;ascent-override:110.9%;descent-override:35.9%;line-gap-override:0%;src:local("Noto Serif"),local("Noto Serif Regular"),local("NotoSerif"),local("NotoSerif-Regular");unicode-range:U+20-7E,U+A0-17F,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122}
 @font-face{font-family:"Times for Text";size-adjust:111.6%;ascent-override:92.8%;descent-override:30%;line-gap-override:0%;src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Liberation Serif"),local("Tinos");unicode-range:U+20-7E,U+A0-17F,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122}
+/* Firefox begins no other font while one is on its way, so its text would wait in the system font and move. A letter that nobody
+   sees or hears calls the ones of the device first: they are there at once. It stands in the
+   page, before the texts: Firefox begins again when a stylesheet is added, and it lays out what is out of the flow later. Not in
+   the fonts.css of a published site, which pages of others use: reader-fonts.ts gives these rules only to viewer.html. */
+html::before,body::before,html::after{content:"a";display:block;height:0;overflow:hidden;visibility:hidden}
+html::before{font-family:"Arial for UI","Roboto for UI"}
+html::after{font-family:"Georgia for Text","Noto Serif for Text","Times for Text"}
+body::before{font-family:"Arial for Heading","Roboto for Heading"}
