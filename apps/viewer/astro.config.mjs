@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import svelte from "@astrojs/svelte";
+import { smallerOpenSeadragon } from "./openseadragon-parts.mjs";
 
 // Viewer = Astro + Svelte islands (ADR-0002 / Q-2). Static output -> GitHub Pages.
 // SITE_BASE env var overrides base for deploy contexts (e.g. "/Archie/viewer/").
@@ -39,7 +40,7 @@ export default defineConfig({
   // fail loudly instead.
   server: { port: 4321 },
   vite: {
-    plugins: [noDrawingCode],
+    plugins: [noDrawingCode, smallerOpenSeadragon],
     server: { strictPort: true },
     // For the dev server: the Svelte plugin leaves a package without Svelte code to Node, and Node cannot load the
     // TypeScript source of this one. The pages render the gallery on the server, so without this none of them opens.
