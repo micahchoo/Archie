@@ -55,8 +55,8 @@ async function publish(tier: QualityTier): Promise<MemoryFilesystem> {
 }
 
 it.each<[QualityTier, Record<string, string>]>([
-  ["archival", { "a/assets/o1-talk.mov": "film", "a/assets-thumb/o1-talk.mov.jpg": "poster" }],
-  ["web", { "a/assets/o1-talk.mp4": "CONVERTED(film)", "a/assets-thumb/o1-talk.mp4.jpg": "poster" }],
+  ["archival", { "a/assets/o1.mov": "film", "a/assets-thumb/o1.mov.jpg": "poster" }],
+  ["web", { "a/assets/o1.mp4": "CONVERTED(film)", "a/assets-thumb/o1.mp4.jpg": "poster" }],
 ])("a %s publish sends the poster as it is, under a picture's name", async (tier, expected) => {
   expect(await media(await publish(tier))).toEqual(expected);
   expect(h.converted).toEqual(tier === "web" ? ["film"] : []);
@@ -77,13 +77,13 @@ async function reopened(site: MemoryFilesystem): Promise<Record<string, string>>
 
 it.each<[string, (thumbs: FsDirectory) => Promise<void>]>([
   ["a published copy", async () => {}],
-  ["a copy from an older Archie", async (thumbs) => { await thumbs.remove("o1-talk.mp4.jpg"); await write(thumbs, "o1-talk.mp4", "poster"); }],
+  ["a copy from an older Archie", async (thumbs) => { await thumbs.remove("o1.mp4.jpg"); await write(thumbs, "o1.mp4", "poster"); }],
   // What an older desktop left at Web quality is not a picture.
-  ["a folder that has both", (thumbs) => write(thumbs, "o1-talk.mp4", "a video of one frame")],
+  ["a folder that has both", (thumbs) => write(thumbs, "o1.mp4", "a video of one frame")],
 ])("opening %s gives the video its poster", async (_name, change) => {
   const site = await publish("web");
   await change(await (await (await site.root()).getDirectory("a")).getDirectory("assets-thumb"));
-  expect(await reopened(site)).toEqual({ "assets/o1-talk.mp4": "CONVERTED(film)", "assets-thumb/o1-talk.mp4": "poster" });
+  expect(await reopened(site)).toEqual({ "assets/o1.mp4": "CONVERTED(film)", "assets-thumb/o1.mp4": "poster" });
 });
 
 it("opening a published copy leaves the thumbnail of a photo alone, whatever the photo is called", async () => {

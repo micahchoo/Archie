@@ -86,7 +86,7 @@ beforeEach(() => {
 describe.each(WAYS_OUT)("%s", (_name, make) => {
   it("has the item while it is shown, so this look can find it", async () => {
     const found = withSecret(await make(flowsFor(false)));
-    expect(found).toEqual(expect.arrayContaining(["plates/manifest.json", "plates/index.html", "search.json", "images.json", "plates/assets/SECRET-file.txt"]));
+    expect(found).toEqual(expect.arrayContaining(["plates/manifest.json", "plates/index.html", "search.json", "images.json", "plates/assets/SECRET-id"]));
   });
 
   it("never has the name that a file had on the author's disk, whether items are hidden or not", async () => {

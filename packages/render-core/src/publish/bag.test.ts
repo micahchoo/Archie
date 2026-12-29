@@ -68,7 +68,7 @@ describe("writeBag — the bag's structure (RFC 8493)", () => {
     const roots = files.filter((f) => !f.includes("/"));
     expect(roots).toEqual([BAG_INFO_NAME, BAGIT_TXT_NAME, FIXITY_MANIFEST_NAME, BAG_TAGMANIFEST_NAME].sort());
     expect(files.filter((f) => f.includes("/")).every((f) => f.startsWith(`${BAG_PAYLOAD_DIR}/`))).toBe(true);
-    expect(files).toContain("data/a/assets/f1r.jpg");
+    expect(files).toContain("data/a/assets/o1.jpg");
     expect(files).toContain("data/archie.json");
     expect(files).toContain(`data/${FIXITY_MANIFEST_NAME}`);
   });

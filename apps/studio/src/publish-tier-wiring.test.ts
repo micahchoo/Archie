@@ -177,36 +177,36 @@ describe("every asset path the published manifest cites RESOLVES to a file in th
     const files = await collectFiles(await fs.root());
 
     expect(citedAssetPaths(files)).toEqual([
-      `${SLUG}/assets-thumb/folio.webp`,
-      `${SLUG}/assets/folio.webp`,
-      `${SLUG}/assets/plate.webp`,
-      `${SLUG}/assets/talk.wav`, // audio: no encoder ships, so it keeps its own name — see below
+      `${SLUG}/assets-thumb/o1.webp`,
+      `${SLUG}/assets/o1.webp`,
+      `${SLUG}/assets/o2.webp`,
+      `${SLUG}/assets/o3.wav`, // audio: no encoder ships, so it keeps its own name — see below
     ]);
     // The reverse map worked: the store was asked for the STORED names, never the published ones.
     expect(h.assetReads.filter((r) => r.includes(".webp"))).toEqual([]);
     expect(h.assetReads).toContain(`${SLUG}/folio.tif`);
     // …and the bytes in the tree are the encoder's output, not a rename of the originals.
-    expect(textAt(files, `${SLUG}/assets/folio.webp`)).toBe("WEBP(RAW:folio.tif)");
-    expect(textAt(files, `${SLUG}/assets-thumb/folio.webp`)).toBe("WEBP(THUMB:folio.tif)");
+    expect(textAt(files, `${SLUG}/assets/o1.webp`)).toBe("WEBP(RAW:folio.tif)");
+    expect(textAt(files, `${SLUG}/assets-thumb/o1.webp`)).toBe("WEBP(THUMB:folio.tif)");
     // The manifest's declared format moved with the bytes.
     const manifest = JSON.parse(textAt(files, `${SLUG}/manifest.json`));
     const formats = JSON.stringify(manifest).match(/"format":"image\/tiff"/g) ?? [];
     expect(formats, "an image/tiff format survived into a web-tier manifest").toEqual([]);
   });
 
-  it("archival is byte-for-byte today's behaviour — original names, original bytes, no encode attempted", async () => {
+  it("archival is byte-for-byte the original — its ending, its bytes, no encode attempted", async () => {
     const flows = createPublishFlows(deps());
     flows.setTier("archival");
     const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
 
     expect(citedAssetPaths(files)).toEqual([
-      `${SLUG}/assets-thumb/folio.tif`,
-      `${SLUG}/assets/folio.tif`,
-      `${SLUG}/assets/plate.jpg`,
-      `${SLUG}/assets/talk.wav`,
+      `${SLUG}/assets-thumb/o1.tif`,
+      `${SLUG}/assets/o1.tif`,
+      `${SLUG}/assets/o2.jpg`,
+      `${SLUG}/assets/o3.wav`,
     ]);
-    expect(textAt(files, `${SLUG}/assets/folio.tif`)).toBe("RAW:folio.tif");
+    expect(textAt(files, `${SLUG}/assets/o1.tif`)).toBe("RAW:folio.tif");
     expect(h.encodeCalls, "the archival tier re-encoded something").toBe(0);
   });
 });
@@ -250,8 +250,8 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
 
     expect(h.bases, "the push reused the web-tier tree instead of re-projecting").toEqual([DEPLOYED, DEPLOYED]);
     const pushed = h.pushed!;
-    expect(Object.keys(pushed)).toContain(`${SLUG}/assets/folio.tif`);
-    expect(Object.keys(pushed), "a WEB-tier file reached an ARCHIVAL publish").not.toContain(`${SLUG}/assets/folio.webp`);
+    expect(Object.keys(pushed)).toContain(`${SLUG}/assets/o1.tif`);
+    expect(Object.keys(pushed), "a WEB-tier file reached an ARCHIVAL publish").not.toContain(`${SLUG}/assets/o1.webp`);
   });
 
   it("an UNCHANGED tier still reuses the warm tree — the key discriminates, it does not just disable the cache", async () => {
@@ -262,7 +262,7 @@ describe("the TIER is part of the projection cache key (Archie-4b0a, the sibling
 
     await flows.publish(TARGET);
     expect(h.bases, "the warm tree was not reused even though base AND tier were unchanged").toEqual([DEPLOYED]);
-    expect(Object.keys(h.pushed!)).toContain(`${SLUG}/assets/folio.webp`);
+    expect(Object.keys(h.pushed!)).toContain(`${SLUG}/assets/o1.webp`);
   });
 });
 
@@ -282,8 +282,8 @@ describe("a web-tier fallback is COUNTED and reaches the surface — never silen
     const files = await collectFiles(await fs.root());
     // 2 images that failed to encode + 1 audio with no encoder. The thumbnail of a failed image is not tried.
     expect(flows.tierFallbacks).toBe(3);
-    // The publish did not fail, and the archival bytes shipped in place of the encode, under their own name.
-    expect(textAt(files, `${SLUG}/assets/folio.tif`)).toBe("RAW:folio.tif");
+    // The publish did not fail, and the archival bytes shipped in place of the encode, with their own ending.
+    expect(textAt(files, `${SLUG}/assets/o1.tif`)).toBe("RAW:folio.tif");
   });
 
   it("an ARCHIVAL publish reports zero of both — the counters belong to the tier that ran", async () => {
@@ -342,17 +342,17 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     flows.setTier("web");
     const files = await collectFiles(await (await run(flows)).root());
 
-    expect(citedAssetPaths(files)).toEqual([`${SLUG}/assets-thumb/folio.tif`, `${SLUG}/assets/folio.tif`, `${SLUG}/assets/plate.webp`, `${SLUG}/assets/talk.wav`]);
+    expect(citedAssetPaths(files)).toEqual([`${SLUG}/assets-thumb/o1.tif`, `${SLUG}/assets/o1.tif`, `${SLUG}/assets/o2.webp`, `${SLUG}/assets/o3.wav`]);
     expect(citedAssetPaths(files).filter((p) => !(p in files))).toEqual([]);
-    expect(Object.entries(files).filter(([path, c]) => path.includes("folio.webp") || ("text" in c && c.text.includes("folio.webp"))).map(([path]) => path)).toEqual([]);
-    expect(textAt(files, `${SLUG}/assets/folio.tif`)).toBe("RAW:folio.tif");
-    expect(textAt(files, `${SLUG}/assets-thumb/folio.tif`)).toBe("THUMB:folio.tif");
+    expect(Object.entries(files).filter(([path, c]) => path.includes("o1.webp") || ("text" in c && c.text.includes("o1.webp"))).map(([path]) => path)).toEqual([]);
+    expect(textAt(files, `${SLUG}/assets/o1.tif`)).toBe("RAW:folio.tif");
+    expect(textAt(files, `${SLUG}/assets-thumb/o1.tif`)).toBe("THUMB:folio.tif");
     const { items } = JSON.parse(textAt(files, `${SLUG}/manifest.json`)) as { items: { width: number; height: number; items: { items: { body: { format: string } }[] }[] }[] };
     const [failed, good] = items.map((c) => [c.width, c.height, c.items[0]!.items[0]!.body.format]);
     expect(failed).toEqual([6000, 4000, "image/tiff"]);
     expect(good).toEqual([1200, 900, "image/webp"]);
     expect(publishedSelectors(files, "o1")).toEqual(["xywh=pixel:1200,800,600,400", `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`].sort());
-    expect(JSON.parse(textAt(files, "exhibits.json")).exhibits[0].cover).toBe(`${SLUG}/assets-thumb/folio.tif`);
+    expect(JSON.parse(textAt(files, "exhibits.json")).exhibits[0].cover).toBe(`${SLUG}/assets-thumb/o1.tif`);
   });
 
   it("a photo that could not be converted is reported as kept, and not as smaller", async () => {
@@ -423,7 +423,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     expect(flows.tier).toBe("archival");
     const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
-    expect(Object.keys(files)).toContain(`${SLUG}/assets/folio.tif`);
+    expect(Object.keys(files)).toContain(`${SLUG}/assets/o1.tif`);
     expect(h.encodeCalls).toBe(0);
   });
 });

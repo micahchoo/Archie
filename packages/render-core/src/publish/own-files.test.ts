@@ -142,11 +142,11 @@ describe.each(disks)("a person's own files, on %s", (_, disk) => {
   it("a file that a person put in the place of Archie's is replaced while Archie has one, and not deleted after", async () => {
     const fs = await disk();
     await publish(fs, lib(exhibit("a", [item(ONE), item(TWO)])), site);
-    await seedWritableFs(fs, { "a/index.html": "MY PAGE", [`a/assets/${TWO}-photo.jpg`]: "MY BETTER PICTURE" });
+    await seedWritableFs(fs, { "a/index.html": "MY PAGE", [`a/assets/${TWO}.jpg`]: "MY BETTER PICTURE" });
     const { unproven } = await publish(fs, lib(exhibit("a", [item(ONE)])), site);
     expect(await readText(fs, ["a", "index.html"])).toContain("Published with Archie"); // else it could show what they deleted here
-    await expectMine(fs, { [`a/assets/${TWO}-photo.jpg`]: "MY BETTER PICTURE" });
-    expect(unproven).toEqual([`a/assets/${TWO}-photo.jpg`]);
+    await expectMine(fs, { [`a/assets/${TWO}.jpg`]: "MY BETTER PICTURE" });
+    expect(unproven).toEqual([`a/assets/${TWO}.jpg`]);
   });
 });
 
@@ -158,7 +158,7 @@ describe("the list of Archie's own files", () => {
     // Those that come after it say themselves whose they are.
     expect(Object.keys(listed)).toEqual((await paths(fs)).filter((path) => !/_files\/|^archie(-files)?\.json$|^manifest-sha256/.test(path)));
     expect(listed["exhibits.json"]).toBe(new TextEncoder().encode((all["exhibits.json"] as { text: string }).text).length);
-    expect(tiles).toEqual({ [`a/${ONE}-photo.jpg_files/*.jpg`]: { 0: [0, 0], 1: [1, 0] } });
+    expect(tiles).toEqual({ [`a/${ONE}.jpg_files/*.jpg`]: { 0: [0, 0], 1: [1, 0] } });
     expect(exhibits).toEqual(["a"]);
     const sums = await readText(fs, ["manifest-sha256.txt"]);
     expect(sums.match(/archie-files\.json/g)).toHaveLength(1);
@@ -252,7 +252,7 @@ describe("a tree that an older Archie wrote", () => {
       expect(result.unproven.filter((path) => !(path in copies))).toEqual([]);
       await expectMine(fs, copies);
       expect((await paths(fs)).filter((path) => path.includes("part-1"))).toEqual([]); // the reader has another part now
-      const gone = base.presentOnly ? /\/assets-original\/(?!.* copy)/ : /^$/; // no website has an original now
+      const gone = base.presentOnly ? /\/(?:assets-original\/|(?:assets|assets-thumb)\/01KX\d+-|01KX\d+-[^/]*_files\/)(?!.* copy)/ : /^$/; // no website has an original now, or a stored name
       expect((await paths(fs)).filter((path) => gone.test(path))).toEqual([]);
       const { files: listed, tiles } = await list(fs), pictures = Object.keys(tiles).map((of) => of.slice(0, of.indexOf("*")));
       expect(Object.keys(tree).filter((path) => !/part-1|^archie\.json$/.test(path) && !gone.test(path) && !(path in listed) && !pictures.some((of) => path.startsWith(of)))).toEqual([]);
@@ -355,7 +355,7 @@ describe("a tree without a good list", () => {
   });
 
   it("a list with nonsense in it stops no write", async () => {
-    for (const nonsense of [{ tiles: { [`a/${ONE}-photo.jpg_files`]: { ext: "jpeg" }, [`a/${ONE}-photo.jpg_files/*.jpg`]: { 0: 7 } } }, { files: { "../x": 1, "a/index.html": "big", "a/b.txt": null } }, { files: null, tiles: 3, exhibits: [4, "..", null] }]) {
+    for (const nonsense of [{ tiles: { [`a/${ONE}-photo.jpg_files`]: { ext: "jpeg" }, [`a/${ONE}.jpg_files/*.jpg`]: { 0: 7 } } }, { files: { "../x": 1, "a/index.html": "big", "a/b.txt": null } }, { files: null, tiles: 3, exhibits: [4, "..", null] }]) {
       const fs = new MemoryFilesystem();
       await publish(fs, lib(exhibit("a", [item(ONE)])), site);
       await seedWritableFs(fs, { "archie-files.json": JSON.stringify({ ...await list(fs), ...nonsense }) });
@@ -393,7 +393,7 @@ describe("a site that is written again", () => {
   });
 
   it("says which files the person had changed, also after a write that stopped, and only once", async () => {
-    const fs = new MemoryFilesystem(), path = `a/assets/${ONE}-photo.jpg`;
+    const fs = new MemoryFilesystem(), path = `a/assets/${ONE}.jpg`;
     const again = (to: Filesystem) => publish(to, lib(exhibit("a", [item(ONE)])), site);
     await again(fs);
     await seedWritableFs(fs, { [path]: "MY BETTER PICTURE" });

@@ -70,6 +70,8 @@ describe("the library that visitors get", () => {
       [`[it](../a/index.html#note-${id})`, "it"],
       [`[it](https://me.example/a/annotations/${id}/v1)`, "it"],
       ["![the scan](https://me.example/a/assets/2.jpg) and more", "the scan and more"],
+      ["![the scan](https://me.example/a/assets/2.r1.webp) and more", "the scan and more"],
+      ["![a poster](https://me.example/a/assets-thumb/2.mp4.jpg) and more", "a poster and more"],
       ["![the scan](/a/assets-original/raw%20scan.tif)", "the scan"],
       ["[![small](https://me.example/a/assets-thumb/2.jpg)](https://other.example/)", "[small](https://other.example/)"],
       ["See https://me.example/site/#/a/o/2.", "See "],

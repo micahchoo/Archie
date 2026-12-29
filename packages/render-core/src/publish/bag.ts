@@ -155,6 +155,7 @@ export async function writeBag(
     ...publishOpts,
     ...(getStructure ? { getStructure: async (id, slug) => { const log = await getStructure(id, slug); return log && sectionsOf(slug, log); } } : {}),
     fixity: true,
+    neutralNames: true,
   });
   const published = result.fixity ?? [];
 

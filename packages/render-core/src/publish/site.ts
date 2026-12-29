@@ -52,6 +52,7 @@ import { SEARCH_FILE, buildSearchFile } from "./search-file.js";
 import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
 import { logFromPages, presentLog } from "./present-log.js";
 import { thumbFileName } from "./thumb-name.js";
+import { publicNames, STORED_NAMES, type PublicNames } from "./public-names.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
 import { OwnFiles, asDiskCompares } from "./own-files.js";
@@ -266,6 +267,9 @@ export interface PublishOptions {
    * ABSENT = the whole history is in the tree. Give that to the author, or to a person who works on the library.
    */
   presentOnly?: true;
+  /** Files get the public names of ADR-0034, not those of the store. {@link presentOnly} has it too. The callbacks above are
+   *  still asked by the stored name, and the report names a file by it. */
+  neutralNames?: true;
 }
 
 /** An answer of {@link PublishOptions.getAsset}: these bytes, and the object they are. */
@@ -665,18 +669,18 @@ async function storedSize(dir: FsDirectory, name: string): Promise<number> {
 /**
  * Copy the originals of an exhibit to `{slug}/assets-original/`, one at a time. `held` = those that are there
  * afterwards. `missing` = those that the source could not give; one that is there already stays.
- * An autosave leaves one that is there with the same size and end, as it does a picture (`leaveSame`).
+ * Both have the stored names. An autosave leaves one that is there with the same size and end, as it does a picture (`leaveSame`).
  */
-async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["exhibits"][number], getOriginal: NonNullable<PublishOptions["getOriginal"]>): Promise<{ held: Set<string>; missing: Set<string> }> {
+async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["exhibits"][number], getOriginal: NonNullable<PublishOptions["getOriginal"]>, called: PublicNames): Promise<{ held: Set<string>; missing: Set<string> }> {
   const held = new Set<string>(), missing = new Set<string>();
   const names = new Set(objects.flatMap((o) => o.originalName || []));
   if (names.size === 0) return { held, missing };
   const dir = await exDir.getDirectory("assets-original", { create: true });
   for (const name of names) {
-    const bytes = await getOriginal(slug, name);
+    const bytes = await getOriginal(slug, name), file = called.original(name);
     if (bytes) {
       try {
-        await writeFile(dir, name, bytes);
+        await writeFile(dir, file, bytes);
         held.add(name);
         continue;
       } catch (e) {
@@ -684,8 +688,8 @@ async function writeOriginals(exDir: FsDirectory, { slug, objects }: Library["ex
       }
     }
     missing.add(name);
-    if (await storedSize(dir, name) > 0) held.add(name);
-    else await removeIfExists(dir, name); // the write made the file before it failed
+    if (await storedSize(dir, file) > 0) held.add(name);
+    else await removeIfExists(dir, file); // the write made the file before it failed
   }
   return { held, missing };
 }
@@ -857,6 +861,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const missingOriginals: MissingAsset[] = [];
   const unscaledSelectors: UnscaledSelector[] = [];
   const danglingRefs: DanglingRef[] = [];
+  const namesOf = ({ objects }: Exhibit): PublicNames => (opts.presentOnly || opts.neutralNames ? publicNames(objects) : STORED_NAMES);
   const instead = new Map<AObject, AObject>(); // the objects that `getAsset` gave in place of the library's
 
   /** The viewer a page at `depth` links to: the tree's own when it carries one, else the hosted
@@ -876,6 +881,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     if (inc && !inc.exhibits.has(exhibit.slug)) return; // incremental: only dirty exhibits are (re)written
     const exDir = await root.getDirectory(exhibit.slug, { create: true });
     const again = known.has(exhibit.slug);
+    const names = namesOf(exhibit);
     let runAssets = !inc || inc.reassets.has(exhibit.slug); // rerun the expensive asset-copy + tiling passes?
 
     let manifestExhibit = exhibit;
@@ -950,8 +956,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           const { bytes, object } = "object" in got ? got : { bytes: got, object: o };
           if (object !== o) instead.set(o, object);
           const name = object.source.slice(ASSET_PREFIX.length);
-          await writeFile(assetsDir, name, bytes);
-          const next: AObject = { ...object, source: `${baseUrl}${exhibit.slug}/assets/${name}` };
+          const shown = names.asset(o, object);
+          await writeFile(assetsDir, shown, bytes);
+          const next: AObject = { ...object, source: `${baseUrl}${exhibit.slug}/assets/${shown}` };
           // DZI tiling (Q-9): if the app supplies a slicer and it returns a pyramid for this asset, write
           // the tiles to {slug}/{name}_files/… and stamp tileSource (filesPath → the published pyramid) so
           // the viewer deep-zooms from fast local tiles. `source` stays a fallback (mount prefers tileSource).
@@ -962,10 +969,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           // descriptors (a desktop-tiled store's `assets-tiles/…_files/`, a remote DZI service) do not
           // match the bare `/{name}_files` suffix (isOwnPyramid) and are left untouched.
           if (opts.tileObject && (!object.tileSource || isOwnPyramid(object.tileSource, name))) {
-            const filesDirName = `${name}_files`, at = `${exhibit.slug}/${filesDirName}`;
+            const filesDirName = `${shown}_files`, at = `${exhibit.slug}/${filesDirName}`;
             // By item and by path: another item can have had this path, and this item another picture.
             const had = opts.leaveSame || inc ? (await tilesBefore()).get(o.id) : undefined;
-            const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${name}`, at, had, object);
+            const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${shown}`, at, had, object);
             const sliced = stays ? null : await opts.tileObject(exhibit.slug, name, bytes, object);
             if (stays) next.tileSource = { ...had, filesPath: `${baseUrl}${at}` };
             else if (sliced && sliced.tiles.size > 0 && await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles)) {
@@ -983,7 +990,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (thumbDir && hasThumb(o)) {
             const tb = await opts.getThumbnail!(exhibit.slug, name);
             if (tb) {
-              const file = thumbFileName(name);
+              const file = thumbFileName(shown);
               await writeFile(thumbDir, file, tb);
               next.thumbnail = `${baseUrl}${exhibit.slug}/assets-thumb/${file}`;
             }
@@ -1014,15 +1021,14 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // The untouched files the author imported, for citation and for the author's own copy. The canvas shows the
     // display master, and only names this one.
     if (runAssets && opts.getOriginal) {
-      const { held, missing } = await writeOriginals(exDir, exhibit, opts.getOriginal);
+      const { held, missing } = await writeOriginals(exDir, exhibit, opts.getOriginal, names);
       originals = held;
       for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });
     }
     if (opts.presentOnly) manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map(({ turned: _forAJoin, ...o }) => o) };
     manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map((o) => {
-      if (o.originalName === undefined || originals.has(o.originalName)) return o;
-      const { originalName: _notHere, ...rest } = o;
-      return rest;
+      const { originalName, ...rest } = names.working(o); // one whose file is not in this copy still has a working address
+      return originalName !== undefined && originals.has(originalName) ? { ...rest, originalName: names.original(originalName) } : rest;
     }) };
     // Resolve in-body `archie:` cites in SECTION prose, on a COPY for the manifest: the in-memory working
     // model keeps its raw refs. The Range summary carries the REWRITTEN prose, so the authored text goes
@@ -1257,8 +1263,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // `../viewer.html` (Archie-e09d). Without a tree viewer this is `opts.viewerBase`, unchanged.
     await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}), ...(htmlReadings ? { readings: htmlReadings } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   });
-  const served: Library = instead.size === 0 ? library
-    : { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map((o) => instead.get(o) ?? o) })) };
+  const served: Library = { ...library, exhibits: library.exhibits.map((e) => { const names = namesOf(e); return { ...e, objects: e.objects.map((o) => names.working(o, instead.get(o))) }; }) };
   // After the exhibits, because a card's cover is an object's thumbnail. Stamp the Gallery source with the schema
   // version so it stays migratable. Keep the object for the generation hash (below) so the generation id is a pure
   // function of published content.
@@ -1359,7 +1364,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     leftExhibits = leftExhibits.filter((_, i) => isLeft[i]);
     await removeHistories(own, leftExhibits);
     await mapLimit(writtenAgain, PUBLISH_CONCURRENCY, async (exhibit) => {
-      const unread = missingAssets.flatMap((m) => (m.exhibitSlug === exhibit.slug ? m.name : []));
+      const { objects } = library.exhibits.find((e) => e.slug === exhibit.slug)!, names = publicNames(objects);
+      // Under both names: a site from before ADR-0034 has the picture under the stored one, and this can be the only copy.
+      const unread = missingAssets.flatMap((m) => (m.exhibitSlug === exhibit.slug ? [m.name, names.asset(objects.find((o) => o.id === m.objectId)!)] : []));
       await own.sweep(exhibit.slug, partOfSite(own.writtenIn(exhibit.slug), exhibit, baseUrl, unread));
     });
   }

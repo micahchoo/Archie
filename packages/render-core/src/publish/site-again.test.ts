@@ -53,7 +53,7 @@ describe("a website that is written again", () => {
   it("has only the tiles of the last write in a pyramid that it writes again", async () => {
     await publish(lib([photo]), full);
     await publish(lib([photo]), { ...full, tileObject: (async () => tiles("webp", 2)) as never });
-    expect((await paths()).filter((p) => p.includes("_files/"))).toEqual(["a/plate.jpg_files/0/0_0.webp", "a/plate.jpg_files/1/0_0.webp"]);
+    expect((await paths()).filter((p) => p.includes("_files/"))).toEqual(["a/o1.jpg_files/0/0_0.webp", "a/o1.jpg_files/1/0_0.webp"]);
   });
 
   it("clears the folder that an older Archie wrote, with its history", async () => {
@@ -85,8 +85,8 @@ describe("a website that is written again", () => {
     const { missingAssets } = await publish(lib([photo]), { ...web, getAsset: async () => null });
     expect(missingAssets).toHaveLength(1);
     const left = await paths();
-    expect(left).toEqual(expect.arrayContaining(["a/assets/plate.jpg", "a/plate.jpg_files/0/0_0.jpeg"]));
-    expect(left.filter((p) => p.includes("film"))).toEqual([]);
+    expect(left).toEqual(expect.arrayContaining(["a/assets/o1.jpg", "a/o1.jpg_files/0/0_0.jpeg"]));
+    expect(left.filter((p) => p.includes("o2"))).toEqual([]);
   });
 
   it("takes nothing away when the write stops half-way", async () => {
@@ -107,14 +107,14 @@ describe("a website that is written again", () => {
   });
 
   it("does not take a new file for an old one on a disk that ignores capitals", async () => {
-    // Such a disk keeps the first spelling of a name: the new `plate.jpg` is in the file `Plate.JPG`.
-    await publish(lib([item("o1", "Plate.JPG")]), full);
+    // Such a disk keeps the first spelling of a name: the new `plate.jpg` is in the file `Plate.jpg`.
+    await publish(lib([item("Plate", "x.jpg")]), full);
     const fold = (d: FsDirectory): FsDirectory => {
       const real = async (name: string) => { for await (const e of d.entries()) if (e.name.toLowerCase() === name.toLowerCase()) return e.name; return name; };
       return { getFile: async (n, o) => d.getFile(await real(n), o), getDirectory: async (n, o) => fold(await d.getDirectory(await real(n), o)), remove: async (n) => d.remove(await real(n)), entries: () => d.entries() };
     };
-    await publish(lib([item("o1", "plate.jpg")]), full, { root: async () => fold(await fs.root()) });
-    expect(await paths()).toContain("a/assets/Plate.JPG");
+    await publish(lib([item("plate", "x.jpg")]), full, { root: async () => fold(await fs.root()) });
+    expect(await paths()).toContain("a/assets/Plate.jpg");
   });
 });
 
