@@ -14,7 +14,7 @@ const put = (page: Page, folder: string, paths: string[]) => page.evaluate(async
   }
 }, [folder, paths] as const);
 /** The text of each file under `folder`, or its size when it is not the person's. */
-const files = (page: Page, folder: string) => page.evaluate(async (folder) => {
+const filesNow = (page: Page, folder: string) => page.evaluate(async (folder) => {
   const out: Record<string, string> = {};
   const walk = async (dir: any, at: string): Promise<void> => {
     for await (const [name, handle] of dir.entries()) {
@@ -25,6 +25,13 @@ const files = (page: Page, folder: string) => page.evaluate(async (folder) => {
   await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true }), "");
   return out;
 }, folder);
+/** Archie can replace a file between the moment that this finds it and the moment that it reads it: then look again. */
+const files = async (page: Page, folder: string): ReturnType<typeof filesNow> => {
+  for (let tries = 0; ; tries++) {
+    try { return await filesNow(page, folder); } catch (e) { if (tries === 20 || !/NotReadableError|NotFoundError/.test(String(e))) throw e; }
+    await page.waitForTimeout(50);
+  }
+};
 const expectMine = async (page: Page, folder: string, paths: string[]) => {
   const now = await files(page, folder);
   expect(Object.fromEntries(paths.map((path) => [path, now[path]]))).toEqual(Object.fromEntries(paths.map((path) => [path, `MINE ${path}`])));
