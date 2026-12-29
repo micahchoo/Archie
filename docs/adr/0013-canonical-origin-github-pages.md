@@ -28,6 +28,9 @@
   from the config; canonical-instance builds bake the expected origin and the running Viewer
   warns (console + quiet topbar badge) on `window.location.origin` mismatch — third-party
   publishes bake no canonical flag and skip the check.
+- **Amendment (2026-12-29):** no badge. Visitors saw it, could do nothing about it, and it was not true: links do work at
+  another address. The console says it to whoever deploys Archie, and Studio's publish window says what changes when a
+  published site moves.
 - **Consequences:** og:image (Archie-717d), sitemap (Archie-b4f2), ⑪ Change Discovery, and
   ⑭ oEmbed are unblocked and must all consume the single config source — none may hardcode.
   Old unfurl caches and third-party embeds break on any future domain move (accepted, per the

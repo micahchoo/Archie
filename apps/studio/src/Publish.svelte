@@ -983,6 +983,10 @@
     <p>Wait, then load the page again. GitHub needs a few minutes to build a site, and it can take 10.</p>
     <p>If it is still not there, open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>the Pages settings on GitHub</a>. Source must be <strong>Deploy from a branch</strong>, with <code>{branch}</code> and <code>/ (root)</code>.</p>
   </details>
+  <details class="tip">
+    <summary>If you move the site to another address</summary>
+    <p>Links to the new address work. But link previews and search engines may still name this address, because the files of the site have it in them.</p>
+  </details>
 {/snippet}
 {#snippet pagesOffStep(settings: string, branch: string, url: string)}
   Open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{branch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, url)}>{url}</a>.

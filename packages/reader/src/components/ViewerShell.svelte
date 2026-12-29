@@ -25,7 +25,7 @@
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
   import EmptyHall from "./EmptyHall.svelte";
 
-  let { host, home, given, onready, onownlibrary, siteAddressMismatch = false }: {
+  let { host, home, given, onready, onownlibrary }: {
     host: ReaderHost;
     /** The site's own libraries, for the reader that is the site's page. */
     home?: HomeLibrary;
@@ -35,8 +35,6 @@
     onready?: () => void;
     /** Whether this browser's own Studio library is in the gallery. Not told for a library from a link. */
     onownlibrary?: (here: boolean) => void;
-    /** The site is not at the address that it was published for. */
-    siteAddressMismatch?: boolean;
   } = $props();
   // svelte-ignore state_referenced_locally -- a reader has one host for its life
   const reader = provideReader(createReader(host, home));
@@ -427,13 +425,7 @@
   const showBar = $derived(phase === "probing" ? place.view === "exhibit" : phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
 </script>
 
-<!-- Origin-drift badge renders UNGATED (review r8): the worst drift case — the old host gone,
-     the library failing to load — is exactly when it must still surface. -->
 <div class="shell" class:whole={host.whole} bind:this={frame} use:reader.frame>
-{#if siteAddressMismatch}
-  <span class="drift" title="This site is loading from a different web address than the one it was published for, so share links and link previews won’t work. The exhibits still read fine here; whoever published this site can fix the links by publishing again from its current address.">Site address mismatch</span>
-{/if}
-
 {#if showBar}
   <!-- The one bar: where the visitor is, the pages of the exhibit, and what can be done from anywhere in it. -->
   <div class="topbar" class:on-paper={place.view !== "exhibit"} class:in-item={!!bar?.up}>
@@ -610,19 +602,6 @@
 
   .unavailable { display: grid; min-height: 100%; }
 
-  .drift {
-    /* DOCKED (2026-07-26) — the FIRST row of the shell, above the bar. Its whole history is a tour of
-       corners it had to be evicted from for stealing someone's click (top-right = the bar's "Open
-       another library"; bottom-right = the sidebar object nav). A persistent alert about a broken
-       config has no business floating over a reading surface at all; it gets a strip. */
-    flex: none; align-self: center;
-    margin-top: var(--space-2); padding: 4px var(--space-2);
-    font-family: var(--font-ui), sans-serif; font-size: var(--text-ui-xs); font-weight: 500;
-    color: var(--semantic-error);
-    border: 1px solid var(--border-canvas-emphasis);
-    border-radius: var(--radius-sm);
-    background: var(--surface-canvas-raised);
-  }
   /* The gallery's ground is the paper's, and the links on it take the ink that is tuned for it. */
   .topbar.on-paper .open-another { color: var(--accent-2-paper); }
   .topbar.on-paper .open-another:hover { color: var(--accent-2-paper-hover); }

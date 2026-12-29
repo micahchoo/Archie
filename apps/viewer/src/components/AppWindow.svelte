@@ -7,18 +7,13 @@
   import { HOME } from "../home-library.js";
   import ViewerShell from "@render/reader/ViewerShell.svelte";
 
-  // Origin-drift observability (ADR-0013): canonical builds bake the expected origin
-  // (PUBLIC_CANONICAL_ORIGIN, set only by build-gh-pages.sh); if this build serves from anywhere
-  // else, the config and the deploy have drifted — every minted ?src=/og/sitemap URL is breaking.
-  // Third-party publishes don't bake the var and never see this.
-  // Passed by ViewerApp.astro's frontmatter (where build-time env exists) — Vite does not
-  // define-replace import.meta.env.PUBLIC_* inside client islands, so a prop carries it.
+  // The build of Archie's own site knows its address (ADR-0013; PUBLIC_CANONICAL_ORIGIN, set by build-gh-pages.sh). Said
+  // in the console, for whoever deploys it: a visitor can do nothing about it, and what they open and share works.
+  // A prop from ViewerApp.astro, because Vite does not put import.meta.env.PUBLIC_* into client islands.
   let { expectedBase }: { expectedBase?: string | undefined } = $props();
-  let siteAddressMismatch = $state(false);
   onMount(() => {
     if (expectedBase && !location.href.startsWith(expectedBase)) {
-      siteAddressMismatch = true;
-      console.warn(`Archie: this canonical build expects to serve at ${expectedBase} but is at ${location.href} — minted absolute URLs (share links, og:image, sitemap) are broken. Update archie.config.json and redeploy.`);
+      console.warn(`Archie: this site was built for ${expectedBase} and is at ${location.href}. Links work here, but link previews, the sitemap and search engines may still name the old address. Change archie.config.json and deploy again.`);
     }
   });
 
@@ -26,7 +21,7 @@
   const onready = () => { window.dispatchEvent(new Event("archie:viewer-ready")); };
 </script>
 
-<div class="window"><ViewerShell host={hashHost()} home={HOME} {onready} onownlibrary={rememberOwnLibrary} {siteAddressMismatch} /></div>
+<div class="window"><ViewerShell host={hashHost()} home={HOME} {onready} onownlibrary={rememberOwnLibrary} /></div>
 
 <style>
   .window { height: 100dvh; }
