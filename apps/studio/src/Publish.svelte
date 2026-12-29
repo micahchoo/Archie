@@ -45,7 +45,7 @@
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
-  import { changedText, inTheWayText, leftExhibitsText, olderSiteText, takenFoldersText, unprovenText } from "./folder-texts.js";
+  import { changedText, inTheWayText, leftExhibitsText, likeSiteText, olderSiteText, takenFoldersText, unprovenText } from "./folder-texts.js";
   import { SINGLE_FILE_MAX_BYTES, SINGLE_FILE_MAX_OPEN_BYTES, type SelfContainedResult } from "./publish-flows.svelte.js";
   import {
     BUCKET_CORS_NOTE, DEPOSIT_HOLDS, singleFileTooLargeText, RCLONE_REMOTE_PLACEHOLDER,
@@ -69,7 +69,7 @@
   import ZipExportFields from "./ZipExportFields.svelte";
   import ZipForVisitors from "./ZipForVisitors.svelte";
   import PublishNotes from "./PublishNotes.svelte";
-  import { GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
+  import { GITHUB_KEEPS_HIDDEN, GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
   import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
@@ -134,7 +134,7 @@
     incompleteCanvases = [],
     corruptLogs = [],
     missingAssets = [],
-    leftExhibits = [], taken = [], inTheWay = [], changed = [], unproven = [], olderSite = null,
+    leftExhibits = [], taken = [], inTheWay = [], changed = [], unproven = [], olderSite = null, likeSite = null,
     missingOriginals = [],
     placeDoubts = [],
     tierFallbackReasons = {},
@@ -238,7 +238,7 @@
     missingAssets?: MissingAsset[];
     leftExhibits?: LeftExhibit[];
     /** Exhibits and files that are not in the folder, and files of Archie's directories that it cannot prove to be its own. */
-    taken?: LeftExhibit[]; inTheWay?: string[]; changed?: string[]; unproven?: string[]; olderSite?: string | null;
+    taken?: LeftExhibit[]; inTheWay?: string[]; changed?: string[]; unproven?: string[]; olderSite?: string | null; likeSite?: string | null;
     /** Original photos that the last working copy was asked to carry, and that could not be read. */
     missingOriginals?: MissingAsset[];
     /** Files of the last publish or export that may still hold private data. */
@@ -810,15 +810,17 @@
   {#if unproven.length > 0}<div class="broken" role="status" data-unproven><p class="b-sub">{unprovenText(unproven, before)}</p>{@render allNames(unproven)}</div>{/if}
   {#if changed.length > 0}<div class="broken" role="status" data-changed><p class="b-sub">{changedText(changed)}</p>{@render allNames(changed)}</div>{/if}
   {#if olderSite}<div class="broken" role="status" data-older-site><p class="b-sub">{olderSiteText(olderSite)}</p></div>{/if}
+  {#if likeSite}<div class="broken" role="status" data-like-site><p class="b-sub">{likeSiteText(likeSite)}</p></div>{/if}
 {/snippet}
 <!-- Archie does not change the Git history of a person's repository (ADR-0028), so it says what stays there. -->
+{#snippet removeFromHistory()}<a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove it</a>{/snippet}
 {#snippet historyNotice()}
   {#if machine.historyGone}
     <div class="broken" role="status" data-history-gone>
-      <p class="b-sub">Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public. {#if toKnow?.hidden.items.length}{GITHUB_KEEPS_OLD}{" "}{/if}<a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove them</a></p>
+      <p class="b-sub">What this publish took off your site, such as {toKnow?.hidden.items.length ? "a hidden item, " : ""}a note or an earlier version, is still in the repository's history on GitHub. Anyone can read it there if the repository is public. {@render removeFromHistory()}</p>
     </div>
   {:else if machine.olderFiles}
-    <p class="line muted" data-older-files>{toKnow?.hidden.items.length ? GITHUB_KEEPS_OLD : "GitHub keeps the older version of what you changed in the repository's history."} <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove it</a></p>
+    <p class="line muted" data-older-files>{toKnow?.hidden.items.length ? GITHUB_KEEPS_OLD : "GitHub keeps the older version of what you changed in the repository's history."} {@render removeFromHistory()}</p>
   {/if}
 {/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
@@ -941,12 +943,14 @@
 {#snippet pagesOffStep(settings: string, branch: string, url: string)}
   Open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{branch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, url)}>{url}</a>.
 {/snippet}
-{#snippet visitorNotes()}<PublishNotes {toKnow} {onreview} />{/snippet}
+{#snippet visitorNotes()}<PublishNotes {toKnow} {onreview} onleave={close} />{/snippet}
 {#snippet aboutToken()}
   <p class="line">An <strong>access token</strong> is a long code that GitHub makes for you. It works like the key to one room: with it Archie can put your site in this repository, and you never give Archie your GitHub password.</p>
 {/snippet}
 {#snippet beforePublish(url: string, isNew: boolean, branch = "gh-pages")}
-  <PublishNotes {toKnow} {onreview} />
+  <PublishNotes {toKnow} {onreview} onleave={close}>
+    {#if !isNew}<p>{GITHUB_KEEPS_HIDDEN}{" "}{@render removeFromHistory()}</p>{/if}
+  </PublishNotes>
   <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
 {/snippet}
 
@@ -1048,7 +1052,7 @@
       {#if zipIsFor === "visitors"}
         <DialogHead title="Make a file for visitors" onback={() => (menuPhase = "export")} onclose={close} />
         <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe}: about {humanBytes(probe.tiers[tier].zipBytes)} for the whole library{/if}.</p>
-        <PublishNotes {toKnow} {onreview} />
+        <PublishNotes {toKnow} {onreview} onleave={close} />
       {:else}
         <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
         <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
@@ -1125,6 +1129,7 @@
         {@render keptNotice()}
         {@render placeNotice()}
         <p class="line"><strong>It is not online yet.</strong> To put it online, upload the whole folder to a web host: a company or a person that keeps websites. If somebody helps you with a website, give them this folder.</p>
+        <p class="line">Is an older version of this site on the web host? Delete it there first. An upload over it leaves old files online, also of what you hid or deleted since.</p>
         <p class="line">Re-publish here any time — Archie rewrites the site in place.</p>
         <details class="tip">
           <summary>Look at the folder on this computer first</summary>

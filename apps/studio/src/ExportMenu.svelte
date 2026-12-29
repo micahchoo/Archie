@@ -98,7 +98,7 @@
 {#if purpose !== "keep"}
   <div class="rows" data-purpose="give">
     {#if !purpose}<h3>To give to somebody</h3>{/if}
-    <PublishNotes {toKnow} {onreview} />
+    <PublishNotes {toKnow} among {onreview} onleave={onclose} />
     {#if onsinglefile}
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
         <span class="x-title">Send it to somebody to read: one <code>.html</code> file</span>

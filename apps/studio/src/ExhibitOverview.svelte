@@ -28,7 +28,7 @@
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
   import { sectionUse } from "./section-use.js";
-  import { HIDE, IS_HIDDEN, SHOW, hiddenAct, hidePatches } from "./hidden-items.js";
+  import { HIDE, IS_HIDDEN, SHOW, hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
   import Menu, { type MenuAct } from "./Menu.svelte";
   import CollectionBar from "./CollectionBar.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -440,7 +440,7 @@
 
   function hide(on: boolean) {
     const change = selected.filter((o) => !!o.hidden !== on);
-    onbulkdetails?.(hidePatches(change.map((o) => o.id), on), hiddenAct(change.map((o) => o.label), on));
+    onbulkdetails?.(hidePatches(change.map((o) => o.id), on), hiddenAct(change.map((o) => o.label), on, on ? namedAfterHidden({ slug, title, objects, sections }, change.map((o) => o.id)) : null));
   }
   /** What is done to many items less often than a tag. */
   const moreActs = $derived<MenuAct[]>([

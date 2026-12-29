@@ -27,6 +27,9 @@ export interface ArchieMarker {
   history?: "present";
   /** When this website was published (ISO 8601), for the year in a citation. Absent: not known, or no website. */
   publishedAt?: string;
+  /** The library that this is a copy of, as the Studio that wrote it calls it: a random name. Two libraries can have the
+   *  same item ids, because a kept example keeps those of the example. */
+  library?: string;
   /** The list of the files that this Archie wrote (publish/own-files.ts). Absent: one that makes no list wrote last. */
   files?: string;
 }

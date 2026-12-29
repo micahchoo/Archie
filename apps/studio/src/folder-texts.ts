@@ -34,4 +34,7 @@ export const changedText = (paths: readonly string[], folder?: string): string =
   `${folder ? `In the folder “${folder}” you` : "You"} had changed ${someOf(paths)}. Archie wrote ${paths.length === 1 ? "it" : "them"} again, because an old file can show what you deleted. To keep your version of a picture, add it to your library.`;
 /** The site went into a new folder, and the one of an older Archie is still beside it. */
 export const olderSiteText = (folder: string): string =>
-  `The older website in “${folder}” is still there, and it may still have notes that you deleted. Do not put that folder online.`;
+  `The older website in “${folder}” is still there, and it may still have what you deleted or hid. Do not put that folder online.`;
+/** The chosen folder is a website with the same items, and nothing says whose. Two people who kept one example have that. */
+export const likeSiteText = (folder: string): string =>
+  `“${folder}” already has a website with some of the same items, and Archie can't tell if it is yours. So it stays as it was, and the new website is in a folder inside it. If the old one is yours, it can still show what you deleted or hid: put only the new folder online.`;
