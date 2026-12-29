@@ -99,6 +99,11 @@
   .tool { font-weight: 600; }
   /* In the hand. The darker amber carries the light text at AA. */
   .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); }
+  /* The system's colours make a transparent line visible, so each tool would look like the one in the hand. */
+  @media (forced-colors: active) {
+    button { border-color: Canvas; }
+    .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; outline-color: CanvasText; }
+  }
   .outlining :is(.whole, .zoom) { display: none; } /* how an outline ends takes more words */
   /* A basis, or a long text would go to a line of its own while there is room beside the tools. */
   .say { flex: 1 1 8rem; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); font-size: var(--text-ui-sm); line-height: 1.3; } /* two lines have room in the row */
