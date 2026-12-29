@@ -315,6 +315,7 @@
   .quiet { min-height: 32px; font-size: var(--text-ui-sm); }
 
   .notes-head { position: sticky; top: 0; z-index: 2; margin: 0 calc(-1 * var(--panel-inset)); padding: 0 var(--panel-inset); background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
+  :global(.low) .notes-head { position: static; }
   .head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 40px; }
   .who { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .who select { min-height: 28px; font: inherit; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
