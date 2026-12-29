@@ -102,6 +102,31 @@ test("a linked library, which saves itself", async ({ page }) => {
   expect(Object.keys(await files(page, "linked")).filter((path) => path.startsWith("old-mill/")).sort()).toEqual(inEach("old-mill").sort());
 });
 
+test("an exhibit gets another address: its old folder goes, but the person's own files stay in it and are named", async ({ page }) => {
+  test.setTimeout(120_000);
+  await choose(page, "linked");
+  const has = (path: string) => expect.poll(async () => path in await files(page, "linked"), { timeout: 20_000 });
+  await page.goto("/studio/");
+  await createLocalArticle(page, "Old mill");
+  await page.keyboard.press("Control+s");
+  await has(".archie-mirror.json").toBe(true);
+  await expect(page.getByText(/Saved · folder/)).toBeVisible({ timeout: 20_000 });
+  const mine = ["old-mill/assets/my-own.pdf", "old-mill/plan.txt"];
+  await put(page, "linked", mine);
+  await page.goto("/studio/#/old-mill/about");
+  const address = page.getByRole("textbox", { name: "Address" });
+  await address.fill("mill");
+  await address.press("Enter");
+  await expect(page).toHaveURL(/#\/mill\/about$/);
+  await has("mill/manifest.json").toBe(true);
+  await has("old-mill/manifest.json").toBe(false);
+  await expectMine(page, "linked", mine);
+  expect(Object.keys(await files(page, "linked")).filter((path) => path.startsWith("old-mill/")).sort()).toEqual(mine);
+  await page.getByRole("button", { name: /Exhibits/ }).first().click();
+  await expect(page.getByText(/old-mill\/assets\/my-own\.pdf/).first()).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/folder-stays.png` });
+});
+
 test("the person makes the folder while the exhibit waits: it is not saved there, and Archie says what to do", async ({ page }) => {
   test.setTimeout(120_000);
   await choose(page, "linked");

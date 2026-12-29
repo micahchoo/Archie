@@ -450,7 +450,7 @@
   /** What is done to many items less often than a tag. */
   const moreActs = $derived<MenuAct[]>([
     { label: "Rights…", run: () => (bulkRightsOpen = true), disabled: !canWrite },
-    ...(onmoveitems ? [{ label: "Move to…", run: onmoveitems, disabled: !canWrite }] : []),
+    ...(onmoveitems ? [{ label: "Move to another exhibit…", run: onmoveitems, disabled: !canWrite }] : []),
     ...(selected.every((o) => o.hidden) ? [] : [{ label: HIDE, run: () => hide(true), disabled: !canWrite }]),
     ...(selected.some((o) => o.hidden) ? [{ label: SHOW, run: () => hide(false), disabled: !canWrite }] : []),
   ]);

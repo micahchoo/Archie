@@ -91,7 +91,7 @@ async function choose(page: Page, items: number | "all") {
   if (items === "all") await page.getByRole("button", { name: /^Select all/ }).click();
   else await page.locator("[data-plate-id]").nth(items).click();
   await page.getByRole("button", { name: "More for the selected items" }).click();
-  await page.getByRole("menuitem", { name: "Move to…" }).click();
+  await page.getByRole("menuitem", { name: "Move to another exhibit…" }).click();
 }
 
 test("one item goes to a new exhibit with its notes, and Undo takes the new exhibit away again", async ({ page }) => {
