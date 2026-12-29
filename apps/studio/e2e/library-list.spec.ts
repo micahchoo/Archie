@@ -24,6 +24,15 @@ async function threeExhibits(page: Page, info: TestInfo) {
   await expect(tiles(page).first()).toBeVisible();
 }
 
+async function otherTabTakesOver(page: Page) {
+  const other = await page.context().newPage(), take = other.getByRole("button", { name: "Take over editing" });
+  await other.goto("/studio/");
+  await take.click();
+  await expect(take).toHaveCount(0);
+  await page.bringToFront();
+  await expect(page.getByText("You can only read here.")).toBeVisible();
+}
+
 /** Of each own exhibit: its title, and of its items the title and the tags, from library.json. */
 const stored = (page: Page) => readStored(() => page.evaluate(async (folders) => {
   const root = await navigator.storage.getDirectory(), project = await root.getDirectoryHandle("archie-demo-project");
@@ -42,12 +51,12 @@ test("one list changes the items of three exhibits, and one Undo takes it back",
   const dialog = page.getByRole("dialog", { name: "Import metadata" });
   const take = (csv: string) => dialog.locator("input[type=file]").setInputFiles({ name: "all.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await take("File name,Title\nIMG_0001.jpg,Which?\n");
-  await expect(dialog.getByText("1 row can mean more than one item: add a column with the name of the exhibit.")).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText("Left out 1 row: it can mean more than one item. Add a column with the name of the exhibit.")).toBeInViewport({ ratio: 1 });
   await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "Use another list" }).click();
   await take("Folder,File name,Title\n1961 Choir,IMG_0001.jpg,The choir\n1922 First Communion,IMG_0001.jpg,The communion\n1979 Fair,IMG_0001.jpg,The fair\n1999 Fete,IMG_0001.jpg,The fete\n");
   await expect(dialog.getByText("3 items in 3 exhibits change")).toBeVisible();
-  await expect(dialog.getByText("1 row is about “1999 Fete”, and no exhibit here has that name.")).toBeVisible();
+  await expect(dialog.getByText("Left out 1 row: it is about another exhibit or folder: “1999 Fete”.")).toBeInViewport({ ratio: 1 });
   for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await expect(dialog.getByText("Matched on Folder and File name together.")).toBeInViewport({ ratio: 1 });
@@ -91,4 +100,69 @@ test("items of two searches get one tag, and one Undo takes it back", async ({ p
   await expect.poll(() => stored(page)).toEqual({ "1922 First Communion": "Communion · water · people", "1961 Choir": "Choir at sea · water · people", "1979 Fair": "Fair" });
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(() => stored(page)).toEqual({ "1922 First Communion": "Communion", "1961 Choir": "Choir at sea · water", "1979 Fair": "Fair" });
+});
+
+test("a tag that was changed by hand stays after Undo, the rest of the item goes back, and the line says so", async ({ page }, info) => {
+  await threeExhibits(page, info);
+  await page.getByRole("button", { name: "Import metadata…" }).click();
+  const list = page.getByRole("dialog", { name: "Import metadata" });
+  await list.locator("input[type=file]").setInputFiles({ name: "all.csv", mimeType: "text/csv", buffer: Buffer.from("Folder,File name,Title,Date,Tags\n1961 Choir,IMG_0001.jpg,Choir at sea,1961,water; people\n1979 Fair,IMG_0001.jpg,The fair,1979,people\n") });
+  await list.getByRole("button", { name: "Import 2 items" }).click();
+
+  await page.getByRole("button", { name: /^Exhibits \d/ }).click();
+  await page.getByRole("button", { name: /^1961 Choir/ }).first().click();
+  await page.getByRole("button", { name: /^Details — Choir at sea/ }).click();
+  await page.getByRole("tab", { name: /Metadata/ }).click();
+  const values = page.getByRole("tabpanel").locator("input:visible, textarea:visible");
+  await expect(values.nth(2)).toHaveValue("people");
+  await values.nth(2).fill("singers");
+  await values.nth(2).press("Tab");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Exhibits", exact: true }).first().click();
+  await page.getByRole("button", { name: /^All items/ }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("“Choir at sea” keeps what you changed later.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await shot(page, "undo-kept");
+  await expect.poll(() => stored(page)).toEqual({ "1922 First Communion": "IMG_0001", "1961 Choir": "IMG_0001 · singers", "1979 Fair": "IMG_0001" });
+});
+
+test("a window that is open while another tab takes over changes nothing, says so and stays", async ({ page }, info) => {
+  await threeExhibits(page, info);
+  const before = await stored(page), dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Import metadata…" }).click();
+  await dialog.locator("input[type=file]").setInputFiles({ name: "all.csv", mimeType: "text/csv", buffer: Buffer.from("Folder,File name,Title\n1961 Choir,IMG_0001.jpg,The choir\n") });
+  await otherTabTakesOver(page);
+  await dialog.getByRole("button", { name: "Import 1 item" }).click();
+  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(dialog.getByRole("alert").filter({ hasText: "Nothing is changed." })).toBeInViewport({ ratio: 1 });
+    await shot(page, `taken-over-${width}`);
+  }
+  await expect(dialog.getByText("“all.csv”: 1 row, 3 columns.")).toBeAttached();
+  await page.keyboard.press("Escape");
+  await expect(tiles(page).filter({ hasText: "The choir" })).toHaveCount(0);
+  expect(await stored(page)).toEqual(before);
+});
+
+test("tags: the spelling in use, an exhibit found by its name, and a tab that lost its turn", async ({ page }, info) => {
+  await threeExhibits(page, info);
+  const list = page.getByRole("dialog", { name: "Import metadata" });
+  await page.getByRole("button", { name: "Import metadata…" }).click();
+  await list.locator("input[type=file]").setInputFiles({ name: "all.csv", mimeType: "text/csv", buffer: Buffer.from("Folder,File name,Tags\n1979 Fair,IMG_0001.jpg,wedding\n") });
+  await list.getByRole("button", { name: "Import 1 item" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search exhibits, items and notes" }).fill("choir");
+  await expect(tiles(page)).toHaveCount(1);
+  await tiles(page).first().click();
+  await page.getByRole("toolbar", { name: "Item selection" }).getByRole("button", { name: "Add tags…" }).click();
+  const tags = page.getByRole("dialog", { name: "Add tags to 1 item" });
+  await tags.getByLabel("Tags (comma-separated)").fill("Wedding");
+  await expect(tags.getByText("“Wedding” becomes “wedding”: that spelling is in use.")).toBeVisible();
+  await shot(page, "tags-spelling");
+  await otherTabTakesOver(page);
+  await tags.getByRole("button", { name: "Add to 1 item" }).click();
+  await expect(tags.getByRole("alert")).toContainText("Nothing is changed.");
+  await expect(tags.getByLabel("Tags (comma-separated)")).toHaveValue("Wedding");
+  await shot(page, "tags-taken-over");
 });

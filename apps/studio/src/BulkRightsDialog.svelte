@@ -32,6 +32,7 @@
     type RightsSpread,
     type RightsFieldsPatch,
   } from "./bulk-rights.js";
+  import { refusedLine } from "./save-queue.svelte.js";
 
   let {
     selected,
@@ -43,8 +44,8 @@
     noun: string;
     /** The rights of everything that is selected — drives the count + the current-spread hints. */
     selected: RightsFields[];
-    /** Emit the built patch (only the gated fields). The host applies it, with an Undo. */
-    onapply: (patch: RightsFieldsPatch) => void;
+    /** Emit the built patch (only the gated fields). The host applies it, with an Undo. False: this tab may not write. */
+    onapply: (patch: RightsFieldsPatch) => boolean | void;
     onclose: () => void;
   } = $props();
 
@@ -75,10 +76,11 @@
   // removed elsewhere) — an apply over zero exhibits is a no-op the button must not offer.
   const canApply = $derived(dirty && count > 0);
 
+  let refused = $state("");
   function apply() {
     if (!canApply) return;
-    onapply(buildBulkRightsPatch(form));
-    onclose();
+    if (onapply(buildBulkRightsPatch(form)) === false) refused = refusedLine();
+    else onclose();
   }
 </script>
 
@@ -138,6 +140,7 @@
   </div>
 
   <div class="actions">
+    {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
     <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
     <button type="button" class="btn btn-primary" disabled={!canApply} onclick={apply}>Apply to {count} {noun}</button>
   </div>
