@@ -14,6 +14,7 @@
   // The Library and Exhibit drawers + the Object disclosure all render this, so title/description/rights
   // are editable wherever the level is edited (user ask: nothing was editable once set). The OBJECT hides
   // its title here (`showTitle={false}`) because the object's label is already inline-editable in the rail.
+  import type { Snippet } from "svelte";
   import { type MetadataEntry, type RightsFields } from "@render/core";
   import RightsEditor from "./RightsEditor.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
@@ -37,6 +38,7 @@
     readonly = false,
     readonlyWhy = "Read-only — take over editing to make changes.",
     inPlace = false,
+    children,
   }: {
     showTitle?: boolean;
     title?: string;
@@ -72,6 +74,8 @@
     readonlyWhy?: string | undefined;
     /** On a page of its own there is room for both parts, so neither waits behind a tab. */
     inPlace?: boolean;
+    /** A field of this level only, after the others. */
+    children?: Snippet;
   } = $props();
 
   const uid = `de${(instances += 1)}`;
@@ -184,6 +188,7 @@
         <span class="hint">People with the direct link can still open it — it just won’t appear in the gallery, the all-images wall, or the sitemap.</span>
       </label>
     {/if}
+    {@render children?.()}
     {#if !inPlace}{@render danger()}{/if}
   </fieldset>
   </div>
