@@ -609,8 +609,9 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     const script = /<script>\n([\s\S]*?)<\/script>/.exec(viewerShellHtml(library, { parts }))![1]!;
     const added: Record<string, string>[] = [];
     const location = { href: `https://example.org/lib/viewer.html${hash}`, protocol: "https:", hash };
+    let entryHasRun = () => {};
     const document = {
-      querySelector: () => ({ setAttribute() {} }),
+      querySelector: (what: string) => (what === "script[type=module]" ? { addEventListener: (type: string, run: () => void) => { if (type === "load") entryHasRun = run; } } : { setAttribute() {} }),
       createElement: () => ({}),
       head: { appendChild: (l: Record<string, string>) => added.push(l) },
     };
@@ -619,6 +620,8 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     const fire = (type: string, e: object) => { for (const phase of [true, false]) for (const l of listeners) if (l.type === type && l.capture === phase) l.run(e); };
     return {
       added,
+      /** The reader's first script has arrived and has run. */
+      load() { entryHasRun(); },
       /** The visitor clicks on what stands in a link. The reader's own script does not run here, so the address stays. */
       click(href: string, how: object = {}, link: object = {}) {
         const a = { localName: "a", target: "", getAttribute: () => href, ...link };
@@ -664,21 +667,47 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   });
 
   it.each(["", "#/", "#/../x", "#//evil.example/o/x", "#/Voynich/o/x"])("asks for no script of an exhibit when the address is %j", (hash) => { expect(scriptsFor(hash)).toEqual([]); });
-  it.each(["#/voynich", "#/voynich/items", "#/voynich/s/o", "#/voynich/a/n1", "#/voynich/o/", "#/voynich?src=/o/x"])("asks for an exhibit's scripts and not an item's for %s", (hash) => { expect(scriptsFor(hash)).toEqual(exhibit); });
+  it.each(["#/voynich", "#/voynich/items", "#/voynich/s/o", "#/voynich/a/", "#/voynich/o/", "#/voynich?src=/o/x"])("asks for an exhibit's scripts and not an item's for %s", (hash) => { expect(scriptsFor(hash)).toEqual(exhibit); });
   it.each(["#/voynich/o/x", "#voynich/o/x", "#/voynich/o/x?src=y"])("asks also for an item's scripts for %s", (hash) => { expect(scriptsFor(hash)).toEqual([...exhibit, ...item]); });
 
   it.each(["#/told", "#told", "#/told/", "#/told/s/x", "#/told/narrative", "#/told?src=y"])("asks also for a story's scripts for %s, where the exhibit has a story", (hash) => {
     expect(scriptsFor(hash, withStories)).toEqual([...exhibit, ...story]);
     expect(scriptsFor(hash.replace("told", "grid"), withStories)).toEqual(exhibit);
   });
-  it.each([["#/told/notes", "notes"], ["#/told/items", "nothing more"], ["#/told/about", "nothing more"], ["#/told/a/n1", "nothing more"], ["#/told/o/x", "item"]])("asks not for the story's scripts for %s, but for: %s", (hash, more) => {
+  it.each([["#/told/notes", "notes"], ["#/told/items", "nothing more"], ["#/told/about", "nothing more"], ["#/told/a/", "nothing more"], ["#/told/o/x", "item"]])("asks not for the story's scripts for %s, but for: %s", (hash, more) => {
     expect(scriptsFor(hash, withStories)).toEqual([...exhibit, ...(more === "notes" ? notes : more === "item" ? item : [])]);
+  });
+
+  // These scripts are large. Before the reader's first script has run, the screen is empty, and they would hold it back.
+  const o = (id: string, mediaType?: "sound") => ({ id: asObjectId(id), source: `${id}.x`, label: id, ...(mediaType ? { mediaType } : {}) });
+  const many: Library = { ...shellLib, exhibits: [
+    told("one", { sections: [], objects: [o("p")] }), told("told", { objects: [o("p")] }), told("grid", { sections: [], objects: [o("p"), o("q")] }),
+    told("voices", { sections: [], objects: [o("p"), o("r", "sound")] }), told("voice", { sections: [], objects: [o("r", "sound")] }), told("secret", { sections: [], objects: [o("p")], unlisted: true }),
+  ] };
+  it.each([
+    ["#/one", item], ["#one", item], ["#/one/", item], ["#/one?src=y", item], ["#/one/items", item], ["#/one/a/n1", item], ["#/grid/a/n1", item], ["#/grid/a/n1?xywh=1,2,3,4", item], ["#/told/a/n1", story],
+    ["#/one/notes", []], ["#/one/about", []], ["#/grid", []], ["#/grid/items", []], ["#/grid/a/", []], ["#/told", []], ["#/told/items", []],
+    ["#/voices/a/n1", []], ["#/voice", []], ["#/voice/a/n1", []], ["#/secret", []],
+  ])("on the first page %s asks for the large scripts only when the reader's first script has run, and once: %j", (hash, later) => {
+    const page = openPage(hash, parts, many), atOnce = [...exhibit, ...(hash.endsWith("/notes") ? notes : hash === "#/told" ? story : [])];
+    expect(scriptsIn(page.added)).toEqual(atOnce);
+    page.load();
+    page.load();
+    page.move(hash);
+    expect(scriptsIn(page.added)).toEqual([...atOnce, ...later]);
+  });
+  it.each([["#/one", item], ["#/grid/a/n1", item], ["#/told/a/n1", story], ["#/voices/a/n1", []], ["#/voice", []], ["#/grid", []]])("a click on %s asks for them at once", (href, more) => {
+    const page = openPage("", parts, many);
+    page.load();
+    page.click(href);
+    expect(scriptsIn(page.added)).toEqual([...exhibit, ...more]);
   });
 
   it("does not name a hidden exhibit, and no address that can end the script", () => {
     const html = viewerShellHtml(withStories, { parts });
     expect(html).toContain('"told"');
     expect(html).not.toMatch(/secret|Odd/);
+    expect(viewerShellHtml(many, { parts })).not.toContain("secret"); // it has one picture
   });
 
   it("asks at a click for all that the place needs, each file once, and for nothing before", () => {
@@ -718,7 +747,6 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   });
 
   it("asks at a click for no item's scripts where the exhibit has a recording: a recording opens without them", () => {
-    const o = (id: string, mediaType?: "sound") => ({ id: asObjectId(id), source: `${id}.x`, label: id, ...(mediaType ? { mediaType } : {}) });
     const voices: Library = { ...shellLib, exhibits: [told("voices", { sections: [], objects: [o("p"), o("r", "sound")] })] };
     const page = openPage("", parts, voices);
     page.click("#/voices/o/r");

@@ -69,6 +69,22 @@ test("a link to a place opens that place, and a reload keeps it", async ({ page 
   await expect(canvas).toBeVisible();
 });
 
+test("the shared address of an exhibit with one picture opens it, and asks for the picture's code after the reader's first script", async ({ page }) => {
+  const { exhibit, item, start } = readerParts(await readFile(`${PACKAGE}dist/archie-viewer.js`, "utf8"), () => true)!;
+  const late = item.filter((name) => ![...start, ...exhibit].includes(name)).map((name) => `_viewer/${name}`);
+  expect(late.length).toBeGreaterThan(0);
+  const asked = await serve(page);
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route("**/_viewer/archie-viewer.js*", async (route) => { await held; await route.fallback(); });
+  await page.goto("./moved/parish/#/letters", { waitUntil: "commit" });
+  await expect.poll(() => exhibit.every((name) => asked.includes(`_viewer/${name}`))).toBe(true);
+  expect(asked.filter((path) => late.includes(path))).toEqual([]);
+  release();
+  await expect.poll(() => late.every((path) => asked.includes(path))).toBe(true);
+  await expect(page.locator("archie-viewer .openseadragon-canvas").first()).toBeVisible();
+});
+
 test("the plain page is not seen before the gallery, and each file is asked for once", async ({ page }) => {
   const asked = await serve(page);
   let release!: () => void;
