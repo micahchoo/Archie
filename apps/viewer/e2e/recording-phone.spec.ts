@@ -2,13 +2,11 @@ import { expect, test } from "@playwright/test";
 import { goOffline } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
 
-// Notes at one time in a recording, on a phone: each bar with its number can be read and hit.
+// Notes at one time in a recording: each bar with its number can be read and hit.
 
-test.use({ hasTouch: true, isMobile: true });
-
-for (const [name, viewport] of [["upright", { width: 390, height: 844 }], ["sideways", { width: 844, height: 390 }]] as const) {
-  test(`the bars of the notes do not cover each other (${name})`, async ({ page }) => {
-    await page.setViewportSize(viewport);
+for (const [name, viewport, touch] of [["a phone", { width: 390, height: 844 }, true], ["a phone on its side", { width: 844, height: 390 }, true], ["a computer", { width: 1280, height: 800 }, false]] as const) test.describe(name, () => {
+  test.use({ viewport, hasTouch: touch, isMobile: touch });
+  test("the bars of the notes do not cover each other, and none is cut", async ({ page }) => {
     await goOffline(page);
     await withRecording(page);
     // All of the recording's notes in the same half minute.
@@ -16,7 +14,7 @@ for (const [name, viewport] of [["upright", { width: 390, height: 844 }], ["side
       contentType: "application/json", body: (await (await route.fetch()).text()).replace(/"t=[\d.,]+"/g, '"t=10,40"'),
     }));
     await page.goto("./#/voynich");
-    await page.locator("button.object", { hasText: "Kryptogramm" }).tap();
+    await page.locator("button.object", { hasText: "Kryptogramm" }).click();
     const bars = page.locator(".tl-mark");
     await expect(bars).toHaveCount(4);
     const seen = (await bars.evaluateAll((all) => all.map((bar) => {
@@ -30,9 +28,30 @@ for (const [name, viewport] of [["upright", { width: 390, height: 844 }], ["side
       expect(bar.whole).toBe(true);
       if (i > 0) expect(bar.top).toBeGreaterThanOrEqual(seen[i - 1]!.bottom);
     }
-    // Also the lowest one can be hit: a tap opens its note.
-    await bars.last().tap();
+    // All of them show without a scroll where there is room.
+    const rows = (await page.locator(".all-rows").boundingBox())!;
+    if (viewport.height > 400) expect(seen.at(-1)!.bottom).toBeLessThanOrEqual(rows.y + rows.height);
+    // Also the lowest one can be hit, and it is then whole.
+    await bars.last().click();
     await expect(page.locator(".open-note")).toBeVisible();
-    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/bars-${name}.png` });
   });
-}
+});
+
+test("many rows scroll, and the edge where they go on fades", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await goOffline(page);
+  await withRecording(page);
+  await page.route("**/published/voynich/manifest.json*", async (route) => {
+    const json = await (await route.fetch()).json();
+    const notes = json.items.at(-1).annotations[0].items, one = notes[0];
+    for (let n = 0; n < 9; n++) notes.push({ ...one, id: `${one.id.slice(0, -1)}${"ABCDEFGHJ"[n]}` });
+    return route.fulfill({ json });
+  });
+  await page.goto("./#/voynich");
+  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  const rows = page.locator(".all-rows");
+  await expect(rows).toHaveClass(/more/);
+  expect((await rows.boundingBox())!.height).toBeLessThan(150); // the recording keeps its room
+  await rows.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(rows).not.toHaveClass(/more/);
+});

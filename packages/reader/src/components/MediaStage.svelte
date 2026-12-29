@@ -2,7 +2,7 @@
   // A recording and where its notes fall in it: the picture or the wave, the browser's own controls, and a strip with
   // a mark for each note. The words are beside it, in the host's panel, and the two share one clock. The notes carry
   // `t=start,end`, and a note on a video can carry a box too (ADR-0006).
-  import { whyNotLoaded, mediaFragmentOfAnnotation, parseTimeFragment, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { whyNotLoaded, mediaFragmentOfAnnotation, parseTimeFragment, activeNoteIndex, clampSeekStart, formatClock, noteRows, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { recordingFailed } from "../product-copy.js";
@@ -86,16 +86,14 @@
   const mapped = $derived(cues.length > 0 && !mediaError && dur > 0);
   let mapHeight = $state(0);
 
-  // Notes at one time stand below each other, as in Studio: each can be pressed, and each number can be read.
-  // A finger hits a bar of 24 px (WCAG 2.5.8), and 44 px, the size of our other buttons, would lie over the next bar. So
-  // with a finger every bar keeps that size, and many rows scroll. Half a row shows that there are more.
-  const finger = matchMedia("(pointer: coarse)").matches;
-  const MAP_HEIGHT = finger ? 66 : 52; // px: with many notes at one time the rows get lower, and the recording keeps its room
-  let trackWidth = $state(0);
-  const narrowest = $derived(finger ? 24 : cues.some((c) => marks.get(c.id)?.text) ? NUMBERED_BAR : PLAIN_BAR);
-  const rows = $derived(noteRows(cues.map((c) => ({ start: c.range.start, end: c.range.end ?? c.range.start })), trackWidth ? (narrowest * dur) / trackWidth : 0, dur || undefined));
-  const rowCount = $derived(Math.max(1, ...rows.map((r) => r + 1)));
-  const rowHeight = $derived(finger ? 26 : rowCount === 1 ? 20 : Math.min(17, MAP_HEIGHT / rowCount));
+  // Notes at one time stand below each other, as in Studio: each can be pressed, and each number can be read. A bar is
+  // 24 px both ways (WCAG 2.5.8), also for a mouse: atmosphere.css makes no button smaller. More rows than leave the
+  // recording its room scroll, and the edge where they go on fades, so that a row there does not look cut.
+  const BAR = 24, ROW = 26;
+  let trackWidth = $state(0), rowsShown = $state(0), rowsAbove = $state(0);
+  const rows = $derived(noteRows(cues.map((c) => ({ start: c.range.start, end: c.range.end ?? c.range.start })), trackWidth ? (BAR * dur) / trackWidth : 0, dur || undefined));
+  const rowsHeight = $derived(Math.max(1, ...rows.map((r) => r + 1)) * ROW);
+  const mostHeight = $derived((isVideo ? 2 : 4.5) * ROW);
 
   // V50 (Archie-7b86): the audio object used to be an empty cream field with a browser-default
   // scrubber. WaveSurfer draws the recording's shape and makes it click-to-seek.
@@ -284,14 +282,14 @@
     {#if mapped}
       <div class="timeline" bind:offsetHeight={mapHeight}>
         <span class="tl-label">Where the notes fall in the recording</span>
-        <div class="all-rows" style:max-height={finger ? `${MAP_HEIGHT}px` : undefined}>
-        <div class="tl-track" role="presentation" bind:clientWidth={trackWidth} style:height={`${rowCount * rowHeight + 4}px`} onclick={(e) => trackSeek(e, e.currentTarget)}>
+        <div class="all-rows" class:more={rowsHeight - rowsShown - rowsAbove > 2} style:max-height={`${rowsHeight > mostHeight ? mostHeight : rowsHeight}px`} bind:clientHeight={rowsShown} onscroll={(e) => (rowsAbove = e.currentTarget.scrollTop)}>
+        <div class="tl-track" role="presentation" bind:clientWidth={trackWidth} style:height={`${rowsHeight}px`} onclick={(e) => trackSeek(e, e.currentTarget)}>
           {#each cues as c, i (c.id)}
             <button type="button" class="tl-mark" class:active={i === activeIdx}
-              style={`left:min(${(c.range.start / dur) * 100}%, 100% - ${narrowest}px); width:max(${narrowest}px, ${(((c.range.end ?? c.range.start) - c.range.start) / dur) * 100}%); top:${rows[i]! * rowHeight + 3}px; height:${rowHeight - 2}px`}
+              style={`left:min(${(c.range.start / dur) * 100}%, 100% - ${BAR}px); width:max(${BAR}px, ${(((c.range.end ?? c.range.start) - c.range.start) / dur) * 100}%); top:${rows[i]! * ROW + 1}px; height:${BAR}px`}
               title={`${formatClock(c.range.start)} · ${c.preview}`}
               aria-label={`Note at ${formatClock(c.range.start)}: ${c.preview}`}
-              onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}>{#if rowHeight >= 13}{marks.get(c.id)?.text}{/if}</button>
+              onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}>{marks.get(c.id)?.text}</button>
           {/each}
           <div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>
         </div>
@@ -309,16 +307,18 @@
   .plays.video { justify-content: safe center; container-type: size; }
   /* In a short window the media scrolls in its own row, so it cannot run under the rows below it. */
   .media-region { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; padding: var(--space-4); }
+  .video > .media-region { padding-block: var(--space-2); }
   /* Loading veil (#10) — over the stage until metadata arrives. */
   .media-loading { position: absolute; inset: 0; z-index: 1; }
 
   /* Temporal map: the recording's full length as a soft strip, each note a mark at its moment. A time
      axis, not a scrubber overlay: its width is the media column, not the rendered frame, so a
      letterboxed video still maps marks honestly. The note now playing is the one rationed signal. */
-  .timeline { flex-shrink: 0; padding: 0 var(--space-4) var(--space-4); }
+  .timeline { flex: 0 1000 auto; display: flex; flex-direction: column; padding: 0 var(--space-4) var(--space-4); }
   .tl-label { display: block; margin-bottom: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
-  .all-rows { overflow: hidden auto; }
-  @media print { .all-rows { max-height: none !important; } }
+  .all-rows { flex: 0 1 auto; min-height: 26px; overflow: hidden auto; }
+  .more { mask: linear-gradient(#000 calc(100% - 13px), rgb(0 0 0 / 0.2)); }
+  @media print { .all-rows { max-height: none !important; mask: none; } }
   .tl-track { position: relative; background: var(--surface-canvas-overlay); border: none; border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; }
   .tl-mark { position: absolute; box-sizing: border-box; padding: 0 3px; overflow: hidden; text-align: left; font-family: var(--font-ui); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; box-shadow: 0 0 0 1px var(--surface-canvas-overlay); cursor: pointer; background: color-mix(in srgb, var(--mist-blue) 80%, #000); border: none; border-radius: var(--radius); transition: background 160ms ease; }
   .tl-mark:hover { background: var(--accent-3); }
@@ -340,7 +340,7 @@
   .video-wrap video { display: block; max-width: 100%; max-height: 78cqh; }
   /* The whole film with its controls, above the map of its notes. A small one grows to twice its size: more than that
      shows its pixels. */
-  .film { width: min(100%, 2px * var(--film-width), (100cqh - 2 * var(--space-4) - var(--map-height)) * var(--film-width) / var(--film-height)); }
+  .film { width: min(100%, 2px * var(--film-width), (100cqh - 2 * var(--space-2) - var(--map-height)) * var(--film-width) / var(--film-height)); }
   .film video { width: 100%; max-height: none; }
   .box-overlay { position: absolute; inset: 0; pointer-events: none; }
   /* Lines only, as on a picture: a fill hides what the note is about. The light and the dark line beside the colour keep
