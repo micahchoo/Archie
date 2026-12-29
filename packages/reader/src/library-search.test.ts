@@ -52,5 +52,14 @@ describe("a search in the whole library", () => {
   it("two sites in one gallery say no more than the lesser of them", () => {
     expect([lesser("whole", "items"), lesser("absent", "items"), lesser("whole", "failed"), lesser("whole", "whole")]).toEqual(["items", "absent", "failed", "whole"]);
   });
+  it("finds what has words of the exhibit and of the item, the note or the text together, and not all that is in an exhibit by its name", () => {
+    expect(find("letters sheet")).toEqual({ ...nothing, items: ["a/o1"] });
+    expect(findInLibrary(all, "letters sister", true).items[0]!.where).toBe("Details: To her sister");
+    expect(findInLibrary(all, "letters sheet", true).items[0]!.where).toBeNull();
+    expect(find("letters sheet ink").notes).toEqual(["n1", "n2"]);
+    expect(find("letters bridge").texts).toEqual(["s1"]);
+    expect(find("letters")).toEqual({ ...nothing, cards: ["a"] });
+    expect(find("letters harbour", corpusOf(cards, images), false).items).toEqual(["a/o2"]); // before the notes are here
+  });
   it("without words finds nothing", () => expect(find(" ")).toEqual(nothing));
 });

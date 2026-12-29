@@ -672,6 +672,7 @@
     {#if SearchOverlayLazy.current}
       <SearchOverlayLazy.current
         data={{ annotationsByObject: data.annotationsByObject, readingAnnotationsByObject: data.readingAnnotationsByObject }}
+        exhibitTitle={data.title}
         objects={layout.objects}
         {sections}
         readings={data.readings}
