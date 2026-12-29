@@ -109,6 +109,7 @@
     ondelete,
     undoNote,
     onopenobject,
+    onopensection,
     identity = "",
     onidentity,
     gallerySearch = $bindable(""),
@@ -204,6 +205,7 @@
      *  cross-exhibit navigation (openExhibit → object → editor); this only signals which object. */
     /** `noteId`: open this note of the item too. */
     onopenobject: (slug: string, objId: string, noteId?: string) => void;
+    onopensection: (slug: string, sectionId: string) => void;
     /** Local display name (Archie-2bf1) — "" = anonymous/never chosen. The PERMANENT counterpart to the
      *  lazy IdentityPrompt: always editable here, never gated on a trigger. Persisted as archie.displayName.v1. */
     identity?: string;
@@ -350,7 +352,7 @@
   let reading = false;
   let readOf = openLibraryId(); // two copies of one library have exhibits with the same ids
   // Reactive, because the search can ask for them before they are here.
-  let findIn = $state.raw<typeof import("./library-notes.js").findNotes>();
+  let finder = $state.raw<typeof import("./library-notes.js")>();
   let FoundNotes = $state.raw<typeof import("./FoundNotes.svelte").default>();
   const unread = $derived(exhibits.filter((ex) => !notesByExhibit.has(ex.id)));
   async function readNotes() {
@@ -359,11 +361,10 @@
     reading = true;
     notesFailed = false;
     try {
-      while (unread.length > 0 || !findIn) {
+      while (unread.length > 0 || !finder) {
         const now = unread, library = readOf;
-        const [{ notesOfLibrary, findNotes }, { default: list }, logs] = await Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte"), loadnotes(new Set(now.map((ex) => ex.slug)))]);
-        FoundNotes = list;
-        findIn = findNotes;
+        const parts = Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte")]).then(([find, list]) => { FoundNotes = list.default; return (finder = find); }); // the narratives do not wait for the notes
+        const [{ notesOfLibrary }, logs] = await Promise.all([parts, loadnotes(new Set(now.map((ex) => ex.slug)))]);
         if (library !== readOf) continue; // these are of the library that was here before
         const all = new Map(notesByExhibit);
         for (const ex of now) all.set(ex.id, notesOfLibrary([ex], logs));
@@ -383,11 +384,13 @@
     const later = requestIdleCallback(() => void readNotes(), { timeout: 2000 });
     return () => cancelIdleCallback(later);
   });
-  const itemAt = $derived(new Map<string, GalleryImage>(notesByExhibit.size > 0 ? allImages.map((im) => [itemKey(im.exhibitSlug, im.objectId), im]) : []));
-  const itemOf = (n: LibraryNote) => itemAt.get(itemKey(n.exhibitSlug, n.object.id))!;
+  const itemAt = $derived(new Map<string, GalleryImage>(notesByExhibit.size > 0 || finder ? allImages.map((im) => [itemKey(im.exhibitSlug, im.objectId), im]) : []));
+  const itemIn = (slug: string, objId: string) => itemAt.get(itemKey(slug, objId));
+  const itemOf = (n: LibraryNote) => itemAt.get(itemKey(n.exhibitSlug, n.object.id));
+  const sectionsHere = $derived(finder?.sectionsOfLibrary([...ownExhibits, ...exampleExhibits]) ?? []);
   /** Not of an exhibit that was deleted since they were read, or that is hidden. */
   const notesHere = $derived(exhibits.flatMap((ex) => notesByExhibit.get(ex.id) ?? []).filter(itemOf));
-  const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !findIn) && !notesFailed);
+  const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !finder) && !notesFailed);
 
   // All items, or only those that lack something. The menu is only there, so its choice counts only there.
   const only = $derived(galleryView === "wall" && ownImages.length > 0 ? lack : "all");
@@ -406,12 +409,13 @@
   const onlyItems = $derived(choosing || only !== "all");
 
   // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
-  const found = $derived(lookingInNotes ? searchWithDates(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
-  const shownNotes = $derived(findIn ? findIn(notesHere, filterQuery, found) : []);
-  /** It names what was searched, so that nobody reads it as "it is not here": the narratives are not searched. */
-  const notFound = (of: string, withNotes = false) => `No “${filterQuery.trim()}” in the titles, descriptions, details, credits${withNotes ? ", file names and notes" : " and file names"} ${of}.`;
+  const found = $derived(lookingInNotes ? searchWithDates(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, [...notesHere, ...sectionsHere]));
+  const shownNotes = $derived(finder?.findNotes(notesHere, filterQuery, found) ?? []);
+  const shownSections = $derived(finder?.findSections(sectionsHere, filterQuery, found) ?? []);
+  /** It names what was searched, so that nobody reads it as "it is not here". */
+  const notFound = (of: string, more = " and file names") => `No “${filterQuery.trim()}” in the titles, descriptions, details, credits${more} ${of}.`;
   const FIRST_NOTES = 12;
-  let allNotesFor = $state("");
+  let allNotesFor = $state(""), allSectionsFor = $state("");
   const foundNotes = $derived(allNotesFor === filterQuery ? shownNotes : shownNotes.slice(0, FIRST_NOTES));
   const shownImages = $derived(filterImages(allImages, filterQuery, found));
   // One letter finds thousands of images, and each letter would draw them all. The first two rows or so say if the
@@ -739,6 +743,7 @@
     tools={onlibrarydetails && galleryView === "wall" && ownImages.length > 0 ? itemTools : exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
     {#snippet views()}
       {#if hasQuery}
+      <!-- No button for the sections: a fourth one moves the search field under the hand that types. They come last. -->
       <div role="group" aria-label="Search results">
         {#each [["Exhibits", onlyItems ? 0 : shownExhibits.length], ["Items", itemsFound.length], ["Notes", onlyItems ? 0 : lookingInNotes ? null : shownNotes.length]] as const as [name, n]}
           <button type="button" disabled={!n} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n ?? "…"}</span></button>
@@ -800,7 +805,7 @@
     {#if hasQuery}
     <CloseMatches search={found} query={filterQuery} />
     {#if shownExhibits.length > 0}<h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
-    {:else if shownImages.length === 0 && shownNotes.length === 0 && !lookingInNotes}<p class="no-match">{notFound("of this library", !notesFailed)}</p>{/if}
+    {:else if shownImages.length === 0 && shownNotes.length + shownSections.length === 0 && !lookingInNotes}<p class="no-match">{notFound("of this library", `, file names${notesFailed ? "" : ", notes"}${finder ? " and narratives" : ""}`)}</p>{/if}
     <!-- The search stays while an exhibit is open, and "Exhibits 0" was read as "they are gone". -->
     {#if shownExhibits.length === 0 && ownExhibits.length > 0 && !lookingInNotes}
       {@const one = ownExhibits.length === 1}
@@ -835,9 +840,16 @@
     {/if}
     {#if shownNotes.length > 0 && !onlyItems}
       <h2 class="group-head" id="found-notes" tabindex="-1">Notes ({shownNotes.length})</h2>
-      <FoundNotes notes={foundNotes} {itemOf} query={filterQuery} {onopenobject} />
+      <FoundNotes notes={foundNotes} itemAt={itemIn} query={filterQuery} {onopenobject} />
       {#if foundNotes.length < shownNotes.length}
         <button type="button" class="all-found" onclick={() => (allNotesFor = filterQuery)}>Show all {shownNotes.length} notes</button>
+      {/if}
+    {/if}
+    {#if shownSections.length > 0 && !onlyItems}
+      <h2 class="group-head" id="found-sections" tabindex="-1">Sections ({shownSections.length})</h2>
+      <FoundNotes sections={allSectionsFor === filterQuery ? shownSections : shownSections.slice(0, FIRST_NOTES)} itemAt={itemIn} query={filterQuery} {onopensection} />
+      {#if shownSections.length > FIRST_NOTES && allSectionsFor !== filterQuery}
+        <button type="button" class="all-found" onclick={() => (allSectionsFor = filterQuery)}>Show all {shownSections.length} sections</button>
       {/if}
     {/if}
     <p class="aside" role="status">{lookingInNotes ? "Looking in the notes…" : notesFailed ? "The notes could not be read, so they are not searched." : ""}</p>

@@ -4,26 +4,43 @@
  * @composes GalleryThumb
  * @constraint each row opens the note on its item, as on the Notes page; a note is changed there
  */
-  // The notes that a search of the library found. A row reads as on the Notes page: what the note says, then where it is.
+  // The notes, or the sections of narratives, that a search of the library found. A row reads as on the Notes page: what the note says, then where it is.
   import GalleryThumb from "./GalleryThumb.svelte";
   import { excerpt, type GalleryImage } from "./gallery-data.js";
-  import type { LibraryNote } from "./library-notes.js";
+  import type { LibraryNote, LibrarySection } from "./library-notes.js";
 
-  let { notes, itemOf, query, onopenobject }: {
-    notes: readonly LibraryNote[];
-    /** The item of a note, as it is in the library now. */
-    itemOf: (note: LibraryNote) => GalleryImage;
+  let { notes = [], sections = [], itemAt, query, onopenobject, onopensection }: {
+    notes?: readonly LibraryNote[];
+    sections?: readonly LibrarySection[];
+    /** An item as it is in the library now. */
+    itemAt: (slug: string, objId: string) => GalleryImage | undefined;
     query: string;
-    onopenobject: (slug: string, objId: string, noteId: string) => void;
+    onopenobject?: (slug: string, objId: string, noteId: string) => void;
+    onopensection?: (slug: string, sectionId: string) => void;
   } = $props();
 </script>
 
-<ul aria-label="Notes that were found">
-  {#each notes as n (n.exhibitSlug + "/" + n.id)}
-    {@const item = itemOf(n)}
+{#snippet picture(item: GalleryImage | undefined)}
+  <span class="picture">{#if item}<GalleryThumb slug={item.exhibitSlug} source={item.source} mediaType={item.mediaType} tileSource={item.tileSource} alt="" />{/if}</span>
+{/snippet}
+
+<ul aria-label={sections.length > 0 ? "Sections that were found" : "Notes that were found"}>
+  {#each sections as s (s.exhibitSlug + "/" + s.id)}
     <li>
-      <button type="button" data-note-id={n.id} data-exhibit={n.exhibitSlug} data-object={item.objectId} onclick={() => onopenobject(n.exhibitSlug, item.objectId, n.id)}>
-        <span class="picture"><GalleryThumb slug={item.exhibitSlug} source={item.source} mediaType={item.mediaType} tileSource={item.tileSource} alt="" /></span>
+      <button type="button" data-section-id={s.id} data-exhibit={s.exhibitSlug} onclick={() => onopensection?.(s.exhibitSlug, s.id)}>
+        {@render picture(itemAt(s.exhibitSlug, s.objectId))}
+        <span class="words">
+          <span class="text" dir="auto">{s.text ? excerpt(s.text, query) : s.title}</span>
+          <span class="where">Section “{s.title}” · {s.exhibitTitle}</span>
+        </span>
+      </button>
+    </li>
+  {/each}
+  {#each notes as n (n.exhibitSlug + "/" + n.id)}
+    {@const item = itemAt(n.exhibitSlug, n.object.id)!}
+    <li>
+      <button type="button" data-note-id={n.id} data-exhibit={n.exhibitSlug} data-object={item.objectId} onclick={() => onopenobject?.(n.exhibitSlug, item.objectId, n.id)}>
+        {@render picture(item)}
         <span class="words">
           <span class="text" dir="auto">{n.text ? excerpt(n.text, query) : "No text yet"}</span>
           <span class="where">{item.title} · {item.exhibitTitle}{#each n.tags as t}{" "}<span class="tag">#{t}</span>{/each}</span>

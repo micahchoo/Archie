@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AnnotationSession, asClientId, canvasIdFor } from "@render/core";
 import { countByExhibit, filterExhibits, filterImages, flattenLibraryImages, itemsNamed, searchLibrary, whyFound, whyItemFound } from "./gallery-data.js";
-import { findNotes, notesOfLibrary } from "./library-notes.js";
+import { findNotes, findSections, notesOfLibrary, sectionsOfLibrary } from "./library-notes.js";
 import { BASE } from "./seed-data.js";
 import type { ExhibitMeta } from "./store.js";
 
@@ -79,5 +79,28 @@ describe("words of an exhibit, of an item and of a note, typed together", () => 
   it("an item that has all the words itself comes first", () => {
     const shelf = [{ ...boxes[1]!, objects: [boxes[1]!.objects[0]!, { id: "own", source: "/d", label: "Lid", summary: "Box 050, scan0007" }] }], images = flattenLibraryImages(shelf), q = "box 050 scan0007";
     expect(filterImages(images, q, searchLibrary(shelf, images, q)).map((im) => im.objectId)).toEqual(["own", "050-7"]);
+  });
+});
+
+describe("the narratives of the whole library in a search", () => {
+  const told: ExhibitMeta[] = [
+    { ...exhibits[0]!, sections: [
+      { id: "s1", title: "The bridge", objectId: "a", prose: "They crossed **at noon**." },
+      { id: "s2", title: "Noon", objectId: "", prose: "Water" },
+    ] },
+    exhibits[1]!,
+  ];
+  const sections = sectionsOfLibrary(told);
+  const find = (q: string) => findSections(sections, q, searchLibrary(told, images, q, sections)).map((s) => s.id);
+  it("a sentence finds its section, without markup, and a title with the word comes first", () => {
+    expect(find("crossed at noon")).toEqual(["s1"]);
+    expect(find("noon")).toEqual(["s2", "s1"]);
+    expect(find("letters bridge")).toEqual(["s1"]); // the exhibit has one of the words
+    expect(find("letters")).toEqual([]);
+    expect(find(" ")).toEqual([]);
+  });
+  it("a mistake is forgiven only when no section has the word either", () => {
+    expect(find("brigde")).toEqual(["s1"]);
+    expect(searchLibrary(told, images, "crossed", sections).close).toBe(false);
   });
 });

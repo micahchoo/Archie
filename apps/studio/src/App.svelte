@@ -2781,6 +2781,7 @@
     freshness={exhibitFreshness}
     onopen={(slug) => { goOn(); void openExhibit(slug); }}
     onopenobject={(slug, objId, noteId) => { goOn(); void openObjectInExhibit(slug, objId, noteId); }}
+    onopensection={(slug, sectionId) => { goOn(); void openExhibit(slug, () => openNarrative(sectionId)); }}
     oncreate={newExhibit}
     oncreatefromfolder={(files, title) => void newExhibitFromFolder(files, title)}
     oncreatefrommanifest={(url, title, plan) => { goOn(); void ingest(null, (flows) => flows.newExhibitFromManifest(url, title, plan), "Couldn't load that IIIF link."); }}
