@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { libraryMenu, libraryButton, openExport, toPage } from "./exhibit-pages.js";
+import { listen } from "./listen.js";
 import { openLocalArticle } from "./local-article.js";
 import { passageOf, toNarrative, writeSection } from "./narrative-page.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
@@ -270,6 +271,18 @@ test("the question names what goes, and a copy for visitors says why it can't be
   await pick(page, visitors, "Add a colleague’s copy…");
   await expect(page.getByText("is a copy for visitors, so Archie can't add it")).toBeVisible();
   await expect(question(page)).toHaveCount(0);
+});
+
+test("a screen reader is told what the join changes, and until when it can be undone", async ({ page }) => {
+  await page.goto("/studio/");
+  await expect(libraryButton(page)).toBeVisible();
+  const news = await listen(page);
+  await askToAdd(page, theirs);
+  const told = (await news()).join(" ");
+  expect(told).toContain("Your exhibits and items stay. This changes:");
+  expect(told).toContain("1 note");
+  expect(told).toContain("You can undo this until you change something, or close or reload the page.");
+  await expect(add(page)).toHaveAccessibleDescription(/^You can undo this until/);
 });
 
 test("after the first change the Undo says that it is over, and names the copy", async ({ page }) => {
