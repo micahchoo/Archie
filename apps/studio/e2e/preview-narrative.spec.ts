@@ -31,10 +31,10 @@ test("Preview opens at this exhibit's narrative, with edits made a moment ago", 
   await expect(lastItem).toBeInViewport();
   if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOT}/preview.png` }); }
 
-  // The reader's controls live in its shadow root, which the dialog's Tab-trap cannot list.
+  // The reader's controls are in its shadow root. keyboard-only.spec.ts goes through them.
   await dialog.getByRole("button", { name: "Close" }).focus();
   await page.keyboard.press("Tab");
-  await expect(reader).toBeFocused();
+  await expect(reader).toBeFocused(); // the page names the reader for what is in it
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

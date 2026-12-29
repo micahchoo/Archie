@@ -2,7 +2,10 @@
 // gets is read by role and name. Only the way to the page can have clicks.
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { openPlaces } from "./exhibit-pages.js";
+import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
+import { openLocalArticle } from "./local-article.js";
 import { outputFolder } from "./output-folder.js";
 import { makeWav } from "./wav.js";
 
@@ -48,4 +51,54 @@ test("a recording goes to a time with the keys of a slider, and a note is made t
   await page.keyboard.press("n");
   await expect(page.getByRole("list", { name: "Notes on this item" }).getByRole("textbox").first()).toBeVisible();
   await expect(page.locator("fieldset.time input").first()).toHaveValue("1:00");
+});
+
+/** What has the focus, also inside the reader: its name, and where it is. */
+const focused = (page: Page) => page.evaluate(() => {
+  let at = document.activeElement;
+  const reader = !!at?.closest("archie-viewer");
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return { reader, dialog: !!document.activeElement?.closest("[role=dialog]"), name: `${at?.tagName.toLowerCase()} ${(at?.getAttribute("aria-label") ?? at?.textContent ?? "").replace(/\s+/g, " ").trim()}` };
+});
+/** One round of the open window with this key, from the button in its head back to it. */
+async function round(page: Page, key: string, head = "Close"): Promise<string[]> {
+  const start = page.getByRole("dialog").getByRole("button", { name: head, exact: true }).first(), inReader: string[] = [];
+  await tabTo(page, start, key);
+  for (let i = 0; i < 80; i++) {
+    await page.keyboard.press(key);
+    const now = await focused(page);
+    expect(now.dialog, `${now.name} is behind the window`).toBe(true);
+    if (now.reader) inReader.push(now.name);
+    if (now.name === `button ${head}` && !now.reader) return inReader;
+  }
+  throw new Error(`never came round: ${inReader.join(", ")}`);
+}
+
+test("Tab goes through the reader in Preview, and round again", async ({ page }) => {
+  test.setTimeout(60_000); // the first preview loads the reader
+  await openLocalArticle(page);
+  await tabTo(page, page.getByRole("button", { name: "Preview", exact: true }), "Shift+Tab");
+  await page.keyboard.press("Enter");
+  const reader = page.locator("archie-viewer");
+  await expect(reader.getByRole("button", { name: /^script/ })).toBeVisible({ timeout: 40_000 });
+  const there = await round(page, "Tab"), back = await round(page, "Shift+Tab");
+  expect(there).toEqual(expect.arrayContaining(["article", "balneological", "cosmological", "herbal", "script"].map((n) => `button ${n}`)));
+  expect(back.toReversed()).toEqual(there);
+  await tabTo(page, reader.getByRole("button", { name: /^script/ }));
+  await page.keyboard.press("Enter");
+  await expect(reader.locator(".openseadragon-canvas").first()).toBeVisible();
+});
+
+test("Tab goes through the reader in the preview of Publish", async ({ page }) => {
+  test.setTimeout(60_000);
+  await forkExample(page);
+  await openPlaces(page);
+  await tabTo(page, page.getByRole("button", { name: /preview as reader/i }));
+  await page.keyboard.press("Enter");
+  const card = page.locator("archie-viewer").locator("a.card");
+  await expect(card).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator(".stage.busy")).toHaveCount(0);
+  await tabTo(page, card);
+  await round(page, "Tab", "Back");
+  await round(page, "Shift+Tab", "Back");
 });
