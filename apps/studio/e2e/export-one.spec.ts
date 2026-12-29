@@ -54,3 +54,38 @@ test("Export… beside an exhibit sends that exhibit, and the whole library only
   await expect(dialog.getByRole("radio", { name: "One exhibit" })).toBeChecked();
   expect((await save()).name).toBe("old-cuttings.html");
 });
+
+test("an exhibit that is hidden from the public gallery is seen in a copy of it alone, and the window says when a first page is empty", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "E2E Tester"));
+  const hide = async () => {
+    await page.getByRole("link", { name: "About" }).first().click();
+    await page.getByRole("checkbox", { name: "Hide this exhibit from the public gallery" }).check();
+  };
+  const dialog = page.getByRole("dialog");
+  /** What a visitor sees who opens the file. */
+  const opened = async (name: string) => {
+    const [saved] = await Promise.all([page.waitForEvent("download"), dialog.locator('[data-export="single-file"]').click()]);
+    await saved.saveAs(info.outputPath(name));
+    const visitor = await page.context().newPage();
+    await visitor.goto(`file://${info.outputPath(name)}`);
+    await expect(visitor.getByRole("main").first()).toBeVisible();
+    await visitor.waitForTimeout(1000);
+    await visitor.screenshot({ path: info.outputPath(`${name}.png`) });
+    return visitor;
+  };
+  await newExhibit(page, "Letters to the baker", "envelope");
+  await hide();
+  await openExport(page); // the only exhibit is the library
+  await expect(dialog).toContainText("The first page shows no exhibit, because “Letters to the baker” is hidden from the public gallery.");
+  await dialog.screenshot({ path: info.outputPath("window.png") });
+  const empty = await opened("whole.html");
+  await expect(empty.getByText("Letters to the baker")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await newExhibit(page, "Old cuttings", "mill");
+  await hide();
+  await openExport(page);
+  await expect(dialog.getByRole("radio", { name: "This exhibit: Old cuttings" })).toBeChecked();
+  await expect(dialog).not.toContainText("The first page shows no exhibit");
+  await expect((await opened("one.html")).getByText("Old cuttings").first()).toBeVisible();
+});

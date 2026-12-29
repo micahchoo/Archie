@@ -180,7 +180,7 @@ const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
 /** Before a copy for visitors: what stays here because it is hidden, what still has the name of its file, and what two people changed and nobody chose. */
-export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null; /** Links to exhibits that the copy does not have. */ left?: LeftLink[] }
+export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null; /** Links to exhibits that the copy does not have. */ left?: LeftLink[]; /** All exhibits, when each is hidden from the public gallery: the first page is then empty. */ unseen?: { slug: string; title: string }[] }
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -926,15 +926,18 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   });
   /** What goes into a copy of this kind, before a file is read or converted. A hidden item is then no work at all, and no
    *  message about a file names it. `publishLibrary` does the same once more, so that nobody can forget it. */
-  function forKind({ history }: CopyKind, { library, getLog }: Pick<PartOfLibrary, "library" | "getLog">): { library: Library; getLog: LogLookup } {
-    return history === "present" ? publicLibrary(library, getLog) : { library, getLog };
+  function forKind({ history }: CopyKind, { library, getLog }: Pick<PartOfLibrary, "library" | "getLog">, slugs?: string[]): { library: Library; getLog: LogLookup } {
+    if (history !== "present") return { library, getLog };
+    // A person who sends only this exhibit wants it to be seen, so "hidden from the public gallery" does not go along.
+    const seen = slugs?.length === 1 ? { ...library, exhibits: library.exhibits.map(({ unlisted: _, ...e }) => e) } : library;
+    return publicLibrary(seen, getLog);
   }
   // Publish the library into ANY Filesystem sink (a folder, a streaming zip target OR an eager
   // ZipFilesystem); returns the advisories. `extra` = one sink's own options, over the shared ones, made
   // from this write's own run.
   const publishInto = countsAsReader(async (fs: Filesystem, kind: CopyKind, slugs?: string[], extra: (run: Awaited<ReturnType<typeof tierRun>>) => Partial<PublishOptions> = () => ({})): Promise<SinkResult> => {
     const logs = await deps.loadAllLogs();
-    const part = partOf(deps.buildFullLibrary(), logs, slugs), shown = forKind(kind, part);
+    const part = partOf(deps.buildFullLibrary(), logs, slugs), shown = forKind(kind, part, slugs);
     const run = await tierRun(kind, shown.library);
     const own: PublishOptions = { ...publishOpts(run), ...structureOf(part), ...extra(run) };
     const [library, opts] = own.presentOnly ? [run.library, own] : forDisk(run.library, own); // a public copy has other names (ADR-0034)
@@ -1088,7 +1091,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const { library, getLog, sectionsOf, links } = partOf(deps.buildFullLibrary(), logs, partSlugs()), shown = publicLibrary(library, getLog), names = hiddenFileNames(library.exhibits);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, sectionsOf(await getStructure(id, slug) ?? []));
-    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, unseen: s.only === null && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [] };
   }
 
   function look(): void {

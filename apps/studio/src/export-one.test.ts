@@ -167,3 +167,30 @@ describe("the window of Export", () => {
     await vi.waitFor(() => expect(told()).toContain("“The letter” and “The mill”"));
   });
 });
+
+describe("an exhibit that is hidden from the public gallery", () => {
+  /** `all`: the other exhibit is hidden there too. */
+  const flowsOf = (all = false) => createPublishFlows(publishDeps(() => { const l = library(); return { ...l, exhibits: l.exhibits.map((e, i) => (all || i === 0 ? { ...e, unlisted: true } : e)) }; },
+    { publishBase: () => BASE, canFolder: () => true, loadAllLogs: async () => logs }));
+  /** What the pages of the copy, its gallery and its search show, and whether the mark is in it. */
+  const looks = (files: Files) => {
+    const of = (path: string) => JSON.parse(wordsIn(files[path] ?? files[`data/${path}`]!));
+    return { items: of("collection.json").items.length, marks: of("exhibits.json").exhibits.filter((e: { unlisted?: boolean }) => e.unlisted).length };
+  };
+  it.each(WAYS.slice(0, 3))("is seen in %s, when it is the one that was chosen", async (_way, make) => {
+    expect(looks(await make(flowsOf(), ONE))).toEqual({ items: 1, marks: 0 });
+  });
+  it.each(WAYS.slice(3))("keeps the mark in %s", async (_way, make) => {
+    expect(looks(await make(flowsOf(), ONE))).toEqual({ items: 0, marks: 1 });
+  });
+  it.each(WAYS)("stays hidden in %s of the whole library", async (_way, make) => {
+    expect(looks(await make(flowsOf(), {}))).toEqual({ items: 1, marks: 1 });
+  });
+  it("is told before the copy, when no other exhibit would be on the first page either", async () => {
+    const found = async (flows: Flows, slug?: string) => { flows.openMenu("export", slug); await vi.waitFor(() => expect(flows.toKnow).not.toBeNull()); return flows.toKnow!.unseen!.map((e) => e.slug); };
+    expect(looks(await WAYS[0]![1](flowsOf(true), {}))).toEqual({ items: 0, marks: 2 }); // an empty first page
+    expect(await found(flowsOf(true))).toEqual(["letters", "SECRET-cuttings"]);
+    expect(await found(flowsOf(true), "letters")).toEqual([]); // it is seen then
+    expect(await found(flowsOf())).toEqual([]);
+  });
+});
