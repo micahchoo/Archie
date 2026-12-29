@@ -82,7 +82,9 @@
       const card = opened && cards[opened.id];
       if (card) scroller!.scrollTop += topOf(card) - opened!.top;
       bringIntoView(target);
-      if (pass === 0) target.focus({ preventScroll: true });
+      // Not in the first pass: a card that gets the focus before it was drawn stays blank in WebKit when it loses the focus,
+      // because WebKit then does not note that the card is on the screen (content-visibility, seen in WebKitGTK 2.52.6).
+      if (pass === 1) target.focus({ preventScroll: true });
       await new Promise(requestAnimationFrame);
       if (!scroller) return; // the visitor has already gone on
     }
