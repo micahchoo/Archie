@@ -13,6 +13,7 @@
   //
   // ⌘S is universal "flush now", owned HERE (not by each mount site): only one place is on screen, so one
   // `<svelte:window onkeydown>` per live instance is exactly one live handler app-wide.
+  import { MediaQuery } from "svelte/reactivity";
   import { computeSafetyState } from "./safety-state.svelte.js";
   import { bindingLocationLabel } from "./library-home.js";
   import { matches } from "./shortcuts.js";
@@ -74,10 +75,11 @@
     computeSafetyState({ readOnly, sessDirty, saveHealth, bindingKind, bindingDirty, bindingBusy, bindingError, bindingStopped, hasRealWork }),
   );
 
+  const touch = new MediaQuery("(pointer: coarse)", false); // no names of keys where there is no keyboard
   // What the person must do differs by cause: a folder that the browser locked needs a click to give access; a
   // stale `file`, or a folder that someone else may have changed, needs a write; an `unbound` library needs a place.
   const act = $derived(safety !== "action-needed" || example ? null
-    : bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : `Save (${shownKeys("⌘S")})`);
+    : bindingStopped === "unreachable" ? "Allow access to save" : bindingKind === "unbound" ? "Save to disk" : touch.current ? "Save" : `Save (${shownKeys("⌘S")})`);
 
   /** The store has the work, and the bound copy does not, and will not without the person. */
   const behind = $derived(typing.words === "kept" || bindingDirty && (safety === "action-needed" || safety === "failed"));

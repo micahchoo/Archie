@@ -31,3 +31,16 @@ test("at 320 px no page scrolls sideways when the library waits to be saved unde
     expect(save, at).toBeLessThanOrEqual(320);
   }
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("Save names no key, and sends a person to a button that is there", async ({ page }) => {
+    await behindItsFile(page);
+    await page.goto("/studio/#/");
+    const save = page.locator(".save-state button");
+    await expect(save).toHaveText("Save");
+    await save.click();
+    await expect(page.getByRole("dialog", { name: "Save your library" })).toContainText("use “Export…” in the menu at the top of the page");
+  });
+});
