@@ -1,7 +1,9 @@
 // Changes to details (title, description, credit, license, metadata) that Undo can take back, for one thing or for
 // many in one act. An Undo puts back only what the act wrote and nobody changed since.
+import type { MetadataEntry } from "@render/core";
 import type { Act } from "./undo-line.svelte.js";
 import { quoted } from "./removal.js";
+import { mayPersist } from "./save-queue.svelte.js";
 
 const WORDS = { label: "title", title: "title", summary: "description", rights: "license", requiredStatement: "credit", metadata: "metadata", unlisted: "gallery visibility", hidden: "visibility to visitors", tileSource: "area" };
 export type DetailsPatch = { [K in keyof typeof WORDS]?: any };
@@ -25,6 +27,44 @@ const fieldsOf = (patch: DetailsPatch) => Object.keys(patch) as (keyof DetailsPa
 const pick = (from: DetailsPatch, fields: readonly (keyof DetailsPatch)[]): DetailsPatch => Object.fromEntries(fields.map((f) => [f, from[f]]));
 const same = (a: unknown, b: unknown) => JSON.stringify(a || null) === JSON.stringify(b || null); // "" and false are the same as no value
 
+const has = (list: readonly MetadataEntry[], entry: MetadataEntry) => list.some((e) => same(e, entry));
+/** `from` without `those`, each once. */
+function without(from: readonly MetadataEntry[], those: readonly MetadataEntry[]): MetadataEntry[] {
+  const left = [...those];
+  return from.filter((e) => { const at = left.findIndex((l) => same(l, e)); if (at >= 0) left.splice(at, 1); return at < 0; });
+}
+const isTag = (e: MetadataEntry) => e.property === "dcterms:subject";
+
+/**
+ * `now` without the change that led from `was` to `wrote`, value by value, as `putBack` does for the parts of a note
+ * (render-core spine/put-back.ts). A value that took the place of another gives it back. When somebody changed the new one
+ * since, theirs stays alone: an item would else have two dates. Tags take no one's place, so each old one comes back.
+ */
+function putMetadataBack(now: readonly MetadataEntry[], wrote: readonly MetadataEntry[], was: readonly MetadataEntry[]): { back: readonly MetadataEntry[]; kept: boolean } {
+  if (same(now, wrote)) return { back: was, kept: false };
+  const added = without(wrote, was), taken = without(was, wrote);
+  const of = (e: MetadataEntry) => e.property ?? e.label;
+  const olds = new Map(added.map((e) => [e, undefined as MetadataEntry | undefined]));
+  const alone = taken.filter((old) => {
+    const its = isTag(old) ? undefined : added.find((e) => of(e) === of(old) && !olds.get(e));
+    if (its) olds.set(its, old);
+    return !its;
+  });
+  const left = [...added];
+  const back = now.flatMap((e) => {
+    const at = left.findIndex((a) => same(a, e));
+    if (at < 0) return [e];
+    const old = olds.get(left.splice(at, 1)[0]!);
+    return old ? [old] : [];
+  });
+  for (const old of alone) {
+    if (has(back, old)) continue;
+    const last = back.map(of).lastIndexOf(of(old));
+    back.splice(last < 0 ? back.length : last + 1, 0, old);
+  }
+  return { back, kept: left.length > 0 };
+}
+
 /** The act that led from `were` to what is there now. Null = nothing is different. */
 export function detailsAct(of: DetailsOf, were: DetailsPatches, said?: string): Act | null {
   const all = of.now();
@@ -39,24 +79,43 @@ export function detailsAct(of: DetailsOf, were: DetailsPatches, said?: string): 
   const thing = all.get(id)!;
   const name: string = was.label || was.title || thing.label || thing.title || "Untitled";
   const message = said ?? `Changed the ${words} of ${!of.many ? "the library" : changes.length > 1 ? `${changes.length} ${of.many}` : quoted([name])}.`;
-  const stillThere = (all: ReadonlyMap<string, DetailsPatch>, { id, fields, now }: typeof changes[0]) => {
-    const thing = all.get(id);
-    return thing ? fields.filter((f) => same(thing[f], now[f])) : [];
+  /** What an Undo writes in one thing now, and whether it leaves something that was changed since. */
+  const backOf = (thing: DetailsPatch | undefined, { was, fields, now }: typeof changes[0]): { patch: DetailsPatch; kept: boolean } => {
+    const patch: DetailsPatch = {};
+    let kept = false;
+    for (const f of thing ? fields : []) {
+      if (same(thing![f], now[f])) patch[f] = was[f];
+      else if (f === "metadata") {
+        const meta = putMetadataBack(thing![f] ?? [], now[f] ?? [], was[f] ?? []);
+        if (!same(meta.back, thing![f])) patch[f] = meta.back;
+        kept ||= meta.kept;
+      } else kept ||= !same(thing![f], was[f]);
+    }
+    return { patch, kept };
   };
+  let keeping: string[] = [];
   return {
     message: () => {
       const all = of.now();
-      return changes.some((c) => stillThere(all, c).length > 0) ? message : null;
+      return changes.some((c) => fieldsOf(backOf(all.get(c.id), c).patch).length > 0) ? message : null;
     },
     undo: () => {
       const all = of.now();
-      const back = changes.map((c) => [c.id, pick(c.was, stillThere(all, c))] as const).filter(([, patch]) => fieldsOf(patch).length > 0);
+      const steps = changes.map((c) => ({ id: c.id, ...backOf(all.get(c.id), c) }));
+      keeping = steps.filter((s) => s.kept).map(({ id }) => { const thing = all.get(id)!; return thing.label || thing.title || "Untitled"; });
+      const back = steps.filter((s) => fieldsOf(s.patch).length > 0).map((s) => [s.id, s.patch] as const);
       of.put(new Map(back));
       of.show(back.map(([id]) => id));
     },
+    kept: () => (keeping.length === 0 ? null : `${keptNames(keeping)} ${keeping.length === 1 ? "keeps" : "keep"} what you changed later.`),
   };
 }
 
+const keptNames = (names: readonly string[]) => (names.length === 1 ? `“${names[0]}”` : names.length === 2 ? `“${names[0]}” and “${names[1]}”` : `“${names[0]}”, “${names[1]}” and ${names.length - 2} more`);
+
+/** A window can be open while another tab takes over. This is the one place where such acts are stored, so here a tab that can
+ *  only read refuses them. Not what is typed: the last words
+ *  of a tab that loses its turn come after that moment, and are parked for the other one (onDemoted in App). */
 export function createDetailsEdits(win: Window) {
   // Typing is one act, from the first letter until the author leaves the field.
   let typing: { field: Element; of: DetailsOf; id: string; was: DetailsPatch; left: AbortController } | null = null;
@@ -103,13 +162,16 @@ export function createDetailsEdits(win: Window) {
       const act = detailsAct(of, new Map([[id, was]]));
       if (act) offer(of, act); // a field that reports only its end (`change`) is no longer the active one by then
     },
-    /** Change many at once. `said` = what the line says, when "Changed the …" is not enough. */
-    many(of: DetailsOf, patches: DetailsPatches, said?: string) {
+    /** Change many at once. `said` = what the line says, when "Changed the …" is not enough.
+     *  False: this tab can only read, and nothing changed. The window that asked stays open and says so. */
+    many(of: DetailsOf, patches: DetailsPatches, said?: string): boolean {
+      if (!mayPersist()) return false;
       const all = of.now();
       const were = new Map([...patches].map(([id, patch]) => [id, pick(all.get(id) ?? {}, fieldsOf(patch))]));
       of.put(patches);
       const act = detailsAct(of, were, said);
       if (act) of.offer(act);
+      return true;
     },
   };
 }
