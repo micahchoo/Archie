@@ -477,20 +477,21 @@
     void menuPhase; void machine.state; void machine.advPhase;
     if (dialogEl) dialogEl.scrollTop = 0;
   });
-  // A press that opens the next screen takes its own button away, and the focus with it.
+  // A press that opens the next screen takes its own button away, and the focus with it. Then the focus goes to the
+  // heading, so a screen reader tells which screen this is: also when the work that nobody can press on has ended.
   $effect(() => {
     void menuPhase; void machine.state;
-    if (open) void tick().then(() => { if (!dialogEl?.contains(document.activeElement)) (dialogEl?.querySelector<HTMLElement>("[autofocus]") ?? dialogEl)?.focus(); });
+    if (open) void tick().then(() => { if (!dialogEl?.contains(document.activeElement)) (dialogEl?.querySelector<HTMLElement>("[autofocus], .head h2") ?? dialogEl)?.focus(); });
   });
   // The token form, its progress and its result replace each other, and the button that had the focus goes
-  // with them. Go to the first field that is still empty, or to the dialog when there is none to fill. The
-  // three steps of a first publish also start at the dialog: a field would scroll what is above it away.
+  // with them. Go to the first field that is still empty, or to the heading when there is none to fill. The
+  // three steps of a first publish also start at the heading: a field would scroll what is above it away.
   $effect(() => {
     const phase = machine.advPhase;
     if (!open || menuPhase !== "wizard" || machine.state !== "advanced") return;
     void tick().then(() => {
       const empty = placeIsKnown && (phase === "idle" || phase === "error") ? dialogEl?.querySelector<HTMLElement>("form input:placeholder-shown") : null;
-      (empty ?? dialogEl)?.focus();
+      (empty ?? dialogEl?.querySelector<HTMLElement>(".head h2") ?? dialogEl)?.focus();
     });
   });
   const SIGN_UP = "https://github.com/signup";
@@ -972,7 +973,7 @@
 <svelte:window onfocus={() => void lookAtSite()} />
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Publish" data-scratch tabindex="-1" bind:this={dialogEl}
+  <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" data-scratch tabindex="-1" bind:this={dialogEl}
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
     {#if (menuPhase === "start" || menuPhase === "choose") && exhibits.length === 0}

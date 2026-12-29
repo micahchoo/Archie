@@ -63,7 +63,7 @@ export async function skipName(dialog: Locator, next: Locator): Promise<void> {
 /** Publish of a library that was never published: past the first question, to the places for a website. */
 export async function openPlaces(page: Page): Promise<Locator> {
   await page.locator(".publish-signal").click();
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await dialog.locator('[data-way="web"]').click();
   await skipName(dialog, dialog.getByRole("heading", { name: "Where should your website be?" }));
   await expect(dialog.getByRole("heading", { name: "Where should your website be?" })).toBeVisible();

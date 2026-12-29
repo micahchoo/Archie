@@ -28,7 +28,7 @@ test("the file for visitors leaves the hidden item out, and gives a link and the
   });
   await page.reload();
   await openExport(page);
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await expect(dialog.locator("[data-to-know]")).toHaveText("1 hidden item is not in the copies for visitors.");
   await dialog.locator('[data-export="visitors"]').click();
   await expect(dialog.getByRole("textbox", { name: /^File name/ })).toHaveValue("family-letters-for-visitors");

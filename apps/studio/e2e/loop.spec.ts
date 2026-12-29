@@ -139,7 +139,7 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
     // The zip is an artifact, not a home, so it is reached through "Export a copy…" (Q-15), which opens
     // the surface on the export menu. The save ends in an <a download> anchor (openOpfsStagedZipSave).
     await openExport(page);
-    const dialog = page.getByRole("dialog", { name: "Publish" });
+    const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     // Wait for a real element rather than counting, so hydration timing cannot make this vacuous
     // (.claude/rules/playwright-count-does-not-wait.md).

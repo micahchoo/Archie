@@ -178,7 +178,9 @@ export function trapFocus(e: KeyboardEvent): void {
   const active = focusedNow();
   if (active?.matches(HAS_OWN_STOPS)) return;
   const inside = container.contains(document.activeElement);
-  if (e.shiftKey && (active === first || !inside)) {
+  // The window itself, or its heading, can have the focus: nothing in the window comes before it.
+  const atStart = active === first || (active !== null && active === document.activeElement && !(first.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING));
+  if (e.shiftKey && (atStart || !inside)) {
     e.preventDefault();
     last.focus();
   } else if (!e.shiftKey && (active === last || !inside)) {

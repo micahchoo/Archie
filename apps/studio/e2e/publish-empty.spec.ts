@@ -24,7 +24,7 @@ test("a library of only examples refuses to publish, and says why", async ({ pag
   await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveCount(0); // visitors never see an example
   await page.locator(".publish-signal").click();
 
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: /nothing to publish yet/i })).toBeVisible();
 
   // The way FORWARD is named, not just the refusal — an author who is only told "no" is stuck.

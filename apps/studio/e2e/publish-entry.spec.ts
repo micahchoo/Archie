@@ -24,7 +24,7 @@ test("the two entries are independent — each visit honours the button that ope
 
   // `intent` is read on OPEN only, so a stale value would make the SECOND visit wrong while the
   // first looked perfect. Both orders, in one test, because that is the failure this catches.
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
 
   await openExport(page);
   await expect(dialog.getByRole("heading", { name: /export a copy/i })).toBeVisible();
@@ -58,7 +58,7 @@ test("the two entries are independent — each visit honours the button that ope
 
 test("Preview, Publish, Export and Help are in the header of the library, the exhibit page and the editor", async ({ page }) => {
   await forkExample(page);
-  const surface = page.getByRole("dialog", { name: "Publish" });
+  const surface = page.getByRole("dialog");
   const preview = page.getByRole("button", { name: "Preview", exact: true });
   const publish = page.getByRole("button", { name: "Publish library", exact: true });
   const reader = page.getByRole("dialog", { name: "Preview" }).locator("archie-viewer");
@@ -104,7 +104,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
 
 test("only a working copy asks for a name; another person's library also does", async ({ page }) => {
   const ask = page.getByRole("dialog", { name: "Your display name" });
-  const surface = page.getByRole("dialog", { name: "Publish" });
+  const surface = page.getByRole("dialog");
   const name = surface.getByRole("textbox", { name: "Your name" });
   const saveCopy = async () => {
     const [saved] = await Promise.all([page.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
@@ -160,7 +160,7 @@ test("only a working copy asks for a name; another person's library also does", 
 });
 
 test("a library without a name is asked for one, once, and the first page of the site has it", async ({ page }) => {
-  const dialog = page.getByRole("dialog", { name: "Publish" }), field = dialog.getByRole("textbox", { name: "Name" });
+  const dialog = page.getByRole("dialog"), field = dialog.getByRole("textbox", { name: "Name" });
   const give = async () => {
     await page.locator(".publish-signal").click();
     await dialog.locator('[data-way="give"]').click();

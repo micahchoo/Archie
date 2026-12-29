@@ -53,7 +53,7 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
   await openLocalArticle(page);
   await expect(page.locator('[data-action="export-a-copy"]')).toBeVisible();
   await openExport(page);
-  const dialog = page.getByRole("dialog", { name: "Publish" });
+  const dialog = page.getByRole("dialog");
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 30_000 }),
     dialog.locator('[data-export="single-file"]').click(),

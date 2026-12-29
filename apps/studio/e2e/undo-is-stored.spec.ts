@@ -148,7 +148,7 @@ test("a working copy, a single file, a site in a folder and the preview have the
   await expectNoteSaved(page, "Rewritten");
   await undo(page).click();
   await expect(comment(page)).toHaveValue("One");
-  const surface = page.getByRole("dialog", { name: "Publish" });
+  const surface = page.getByRole("dialog");
   const exportAs = async (kind: string) => {
     await openExport(page);
     await surface.locator(`[data-export="${kind}"]`).click();
