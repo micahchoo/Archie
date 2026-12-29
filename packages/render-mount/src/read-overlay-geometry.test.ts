@@ -50,7 +50,9 @@ describe("overlayShapeFor — selector → geometry-only descriptor", () => {
   it("the drawing engine gets the outline of a shape that other programs wrote, and other notes as they are", () => {
     const path = { id: "n", body: [], target: { source: "c", selector: poly('<svg><path d="M10,60l0,-40l50,0l0,40z"/></svg>') } };
     expect(forEngine(path)).toEqual({ ...path, target: { source: "c", selector: poly('<svg><polygon points="10,60 10,20 60,20 60,60" /></svg>') } });
-    for (const note of [{ id: "b", target: { source: "c", selector: poly('<svg><polygon points="1,2 3,4 5,1"></polygon></svg>') } }, { id: "w", target: "c" }, { id: "t", target: { source: "c", selector: poly("<svg><text>a</text></svg>") } }]) expect(forEngine(note)).toBe(note);
+    for (const note of [{ id: "b", target: { source: "c", selector: poly('<svg><polygon points="1,2 3,4 5,1"></polygon></svg>') } }, { id: "w", target: "c" }, ]) expect(forEngine(note)).toBe(note);
+    // One place that the engine cannot read makes it refuse all the notes of the picture.
+    for (const selector of [poly("<svg><text>a</text></svg>"), rect("xywh=percent:10,20,30,40")]) expect(forEngine({ id: "t", target: { source: "c", selector } })).toBeNull();
   });
 
   it("(g) selectorOf resolves an Annotorious array-wrapped target's [0] selector", () => {

@@ -32,10 +32,14 @@ export function overlayShapeFor(selector: W3CSelector): OverlayShape | null {
 }
 
 /** A note for the drawing engine: a shape that other programs wrote goes there as its outline, because the engine reads
- *  relative paths and most transforms wrongly. The same note when it needs no other form. */
-export function forEngine<T>(note: T): T {
-  const selector = selectorOf(note as AnnotationLike), shape = selector && !isPlainShape(selector) ? overlayShapeFor(selector) : null;
-  return shape ? { ...note, target: { ...(note as { target: object }).target, selector: { ...selector, value: valueOfShape(shape) } } } : note;
+ *  relative paths and most transforms wrongly. The same note when it needs no other form. Null when its place cannot be drawn: the engine throws
+ *  at such a place (a percent, a <text>), and then it shows no note of the picture. */
+export function forEngine<T>(note: T): T | null {
+  const selector = selectorOf(note as AnnotationLike);
+  if (!selector) return note;
+  const shape = overlayShapeFor(selector);
+  if (!shape) return null;
+  return !isPlainShape(selector) ? { ...note, target: { ...(note as { target: object }).target, selector: { ...selector, value: valueOfShape(shape) } } } : note;
 }
 
 /** The place in a picture of this size that is nearest to `p`. */
