@@ -38,6 +38,8 @@ async function cutShort(page: Page, context: BrowserContext, folder: string): Pr
   await gone;
   await page.close();
   const next = await context.newPage();
+  await next.goto("/studio/favicon.svg");
+  await next.evaluate(() => localStorage.clear()); // a browser that is killed writes this to the disk late, or not at all
   await next.goto("/studio/");
   await expect(next.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
   const { sources, files } = await stored(next);

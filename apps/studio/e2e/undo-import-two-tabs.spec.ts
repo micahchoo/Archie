@@ -36,8 +36,10 @@ for (const offer of ["an import", "an import that a closed page stopped"] as con
     await expect(a.getByText("Added 2 files to 2 exhibits.")).toBeVisible();
     if (offer !== "an import") {
       await a.evaluate(async () => { // what a page leaves that closes in the middle
-        const { openLibraryId } = await import("/studio/src/open-library.ts" as string);
-        localStorage.setItem("archie.import.test", JSON.stringify({ library: openLibraryId(), total: 60, name: "archive", slugs: ["box-1", "box-2"] }));
+        const library = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
+        const w = await (await library.getFileHandle("storing.json", { create: true })).createWritable();
+        await w.write(JSON.stringify([{ import: { total: 60, name: "archive", slugs: ["box-1", "box-2"] } }]));
+        await w.close();
       });
       await a.reload();
       await expect(a.getByText("2 of 60 exhibits are here")).toBeVisible();

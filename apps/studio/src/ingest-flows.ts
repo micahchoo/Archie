@@ -314,7 +314,7 @@ export interface IngestContext {
    *  renders at the Library view). `newExhibit` = this + openExhibit. The exhibit is created whole, in one save:
    *  when that save fails, nothing of it stays, and this throws.
    *  `before` hears the address just before the exhibit is stored under it. */
-  newExhibitInLibrary: (title: string, content: Partial<ExhibitMeta>, before?: (slug: string) => void) => Promise<string>;
+  newExhibitInLibrary: (title: string, content: Partial<ExhibitMeta>, before?: (slug: string) => unknown) => Promise<string>;
   openExhibit: (slug: string) => Promise<unknown>;
   /** rev++ / dirty / scheduleSave — fired after a bulk note import. */
   bump: () => void;
