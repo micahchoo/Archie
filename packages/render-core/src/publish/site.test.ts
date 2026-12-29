@@ -634,6 +634,14 @@ describe("publishLibrary — incompleteCanvases (IIIF Pres 3 §5.3 dimensions ad
     const { incompleteCanvases } = await publishLibrary(fs, gapLib, getLog, { baseUrl: "https://u.gh.io/lib/" });
     expect(incompleteCanvases).toEqual([{ exhibitSlug: "gap", canvasId: "https://u.gh.io/lib/gap/canvas/no-dims", label: "Undimensioned" }]);
   });
+
+  it("does not report a map: it has no size in pixels, and nothing about it can be added again", async () => {
+    const maps: Library = {
+      id: asLibraryId("lib"),
+      exhibits: [{ id: asExhibitId("m"), slug: "m", title: "M", objects: [{ id: asObjectId("map"), source: "https://tile.example/{z}/{x}/{y}.png", label: "Harbour", tileSource: { kind: "xyz", template: "https://tile.example/{z}/{x}/{y}.png", maxZoom: 19 } }] }],
+    };
+    expect((await publishLibrary(new MemoryFilesystem(), maps, getLog, { baseUrl: "https://u.gh.io/lib/" })).incompleteCanvases).toEqual([]);
+  });
 });
 
 // Incremental folder-autosave scope (spike-0002 / SCALE-GALLERY Phase 1.1). A note edit must rewrite ONLY
