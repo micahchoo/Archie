@@ -109,7 +109,7 @@ describe("notes", () => {
     expect(said(plan.joined.logs.a)).toEqual(["Ada", "Bo", "two"]);
     expect(JSON.stringify(plan.joined)).not.toContain("post/");
     expect(plan.joined.meta.exhibits).toHaveLength(1);
-    expect(plan.differs).toEqual([{ title: "Exhibit a", exhibit: "a", fields: ["title"] }]);
+    expect(plan.differs).toEqual([expect.objectContaining({ title: "Exhibit a", exhibit: "a", field: "title", mine: "Exhibit a", theirs: "Another name" })]);
   });
   it("two changes that say the same are settled, and no person is asked", () => {
     const { log, one } = start(), a = lib(edit(log, one, "better", ada)), b = lib(edit(log, one, "better", bo));
@@ -227,7 +227,32 @@ describe("details, marks and pictures", () => {
       { title: "Item 1", exhibit: "a", item: "1", fields: ["Date Created"] }, { title: "Item 2", exhibit: "a", item: "2", fields: ["description", "license", "credit"] },
       { title: "Exhibit a", exhibit: "a", fields: ["description"] },
     ]);
-    expect(plan.differs).toEqual([{ title: "Item 1", exhibit: "a", item: "1", fields: ["description", "Subject"] }]);
+    expect(plan.differs).toEqual([
+      expect.objectContaining({ title: "Item 1", exhibit: "a", item: "1", field: "description", mine: "Mine", theirs: "Theirs" }),
+      expect.objectContaining({ title: "Item 1", exhibit: "a", item: "1", field: "Subject", mine: "choir", theirs: "people" }),
+    ]);
+  });
+  it("the colleague's details come where the person takes them, one by one or all, and the rest stays", () => {
+    const by = (value: string) => ({ requiredStatement: { label: "Credit", value } });
+    const here = side([exhibit("a", [item("1", { summary: "Mine", metadata: [...tags("choir"), { property: "dcterms:created", value: "1960" }, { label: "Shelf", value: "4" }] }), item("2")], { ...by("Ada"), readings: [{ id: "r", name: "Colour", prose: "red" }] })]);
+    const there = asFile(side([exhibit("a", [
+      item("1", { label: "Bill for the snowfall, 1916", summary: "See [2](archie:a/#/o/2)", metadata: [...tags("people", "song"), { property: "dcterms:created", value: "1961" }] }), item("2", { label: "Two" }),
+    ], { ...by("Bo"), readings: [{ id: "r", name: "Colour", prose: "blue" }] })]));
+    const { changes, differs } = join(here, there);
+    expect(changes).toBe(false); // nothing comes by itself
+    expect(differs.map((d) => [d.item, d.field])).toEqual([["1", "title"], ["1", "description"], ["1", "Subject"], ["1", "Date Created"], ["2", "title"], [undefined, "credit"], [undefined, "reading “Colour”"]]);
+    expect(new Set(differs.map((d) => d.key)).size).toBe(differs.length);
+
+    const one = twiceIsOnce(here, there, { take: new Set([differs[0]!.key]) });
+    expect(one.joined.meta.exhibits[0]!.objects.map((o) => [o.label, o.summary])).toEqual([["Bill for the snowfall, 1916", "Mine"], ["Item 2", undefined]]);
+    expect(one.taken).toEqual([{ title: "Item 1", exhibit: "a", item: "1", fields: ["title"] }]);
+    expect(one.differs.map((d) => d.key)).toEqual(differs.slice(1).map((d) => d.key));
+
+    const all = twiceIsOnce(here, there, { take: new Set(differs.map((d) => d.key)) }), [a] = all.joined.meta.exhibits;
+    expect(all.differs).toEqual([]);
+    expect(a).toMatchObject({ ...by("Bo"), readings: [{ id: "r", name: "Colour", prose: "blue" }] });
+    // In the order that the item had, and what only is here stays.
+    expect(a!.objects[0]!.metadata).toEqual([...tags("people", "song"), { property: "dcterms:created", value: "1961" }, { label: "Shelf", value: "4" }]);
   });
   it("hidden on either side stays hidden, and an item that comes keeps its mark", () => {
     const here = side([exhibit("a", [item("1"), item("2", { hidden: true })])]);

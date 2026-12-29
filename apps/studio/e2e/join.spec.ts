@@ -284,6 +284,48 @@ test("the question names what goes, and a copy for visitors says why it can't be
   await expect(question(page)).toHaveCount(0);
 });
 
+/** As if this person had other titles than the file: `n` items of one exhibit, saved as a file, and then with their own titles. */
+async function otherTitles(page: Page, n: number): Promise<Buffer> {
+  const titles = (label: string) => page.evaluate(async ([n, label]) => {
+    const store = await import("/studio/src/store.ts" as string), meta = await store.loadLibraryMeta();
+    const objects = Array.from({ length: n as number }, (_, i) => ({ id: `01KX00000000000000000${String(i).padStart(5, "0")}`, source: `https://127.0.0.1/${i}.jpg`, label: `${label}, ${1000 + i}`, width: 4, height: 3 }));
+    await store.saveLibraryMeta({ ...meta, exhibits: [...meta.exhibits.filter((e: any) => e.slug !== "bills"), { id: "ex-bills", slug: "bills", title: "Bills", objects }] });
+  }, [n, label] as const);
+  await titles("Bill for the snowfall");
+  await page.reload();
+  await expect(libraryButton(page)).toBeVisible();
+  const file = await saved(page);
+  await titles("Bill");
+  await page.reload();
+  await expect(libraryButton(page)).toBeVisible();
+  return file;
+}
+const titlesNow = async (page: Page): Promise<string[]> => (await stored(page)).find((e: any) => e.slug === "bills").objects.map((o: any) => o.label);
+
+test("a colleague's titles are beside mine, and come where I take them: one, or all; Undo takes them back", async ({ page }) => {
+  const file = await otherTitles(page, 25), before = await stored(page);
+  await pick(page, file, "Add a colleague’s copy…");
+  const ask = question(page), first = ask.getByRole("group", { name: "“Bill, 1000”: title" });
+  await expect(ask.getByText("25 details are not the same in the two libraries.")).toBeVisible();
+  await expect(first.getByRole("radio", { name: "Yours Bill, 1000" })).toBeChecked();
+  await expect(add(page)).toBeDisabled(); // nothing else comes
+  await first.getByText("Bill for the snowfall, 1000").click();
+  await expect(ask.getByText("You take 1. Yours stay for the other 24.")).toBeVisible();
+  await shot(page, "titles");
+  await add(page).click();
+  await expect(page.getByText(`Added “${FILE}”: 1 of its details in place of yours.`)).toBeVisible();
+  expect((await titlesNow(page)).slice(0, 2)).toEqual(["Bill for the snowfall, 1000", "Bill, 1001"]);
+  await undo(page).click();
+  await expect.poll(() => stored(page)).toEqual(before);
+  // All at once: one act, by keyboard.
+  await pick(page, file, "Add a colleague’s copy…");
+  await ask.getByRole("checkbox", { name: `Take all 25 from “${FILE}”` }).press("Space");
+  await expect(first.getByRole("radio", { name: /^Theirs/ })).toBeChecked();
+  await add(page).click();
+  await expect(ask).toHaveCount(0);
+  expect((await titlesNow(page)).every((t) => t.startsWith("Bill for the snowfall"))).toBe(true);
+});
+
 test("a screen reader is told what the join changes, and until when it can be undone", async ({ page }) => {
   await page.goto("/studio/");
   await expect(libraryButton(page)).toBeVisible();

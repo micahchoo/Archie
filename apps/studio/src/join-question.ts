@@ -1,5 +1,6 @@
 // What a person reads before, and after, a colleague's library is added to theirs (docs/adr/0032). Pure, for JoinDialog.
-import type { JoinPlan, Part, Thing } from "./library-join.js";
+import { LICENSES, stripMarkdown } from "@render/core";
+import type { Difference, JoinPlan, Part, Thing } from "./library-join.js";
 
 /** One statement. `list`: what it is about, by name, in a list that is closed at first. `mark`: easy to miss, and it matters. */
 export interface JoinLine { text: string; list?: string[]; mark?: true }
@@ -12,13 +13,14 @@ const some = (n: number, one: string) => (n > 0 ? [count(n, one)] : []);
 /** A few are named in the line, and many in the list under it. */
 const naming = (things: readonly Thing[], line: (names: string) => string, many: string): JoinLine =>
   things.length <= NAMED ? { text: line(joined(things.map(nameOf))) } : { text: many, list: things.map(nameOf) };
-const fieldsIn = (all: JoinPlan["filled"]): string[] => all.map((f) => `${f.exhibit === undefined ? "The library" : nameOf(f)}: ${f.fields.join(", ")}`);
+const ownerOf = (t: Thing) => (t.exhibit === undefined ? "The library" : nameOf(t));
+const fieldsIn = (all: JoinPlan["filled"]): string[] => all.map((f) => `${ownerOf(f)}: ${f.fields.join(", ")}`);
 
 const cameOf = ({ exhibits, media, notes, sections }: JoinPlan): string[] =>
   [...some(exhibits.length, "exhibit"), ...some(media.length, "item"), ...some(notes.came, "note"), ...some(sections, "section")];
 const reviewOf = ({ review }: JoinPlan): string[] => [...some(review.notes, "note"), ...some(review.sections, "section")];
 const waiting = ({ review }: JoinPlan): number => review.notes + review.sections;
-const filledOf = (plan: JoinPlan): number => plan.filled.reduce((n, f) => n + f.fields.length, 0);
+const detailsIn = (all: JoinPlan["filled"]): number => all.reduce((n, f) => n + f.fields.length, 0);
 
 /** The title of the exhibit at an address here. */
 type TitleOf = (slug: string) => string;
@@ -53,8 +55,8 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   if (plan.changed.length > 0) lines.push(parting(plan.changed, titleOf, ["gets the newer version from there.", "get the newer versions from there."]));
   if (notes.back > 0) lines.push({ text: `${count(notes.back, "note")} ${notes.back === 1 ? "is" : "are"} kept, although one of you removed ${notes.back === 1 ? "its item" : "their items"}: the item is in your library after this.` });
   if (waiting(plan) > 0) lines.push({ text: `You both changed ${joined(reviewOf(plan))}. ${waiting(plan) === 1 ? "It waits" : "They wait"} ${reviewIn(plan, titleOf)}, where you choose.`, ...(plan.review.in.length > NAMED ? { list: plan.review.in.map((slug) => `“${titleOf(slug)}”`) } : {}) });
-  if (plan.filled.length > 0) lines.push({ text: filledOf(plan) === 1 ? "1 empty detail is filled in." : `${filledOf(plan)} empty details are filled in.`, list: fieldsIn(plan.filled) });
-  if (plan.differs.length > 0) lines.push({ text: `Details that are not the same in the two libraries: yours stay.`, list: fieldsIn(plan.differs) });
+  if (plan.filled.length > 0) lines.push({ text: detailsIn(plan.filled) === 1 ? "1 empty detail is filled in." : `${detailsIn(plan.filled)} empty details are filled in.`, list: fieldsIn(plan.filled) });
+  if (plan.differs.length > 0) lines.push({ text: plan.differs.length === 1 ? "1 detail is not the same in the two libraries. Yours stays, unless you take the other one below." : `${plan.differs.length} details are not the same in the two libraries. Yours stay, unless you take the other ones below.` });
   if (plan.turned.length > 0) {
     const [stays, on] = plan.turned.length === 1 ? ["It stays as it is", "it"] : ["They stay as they are", "them"], how = `turned another way there. ${stays} here, and notes and sections that come are put in the right place on ${on}.`;
     lines.push(naming(plan.turned, (names) => `${names} ${plan.turned.length === 1 ? "is" : "are"} ${how}`, `${plan.turned.length} items are ${how}`));
@@ -74,9 +76,28 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   return lines;
 }
 
+/** One detail with its two values, as a person reads them. `short`: of a long text, the part where the two begin to differ. */
+export interface Choice { key: string; field: string; of: string; mine: string; theirs: string; short?: { mine: string; theirs: string } }
+const LONG = 240;
+export function choicesOf(differs: readonly Difference[]): Choice[] {
+  return differs.map((d) => {
+    const { key, field } = d;
+    let read = (v: string) => (field === "license" ? LICENSES.find((l) => l.uri === v)?.label ?? v : stripMarkdown(v));
+    if (read(d.mine) === read(d.theirs)) read = (v) => v; // only a mark or a link is different
+    const mine = read(d.mine), theirs = read(d.theirs), of = `${ownerOf(d)}: ${field}`;
+    if (Math.max(mine.length, theirs.length) <= LONG) return { key, field, of, mine, theirs };
+    let at = 0;
+    while (at < mine.length && mine[at] === theirs[at]) at++;
+    // Some words before it, from the start of one.
+    const near = at - LONG / 4, space = mine.indexOf(" ", near), from = at < LONG / 2 ? 0 : space >= 0 && space < at ? space + 1 : near;
+    const part = (v: string) => `${from > 0 ? "…" : ""}${v.slice(from, from + LONG)}${v.length > from + LONG ? "…" : ""}`;
+    return { key, field, of, mine, theirs, short: { mine: part(mine), theirs: part(theirs) } };
+  });
+}
+
 /** The line with the Undo. */
 export function joinedMessage(plan: JoinPlan, name: string, titleOf: TitleOf): string {
-  const n = filledOf(plan), came = [...cameOf(plan), ...some(n, "filled detail")];
+  const n = detailsIn(plan.taken), came = [...cameOf(plan), ...some(detailsIn(plan.filled), "filled detail"), ...(n > 0 ? [`${n} of its details in place of yours`] : [])];
   return `Added “${name}”${came.length > 0 ? `: ${joined(came)}` : ""}.${waiting(plan) > 0 ? ` ${joined(reviewOf(plan))} ${waiting(plan) === 1 ? "waits" : "wait"} ${reviewIn(plan, titleOf)}.` : ""}`;
 }
 /** Instead of that line, when its Undo is over. `copy`: the file that the library was saved in before. */

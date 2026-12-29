@@ -1,11 +1,12 @@
 <script lang="ts">
 /**
  * @surface dialog
- * @composes DialogHead, canvas-dialog (atmosphere.css), modality
- * @variants comparing; the question; nothing new; it can't be added
+ * @composes DialogHead, DetailChoices, canvas-dialog (atmosphere.css), modality
+ * @variants comparing; the question; nothing new; only details that the person can take; it can't be added
  * @constraint while it adds, nothing closes it: the store is in between
  */
   // What changes when a colleague's library is added to this one, before it does.
+  import DetailChoices from "./DetailChoices.svelte";
   import DialogHead from "./DialogHead.svelte";
   import type { createJoin, Incoming } from "./join-library.svelte.js";
   import { joinLines } from "./join-question.js";
@@ -24,6 +25,8 @@
   const plan = join.preview(incoming); // the dialog is made for one library
   let doing = $state<"save" | "add" | null>(null);
   let copy = $state<string | null>(null);
+  /** The details that come in place of one's own. */
+  let take = $state.raw<ReadonlySet<string>>(new Set());
   let refused = $state<string | null>(null);
   const close = () => { if (!doing) onclose(); };
   async function save() {
@@ -35,7 +38,7 @@
   }
   async function add() {
     doing = "add";
-    refused = await join.add(incoming, name, copy);
+    refused = await join.add(incoming, name, copy, take);
     doing = null;
     if (refused === null) onclose();
   }
@@ -53,7 +56,7 @@
         <p>{found}</p>
       {:else}
         {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
-        <p>{found.changes ? "Your exhibits and items stay. This changes:" : `Everything that can come from “${name}” is in your library already.`}</p>
+        <p>{found.changes ? "Your exhibits and items stay. This changes:" : found.differs.length > 0 ? `“${name}” has nothing that your library lacks.` : `Everything that can come from “${name}” is in your library already.`}</p>
         {#if lines.length > 0}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
           <ul class="lines" tabindex="0" aria-label="What changes">
@@ -65,29 +68,32 @@
             {/each}
           </ul>
         {/if}
-        {#if found.changes}
+        {#if found.changes || found.differs.length > 0}
           <p id="join-undo">You can undo this until you change something, or close or reload the page.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
           {#if copy !== null}<p>Your library is saved in “{copy}”.</p>{/if}
         {/if}
       {/if}
     {/await}
   </div>
+  {#await plan then found}
+    {#if typeof found !== "string" && found.differs.length > 0}<DetailChoices differs={found.differs} {name} {take} disabled={doing !== null} ontake={(next) => (take = next)} />{/if}
+  {/await}
   {#await plan}
     <div class="actions"><button type="button" class="btn btn-ghost" onclick={close}>Cancel</button></div>
   {:then found}
     <div class="actions">
       {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
-      {#if typeof found !== "string" && found.changes}
+      {#if typeof found !== "string" && (found.changes || found.differs.length > 0)}
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={close}>Cancel</button>
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={save}>{doing === "save" ? "Saving…" : copy === null ? "Save a copy first…" : "Save again…"}</button>
-        <button type="button" class="btn btn-primary" disabled={doing !== null} aria-describedby="join-undo" onclick={add}>{doing === "add" ? "Adding…" : "Add to my library"}</button>
+        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size === 0)} aria-describedby="join-undo" onclick={add}>{doing === "add" ? "Adding…" : "Add to my library"}</button>
       {:else}<button type="button" class="btn btn-primary" onclick={close}>Close</button>{/if}
     </div>
   {/await}
 </div>
 
 <style>
-  .dialog { display: flex; flex-direction: column; width: min(34rem, calc(100vw - var(--space-8))); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; font-family: var(--font-ui); overflow-wrap: anywhere; }
+  .dialog { display: flex; flex-direction: column; width: min(40rem, calc(100vw - var(--space-8))); max-height: calc(100dvh - var(--space-8)); overflow-y: auto; font-family: var(--font-ui); overflow-wrap: anywhere; }
   [role=status] { min-width: 0; }
   p { margin: 0 0 var(--space-3); }
   /* The shadow at an edge says that there is more behind it: the two covers move with the text, and the shadows do not. */

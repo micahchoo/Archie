@@ -281,8 +281,8 @@ async function alone<T>(library: OpenLibrary, job: (project: FsDirectory) => Pro
   });
 }
 
-/** Join the library. When it rejects, the stored library is as it was, except for an UnfinishedJoinError. */
-export function joinLibrary(incoming: Incoming, library: OpenLibrary, inFolder: (slug: string) => boolean): Promise<Joined> {
+/** Join the library. `take`: the details that come in place of one's own (JoinOptions). When it rejects, the stored library is as it was, except for an UnfinishedJoinError. */
+export function joinLibrary(incoming: Incoming, library: OpenLibrary, inFolder: (slug: string) => boolean, take?: ReadonlySet<string>): Promise<Joined> {
   return alone(library, async (project) => {
     for (const { slug, title } of library.now().exhibits) {
       if (!hasParkedNotes(slug)) continue;
@@ -290,7 +290,7 @@ export function joinLibrary(incoming: Incoming, library: OpenLibrary, inFolder: 
       if (hasParkedNotes(slug)) throw new CannotJoinError(`Some notes of “${title}” are not stored yet, so nothing was changed. Reload the page, then try again.`);
     }
     const now = library.now(), [here, there] = await Promise.all([readSide(project, now), readThere(incoming)]);
-    const plan = planJoin(here, there, { base: BASE, you: library.author(), isFree: await freeAddresses(there, inFolder) });
+    const plan = planJoin(here, there, { base: BASE, you: library.author(), isFree: await freeAddresses(there, inFolder), ...(take ? { take } : {}) });
     if (!plan.changes) throw new CannotJoinError("Everything in that library is here already.");
     const { library: next, to } = await placesFor(project, plan), { next: pages, was } = await changedPages(project, here, plan.joined);
     const cameHere = new Set(plan.exhibits.map((e) => e.exhibit!)), had = new Map(now.exhibits.map((e) => [e.slug, e]));

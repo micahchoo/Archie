@@ -117,11 +117,11 @@ export function createJoin(deps: JoinDeps) {
       } catch (e) { return messageOf(e); }
     },
     saveCopy: () => deps.saveCopy(),
-    /** Resolves to null, or to why the library is as it was. `copy`: the file that it was saved in before. */
-    async add(incoming: Incoming, name: string, copy: string | null): Promise<string | null> {
+    /** Resolves to null, or to why the library is as it was. `copy`: the file that it was saved in before. `take`: the details that come in place of one's own. */
+    async add(incoming: Incoming, name: string, copy: string | null, take: ReadonlySet<string>): Promise<string | null> {
       try {
         const inFolder = await deps.folder().namesInFolder();
-        const joined = await run((library) => joinLibrary(incoming, library, inFolder)), n = joined.missing.length;
+        const joined = await run((library) => joinLibrary(incoming, library, inFolder, take)), n = joined.missing.length;
         offer(joined, name, copy);
         if (n > 0) deps.tell(`${n === 1 ? "1 media file" : `${n} media files`} in “${name}” couldn't be read and ${n === 1 ? "is" : "are"} missing here. To try again, undo this, then add it again.`, false);
         return null;

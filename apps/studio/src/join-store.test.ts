@@ -108,6 +108,22 @@ async function restore(files: Record<string, string>) {
   return createLibraryStore((await loadLibraryMeta())!);
 }
 const free = () => false;
+/** Both have the same, but the colleague corrected the titles. */
+async function titles() {
+  const lib = await first(), mine = lib.meta, own = await stored();
+  lib.setMeta({ ...mine, exhibits: mine.exhibits.map((e) => ({ ...e, objects: e.objects.map((o, i) => (e.slug === "letters" ? { ...o, label: `By Bo, ${1916 + i}` } : o)) })) });
+  const file = await asFile(lib.meta);
+  return { file, lib: await restore(own) };
+}
+it("a detail that the person takes from the colleague is in the store, and the Undo takes it back exactly", async () => {
+  const { lib, file } = await titles();
+  const before = await stored(), { differs, changes } = await previewJoin(file, lib.meta, () => ada, free);
+  expect([changes, differs.map((d) => [d.mine, d.theirs])]).toEqual([false, [["Item one", "By Bo, 1916"], ["Item two", "By Bo, 1917"]]]);
+  const joined = await joinLibrary(file, open(lib), free, new Set([differs[1]!.key]));
+  expect((await loadLibraryMeta())!.exhibits[0]!.objects.map((o) => o.label)).toEqual(["Item one", "By Bo, 1917"]);
+  await undoJoin(joined, open(lib));
+  expect(await stored()).toEqual(before);
+});
 const said = async (slug: string) => (await session(slug)).notes().map((n) => (n.body as { value: string }[])[0]!.value).sort();
 const notesOf = async (slug: string): Promise<AnnotationLog> => (await session(slug)).entries;
 
