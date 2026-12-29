@@ -14,6 +14,7 @@ Run `pnpm typecheck`, `pnpm test` and `pnpm build` for every change. Then pick t
 | Publish speed | `scripts/perf/publishrun.mjs`, end to end. A benchmark of one step can mislead by 10x. |
 | Reader payload | `scripts/perf/readerrun.mjs --check` against `reader-budget.json`. |
 | A Studio file that is gone after a deploy | `scripts/missing-part-drive.mjs` on built output. The dev server never raises `vite:preloadError`. |
+| The front page and its fetch of the start of Studio | `scripts/front-page-drive.mjs` on `gh-pages-dist`; `scripts/lib/front-page.test.mjs` for the build. |
 | Worker startup | `scripts/perf/worker-smoke.mjs`. Both worker pools fall back to serial work without an error. |
 | Desktop filesystem | `fs/conformance.ts` and `tauri.test.ts`. See also [desktop development](../src-tauri/README.md). |
 | Desktop shell in Rust (publish, sign-in, video) | `cargo test --lib` in `src-tauri`. The Desktop workflow runs it when desktop files change. |
