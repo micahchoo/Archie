@@ -36,7 +36,7 @@
     suggestMapping,
     splitAt,
     suggestMatchColumn,
-    tagExamples,
+    tagsWithComma,
     tagSeparatorsIn,
     targetLabel,
     type ImportObject,
@@ -135,6 +135,7 @@
     matchKey = guessed?.key ?? "filename";
     matchColumn = guessed?.column ?? -1;
     chosenSign = undefined;
+    commasToo = false;
     allTheSame = false;
     from = name;
     table = taken;
@@ -165,10 +166,12 @@
 
   const fields = $derived(targets.map(parseFieldTargetValue));
   const tagSigns = $derived(table && tagSeparatorsIn(table.rows, fields));
-  let chosenSign = $state<TagSeparator>(); // undefined: the person did not say it
-  const signs = $derived<TagSeparator[]>(!tagSigns ? [] : [...(tagSigns.found.length > 1 ? [";," as const] : []), ...tagSigns.found, ""]);
-  const tagSeparator = $derived(tagSigns ? chosenSign ?? (tagSigns.found.length > 1 ? ";," : tagSigns.first) : "");
-  const SIGNS: Record<TagSeparator, string> = { ";,": "Semicolon, or comma where a cell has no semicolon", ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
+  let chosenSign = $state<Exclude<TagSeparator, ";,">>(); // undefined: the person did not say it
+  const sign = $derived(tagSigns ? chosenSign ?? tagSigns.first : "");
+  const withComma = $derived(table && sign === ";" ? tagsWithComma(table.rows, fields) : []);
+  let commasToo = $state(false);
+  const tagSeparator = $derived<TagSeparator>(withComma.length > 0 && commasToo ? ";," : sign);
+  const SIGNS: Record<Exclude<TagSeparator, ";,">, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
 
   const mapping = $derived({ targets: fields, matchColumn, matchKey, tagSeparator });
   const all = $derived(table && library ? planLibraryImport(table.rows, mapping, { exhibits: library, above: table.above }) : null);
@@ -178,12 +181,7 @@
   /** The first row that is used, shown beside each column so the curator maps against real values, not guesses. In a list of
    *  the whole archive the first row of all is about another exhibit. */
   const sample = $derived([...(plan?.chosen?.first ?? table?.rows[1] ?? [])]);
-  // The row that is shown above, when it has tags to divide.
-  const examples = $derived.by(() => {
-    const shown = tagSeparator === ";," || !plan?.chosen ? undefined : tagSeparatorsIn([header, sample], fields)?.example;
-    const own = shown === undefined && table ? tagExamples(table.rows, fields, tagSeparator) : [];
-    return own.length > 0 ? own : [shown ?? tagSigns?.example ?? ""];
-  });
+  const tagExample = $derived((plan?.chosen && tagSeparatorsIn([header, sample], fields)?.example) || tagSigns?.example || "");
   const rowsOf = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
   const chosenTogether = (column: string) => {
     const name = table?.rows[0]?.[matchColumn]?.trim() || `Column ${matchColumn + 1}`;
@@ -305,17 +303,19 @@
         targetAria={(h) => `Archie field for ${h}`}
       />
       {#if tagSigns}
-                <div class="field">
+        {@const n = splitAt(tagExample, tagSeparator).length}
+        <div class="field">
           <label class="control">
             <span class="field-head">Tags in one cell are separated by</span>
-            <select value={tagSeparator} onchange={(e) => (chosenSign = e.currentTarget.value as TagSeparator)}>
-              {#each signs as sign (sign)}<option value={sign}>{SIGNS[sign]}</option>{/each}
+            <select value={sign} onchange={(e) => (chosenSign = e.currentTarget.value as typeof chosenSign)}>
+              {#each [...tagSigns.found, ""] as (keyof typeof SIGNS)[] as one (one)}<option value={one}>{SIGNS[one]}</option>{/each}
             </select>
           </label>
-          {#each examples as example (example)}
-            {@const n = splitAt(example, tagSeparator).length}
-            <span class="note">“{example}” becomes {n === 1 ? "one tag" : `${n} tags`}.</span>
-          {/each}
+          <span class="note">“{tagExample}” becomes {n === 1 ? "one tag" : `${n} tags`}.</span>
+          {#if withComma.length > 0}
+            <label class="also"><input type="checkbox" bind:checked={commasToo} />
+              <span>{withComma.length === 1 ? "1 tag has a comma" : `${withComma.length} tags have a comma`}, such as “{withComma[0]}”. Divide {withComma.length === 1 ? "it" : "these"} too</span></label>
+          {/if}
         </div>
       {/if}
     {/if}
@@ -455,6 +455,7 @@
   .values { display: flex; flex-wrap: wrap; gap: 4px; }
   .values > span { padding: 0 6px; border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
   .need { flex: 1 1 14rem; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
+  .also { display: flex; align-items: baseline; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; overflow-wrap: anywhere; cursor: pointer; }
   .of { display: block; font-weight: 400; color: var(--ink-canvas-secondary); }
   .skipped {
     margin: 0;
