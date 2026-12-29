@@ -46,6 +46,8 @@
 
 <style>
   .map-area { margin-bottom: var(--space-4); }
+  .map-area :global(.extent) { min-width: 0; margin-top: var(--space-3); padding-inline: 0; border: 0; } /* the panel is its frame */
+  .map-area :global(.extent legend) { padding: 0; }
   p { margin: 0 0 var(--space-3); font-size: var(--text-note); line-height: 1.5; overflow-wrap: anywhere; }
   .acts { display: flex; align-items: center; gap: var(--space-4); }
 </style>
