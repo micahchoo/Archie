@@ -2108,7 +2108,8 @@
     },
     reopen: async () => {
       const turned = undoWire.others().filter((act) => turnActs.has(act));
-      await applyPlace(parsePlace(location.hash), "replace");
+      // Back can be pressed while this reads, and `onLocationChange` leaves it to the move.
+      do await applyPlace(parsePlace(location.hash), "replace"); while (serializePlace(parsePlace(location.hash)) !== committedUrl);
       for (const act of turned) if (!undoWire.others().includes(act)) undoWire.offer(act); // for ⌘Z; the line is for the move
     },
     offer: (act, again) => {

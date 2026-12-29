@@ -32,6 +32,12 @@ const stored = (page: Page) => readStored(() => page.evaluate(async () => {
   }
   return all;
 }));
+/** Undo with the keys. While things move, the page is inert and takes no key, and it shows the new state a moment before that
+ *  ends. A person is not so fast. */
+async function undoByKey(page: Page) {
+  await expect(page.locator("body[inert]")).toHaveCount(0);
+  await page.locator("body").press("Control+z");
+}
 /** Is there a file left at this address? */
 const files = (page: Page, slug: string) => readStored(() => page.evaluate(async (slug) => {
   const store = await import("/studio/src/store.ts" as string);
@@ -233,7 +239,7 @@ test("after the Undo of a move, or of another address, the turn before it can be
   await expect(plates).toHaveCount(1);
   await undo.click();
   await expect(plates).toHaveCount(2);
-  await page.locator("body").press("Control+z");
+  await undoByKey(page);
   await expect.poll(stands).toBe(`${COPY} 0 true`);
 
   await turn();
@@ -245,6 +251,21 @@ test("after the Undo of a move, or of another address, the turn before it can be
   await expect.poll(stands).toBe(`${COPY} 1 true`);
   await expect(page).toHaveURL(new RegExp(`#/${COPY}/about$`));
   await page.goto(`/studio/#/${COPY}`);
-  await page.locator("body").press("Control+z");
+  await undoByKey(page);
   await expect.poll(stands).toBe(`${COPY} 0 true`);
+});
+
+test("who goes to another page while a move still ends gets that page", async ({ page }) => {
+  await page.goto(`/studio/#/${COPY}/about`);
+  const address = page.getByRole("textbox", { name: "Address" });
+  await address.fill("my-letters");
+  // The move reads the address of the page, and then the exhibit. The person presses Back between the two.
+  await page.evaluate((to) => {
+    const replace = history.replaceState.bind(history);
+    history.replaceState = (...of) => { replace(...of); if (document.body.inert) { history.replaceState = replace; location.hash = to; } };
+  }, "#/my-letters");
+  await page.getByRole("button", { name: "Change address" }).click();
+  await expect(page).toHaveURL(/#\/my-letters$/);
+  await expect(page.locator("[data-plate-id]")).toHaveCount(1);
+  await expect(address).toHaveCount(0);
 });
