@@ -40,6 +40,11 @@ export default defineConfig({
     // Dropping this degrades the ratchet to totals-only, which is blind in BOTH directions — see
     // .claude/rules/archie-viewer-eager-closure.md for the measured case.
     manifest: true,
+    // The syntax of tsconfig.base.json as it is. Vite would rewrite it for browsers of 2020 (Safari 14, Chrome 87), which
+    // cannot show Studio anyway: its layout needs `:has()` and container queries. That cost 14 KB. The styles keep Vite's
+    // own list, because there it adds the older spelling of a rule, and takes nothing away.
+    target: "es2022",
+    cssTarget: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
   },
   server: {
     // strictPort: the single-origin contract is LOAD-BEARING (shared OPFS). A silent port bump
