@@ -82,3 +82,15 @@ sharing belongs to the published viewer.
   until the author goes somewhere. It does not open that place by itself, because in a browser
   the address says what opens. Tropy, a desktop app, does open the last project at the start
   (`src/main/tropy.js`, `openMostRecentProject`).
+- **Amendment (2026-12-29): Back closes a window before it leaves the page.** Point 6
+  said that windows never enter the history. On a phone, Back is how people close
+  what lies on top, and it left the page behind the window instead: New exhibit went
+  out of Archie with the chosen photos. Now each open layer has a step in the
+  history, with the address of its page (`back-step.ts`). A window that closes by
+  itself leaves its step, and Back passes over it: to take it away at once needs
+  `history.go`, which stops a reload that starts near it (measured in Chromium). A
+  window is still not a place: Forward and a reload open none. The desktop computer does the same for windows. Its menus have no step,
+  because each step ends what Forward leads to, and Esc is at hand there.
+  `CloseWatcher` and `<dialog>` need no step, but only Chromium on Android gives them
+  its Back. Firefox, Safari and the desktop would need the step as well, so there
+  would be two ways.

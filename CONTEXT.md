@@ -81,8 +81,12 @@
   library bound) degrades to its **nearest surviving ancestor** — object →
   overview → library — with a notice naming what wasn't found; never an error
   dead-end.
-- **Modals and drawers are not places** — they never enter navigation history;
-  back never dismisses them. (How they dismiss is the modality rules' domain.)
+- **Modals and drawers are not places** — none has an address, and Forward or a
+  reload opens none. But **Back closes what lies on top** before it leaves the
+  page: a scrimmed surface, a part that covers the page on a small screen, and on
+  a touch screen a floater that Esc closes. It does what Esc does, except where
+  that would stop an act or lose what a person chose: then the surface stays, or
+  asks. (`back-step.ts`)
 
 ## Ingest
 

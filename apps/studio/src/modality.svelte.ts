@@ -28,6 +28,8 @@ interface ScrimHandle {
   restore: () => void;
   /** The surface's panel — used on a replace to decide whether the replacer's opener will survive. */
   node: { contains(el: unknown): boolean } | null;
+  /** Asked before Back closes it: false = it stays. For a surface that would lose something, or stop an act, by that. */
+  mayBack?: (() => boolean) | undefined;
   /** The element focused when THIS surface opened (its opener). Null = none/unknown. */
   opener: unknown;
 }
@@ -37,6 +39,29 @@ interface FloaterHandle {
 }
 
 const s = $state<{ current: ScrimHandle | null; floaters: FloaterHandle[] }>({ current: null, floaters: [] });
+
+// --- Back closes what lies on top (back-step.ts). ---
+/** A part of a page that covers all of it on a small screen, and no surface: Esc there is the page's own. */
+let covers: (() => void)[] = [];
+let onLayers = () => {};
+/** A menu has a step on a touch screen only. With a mouse it opens often, and each step ends what Forward leads to. */
+const isTouch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+export const layers = {
+  count: (): number => covers.length + (s.current ? 1 : 0) + (isTouch() ? s.floaters.length : 0),
+  /** What Back closes: a floater, else the surface, else what covers the page. */
+  closeTop(): void {
+    if (s.floaters.length === 0 && !s.current) covers.at(-1)?.();
+    else if (s.floaters.length > 0 || s.current?.mayBack?.() !== false) handleEsc();
+  },
+  /** `changed`: a layer opened or closed. */
+  watch(changed: () => void): void { onLayers = changed; },
+};
+/** `use:covering={{ onClose }}` on a part of a page that covers the page. */
+export function covering(_: HTMLElement, { onClose }: { onClose: () => void }) {
+  covers = [...covers, onClose];
+  onLayers();
+  return { destroy() { covers = covers.filter((c) => c !== onClose); onLayers(); } };
+}
 
 let seq = 0;
 /** A process-unique handle id — lets the action key its registration without a DOM node (so the core stays testable). */
@@ -60,6 +85,7 @@ export function presentScrim(handle: ScrimHandle): void {
   } else {
     s.current = handle;
   }
+  onLayers();
 }
 
 /** Called when a surface unmounts. Restores focus ONLY if this surface is still the current one — if it
@@ -69,14 +95,17 @@ export function releaseScrim(id: number): void {
     const restore = s.current.restore;
     s.current = null;
     restore();
+    onLayers();
   }
 }
 
 /** Register an unscrimmed floater (an open menu/popover over a still-usable page). Returns an unregister. */
 export function registerFloater(handle: FloaterHandle): () => void {
   s.floaters = [...s.floaters, handle];
+  onLayers();
   return () => {
     s.floaters = s.floaters.filter((f) => f.id !== handle.id);
+    onLayers();
   };
 }
 
@@ -144,11 +173,12 @@ function focusedNow(): Element | null {
  * `onkeydown={trapFocus}` on the same panel (Tab-trap) and `onclick={() => modality.dismiss()}` on the
  * scrim (scrim-click = Esc). Esc itself is delivered by App.svelte's global keydown → `handleEsc`.
  */
-export function scrimmed(node: HTMLElement, params: { onClose: () => void }) {
+export function scrimmed(node: HTMLElement, params: { onClose: () => void; mayBack?: () => boolean }) {
   const id = nextModalityId();
   let onClose = params.onClose;
+  const { mayBack } = params;
   const opener = document.activeElement as HTMLElement | null;
-  presentScrim({ id, onClose: () => onClose(), restore: () => opener?.focus?.(), node, opener });
+  presentScrim({ id, onClose: () => onClose(), mayBack, restore: () => opener?.focus?.(), node, opener });
   const first = node.querySelector<HTMLElement>("[autofocus]") ?? focusablesWithin(node)[0];
   (first ?? node).focus();
   return {
@@ -209,5 +239,7 @@ export function floating(node: HTMLElement, params: { onClose: () => void }) {
 export function _resetModalityForTests(): void {
   s.current = null;
   s.floaters = [];
+  covers = [];
+  onLayers = () => {};
   seq = 0;
 }

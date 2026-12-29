@@ -50,6 +50,7 @@
   // focus-return this dialog carried are now the ONE modality implementation. `focusFirst` stays — it is
   // surface-specific (re-focus after switching path view / a prefill open), richer than the helper's
   // generic "focus the first control", not part of the modal-open/return contract the helper owns.
+  import { ask } from "./ask.js";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let {
@@ -407,6 +408,19 @@
     close();
   }
 
+  /** Back is pressed by habit, also where Esc or × is a decision. So it does not stop an import, and it asks before what was
+   *  chosen or typed goes. */
+  let asking = false;
+  function mayBack(): boolean {
+    if (importPhase.kind === "running") return false;
+    const chosen = importPhase.kind === "idle" && (folderFiles !== null || [title, iiifUrl, linkUrl].some((text) => text.trim() !== ""));
+    if (chosen && !asking) {
+      asking = true;
+      void ask("Close this window? What you chose and typed in it goes.").then((yes) => { if (yes) requestDismiss(); }).finally(() => { asking = false; });
+    }
+    return !chosen;
+  }
+
   function selectPath(p: PathKind) {
     activePath = p;
     void focusFirst();
@@ -654,7 +668,7 @@
      handler since a click inside it never bubbles to a non-ancestor sibling. -->
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" bind:this={dialogEl} role="dialog" aria-modal="true" aria-label={surfaceTitle(scope)} tabindex="-1"
-  use:scrimmed={{ onClose: requestDismiss }} onkeydown={trapFocus}>
+  use:scrimmed={{ onClose: requestDismiss, mayBack }} onkeydown={trapFocus}>
   {#if importPhase.kind === "running"}
     <!-- Import in flight (Archie-cbf6, PLAN §6). The dialog is committed to the batch: no path chooser,
          just live progress + Cancel. Esc/scrim/× route to Cancel (requestDismiss), never a silent close. -->

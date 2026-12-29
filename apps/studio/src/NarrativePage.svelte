@@ -25,7 +25,7 @@
   import { sectionUse } from "./section-use.js";
   import { createSectionEdits, newSectionId, type SectionEditsDeps } from "./section-edits.js";
   import { liftRow, moveRow, moveAnnouncement } from "./overview-move-mode.js";
-  import { modality } from "./modality.svelte";
+  import { covering, modality } from "./modality.svelte";
   import { serializePlace } from "./place.js";
   import { matches } from "./shortcuts.js";
 
@@ -346,7 +346,7 @@
   {#if narrow.current && staged}
     {@const item = itemOf(staged)}
     {#if stageOver}
-      <div class="over" role="dialog" aria-label={`What section ${shown.indexOf(staged) + 1} shows`}>
+      <div class="over" use:covering={{ onClose: () => void closeImage() }} role="dialog" aria-label={`What section ${shown.indexOf(staged) + 1} shows`}>
         <button type="button" class="close" onclick={closeImage}><Icon of={icon.arrowLeft} /> Back to the text</button>
         {#if status}<div class="status" role="status">{@render status()}</div>{/if}
         <div class="over-stage">{@render theStage()}</div>

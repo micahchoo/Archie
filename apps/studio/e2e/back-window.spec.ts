@@ -1,0 +1,160 @@
+// Back closes what lies on top of the page (src/back-step.ts, ADR-0024). The history itself is in src/back-step.test.ts.
+import { resolve } from "node:path";
+import { devices, expect, test, type Page } from "@playwright/test";
+import { keepExample, toPage } from "./exhibit-pages.js";
+import { chooseFiles, chooseFolder } from "./from-computer.js";
+
+const { defaultBrowserType: _, ...PIXEL } = devices["Pixel 7"];
+const hash = (page: Page) => page.evaluate(() => location.hash);
+const newExhibit = async (page: Page) => { await page.getByRole("button", { name: /New exhibit/ }).first().click(); return page.getByRole("dialog", { name: /exhibit/i }); };
+const picture = (name: string) => resolve(process.cwd(), "public/voynich", name);
+
+test.describe("on a phone", () => {
+  test.use(PIXEL);
+
+  test("Back closes the details of an item, then a menu, and then leaves the page; Forward opens no window", async ({ page }) => {
+    await keepExample(page, "about");
+    await toPage(page, "Items");
+    const here = await hash(page), details = page.getByRole("dialog", { name: "Item details" });
+    await page.getByRole("button", { name: /^Details — / }).first().tap();
+    await details.getByPlaceholder("Name this item").fill("Named here");
+    await page.goBack();
+    await expect(details).toHaveCount(0);
+    expect(await hash(page)).toBe(here);
+    await expect(page.getByText("Named here").first()).toBeVisible();
+    await page.goForward();
+    await expect.poll(() => page.evaluate(() => history.state.step)).toBe(1); // Forward has been there
+    await expect(details).toHaveCount(0);
+    expect(await hash(page)).toBe(here);
+
+    const menu = page.getByRole("button", { name: "About this app", exact: true });
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(menu).toBeHidden();
+    // From a row of the menu to a window: the window has the step now.
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await menu.tap();
+    const about = page.getByRole("dialog", { name: /About/ });
+    await expect(about).toBeVisible();
+    await page.goBack();
+    await expect(about).toHaveCount(0);
+    expect(await hash(page)).toBe(here);
+    await page.goBack();
+    await expect.poll(() => hash(page)).toMatch(/\/about$/);
+  });
+
+  test("Back from what a section shows leads to its text", async ({ page }) => {
+    await keepExample(page, "about");
+    await toPage(page, "Narrative");
+    const here = await hash(page), shows = page.getByRole("dialog", { name: /^What section \d+ shows$/ });
+    await page.getByRole("button", { name: /Show or change/ }).tap();
+    await expect(shows).toBeVisible();
+    await page.goBack();
+    await expect(shows).toHaveCount(0);
+    expect((await hash(page)).split("/")[2]).toBe(here.split("/")[2]);
+    await expect(page.locator(".text")).toBeVisible();
+    // Closed by its own button: the next Back leaves the page.
+    await page.getByRole("button", { name: /Show or change/ }).tap();
+    await page.getByRole("button", { name: "Back to the text" }).tap();
+    await expect(shows).toHaveCount(0);
+    await page.goBack();
+    await expect.poll(() => hash(page)).toMatch(/\/about$/);
+  });
+
+  test("Back in New exhibit asks before the photos and the title go, and never leaves Archie", async ({ page }) => {
+    await page.goto("/studio/");
+    const dialog = await newExhibit(page), title = page.getByLabel("Exhibit title");
+    await chooseFiles(page, [picture("script.jpg"), picture("herbal.jpg")]);
+    await title.fill("Twelve photos");
+    const asked: string[] = [];
+    page.once("dialog", (d) => { asked.push(d.message()); void d.dismiss(); });
+    await page.goBack();
+    await expect.poll(() => asked).toEqual([expect.stringContaining("What you chose and typed")]);
+    await expect(title).toHaveValue("Twelve photos");
+    await expect(dialog.getByText(/2 (images|pictures|files)/).first()).toBeVisible();
+    // It can be asked again, and then it goes.
+    await expect.poll(() => page.evaluate(() => history.state.step)).toBe(1);
+    page.once("dialog", (d) => { asked.push(d.message()); void d.accept(); });
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    expect(asked).toHaveLength(2);
+    await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
+    // With nothing chosen there is nothing to ask.
+    await newExhibit(page);
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    expect(await hash(page)).toBe("#/");
+  });
+
+  test("an exhibit that a window made has the library behind it, and a reload with a window open keeps Back", async ({ page }) => {
+    await page.goto("/studio/");
+    await newExhibit(page);
+    await chooseFolder(page, resolve(process.cwd(), "public/voynich"));
+    await page.getByRole("button", { name: /Create exhibit/ }).tap();
+    await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
+    const here = await hash(page);
+    await page.getByRole("button", { name: /^Details — / }).first().tap();
+    await expect(page.getByRole("dialog", { name: "Item details" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await hash(page)).toBe(here);
+    await page.goBack();
+    await expect.poll(() => hash(page)).toBe("#/");
+    await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
+  });
+});
+
+test("with a mouse, Back closes a window too, and a menu leaves what Forward leads to", async ({ page }) => {
+  await keepExample(page, "about");
+  await toPage(page, "Notes");
+  await page.goBack();
+  await expect.poll(() => hash(page)).toMatch(/\/about$/);
+  await page.getByRole("button", { name: "Help" }).click();
+  await expect(page.getByRole("menuitem", { name: "About this app" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goForward();
+  await expect.poll(() => hash(page)).toMatch(/\/notes$/);
+
+  await page.getByRole("button", { name: "Help" }).click();
+  await page.getByRole("menuitem", { name: "About this app" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await hash(page)).toMatch(/\/notes$/);
+});
+
+test("a window that closes as Archie reloads does not stop the reload", async ({ page }) => {
+  await page.goto("/studio/");
+  await expect(await newExhibit(page)).toBeVisible();
+  await page.evaluate(() => { (window as any).old = true; });
+  await page.evaluate(() => { location.reload(); document.querySelector<HTMLElement>(".canvas-scrim")!.click(); }).catch(() => {}); // the page goes away under it
+  await expect.poll(() => page.evaluate(() => (window as any).old).catch(() => true)).toBeUndefined();
+  await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
+});
+
+test("Back does not stop an import that runs", async ({ page }) => {
+  let go = () => {};
+  const held = new Promise<void>((r) => { go = r; });
+  const one = (id: string) => ({ "@context": "http://iiif.io/api/presentation/3/context.json", id: `https://iiif.test/${id}.json`, type: "Manifest", label: { en: [id] }, items: [{ id: `https://iiif.test/${id}/c`, type: "Canvas", width: 4, height: 3, items: [{ id: `https://iiif.test/${id}/p`, type: "AnnotationPage", items: [{ id: `https://iiif.test/${id}/a`, type: "Annotation", motivation: "painting", target: `https://iiif.test/${id}/c`, body: { id: `https://iiif.test/${id}.jpg`, type: "Image", format: "image/jpeg", width: 4, height: 3 } }] }] }] });
+  await page.route("https://iiif.test/**", async (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1), json = (body: object) => route.fulfill({ json: body, headers: { "access-control-allow-origin": "*" } });
+    if (name === "all.json") return json({ "@context": "http://iiif.io/api/presentation/3/context.json", id: "https://iiif.test/all.json", type: "Collection", label: { en: ["All"] }, items: ["one", "two"].map((id) => ({ id: `https://iiif.test/${id}.json`, type: "Manifest", label: { en: [id] } })) });
+    if (name === "two.json") await held;
+    return name.endsWith(".json") ? json(one(name.slice(0, -5))) : route.fulfill({ status: 404 });
+  });
+  await page.goto("/studio/");
+  await newExhibit(page);
+  await page.getByText("From a IIIF link", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("textbox").first().fill("https://iiif.test/all.json");
+  await page.getByRole("dialog").getByRole("button", { name: /^(Create|Import)/ }).last().click();
+  const runs = page.getByRole("heading", { name: "Importing…" });
+  await expect(runs).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => history.state.step)).toBe(1);
+  await expect(runs).toBeVisible();
+  go();
+  await expect(runs).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("dialog").getByText(/2 (exhibits|of 2)/).first()).toBeVisible(); // both came: nothing was cancelled
+});

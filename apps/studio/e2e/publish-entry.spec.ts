@@ -89,7 +89,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
     await page.keyboard.press("Escape");
   }
 
-  // The browser's Back leaves the screen that the dialog was opened over, so the dialog goes too.
+  // The browser's Back closes the dialog, and leaves the screen below it only when it is pressed again (ADR-0024).
   for (const [open, dialog] of [[preview, reader], [publish, surface]] as const) {
     await page.goto("/studio/#/");
     await page.goto("/studio/#/voynich-rosettes-copy");
@@ -97,8 +97,10 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
     await open.click();
     await expect(dialog).toBeVisible();
     await page.goBack();
-    await expect(libraryButton(page)).toBeVisible();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Exhibits" })).toBeVisible();
+    await page.goBack();
+    await expect(libraryButton(page)).toBeVisible();
   }
 });
 

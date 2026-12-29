@@ -37,7 +37,8 @@
   import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
-  import { modality } from "./modality.svelte";
+  import { createBackSteps } from "./back-step.js";
+  import { layers, modality } from "./modality.svelte";
   import { applyClick, inOrderOf, selectAll as selectAllIds, type ClickMods } from "./overview-selection.js";
   import type { Lack } from "./item-lacks.js";
   import type { OverviewSortMode } from "./reorder-state.js";
@@ -642,7 +643,7 @@
     // Desktop (Tauri, no address bar): restore the remembered place. Both degrade a stale place per #4. Runs
     // AFTER the library meta is loaded above so resolvePlace sees the real exhibits. replaceState (not push)
     // so boot leaves exactly one history entry. ---
-    window.addEventListener("popstate", onLocationChange);
+    window.addEventListener("popstate", () => { if (!steps.arrived()) onLocationChange(); });
     window.addEventListener("hashchange", onLocationChange);
     navReady = true;
     const addressed = parsePlace(location.hash);
@@ -1020,6 +1021,9 @@
   });
   $effect(() => { const id = narrativeObjectId; if (id) untrack(() => vs.switchObject(id)); });
 
+  /** All that is written to the history goes through here: Back closes a window first (back-step.ts). */
+  const steps = createBackSteps({ history, address: () => location.hash, layers: layers.count, closeTop: layers.closeTop });
+  layers.watch(steps.changed);
   // STATE → URL. Runs after any SETTLED place change and pushes a NEW history entry (ADR-0024 #3 — including
   // filmstrip object switches, which flow through currentObjectId). From section to section of one narrative it
   // REPLACES the entry, as the viewer does: an author who scrolls does not go anywhere, and Back leaves the page. Suspended during multi-step transitions
@@ -1032,10 +1036,10 @@
     committedUrl = url;
     rememberLastPlace(url);
     if (vs.view === "narrative" && from?.kind === "narrative" && from.slug === vs.currentSlug) {
-      history.replaceState({ url }, "", url);
+      steps.commit(url, "replace");
       return;
     }
-    history.pushState({ url }, "", url);
+    steps.commit(url, "push");
     fallbackNotice = null; // any successful (push) navigation clears a stale degrade notice (N2)
   }
   $effect(() => { void vs.currentPlace; syncUrl(); });
@@ -1097,8 +1101,7 @@
     committedUrl = url;
     rememberLastPlace(url);
     const mode = history_ === "silent" && (res.degraded || now !== target) ? "replace" : history_;
-    if (mode === "push") history.pushState({ url }, "", url);
-    else if (mode === "replace") history.replaceState({ url }, "", url);
+    if (mode !== "silent") steps.commit(url, mode);
     // Now move the view (async — session load). Suspended so intermediate cursor states don't re-push;
     // currentPlace settles on res.place, which already equals committedUrl, so the resumed effect no-ops.
     suspendSync();
