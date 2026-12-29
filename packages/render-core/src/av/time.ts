@@ -20,6 +20,10 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
+/** A moment as a reader sees it: `0:18–0:24`, or its start alone where it has no end. */
+export const formatMoment = ({ start, end }: TimeRange): string =>
+  end !== undefined && end > start ? `${formatClock(start)}–${formatClock(end)}` : formatClock(start);
+
 /**
  * Parse a media-fragments temporal selector value to seconds. Accepts the stored `t=start,end`
  * form plus the bare RFC forms an author/import may supply — `start`, `start,end`, `,end` — and

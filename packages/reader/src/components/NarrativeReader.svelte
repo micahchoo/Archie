@@ -9,7 +9,7 @@
   import Status from "@render/svelte/Status.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
   import { flushSync, onDestroy, untrack } from "svelte";
-  import { resolveTileSource, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
+  import { formatMoment, parseMediaFragment, resolveTileSource, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { createFetchAhead } from "../fetch-ahead.js";
   import { focusedIn, originOf } from "../lib/focus.js";
   import { noteGroups, noteMarks, opensTogether, recordingGroups } from "../note-list.js";
@@ -539,10 +539,12 @@
         {#each sections as s, i (s.id)}
           {@const object = objects.find((o) => o.id === s.objectId)}
           {@const item = multiObject ? (object?.label ?? "") : ""}
+          {@const time = parseMediaFragment(s.start ?? "").time}
           <li bind:this={beatEls[i]} class:active={i === activeIndex}>
             <h2><button type="button" aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
             {#if reader.host.whole && (settled !== undefined || isAV) && object && StoryPictureLazy.current}<StoryPictureLazy.current {slug} {object} start={s.start} {printing} />{/if}
             {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item" dir="auto">{item}</p>{/if}
+            {#if time}<p class="item">{formatMoment(time)}</p>{/if}
             <div class="prose prose-body" dir="auto"><ProseCites text={s.prose ?? ""} /></div>
             {#if credits[i]}<p class="item-credit"><Credit rights={credits[i]} /></p>{/if}
           </li>
@@ -617,6 +619,6 @@
     :global(.whole) h2 { break-after: avoid; }
     :global(.whole) .in-sections > main { position: absolute; height: 0; overflow: hidden; visibility: hidden; } /* it keeps its size, for the screen after this */
     :global(.whole) .sections li.active { border-left-color: transparent; }
-    .sections :global(figure + .item) { display: none; } /* the figure has the name */
+    .sections :global(figure ~ .item) { display: none; } /* the figure has the name and the time */
   }
 </style>
