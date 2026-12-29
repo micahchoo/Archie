@@ -119,9 +119,11 @@ test("a colleague's note comes in, mine stays, and Undo takes only theirs out", 
   await expect(page.getByText(`Added “${FILE}”: 1 note.`)).toBeVisible();
   await expect.poll(() => notes(page)).toEqual(["Ada saw a root", "Bo saw a plant", "Both have this"]);
   await shot(page, "added");
-  await undo(page).click();
+  await undo(page).focus();
+  await page.keyboard.press("Enter");
   await expect.poll(() => stored(page)).toEqual(before);
   await expect(undo(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused(); // the button is gone, and the page starts again
   // After a reload it is all still so, and the same file can come again.
   await page.reload();
   await askToAdd(page, theirs);
@@ -131,6 +133,15 @@ test("a colleague's note comes in, mine stays, and Undo takes only theirs out", 
   await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
   await expect(question(page).getByText("is in your library already")).toBeVisible();
   await expect(add(page)).toHaveCount(0);
+});
+
+test("after a library file is opened, the keyboard starts at the heading of the library", async ({ page }) => {
+  await pick(page, theirs);
+  await answerReplace(page);
+  await expectStored(page, "Bo saw a plant");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
 test("the last text of a section stays, of both people, when the page closed with the cursor in it", async ({ page, browser, baseURL }) => {

@@ -35,6 +35,8 @@
     chosen = true;
     void tick().then(() => { sheet?.focus(); if (sheet) sheet.scrollTop = 0; }); // the pressed button is gone
   }
+  // Its Undo was pressed, and is gone with the line.
+  $effect(() => { if (chosen && !status && sheet && !sheet.contains(document.activeElement)) sheet.focus(); });
   // Settled in another way (an Undo, a colleague's file): there is nothing to ask any more.
   $effect(() => { if (cases.length === 0) untrack(onclose); });
 </script>

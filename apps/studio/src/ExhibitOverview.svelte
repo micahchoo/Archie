@@ -558,7 +558,7 @@
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
   <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length} {onback} {safety} {actions} />
   {@render banner?.()}
-  {#if review}<div class="to-review" role="status"><span>{review.line}</span> <button type="button" class="btn btn-ghost" onclick={review.onopen}>Review</button></div>{/if}
+  {#if review}<div class="to-review" role="status"><span>{review.line}</span> <button type="button" class="btn btn-ghost" data-review onclick={review.onopen}>Review</button></div>{/if}
 
   {#if objects.length === 0}
     {@render importing()}
