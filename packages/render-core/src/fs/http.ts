@@ -39,6 +39,9 @@ import { FailedReadError } from "../errors.js";
  *  forever — probe case 1). 0 disables the timeout for callers that want none. */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/** The wait before a lost file is asked for again: long enough for a network change to be over. */
+const AGAIN_AFTER_MS = 300;
+
 /** A mutating operation was attempted on a read-only backend. Named so callers can distinguish
  *  "this store can't be written" from a failed write. */
 export class ReadOnlyFilesystemError extends Error {
@@ -72,15 +75,30 @@ class HttpFile implements FsFile {
     readonly name: string,
   ) {}
 
-  /** ONE capped GET; the absent-vs-failed classification lives here and nowhere else. */
+  /** The file, asked for once more when it was lost on the way: a browser drops its requests when the network changes,
+   *  on a good connection too. `fetch` reports only that with a TypeError, so nothing else is asked for again. */
   private async fetchBytes(): Promise<ArrayBuffer> {
+    const init: RequestInit = {};
+    try {
+      // Turns a hung server into a FailedReadError instead of a forever-hang. One deadline for both tries.
+      if (this.cfg.timeoutMs > 0) init.signal = AbortSignal.timeout(this.cfg.timeoutMs);
+    } catch (e) {
+      throw new FailedReadError(this.path, e);
+    }
+    try {
+      return await this.fetchOnce(init);
+    } catch (e) {
+      if (!(e instanceof FailedReadError && e.cause instanceof TypeError)) throw e;
+    }
+    await new Promise((resolve) => setTimeout(resolve, AGAIN_AFTER_MS));
+    return this.fetchOnce(init);
+  }
+
+  /** ONE capped GET; the absent-vs-failed classification lives here and nowhere else. */
+  private async fetchOnce(init: RequestInit): Promise<ArrayBuffer> {
     let res: Response;
     try {
       // Segments join the PATH; the base's query/fragment stays a suffix AFTER them (see config).
-      // The abort signal (built inside the try so even a construction throw classifies as FAILED)
-      // turns a hung server into a FailedReadError instead of a forever-hang.
-      const init: RequestInit = {};
-      if (this.cfg.timeoutMs > 0) init.signal = AbortSignal.timeout(this.cfg.timeoutMs);
       res = await this.cfg.fetchImpl(this.cfg.base + this.encodedPath + this.cfg.suffix, init);
     } catch (e) {
       throw new FailedReadError(this.path, e); // network fault / timeout abort — FAILED, never absent
@@ -187,7 +205,7 @@ export class HttpFilesystem implements Filesystem {
     this.cfg = {
       base: root.endsWith("/") ? root : `${root}/`,
       suffix,
-      // BOUND, never bare `fetch`: cfg stores this and `fetchBytes` invokes it as `this.cfg.fetchImpl(…)`
+      // BOUND, never bare `fetch`: cfg stores this and `fetchOnce` invokes it as `this.cfg.fetchImpl(…)`
       // — a method call whose receiver is `cfg`, not `Window`. Browsers brand-check the receiver and
       // throw "Illegal invocation"; Node's fetch doesn't, so vitest is structurally blind to the
       // difference (recipes/smoke.mjs is the browser gate). See .claude/rules/bound-fetch-defaults.md.

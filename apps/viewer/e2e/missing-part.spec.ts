@@ -186,6 +186,20 @@ for (const [fault, answer] of [["does not answer", { status: 500 }], ["is damage
       await expect(said).toHaveCount(0);
     });
 
+for (const file of ["exhibits.json", "voynich/manifest.json", "voynich/readings.json"])
+  test(`${file}, lost once on the way, is asked for again, and nobody is told`, async ({ page }) => {
+    await goOffline(page);
+    let asked = 0;
+    await page.route(`**/published/${file}*`, (route) => (asked++ ? route.continue() : route.abort("connectionreset")));
+    await page.goto("./#/voynich");
+    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect.poll(() => asked).toBe(2);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByText("couldn’t be loaded").filter({ visible: true })).toHaveCount(0);
+    expect(asked).toBe(2);
+  });
+
 test("a library file whose opener cannot load says so", async ({ page }) => {
   await goOffline(page);
   const asked = await withoutPart(page, "zip");
