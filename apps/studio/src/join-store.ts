@@ -7,7 +7,7 @@
 //
 // Not a second library beside the first (ADR-0027): that copies every picture that is here already.
 import {
-  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asExhibitId, isBundledExample, isNotFound, libraryToWorking, readStructureReport, writeAnnotations, writeStructure,
+  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asExhibitId, isBundledExample, isNotFound, libraryToWorking, readStructureReport, toWorkingAddresses, writeAnnotations, writeStructure,
   type AnnotationLog, type FsDirectory, type Filesystem, type LoadedLibrary, type SectionLog,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
@@ -73,7 +73,7 @@ export async function readSide(project: FsDirectory, meta: LibraryMeta): Promise
   await eachOf(meta.exhibits.filter((e) => !isBundledExample(e)), async ({ slug, id, title, objects }) => {
     const notes = await readNotes(project, logsOf(slug)[0]!, { slug, objects });
     if (notes.corrupt.length > 0) throw new CannotJoinError(DAMAGED(title));
-    logs[slug] = notes.log;
+    logs[slug] = toWorkingAddresses(notes.log, slug, objects.map((o) => o.id)); // an older Archie stored those of a website as they were
     const history = await sectionsOf(project, slug, id);
     if (history.length > 0) sections[slug] = history;
   });
@@ -89,8 +89,8 @@ async function readThere({ loaded, fs }: Incoming): Promise<JoinSide> {
     if (corrupt.length > 0) throw new CannotJoinError(`Some sections of “${title}” in the other library are damaged, so it can't be added. Nothing was changed.`);
     if (log.length > 0) sections[slug] = log;
   });
-  // Here the notes come to the address that Studio uses: `toWorkingAddresses` for each log, when it is in @render/core.
-  const there: JoinSide = { meta, logs: loaded.logs, sections };
+  const logs = Object.fromEntries(meta.exhibits.map(({ slug, objects }) => [slug, toWorkingAddresses(loaded.logs[slug] ?? [], slug, objects.map((o) => o.id))]));
+  const there: JoinSide = { meta, logs, sections };
   return meta.exhibits.some((e) => e.objects.some((o) => isOldId(o.id))) ? withNewIds(there) : there;
 }
 /** The one way to new ids is over a store, so it gets one for a moment. */

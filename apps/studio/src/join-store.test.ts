@@ -1,7 +1,7 @@
 // A join of two libraries over the real store, save queue and library, in memory. The first test is the proof of the way it
 // is stored (ADR-0032): a page that stops after any single write leaves the library as it was, or all of the join.
 import {
-  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, appendEditSection, appendNewSection, asClientId, asExhibitId, canvasIdFor, loadLibrary, openArchieLibrary, projectHeads, publishLibrary, readStructureReport, sectionKey, workingToLibrary, writeStructure,
+  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, appendEditSection, appendNewSection, asClientId, asExhibitId, canvasIdFor, loadLibrary, openArchieLibrary, projectHeads, publishLibrary, writeAnnotations, readStructureReport, sectionKey, workingToLibrary, writeStructure,
   type AnnotationLog, type FsDirectory, type ZipFilesystem,
 } from "@render/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -245,13 +245,21 @@ describe("the joined library", () => {
     expect((await notesOf("letters")).at(-1)!.target).toMatchObject({ source: expect.stringMatching(/letters\/canvas\/(letters\.o3|new)$/) });
   });
 
-  // The one place is \`readThere\`: \`toWorkingAddresses(log, slug, ids)\` of fix/notes-of-opened-sites, when that is in.
-  it.fails("notes at the address of a website come to the address that Studio uses", async () => {
-    const { lib, file } = await both(), SITE = "https://mill.example/lib/";
-    const logs = Object.fromEntries(Object.entries(file.loaded.logs).map(([slug, log]) => [slug, log.map((r) => ({ ...r, target: { ...(r.target as object), source: (r.target as { source: string }).source.replace(BASE, SITE) } }) as typeof r)]));
-    await joinLibrary({ ...file, loaded: { ...file.loaded, logs } }, open(lib), free);
-    expect(JSON.stringify(await stored())).not.toContain(SITE);
-    expect((await notesOf("letters")).some((r) => JSON.stringify(r.target).includes(`${BASE}letters/canvas/new`))).toBe(true);
+  it.each(["the other library", "this library"])("each note is on its item when %s has the addresses of a website", async (which) => {
+    const SITE = "https://mill.example/lib/", plain = await both();
+    await joinLibrary(plain.file, open(plain.lib), free);
+    const places = async () => Object.fromEntries(await Promise.all(["letters", "atlas", "maps"].map(async (slug) => [slug, (await notesOf(slug)).map((r) => JSON.stringify(r.target)).sort()])));
+    const right = await places();
+    expect(JSON.stringify(right)).toContain(`${BASE}letters/canvas/new`);
+    newDisk();
+    const { lib, file } = await both();
+    const atSite = (log: AnnotationLog): AnnotationLog => log.map((r) => ({ ...r, target: { ...(r.target as object), source: (r.target as { source: string }).source.replace(BASE, SITE) } }) as typeof r);
+    if (which === "this library") {
+      const s = await session("letters");
+      await writeAnnotations(await openExhibitAnnotationsDir("letters") as FsDirectory, "working", atSite(s.entries), { baseUrl: BASE });
+    } else file.loaded = { ...file.loaded, logs: Object.fromEntries(Object.entries(file.loaded.logs).map(([slug, log]) => [slug, atSite(log)])) };
+    await joinLibrary(file, open(lib), free);
+    expect(await places()).toEqual(right);
   });
 });
 
