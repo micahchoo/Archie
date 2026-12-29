@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // The startup screen is static HTML, so only the app's own code can remove it. When a startup file is
 // lost, that code never runs: something outside it has to tell the author.
@@ -25,6 +25,67 @@ test("a startup file lost once, as when the network changes, does not stop the s
   // A later loss gets its own second start: the mark that stops a loop is gone.
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });
+
+const START = /\/(src\/main\.ts|assets\/index-[^/]+\.js)(\?.*)?$/;
+/** How many times the page itself is loaded. A fetch of its address is no load. */
+const countLoads = (page: Page): (() => number) => {
+  let loads = 0;
+  page.on("request", (request) => { if (request.isNavigationRequest()) loads += 1; });
+  return () => loads;
+};
+
+test("a startup script cut short on its way does not stop the start", async ({ page }) => {
+  let asked = 0;
+  await page.route(START, (route) => (asked++ === 0 ? route.fulfill({ contentType: "text/javascript", body: "export const cut = {" }) : route.continue()));
+  await page.goto("/studio/");
+  await expect(page.getByRole("button", { name: /New exhibit/ })).toBeVisible({ timeout: 30_000 });
+  expect(asked).toBe(2);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("a startup script that is always cut short says so, after one more start", async ({ page }) => {
+  const loads = countLoads(page);
+  await page.route(START, (route) => route.fulfill({ contentType: "text/javascript", body: "export const cut = {" }));
+  await page.goto("/studio/");
+  await expect(page.getByRole("alert")).toContainText("Archie couldn’t load.");
+  expect(loads()).toBe(2);
+});
+
+test("while the page is asked for again, nobody is told that Archie couldn’t load", async ({ page }) => {
+  const said: string[] = [];
+  await page.exposeFunction("alertSeen", (text: string) => { said.push(text); });
+  await page.addInitScript(() => new MutationObserver(() => {
+    const alert = document.querySelector("[data-archie-boot-shell] [role=alert]");
+    if (alert) (window as unknown as { alertSeen(text: string): void }).alertSeen(alert.textContent!);
+  }).observe(document, { childList: true, subtree: true }));
+  let lost = 0, asked = 0;
+  await page.route(START, (route) => (lost++ === 0 ? route.abort() : route.continue()));
+  await page.route("**/studio/", async (route) => {
+    if (!route.request().isNavigationRequest()) { asked += 1; await new Promise((resolve) => setTimeout(resolve, 1500)); }
+    await route.continue();
+  });
+  await page.goto("/studio/");
+  await expect(page.getByRole("button", { name: /New exhibit/ })).toBeVisible({ timeout: 30_000 });
+  expect(asked, "the page was never asked for").toBe(1);
+  expect(said).toEqual([]);
+});
+
+// The dev server has one stylesheet that is a file. scripts/missing-part-drive.mjs loses those of the built Studio.
+for (const times of [1, Infinity])
+  test(`a stylesheet lost ${times === 1 ? "once" : "each time"} is asked for once more, without a reload`, async ({ page }) => {
+    const loads = countLoads(page);
+    let asked = 0;
+    await page.route("**/fonts/fonts.css", (route) => (asked++ < times ? route.abort() : route.continue()));
+    await page.goto("/studio/");
+    await expect(page.getByRole("button", { name: /New exhibit/ })).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => asked).toBe(2);
+    if (times === 1) await expect.poll(() => page.evaluate(() => [...document.styleSheets].some((sheet) => {
+      try { return sheet.href?.endsWith("/fonts/fonts.css") && sheet.cssRules.length > 0; } catch { return false; } // the lost one cannot be read
+    }))).toBe(true);
+    await page.waitForTimeout(1000);
+    expect(asked).toBe(2);
+    expect(loads()).toBe(1);
+  });
 
 test("a library saved by a newer Archie is not opened or changed, and the author is told why", async ({ page }) => {
   const NEWER = { "library.json": '{"title":"Mine","exhibits":[]}', "id-scheme.json": '{"idScheme":3}' };
