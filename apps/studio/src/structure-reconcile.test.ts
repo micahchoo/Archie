@@ -1,7 +1,7 @@
 // Headless tests for the structure-log reconcile (Archie-42f3): array-shaped editor mutations →
 // rev-log appends, and the working projection the App snapshots into library.json.
 import { describe, it, expect } from "vitest";
-import { catchUp, reconcileSections, workingStructure } from "./structure-reconcile.js";
+import { catchUp, headsNow, reconcileSections, workingStructure } from "./structure-reconcile.js";
 import {
   appendNewSection,
   asClientId,
@@ -190,5 +190,38 @@ describe("catchUp — library.json and the history do not say the same", () => {
     const log = step([], [A, B]), next = [{ ...A, prose: "open" }, B], other = asExhibitId("ex2");
     const rekeyed = log.map((v) => ({ ...v, logicalId: sectionKey(other, v.logicalId.split("/")[1]!) }));
     expect(catchUp([...rekeyed].reverse(), other, next, { lastEditor: asClientId("bo") }).map((v) => v.rev).sort()).toEqual(catchUp(log, ex, next, { lastEditor: alice }).map((v) => v.rev).sort());
+  });
+
+  // The mark: the present versions that the sections were made from.
+  const P = (prose: string) => ({ ...A, prose });
+  const older = () => step([], [P("first"), B]);
+  it.each([
+    // [what, sections in library.json, the mark: of the history now / before the last edits / none / one that is not there, what counts]
+    ["a sentence deleted", [P("first"), B, C], "now", [P("first"), B, C]],
+    ["a sentence deleted", [P("first"), B, C], "none", [P("first, and private"), B, C]],
+    ["a sentence deleted", [P("first"), B, C], "lost", [P("first"), B, C]],
+    ["the browser died", [P("first"), B], "before", [P("first, and private"), B, C]],
+    ["the browser died, and words that no version has", [P("open"), B], "before", [P("open"), B, C]],
+    ["an emptied text", [{ ...A, prose: "" }, B, C], "now", [{ ...A, prose: "" }, B, C]],
+    ["a section removed", [P("first, and private"), B], "now", [P("first, and private"), B]],
+    ["a section removed", [P("first, and private"), B], "none", [P("first, and private"), B, C]],
+    ["all removed", [], "now", []],
+    ["all removed", [], "none", [P("first, and private"), B, C]],
+    ["nothing", [P("first, and private"), B, C], "now", [P("first, and private"), B, C]],
+  ] as [string, Section[], string, Section[]][])("%s: %j with the mark “%s”", (_, sections, mark, counts) => {
+    const before = older(), log = [...before, ...step(step(before, [P("first, and private"), B]), [P("first, and private"), B, C]).slice(before.length)];
+    const from = { now: headsNow(log), before: headsNow(before), none: undefined, lost: [...headsNow(log), mintRevId(at + 99)] }[mark];
+    const once = catchUp(log, ex, sections, { lastEditor: alice, from });
+    expect(projected(once).sections).toEqual(counts);
+    if (mark !== "lost") expect(catchUp(once, ex, sections, { lastEditor: alice, from: headsNow(once) })).toEqual(mark === "now" ? once : expect.anything());
+    expect(once.slice(0, log.length)).toEqual(log);
+  });
+  it("a title and an order that were put back, and an open edit of a section that waits for Review", () => {
+    const first = step([], [A, B]), log = step(step(first, [{ ...A, title: "Wrong" }, B]), [B, { ...A, title: "Wrong" }]);
+    expect(projected(catchUp(log, ex, [A, B], { lastEditor: alice, from: headsNow(log) })).sections).toEqual([A, B]);
+    const one = step(first, [P("one"), B]), two = step(first, [P("two"), B]), waits = [...one, ...two.filter((v) => !one.some((o) => o.rev === v.rev))];
+    const back = catchUp(waits, ex, [{ ...projected(waits).sections[0]!, prose: "p" }, B], { lastEditor: alice, from: headsNow(waits) });
+    expect(projected(back).conflicted).toEqual(new Set(["a"]));
+    expect(projected(back).sections[0]!.prose).toBe("p");
   });
 });

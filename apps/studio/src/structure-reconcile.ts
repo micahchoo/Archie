@@ -19,6 +19,7 @@ import {
   appendNewSection,
   appendUndeleteSection,
   asRevId,
+  headsByLogicalId,
   localSectionId,
   mintRevId,
   orderKeyBetween,
@@ -204,25 +205,36 @@ function wasShown(log: SectionLog, ids: string): boolean {
   });
 }
 
+/** The present versions of all sections: what `WorkingExhibitMeta.sectionsFrom` keeps beside `sections`. */
+export const headsNow = (log: SectionLog): string[] => [...headsByLogicalId(log).values()].flatMap((heads) => heads.map((h) => h.rev)).sort();
+/** Do two sets of sections say the same? */
+export const sameSections = (a: readonly Section[], b: readonly Section[]): boolean => a.length === b.length && a.every((s, i) => s.id === b[i]!.id && words(s) === words(b[i]!));
+
 /**
  * The history with what only `library.json` has. The two are stored one after the other, so either can be the newer one:
  * - A page that closes with the cursor in a field puts the words in `library.json` only (typing-return.ts). An edit before
  *   the history was loaded goes only there too.
  * - A browser that dies has written the history, and `library.json` half a second later, or never.
- * No date tells which: a file has none, and any other edit of the exhibit changes the one here. But what the history once
- * said, it still has. So words, and a list of sections, that it never had are the newest, and all others are old: then the
- * history stands. Nothing is lost by that, because each wording is still a version.
+ *
+ * `from` tells which. It is the mark in `library.json`: the versions that were present when the sections were made from
+ * the history. A database page has the number of its last log record for the same reason (the page LSN of ARIES, Mohan
+ * et al. 1992). When the history has nothing after the mark, or lacks a version in it, the sections are as new or newer:
+ * all that they say counts, also words that the history once had, because then the author went back to them.
+ *
+ * Without a mark, or with later versions in the history, only what the history never had is known to be new: words, or a
+ * list of sections. For all else the history stands. Nothing is lost by that, because each wording is still a version.
  *
  * A section with two versions that wait for Review keeps both. The ids come from the content, so the same copy gives the
  * same versions each time, and to each person.
  */
-export function catchUp(log: SectionLog, exhibitId: ExhibitId, sections: readonly Section[], { lastEditor }: Pick<SectionStamp, "lastEditor">): SectionLog {
+export function catchUp(log: SectionLog, exhibitId: ExhibitId, sections: readonly Section[], { lastEditor, from }: Pick<SectionStamp, "lastEditor"> & { from?: readonly string[] | undefined }): SectionLog {
   if (log.length === 0) return reconcileSections(log, exhibitId, sections, { lastEditor }).log;
-  const said = new Set(log.map((v) => `${localSectionId(v.logicalId)} ${words(v)}`));
-  const isNew = (s: Section) => !said.has(`${s.id} ${words(s)}`);
+  const said = new Set(log.map((v) => `${localSectionId(v.logicalId)} ${words(v)}`)), revs = new Set<string>(log.map((v) => v.rev)), mark = new Set(from);
+  const isLater = from !== undefined && (from.some((rev) => !revs.has(rev)) || headsNow(log).every((rev) => mark.has(rev)));
   const now = workingStructure(log, new Set()), rows = new Map(now.sections.map((s) => [s.id, s]));
+  const isNew = (s: Section) => !said.has(`${s.id} ${words(s)}`) || (isLater && !(rows.has(s.id) && words(rows.get(s.id)!) === words(s)));
   const news = new Map(sections.filter(isNew).map((s) => [s.id, s])), ids = idsOf(sections);
-  const isOldList = ids === idsOf(now.sections) || wasShown(log, ids);
+  const isOldList = ids === idsOf(now.sections) || (!isLater && wasShown(log, ids));
   if (news.size === 0 && isOldList) return log;
 
   const modifiedAt = log.reduce((max, v) => (v.modifiedAt > max ? v.modifiedAt : max), "");

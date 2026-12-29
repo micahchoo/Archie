@@ -34,7 +34,7 @@ const META: WorkingLibraryMeta = {
   exhibits: [
     {
       id: "ex-user", slug: SLUG, title: "My Exhibit", summary: "Mine", layout: "grid",
-      readings: [{ id: "r1", name: "Cipher" }],
+      readings: [{ id: "r1", name: "Cipher" }], sectionsFrom: ["a-version"],
       objects: [{ id: "o1", source: `/assets/${ASSET_NAME}`, label: "Plate 1", width: 100, height: 80 }],
     },
     // A bundled EXAMPLE (seedVersion present) — a Playground, not the author's content.
@@ -75,6 +75,7 @@ describe("workingToLibrary", () => {
     const ex = lib.exhibits[0]!;
     expect(ex).toMatchObject({ id: "ex-user", title: "My Exhibit", layout: "grid" });
     expect(ex.readings).toEqual([{ id: "r1", name: "Cipher" }]);
+    expect(ex).not.toHaveProperty("sectionsFrom"); // it compares two files of the store
     expect(ex.objects[0]).toMatchObject({ id: "o1", label: "Plate 1", width: 100, height: 80 });
   });
   it("includeTemplates brings examples along; a forked copy (no seedVersion) is never a template", () => {

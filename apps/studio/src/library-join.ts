@@ -8,7 +8,7 @@ import {
 } from "@render/core";
 import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
 import { UNNAMED_LIBRARY } from "./library-name.js";
-import { catchUp, workingStructure } from "./structure-reconcile.js";
+import { catchUp, headsNow, workingStructure } from "./structure-reconcile.js";
 
 export interface JoinSide {
   meta: WorkingLibraryMeta;
@@ -328,7 +328,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     const slug = targets.get(t.slug)!, e = exhibits.get(slug)!, came = come.some((c) => c.from === t);
     if (!came && !isPartner.has(t.slug)) continue;
     const id = asExhibitId(e.id);
-    const own = came ? [] : catchUp(here.sections[slug] ?? [], id, here.meta.exhibits.find((x) => x.slug === slug)!.sections ?? [], { lastEditor: you });
+    const own = came ? [] : catchUp(here.sections[slug] ?? [], id, here.meta.exhibits.find((x) => x.slug === slug)!.sections ?? [], { lastEditor: you, from: e.sectionsFrom });
     const incoming = catchUp((there.sections[t.slug] ?? []).map((v) => ({ ...v, logicalId: sectionKey(id, localSectionId(v.logicalId)) })), id, t.sections ?? [], { lastEditor: asClientId("unknown") }).map(relink);
     const next: SectionRecord[] = [], keys = new Set([...own, ...incoming].map((v) => v.logicalId));
     let changed = came && incoming.length > 0;
@@ -362,7 +362,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     plan.changes = true;
     stories.set(slug, next);
     const now = exhibits.get(slug)!, { sections } = workingStructure(next, new Set());
-    exhibits.set(slug, { ...now, sections, ...(latest(incoming) > (now.changedAt ?? "") ? { changedAt: latest(incoming) } : {}) });
+    exhibits.set(slug, { ...now, sections, sectionsFrom: headsNow(next), ...(latest(incoming) > (now.changedAt ?? "") ? { changedAt: latest(incoming) } : {}) });
   }
 
   plan.changes ||= plan.exhibits.length + plan.items.length + plan.filled.length + plan.hidden.length > 0 || here.meta.exhibits.some((e) => exhibits.get(e.slug) !== e);

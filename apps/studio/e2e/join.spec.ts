@@ -28,7 +28,7 @@ const noPickers = (page: Page, name: string) => page.addInitScript((name) => {
 const stored = (page: Page) => readStored(() => page.evaluate(async (coreUrl) => {
   const store = await import("/studio/src/store.ts" as string), core = await import(/* @vite-ignore */ coreUrl);
   const own = (await store.loadLibraryMeta()).exhibits.filter((e: any) => e.seedVersion === undefined);
-  return Promise.all(own.map(async ({ changedAt: _, ...e }: any) => ({ ...e, notes: core.projectHeads((await core.readAnnotationsReport(await store.openExhibitAnnotationsDir(e.slug), "working")).log).map((n: any) => [n.body].flat()[0].value).sort() })));
+  return Promise.all(own.map(async ({ changedAt: _, sectionsFrom: __, ...e }: any) => ({ ...e, notes: core.projectHeads((await core.readAnnotationsReport(await store.openExhibitAnnotationsDir(e.slug), "working")).log).map((n: any) => [n.body].flat()[0].value).sort() })));
 }, CORE_URL));
 const notes = async (page: Page): Promise<string[]> => (await stored(page)).flatMap((e: any) => e.notes);
 
@@ -160,6 +160,64 @@ test("the last text of a section stays, of both people, when the page closed wit
   await openExhibit(page);
   await toNarrative(page);
   for (const n of [1, 2]) await expect(passageOf(page, n)).toHaveText(/And the last ones\.$/);
+});
+
+test("words that the author took out stay out, for both people, when the page closed with the cursor in the text", async ({ page, browser, baseURL }) => {
+  const prose = async (of: Page) => (await stored(of)).flatMap((e: any) => (e.sections ?? []).map((s: any) => s.prose)).sort();
+  const PRIVATE = " Told in private.";
+  const write = async (of: Page, title: string) => {
+    await openExhibit(of);
+    await toNarrative(of);
+    await writeSection(of, title, `Words of ${title}.`);
+    await expect.poll(() => prose(of)).toContain(`Words of ${title}.`);
+    await passageOf(of, 1).click();
+    await of.keyboard.press("Control+End");
+    await of.keyboard.type(PRIVATE);
+    await toPage(of, "Notes"); // the history has it now
+    await expect.poll(() => prose(of)).toEqual([`Words of ${title}.${PRIVATE}`]);
+    await toPage(of, "Narrative");
+    await passageOf(of, 1).click();
+    await of.keyboard.press("Control+End");
+    for (let i = 0; i < PRIVATE.length; i++) await of.keyboard.press("Backspace");
+    await of.waitForTimeout(1000);
+    await of.reload();
+    await expect.poll(() => prose(of)).toEqual([`Words of ${title}.`]);
+    await toLibrary(of);
+  };
+  const bo = await pageWith(browser, baseURL!, "Bo", theirs);
+  await write(bo, "Bo");
+  const bos = await saved(bo);
+  await bo.context().close();
+  await write(page, "Ada");
+  await askToAdd(page, bos);
+  await add(page).click();
+  await expect(undo(page)).toBeVisible();
+  await expect.poll(() => prose(page)).toEqual(["Words of Ada.", "Words of Bo."]);
+});
+
+test("a browser that died before the library had the last words of a section shows them at the next start", async ({ page }) => {
+  await openExhibit(page);
+  await toNarrative(page);
+  await writeSection(page, "Opening", "Short.");
+  await expectStored(page, "Short.");
+  const edit = (put?: string) => page.evaluate(async (put) => {
+    const file = await (await (await import("/studio/src/resident-store.ts" as string)).residentProjectDir(false)).getFile("library.json");
+    if (put === undefined) return new TextDecoder().decode(await file.readable());
+    const w = await file.writable(); await w.write(put); await w.close();
+    return "";
+  }, put);
+  await expect.poll(async () => { const { exhibits } = JSON.parse(await edit()); return exhibits.some((e: any) => e.sectionsFrom?.length === 1 && e.sections?.[0].prose === "Short."); }).toBe(true); // half a second after the history
+  const before = await edit();
+  await passageOf(page, 1).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" And the rest.");
+  await page.keyboard.press("Tab");
+  await expectStored(page, "Short. And the rest.");
+  await page.waitForTimeout(800);
+  await edit(before);
+  await page.reload();
+  await expect(passageOf(page, 1)).toHaveText("Short. And the rest.");
+  await expectStored(page, "Short. And the rest.");
 });
 
 test("the question names what goes, and a copy for visitors says why it can't be added", async ({ page, browser, baseURL }) => {

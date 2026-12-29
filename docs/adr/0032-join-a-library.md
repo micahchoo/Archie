@@ -51,9 +51,17 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
    that is only on one side stays.
    A section can also be newer in the library than in its history: a page that closes with the cursor in it stores the
    words in `library.json` only. And after a crash the history can be the newer one, because it is written first. No date
-   tells which. So what they say decides (`catchUp` in `structure-reconcile.ts`): words, and a list of sections, that the
-   history never had are the newest and become a version; all others are old, and the history stands. The same runs when
-   Studio opens an exhibit.
+   tells which, and the words do not either: an author can go back to words that the history has. So each exhibit in
+   `library.json` has a mark, `sectionsFrom`: the versions that were present when its sections were made from the history.
+   - The history has no version after the mark, or lacks one that it names: the sections are as new or newer. All that they
+     say becomes a version (`catchUp` in `structure-reconcile.ts`), also a sentence, a text or a section that was taken out.
+   - The history has a version after the mark, or there is no mark (a library of an older Archie): only words, and a list
+     of sections, that the history never had are known to be new. For all else the history stands.
+
+   The mark is written in one change with the sections, and only from a history that says the same. It holds ids of
+   versions and no addresses, so a move, a turn and a new address keep it true. The same rule runs when Studio opens an
+   exhibit, and there the page then shows what the history has. A saved copy has no mark: when it is written, its history
+   first gets what only `library.json` has. So a file from an older Archie can still bring back words that were taken out.
 8. **Details: one's own stay, and an empty field takes the colleague's.** This is for title, description, credit, date and
    tags of items, exhibits and the library. A field that somebody emptied on purpose can hold something private. So the
    question counts what it fills, and a closed list names each field of each item. The line after the join counts them
@@ -108,6 +116,8 @@ Only the addresses can differ, because each keeps its own.
 
 ## Prior art
 
+- ARIES (Mohan et al., 1992): each database page has the number of the last log record in it (page LSN), and after a crash
+  that number tells if the page or the log is newer. This is the mark of rule 7.
 - `git help merge` calls a part "cleanly resolved because both sides changed the same way". That is the last part of rule 4.
 - `spine/MERGE-CONTRACT.md` C7 to C12: the union by `rev`, and one person who chooses between two versions.
 - `section-versions.ts` and `review-cases.ts`: the choice for a section, with its Undo, and "Keep both".

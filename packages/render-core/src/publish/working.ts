@@ -128,6 +128,9 @@ export interface WorkingExhibitMeta extends RightsFields {
   /** When the author last changed this exhibit or its notes (ISO), for Studio's "Recently changed" sort. Absent on
    *  one that has not been changed since Archie began to keep it. */
   changedAt?: string;
+  /** The present versions in the section history (`rev`) when `sections` was made from it, as a database page has the
+   *  number of the last log record in it. It tells which of the two is newer (docs/adr/0032, rule 7). Absent = not known. */
+  sectionsFrom?: string[];
   /** Bundled defaults only — forking ("Keep a copy") strips it, so PRESENCE marks an EXAMPLE. */
   seedVersion?: number;
 }
@@ -171,6 +174,7 @@ const _workingExhibitCarry = {
   rights: "carry", requiredStatement: "carry", metadata: "carry",
   seedVersion: { drop: "template marker (Playground example); not a Library field — see includeTemplates filter" },
   changedAt: { drop: "when the author last worked on it is not for readers" },
+  sectionsFrom: { drop: "it compares two files of the store; a copy has all of it in the section history" },
 } satisfies Record<keyof WorkingExhibitMeta, CarryDisposition>;
 const _workingObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", width: "carry", height: "carry",

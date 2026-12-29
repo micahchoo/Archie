@@ -474,7 +474,7 @@ async function bring(it: Turning, deps: TurnDeps): Promise<string> {
   }
   const sections = turnedSections(exhibitNow().sections, id, it.sections);
   if (Object.keys(it.starts).length > 0) {
-    await structure.ensureLoaded(slug, exhibitNow().id, sections, startIn(it)); // turned before the two are compared: half of a turn is no edit
+    await structure.ensureLoaded(slug, exhibitNow().id, sections, { from: exhibitNow().sectionsFrom, first: startIn(it) }); // turned before the two are compared: half of a turn is no edit
     structure.change(slug, startIn(it));
     await structure.flush(slug);
   }

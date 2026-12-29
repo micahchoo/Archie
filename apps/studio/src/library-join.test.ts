@@ -5,7 +5,7 @@ import {
 } from "@render/core";
 import { readIncomingStructure } from "./structure-import.js";
 import { planJoin, type JoinSide } from "./library-join.js";
-import { workingStructure } from "./structure-reconcile.js";
+import { headsNow, workingStructure } from "./structure-reconcile.js";
 
 const BASE = "https://archie.demo/", ada = asClientId("Ada"), bo = asClientId("Bo");
 const item = (id: string, more: object = {}): WorkingObjectMeta => ({ id, source: `/assets/${id}.jpg`, label: `Item ${id}`, width: 400, height: 300, ...more });
@@ -267,6 +267,18 @@ describe("the story", () => {
       expect(titles(both)[0]).toHaveLength(2);
       const same = twiceIsOnce(open(other(l), more), asFile(open(l, more)));
       expect([shown(same)[0], same.review.sections]).toEqual([{ ...had, ...more }, 0]);
+    });
+  // The author went back to words that the history has too. Only the mark in library.json can tell.
+  for (const [what, was, more] of [["a sentence deleted", { prose: "p. Private." }, {}], ["an emptied text", { prose: "Private." }, { prose: "" }], ["a title put back", { title: "Wrong" }, {}]] as const)
+    it(`${what} stays out, also when the colleague changed something else, and Review gets the open words`, () => {
+      const l = appendEditSection(log(), key, { ...was, lastEditor: ada }).log, had = { id: "s-1", title: "T", objectId: "1", prose: "p", ...more };
+      const marked = (): JoinSide => { const s = open(l, more); s.meta.exhibits[0]!.sectionsFrom = headsNow(l); return s; };
+      const plan = twiceIsOnce(marked(), asFile(lib(other(l))));
+      expect([shown(plan)[0], plan.review.sections, plan.changed]).toEqual([had, 0, []]);
+      expect(plan.joined.meta.exhibits[0]!.sectionsFrom).toEqual(headsNow(plan.joined.sections.a!));
+      const both = twiceIsOnce(marked(), asFile(lib(titled(l, "Bo's", bo), "Bo's")));
+      expect(both.review.sections).toBe(1);
+      expect([...headsByLogicalId(both.joined.sections.a!).values()][0]!.map((v) => [v.title, v.prose])).toContainEqual([had.title, had.prose]);
     });
   it("a new section that has its text in library.json only comes with it", () => {
     const empty = appendNewSection(log(), { key: sectionKey(asExhibitId("ex-a"), "s-2"), order: "z", objectId: "1", title: "", prose: "", lastEditor: bo }).log;

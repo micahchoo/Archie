@@ -211,4 +211,4 @@ export function createMoves(deps: MovesDeps) {
   };
 }
 /** Without its date, which an edit that was taken back moves too. */
-const contentOf = (e: ExhibitMeta): string => JSON.stringify({ ...e, changedAt: undefined });
+const contentOf = (e: ExhibitMeta): string => JSON.stringify({ ...e, changedAt: undefined, sectionsFrom: undefined });

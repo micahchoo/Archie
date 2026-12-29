@@ -8,7 +8,7 @@ import { holdsWriting, removeOwnMedia, type ExhibitMeta } from "./store.js";
 /** The exhibits as imports made them, by address. */
 const made = new Map<string, string>();
 /** Without its date: an edit that was taken back moves it too. */
-const contentOf = (e: ExhibitMeta): string => JSON.stringify({ ...e, changedAt: undefined });
+const contentOf = (e: ExhibitMeta): string => JSON.stringify({ ...e, changedAt: undefined, sectionsFrom: undefined });
 
 /** An import has ended: this is what it made. */
 export function rememberImport(exhibits: readonly ExhibitMeta[], slugs: readonly string[]): void {

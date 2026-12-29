@@ -25,7 +25,7 @@ import {
   type Section,
   type SectionLog,
 } from "@render/core";
-import { catchUp, reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
+import { catchUp, headsNow, reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
 import { structureRevlogEnabled } from "./feature-flags.js";
 import { noEditDir } from "./resident-store.js";
 
@@ -143,9 +143,10 @@ export function createStructureSession(deps: StructureSessionDeps) {
      * Load (once per slug) the exhibit's structure log — called on exhibit open when the flag is on.
      * An exhibit authored before the log existed has none: bring it up FROM the array (every section becomes a v1
      * root) and persist, so the projection round-trips the authored structure from the start.
+     * `from`: the mark beside `seed`, which tells which of the two is newer.
      * `first`: what an act that stopped still has to change in the log. `seed` is as it is after that.
      */
-    async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[], first?: (log: SectionLog) => SectionLog | null): Promise<void> {
+    async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[], { from, first }: { from?: readonly string[] | undefined; first?: (log: SectionLog) => SectionLog | null } = {}): Promise<void> {
       if (!enabled() || loaded.has(slug)) return;
       const inflight = loading.get(slug);
       if (inflight) return inflight;
@@ -170,7 +171,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
         // The array can have what the log has not: only some sections of a first write that stopped have a page, and
         // a page that closes with the cursor in a field stores the words in the array only (catchUp).
         const stored = log;
-        if (seed.length > 0 && !corrupt.has(slug)) log = catchUp(first?.(log) ?? log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() });
+        if ((seed.length > 0 || from) && !corrupt.has(slug)) log = catchUp(first?.(log) ?? log, asExhibitId(exhibitId), seed, { lastEditor: deps.author(), from });
         dirs.set(slug, dir);
         s.logs[slug] = log;
         loaded.add(slug);
@@ -217,6 +218,13 @@ export function createStructureSession(deps: StructureSessionDeps) {
       const tombstoned = project(slug)?.tombstoned;
       if (!tombstoned || tombstoned.size === 0) return EMPTY_IDS;
       return hiddenNoteIds(annLog, tombstoned);
+    },
+
+    /** What `library.json` has to hold of this log: the sections, and the mark that they were made from it. Null when it
+     *  is not loaded, or has nothing, or can't be written. */
+    snapshot(slug: string): { sections: Section[]; sectionsFrom: string[] } | null {
+      const log = openLog(slug);
+      return log && log.length > 0 && !deps.isTemplate(slug) ? { sections: project(slug)!.sections, sectionsFrom: headsNow(log) } : null;
     },
 
     /** Await the latest queued structure write for a slug before an export/save reads the tree. */

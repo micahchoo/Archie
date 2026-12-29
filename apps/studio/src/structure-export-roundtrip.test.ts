@@ -20,7 +20,10 @@ import {
   type FsDirectory,
   type Library,
   type SectionLog,
+  type WorkingExhibitMeta,
+  workingToLibrary,
 } from "@render/core";
+import { headsNow, workingStructure } from "./structure-reconcile.js";
 import { createIngestFlows } from "./ingest-flows.js";
 import { replaceCtx } from "./fake-ingest-context.js";
 import { forgetLibraryForTests } from "./open-library.js";
@@ -214,4 +217,21 @@ describe("publish with a torn structure store — parity with the annotation shi
     await flows.projectSiteFs();
     expect(flows.corruptLogs).toEqual([annFinding]);
   });
+});
+
+it("a copy has the words that only library.json has, also earlier ones, and no mark", async () => {
+  const { authorA } = forkedLogs(), dir = await (await new MemoryFilesystem().root()).getDirectory("structure", { create: true });
+  await writeStructure(dir, "working", authorA);
+  h.openStructRO = async () => dir;
+  const meta: WorkingExhibitMeta = { id: exId, slug: SLUG, title: "Voynich", objects: [{ id: "o1", source: "https://img/f1.jpg", label: "f1", width: 10, height: 10 }], sections: [{ id: "s1", title: "Intro", objectId: "o1" }], sectionsFrom: headsNow(authorA) };
+  const out = new MemoryFilesystem();
+  await createPublishFlows({
+    publishBase: () => "https://u.gh.io/lib/", flushExhibit: async () => {}, loadAllLogs: async () => ({}), buildFullLibrary: () => workingToLibrary({ exhibits: [meta] }), storedExhibit: () => meta, author: () => alice,
+    canFolder: () => false, currentZipName: () => "lib.archie.zip", isLinkedFolder: async () => false, tell: () => {},
+  }).writeToFolder(out);
+  const files = await collectFiles(await out.root()), root = await out.root();
+  const { log } = await readStructureReport(await (await root.getDirectory(SLUG)).getDirectory("structure"), "published", exId);
+  expect(log).toHaveLength(3);
+  expect(workingStructure(log, new Set()).sections).toEqual(meta.sections);
+  expect(JSON.stringify(files)).not.toContain("sectionsFrom");
 });
