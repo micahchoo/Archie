@@ -55,7 +55,8 @@ Archie keeps you signed in. **Sign out** ends that.
 ### After it
 
 Archie shows the address of your site. A new site can need 10 minutes before it opens. Keep the tab or the app open until
-Archie says that the publish is ready.
+Archie says that the publish is ready. You can close the window in the meantime: a line on the page then says how it ended, and
+**Show** opens the result.
 
 ## Change your website
 
