@@ -18,7 +18,6 @@
   // Canvas is lazy-loaded (see CanvasLazy below) — it pulls OpenSeadragon + Annotorious, the studio's
   // largest dependency, and Studio boots into the library view that never mounts it. Keeping it out of
   // the static graph drops that weight from the startup bundle.
-  import ResizeDivider from "@render/svelte/ResizeDivider.svelte";
   // Publish (the merged chooser + wizard surface, Archie-1921) is lazy-loaded with the publish flows
   // (ensurePub) — see PublishLazy below.
   import LibraryHome from "./LibraryHome.svelte";
@@ -2941,7 +2940,7 @@
         {/if}
       </div>
     </main>
-    <ResizeDivider side="right" label="panel" min={300} max={620} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />
+    {#if EditorParts.current}<EditorParts.current.ResizeDivider side="right" label="panel" min={300} max={620} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />{/if}
     <aside class="panel" style:--panel-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="This item and its notes">
       {#if EditorParts.current}
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} placingNote={redrawn !== undefined || placingPendingId !== null} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
