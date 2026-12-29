@@ -28,6 +28,8 @@
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
   import { sectionUse } from "./section-use.js";
+  import { HIDE, IS_HIDDEN, SHOW, hiddenAct, hidePatches } from "./hidden-items.js";
+  import Menu, { type MenuAct } from "./Menu.svelte";
   import CollectionBar from "./CollectionBar.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import SelectionBar from "./SelectionBar.svelte";
@@ -436,6 +438,17 @@
     if (n > 0) onbulkdetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${n} ${n === 1 ? "item" : "items"}.`);
   }
 
+  function hide(on: boolean) {
+    const change = selected.filter((o) => !!o.hidden !== on);
+    onbulkdetails?.(hidePatches(change.map((o) => o.id), on), hiddenAct(change.map((o) => o.label), on));
+  }
+  /** What is done to many items less often than a tag. */
+  const moreActs = $derived<MenuAct[]>([
+    { label: "Rights…", run: () => (bulkRightsOpen = true), disabled: !canWrite },
+    ...(selected.every((o) => o.hidden) ? [] : [{ label: HIDE, run: () => hide(true), disabled: !canWrite }]),
+    ...(selected.some((o) => o.hidden) ? [{ label: SHOW, run: () => hide(false), disabled: !canWrite }] : []),
+  ]);
+
   // --- Files dropped on the page go into this exhibit, as they make a new one in the library. ---
   let filesOver = $state(false);
   function onFilesOver(e: DragEvent) {
@@ -525,6 +538,7 @@
   {@const n = noteCountOf(o.id)}
   {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{" "}{/if}
   {#if o.id === coverId}<span class="none" title="The library shows this picture for the exhibit">Cover</span>{" "}{/if}
+  {#if o.hidden}<span class="none">{IS_HIDDEN}</span>{" "}{/if}
   {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
   {#if sortMode === "date"}{@const date = dateOf(o)}<span class="date" class:none={!date} dir="auto">{date || "No date"}</span>{" "}{/if}
   {#if searching}{@const why = foundLine(o, search, found)}{#if why}<span class="none why" dir="auto">{why}</span>{" "}{/if}{/if}
@@ -576,8 +590,7 @@
           {/if}
           <button type="button" onclick={() => (tagsOpen = true)} disabled={!canWrite}
             title={canWrite ? "Add tags to the selected items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
-          <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={!canWrite}
-            title={canWrite ? "Set one credit and license on the selected items" : READ_ONLY_MSG}>Rights…</button>
+          <Menu label="More for the selected items" acts={moreActs}>More <Icon of={icon.chevronDown} /></Menu>
           <button type="button" class="danger" class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
             title={canWrite ? undefined : READ_ONLY_MSG}>{bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}</button>
         </SelectionBar>

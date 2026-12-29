@@ -60,7 +60,8 @@ test("all selected items get one credit, and Undo gives each item its own again"
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: "Select all (5)" }).click();
   await expect(page.getByText("5 selected")).toBeVisible();
-  await page.getByRole("button", { name: "Rights…" }).click();
+  await page.getByRole("button", { name: "More for the selected items" }).click();
+  await page.getByRole("menuitem", { name: "Rights…" }).click();
   const dialog = drawer(page, "Rights — 5 items");
   await dialog.getByRole("checkbox", { name: "Change license" }).check();
   await dialog.getByRole("combobox", { name: /License/ }).selectOption({ label: "CC BY 4.0" });
