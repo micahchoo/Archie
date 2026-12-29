@@ -15,15 +15,15 @@ export interface GalleryPlace {
   query: string;
   summaryExpanded: boolean;
   scrollTop: number;
-  /** The search whose items, or whose notes, are all asked for. */
-  all: { items: string; notes: string };
+  /** The search whose items, notes or texts are all asked for. */
+  all: { items: string; notes: string; texts: string };
   /** The address of the last card or image that the visitor opened: the one to focus on return. */
   opened: string | null;
 }
 
 /** The place of a visitor who has just arrived in a library. */
 export function galleryStart(): GalleryPlace {
-  return { view: "exhibits", query: "", summaryExpanded: false, scrollTop: 0, all: { items: "", notes: "" }, opened: null };
+  return { view: "exhibits", query: "", summaryExpanded: false, scrollTop: 0, all: { items: "", notes: "", texts: "" }, opened: null };
 }
 
 /** The wall is offered ONLY when a non-empty image index loaded (ADR-0023 degradation: a missing/empty

@@ -57,7 +57,7 @@ test.describe("the gallery", () => {
     await expect(page.locator("h2.group-head").first()).toHaveText(/^Items \(\d+\)$/);
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.locator("input.search").fill("zeppelin");
-    await expect(page.locator(".results")).toHaveText("Nothing in this library matches “zeppelin”.");
+    await expect(page.locator(".results")).toHaveText("No “zeppelin” in the titles, texts, details and notes of this library.");
   });
 });
 
@@ -87,6 +87,27 @@ test.describe("the search of the whole library", () => {
     expect(asked).toHaveLength(1);
   });
 
+  test("a word of a narrative finds its section and opens it", async ({ page }) => {
+    const { exhibits } = await (await page.request.get("./published/search.json")).json() as { exhibits: { slug: string; texts?: { sectionId?: string; title: string; text: string }[] }[] };
+    const section = exhibits.find((e) => e.slug === "screenshots")!.texts![2]!;
+    const words = `"${section.text.split(" ").slice(0, 7).join(" ")}"`;
+    await page.goto("./");
+    await search(page).fill(words);
+    await page.getByRole("list", { name: "Texts that were found" }).getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`#/screenshots/s/${section.sectionId}$`));
+    await expect(page.locator('.sections [aria-current="true"]')).toContainText(section.title);
+    await page.goBack();
+    await expect(search(page)).toHaveValue(words);
+  });
+
+  test("a site from before that says so, with a title that matches too", async ({ page }) => {
+    await page.route(SEARCH, (route) => route.fulfill({ status: 404 }));
+    await page.goto("./");
+    await search(page).fill("f67r");
+    await expect(page.locator("a.tile").first()).toBeVisible();
+    await expect(page.getByText("Only titles were searched.")).toBeInViewport();
+  });
+
   test("titles come at once, and a file that does not come is said and asked for again", async ({ page }) => {
     let answer: (() => void) | undefined;
     await page.route(SEARCH, async (route) => { await new Promise<void>((go) => { answer = go; }); await route.fulfill({ status: 503 }); });
@@ -102,7 +123,7 @@ test.describe("the search of the whole library", () => {
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.unroute(SEARCH);
     await failed.getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator(".results .empty")).toHaveText("Nothing in this library matches “zeppelin”.");
+    await expect(page.locator(".results .empty")).toHaveText("No “zeppelin” in the titles, texts, details and notes of this library.");
     await expect(failed).toHaveCount(0);
   });
 });

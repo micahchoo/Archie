@@ -1,31 +1,28 @@
 <script lang="ts">
-  // The notes that a search of the library found, as Studio's library page lists them: what the note says, then where
-  // it is. A press opens the note.
-  import { excerpt, type ImageIndexEntry } from "@render/core";
-  import type { FoundNote } from "../library-search.js";
+  // The notes and the other texts that a search of the library found, as Studio's library page lists them: what it says,
+  // then where it is. A press opens that place.
+  import { excerpt, type ImageIndexEntry, type ViewerRoute } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import MediaThumbnail from "./MediaThumbnail.svelte";
 
-  let { notes, itemOf, exhibitOf, query, onopen }: {
-    notes: readonly FoundNote[];
-    itemOf: (note: FoundNote) => ImageIndexEntry | undefined;
-    exhibitOf: (note: FoundNote) => string;
+  let { rows, label, query, onopen }: {
+    rows: readonly { to: ViewerRoute; text: string; where: string; tags?: readonly string[] | undefined; item?: ImageIndexEntry | undefined }[];
+    label: string;
     query: string;
     onopen: (e: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
   } = $props();
   const { address, library: { publishedAssetUrl } } = useReader();
 </script>
 
-<ul aria-label="Notes that were found">
-  {#each notes as note (`${note.exhibitSlug}/${note.id}`)}
-    {@const item = itemOf(note)}
+<ul aria-label={label}>
+  {#each rows as { to, text, where, tags, item } (address(to))}
     {@const picture = publishedAssetUrl(item?.thumbnail) ?? ""}
     <li>
-      <a class="found-note" href={address({ view: "exhibit", slug: note.exhibitSlug, noteId: note.id })} onclick={onopen}>
+      <a class="found-note" href={address(to)} onclick={onopen}>
         {#if item}<span class="picture" aria-hidden="true"><MediaThumbnail object={{ ...item, thumbnail: picture, source: picture }} width={240} /></span>{/if}
         <span class="words">
-          <span class="text" dir="auto">{note.text ? excerpt(note.text, query) : "No text"}</span>
-          <span class="where" dir="auto">{item?.title || note.itemTitle || "Untitled"} · {exhibitOf(note)}{#each note.tags ?? [] as tag}{" "}<span class="tag">#{tag}</span>{/each}</span>
+          <span class="text" dir="auto">{text ? excerpt(text, query) : "No text"}</span>
+          <span class="where" dir="auto">{where}{#each tags ?? [] as tag}{" "}<span class="tag">#{tag}</span>{/each}</span>
         </span>
       </a>
     </li>

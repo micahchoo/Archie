@@ -19,7 +19,7 @@ import {
   type ArchieMarker, type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
-import type { LibraryWords } from "./library-search.js";
+import { lesser, type LibraryWords } from "./library-search.js";
 
 /** Copies that Archie made before 2026-12-29 lead to this address from every link in their texts, wherever the copy is.
  *  Not from archie.config.json: that says where Archie is now, and those copies keep the old address when it moves. */
@@ -228,6 +228,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     justOpened = null;
     if (next === PUBLISHED) return;
     PUBLISHED = next;
+    siteOpened = false;
     hostedCache.clear();
     hostedGeneration = null;
   }
@@ -343,6 +344,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
 
   const livePictures: PictureUrls = new Map();
 
+  let siteOpened = false; // there is a published library at this address
   let liveSlugs: ReadonlySet<string> = new Set();
   let liveRevoke: (() => void) | null = null;
   let liveSeq = 0; // mirrors portableSeq — guards the live-source revoke handle against the same load race
@@ -519,6 +521,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
       await checkMarker();
       try {
         hosted = await hostedSource().get<ExhibitsJson>("exhibits.json");
+        siteOpened = true;
       } catch (e) {
         hostedErr = e; // only fatal when there's no live source to carry the hall
       }
@@ -554,22 +557,28 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     }
   }
 
-  /** The words of all items and notes (ADR-0030). Only for a search: a large library has about 1 MB of them. */
+  /** The words of all exhibits, items and notes (ADR-0030). Only for a search: a large library has about 1 MB of them. */
   async function loadWords(): Promise<LibraryWords> {
+    const none = { items: [], exhibits: [] };
     const read = async (from: JsonSource): Promise<LibraryWords> => {
       try {
         // A file of another shape is a person's own that was there first, so it says nothing about this library.
         const file = asSearchFile(await from.getOptional<SearchFile>(SEARCH_FILE));
-        return file ? { items: file.items, state: "whole" } : { items: [], state: "absent" };
+        return file ? { items: file.items, exhibits: file.exhibits ?? [], state: file.exhibits ? "whole" : "items" } : { ...none, state: "absent" };
       } catch {
-        return { items: [], state: "failed" };
+        return { ...none, state: "failed" };
       }
     };
     if (portableFs) return read(fsJsonSource(portableFs));
-    const hosted: LibraryWords = PUBLISHED ? await read(hostedSource()) : { items: [], state: "absent" };
+    const hosted: LibraryWords = PUBLISHED ? await read(hostedSource()) : { ...none, state: "absent" };
     if (!liveFs) return hosted;
     const slugs = liveSlugs, live = await read(fsJsonSource(liveFs));
-    return { items: [...live.items, ...hosted.items.filter((i) => !slugs.has(i.exhibitSlug))], state: hosted.state === "failed" ? "failed" : live.state };
+    return {
+      items: [...live.items, ...hosted.items.filter((i) => !slugs.has(i.exhibitSlug))],
+      exhibits: [...live.exhibits, ...hosted.exhibits.filter((e) => !slugs.has(e.slug))],
+      // Without a site there is only this browser, and it has all its words.
+      state: hosted.state === "absent" && !siteOpened ? live.state : lesser(live.state, hosted.state),
+    };
   }
 
   // Hosted exhibits come from an IMMUTABLE published tree (it changes only on republish → a full page

@@ -14,14 +14,21 @@ Each publish writes `search.json` at the top of the tree, beside `images.json`
 ([ADR-0023](0023-library-level-image-index.md)). It has one entry for each item: the exhibit, the item, its words (as
 `itemWords` gives them, the title first), and its notes with id, plain text and tags. `images.json` does not change.
 
+The file also has one entry for each exhibit, in `exhibits`: the values of its details, and its texts that are on no
+item. Those are the sections of its narrative, and what each reading says of itself. A section opens at its own address. A
+reading has none, so its text opens the reading's first note, which has "About" that reading above it. A reading without a
+note is on no page, and is not in the file.
+
 - **Only what a visitor can read anyway** ([ADR-0028](0028-public-copies-hold-no-history.md)). No deleted note, no
   earlier wording, no exhibit that is hidden from the gallery, no author and no name of an original file. `public-copy.test.ts` checks the
   fields, and that each word is also in the manifest of the exhibit.
 - **It is made from what the publish holds in memory.** An exhibit that the publish skips is in it too.
 - **The gallery asks for it at the first typed letter**, never before, and once for each visit. Titles are found at once.
   Until the notes are here, the page says "Looking in the notes…" and guesses no typing mistake.
-- **A failed load is said, with "Try again".** The page never says "nothing matches" when it did not search. A site of an
-  older Archie has no such file, and the page says that only titles were searched.
+- **A failed load is said, with "Try again".** When nothing is found, the page names what it searched. It never says that
+  the library does not have the words: a credit, for one, is not searched.
+- **A site of an older Archie says what cannot be searched there**, also when a title matches. Without the file that is all
+  but titles. A file without `exhibits` has no narratives and readings.
 - **Save-Data does not stop it.** The visitor asked for it by typing.
 - **It is on the list of Archie's own files** ([ADR-0029](0029-archie-deletes-only-its-own-files.md)). A site of an older
   Archie gets it at the next publish. Where the person has a `search.json` of their own, that one stays, and Archie says so.
@@ -38,6 +45,13 @@ Measured with gzip, on text from this repository's documents, and ids as Archie 
 | 60 exhibits, 1,200 items, 10,000 notes | 26 words | 1.0 MB |
 | the same | 30 words | 1.1 MB |
 | the same | 60 words | 1.7 MB or more |
+
+The texts of exhibits, measured in the same way:
+
+| Library | Without them | With them |
+| --- | --- | --- |
+| 66 exhibits, 422 items, 2,298 notes, a few narratives (made-up words that repeat) | 55 KB | 57 KB |
+| the same, notes of 26 words, and in each exhibit 8 sections of 80 words and 2 readings of 60 | 189 KB | 301 KB |
 
 In the largest one a key takes less than 10 ms, and a typing mistake about 50 ms (Node, on a desktop computer).
 

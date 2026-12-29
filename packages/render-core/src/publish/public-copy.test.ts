@@ -104,6 +104,31 @@ describe("a copy for the public", () => {
     }
   });
 
+  it("has the narrative, the readings and the details of an exhibit in search.json, as a visitor reads them", async () => {
+    const now = library.exhibits[0]!;
+    const reading = (id: string, more: object) => ({ id, name: `Reading ${id}`, ...more });
+    library = { ...library, exhibits: [
+      { ...now, metadata: [{ property: "dcterms:creator", value: "Riverside Group" }, { property: "dcterms:date", value: "1874" }],
+        readings: [reading("engineer", { prose: "He came **in May**.", description: "SECRET-not, the short one" }), reading("empty", { prose: "SECRET reading without a note" })] },
+      { ...now, id: asExhibitId("hidden"), slug: "HIDDEN-slug", title: "HIDDEN exhibit", unlisted: true, metadata: [{ property: "dcterms:creator", value: "HIDDEN name" }] },
+      { id: asExhibitId("bare"), slug: "bare", title: "Bare", objects: [] },
+    ] };
+    const add = (more: object) => { const r = appendNew(log, { target: on("o1"), body: text("Shown"), lastEditor: ada, now: 100 + log.length, reading: "engineer", ...more }); log = r.log; return r.record.logicalId; };
+    const gone = add({}); // the reading's first note
+    log = appendDelete(log, gone, { lastEditor: ada }).log;
+    const first = add({});
+    for (const presentOnly of [true, undefined] as const) {
+      const files = new Map(await readAll(await publish(new MemoryFilesystem(), presentOnly ? { presentOnly } : {})));
+      const { exhibits } = JSON.parse(files.get("search.json")!);
+      const shown = [...files].filter(([path]) => path.startsWith("plates/")).map(([, body]) => body).join("\n");
+      expect(exhibits).toEqual([
+        { slug: "plates", words: "Riverside Group\n1874", texts: [{ title: "Now", text: "Shown gone here", sectionId: "s1" }, { title: "Reading engineer", text: "He came in May.", noteId: first }] },
+        { slug: "bare", words: "" },
+      ]);
+      for (const word of [exhibits[0].words, ...exhibits[0].texts.flatMap((t: { title: string; text: string }) => [t.title, t.text])].join(" ").split(/\s+/)) expect(shown, word).toContain(word.replace(/\.$/, ""));
+    }
+  });
+
   it("removes what an earlier publish left: histories, pages of gone items, and histories of gone exhibits", async () => {
     const fs = new MemoryFilesystem();
     const now = library;

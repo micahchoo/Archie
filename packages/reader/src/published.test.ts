@@ -85,11 +85,19 @@ describe("the words of a library", () => {
   it.each([
     ["an older site has none", () => new Response(null, { status: 404 }), "absent"],
     ["a person's own file", () => Response.json({ items: [{ name: "x" }] }), "absent"],
+    ["a site from before the texts were in it", () => Response.json({ items: [] }), "items"],
     ["a server that is down", () => new Response(null, { status: 503 }), "failed"],
     ["half a file", () => new Response('{"items":[{"ex'), "failed"],
   ])("%s", async (_, search, state) => {
     serve(await treeOf(other), search);
     expect(await slugs(createOpenLibrary(HOME))).toEqual([state]);
+  });
+  it("of an older site stay limited when this browser has exhibits too", async () => {
+    serve(await treeOf(other), () => new Response(null, { status: 404 }));
+    const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs: await treeOf(own), slugs: new Set([SLUG]), store: "s" }) as never });
+    await reader.initLiveSource();
+    await reader.loadGallery();
+    expect(await slugs(reader)).toEqual(["absent", SLUG]);
   });
 });
 

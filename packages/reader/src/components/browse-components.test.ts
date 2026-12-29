@@ -110,9 +110,9 @@ describe("a search in the gallery", () => {
     expect(open("botanical")).toEqual(["Exhibits (1)"]);
     expect(document.querySelector(".empty")).toBeNull();
   });
-  const whole = { state: "whole", items: [{ exhibitSlug: "alpha", objectId: "o1", words: "scan_1000\nA quay", notes: [{ id: "n1", text: "A zeppelin over the bay" }] }] };
+  const whole = { state: "whole", exhibits: [{ slug: "alpha", words: "Inês Falk\n1874", texts: [{ title: "The first night", text: "Nobody rang the bell.", sectionId: "s1" }, { title: "The engineer", text: "He came in May.", noteId: "n1" }] }], items: [{ exhibitSlug: "alpha", objectId: "o1", words: "scan_1000\nA quay", notes: [{ id: "n1", text: "A zeppelin over the bay" }] }] };
   const arrive = async () => { await new Promise((done) => setTimeout(done)); flushSync(); };
-  const said = () => [...all(".looking"), ...all(".empty"), ...all("[role=alert] p")].map((p) => p.textContent).filter(Boolean);
+  const said = () => [...all(".looking"), ...all(".limits"), ...all(".empty"), ...all("[role=alert] p")].map((p) => p.textContent).filter(Boolean);
 
   it("shows titles at once, then the notes, and does not say before that nothing was found", async () => {
     Object.assign(answers, { words: [whole], asked: 0 });
@@ -127,25 +127,51 @@ describe("a search in the gallery", () => {
     expect(one("a.found-note .words").textContent!.replace(/\s+/g, " ").trim()).toBe("A zeppelin over the bay scan_1000 · Botanical Maps");
     expect(said()).toEqual([]);
     type("input.search", "xylophone");
-    expect(said()).toEqual(["Nothing in this library matches “xylophone”."]);
+    expect(said()).toEqual(["No “xylophone” in the titles, texts, details and notes of this library."]);
     expect(answers.asked).toBe(1);
   });
   it("says that the notes did not come, never that nothing was found, and can try again", async () => {
-    answers.words = [{ state: "failed", items: [] }, whole];
+    answers.words = [{ state: "failed", items: [], exhibits: [] }, whole];
     open("zeppelin");
     await arrive();
-    expect(said()).toEqual(["The notes and the details of the items couldn’t be loaded, so they are not searched."]);
-    expect(all(".switch button").at(-1)!.textContent).toBe("Notes –"); // not 0
+    expect(said()).toEqual(["The notes, texts and details couldn’t be loaded, so they are not searched."]);
+    expect(all(".switch button").slice(2).map((b) => b.textContent)).toEqual(["Notes –", "Texts –"]); // not 0
     click("[role=alert] button");
     expect(said()).toEqual(["Looking in the notes…"]);
     await arrive();
     expect(all(".group-head").map((h) => h.textContent)).toEqual(["Notes (1)"]);
   });
   it("says of an older site that only its titles were searched", async () => {
-    answers.words = [{ state: "absent", items: [] }];
+    const only = "Only titles were searched. The notes of this library can’t be searched from here.";
+    answers.words = [{ state: "absent", items: [], exhibits: [] }];
     open("zeppelin");
     await arrive();
-    expect(said()).toEqual(["No title in this library has “zeppelin”. Its notes can’t be searched from here."]);
+    expect(said()).toEqual([only, "No “zeppelin” in the titles of this library."]);
+    type("input.search", "botanical"); // a title has it, and a note can too
+    expect(said()).toEqual([only]);
+  });
+  it("says of a site from before the texts could be searched that they were not", async () => {
+    const only = "The narratives and readings of this library can’t be searched from here.";
+    answers.words = [{ ...whole, state: "items", exhibits: [] }];
+    open("bell");
+    await arrive();
+    expect(said()).toEqual([only, "No “bell” in the titles, details and notes of this library."]);
+    expect(all(".switch button").slice(2).map((b) => b.textContent)).toEqual(["Notes 0", "Texts –"]);
+    type("input.search", "zeppelin");
+    expect(said()).toEqual([only]);
+  });
+  it("finds a section and a reading by their words and opens them, and an exhibit by its details", async () => {
+    answers.words = [whole];
+    open("rang the bell");
+    await arrive();
+    const row = () => { const a = one("a.found-note"); return [a.getAttribute("href"), a.querySelector(".text")!.textContent, a.querySelector(".where")!.textContent!.trim()]; };
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Texts (1)"]);
+    expect(row()).toEqual(["#/alpha/s/s1", "Nobody rang the bell.", "Section “The first night” · Botanical Maps"]);
+    type("input.search", "came in may");
+    expect(row()).toEqual(["#/alpha/a/n1", "He came in May.", "Reading “The engineer” · Botanical Maps"]);
+    type("input.search", "ines");
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Exhibits (1)"]);
+    expect(one("a.card .desc").textContent).toBe("Details: Inês Falk");
   });
 });
 
