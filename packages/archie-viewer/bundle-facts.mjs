@@ -38,7 +38,7 @@ export function eagerOutputs(metafile, entryName) {
  *  file needs it. */
 export function zipInFirstLoad(metafile, entryName) {
   const inputs = eagerOutputs(metafile, entryName).flatMap((path) => Object.keys(metafile.outputs[path].inputs));
-  return inputs.filter((input) => /\/fs\/zip\.ts$|node_modules\/fflate\//.test(input));
+  return inputs.filter((input) => /\/fs\/(un)?zip\.ts$|node_modules\/fflate\//.test(input));
 }
 
 /** The parts that each kind of place needs beside the entry, for the page of a published site to ask for at once. Found by

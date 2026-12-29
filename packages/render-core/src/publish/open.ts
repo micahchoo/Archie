@@ -1,4 +1,4 @@
-// The UNTRUSTED-ARCHIVE OPEN SEAM (ISSUES.md Issue 5). This is the ONE place `ZipFilesystem.fromZip`
+// The UNTRUSTED-ARCHIVE OPEN SEAM (ISSUES.md Issue 5). This is the ONE place `UnzippedFilesystem.fromZip`
 // + `validateArchieMarker` are composed — every consumer, in every app, funnels an untrusted
 // `.archie.zip` through here before treating the result as a real library (skipping it loses the
 // marker check).
@@ -42,9 +42,9 @@ export function looksLikeZip(bytes: Uint8Array): boolean {
 
 /** The reader of zip files, fetched when a library file is opened: a published page never opens one by itself, so
  *  its visitors do not wait for it. */
-async function zipReader(): Promise<typeof import("../fs/zip.js").ZipFilesystem> {
+async function zipReader(): Promise<typeof import("../fs/unzip.js").UnzippedFilesystem> {
   try {
-    return (await import("../fs/zip.js")).ZipFilesystem;
+    return (await import("../fs/unzip.js")).UnzippedFilesystem;
   } catch (cause) {
     throw new Error("The part of Archie that opens library files couldn’t be loaded. Check your connection, reload the page and try again.", { cause });
   }
@@ -56,7 +56,7 @@ async function zipReader(): Promise<typeof import("../fs/zip.js").ZipFilesystem>
  * no way through this module's interface to obtain an un-validated `Filesystem` from bytes — that's
  * the whole point of the seam.
  *
- * Ordering: `ZipFilesystem.fromZip` (its own zip-bomb cap checks) runs BEFORE `validateArchieMarker` —
+ * Ordering: `UnzippedFilesystem.fromZip` (its own zip-bomb cap checks) runs BEFORE `validateArchieMarker` —
  * a decode failure ("not a zip" / cap breach) and a marker failure ("valid zip, wrong schema") are
  * distinct failure modes and must not be conflated.
  *
@@ -74,7 +74,7 @@ export async function openArchieLibrary(
   const inHand = bytes instanceof Blob ? bytes.size : bytes.byteLength;
   if (inHand > maxBytes) throw new Error("That library is too large to open here.");
   const raw = bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes;
-  const fs = (await zipReader()).fromZip(raw); // throws on a zip-bomb cap breach (zip.ts) — friendly message
+  const fs = (await zipReader()).fromZip(raw); // throws on a zip-bomb cap breach (unzip.ts) — friendly message
   await validateArchieMarker(fs); // ADR-0020: reject a non-Archie / wrong-schema zip BEFORE reading it
   return fs;
 }

@@ -202,7 +202,7 @@ for (const file of ["exhibits.json", "voynich/manifest.json", "voynich/readings.
 
 test("a library file whose opener cannot load says so", async ({ page }) => {
   await goOffline(page);
-  const asked = await withoutPart(page, "zip");
+  const asked = await withoutPart(page, "unzip");
   await page.goto("./#/");
   await expect(page.locator("a.card, .card a").first()).toBeVisible();
   await page.getByRole("button", { name: "Open another library" }).click();
