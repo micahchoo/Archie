@@ -73,6 +73,7 @@
     position: relative; flex: none; width: var(--panel-w, clamp(300px, 27cqw, 420px)); box-sizing: border-box; overflow: auto;
     padding: 0 var(--space-4) var(--space-5); --panel-head: 41px; --panel-inset: var(--space-4);
     background: var(--surface-paper); color: var(--ink-paper-primary); border-left: 1px solid var(--border-canvas);
+    contain: paint; /* else Chromium, at an end between two pixels, keeps the wheel from the page while the picture moves */
   }
   @container reader (max-height: 480px) { .panel { padding-inline: var(--space-3); --panel-inset: var(--space-3); } }
   .panel:focus { outline: none; }
