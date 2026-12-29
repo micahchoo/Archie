@@ -1,6 +1,6 @@
 # ADR-0031 — A new address is not a new version
 
-**Status:** proposed (2026-12-28). It uses the library-unique item ids of [ADR-0026](0026-library-unique-object-ids.md)
+**Status:** accepted (2026-12-28). It uses the library-unique item ids of [ADR-0026](0026-library-unique-object-ids.md)
 and the proof of [ADR-0029](0029-archie-deletes-only-its-own-files.md).
 
 ## Context
@@ -25,8 +25,9 @@ edited one of those notes meanwhile, that note would have a conflict that nobody
    exhibit has the id `ex-x`. An exhibit that moves may have such an address, because it brings its own id.
 5. **It is stored with one save that counts.** The new place is written completely, then `library.json` is saved once,
    then the links of other exhibits change and the old place goes. A file in the library's own directory says before the
-   first write what will move. After a stop, the next start reads `library.json`: with the new address there, it finishes
-   the move; without it, it removes the new place.
+   first write what will move (`moving.json`: each path that will be made and each that will go). After a stop, the next
+   start reads `library.json`: with the new address there, it finishes the move; without it, it removes the new place.
+   While that file is there, no new exhibit gets the old address or the new one.
 
 ## What follows
 
@@ -34,10 +35,30 @@ edited one of those notes meanwhile, that note would have a conflict that nobody
   `rev`s had equal content. Now they can differ in address. So a caller first brings the incoming log to the addresses of
   the local library with `readdressLog`, and then joins. A log that is joined without this puts notes at an address that
   does not exist here.
+- **A file does not keep the id of an exhibit.** `loadLibrary` gives an opened exhibit its address as its id. So two copies
+  of an exhibit are known by an item that both have, and not by the id of the exhibit.
+- **"The same `rev`" is not "the same content" any more.** Each place that compares by `rev`:
+
+  | Place | What it would do | What happens now |
+  | --- | --- | --- |
+  | `exhibit-session.svelte.ts`, `storedRevs`; `session.ts`, `dirty` | Skip a note whose `rev` is stored, so the changed links of another exhibit are never written | `move-content.ts` writes those pages itself. The open exhibit is stored and forgotten before, because its later save would write the old links again |
+  | `structure-session.svelte.ts`, the log in memory | Write the old links again | Forgotten before the move |
+  | `page-store.ts`, `readHistoryRecords`; `log.ts`, `dedupeByRev` | Keep the first of two records | The page of a note is in one exhibit at the start and at the end. Between them, nothing reads |
+  | `head-index.ts`; the memo of sections; Undo in `session/undo.ts` | Keep old records in memory | They belong to the open exhibit, which is opened again |
+  | `merge.ts`, `mergeLogs` | Keep the local record | See "Joining" |
+  | `parked-notes.ts` | Drop a parked note whose `rev` is stored | Right. What is parked is stored before the move. A note that another tab parks later goes to where its item is now |
+  | `replace-question.ts` | Say that a renamed exhibit is "only here" | It compares addresses and items |
+  | `import-freshness.ts` | It counts notes, and has the address in its key | The key moves |
+
+  These do not compare by `rev`: the push to GitHub (`push-delta.ts` compares the SHA of the bytes), and the copy in a
+  linked folder (it writes each exhibit that is said to have changed, so a move says which ones did).
+- **Who still has the old address.** Another tab only reads, and loads the page again before it may write. A linked folder
+  has a token (`mirror-stamp.ts`): when another computer has written there, a save stops and asks.
 - **The public id of a version does not change.** It is `{base}{logicalId}/v{n}`, without the address of the exhibit.
-- **The way back is the same act with the two addresses changed over.** The log is then the same, byte for byte. There
-  is one exception: a link that already named the new address, and was broken, works after the move and goes along on the
-  way back. To prevent that, we would have to store which links a move changed.
+- **The way back is the same act with the two addresses changed over.** The log is then the same, byte for byte. A
+  link that already named the new address, and was broken, works after the move. The Undo leaves it as it was, because the
+  move gives back the texts that had such a link. When the Undo is not offered any more, that list is gone, and a later
+  move back takes such a link along.
 - **Links on other websites break.** The old address gives no page there. The person hears this before the change.
 - **A place at another `base` stays as it is.** Studio stores and shows only its own `base`.
 
