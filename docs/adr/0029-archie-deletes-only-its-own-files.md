@@ -23,6 +23,11 @@ the site.
 | On the list, with another size: a person changed it | Yes, and they get its name. An old page could show what they deleted in Archie since | No |
 | Not on the list | No | No |
 
+**GitHub is an exception.** A publish to GitHub replaces everything on the branch of the site but `CNAME`, also a
+person's own files. They stay in the history of the repository, and Archie names them before the publish when it can
+tell that they are not its own. When it cannot look at every file, or an older Archie made the site, it says that there
+can be more.
+
 `publishLibrary` writes and deletes through one Filesystem, `OwnFiles` (`publish/own-files.ts`), which asks for the
 proof. A new call cannot forget it.
 

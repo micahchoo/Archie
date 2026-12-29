@@ -39,7 +39,7 @@
   // publish that finishes while the surface is closed lands on success/manual-pages/error and is reflected
   // the moment the surface reopens (requirement 3).
   import { viewerEmbedSnippet } from "./share-link.js";
-  import type { Going } from "./originals-online.js";
+  import type { Going } from "./publish-flows.svelte.js";
   import type { GitHubTarget, BrokenLink, IncompleteCanvas, LeftExhibit, MissingAsset, GitHubPublishResult, PublishProgress, UnscaledSelector } from "@render/core";
   // The export surface's option set (Archie-c367): ONE FLOW with the probe's recommendation
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
@@ -223,7 +223,7 @@
     recheckPages?: (session: DeploySession, target: DeployTarget) => Promise<boolean>;
     onpublish: (target: GitHubTarget, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>;
     /** What a publish to this place takes away from it. It only reads. Absent: the general warning. */
-    whatgoes?: (target: GitHubTarget) => Promise<Going[]>;
+    whatgoes?: (target: GitHubTarget) => Promise<Going>;
     /** Studio's Save, for a backup that holds everything. */
     onsave?: () => void;
     /** Intra-Library links that won't resolve in the published site — they degrade to plain text. */
@@ -1495,7 +1495,7 @@
             </details>
             <div class="actions">
               <!-- The account above can be scrolled out of view when the button turns on. -->
-              <p class="why-not" id="why-not">{#if machine.advWhyNot}{machine.advWhyNot}{:else}Goes to {machine.advSiteUrl}{#if machine.going?.length}. <strong>{machine.going.length} {machine.going.length === 1 ? "thing" : "things"} there will go away</strong>: see “What it replaces”{/if}.{/if}</p>
+              <p class="why-not" id="why-not">{#if machine.advWhyNot}{machine.advWhyNot}{:else}Goes to {machine.advSiteUrl}{#if machine.going?.entries.length}. <strong>{machine.going.canBeMore ? "At least " : ""}{machine.going.entries.length} {machine.going.entries.length === 1 ? "thing" : "things"} there will go away</strong>: see “What it replaces”{/if}.{/if}</p>
               <button type="submit" class="btn btn-primary" disabled={!machine.advCanPublish} aria-describedby="why-not">Publish</button>
             </div>
           </form>

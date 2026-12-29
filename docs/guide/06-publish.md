@@ -67,9 +67,13 @@ another time on GitHub. Archie sends it only to GitHub, to look at the place and
 publish. It never stores a token, so it asks for one at each publish. Keep the token
 where you keep your passwords to use it again.
 
-When the address and the token are there, Archie asks GitHub what is at the top of the
-branch, and names what is not in the new version and goes away. If GitHub gives no
-answer, you see the general warning, and you can still publish.
+When the address and the token are there, Archie asks GitHub what is on the branch, and
+names what goes away: files and folders that Archie did not make, also in the folder of
+an exhibit, exhibits that you deleted or renamed, and the exhibits whose original
+photos go. It does not name its own other old files. In a site that an older Archie
+made, or in a very large one, it cannot always tell your files from its own: then the
+screen says that there can be more, or you see the general warning. You see that
+warning also when GitHub gives no answer. You can still publish.
 
 A website never has your original photos, the files from before Archie turned them
 upright. An earlier Archie could add them. If your site has some, the list names their

@@ -12,6 +12,7 @@
 //   - what is on the list is deleted only while it has a size that Archie gave it. Else somebody put another one there.
 //   - every other file stays, and the caller gets its name.
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
+import { listChildren } from "../fs/flat-paths.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { dziPyramid, tileExt } from "../geometry/dzi.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
@@ -125,24 +126,41 @@ export class OwnFiles implements Filesystem {
    *  `leavesSame`: do not write a text that the file on the disk has already. On a slow drive a write costs far more than
    *  a read. It reads the file at each save and remembers nothing, so a file that something else changed, also to the same
    *  size or with an old time, is written. */
-  static async open(fs: Filesystem, sink: Filesystem, { leavesSame = false }: { leavesSame?: boolean } = {}): Promise<OwnFiles> {
+  static async open(fs: Filesystem, sink: Filesystem, opts: { leavesSame?: boolean } = {}): Promise<OwnFiles> {
+    return (await OwnFiles.read(fs, sink, { ...opts, adopts: true })).own;
+  }
+  /** The files of `sizes` (path → size) that Archie did not make, for a tree that is far away: it reads only the two files
+   *  that hold the proof. `certain`: does the list belong to this tree? If not, an older Archie made it, and `theirs` has
+   *  only what is in no place where Archie puts files. */
+  static async notMadeByArchie(sizes: ReadonlyMap<string, number>, read: (path: string) => Promise<string>): Promise<{ theirs: string[]; certain: boolean }> {
+    const fs = listedFilesystem(sizes, read);
+    const { own, certain } = sizes.has(OWN_LIST_FILE) ? await OwnFiles.read(fs, fs, { adopts: false }) : { own: null, certain: false };
+    const isTheirs = (path: string): boolean => {
+      const [, top, inside] = /^([^/]+)\/(.+)$/.exec(path) ?? [];
+      if (top === undefined || inside === undefined || SYSTEM_FILE.test(path.slice(path.lastIndexOf("/") + 1))) return false;
+      return certain ? !own!.knows(path) : top !== TREE_VIEWER_DIR && !OWN_PLACE.test(inside) && inside !== "manifest.json" && inside !== "index.html";
+    };
+    return { theirs: [...sizes.keys()].filter(isTheirs), certain };
+  }
+  /** `adopts`: may it read the whole tree when the list is not good? */
+  private static async read(fs: Filesystem, sink: Filesystem, { leavesSame = false, adopts: mayAdopt }: { leavesSame?: boolean; adopts: boolean }): Promise<{ own: OwnFiles; certain: boolean }> {
     const own = new OwnFiles(await fs.root(), await sink.root(), sink.writeOnce === true, leavesSame);
     let empty = true;
     for await (const { name } of own.top.entries()) if (!SYSTEM_FILE.test(name)) { empty = false; break; }
     own.isNew.set("", Promise.resolve(empty));
-    if (empty) return own;
+    if (empty) return { own, certain: true };
     const marker = await own.json(MARKER) as Partial<ArchieMarker> | null | undefined;
     const ofArchie = marker !== undefined && (marker === null || classifyArchieMarker(marker).kind !== "foreign");
     const list = await own.readList(OWN_LIST_FILE), next = await own.readList(NEW_LIST_FILE);
     own.stale = ofArchie && own.generations.size > 0 && !(marker?.files === OWN_LIST_FILE && own.generations.has(marker.generation));
     const adopts = ofArchie && (list !== "good" || next === "torn" || own.stale);
-    if (adopts) await own.adopt();
+    if (adopts && mayAdopt) await own.adopt();
     own.generation = marker?.generation;
     own.isToSave = adopts || next === "good";
     await own.giveBack();
     if (ofArchie) await own.add(MARKER);
-    await own.add(FIXITY, isOwnFixityManifest);
-    return own;
+    if (mayAdopt) await own.add(FIXITY, isOwnFixityManifest);
+    return { own, certain: ofArchie && !adopts };
   }
   private async readList(name: string): Promise<"good" | "none" | "torn"> {
     const file = await this.find(name);
@@ -541,4 +559,21 @@ function only(dir: FsDirectory, keep: (e: Entry) => boolean): FsDirectory {
     getDirectory: (name, opts) => dir.getDirectory(name, opts), getFile: (name, opts) => dir.getFile(name, opts), remove: (name) => dir.remove(name),
     async *entries() { for await (const e of dir.entries()) if (keep(e)) yield e; },
   };
+}
+/** A tree of which only the names and sizes are here. `read` fetches the text of one file. */
+function listedFilesystem(sizes: ReadonlyMap<string, number>, read: (path: string) => Promise<string>): Filesystem {
+  const dirs = new Set([...sizes.keys()].flatMap((path) => path.split("/").slice(0, -1).map((_, i, names) => names.slice(0, i + 1).join("/"))));
+  const readOnly = async (): Promise<never> => { throw new Error("this tree can only be read"); };
+  const dir = (prefix: string): FsDirectory => ({
+    entries: async function* () { yield* listChildren(sizes.keys(), prefix.slice(0, -1)); },
+    getDirectory: async (name) => { if (!dirs.has(prefix + name)) throw new Error(`no such directory: ${name}`); return dir(`${prefix}${name}/`); },
+    getFile: async (name) => {
+      const path = prefix + name, size = sizes.get(path);
+      if (size === undefined) throw new Error(`no such file: ${name}`);
+      const readable = async () => new TextEncoder().encode(await read(path)).buffer;
+      return { size: async () => size, readable, getFile: async () => new File([await readable()], name), writable: readOnly };
+    },
+    remove: readOnly,
+  });
+  return { root: async () => dir("") };
 }

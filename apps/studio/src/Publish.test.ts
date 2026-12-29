@@ -955,7 +955,7 @@ describe("publish machine — advanced token form", () => {
 });
 
 describe("publish machine — what the next publish takes away", () => {
-  const OLD = [{ name: "README.md", folder: false }];
+  const OLD = { canBeMore: false, entries: [{ name: "README.md", folder: false }] };
   const REMEMBERED = { target: { owner: "micah", repo: "voynich-folios", branch: "gh-pages" } as DeployTarget, url: "https://micah.github.io/voynich-folios/" };
 
   it("asks once the address and the token are there, and names the answer", async () => {
