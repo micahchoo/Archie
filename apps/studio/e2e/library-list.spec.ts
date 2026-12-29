@@ -183,3 +183,27 @@ test("the items stay where they are while they are chosen, also when their exhib
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(async () => (await places()).slice(0, 3)).toEqual([before.at(-1), ...before.slice(0, -1)]); // the last one that changed is first again
 });
+
+test("a list that was imported in one exhibit can be taken back after the person was in another", async ({ page }, info) => {
+  await threeExhibits(page, info);
+  await page.getByRole("button", { name: /^Exhibits/ }).first().click();
+  await page.locator("button.card").filter({ hasText: "1961 Choir" }).click();
+  await page.getByRole("button", { name: "Add media" }).click();
+  await page.getByRole("button", { name: "Import metadata…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import metadata" }), said = page.getByText("Updated 1 item from your spreadsheet."), undo = page.getByRole("button", { name: "Undo", exact: true });
+  await dialog.locator("input[type=file]").setInputFiles({ name: "choir.csv", mimeType: "text/csv", buffer: Buffer.from("File name,Title\nIMG_0001.jpg,The choir\n") });
+  await dialog.getByRole("button", { name: "Import 1 item" }).click();
+  await expect(said).toBeVisible();
+  await expect.poll(() => stored(page)).toMatchObject({ "1961 Choir": "The choir" });
+  for (const title of ["1979 Fair", "1961 Choir"]) {
+    await page.getByRole("button", { name: "Exhibits" }).first().click();
+    await expect(said).toBeVisible();
+    await page.locator("button.card").filter({ hasText: title }).click();
+    await expect(page.locator("[data-plate-id]")).toHaveCount(1);
+    if (title === "1979 Fair") await expect(said).toHaveCount(0); // it is not about this one
+  }
+  await page.getByRole("button", { name: "Exhibits" }).first().click();
+  await undo.click();
+  await expect.poll(() => stored(page)).toMatchObject({ "1961 Choir": "IMG_0001" });
+  await expect(said).toHaveCount(0);
+});

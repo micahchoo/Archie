@@ -1648,7 +1648,7 @@
   let metadataImportOpen = $state(false);
   function applyMetadataImport(updates: import("./metadata-import.js").PlannedUpdate[]) {
     const n = updates.length;
-    return details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} item${n === 1 ? "" : "s"} from your spreadsheet.`);
+    return details.many(mediaDetails(offerUndoInBoth()), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} item${n === 1 ? "" : "s"} from your spreadsheet.`);
   }
   function goToObject(objId: string) {
     if (objId !== vs.currentObjectId) goOn();
@@ -1750,28 +1750,31 @@
   // Each change is a KEYED patch, so it never takes along a field that it is not about (Archie-5a9b), and each has
   // an Undo: in the library's own line, or in the line of the open exhibit. ---
   const details = createDetailsEdits(window);
-  function mediaDetails(): DetailsOf {
-    const slug = vs.currentSlug;
+  function mediaDetails(offer = offerUndoHere()): DetailsOf {
+    const { id } = vs.currentExhibit!, exhibit = () => lib.meta.exhibits.find((e) => e.id === id); // its address can change before an Undo
     return {
       many: "items",
-      now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
-      put: (patches) => lib.patchObjects(slug, patches),
-      offer: offerUndoHere(),
+      now: () => new Map(exhibit()?.objects.map((o) => [o.id, o])),
+      put: (patches) => { const at = exhibit(); if (at) lib.patchObjects(at.slug, patches); },
+      offer,
       show: (ids) => {
         if (vs.view === "editor" && !ids.includes(vs.currentObjectId)) vs.switchObject(ids[0]!);
-        focusOn(ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`).join());
+        focusOn(vs.view === "library" ? `[data-exhibit="${CSS.escape(exhibit()?.slug ?? "")}"]` : ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`).join());
       },
     };
   }
-  function exhibitDetails(): DetailsOf {
-    // An exhibit is a thing of the library, so the library offers the act too, also after the author went back there.
-    // It is one act in two lines: taken back in one, it has nothing left to say in the other.
+  /** The library offers the act too, also after the author went back there, because opening an exhibit ends its own line.
+   *  It is one act in two lines: taken back in one, it has nothing left to say in the other. */
+  function offerUndoInBoth(): (act: Act, later?: Promise<void>) => void {
     const turn = libraryTurn, here = vs.view === "library" ? undefined : offerUndoHere();
+    return (act, later) => { if (libraryTurn === turn) { libraryActs.offer(act, later); here?.(act, later); } };
+  }
+  function exhibitDetails(): DetailsOf {
     return {
       many: "exhibits",
       now: () => new Map(lib.meta.exhibits.map((e) => [e.id, e])), // by its id, which stays when the address changes
       put: (patches) => lib.patchExhibits(new Map(lib.meta.exhibits.flatMap((e) => (patches.has(e.id) ? [[e.slug, patches.get(e.id)!]] : [])))),
-      offer: (act, later) => { if (libraryTurn === turn) { libraryActs.offer(act, later); here?.(act, later); } },
+      offer: offerUndoInBoth(),
       show: (ids) => focusOn(vs.view === "library" ? lib.meta.exhibits.filter((e) => ids.includes(e.id)).map((e) => `[data-exhibit="${CSS.escape(e.slug)}"]`).join() : "[data-own-details]"),
     };
   }
@@ -1794,7 +1797,7 @@
   }
   function hideThereToo(same: readonly ShownToo[]) {
     stillShown = null;
-    details.many({ ...allItems, offer: exhibitDetails().offer }, hidePatches(same.map((s) => itemKey(s.slug, s.objectId)), true), hiddenAct([...new Map(same.map((s) => [itemKey(s.slug, s.objectId), s.label])).values()], true));
+    details.many({ ...allItems, offer: offerUndoInBoth() }, hidePatches(same.map((s) => itemKey(s.slug, s.objectId)), true), hiddenAct([...new Map(same.map((s) => [itemKey(s.slug, s.objectId), s.label])).values()], true));
   }
   const libraryDetails: DetailsOf = {
     now: () => new Map([["", lib.meta]]),
