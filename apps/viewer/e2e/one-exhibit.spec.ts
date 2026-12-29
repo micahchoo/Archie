@@ -1,7 +1,8 @@
 // A library with one exhibit opens that exhibit (ADR-0021), and not a list with one card.
 import { expect, test, type Page } from "@playwright/test";
 import { openPage, PUBLISHED } from "./element.js";
-import { goOffline } from "./offline.js";
+import { goOffline, inkOf } from "./offline.js";
+import { expectTrueOnPaper } from "./paper.js";
 
 const list = (page: Page) => page.locator("a.card");
 const story = (page: Page) => page.locator(".narrative");
@@ -57,3 +58,23 @@ test("a library that says something of itself still has its page, one step up", 
   await page.goBack();
   await expect(story(page)).toBeVisible();
 });
+
+for (const [where, open] of [
+  ["on a site of its own", async (page: Page) => { await page.goto("./"); }],
+  ["in a page of somebody else", async (page: Page) => {
+    await openPage(page, `<p style="height:300px">Before</p><archie-viewer ${PUBLISHED} style="display:block;height:700px"></archie-viewer><p style="height:2000px">After</p>`);
+  }],
+] as const) {
+  test(`it is on paper as on the screen, ${where}`, async ({ page }) => {
+    await only(page, ["screenshots"], { title: "Archie Library" });
+    await open(page);
+    await expect(story(page)).toBeVisible();
+    await expect.poll(() => inkOf(page.locator(".openseadragon-canvas canvas")), "the picture is drawn").toBeGreaterThan(50);
+    await page.getByRole("button", { name: /^Notes/ }).click();
+    await page.getByRole("radio", { name: /^Studio/ }).click();
+    await expectTrueOnPaper(page);
+    await page.emulateMedia({ media: "print" });
+    await expect(list(page)).toHaveCount(0);
+    await expect(page.locator(".gesture-hint:visible")).toHaveCount(0);
+  });
+}
