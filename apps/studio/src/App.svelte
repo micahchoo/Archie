@@ -567,11 +567,11 @@
     window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     // Notes the last page parked while it closed go back into the store before anything reads it. Only the
     // writer tab may do that; a reader leaves them parked.
-    if (writerLock.canWrite) for (const slug of lib.meta.exhibits.map((e) => e.slug)) {
+    if (writerLock.canWrite) for (const { slug, objects } of lib.meta.exhibits) {
       if (isTemplate(slug) || !hasParkedNotes(slug)) continue;
       await enqueueSave(`ann:${slug}`, "Notes", async () => {
         const dir = await openExhibitAnnotationsDir(slug);
-        if (dir) await restoreParkedNotes(slug, dir, () => author, BASE);
+        if (dir) await restoreParkedNotes(slug, dir, () => author, BASE, objects);
       });
       bnd.markExhibitDirty(slug); // a bound folder does not have them either
     }
@@ -653,6 +653,7 @@
     const from = vs.view, address = committedUrl; // both: while an exhibit opens from the library, Back changes only the address
     const opened = await sess.open(prevSlug, {
       slug,
+      objects: ex?.objects ?? [],
       resolveAssets: () => assets.resolveThumbs(slug, ex?.objects ?? []), // OPFS /assets → thumb blob: URLs
     });
     if (!opened || vs.view !== from || committedUrl !== address) return false;
