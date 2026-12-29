@@ -180,6 +180,7 @@ button { border: 0; }
   line-height: 1.4;
   color: var(--ink-canvas-muted);
 }
+:where(.canvas-dialog) .actions > .refusal { flex: 1 1 100%; }
 :where(.canvas-dialog) .refusal {
   margin: 0;
   font-family: var(--font-ui);
