@@ -166,6 +166,7 @@
   /** The first row that is used, shown beside each column so the curator maps against real values, not guesses. In a list of
    *  the whole archive the first row of all is about another exhibit. */
   const sample = $derived([...(plan?.chosen?.first ?? table?.rows[1] ?? [])]);
+  const tagExample = $derived((plan?.chosen && tagSeparatorsIn([header, sample], fields)?.example) || tagSigns?.example || "");
   const rowsOf = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
   const loses = (u: PlannedUpdate) => u.changes.reduce((n, c) => n + (c.removes ?? 0), 0);
   const losing = $derived(plan?.updates.filter((u) => loses(u) > 0) ?? []);
@@ -274,7 +275,7 @@
         targetAria={(h) => `Archie field for ${h}`}
       />
       {#if tagSigns}
-        {@const tags = splitAt(tagSigns.example, tagSeparator)}
+        {@const tags = splitAt(tagExample, tagSeparator)}
         <div class="field">
           <label class="control">
             <span class="field-head">Tags in one cell are separated by</span>
@@ -282,7 +283,7 @@
               {#each [...tagSigns.found, ""] as const as sign (sign)}<option value={sign}>{SIGNS[sign]}</option>{/each}
             </select>
           </label>
-          <span class="note">“{tagSigns.example}” becomes {tags.length === 1 ? "one tag" : `${tags.length} tags`}.</span>
+          <span class="note">“{tagExample}” becomes {tags.length === 1 ? "one tag" : `${tags.length} tags`}.</span>
         </div>
       {/if}
     {/if}

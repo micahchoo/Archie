@@ -132,7 +132,7 @@ test.describe("the list, however a person has it", () => {
   test("a list of the whole archive: only the rows of this exhibit are used, and tags with ; are apart", async ({ page }) => {
     const dialog = await openDialog(page);
     const take = (csv: string) => dialog.locator("input[type=file]").setInputFiles({ name: "whole-parish.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-    const list = (folder: string) => `${folder},File name,Title,Date taken,Keywords\n1922,herbal.png,First Communion,1922,\nVoynich,herbal.png,The herbal page,1961,plants; people; winter\n1979,script.png,The fair,1979,fair\n`;
+    const list = (folder: string) => `${folder},File name,Title,Date taken,Keywords\n1922,herbal.png,First Communion,1922,communion; people\nVoynich,herbal.png,The herbal page,1961,plants; people; winter\n1979,script.png,The fair,1979,fair\n`;
     await take(list("Folder"));
     await expect(dialog.getByText("Used the 1 row whose Folder is “Voynich”.")).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByText("2 other rows are for other exhibits.")).toBeVisible();
