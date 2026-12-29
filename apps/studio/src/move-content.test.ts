@@ -390,6 +390,16 @@ describe("an item goes to another exhibit", () => {
     expect(JSON.parse(file("pending-notes.json")!)).toMatchObject({ letters: [{ id: "w2" }], "letters-2": [{ id: "w1" }] });
     expect(lib.meta.exhibits[2]!.summary).toBe(`[all](archie:letters/) [page](archie:letters-2/#/o/page) [film](archie:letters/#/o/film?t=2) [note](archie:letters-2/#/a/${onPage}) [2](archie:letters-2/)`);
   });
+  it("does not go to an exhibit that has the same item, as two copies of one example do: one of the two would be lost", async () => {
+    const { lib } = await library();
+    lib.patchExhibit("letters-2", { objects: [...lib.meta.exhibits[1]!.objects, { ...item("page"), label: "Mine" }] });
+    await lib.persist();
+    const before = await stored();
+    await expect(moveContent(PAGE, open(lib))).rejects.toThrow("“Letters 2” already has “page”. Nothing was moved.");
+    expect(await stored()).toEqual(before);
+    const both = [{ from: { slug: "letters", objectId: "page" }, to: { slug: "atlas" } }, { from: { slug: "letters-2", objectId: "page" }, to: { slug: "atlas" } }];
+    await expect(moveContent(both, open(lib))).rejects.toThrow("“Atlas” already has “Mine”");
+  });
   it("says which files of a linked folder have no owner any more", async () => {
     const { lib } = await library();
     const { filled, left } = await moveContent(PAGE, open(lib));
