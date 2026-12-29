@@ -396,6 +396,7 @@ test('the media come first, and a drag past the last item puts it at the end', a
   const plates = page.locator('[data-plate-id]');
   const order = () => plates.evaluateAll((all) => all.map((p) => p.getAttribute('title')));
   const top = async () => (await plates.first().boundingBox())!.y;
+  await expect(page.getByRole('progressbar')).toHaveCount(0); // the import has a bar over the items until it ends
   expect(await top()).toBeLessThan(205); // a fifth of the window, with the hint of the first visit
   const start = await top();
   await page.getByRole('combobox', { name: 'Sort items' }).selectOption('name');
