@@ -2,7 +2,13 @@
 <!--
   Recipe 02 — Embed a hosted .archie.zip
 
-  Export a .archie.zip from Studio and upload it to static hosting.
+  A working copy (.archie.zip) is not made for visitors. It holds the items that you hide from visitors,
+  the earlier wording of notes, and deleted notes. The viewer does not show hidden items, but anyone who
+  downloads the file has all of it. Studio does not make a .zip for visitors yet.
+  For visitors, export the website folder from Studio, upload it, and set src to its address (see recipe 01).
+  Use this recipe only when everything in the file may be public.
+
+  In Studio, save a working copy, and upload it to static hosting.
   Set src to its URL. The loader checks the Archie format marker.
   External media references still need their origin unless the archive includes those assets.
   For a cross-origin read, the archive server must permit the page origin through CORS.
