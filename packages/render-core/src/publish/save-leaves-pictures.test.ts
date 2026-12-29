@@ -17,11 +17,11 @@ const SMALL = 40_000;
 const item = (id: string, name = `${id}.jpg`, more: Partial<AObject> = {}): AObject => {
   const seed = [...name].reduce((sum, c) => sum + c.charCodeAt(0), 0);
   for (const [dir, length] of [["assets", SMALL], ["assets-thumb", 9_000], ["assets-original", 50_000]] as const) if (!store.has(`${dir}/${name}`)) store.set(`${dir}/${name}`, bytes(seed + length, length));
-  return { id: asObjectId(id), label: id, source: `/assets/${name}`, thumbnail: `/assets-thumb/${name}`, originalName: name, width: 3000, height: 2000, ...more };
+  return { id: asObjectId(id), label: id, source: `/assets/${name}`, thumbnail: `/assets-thumb/${name}`, originalName: name, width: 1000, height: 600, ...more };
 };
 const library = (objects: AObject[], slug = "e", title = "E"): Library => ({ id: asLibraryId("l"), title: "L", exhibits: [{ id: asExhibitId(`x-${slug}`), slug, title, objects }] });
 const from = (dir: string) => async (_: string, name: string) => { const all = store.get(`${dir}/${name}`); return all ? new Blob([all.slice()]) : null; };
-/** Pictures with "big" in their name have tiles: 1000 × 600 in pieces of 256, so ten levels, the last with 4 × 3. */
+/** Pictures with "big" in their name have tiles: 1000 × 600 in pieces of 254, so ten levels, the last with 4 × 3. */
 const media: PublishOptions = {
   baseUrl: "https://a.example/", getAsset: from("assets"), getThumbnail: from("assets-thumb"), getOriginal: from("assets-original"),
   tileObject: async (_, name, data) => {
@@ -29,10 +29,10 @@ const media: PublishOptions = {
     cuts.push(name);
     const mark = new Uint8Array(await new Blob([data]).arrayBuffer()).slice(100, 200), tiles = new Map<string, Blob>();
     for (let level = 0; level <= 10; level++) {
-      const [w, h] = [1000, 600].map((n) => Math.ceil(Math.ceil(n / 2 ** (10 - level)) / 256));
+      const [w, h] = [1000, 600].map((n) => Math.ceil(Math.ceil(n / 2 ** (10 - level)) / 254));
       for (let c = 0; c < w!; c++) for (let r = 0; r < h!; r++) tiles.set(`${level}/${c}_${r}.jpg`, new Blob([mark, `${level}/${c}_${r}`]));
     }
-    return { descriptor: { kind: "dzi", width: mark[0] === 9 ? 999 : 1000, height: 600, tileSize: 256, overlap: 0, format: "image/jpeg", filesPath: "x" }, tiles };
+    return { descriptor: { kind: "dzi", width: mark[0] === 9 ? 999 : 1000, height: 600, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath: "x" }, tiles };
   },
 };
 const save = (fs: Filesystem, lib: Library, more: PublishOptions = {}) => publishLibrary(fs, lib, () => [], { ...media, ...more });
@@ -163,6 +163,14 @@ describe("a file that is not whole comes back", () => {
     await expectLikeNew(disk, lib);
   });
 
+  it("the last tile, with only zeros", async () => {
+    const lib = library(three()), disk = await saved(lib), last = "e/big.jpg_files/10/3_2.jpg";
+    await put(disk, last, new Uint8Array((await read(disk, last)).length));
+    await autosave(disk, lib);
+    expect(cuts).toEqual(["big.jpg"]);
+    await expectLikeNew(disk, lib);
+  });
+
   it("the tiles of a write that stopped among them: cut again, once", async () => {
     const lib = library(three()), disk = await saved(library([item("a"), item("b")]));
     await expect(save(watched(disk, { stopsAt: TILE }).fs, lib)).rejects.toThrow("the drive is gone");
@@ -190,6 +198,78 @@ it("tiles that are not on the list are not trusted, also when the manifest has t
   const { inTheWay } = await autosave(disk, lib);
   expect(cuts).toEqual(["big.jpg"]);
   expect(inTheWay).toContain(TILE); // nothing says that Archie made it
+});
+
+for (const [what, zeros] of Object.entries({ "archie-files-new.json": /new/, "archie-files.json": /files\.json/, "both lists": /archie-files/ })) {
+  it(`a Save that stopped, and a power cut that left only zeros in ${what}: the tiles are cut again`, async () => {
+    const lib = library(three()), disk = await saved(lib);
+    await expect(save(watched(disk, { stopsAt: TILE }).fs, lib)).rejects.toThrow("the drive is gone");
+    for (const path of ["archie-files-new.json", "archie-files.json"]) if (zeros.test(path)) await put(disk, path, new Uint8Array((await read(disk, path)).length));
+    await put(disk, "e/big.jpg_files/9/1_0.jpg", new Uint8Array(20));
+    const { inTheWay } = await autosave(disk, lib);
+    expect([inTheWay, cuts]).toEqual([[], ["big.jpg"]]);
+    await expectLikeNew(disk, lib);
+  });
+}
+
+describe("a file that Archie did not make is at the path of a tile", () => {
+  const theirs = bytes(3, 777);
+  for (const tile of ["10/1_1", "10/3_2", "9/0_0"]) it(`${tile}: it stays, and the reader has the whole picture until it is gone`, async () => {
+    const path = `e/big.jpg_files/${tile}.jpg`, disk = await saved(library([item("a")])), lib = library(three());
+    await put(disk, path, theirs);
+    const shown = async () => JSON.parse(((await tree(disk))["e/manifest.json"] as { text: string }).text).items[2];
+    for (const write of [autosave, autosave, save, autosave]) {
+      expect((await write(disk, lib)).inTheWay).toEqual([path]);
+      expect(await read(disk, path)).toEqual(theirs);
+      expect(await shown()).not.toHaveProperty(["archie:tileSource"]);
+      expect((await shown()).items[0].items[0].body.id).toBe("https://a.example/e/assets/big.jpg");
+    }
+    await remove(disk, path);
+    await autosave(disk, lib);
+    expect(cuts).toEqual(["big.jpg"]);
+    await expectLikeNew(disk, lib);
+    await autosave(disk, lib);
+    expect(cuts).toEqual([]);
+  });
+
+  it("of a linked picture: the reader has the link", async () => {
+    const source = "https://img.example/r.jpg", linked = library([{ id: asObjectId("r"), label: "r", source, width: 1000, height: 600, bakeTiles: true } as AObject]);
+    const tileRemote: PublishOptions["tileRemote"] = async (slug, o) => media.tileObject!(slug, "big", new Blob([bytes(1, 300)]), o);
+    const disk = await saved(library([item("a")])), path = "e/r_files/10/1_1.jpg";
+    await put(disk, path, theirs);
+    expect((await autosave(disk, linked, { tileRemote })).inTheWay).toEqual([path]);
+    expect(await read(disk, path)).toEqual(theirs);
+    const [canvas] = JSON.parse(((await tree(disk))["e/manifest.json"] as { text: string }).text).items;
+    expect([canvas["archie:tileSource"], canvas.items[0].items[0].body.id]).toEqual([undefined, source]);
+  });
+});
+
+describe("what the manifest in the folder says of the tiles", () => {
+  const withTiles = async (disk: Filesystem, change: (text: string) => string) => {
+    const text = new TextDecoder().decode(await read(disk, "e/manifest.json")), at = text.indexOf('"archie:tileSource"');
+    await put(disk, "e/manifest.json", new TextEncoder().encode(text.slice(0, at) + change(text.slice(at))));
+  };
+  const number = (name: string, to: string) => (text: string) => text.replace(new RegExp(`("${name}":\\s*)\\d+`), `$1${to}`);
+  const wrong: [string, string][] = [["width", "999"], ["height", "512"], ["width", "0.5"], ["width", "1e999"], ["width", "-1000"], ["tileSize", "300"], ["overlap", "-5"], ["overlap", "300"]];
+  for (const [name, to] of wrong) it(`${name} ${to}: the tiles are cut again`, async () => {
+    const lib = library(three()), disk = await saved(lib);
+    await withTiles(disk, number(name, to));
+    await autosave(disk, lib);
+    expect(cuts).toEqual(["big.jpg"]);
+    await expectLikeNew(disk, lib);
+  });
+
+  it("an item without a size, as an old library can have: its tiles stay, but not for a size that no picture has", async () => {
+    const lib = library([item("big", "big.jpg", { width: undefined, height: undefined } as unknown as Partial<AObject>)]), disk = await saved(lib);
+    await autosave(disk, lib);
+    expect(cuts).toEqual([]);
+    for (const to of ["0.5", "1e999", "-1"]) {
+      await withTiles(disk, number("width", to));
+      await autosave(disk, lib);
+      expect(cuts).toEqual(["big.jpg"]);
+      await expectLikeNew(disk, lib);
+    }
+  });
 });
 
 describe("something else is at the path of a picture", () => {

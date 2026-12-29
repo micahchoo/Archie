@@ -39,7 +39,11 @@ proof. A new call cannot forget it.
   moment go into the second list together. After 300 names they go into the first list, so the second one stays small.
 - **What an autosave leaves.** The list says who made a file, and not that its content is good. An autosave leaves a
   picture of the list when it has the size and the last 4 KB of ours, and its tiles with it when the last write ended well.
-  It stays on the list. A Save writes all.
+  It stays on the list. A Save writes all. The tiles stay only when the manifest gives them the size that the library has
+  for the picture and the pieces that Archie cuts now, and when the last tile has content.
+- **A person's file among the tiles.** The list knows tiles by the last column and row. So Archie looks before it writes
+  the first tile. If somebody's file is at the path of one, it writes none and names the file, and the manifest gives the
+  whole picture.
 - **What a stop leaves opens.** The deletions come after `exhibits.json`, so it never names an exhibit that has no
   manifest. Before the first `exhibits.json` there is no library to open: the second list shows that a save stopped, and
   Archie says so.

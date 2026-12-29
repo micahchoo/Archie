@@ -42,8 +42,8 @@ vi.mock("./dzi-slice-pool.js", async (original) => ({
   sliceToDziAuto: async (_blob: Blob, width: number, height: number, filesPath: string) => {
     h.count.tileSets++;
     return {
-      descriptor: { kind: "dzi", width, height, tileSize: 8192, overlap: 1, format: "image/jpeg", filesPath }, // so large that each level is one tile
-      tiles: new Map(dziPyramid(width, height, 8192, 1).levels.map(({ level }) => [`${level}/0_0.jpg`, new Blob([`${level} of ${width}x${height}`])])),
+      descriptor: { kind: "dzi", width, height, tileSize: 254, overlap: 1, format: "image/jpeg", filesPath },
+      tiles: new Map(dziPyramid(width, height).levels.flatMap(({ level, cols, rows }) => Array.from({ length: cols * rows }, (_, i) => [`${level}/${i % cols}_${Math.floor(i / cols)}.jpg`, new Blob([`${level} of ${width}x${height}`])] as const))),
     };
   },
 }));
@@ -317,6 +317,7 @@ describe("only the exhibit whose images changed is copied and tiled", () => {
 });
 
 describe("the first autosave after a start", () => {
+  const isTile = (name: string) => /^\d+_\d+\.jpg$/.test(name);
   it("writes and cuts no picture that the folder has, and a Save after it writes all", async () => {
     const w = await savedFolder([exhibit("a", "1", "2"), exhibit("b", "3")]);
     const { decodes, tileSets, pictures, store } = await w.restart();
@@ -332,7 +333,8 @@ describe("the first autosave after a start", () => {
     const { decodes, pictures } = await w.restart((store) => { w.lib.exhibits[1]!.objects.push(plate("4")); store.markAssetsDirty("b"); });
     expect(decodes).toBe(1);
     expect(pictures.filter((n) => n === "4.jpg")).toHaveLength(2); // the picture and its small copy
-    expect(new Set(pictures)).toEqual(new Set(["4.jpg", "0_0.jpg"]));
+    expect(new Set(pictures.filter((n) => !isTile(n)))).toEqual(new Set(["4.jpg"]));
+    expect(pictures.some(isTile)).toBe(true);
     await w.expectLikeFullWrite();
   });
 
@@ -340,7 +342,7 @@ describe("the first autosave after a start", () => {
     const w = await savedFolder([exhibit("a", "1", "2")]);
     await w.remove("a", "assets", "1.jpg");
     const { decodes, pictures } = await w.restart();
-    expect([decodes, pictures.filter((n) => n !== "0_0.jpg")]).toEqual([1, ["1.jpg"]]);
+    expect([decodes, pictures.filter((n) => !isTile(n))]).toEqual([1, ["1.jpg"]]);
     await w.expectLikeFullWrite();
   });
 

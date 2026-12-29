@@ -492,8 +492,11 @@ async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBu
 }
 
 /** Write a DZI tile pyramid into `{slug}/{name}/` through the fs seam. Tile keys are `{level}/{col}_{row}.{ext}`;
- *  each level subdirectory is created once and reused (the pyramid is hundreds–thousands of tiles). */
-async function writeTilePyramid(own: OwnFiles, exDir: FsDirectory, slug: string, name: string, tiles: Map<string, Blob>): Promise<void> {
+ *  each level subdirectory is created once and reused (the pyramid is hundreds–thousands of tiles).
+ *  False: a person's file is at the path of one, so none is written. A picture with a hole is worse than one without
+ *  tiles, and the next save that finds no tiles in the manifest cuts them again. */
+async function writeTilePyramid(own: OwnFiles, exDir: FsDirectory, slug: string, name: string, tiles: Map<string, Blob>): Promise<boolean> {
+  if (await own.areTilesInTheWay(`${slug}/${name}`, tiles.keys())) return false;
   await own.willWrite(`${slug}/${name}`, tiles);
   const filesDir = await exDir.getDirectory(name, { create: true });
   const levelDirs = new Map<string, FsDirectory>();
@@ -508,6 +511,7 @@ async function writeTilePyramid(own: OwnFiles, exDir: FsDirectory, slug: string,
     }
     await writeFile(dir, fileName, blob);
   }
+  return true;
 }
 
 /** Remove a child if present; a missing entry is not an error (incremental orphan cleanup). */
@@ -911,16 +915,15 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
             const filesDirName = `${name}_files`, at = `${exhibit.slug}/${filesDirName}`;
             // By item and by path: another item can have had this path, and this item another picture.
             const had = opts.leaveSame || inc ? (await tilesBefore()).get(o.id) : undefined;
-            const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${name}`, at, had);
+            const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${name}`, at, had, object);
             const sliced = stays ? null : await opts.tileObject(exhibit.slug, name, bytes, object);
             if (stays) next.tileSource = { ...had, filesPath: `${baseUrl}${at}` };
-            else if (sliced && sliced.tiles.size > 0) {
-              await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles);
+            else if (sliced && sliced.tiles.size > 0 && await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles)) {
               next.tileSource = { ...sliced.descriptor, filesPath: `${baseUrl}${exhibit.slug}/${filesDirName}` };
             } else {
               // A preserved pyramid that cannot be carried would name the OLD origin in the new tree —
               // drop it rather than ship the dead ref (the same no-pyramid degraded path as a fresh
-              // slice that returned nothing).
+              // slice that returned nothing). Also when the tiles could not be written.
               delete next.tileSource;
             }
           }
@@ -952,7 +955,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           const sliced = await opts.tileRemote!(exhibit.slug, o);
           if (!sliced || sliced.tiles.size === 0) return o;
           const filesDirName = `${o.id}_files`;
-          await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles);
+          if (!await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles)) return o;
           return { ...o, tileSource: { ...sliced.descriptor, filesPath: `${baseUrl}${exhibit.slug}/${filesDirName}` } };
         }),
       );
