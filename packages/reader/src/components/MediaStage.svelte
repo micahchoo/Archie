@@ -87,12 +87,15 @@
   let mapHeight = $state(0);
 
   // Notes at one time stand below each other, as in Studio: each can be pressed, and each number can be read.
-  const MAP_HEIGHT = 52; // px: with many notes at one time the rows get lower, and the recording keeps its room
+  // A finger hits a bar of 24 px (WCAG 2.5.8), and 44 px, the size of our other buttons, would lie over the next bar. So
+  // with a finger every bar keeps that size, and many rows scroll. Half a row shows that there are more.
+  const finger = matchMedia("(pointer: coarse)").matches;
+  const MAP_HEIGHT = finger ? 66 : 52; // px: with many notes at one time the rows get lower, and the recording keeps its room
   let trackWidth = $state(0);
-  const narrowest = $derived(cues.some((c) => marks.get(c.id)?.text) ? NUMBERED_BAR : PLAIN_BAR);
+  const narrowest = $derived(finger ? 24 : cues.some((c) => marks.get(c.id)?.text) ? NUMBERED_BAR : PLAIN_BAR);
   const rows = $derived(noteRows(cues.map((c) => ({ start: c.range.start, end: c.range.end ?? c.range.start })), trackWidth ? (narrowest * dur) / trackWidth : 0, dur || undefined));
   const rowCount = $derived(Math.max(1, ...rows.map((r) => r + 1)));
-  const rowHeight = $derived(rowCount === 1 ? 20 : Math.min(17, MAP_HEIGHT / rowCount));
+  const rowHeight = $derived(finger ? 26 : rowCount === 1 ? 20 : Math.min(17, MAP_HEIGHT / rowCount));
 
   // V50 (Archie-7b86): the audio object used to be an empty cream field with a browser-default
   // scrubber. WaveSurfer draws the recording's shape and makes it click-to-seek.
@@ -266,6 +269,7 @@
     {#if mapped}
       <div class="timeline" bind:offsetHeight={mapHeight}>
         <span class="tl-label">Where the notes fall in the recording</span>
+        <div class="all-rows" style:max-height={finger ? `${MAP_HEIGHT}px` : undefined}>
         <div class="tl-track" role="presentation" bind:clientWidth={trackWidth} style:height={`${rowCount * rowHeight + 4}px`} onclick={(e) => trackSeek(e, e.currentTarget)}>
           {#each cues as c, i (c.id)}
             <button type="button" class="tl-mark" class:active={i === activeIdx}
@@ -275,6 +279,7 @@
               onclick={(e) => { e.stopPropagation(); surface.open(c.id); }}>{#if rowHeight >= 13}{marks.get(c.id)?.text}{/if}</button>
           {/each}
           <div class="tl-cursor" style={`left:${(currentTime / dur) * 100}%`} aria-hidden="true"></div>
+        </div>
         </div>
       </div>
     {/if}
@@ -297,6 +302,8 @@
      letterboxed video still maps marks honestly. The note now playing is the one rationed signal. */
   .timeline { flex-shrink: 0; padding: 0 var(--space-4) var(--space-4); }
   .tl-label { display: block; margin-bottom: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .all-rows { overflow: hidden auto; }
+  @media print { .all-rows { max-height: none !important; } }
   .tl-track { position: relative; background: var(--surface-canvas-overlay); border: none; border-radius: var(--radius-sm); cursor: pointer; overflow: hidden; }
   .tl-mark { position: absolute; box-sizing: border-box; padding: 0 3px; overflow: hidden; text-align: left; font-family: var(--font-ui); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; box-shadow: 0 0 0 1px var(--surface-canvas-overlay); cursor: pointer; background: color-mix(in srgb, var(--mist-blue) 80%, #000); border: none; border-radius: var(--radius); transition: background 160ms ease; }
   .tl-mark:hover { background: var(--accent-3); }
