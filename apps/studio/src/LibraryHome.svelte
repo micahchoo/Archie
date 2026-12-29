@@ -29,6 +29,7 @@
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import { exhibitNames } from "./exhibit-names.js";
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
   import type { Imported } from "./stopped-imports.js";
@@ -291,6 +292,7 @@
   // writes still go to viewPrefs.setGalleryView unguarded, so the true preference is preserved for when
   // there IS something to show again. allImages.length > 0 implies exhibits.length > 0, so this single
   // check covers both the dead-end and the toggle-hidden case.
+  const nameOf = $derived(exhibitNames([...ownExhibits, ...exampleExhibits]));
   const ownImages = $derived(flattenLibraryImages(ownExhibits));
   const exampleImages = $derived(flattenLibraryImages(exampleExhibits));
   const allImages = $derived([...ownImages, ...exampleImages]);
@@ -682,7 +684,7 @@
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
         <span class="cover">{#if cover}<GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" />{/if}</span>
-        <span class="title" title={ex.title}>{ex.title}</span>
+        <span class="title" title={nameOf(ex)}>{nameOf(ex)}</span>
         <span class="meta"><span class="count">{ex.objects.length} {ex.objects.length === 1 ? "item" : "items"}</span>{#if ex.changedAt && canSelect && !why}<span class="when"><span class="dot">{" · "}</span>{ago(Date.parse(ex.changedAt))}</span>{/if}{#if notes.length > 0}<span class="notes"><span class="dot">{" · "}</span>{notes.join(" · ")}</span>{/if}</span>
       </button>
     </li>

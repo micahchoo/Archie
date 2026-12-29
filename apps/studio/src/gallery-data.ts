@@ -8,6 +8,7 @@
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
 import { dctermsLabel, foldForSearch, searchFor, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { exhibitNames } from "./exhibit-names.js";
 import { searchItems, wordsToFind } from "./found-line.js";
 import { dateOf, isoDates } from "./item-date.js";
 import { EXAMPLE_COVERS } from "./seed-data.js";
@@ -60,13 +61,14 @@ function mapTiles(o: ObjectMeta): { tileSource?: XyzTileSource } {
 
 /** Flatten the whole Library into wall tiles: every exhibit (library order), every object (reading order). */
 export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): GalleryImage[] {
-  const out: GalleryImage[] = [];
+  const out: GalleryImage[] = [], nameOf = exhibitNames(exhibits);
   for (const e of exhibits) {
+    const exhibitTitle = nameOf(e);
     for (const o of e.objects) {
       out.push({
         objectId: o.id,
         exhibitSlug: e.slug,
-        exhibitTitle: e.title,
+        exhibitTitle,
         title: o.label,
         titleKey: foldForSearch(o.label),
         searchKey: wordsToFind(o),
