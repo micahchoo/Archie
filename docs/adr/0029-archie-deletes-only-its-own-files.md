@@ -59,6 +59,9 @@ proof. A new call cannot forget it.
   file is missing there, or a person's folder has the address, the old one stays and the next save asks again. The
   history of a note goes only when another exhibit has every version in it. A note that no exhibit has could not be read in
   this browser, and the file can be its only good copy.
+- **What a killed act took from its place.** A move, a turn, a join and each Undo have a record that the next start ends. That
+  record goes only when the list of what went is stored in `.linked-copy.json` (`tellRemovals`). So a leftover needs no
+  guess: Archie deletes by that list, and only with the proof above.
 - **An exhibit that a website has at its old address.** A website gets no list of what moved. So the tree says it: the old
   folder is that of an exhibit whose id is made from the old address, and that still has one of its items; or of one that is
   new in the tree and has all of the old items. That folder goes when the new one is complete. An exhibit that was deleted
@@ -87,6 +90,8 @@ proof. A new call cannot forget it.
 - `dpkg` keeps `/var/lib/dpkg/info/<package>.list` and removes only what is on it. It compares the checksum of a
   settings file before it replaces it.
 - SQLite writes a journal beside the database before it changes a page, and reads it after a stop.
+- SQLite's write-ahead log starts again only after a checkpoint has put its content into the database and on the disk. The
+  record of an act goes in the same order.
 - `npm` keeps `node_modules/.package-lock.json`, and ignores it when another program changed the tree.
 - `rsync --delete-after` deletes when all is copied. What a person wants to keep needs a filter, so they must know it.
 - Hugo's `--cleanDestinationDir` deletes everything that it did not write. It is off unless the person asks for it.

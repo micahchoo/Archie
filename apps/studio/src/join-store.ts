@@ -13,7 +13,7 @@ import {
 import { readRecord, writeRecord } from "./act-record.js";
 import { MEDIA_DIRS } from "./asset-store.js";
 import { copyMediaFrom, eachOf } from "./media-files.js";
-import type { Removal } from "./link-record.js";
+import { tellRemovals, type Removal } from "./link-record.js";
 import { addressesInStore } from "./exhibit-addresses.js";
 import { planJoin, type JoinPlan, type JoinSide, type Thing } from "./library-join.js";
 import { filesOf, logsOf, pathsIn, peaksOf, readNotes, readText, removePaths, withNames, writeText, type OpenLibrary } from "./move-content.js";
@@ -231,6 +231,7 @@ export async function endJoin(project: FsDirectory): Promise<EndedMove | null> {
   const joining = await readRecord<Joining>(project, JOINING_FILE);
   if (joining !== null && joining !== "torn") {
     await apply(project, joining);
+    await tellRemovals(joining.end.left);
     await forget(project);
     return joining.end;
   }
@@ -252,6 +253,7 @@ async function make(project: FsDirectory, joining: Joining, was: Joining): Promi
     await endUncounted(project);
     throw e;
   }
+  await tellRemovals(joining.end.left);
   await forget(project).catch((e: unknown) => { throw new UnfinishedJoinError("the record stays", { cause: e }); });
 }
 /** What does not count goes. When that fails, the next start does it. */
