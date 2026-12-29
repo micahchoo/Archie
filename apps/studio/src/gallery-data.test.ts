@@ -1,7 +1,7 @@
 // Phase 3.2 — Library-Gallery data shaping (flatten / cover / filter). matchesTitle itself is render-core's
 // (already tested); here we pin the shaping + that filtering routes through it (case/diacritic-insensitive).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
+import { excerpt, flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
 import { DEFAULT_EXHIBITS } from "./seed-data.js";
 import type { ExhibitMeta } from "./store.js";
@@ -156,7 +156,7 @@ describe("a search finds an item by all of its words", () => {
     expect(find("1887")).toEqual([
       ["named", null],
       ["dated", "Date: 3 May 1887"],
-      ["told", "Description: … and very hard winter of 1887, when the river froze."],
+      ["told", "Description: … hard winter of 1887, when the river froze."],
     ]);
   });
   it("by words that are in different places", () => {
@@ -268,5 +268,17 @@ describe("commitMintedThumb — destroy-during-mint never leaks the blob", () =>
     expect(commitMintedThumb(null, true, (u) => revoked.push(u))).toBeNull();
     expect(commitMintedThumb(null, false, (u) => revoked.push(u))).toBeNull();
     expect(revoked).toEqual([]);
+  });
+});
+
+describe("the words around what was found", () => {
+  const text = "Line one of the photographer. The umbrella belongs to Canon Walsh.";
+  it("start close before it, so that two short lines have room for the word itself", () => {
+    expect(excerpt(text, "umbrella", 16)).toBe("… The umbrella belongs to Canon Walsh.");
+    expect(excerpt(text, "umbrella")).toBe("Line one of the photographer. The umbrella belongs to Canon Walsh.");
+  });
+  it("are the whole text when it stands near the start, or is not found", () => {
+    expect(excerpt(text, "one", 16)).toBe(text);
+    expect(excerpt(text, "castle", 16)).toBe(text);
   });
 });

@@ -119,11 +119,14 @@ export function whyFound(e: ExhibitMeta, query: string, mediaHits: ReadonlyMap<s
   return search.finds(ownWords(e)) ? "found in its details" : `${n} ${n === 1 ? "item" : "items"} found`;
 }
 
-/** A long text from a little before the first word that was typed, so that a cut at its end cannot hide that word. */
-export function excerpt(text: string, query: string): string {
+/** A long text from a little before the first word that was typed, so that a cut at its end cannot hide that word.
+ *  `before`: how many letters may stand in front of it. */
+export function excerpt(text: string, query: string, before = 40): string {
   const words = text.trim().split(/\s+/), typed = foldForSearch(query).split(/[\s"“”„«»]+/).filter(Boolean);
   const at = words.findIndex((w) => typed.some((t) => foldForSearch(w).includes(t)));
-  return at > 8 ? `… ${words.slice(at - 5).join(" ")}` : words.join(" ");
+  let from = at;
+  for (let room = before; from > 0 && (room -= words[from - 1]!.length + 1) >= 0; from--);
+  return from > 0 ? `… ${words.slice(from).join(" ")}` : words.join(" ");
 }
 
 /** Where a search found this item, when its title does not say it: the detail, by its name. */
@@ -134,7 +137,7 @@ export function whyItemFound(im: GalleryImage, query: string, search = searchFor
   const single = query.split(/\s+/).filter(Boolean).map((w) => searchFor(w)).filter((s) => !s.finds(im.titleKey));
   const has = (s: Search) => details.find((d) => d.value && s.finds(foldForSearch(d.value)));
   const hit = has(search) ?? single.map(has).find(Boolean);
-  return hit ? `${hit.name}: ${excerpt(hit.value, query)}` : "found in its details";
+  return hit ? `${hit.name}: ${excerpt(hit.value, query, 16)}` : "found in its details"; // two lines of about 28 letters each
 }
 
 export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string, number> {
