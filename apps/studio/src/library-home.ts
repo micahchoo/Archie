@@ -58,3 +58,9 @@ export function sortExhibits<T extends { title: string; changedAt?: string; obje
   if (sort === "items") return [...exhibits].sort((a, b) => b.objects.length - a.objects.length);
   return exhibits;
 }
+
+/** The exhibits in an order that was on the screen before. One that came since is last. */
+export function inOrderOf<T extends { slug: string }>(exhibits: ReadonlyArray<T>, slugs: ReadonlyArray<string>): ReadonlyArray<T> {
+  const at = new Map(slugs.map((slug, i) => [slug, i])), place = (e: T) => at.get(e.slug) ?? slugs.length;
+  return [...exhibits].sort((a, b) => place(a) - place(b));
+}

@@ -1,7 +1,7 @@
 // Archie-2308 (library home layout) — pure helpers: the project bar's one-line location phrase, the
 // Examples-shelf default-open predicate, and the own/example split that leads the grid.
 import { describe, it, expect } from "vitest";
-import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits, sortExhibits } from "./library-home.js";
+import { bindingLocationLabel, examplesDefaultOpen, partitionExhibits, sortExhibits, inOrderOf } from "./library-home.js";
 import type { Binding } from "@render/core";
 
 describe("bindingLocationLabel", () => {
@@ -82,4 +82,9 @@ describe("sortExhibits", () => {
   it("library order is the default and no sort changes the library itself", () => {
     expect(titles("library")).toEqual(["Box 10", "box 2", "Atlas"]);
   });
+});
+
+it("inOrderOf keeps the order that was on the screen, and puts what came since last", () => {
+  const of = (...slugs: string[]) => slugs.map((slug) => ({ slug }));
+  expect(inOrderOf(of("new", "a", "b", "c"), ["c", "a", "gone", "b"])).toEqual(of("c", "a", "b", "new"));
 });

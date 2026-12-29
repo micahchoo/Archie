@@ -166,3 +166,20 @@ test("tags: the spelling in use, an exhibit found by its name, and a tab that lo
   await expect(tags.getByLabel("Tags (comma-separated)")).toHaveValue("Wedding");
   await shot(page, "tags-taken-over");
 });
+
+test("the items stay where they are while they are chosen, also when their exhibit is the last one that changed", async ({ page }, info) => {
+  await threeExhibits(page, info);
+  await expect.poll(() => stored(page)).toMatchObject({ "1979 Fair": "IMG_0001" });
+  const places = () => tiles(page).evaluateAll((all) => all.map((t) => (t as HTMLElement).dataset.exhibit));
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const before = await places();
+  await tiles(page).last().click();
+  await page.getByRole("toolbar", { name: "Item selection" }).getByRole("button", { name: "Add tags…" }).click();
+  const tags = page.getByRole("dialog", { name: "Add tags to 1 item" });
+  await tags.getByLabel("Tags (comma-separated)").fill("people");
+  await tags.getByRole("button", { name: "Add to 1 item" }).click();
+  await expect(page.getByText("Added “people” to 1 item in 1 exhibit.")).toBeVisible();
+  expect(await places()).toEqual(before);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect.poll(async () => (await places()).slice(0, 3)).toEqual([before.at(-1), ...before.slice(0, -1)]); // the last one that changed is first again
+});
