@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import {
   mercatorExtent, lngLatToPixel, pixelToLngLat, formatLngLat, MERCATOR_MAX_LAT,
-  regionPixelRect, type LngLatBounds,
+  regionPixelRect, areaTile, isOutside, type LngLatBounds,
 } from "./geo.js";
 
 const d = { tileSize: 256, maxZoom: 6 }; // S = 256 · 2^6 = 16384
@@ -87,4 +87,32 @@ describe("regionPixelRect — Map extent → world-pixel rectangle", () => {
     expect(r.w).toBeGreaterThan(0);
     expect(r.h).toBeGreaterThan(0);
   });
+});
+
+// ---- One picture for a Map: the tile that looks most like its area ----
+
+describe("areaTile", () => {
+  const at = (bounds?: LngLatBounds, maxZoom = 14) => { const { z, x, y } = areaTile({ maxZoom, ...(bounds ? { bounds } : {}) }); return `${z}/${x}/${y}`; };
+  it("is the whole world for a map of the world, and for one without an area", () => {
+    expect([at(), at([-180, -85, 180, 85])]).toEqual(["0/0/0", "0/0/0"]);
+  });
+  it("is another one for each area, also where an edge of the tiles goes through it", () => {
+    const tiles = { europe: at([-11, 35, 32, 60]), japan: at([128, 30, 146, 46]), london: at([-0.51, 51.28, 0.33, 51.69]), us: at([-125, 24, -66, 50]) };
+    expect(tiles).toEqual({ europe: "3/4/2", japan: "5/28/12", london: "9/255/170", us: "1/0/0" });
+  });
+  it("goes no deeper than the map does", () => expect(at([2.35, 48.85, 2.351, 48.851], 5)).toBe("5/16/11"));
+});
+
+describe("isOutside", () => {
+  const portugal: LngLatBounds = [-9.6, 36.9, -6.1, 42.2];
+  it("is true only for a place that has no part in the area", () => {
+    expect(isOutside({ type: "bbox", west: -9.2, south: 38.6, east: -9, north: 38.8 }, portugal)).toBe(false); // Lisbon
+    expect(isOutside({ type: "bbox", west: -7, south: 38, east: -3, north: 41 }, portugal)).toBe(false); // over the border
+    expect(isOutside({ type: "polygon", coordinates: [[2, 48], [3, 48], [3, 49]] }, portugal)).toBe(true); // Paris
+  });
+});
+
+it("another area moves no place: Lisbon is at the same pixel on a map of Europe and on one of Portugal", () => {
+  const lisbon = { lng: -9.14, lat: 38.72 }, europe = { tileSize: 256, maxZoom: 14, bounds: [-11, 35, 32, 60] as LngLatBounds };
+  expect(lngLatToPixel(lisbon, { ...europe, bounds: [-9.6, 36.9, -6.1, 42.2] } as typeof europe)).toEqual(lngLatToPixel(lisbon, europe));
 });

@@ -3,6 +3,7 @@
 // an external IIIF info.json -> consume the institutional image server. NO in-browser libvips
 // tiling (ADR-0004 — do not re-litigate). The OSD tile-source object is built in @render/mount.
 
+import { areaTile } from "../geometry/geo.js";
 import { tilePath } from "../geometry/dzi.js";
 
 /**
@@ -127,8 +128,8 @@ export function iiifServiceBase(infoUrl: string): string {
  */
 export function thumbnailUrl(source: string | TileSourceDescriptor, width = 240): string {
   const t = resolveTileSource(source);
-  // A map's thumbnail is its shallowest single world tile (z=minZoom, 0, 0) — one fetch, no pyramid.
-  if (t.kind === "xyz") return fillXyzTemplate(t.template, t.minZoom ?? 0, 0, 0);
+  // A map's thumbnail is the one tile that shows its area best: one fetch, no pyramid.
+  if (t.kind === "xyz") { const { z, x, y } = areaTile(t); return fillXyzTemplate(t.template, z, x, y); }
   // A DZI's thumbnail is its level-0 single tile (`{filesPath}/0/0_0.{ext}`) — the top of the pyramid,
   // a sub-tileSize scaled image, one fetch. Prefer the baked `thumbnail` on the object where one exists
   // (the grid path), but a bare descriptor still resolves to its smallest tile here.
