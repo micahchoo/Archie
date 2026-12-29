@@ -250,6 +250,47 @@ describe("the story", () => {
     const two = twiceIsOnce(lib([]), asFile(lib([], "Other")));
     expect([titles(two), two.review.sections]).toEqual([[["Other", "T"]], 1]);
   });
+  // A page that closes with the cursor in a section stores the text in library.json, and not in the history.
+  const open = (l: SectionLog, more: object): JoinSide => side([exhibit("a", [item("1"), item("2")], { sections: [{ id: "s-1", title: "T", objectId: "1", prose: "p", ...more }] })], {}, { a: l });
+  const other = (l: SectionLog, by = bo) => appendNewSection(l, { key: sectionKey(asExhibitId("ex-a"), "s-9"), order: "z", objectId: "1", title: "Other", lastEditor: by }).log;
+  const shown = (p: { joined: JoinSide }) => p.joined.meta.exhibits[0]!.sections!;
+  for (const [what, more] of Object.entries({ text: { prose: "p and more" }, title: { title: "Named" }, item: { objectId: "2" }, start: { start: "xywh=pixel:1,2,3,4" } }))
+    it(`the last ${what} of a section that the history has not stays, of both people`, () => {
+      const l = log(), had = { id: "s-1", title: "T", objectId: "1", prose: "p" };
+      const mine = twiceIsOnce(open(l, more), asFile(lib(other(l))));
+      expect([shown(mine)[0], mine.review.sections]).toEqual([{ ...had, ...more }, 0]);
+      const theirs = twiceIsOnce(open(other(l, ada), {}), asFile(open(l, more)));
+      expect([shown(theirs)[0], theirs.review.sections]).toEqual([{ ...had, ...more }, 0]);
+      const both = twiceIsOnce(open(l, more), asFile(open(l, { prose: "Bo's own" })));
+      expect(both.review.sections).toBe(1);
+      expect(titles(both)[0]).toHaveLength(2);
+      const same = twiceIsOnce(open(other(l), more), asFile(open(l, more)));
+      expect([shown(same)[0], same.review.sections]).toEqual([{ ...had, ...more }, 0]);
+    });
+  it("a new section that has its text in library.json only comes with it", () => {
+    const empty = appendNewSection(log(), { key: sectionKey(asExhibitId("ex-a"), "s-2"), order: "z", objectId: "1", title: "", prose: "", lastEditor: bo }).log;
+    const there = open(empty, {});
+    there.meta.exhibits[0]!.sections!.push({ id: "s-2", title: "", objectId: "1", prose: "Text of Bo" });
+    expect(shown(twiceIsOnce(open(log(), {}), asFile(there))).map((s) => s.prose)).toContain("Text of Bo");
+  });
+  it("an order that the history has not stays; an old one does not come back, and no old text", () => {
+    const l = other(log()), rows = [{ id: "s-1", title: "T", objectId: "1", prose: "p" }, { id: "s-9", title: "Other", objectId: "1" }];
+    const turned = side([exhibit("a", [item("1"), item("2")], { sections: [rows[1]!, rows[0]!] })], {}, { a: l });
+    const theirs = asFile(lib(appendNewSection(l, { key: sectionKey(asExhibitId("ex-a"), "s-5"), order: "zz", objectId: "1", title: "Five", lastEditor: bo }).log));
+    theirs.meta.exhibits[0]!.sections = [...rows, { id: "s-5", title: "Five", objectId: "1" }];
+    expect(shown(twiceIsOnce(turned, theirs)).map((s) => s.id).filter((id) => id !== "s-5")).toEqual(["s-9", "s-1"]);
+    // The browser died after the history was written, and before library.json was.
+    const newer = titled(l, "Newer", ada), stale = side([exhibit("a", [item("1"), item("2")], { sections: rows })], {}, { a: newer });
+    expect(shown(twiceIsOnce(stale, theirs)).find((s) => s.id === "s-1")!.title).toBe("Newer");
+  });
+  it("two versions that wait for Review both stay", () => {
+    const l = log(), bos = appendEditSection(l, key, { title: "Bo", lastEditor: bo, now: Date.now() + 9 }).log, waits = twiceIsOnce(lib(titled(l, "Ada", ada), "Ada"), asFile(lib(bos, "Bo"))).joined;
+    const row = waits.meta.exhibits[0]!.sections![0]!;
+    const typed = { ...waits, meta: { ...waits.meta, exhibits: [{ ...waits.meta.exhibits[0]!, sections: [{ ...row, prose: "more" }] }] } };
+    const plan = twiceIsOnce(typed, asFile(lib(other(bos), "Bo")));
+    expect(titles(plan)[0]).toEqual(["Ada", "Bo"]);
+    expect(shown(plan)[0]).toEqual({ ...row, prose: "more" });
+  });
   it("a section that only one side has stays", () => {
     const here = lib(log()), there = asFile(side([exhibit("a", [item("1")], { sections: [{ id: "s-2", title: "New", objectId: "1" }] })]));
     const plan = twiceIsOnce(here, there);

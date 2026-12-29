@@ -1,7 +1,7 @@
 // Headless tests for the structure-log reconcile (Archie-42f3): array-shaped editor mutations →
 // rev-log appends, and the working projection the App snapshots into library.json.
 import { describe, it, expect } from "vitest";
-import { reconcileSections, workingStructure } from "./structure-reconcile.js";
+import { catchUp, reconcileSections, workingStructure } from "./structure-reconcile.js";
 import {
   appendNewSection,
   asClientId,
@@ -132,5 +132,63 @@ describe("workingStructure — plural heads dedupe to ONE row (keyed {#each} saf
     expect(ws.sections).toHaveLength(1);
     expect(ws.sections[0]!.id).toBe("a");
     expect(ws.conflicted).toEqual(new Set(["a"]));
+  });
+});
+
+describe("catchUp — library.json and the history do not say the same", () => {
+  const T = 1_700_000_000_000;
+  let at = T;
+  const by = () => ({ lastEditor: alice, now: ++at });
+  const step = (log: SectionLog, next: Section[]) => reconcileSections(log, ex, next, by()).log;
+  const A = sec("a", "Alpha", "o1", { prose: "p" }), B = sec("b", "Beta"), C = sec("c", "Gamma");
+  const caught = (log: SectionLog, next: Section[]) => {
+    const once = catchUp(log, ex, next, { lastEditor: alice });
+    expect(catchUp(once, ex, next, { lastEditor: alice })).toBe(once);
+    return once;
+  };
+
+  it("nothing is made when they agree", () => {
+    const log = step([], [A, B]);
+    expect(catchUp(log, ex, [A, B], { lastEditor: alice })).toBe(log);
+  });
+  for (const [what, next] of [["text", { ...A, prose: "p and more" }], ["title", { ...A, title: "New" }], ["item", { ...A, objectId: "o2" }], ["start", { ...A, start: "xywh=pixel:1,2,3,4" }]] as const)
+    it(`${what} that no version has is the newest: the page closed before the history had it`, () => {
+      const log = step([], [A, B]), made = caught(log, [next, B]);
+      expect(projected(made).sections).toEqual([next, B]);
+      expect(made.slice(0, log.length)).toEqual(log);
+      expect(made).toHaveLength(log.length + 1);
+    });
+  it("words that an older version has are old: the history stands, also with another section that is new", () => {
+    const log = step(step([], [A, B]), [{ ...A, prose: "newer" }, B]);
+    expect(catchUp(log, ex, [A, B], { lastEditor: alice })).toBe(log);
+    expect(projected(caught(log, [A, { ...B, prose: "open field" }])).sections).toEqual([{ ...A, prose: "newer" }, { ...B, prose: "open field" }]);
+  });
+  it("an order that was never in the history is the newest, and one that was is old", () => {
+    const first = step([], [A, B, C]), log = step(first, [B, A, C]);
+    expect(projected(caught(log, [C, B, A])).sections).toEqual([C, B, A]);
+    expect(catchUp(log, ex, [A, B, C], { lastEditor: alice })).toBe(log);
+  });
+  it("a section that only one of the two has", () => {
+    const log = step(step([], [A, C]), [A, B, C]);
+    expect(catchUp(log, ex, [A, C], { lastEditor: alice })).toBe(log); // B came last, and library.json is from before it
+    expect(projected(caught(log, [B, C])).sections).toEqual([B, C]); // A went, and the history does not know it
+    expect(catchUp(log, ex, [], { lastEditor: alice })).toBe(log); // nothing says that all of them went
+    const without = step(log, [A, C]);
+    expect(catchUp(without, ex, [A, B, C], { lastEditor: alice })).toBe(without); // it was deleted since
+    expect(projected(caught(without, [A, { ...B, prose: "new" }, C])).sections).toContainEqual({ ...B, prose: "new" });
+    expect(projected(caught(step([], [A]), [A, B])).sections).toEqual([A, B]); // only some of the first pages were written
+  });
+  it("two versions that wait for Review both stay, and the new words go on from the one that is shown", () => {
+    const root = step([], [A, B]), one = step(root, [{ ...A, prose: "one" }, B]), two = step(root, [{ ...A, prose: "two" }, B]);
+    const log = [...one, ...two.filter((v) => !one.some((o) => o.rev === v.rev))], shown = projected(log).sections[0]!;
+    const next = caught(log, [{ ...shown, prose: `${shown.prose} and more` }, B]);
+    expect(projected(next).conflicted).toEqual(new Set(["a"]));
+    expect(projected(next).sections[0]!.prose).toBe(`${shown.prose} and more`);
+    expect(next).toHaveLength(log.length + 1);
+  });
+  it("two people with one copy make the same version", () => {
+    const log = step([], [A, B]), next = [{ ...A, prose: "open" }, B], other = asExhibitId("ex2");
+    const rekeyed = log.map((v) => ({ ...v, logicalId: sectionKey(other, v.logicalId.split("/")[1]!) }));
+    expect(catchUp([...rekeyed].reverse(), other, next, { lastEditor: asClientId("bo") }).map((v) => v.rev).sort()).toEqual(catchUp(log, ex, next, { lastEditor: alice }).map((v) => v.rev).sort());
   });
 });

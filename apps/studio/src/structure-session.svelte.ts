@@ -16,7 +16,6 @@ import {
   asExhibitId,
   headsByLogicalId,
   hiddenNoteIds,
-  localSectionId,
   readStructureReport,
   writeStructure,
   type AnnotationLog,
@@ -26,7 +25,7 @@ import {
   type Section,
   type SectionLog,
 } from "@render/core";
-import { reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
+import { catchUp, reconcileSections, workingStructure, type WorkingStructure } from "./structure-reconcile.js";
 import { structureRevlogEnabled } from "./feature-flags.js";
 import { noEditDir } from "./resident-store.js";
 
@@ -142,9 +141,8 @@ export function createStructureSession(deps: StructureSessionDeps) {
 
     /**
      * Load (once per slug) the exhibit's structure log — called on exhibit open when the flag is on.
-     * A log without some of the array's sections is the first flag-on run over an exhibit authored
-     * pre-revlog, or a seed that was cut short: bring the log up FROM the array (every section becomes a v1 root) and persist, so the
-     * projection round-trips the authored structure from the start.
+     * An exhibit authored before the log existed has none: bring it up FROM the array (every section becomes a v1
+     * root) and persist, so the projection round-trips the authored structure from the start.
      */
     async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[]): Promise<void> {
       if (!enabled() || loaded.has(slug)) return;
@@ -168,19 +166,17 @@ export function createStructureSession(deps: StructureSessionDeps) {
           corrupt.add(slug);
           console.warn(`[structure] ${slug}: structure store is torn (${torn} unreadable page(s)) — keeping what survived; structure writes are paused for this exhibit.`);
         }
-        // A page can close during the first write, and then only some sections have a page. The array still
-        // has them all, so a section the log never held (a deleted one it did hold) is written now.
-        const known = new Set(log.map((r) => localSectionId(r.logicalId)));
-        const seeding = seed.some((section) => !known.has(section.id)) && !corrupt.has(slug);
-        if (seeding) {
-          log = reconcileSections(log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() }).log;
-        }
+        // The array can have what the log has not: only some sections of a first write that stopped have a page, and
+        // a page that closes with the cursor in a field stores the words in the array only (catchUp).
+        const stored = log;
+        if (seed.length > 0 && !corrupt.has(slug)) log = catchUp(log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() });
         dirs.set(slug, dir);
         s.logs[slug] = log;
         loaded.add(slug);
-        // Only the seed is new to the disk. Writing back a log that was just read would replace every page,
+        // Only what was added is new to the disk. Writing back a log that was just read would replace every page,
         // and drop any item or field the reader skipped because a newer version wrote it.
-        if (seeding) schedulePersist(slug, true); // no-op when dir is null
+        // The first history of an exhibit is no edit. Words that only the array had are one: a linked folder lacks them here.
+        if (log !== stored) schedulePersist(slug, stored.length === 0); // no-op when dir is null
       })();
       loading.set(slug, job);
       try {

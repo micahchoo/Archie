@@ -236,6 +236,18 @@ describe("structure-session — opening an exhibit writes only what the open cre
     expect(await open(seed)).toEqual([]);
   });
 
+  it("words that a page put in the array only, when it closed, are in the history after an open, and a choice in Review keeps them", async () => {
+    const { deps, flush } = makeDeps(), first = createStructureSession(deps);
+    await first.ensureLoaded("ex", "ex-id", [sec("a", "A", "o1", { prose: "p" })]);
+    await flush();
+    const typed = [sec("a", "A", "o1", { prose: "p and more" })], next = createStructureSession(deps);
+    await next.ensureLoaded("ex", "ex-id", typed);
+    await flush();
+    expect(next.change("ex", (log) => [...log])).toEqual(typed);
+    const again = createStructureSession(deps);
+    await again.ensureLoaded("ex", "ex-id", typed);
+    expect(again.openLog("ex")!.map((v) => v.prose)).toEqual(["p", "p and more"]);
+  });
   it("a deleted section is not taken for one that was never stored", async () => {
     const { open, raw, titles } = await store();
     await open(seed);

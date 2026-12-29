@@ -18,7 +18,9 @@ import {
   appendEditSection,
   appendNewSection,
   appendUndeleteSection,
+  asRevId,
   localSectionId,
+  mintRevId,
   orderKeyBetween,
   projectSections,
   sectionKey,
@@ -29,6 +31,7 @@ import {
   type SectionLog,
   type SectionStamp,
 } from "@render/core";
+import { chanceFrom } from "./chance-from.js";
 
 /** The outcome of one reconcile: the (possibly unchanged) log, whether anything was appended, and
  *  the local ids whose requested change was REFUSED because the section has plural heads (gated). */
@@ -186,4 +189,54 @@ export function workingStructure(log: SectionLog, liveObjectIds: ReadonlySet<str
     sections.push(row.section);
   }
   return { sections, conflicted, tombstoned: proj.tombstoned };
+}
+
+const words = (s: Omit<Section, "id">): string => JSON.stringify([s.title, s.objectId, s.start ?? "", s.prose ?? ""]);
+const idsOf = (sections: readonly Section[]): string => JSON.stringify(sections.map((s) => s.id));
+
+/** Did the history ever show these sections in this order? */
+function wasShown(log: SectionLog, ids: string): boolean {
+  const byRev = new Map(log.map((v) => [v.rev, v])), order = [...log].sort((a, b) => (a.rev < b.rev ? -1 : 1));
+  return ids === "[]" || order.some((v, i) => {
+    const before = v.parent && byRev.get(v.parent);
+    if (before && before.order === v.order && !before.deleted === !v.deleted) return false; // the list is as it was
+    return idsOf(workingStructure(order.slice(0, i + 1), new Set()).sections) === ids;
+  });
+}
+
+/**
+ * The history with what only `library.json` has. The two are stored one after the other, so either can be the newer one:
+ * - A page that closes with the cursor in a field puts the words in `library.json` only (typing-return.ts). An edit before
+ *   the history was loaded goes only there too.
+ * - A browser that dies has written the history, and `library.json` half a second later, or never.
+ * No date tells which: a file has none, and any other edit of the exhibit changes the one here. But what the history once
+ * said, it still has. So words, and a list of sections, that it never had are the newest, and all others are old: then the
+ * history stands. Nothing is lost by that, because each wording is still a version.
+ *
+ * A section with two versions that wait for Review keeps both. The ids come from the content, so the same copy gives the
+ * same versions each time, and to each person.
+ */
+export function catchUp(log: SectionLog, exhibitId: ExhibitId, sections: readonly Section[], { lastEditor }: Pick<SectionStamp, "lastEditor">): SectionLog {
+  if (log.length === 0) return reconcileSections(log, exhibitId, sections, { lastEditor }).log;
+  const said = new Set(log.map((v) => `${localSectionId(v.logicalId)} ${words(v)}`));
+  const isNew = (s: Section) => !said.has(`${s.id} ${words(s)}`);
+  const now = workingStructure(log, new Set()), rows = new Map(now.sections.map((s) => [s.id, s]));
+  const news = new Map(sections.filter(isNew).map((s) => [s.id, s])), ids = idsOf(sections);
+  const isOldList = ids === idsOf(now.sections) || wasShown(log, ids);
+  if (news.size === 0 && isOldList) return log;
+
+  const modifiedAt = log.reduce((max, v) => (v.modifiedAt > max ? v.modifiedAt : max), "");
+  const rng = chanceFrom([...log.map((v) => v.rev).sort(), ...sections.map((s) => s.id + words(s))].join(" "));
+  const stamp = { lastEditor, modifiedAt, now: Date.parse(modifiedAt) || 0, rng };
+  const latest = (s: Section): Section => news.get(s.id) ?? rows.get(s.id) ?? s;
+  const next = isOldList ? [...now.sections.map(latest), ...[...news.values()].filter((s) => !rows.has(s.id))] : sections.map(latest);
+  const out = reconcileSections(log, exhibitId, next, stamp).log;
+  const onward = [...now.conflicted].flatMap((id) => {
+    const s = news.get(id), shown = s && projectSections(log, new Set()).sections.find((r) => r.section.id === id)!;
+    if (!s || !shown) return [];
+    const { mergeParents: _, start: _s, prose: _p, ...head } = log.find((v) => v.rev === shown.rev)!, { id: _i, ...content } = s;
+    const rev = asRevId(head.rev.slice(0, 18) + mintRevId(0, rng).slice(18)); // the next one to `head` in each sorting, so it stays the one that is shown
+    return [{ ...head, ...content, rev, version: head.version + 1, parent: head.rev, modifiedAt, lastEditor }];
+  });
+  return onward.length > 0 ? [...out, ...onward] : out;
 }

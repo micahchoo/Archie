@@ -1,9 +1,9 @@
 // Two copies of one log become one, for notes and for sections (docs/adr/0032). `mergeLogs` does the union. Here is what it
 // cannot know: a copy without a history, two versions that say the same, and a note whose item stays.
 //
-// The versions that a join itself makes get an id from their parents, and not a random one. Then two people who each join
-// the other's copy make the same version, and not two. ADR-0026 has the same reason for the ids that a migration makes.
+// The versions that a join itself makes get an id from their parents, and not a random one (chance-from.ts).
 import { asRevId, headsOf, mergeLogs, mintRevId, restoreRecord, type AnnotationRecord, type RevId, type SectionRecord } from "@render/core";
+import { chanceFrom } from "./chance-from.js";
 
 type Version = AnnotationRecord | SectionRecord;
 
@@ -32,14 +32,7 @@ export function saying(version: Version): string {
 
 /** An id that depends only on `parents` and on the act. In time it is beside the latest of them. */
 function madeFrom(act: string, parents: readonly RevId[]): RevId {
-  const from = [act, ...[...parents].sort()].join(" ");
-  let at = 0;
-  const next = () => { // FNV-1a over the text and the number of the letter
-    let h = 0x811c9dc5;
-    for (const c of `${at++} ${from}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
-    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
-    return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32;
-  };
+  const next = chanceFrom([act, ...[...parents].sort()].join(" "));
   return asRevId([...parents].sort().at(-1)!.slice(0, 10) + mintRevId(0, next).slice(10));
 }
 /** `was` again, as the one version after `heads`, with its own author and date. */
