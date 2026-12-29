@@ -5,8 +5,6 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
 import { readStored } from "./stored-text.js";
 
-test.fixme(true, "waits for the line onlibrarydetails in App.svelte (wiring commit): take this line away with it");
-
 const FOLDERS = ["1922 First Communion", "1961 Choir", "1979 Fair"];
 const shot = async (page: Page, name: string) => { if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${name}.png` }); };
 const tiles = (page: Page) => page.locator("main .tile");

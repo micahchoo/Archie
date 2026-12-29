@@ -17,12 +17,12 @@
   // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
-  import { foldForSearch, itemWords, searchIn, type LayoutType, type Section } from "@render/core";
+  import { type LayoutType, type Section } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import type { DetailsPatches } from "./details-edits.js";
   import { byDate, dateOf } from "./item-date.js";
   import { addTags, tagsInUse } from "./item-tags.js";
-  import { foundLine } from "./found-line.js";
+  import { foundLine, searchItems, wordsToFind } from "./found-line.js";
   import { coverOf } from "./gallery-data.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
@@ -207,8 +207,8 @@
   const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, option: LACKS[id].option, n: objects.filter(LACKS[id].has).length })));
   const orderIndexOf = $derived(new Map(objects.map((o, i) => [o.id, i])));
   const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
-  const words = $derived(objects.map((o) => foldForSearch(itemWords(o))));
-  const found = $derived(searchIn(words, search));
+  const words = $derived(objects.map(wordsToFind));
+  const found = $derived(searchItems(words, search));
   const displayObjects = $derived.by(() => {
     let shown = search.trim() ? objects.filter((_, i) => found.finds(words[i]!)) : objects;
     if (lack !== "all") shown = shown.filter(LACKS[lack].has);
