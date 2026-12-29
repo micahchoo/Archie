@@ -17,6 +17,9 @@ Select **Export…**. In the library it is in the **Library** menu. Each copy is
 | A backup | **A backup of everything** | The same as **Save**, with your original photos |
 | To give it to an archive | **A deposit copy for an archive** | A copy with a checksum for each file |
 
+The file for a web page begins with the exhibits that you chose the last time. An exhibit that you do not mark goes off your
+page when the new file takes the place of the old one.
+
 The file for reading can be up to about 50 MB. For a larger library, take one of the others.
 
 The first three hold only what visitors see. A working copy holds more: hidden items, earlier versions and

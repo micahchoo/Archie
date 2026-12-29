@@ -18,7 +18,7 @@ They do not have hidden items, earlier versions, deleted notes, or your original
 ## Names on notes
 
 Archie puts your name on a note only if you gave one. You find it in the **Library** menu, under **Library details…**, in the
-field **Your name**.
+field **Your name**. Before each copy for visitors, Archie says which names go with it.
 
 If you empty that field, new notes have no name. The notes that you wrote before keep the old name, until you change them
 again. This is also true for a new name.
