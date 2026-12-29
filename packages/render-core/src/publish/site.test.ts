@@ -921,7 +921,32 @@ describe("publishLibrary — incremental scope (spike-0002)", () => {
     await expect(publish(refusing((n) => Promise.reject(new Error(`no such file: ${n}`))))).resolves.toBeDefined();
   });
 
-  it("remove-then-recreate in ONE publish rewrites the fresh exhibit (prune runs BEFORE the loop, defect 2)", async () => {
+  it("a write that stops at any moment of a deletion leaves a tree that opens", async () => {
+    let stopped = 0;
+    for (let n = 0; ; n++) {
+      const published = new MemoryFilesystem();
+      await publishLibrary(published, libPQ, logsFor(log0), fullOpts());
+      let changes = 0;
+      const change = () => { if (changes++ >= n) throw new Error("the browser died"); };
+      const dying = (dir: FsDirectory): FsDirectory => ({
+        entries: () => dir.entries(),
+        getDirectory: async (name, o) => dying(await dir.getDirectory(name, o)),
+        getFile: async (name, o) => {
+          const file = await dir.getFile(name, o);
+          return { ...file, readable: () => file.readable(), getFile: () => file.getFile(), size: () => file.size(), writable: async () => { const w = await file.writable(); return { write: (d) => w.write(d), close: async () => { change(); await w.close(); } }; } };
+        },
+        remove: async (name) => { change(); await dir.remove(name); },
+      });
+      const whole = await publishLibrary({ root: async () => dying(await published.root()) }, { ...libPQ, exhibits: [exP] }, logsFor(log0), { ...fullOpts(), removedExhibits: ["q"] }).then(() => true, () => false);
+      const slugs = (await loadLibrary(published)).library.exhibits.map((e) => e.slug);
+      expect([["p", "q"], ["p"]], `stopped after ${n} changes`).toContainEqual(slugs);
+      if (whole) break;
+      stopped++;
+    }
+    expect(stopped).toBeGreaterThan(10);
+  });
+
+  it("remove-then-recreate in ONE publish keeps the fresh exhibit (a removal never takes what the library has, defect 2)", async () => {
     const fs = new MemoryFilesystem();
     await publishLibrary(fs, libPQ, logsFor(log0), fullOpts());
     // Same slug q both removed AND rewritten (new title) in one scope — the fresh write must survive.
@@ -932,7 +957,7 @@ describe("publishLibrary — incremental scope (spike-0002)", () => {
       removedExhibits: ["q"],
     });
     const manifest = (await collectFiles(await fs.root()))["q/manifest.json"] as { text: string } | undefined;
-    expect(manifest).toBeDefined(); // NOT deleted by a post-loop prune
+    expect(manifest).toBeDefined(); // NOT deleted by the prune after the loop
     expect(manifest!.text).toContain("Q REBORN"); // and it's the fresh write
   });
 });

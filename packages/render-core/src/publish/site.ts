@@ -806,36 +806,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const viewerAt = (depth: number): Pick<StaticPageOptions, "viewerBase" | "ownReader"> => (viewerFiles ? { viewerBase: treeViewerBase(depth), ownReader: true }
     : opts.viewerBase !== undefined ? { viewerBase: opts.viewerBase } : {});
 
-  // Orphan pruning (spike-0002) — BEFORE the write loop, so a remove-then-recreate in one publish deletes
-  // the old tree first, then the loop rewrites the fresh exhibit (post-loop pruning would delete that write).
-  // Decoupled from `incremental`: runs on full writes too (a full republish overwrites but never removes).
-  // Removing a MISSING entry is a no-op. A list of removals can be older than the library, and the write below may
-  // be unable to read a file again: so what the library has stays.
-  for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await own.removeExhibit(slug);
-  for (const r of opts.removedObjects ?? []) {
-    const exDir = await getDirOptional(root, r.slug);
-    if (!exDir) continue;
-    const kept = library.exhibits.find((e) => e.slug === r.slug)?.objects ?? [];
-    if (!kept.some((o) => o.id === r.objId)) {
-      const canvasDir = await getDirOptional(exDir, "canvas");
-      if (canvasDir) await removeIfExists(canvasDir, r.objId);
-      await removeIfExists(exDir, `${r.objId}_files`); // remote-baked DZI pyramid (tileRemote keys by objId)
-    }
-    if (r.assetName && !kept.some((o) => o.source === `${ASSET_PREFIX}${r.assetName}`)) {
-      const assetsDir = await getDirOptional(exDir, "assets");
-      if (assetsDir) await removeIfExists(assetsDir, r.assetName);
-      const thumbDir = await getDirOptional(exDir, "assets-thumb");
-      // Both names of a poster: the tree can be from before posters had one of their own.
-      if (thumbDir) for (const name of new Set([r.assetName, thumbFileName(r.assetName)])) await removeIfExists(thumbDir, name);
-      await removeIfExists(exDir, `${r.assetName}_files`); // publish-time-tiled imported asset (keys by name)
-    }
-    const { originalName } = r;
-    if (originalName && !kept.some((o) => o.id === r.objId || o.originalName === originalName)) {
-      const originals = await getDirOptional(exDir, "assets-original");
-      if (originals) await removeIfExists(originals, originalName);
-    }
-  }
-
   // PERF (SCALE-GALLERY): exhibits are independent — each writes only its own {slug}/ subtree, reads the
   // shared read-only linkIndex/rw, and pushes to brokenLinks/incompleteCanvases (synchronous array pushes,
   // atomic on the single JS thread; cross-exhibit push order is advisory and untested). Fan them out under
@@ -1268,6 +1238,35 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
   await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
   if (!hashing) await putOrRemove(own, root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
+  // What the author removed goes only now, when nothing in the tree names it any more: a write that stopped in the middle
+  // of a deletion left an index with an exhibit that was gone, and such a folder does not open.
+  // Runs on full writes too (a full republish overwrites but never removes). Removing a MISSING entry is a no-op. A list
+  // of removals can be older than the library, and the write above may have been unable to read a file again: so what
+  // the library has stays.
+  for (const slug of opts.removedExhibits ?? []) if (!library.exhibits.some((e) => e.slug === slug)) await own.removeExhibit(slug);
+  for (const r of opts.removedObjects ?? []) {
+    const exDir = await getDirOptional(root, r.slug);
+    if (!exDir) continue;
+    const kept = library.exhibits.find((e) => e.slug === r.slug)?.objects ?? [];
+    if (!kept.some((o) => o.id === r.objId)) {
+      const canvasDir = await getDirOptional(exDir, "canvas");
+      if (canvasDir) await removeIfExists(canvasDir, r.objId);
+      await removeIfExists(exDir, `${r.objId}_files`); // remote-baked DZI pyramid (tileRemote keys by objId)
+    }
+    if (r.assetName && !kept.some((o) => o.source === `${ASSET_PREFIX}${r.assetName}`)) {
+      const assetsDir = await getDirOptional(exDir, "assets");
+      if (assetsDir) await removeIfExists(assetsDir, r.assetName);
+      const thumbDir = await getDirOptional(exDir, "assets-thumb");
+      // Both names of a poster: the tree can be from before posters had one of their own.
+      if (thumbDir) for (const name of new Set([r.assetName, thumbFileName(r.assetName)])) await removeIfExists(thumbDir, name);
+      await removeIfExists(exDir, `${r.assetName}_files`); // publish-time-tiled imported asset (keys by name)
+    }
+    const { originalName } = r;
+    if (originalName && !kept.some((o) => o.id === r.objId || o.originalName === originalName)) {
+      const originals = await getDirOptional(exDir, "assets-original");
+      if (originals) await removeIfExists(originals, originalName);
+    }
+  }
   // The folder of a website is online, so what the last publish left and this one does not have must go (ADR-0028):
   // pictures of another quality, files of removed items, histories. Only now, when the whole new site is there: a write
   // that stopped before this point took nothing away.
