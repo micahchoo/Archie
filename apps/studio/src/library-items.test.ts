@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { itemKey, libraryItemDetails } from "./library-items.js";
+import { itemKey, libraryItemDetails, together } from "./library-items.js";
 import { createDetailsEdits, type DetailsPatches } from "./details-edits.js";
-import { patchItemsIn, patchObjectsIn } from "./library-meta-reducers.js";
+import { patchExhibitsIn, patchItemsIn, patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 import type { Act } from "./undo-line.svelte.js";
 
@@ -41,4 +41,22 @@ describe("one act on items of many exhibits", () => {
     void act.undo();
     expect(lib.labels()).toEqual([["IMG_1", "IMG_2"], ["Mine"], ["IMG_1"]]);
   });
+});
+
+it("exhibits and items in one act: one Undo takes both back, and leaves what was changed since", () => {
+  let meta = { exhibits: [{ id: "e1", slug: "one", title: "One", objects: [{ id: "o1", source: "", label: "A" }, { id: "o2", source: "", label: "B" }] }] } as unknown as LibraryMeta;
+  const acts: Act[] = [], shown: string[][] = [];
+  const items = libraryItemDetails({ exhibits: () => meta.exhibits, patchItems: (bySlug) => { meta = patchItemsIn(meta, bySlug, "now"); }, offer: () => { throw new Error("one line, that of the exhibits"); }, show: () => {} });
+  const exhibits = {
+    many: "exhibits", now: () => new Map(meta.exhibits.map((e) => [e.id as string, e])), offer: (act: Act) => void acts.push(act), show: (ids: readonly string[]) => void shown.push([...ids]),
+    put: (patches: DetailsPatches) => { meta = patchExhibitsIn(meta, new Map([...patches].map(([, patch]) => ["one", patch]))); },
+  };
+  const rights = () => [meta.exhibits[0]!.rights, ...meta.exhibits[0]!.objects.map((o) => o.rights)];
+  const { of, patches } = together([exhibits, new Map([["e1", { rights: "by" }]])], [items, new Map([["one/o1", { rights: "by" }], ["one/o2", { rights: "by" }]])]);
+  createDetailsEdits({ addEventListener() {} } as unknown as Window).many(of, patches, "Both.");
+  expect([rights(), acts.map((a) => a.message())]).toEqual([["by", "by", "by"], ["Both."]]);
+  meta = patchObjectsIn(meta, "one", new Map([["o2", { rights: "mine" }]]));
+  void acts[0]!.undo();
+  expect(rights()).toEqual([undefined, undefined, "mine"]);
+  expect([shown, acts[0]!.kept!()]).toEqual([[["e1"]], "“B” keeps what you changed later."]);
 });

@@ -28,6 +28,10 @@ line under it says where the word is. Select a note to open its item.
 the items that have no notes, no licence, or that are hidden. Visitors do not see the license of an exhibit on its
 items, so an item counts as **No licence** when it has none of its own.
 
+To give many items one credit and license, select **Select** in **All items**, choose the items, and select **Rights…**.
+**Rights…** for chosen exhibits changes the exhibits only. To give it also to their items that have none of their own,
+mark that box in the window. An item's own credit or license is not changed there.
+
 The **Library** menu has what you do with the library as a whole: **Export…**, **Open a library file…**, **Open a library folder…**
 (in a browser that can open folders), your recent libraries, and **Library details…** for its title, description, credit and license. On a phone these are
 under **⋯**.

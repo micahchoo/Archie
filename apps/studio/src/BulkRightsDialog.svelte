@@ -28,6 +28,8 @@
     bulkRightsFormDirty,
     summarizeLicenses,
     summarizeCredits,
+    countWithout,
+    patchWhereNone,
     type BulkRightsForm,
     type RightsSpread,
     type RightsFieldsPatch,
@@ -37,6 +39,7 @@
   let {
     selected,
     noun: one,
+    items = [],
     onapply,
     onclose,
   }: {
@@ -44,12 +47,20 @@
     noun: string;
     /** The rights of everything that is selected — drives the count + the current-spread hints. */
     selected: RightsFields[];
-    /** Emit the built patch (only the gated fields). The host applies it, with an Undo. False: this tab may not write. */
-    onapply: (patch: RightsFieldsPatch) => boolean | void;
+    /** When exhibits are selected: the rights of all their items, which stay as they are if the person does not ask. */
+    items?: readonly RightsFields[];
+    /** Emit the built patch (only the gated fields). `alsoItems`: give it also to the items that have none of their own
+     *  (patchWhereNone). The host applies it, with an Undo. False: this tab may not write. */
+    onapply: (patch: RightsFieldsPatch, alsoItems: boolean) => boolean | void;
     onclose: () => void;
   } = $props();
 
   let form = $state<BulkRightsForm>({ ...EMPTY_BULK_RIGHTS_FORM });
+
+  let alsoItems = $state(false);
+  const without = $derived(countWithout(items));
+  const filled = $derived.by(() => { if (!alsoItems) return 0; const patch = buildBulkRightsPatch(form); return items.filter((r) => patchWhereNone(r, patch)).length; });
+  const itemsOf = (n: number) => `${n.toLocaleString()} ${n === 1 ? "item" : "items"}`;
 
   /** Not a license: the list says what an Apply does as long as "Change license" is off. */
   const KEEP = "keep";
@@ -79,7 +90,7 @@
   let refused = $state("");
   function apply() {
     if (!canApply) return;
-    if (onapply(buildBulkRightsPatch(form)) === false) refused = refusedLine();
+    if (onapply(buildBulkRightsPatch(form), filled > 0) === false) refused = refusedLine();
     else onclose();
   }
 </script>
@@ -139,10 +150,20 @@
     <span class="note" id="bulk-credit-note">Applies one shared credit — replaces any custom attribution labels.</span>
   </div>
 
+  {#if items.length > 0}
+    <div class="field">
+      <p class="items" id="bulk-items">Items keep their own, and visitors do not see the license or credit of an exhibit on its items.
+        Of the {itemsOf(items.length)} here, {without.license.toLocaleString()} {without.license === 1 ? "has" : "have"} no license and {without.credit.toLocaleString()} {without.credit === 1 ? "has" : "have"} no credit.</p>
+      {#if without.license + without.credit > 0}
+        <label class="gate"><input type="checkbox" bind:checked={alsoItems} aria-describedby="bulk-items" /> Also give it to the items that have none of their own</label>
+      {/if}
+    </div>
+  {/if}
+
   <div class="actions">
     {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
     <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-    <button type="button" class="btn btn-primary" disabled={!canApply} onclick={apply}>Apply to {count} {noun}</button>
+    <button type="button" class="btn btn-primary" disabled={!canApply} onclick={apply}>Apply to {count} {noun}{filled > 0 ? ` and ${itemsOf(filled)}` : ""}</button>
   </div>
 </div>
 
@@ -167,6 +188,13 @@
     font-weight: 600;
     color: var(--ink-canvas-primary);
     cursor: pointer;
+  }
+  .items {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-sm);
+    line-height: 1.45;
+    color: var(--ink-canvas-primary);
   }
   .gate input {
     cursor: pointer;
