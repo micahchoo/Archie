@@ -115,3 +115,35 @@ test("a map is named before the one file is made and after it, because the file 
   await expect(visitor.getByText(/can't be shown while the viewer is offline/).first()).toBeVisible();
   expect(asked).toEqual([]);
 });
+
+test("in the window of the file for visitors, the warning and the size follow the ticks, and the next file has the same exhibits", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("archie.displayName.v1", "E2E Tester"); delete (window as any).showSaveFilePicker; });
+  await newExhibit(page, "Old cuttings", "mill");
+  await newExhibit(page, "Letters", "envelope");
+  await page.goto("/studio/#/letters/about");
+  await page.getByRole("textbox", { name: "Description" }).fill("See [the mill](archie:old-cuttings/)");
+  const dialog = page.getByRole("dialog"), other = dialog.getByRole("checkbox", { name: "Old cuttings" });
+  const left = dialog.getByText("1 link to an exhibit that is not in the copy"), size = dialog.locator(".lede");
+  const openWindow = async () => { await openExport(page); await dialog.locator('[data-export="visitors"]').click(); };
+  await openWindow();
+  await expect(left).toBeVisible();
+  await expect(size).toContainText("for “Letters”.");
+  await expect(dialog.locator("[data-as-last]")).toHaveCount(0);
+  await other.check();
+  await expect(left).toHaveCount(0);
+  await expect(size).toContainText("for the whole library.");
+  await other.uncheck();
+  await expect(left).toBeVisible();
+  await other.check();
+  await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save file" }).click()]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await page.reload();
+  await openWindow();
+  await expect(other).toBeChecked();
+  await expect(dialog.locator("[data-as-last]")).toContainText("The same exhibits are ticked as in the last file.");
+  await expect(left).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(dialog.getByRole("radio", { name: "This exhibit: Letters" })).toBeChecked();
+  await expect(left).toBeVisible(); // the choice for the other copies is as it was
+});

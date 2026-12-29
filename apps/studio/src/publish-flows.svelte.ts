@@ -22,7 +22,7 @@ import { folderSinkSupported, pickFolderBinding, placeIn, type AskLike } from ".
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml, type SavedAt } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
-import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
+import { lastVisitorsFile, openLibrarySiteId, rememberVisitorsFile, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import type { LikeSite } from "./folder-place.js";
 import { shownToo, type ShownToo } from "./same-picture.js";
 import { hiddenFileNames, namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
@@ -189,10 +189,11 @@ export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same:
 type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; only: string | null; about: string | null; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; likeSites: { site: LikeSite; chosen: string }[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; only: string | null; ticked: string[] | undefined | null; about: string | null; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; likeSites: { site: LikeSite; chosen: string }[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     only: null, // the one exhibit that Export makes a copy of; null = the whole library
+    ticked: null, // the exhibits that are ticked in the window of a file; undefined = all, null = that window is not open
     about: null, // the exhibit that the window was opened from
     toKnow: null,
     brokenLinks: [], // intra-Library links that degrade to plain text on publish (dialog advisory)
@@ -1048,12 +1049,14 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     return zip.saved ? zip.name : null;
   }
 
-  const partSlugs = (): string[] | undefined => (s.only === null ? undefined : [s.only]);
+  const partSlugs = (): string[] | undefined => (s.ticked !== null ? s.ticked : s.only === null ? undefined : [s.only]);
+  /** The exhibit that a file is suggested for, by the id that a new address does not change. "" is the library. */
+  const fileFrom = (exhibits: readonly { id: string; slug: string }[]): string => exhibits.find((e) => e.slug === s.only)?.id ?? "";
   /** The files of the whole library, from the last look at them. */
   let walked: ProbedFile[] | null = null, weighings = 0, walkAgain = false, measuring: Promise<ArchiveProbe | null> | null = null;
   /** What the chosen copy weighs, which destinations it fits, and which quality to begin with. */
   async function weigh(): Promise<ArchiveProbe | null> {
-    const now = ++weighings, files = walked?.filter((f) => s.only === null || f.relativePath.startsWith(`${s.only}/`));
+    const now = ++weighings, slugs = partSlugs(), files = walked?.filter((f) => !slugs || slugs.some((slug) => f.relativePath.startsWith(`${slug}/`)));
     if (!files) return null;
     // The video profile THIS machine resolved (Archie-7e6f): a reachable transcode lets the
     // probe's web tier quote the honest `bitrate × duration` figure instead of full size, and an
@@ -1098,7 +1101,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const { library, getLog, sectionsOf, links } = partOf(deps.buildFullLibrary(), logs, partSlugs()), shown = publicLibrary(library, getLog), names = hiddenFileNames(library.exhibits);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, sectionsOf(await getStructure(id, slug) ?? []));
-    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, names: [...new Set(shown.library.exhibits.flatMap(({ id }) => presentLog(shown.getLog(id), sections.get(id) ?? null, () => true).flatMap((note) => signerOf(note) ?? [])))], unseen: s.only === null && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [], elsewhere: elsewhereIn(shown.library.exhibits) };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, names: [...new Set(shown.library.exhibits.flatMap(({ id }) => presentLog(shown.getLog(id), sections.get(id) ?? null, () => true).flatMap((note) => signerOf(note) ?? [])))], unseen: partSlugs()?.length !== 1 && library.exhibits.length > 0 && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [], elsewhere: elsewhereIn(shown.library.exhibits) };
   }
 
   function look(): void {
@@ -1248,6 +1251,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       const { exhibits } = deps.buildFullLibrary(); // without the examples; and the only exhibit is the library
       s.about = exhibits.length > 1 && exhibits.some((e) => e.slug === slug) ? slug : null;
       s.only = intent === "export" ? s.about : null;
+      s.ticked = null;
       s.toKnow = null;
       look();
       // The library may have changed since a finding blocked a publish. Keeping it would hold the button off
@@ -1264,9 +1268,23 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     /** Choose it. What the author has to know and the sizes follow. */
     async choosePart(slug: string | null): Promise<ArchiveProbe | null> {
       s.only = slug;
+      s.ticked = null;
       s.toKnow = null;
       look();
       return weigh();
+    },
+    /** The exhibits that are ticked in the window of a file (undefined: all). Null: back to the choice before it. What the
+     *  author has to know stays on screen until the new answer is there. */
+    async tick(slugs: string[] | undefined | null): Promise<ArchiveProbe | null> {
+      s.ticked = slugs;
+      look();
+      return weigh();
+    },
+    /** What is ticked when the window of the file for visitors opens, if the last file had something else. */
+    get lastForVisitors(): string[] | null {
+      const { exhibits } = deps.buildFullLibrary(), ids = lastVisitorsFile(openLibrarySiteId(), fileFrom(exhibits));
+      const there = exhibits.filter((e) => ids?.includes(e.id)).map((e) => e.slug);
+      return there.length > 0 ? there : null;
     },
     /** Something was changed from inside the window. */
     lookAgain: look,
@@ -1362,7 +1380,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     /** The zip for visitors: what a website has, in one file, for the reader on a page or behind a link (recipe 02).
      *  Returns as `download` does. */
     async downloadForVisitors({ name, slugs }: Omit<ZipExportOpts, "originals"> = {}): Promise<{ at?: SavedAt } | null> {
-      return told(await saveProjectZip(publicCopy(), { ...(name ? { name } : {}), ...(slugs ? { slugs } : {}) }));
+      const { exhibits } = deps.buildFullLibrary(), from = s.only; // before the save, in which another library can be opened
+      const library = openLibrarySiteId(), key = fileFrom(exhibits), sent = exhibits.filter((e) => !slugs || slugs.includes(e.slug));
+      const saved = told(await saveProjectZip(publicCopy(), { ...(name ? { name } : {}), ...(slugs ? { slugs } : {}) }));
+      const asItBegins = from === null ? sent.length === exhibits.length : sent.length === 1 && sent[0]!.slug === from;
+      if (saved) rememberVisitorsFile(library, key, asItBegins ? null : sent.map((e) => e.id));
+      return saved;
     },
     /** GH publish (onProgress reports upload/commit/Pages).
      *

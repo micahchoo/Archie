@@ -106,6 +106,8 @@
     only = null,
     about = null,
     onchoosepart,
+    ontick,
+    lastforvisitors,
     onreview,
     onhidetoo,
     onenterweb,
@@ -172,6 +174,10 @@
     about?: string | null;
     /** Choose it. Gives what that copy weighs. */
     onchoosepart?: (slug: string | null) => Promise<ArchiveProbe | null>;
+    /** The ticks in the window of a file: what the author has to know and the size follow them. */
+    ontick?: (slugs: string[] | undefined | null) => Promise<ArchiveProbe | null>;
+    /** The exhibits in the last file for visitors, when these are not the ones that the window begins with. */
+    lastforvisitors?: () => string[] | null;
     /** Close this window and open Review for an exhibit. */
     onreview?: (slug: string) => void;
     onhidetoo?: ComponentProps<typeof PublishNotes>["onhidetoo"];
@@ -704,6 +710,7 @@
   // === the zip export fields (ZipExportFields): name the file, pick the exhibits =======================
   let exportBase = $state(""); // file name without the .archie.zip suffix (shown as a fixed adornment)
   let exportSel = $state<Record<string, boolean>>({});
+  let asLastTime = $state(false); // the ticks are those of the last file, and the window says so
   let exportOriginals = $state(false); // off at every opening: most people need only the pictures that are shown
   let ownName = $state("");
   let exporting = $state(false);
@@ -713,11 +720,19 @@
   function openZipOptions(to: "work" | "visitors") {
     zipIsFor = to;
     exportBase = copyName + (to === "visitors" ? "-for-visitors" : "");
-    exportSel = allSelected(chosenExhibit ? [chosenExhibit] : exhibits);
+    const last = to === "visitors" ? lastforvisitors?.() ?? null : null;
+    asLastTime = last !== null;
+    exportSel = last ? Object.fromEntries(last.map((slug) => [slug, true])) : allSelected(chosenExhibit ? [chosenExhibit] : exhibits);
     exportOriginals = false;
     destErrorMsg = "";
     menuPhase = "zip-options";
   }
+  const ticked = $derived(exportOpts("", exportSel, exhibits).slugs);
+  /** What goes into the file, by name. */
+  const tickedName = $derived(ticked === undefined ? "the whole library" : ticked.length === 1 ? `“${exhibitNames(exhibits)(exhibits.find((e) => e.slug === ticked[0])!)}”` : `${ticked.length} exhibits`);
+  const tickedKey = $derived(menuPhase === "zip-options" ? JSON.stringify([ticked]) : "");
+  $effect(() => { if (tickedKey) untrack(() => void ontick?.(ticked)); });
+  function leaveZipOptions() { menuPhase = "export"; void ontick?.(null); }
   /** Save via the OS picker. Stay on the panel when nothing was saved (guard declined / picker
    *  cancelled) — done-download must never claim a save that didn't happen. */
   async function saveZip() {
@@ -1155,12 +1170,13 @@
 
     {:else if menuPhase === "zip-options"}
       {#if zipIsFor === "visitors"}
-        <DialogHead title="Make a file for visitors" onback={() => (menuPhase = "export")} onclose={close} />
-        <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe}: about {humanBytes(probe.tiers[tier].zipBytes)} for {chosenName ? `“${chosenName}”` : "the whole library"}{/if}.</p>
+        <DialogHead title="Make a file for visitors" onback={leaveZipOptions} onclose={close} />
+        <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe && canExportNow}: about {humanBytes(probe.tiers[tier].zipBytes)} for {tickedName}{/if}.</p>
+        {#if asLastTime}<p class="line" data-as-last>The same exhibits are ticked as in the last file. If you put the new file in the place of that one, an exhibit that is not ticked goes off your website.</p>{/if}
         <PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close} />
       {:else}
-        <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
-        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem}: about {humanBytes(probe.tiers.archival.zipBytes)} for {chosenName ? `“${chosenName}”` : "the whole library"}, without your original photos{/if}.</p>
+        <DialogHead title="Share a working copy" onback={leaveZipOptions} onclose={close} />
+        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem && canExportNow}: about {humanBytes(probe.tiers.archival.zipBytes)} for {tickedName}, without your original photos{/if}.</p>
         {#if stillHasThem}<div class="broken before-fields" data-still-has-hidden><p class="b-sub">{stillHasThem}</p></div>{/if}
       {/if}
       <div class="body">
