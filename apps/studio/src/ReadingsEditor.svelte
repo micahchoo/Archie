@@ -11,6 +11,7 @@
   // readings by id; ids mint once, on add.
   import { mintUlid, nextReadingColour, READING_PALETTE, type Reading } from "@render/core";
   import { tick } from "svelte";
+  import TextSigns from "./TextSigns.svelte";
 
   let { readings, removed, onchange, onremove, onundoremove, onadd }: {
     readings: Reading[];
@@ -100,10 +101,11 @@
     <!-- The reading's full voice — shown as WALL TEXT when a visitor enters the reading (the one-line
          description above stays the fallback). Markdown, same convention as note bodies. -->
     <label class="field">Wall text
-      <textarea rows="3" data-draft="reading {r.id} prose" placeholder="The full introduction, shown when a visitor opens this reading (Markdown)"
+      <textarea rows="3" data-draft="reading {r.id} prose" placeholder="The full introduction, shown when a visitor opens this reading"
         value={r.prose ?? ""}
         onchange={(e) => patch(r.id, { prose: e.currentTarget.value })}></textarea>
     </label>
+    <TextSigns />
     <button type="button" class="remove" onclick={() => void remove(r)} aria-label="Remove reading {r.name}">Remove reading</button>
   </section>
   {#if removed?.at === i + 1}{@render notice()}{/if}
