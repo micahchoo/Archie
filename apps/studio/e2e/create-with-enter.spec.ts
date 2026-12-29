@@ -25,3 +25,19 @@ test("Enter after the title creates the exhibit, once, when it has a title", asy
   await page.goto("/studio/#/");
   await expect(page.getByRole("button", { name: /^(Harbour letters|Herbal quires)/ })).toHaveCount(2);
 });
+
+test("a title that Enter sends asks nothing, also after Back asked about it, and Back then leads to the library", async ({ page }) => {
+  await start(page);
+  await page.getByText("Start empty", { exact: true }).click();
+  const title = page.getByLabel("Exhibit title"), asked: string[] = [];
+  page.on("dialog", (d) => { asked.push(d.message()); void d.dismiss(); });
+  await title.fill("Harbour letters");
+  await page.goBack();
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(title).toHaveValue("Harbour letters");
+  await title.press("Enter");
+  await opened(page, "Harbour letters");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  expect(asked).toHaveLength(1);
+});

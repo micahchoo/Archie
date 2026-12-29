@@ -107,6 +107,7 @@
     about = null,
     onchoosepart,
     ontick,
+    onresume,
     lastforvisitors,
     onreview,
     onhidetoo,
@@ -176,6 +177,8 @@
     onchoosepart?: (slug: string | null) => Promise<ArchiveProbe | null>;
     /** The ticks in the window of a file: what the author has to know and the size follow them. */
     ontick?: (slugs: string[] | undefined | null) => Promise<ArchiveProbe | null>;
+    /** The window opens on the copy it was closed on. */
+    onresume?: () => void;
     /** The exhibits in the last file for visitors, when these are not the ones that the window begins with. */
     lastforvisitors?: () => string[] | null;
     /** Close this window and open Review for an exhibit. */
@@ -488,7 +491,8 @@
       checking = again;
       copies = undefined; tierIsChosen = placeIsChosen = false;
       if (!goesOn) menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : home || last ? "choose" : "start";
-      if (menuPhase !== "export" && only !== null) void onchoosepart?.(null);
+      if (goesOn) onresume?.();
+      else if (menuPhase !== "export" && only !== null) void onchoosepart?.(null);
       // Probe the library on every open (Archie-c367). Not once-ever: the author edits between opens,
       // and a recommendation computed against a library three imports ago is worse than none. The pass
       // is chunked and yields (archive-inventory.ts), so this cannot wedge the surface while it opens.
@@ -730,7 +734,7 @@
   const ticked = $derived(exportOpts("", exportSel, exhibits).slugs);
   /** What goes into the file, by name. */
   const tickedName = $derived(ticked === undefined ? "the whole library" : ticked.length === 1 ? `“${exhibitNames(exhibits)(exhibits.find((e) => e.slug === ticked[0])!)}”` : `${ticked.length} exhibits`);
-  const tickedKey = $derived(menuPhase === "zip-options" ? JSON.stringify([ticked]) : "");
+  const tickedKey = $derived(open && menuPhase === "zip-options" ? JSON.stringify([ticked]) : "");
   $effect(() => { if (tickedKey) untrack(() => void ontick?.(ticked)); });
   function leaveZipOptions() { menuPhase = "export"; void ontick?.(null); }
   /** Save via the OS picker. Stay on the panel when nothing was saved (guard declined / picker

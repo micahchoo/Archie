@@ -1096,6 +1096,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   /** What the author has to know before any copy for visitors, whichever way it goes. The window is modal, so what is
    *  true when it opens is true when the copy is made. */
   let looks = 0;
+  /** What the window was about before it was opened again. */
+  let before: { only: string | null; about: string | null } = { only: null, about: null };
   async function lookAhead(): Promise<ToKnow> {
     const logs = await deps.loadAllLogs();
     const { library, getLog, sectionsOf, links } = partOf(deps.buildFullLibrary(), logs, partSlugs()), shown = publicLibrary(library, getLog), names = hiddenFileNames(library.exhibits);
@@ -1248,6 +1250,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      *  chooses the whole library. A website has no such choice: one exhibit would take the others off it. */
     openMenu(intent: PublishIntent = "publish", slug: string | null = null) {
       s.intent = intent;
+      before = { only: s.only, about: s.about };
       const { exhibits } = deps.buildFullLibrary(); // without the examples; and the only exhibit is the library
       s.about = exhibits.length > 1 && exhibits.some((e) => e.slug === slug) ? slug : null;
       s.only = intent === "export" ? s.about : null;
@@ -1261,7 +1264,15 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     },
     close() { s.open = false; },
     /** Back to the window as it was left. */
-    reopen() { s.open = true; },
+    reopen() { before = { only: s.only, about: s.about }; s.open = true; },
+    /** The window goes on with the copy it was closed on, so that copy's exhibit counts, and not the page it was opened from. */
+    resume() {
+      const here = deps.buildFullLibrary().exhibits, still = (slug: string | null) => (here.some((e) => e.slug === slug) ? slug : null);
+      s.only = still(before.only);
+      s.about = still(before.about);
+      s.ticked = null;
+      look();
+    },
     /** The exhibit that Export makes a copy of. Null: the whole library. */
     get only(): string | null { return s.only; },
     get about(): string | null { return s.about; },
