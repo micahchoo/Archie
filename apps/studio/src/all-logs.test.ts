@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AnnotationSession, MemoryFilesystem, asClientId, type FsDirectory, type W3CTarget } from "@render/core";
+import { AnnotationSession, MemoryFilesystem, asClientId, selectorBBox, selectorOf, type FsDirectory, type W3CTarget } from "@render/core";
 import { loadAllLogs } from "./all-logs.js";
 
 const alice = asClientId("alice");
@@ -45,6 +45,16 @@ describe("loadAllLogs — the notes of every exhibit", () => {
       openDir: async (slug) => { const i = Number(slug.slice(3)); for (let t = i; t < 3; t++) await tick(); return stores[i]!.dir; },
     });
     for (const [i, store] of stores.entries()) expect(byId[`id-${i}`]!.map((r) => r.logicalId).sort()).toEqual(store.ids.sort());
+  });
+
+  it("knows where a shape from another program stands, which no start loads", async () => {
+    const dir = await new MemoryFilesystem().root(), session = new AnnotationSession(alice);
+    session.createNote({ target: { type: "SpecificResource", source: "c", selector: { type: "SvgSelector", value: '<svg><path d="m 10 20 h 30 v 40 z"/></svg>' } } });
+    await session.save(dir, { baseUrl: "/" });
+    const place = selectorOf(session.entries[0])!;
+    expect(selectorBBox(place)).toBeNull();
+    await loadAllLogs({ exhibits: library(1), author: alice, openSession: () => null, openDir: async () => dir });
+    expect(selectorBBox(place)).toEqual({ x: 10, y: 20, w: 30, h: 40 });
   });
 
   it("takes the open exhibit's notes from its session, with the ones not stored yet", async () => {
