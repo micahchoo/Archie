@@ -85,6 +85,15 @@ it("Undo takes the new exhibit away, but not when it got something of its own si
   expect(now()).toEqual({ ...before, new: "" });
 });
 
+it("says that the exhibit which a hidden item left still has the name of its file, and nothing of an item that visitors see", async () => {
+  const { moves, acts, lib } = await page();
+  lib.setMeta({ ...lib.meta, exhibits: [{ ...exhibit("a"), title: "Letter Elm", objects: [{ ...item("one"), source: "/assets/one-Letter_Elm.jpg", hidden: true }, { ...item("two"), source: "/assets/two-Letter_Elm.jpg" }] }, exhibit("b")] });
+  await moves.moveItems([{ slug: "a", objectId: "two" }], { slug: "b" });
+  expect(acts[0]!.message()).toBe("Moved “two” to “B”.");
+  await moves.moveItems([{ slug: "a", objectId: "one" }], { slug: "b" });
+  expect(acts[1]!.message()).toBe("Moved “one” to “B”. The title of “Letter Elm” is still the name of a hidden file. Visitors see it.");
+});
+
 it("a move that cannot be made leaves no new exhibit, says why, and gives the page back", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const { moves, now, acts } = await page({ store: async () => false }), before = now();

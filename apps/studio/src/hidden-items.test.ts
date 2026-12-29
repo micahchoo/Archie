@@ -3,7 +3,7 @@ import { publicLibrary, asExhibitId, asLibraryId, asObjectId, type Library } fro
 import { detailsAct, type DetailsOf, type DetailsPatches } from "./details-edits.js";
 import { patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta, ObjectMeta } from "./store.js";
-import { hiddenAct, hidePatches, namedAfterHidden, stillNamed } from "./hidden-items.js";
+import { hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden, stillNamed } from "./hidden-items.js";
 import { depositLeavesOutText, emptyExhibitsText, hiddenStayText, lostLinksText, sectionsStayText, stillHasThemText } from "./hidden-texts.js";
 
 /** The items of one exhibit, changed by the store's own reducer. */
@@ -75,7 +75,9 @@ describe("what a publish says of hidden items", () => {
 describe("an exhibit that still has the name of a hidden file", () => {
   const ID = "01KX0000000000000000000001";
   const made = (title: string, slug: string, more: object = {}) => ({ slug, title, objects: [{ id: ID, source: `/assets/${ID}-Letter_Elm.JPG`, hidden: true as const }, { id: "2", source: "/assets/2-map.png" }], ...more });
-  const said = (e: Parameters<typeof namedAfterHidden>[0], also?: string[]) => { const n = namedAfterHidden(e, also); return n && stillNamed(n); };
+  type Exhibit = ReturnType<typeof made>;
+  /** `others`: the rest of the library. */
+  const said = (e: Parameters<typeof namedAfterHidden>[0] & Parameters<typeof hiddenFileNames>[0][number], ...others: Pick<Exhibit, "objects">[]) => { const n = namedAfterHidden(e, hiddenFileNames([e, ...others])); return n && stillNamed(n); };
   it("says which of its names it is", () => {
     expect(said(made("Letter_Elm", "letter-elm"))).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them.");
     expect(said(made("letter elm", "post"))).toBe("The title of “letter elm” is still the name of a hidden file. Visitors see it.");
@@ -95,9 +97,23 @@ describe("an exhibit that still has the name of a hidden file", () => {
     expect(said({ slug: "", title: "日本", objects: [{ id: "1", source: "/assets/1-手紙.jpg", hidden: true }] })).toBeNull();
     expect(said({ slug: "info", title: "info", objects: [{ id: "1", source: "https://iiif.example/1/info.json", hidden: true }] })).toBeNull();
   });
+  it("still knows it when the hidden item is in another exhibit now, moved there or from a join", () => {
+    const { objects, ...left } = made("Letter_Elm", "letter-elm"), [gone, ...rest] = objects;
+    expect(said({ ...left, objects: rest }, { objects: [gone!] })).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them.");
+    // The name was taken there, so the file got an id more before its name.
+    for (const more of [ID, `${ID}-2`, "01KX0000000000000000000009"]) expect(said({ ...left, objects: [] }, { objects: [{ ...gone!, source: `/assets/${more}-${ID}-Letter_Elm.JPG` }] })).toContain("still the name of a hidden file");
+    expect(said({ ...left, objects: [] }, { objects: [{ ...gone!, hidden: undefined as never }] })).toBeNull(); // shown there
+  });
+  it("reads the items of the library once, however many exhibits ask", () => {
+    let reads = 0;
+    const objects = Array.from({ length: 5000 }, (_, i) => ({ id: `${i}`, get source() { reads++; return `/assets/${i}-scan ${i}.jpg`; }, hidden: true as const }));
+    const names = hiddenFileNames([{ objects }]), once = reads;
+    const named = objects.filter((_, i) => namedAfterHidden({ slug: `e${i}`, title: i % 2 ? `Scan ${i}` : "Own" }, names));
+    expect([named.length, reads]).toEqual([2500, once]);
+  });
   it("is in the line after hiding, for the items that go now", () => {
     const exhibit = made("map", "post");
-    expect(hiddenAct(["Map"], true, namedAfterHidden(exhibit, ["2"]))).toContain("The title of “map” is still the name of a hidden file.");
-    expect(hiddenAct(["Map"], false, namedAfterHidden(exhibit, ["2"]))).not.toContain("file");
+    expect(hiddenAct(["Map"], true, namedAfterHidden(exhibit, hiddenFileNames([exhibit], ["2"])))).toContain("The title of “map” is still the name of a hidden file.");
+    expect(hiddenAct(["Map"], false, namedAfterHidden(exhibit, hiddenFileNames([exhibit], ["2"])))).not.toContain("file");
   });
 });

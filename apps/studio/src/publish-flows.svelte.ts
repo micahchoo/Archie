@@ -24,7 +24,7 @@ import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
 import type { LikeSite } from "./folder-place.js";
 import { shownToo, type ShownToo } from "./same-picture.js";
-import { namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
+import { hiddenFileNames, namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
 import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
 import { readFolderMarker } from "./mirror-stamp.js";
@@ -958,10 +958,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   let looks = 0;
   async function lookAhead(): Promise<ToKnow> {
     const logs = await deps.loadAllLogs();
-    const library = deps.buildFullLibrary(), shown = publicLibrary(library, (id) => logs[id] ?? []);
+    const library = deps.buildFullLibrary(), shown = publicLibrary(library, (id) => logs[id] ?? []), names = hiddenFileNames(library.exhibits);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, await getStructure(id, slug) ?? []);
-    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
   }
 
   function look(): void {
