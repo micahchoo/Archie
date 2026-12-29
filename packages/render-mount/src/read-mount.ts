@@ -21,7 +21,8 @@ import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
 import { createView } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
-import type { OverlayShape } from "./overlay-shape.js";
+import { openedContentSize } from "./fitbounds.js";
+import { inPixels, type OverlayShape } from "./overlay-shape.js";
 import type { FrameOverlay, ReadSurface, SelectionId } from "./surface.js";
 
 export interface ReadOnlyMountOptions {
@@ -246,8 +247,10 @@ export async function createReadOnlyMount(
  let disposed = false;
  return {
   setAnnotations(annotations: W3CAnnotation[]): void {
-   current = annotations;
-   surface.setAnnotations(annotations.filter((a) => selectorOf(a as AnnotationLike) !== null)); // the host's `setFrame` shows the others
+   // A map is a cut of the world: percent of the world is not the place that was meant.
+   const size = ts.kind === "xyz" ? undefined : openedContentSize(viewer);
+   current = annotations.map((a) => inPixels(a, size));
+   surface.setAnnotations(current.filter((a) => selectorOf(a as AnnotationLike) !== null)); // the host's `setFrame` shows the others
    navigatorDots.render();
   },
   setStyle(next): void {

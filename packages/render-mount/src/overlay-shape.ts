@@ -5,6 +5,7 @@
 import type { ContentSize } from "./fitbounds.js";
 import {
   parseFragmentXYWH,
+  parseMediaFragment,
   isPlainShape,
   shapeOf,
   selectorOf,
@@ -31,9 +32,21 @@ export function overlayShapeFor(selector: W3CSelector): OverlayShape | null {
   return outline && { kind: "polygon", ...outline };
 }
 
+/** A note with its place in percent, as a note with that place in pixels of the opened picture (Media Fragments URI 1.0, 4.2.2).
+ *  All that draws, frames or finds a mark reads pixels. The stored note keeps its percent. */
+export function inPixels<T>(note: T, size: ContentSize | undefined): T {
+  const selector = selectorOf(note as AnnotationLike);
+  if (!size || selector?.type !== "FragmentSelector") return note;
+  const { box, unit } = parseMediaFragment(selector.value);
+  if (!box || unit !== "percent") return note;
+  const x = size.width / 100, y = size.height / 100;
+  const value = valueOfShape({ kind: "rect", box: { x: box.x * x, y: box.y * y, w: box.w * x, h: box.h * y } });
+  return { ...note, target: { ...(note as { target: object }).target, selector: { ...selector, value } } };
+}
+
 /** A note for the drawing engine: a shape that other programs wrote goes there as its outline, because the engine reads
  *  relative paths and most transforms wrongly. The same note when it needs no other form. Null when its place cannot be drawn: the engine throws
- *  at such a place (a percent, a <text>), and then it shows no note of the picture. */
+ *  at such a place (a percent without a size, a <text>), and then it shows no note of the picture. */
 export function forEngine<T>(note: T): T | null {
   const selector = selectorOf(note as AnnotationLike);
   if (!selector) return note;
