@@ -38,6 +38,8 @@ edited one of those notes meanwhile, that note would have a conflict that nobody
 - **A file does not keep the id of an exhibit.** `loadLibrary` gives an opened exhibit its address as its id. So two copies
   of an exhibit are known by an item that both have, and not by the id of the exhibit. Nothing that is stored has the old
   id after that: notes, links and the import freshness go by address, and `chosenCover` makes the cover again.
+- **A note keeps its reading when its item goes to another exhibit.** A reading with the same name is the same reading. One
+  that is not there comes along. On the way back it goes again, unless another note has it by then.
 - **An edit that a closing page could not store** (`parked-library.ts`) has the old address and no other copy. It goes along.
 - **A full device shows only when a write fails.** `navigator.storage.estimate` gives a fixed number in Chromium. So a move
   does not ask it. The failed write takes the move back, and the person hears that nothing was changed.
