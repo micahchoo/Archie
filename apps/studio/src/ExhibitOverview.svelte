@@ -149,9 +149,9 @@
     /** The example's "Keep a copy". */
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
-    onbulkrights: (patch: RightsFieldsPatch) => void;
+    onbulkrights: (patch: RightsFieldsPatch) => boolean | void;
     /** Details for many items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
-    onbulkdetails?: (patches: DetailsPatches, said?: string) => void;
+    onbulkdetails?: (patches: DetailsPatches, said?: string) => boolean | void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -433,9 +433,9 @@
   let tagsOpen = $state(false);
   const selected = $derived(objects.filter((o) => selection.has(o.id)));
   function giveTags(tags: string[]) {
-    tagsOpen = false;
     const patches = addTags(selected, tags), n = patches.size;
-    if (n > 0) onbulkdetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${n} ${n === 1 ? "item" : "items"}.`);
+    if (n > 0 && onbulkdetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${n} ${n === 1 ? "item" : "items"}.`) === false) return false;
+    tagsOpen = false;
   }
 
   function hide(on: boolean) {
@@ -707,7 +707,7 @@
     <BulkRightsDialogLazy.current
       selected={selected.map(rightsOf)}
       noun="item"
-      onapply={(patch) => { onbulkrights(patch); bulkRightsOpen = false; }}
+      onapply={onbulkrights}
       onclose={() => (bulkRightsOpen = false)}
     />
   {/if}
