@@ -8,10 +8,10 @@
   import Canvas from "@render/svelte/ReadCanvas.svelte";
   import Status from "@render/svelte/Status.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
-  import { flushSync, onDestroy, untrack } from "svelte";
+  import { flushSync, onDestroy, tick, untrack } from "svelte";
   import { formatMoment, parseMediaFragment, resolveTileSource, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
   import { createFetchAhead } from "../fetch-ahead.js";
-  import { focusedIn, originOf } from "../lib/focus.js";
+  import { arrive, focusedIn, originOf } from "../lib/focus.js";
   import { noteGroups, noteMarks, opensTogether, recordingGroups } from "../note-list.js";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
   import { narrativeSeekOf } from "../narrative-av.js";
@@ -30,11 +30,12 @@
   import NoteControls from "./NoteControls.svelte";
   import NoteLightbox from "./NoteLightbox.svelte";
   import NoteList from "./NoteList.svelte";
+  import Notice from "./Notice.svelte";
   import Panel, { type HiddenPanel } from "./Panel.svelte";
   import ProseCites from "./ProseCites.svelte";
   import { lazyComponent } from "../lib/lazy.svelte.js";
 
-  let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, itemRights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, onlocus, onup, onopenfinder, onzoom, onhidden }: {
+  let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, itemRights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, arriving = false, onlocus, onup, onopenfinder, onzoom, onhidden }: {
     slug?: string;
     objects: AObject[];
     annotationsByObject?: Record<string, W3CAnnotation[]>;
@@ -55,6 +56,8 @@
     initialRegion?: string | null;
     /** The section in a link. It wins over the note's own. */
     initialSection?: number | null;
+    /** The visitor came from a place that is gone: the keyboard continues at the name of this one, or of the section. */
+    arriving?: boolean;
     /** What is open here, for the address: the active section, and a note if one is open. */
     onlocus?: (l: { sectionId: string | null; noteId: string | null; xywh: string | null }) => void;
     /** Where Escape leads when nothing is open: the exhibit's items. */
@@ -491,6 +494,32 @@
   const StoryPictureLazy = lazyComponent(() => import("./StoryPicture.svelte"));
   let printing = $state(false); // set with flushSync: a script that prints gives no later moment
 
+  // Chromium prints two seconds after it has asked for the pictures, with those that have come. On a slow line that is one or two.
+  // So Ctrl+P waits for all of them first, and says so. A picture that fails holds nothing up, and after 30 s it prints
+  // what is there. When all are there, or the visitor prints from the browser's menu, the browser does it by itself.
+  // PRIOR ART: PDF.js takes Ctrl+P too, says "Preparing document for printing…" and prints when its pages are drawn.
+  let printNow = $state.raw<() => void>();
+  async function printWhole(e: KeyboardEvent) {
+    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "p") return;
+    if (printNow) { e.preventDefault(); printNow(); return; }
+    if (!reader.host.whole || window.top !== window || shownPane !== "sections") return;
+    const missing = () => [...(asideEl?.querySelectorAll<HTMLImageElement>("figure img") ?? [])].filter((img) => !img.complete);
+    if (StoryPictureLazy.failed || (asideEl?.querySelector("figure") && !missing().length)) return;
+    e.preventDefault();
+    const enough = new Promise<void>((go) => { printNow = go; });
+    const limit = setTimeout(printNow!, 30_000);
+    printing = true;
+    await Promise.race([enough, StoryPictureLazy.preload()]);
+    await tick();
+    await Promise.race([enough, Promise.all(missing().map((img) => new Promise((done) => { img.onload = img.onerror = done; })))]);
+    clearTimeout(limit);
+    printNow = undefined;
+    await tick();
+    if (!gone) window.print();
+  }
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   let mainEl = $state<HTMLElement | undefined>(undefined);
   let canvas = $state<Canvas>();
   /** For the − and + in the bar above. */
@@ -498,8 +527,9 @@
   export const zoomOut = (): void => canvas?.zoomOut();
 </script>
 
-<svelte:window onkeydown={reader.keys(onkey)} onbeforeprint={() => flushSync(() => (printing = true))} />
+<svelte:window onkeydown={reader.keys((e) => { onkey(e); void printWhole(e); })} onbeforeprint={() => flushSync(() => (printing = true))} />
 
+{#if printNow}<Notice text="Getting the pictures of the narrative. Then it prints." action={{ label: "Print now", run: printNow }} />{/if}
 <div class="narrative" class:stacked={reader.stacked} class:in-sections={shownPane === "sections" && !panelHidden}>
   <!-- Escape leaves the canvas for this element, so it takes focus but is no tab stop (V25). -->
   <main bind:this={mainEl} tabindex="-1">
@@ -548,7 +578,7 @@
         <CanvasStepper unit="note" {...surface.place} onstep={surface.step} />
       {/if}
     </div>
-    <h1 dir="auto">{title}</h1>
+    <h1 dir="auto" use:arrive={arriving && initialSection === null}>{title}</h1>
     {#if shownPane === "sections"}
       <ol class="sections">
         {#each sections as s, i (s.id)}
@@ -556,8 +586,8 @@
           {@const item = multiObject ? (object?.label ?? "") : ""}
           {@const time = parseMediaFragment(s.start ?? "").time}
           <li bind:this={beatEls[i]} class:active={i === activeIndex}>
-            <h2><button type="button" aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
-            {#if reader.host.whole && (settled !== undefined || isAV) && object && StoryPictureLazy.current}<StoryPictureLazy.current {slug} {object} start={s.start} {printing} />{/if}
+            <h2><button type="button" use:arrive={arriving && i === initialSection} aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
+            {#if reader.host.whole && (settled !== undefined || isAV || printing) && object && StoryPictureLazy.current}<StoryPictureLazy.current {slug} {object} start={s.start} {printing} />{/if}
             {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item" dir="auto">{item}</p>{/if}
             {#if time}<p class="item">{formatMoment(time)}</p>{/if}
             <div class="prose prose-body" dir="auto"><ProseCites text={s.prose ?? ""} /></div>

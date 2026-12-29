@@ -46,7 +46,7 @@
 
   const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, notesHere, pageBehind } = exhibitPlace(host);
 
-  let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, compare, reading: linkedReading, ondegrade }: {
+  let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, compare, reading: linkedReading, ondegrade, visiting = false }: {
     slug: string;
     page?: ExhibitPage;
     noteId?: string;
@@ -67,6 +67,8 @@
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
      *  so the shell falls back to the Gallery / the single exhibit. */
     ondegrade: (slug: string) => boolean;
+    /** The visitor came by a link or by Back, and not with the page. */
+    visiting?: boolean;
   } = $props();
 
   let status = $state<"loading" | "ready" | "failed">("loading");
@@ -103,7 +105,9 @@
   // Section landing (4.6): a #/<slug>/s/<id> cite resolves to a spine index here (floored to range).
   // null = no section cite / unresolved.
   let arrivedSection = $state<number | null>(null);
-  let arriving = $state(false); // the open item took the place of the page with the control that opened it
+  // The place that is shown took the place of the one with the control that opened it: the keyboard continues at its name.
+  // svelte-ignore state_referenced_locally -- a new arrival mounts a new view
+  let arriving = $state(visiting);
 
   // The reading session (reading-session.svelte.ts) owns all Reading state; the address/locus coupling and
   // the navigation state stay here. `data` is read through a closure so the session's derivations
@@ -449,6 +453,7 @@
     cameBack = { opened: grid?.opened, last: itemId ?? undefined, top: grid?.top };
     if (grid) itemQuery = grid.query;
     forgetArrival();
+    arriving = true;
     page = next;
     itemId = single && next === "items" ? objects[0]!.id : null;
   }
@@ -631,25 +636,26 @@
     {#if NarrativeReaderLazy.current}
       <NarrativeReaderLazy.current bind:this={picture} {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
         session={reading} {sections} title={data.title} rights={exhibitRights} itemRights={objectRightsOf} readings={data.readings}
-        initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection}
+        initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection} {arriving}
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
         onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
     {:else}{@render waitFor(NarrativeReaderLazy)}
     {/if}
   {:else if page === "notes"}
     {#if NotesPageLazy.current}
-      <NotesPageLazy.current bind:this={notesPage} title={data.title} {data} {objects} readings={data.readings} thumbWidth={thumbWidths.forCards(slug)} place={notesHere()}
+      <NotesPageLazy.current bind:this={notesPage} title={data.title} {data} {objects} readings={data.readings} thumbWidth={thumbWidths.forCards(slug)} place={notesHere()} {arriving}
         hrefOf={(id) => address({ view: "exhibit", slug, noteId: id })} onkeep={keepNotes} onopen={findNote} />
     {:else}{@render waitFor(NotesPageLazy)}
     {/if}
   {:else if page === "about"}
     {#if AboutPageLazy.current}
-      <AboutPageLazy.current title={data.title} summary={data.summary} rights={exhibitRights} />
+      <AboutPageLazy.current {arriving} title={data.title} summary={data.summary} rights={exhibitRights} />
     {:else}{@render waitFor(AboutPageLazy)}
     {/if}
   {:else}
     <ObjectGrid
       bind:this={grid}
+      {arriving}
       title={data.title}
       summary={data.summary}
       objects={layout.objects}

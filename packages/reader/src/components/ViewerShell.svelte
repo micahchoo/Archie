@@ -116,6 +116,7 @@
   let goingBack = false; // going back takes a moment, and a second Escape in it would leave the library
   const atChooser = () => (host.read().state as Partial<typeof CHOOSER> | null)?.choosing === true;
 
+  let visiting = $state(false); // the place that is open was not what the page came with
   function sync() {
     const next = parseRoute(host.read().hash);
     // A source change replaces the entire library session. A new start also cancels everything that is
@@ -123,6 +124,7 @@
     if (next.src !== reader.source) { host.restart(); return; }
     degradeNotice = ""; // a fresh navigation supersedes any previous degrade announcement
     if (phase === "ready" && atChooser()) { showChooser(); return; }
+    visiting = phase === "ready";
     if (exhibit?.goTo(next)) return;
     keepGalleryScroll();
     route = next;
@@ -544,6 +546,7 @@
         compare={route.compare}
         reading={route.reading}
         ondegrade={degradeToGallery}
+        {visiting}
       />
     {/key}
   {:catch}
@@ -551,7 +554,7 @@
   {/await}
 {:else if gallery}
   {#if GalleryLazy.current}
-    <GalleryLazy.current {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} />
+    <GalleryLazy.current {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} arriving={visiting} />
   {:else if GalleryLazy.failed}
     <Status error text={LIBRARY_FAILED} action={reload} />
   {:else}

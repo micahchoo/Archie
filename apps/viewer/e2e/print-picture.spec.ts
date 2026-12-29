@@ -72,6 +72,44 @@ test("each section of a story has its own picture on paper, wherever the visitor
   await expect.poll(() => canvasInk(page)).toBeGreaterThan(50); // the screen has its picture again
 });
 
+/** The browser's own print window cannot be seen here. This notes how many pictures of the sections are there when the page asks for it. */
+const notePrints = (page: Page) => page.addInitScript(() => {
+  const all = ((window as unknown as { prints: number[] }).prints = [] as number[]);
+  window.print = () => void all.push([...document.querySelectorAll<HTMLImageElement>(".sections figure img")].filter((img) => img.complete && img.naturalWidth > 0).length);
+});
+const prints = (page: Page) => page.evaluate(() => (window as unknown as { prints: number[] }).prints);
+const waitsToPrint = (page: Page) => page.getByRole("status").filter({ hasText: "Getting the pictures" });
+
+test("Ctrl+P on a slow line says that it gets the pictures, and prints when all are there", async ({ page }) => {
+  await goOffline(page);
+  await notePrints(page);
+  await openPainted(page, "screenshots");
+  await expect(page.locator(".sections figure").first()).toBeAttached();
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(/screenshots\/(assets|assets-thumb)\//, async (route) => { await held; await route.fallback(); });
+  await page.keyboard.press("Control+p");
+  await expect(waitsToPrint(page)).toBeVisible();
+  expect(await prints(page)).toEqual([]);
+  release();
+  await expect.poll(() => prints(page)).toEqual([await page.locator(".sections figure img").count()]);
+  await expect(waitsToPrint(page)).toHaveCount(0);
+  await page.keyboard.press("Control+p"); // all are there: the browser prints by itself
+  expect(await prints(page)).toHaveLength(1);
+});
+
+test("whoever does not want to wait for the pictures prints without them", async ({ page }) => {
+  await goOffline(page);
+  await notePrints(page);
+  await openPainted(page, "screenshots");
+  await expect(page.locator(".sections figure").first()).toBeAttached();
+  await page.route(/screenshots\/(assets|assets-thumb)\//, () => {}); // no answer
+  await page.keyboard.press("Control+p");
+  await waitsToPrint(page).getByRole("button", { name: "Print now" }).click();
+  await expect.poll(async () => (await prints(page)).length).toBe(1);
+  await expect(waitsToPrint(page)).toHaveCount(0);
+});
+
 test("a section whose picture did not come, or is still on its way, has the name of its item and no empty frame", async ({ page }) => {
   await goOffline(page);
   await page.route(/assets-thumb\//, (route) => route.abort());
