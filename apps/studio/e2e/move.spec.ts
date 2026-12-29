@@ -269,3 +269,19 @@ test("who goes to another page while a move still ends gets that page", async ({
   await expect(page.locator("[data-plate-id]")).toHaveCount(1);
   await expect(address).toHaveCount(0);
 });
+
+test("items chosen in All items go to another exhibit", async ({ page }) => {
+  await page.goto("/studio/#/");
+  await page.getByRole("button", { name: /^All items/ }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = page.getByRole("toolbar", { name: "Item selection" });
+  await bar.getByRole("button", { name: /^Select all/ }).click();
+  await bar.getByRole("button", { name: "Move to another exhibit…" }).click();
+  await shot(page, "from-all-items");
+  const dialog = page.getByRole("dialog", { name: /^Move/ });
+  await dialog.getByRole("textbox").fill("Another");
+  await dialog.getByRole("button", { name: /^Move/ }).click();
+  await expect.poll(async () => Object.values(await stored(page)).map((e) => e.items.length)).toEqual([0, 1]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(async () => (await stored(page))[COPY]!.items.length).toBe(1);
+});

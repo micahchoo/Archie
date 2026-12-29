@@ -2595,6 +2595,7 @@
     ontitle={(title) => editLibrary({ title })}
     onsummary={(summary) => editLibrary({ summary })}
     onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(lib.meta.exhibits.filter((e) => slugs.includes(e.slug)).map((e) => [e.id, patch])))}
+    onmoveitems={(items) => (movingItems = items)}
     onlibrarydetails={(patches, said) => details.many(allItems, patches, said)}
     ondelete={(slugs) => (deletingSlugs = slugs)}
     loadnotes={(slugs) => loadLogs(false, slugs)}
