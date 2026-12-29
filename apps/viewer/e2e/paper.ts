@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { expect, type Page } from "@playwright/test";
 
 type Matrix = [number, number, number, number, number, number];
 const times = ([a, b, c, d, e, f]: Matrix, [A, B, C, D, E, F]: Matrix): Matrix =>
@@ -37,4 +38,36 @@ export function drawnOn(pdf: Buffer): { pictures: Box[]; paths: Box[] } {
     }
   }
   return { pictures, paths };
+}
+
+/** The picture's shape, and where each mark stands on it: 0 is its left or its top, 1 its right or its bottom. */
+const onScreen = (page: Page) => page.locator(".archie-canvas").evaluate((canvas) => {
+  const picture = canvas.querySelector(".openseadragon-canvas canvas")!.getBoundingClientRect();
+  const marks = [...canvas.querySelectorAll("[id^=archie-region-]")].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: (r.left - picture.left) / picture.width, top: (r.top - picture.top) / picture.height, right: (r.right - picture.left) / picture.width, bottom: (r.bottom - picture.top) / picture.height };
+  });
+  return { shape: picture.width / picture.height, marks };
+});
+
+/** The corners of a path, as parts of the picture. A PDF counts its height from the foot of the sheet. */
+const on = (picture: Box, { x, y, w, h }: Box) => ({
+  left: (x - picture.x) / picture.w, right: (x + w - picture.x) / picture.w,
+  top: 1 - (y + h - picture.y) / picture.h, bottom: 1 - (y - picture.y) / picture.h,
+});
+
+/** Each mark stands on the same part of the picture in the PDF as on the screen. */
+export async function expectTrueOnPaper(page: Page, landscape = false) {
+  await page.waitForTimeout(600); // the camera is at rest
+  const screen = await onScreen(page);
+  expect(screen.marks.length).toBeGreaterThan(0);
+  const { pictures, paths } = drawnOn(await page.pdf({ format: "A4", landscape }));
+  const picture = pictures.reduce((a, b) => (a.w * a.h > b.w * b.h ? a : b));
+  expect(picture.w / picture.h).toBeCloseTo(screen.shape, 1);
+  expect(picture.w).toBeGreaterThan(180); // points: a third of the sheet
+  const drawn = paths.map((path) => on(picture, path));
+  for (const mark of screen.marks) {
+    const off = Math.min(...drawn.map((path) => Math.max(...(["left", "top", "right", "bottom"] as const).map((side) => Math.abs(path[side] - mark[side])))));
+    expect(off, `the nearest path to ${JSON.stringify(mark)}, as a part of the picture`).toBeLessThan(0.01);
+  }
 }

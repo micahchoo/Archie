@@ -92,6 +92,30 @@ test.describe("with fingers", () => {
   });
 });
 
+test("a link with a reading opens it, and the page scrolls past its marks", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/o/o4");
+  await page.getByRole("radio", { name: /^Studio/ }).click();
+  await expect(page).toHaveURL(/\?reading=/);
+  const target = new URL(page.url()).hash, notes = await page.locator(".note-row .words").allTextContents();
+
+  await openPage(page, `${TALL}${embed(`target="${target}"`)}${AFTER}`);
+  const chosen = page.getByRole("radio", { checked: true });
+  await expect(chosen).toHaveText(/^Studio/);
+  await expect(page.locator(".note-row .words")).toHaveText(notes);
+  const at = await ready(page), marks = await page.locator("[id^=archie-region-]").count(), top = await scrolled(page), before = await camera(page);
+  expect(marks).toBeGreaterThan(1);
+  await page.mouse.move(...at);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => scrolled(page)).toBe(top + 120);
+  await expect(hint(page)).toBeVisible();
+  expect(await camera(page)).toEqual(before);
+  await expect(chosen).toHaveText(/^Studio/);
+  await expect(page.locator("[id^=archie-region-]")).toHaveCount(marks);
+  // The page's own address has nothing of the reader's.
+  expect(new URL(page.url()).hash).toBe("");
+});
+
 const wheel = async (page: Page) => {
   const at = await ready(page), was = await zoom(page);
   await page.mouse.move(...at);
