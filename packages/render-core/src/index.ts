@@ -122,6 +122,7 @@ export * from "./model/metadata-display.js";
 // CLEAN-LIFT pure modules (spike-0001): selector geometry, URL/deep-link, IIIF resolution.
 export * from "./geometry/selector.js";
 export { readyForShapes } from "./geometry/shapes-on-demand.js";
+export { shownPart } from "./geometry/section-part.js";
 export * from "./geometry/picture-of.js";
 export * from "./geometry/geo.js";
 export * from "./geometry/marginalia.js";

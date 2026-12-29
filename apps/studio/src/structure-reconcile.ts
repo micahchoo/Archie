@@ -25,6 +25,7 @@ import {
   orderKeyBetween,
   projectSections,
   sectionKey,
+  shownPart,
   type ExhibitId,
   type ProjectedSection,
   type Section,
@@ -192,7 +193,7 @@ export function workingStructure(log: SectionLog, liveObjectIds: ReadonlySet<str
   return { sections, conflicted, tombstoned: proj.tombstoned };
 }
 
-const words = (s: Omit<Section, "id">): string => JSON.stringify([s.title, s.objectId, s.start ?? "", s.prose ?? ""]);
+const words = (s: Omit<Section, "id">): string => JSON.stringify([s.title, s.objectId, shownPart(s.start) ?? "", s.prose ?? ""]);
 const idsOf = (sections: readonly Section[]): string => JSON.stringify(sections.map((s) => s.id));
 
 /** Did the history ever show these sections in this order? */

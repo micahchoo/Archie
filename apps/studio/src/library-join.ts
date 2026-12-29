@@ -2,7 +2,7 @@
 // The rules are in docs/adr/0032-join-a-library.md; "here" is one's own library, "there" is the other one. Pure: it writes
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
-  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, stripMarkdown,
+  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
   type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
@@ -85,7 +85,7 @@ function byNote(log: AnnotationLog): Map<LogicalId, AnnotationRecord[]> {
   return notes;
 }
 const textOf = (v: AnnotationRecord) => stripMarkdown(commentTextOf(v) ?? "");
-const words = (s: { title: string; objectId: string; start?: string; prose?: string }) => JSON.stringify([s.title, s.objectId, s.start ?? "", s.prose ?? ""]);
+const words = (s: { title: string; objectId: string; start?: string; prose?: string }) => JSON.stringify([s.title, s.objectId, shownPart(s.start) ?? "", s.prose ?? ""]);
 
 // --- which exhibit is which -------------------------------------------------------------------------------------
 

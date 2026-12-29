@@ -5,6 +5,7 @@
 // back, give the first numbers again. Nothing is rounded, except the noise that a computer adds to decimals.
 import type { W3CSelector, W3CSpecificResource, W3CTarget } from "../wadm/types.js";
 import { XYWH_UNIT_RE } from "./mediafragment.js";
+import { shownPart } from "./section-part.js";
 import { attribute, less, type Pair as Point } from "./svg-grammar.js";
 import { turnPath, turnTransform } from "./turn-path.js";
 import { CONTAINER_TAGS, ELEMENT_RE, POINTS_TAGS, type ScaleOutcome } from "./rescale.js";
@@ -19,8 +20,10 @@ const turnBox = ([x, y, w, h]: Box, width: number, height: number, quarter: Quar
 
 /** Turn the box in a media fragment. A time beside it stays. Also for the part of a picture that a section shows. */
 export function turnFragment(value: string, width: number, height: number, quarter: Quarter): ScaleOutcome<string> {
+  const part = shownPart(value);
+  if (part === undefined) return { value, unscalable: "the shape cannot be read" };
   let unscalable: string | undefined;
-  const next = value.split("&").map((dimension) => {
+  const next = part.split("&").map((dimension) => {
     const d = dimension.trim();
     if (!d.startsWith("xywh=")) return dimension;
     const m = d.match(XYWH_UNIT_RE);

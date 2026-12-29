@@ -164,3 +164,18 @@ test('STU-VIEW-004 reading filter changes visible notes', async ({ page }) => {
   await reading.getByLabel('Show Filtered notes').check();
   await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Filtered note');
 });
+
+test('a section made from an outline shows that part, in Studio and to visitors', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  const plate = (await page.locator('.canvas-plate').first().boundingBox())!;
+  const at = (x: number, y: number) => [plate.x + plate.width * x, plate.y + plate.height * y] as const;
+  for (const corner of [at(0.45, 0.4), at(0.55, 0.4), at(0.55, 0.5), at(0.45, 0.4)]) await page.mouse.click(...corner);
+  await page.locator('.note-editor-region').getByRole('textbox').first().fill('Outlined');
+  await page.locator('.note-editor-region').getByRole('button', { name: 'Done' }).click();
+  await fromNote(page, 'Outlined');
+  await expect(stage(page)).toContainText('Part of the image, in the frame');
+  await expect(stage(page).locator('.view-frame > div')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.locator('archie-viewer').getByText(/^Zoom ([2-9]|\d\d)/).first()).toBeVisible({ timeout: 40_000 });
+});
