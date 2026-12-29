@@ -2,7 +2,8 @@
 // its Back is what people close a window with. A step in the history stands for each open layer: Back leaves that step, and
 // the layer closes.
 // A layer that closes by itself leaves its step, empty. The next layer or the next page takes it over, and Back passes over
-// it. To take it away at once needs `history.go`, and that stops a reload that starts near it (Chromium).
+// it. `history.go` could take it away, but at once it stops a reload that starts near it (Chromium), and later the page jumps to
+// where it was scrolled. So when Archie is the first page of the tab, one Back does nothing after a window closed.
 // One way for all browsers. CloseWatcher and `<dialog>` need no step, but only Chromium on Android gives them its Back.
 // ADR-0024, amendment of 2026-12-29, says why.
 

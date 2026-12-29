@@ -737,6 +737,9 @@
     likeAsked?.answer(null);
     onclose();
   }
+  /** A file or a folder that is being written says its end in this window only, so Back leaves it open. A publish to GitHub goes on
+   *  without the window, and "Publish library" leads back to it. */
+  const mayBack = () => menuPhase !== "working" && !exporting && !depositing;
   /** Dismiss a FINISHED wizard attempt (Done on success / Cancel on error) — unlike `close()`, this
    *  acknowledges the result so the next open recomputes a fresh entry screen (e.g. the return-visit
    *  update-confirm) instead of showing the same stale success/error screen forever. A close mid-flight —
@@ -1027,7 +1030,7 @@
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" data-scratch tabindex="-1" bind:this={dialogEl}
-    use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
+    use:scrimmed={{ onClose: close, mayBack }} onkeydown={trapFocus}>
 
     {#if (menuPhase === "start" || menuPhase === "choose") && exhibits.length === 0}
       <!-- Refuse-and-explain on a library with nothing publishable in it. `exhibits` IS the publishable

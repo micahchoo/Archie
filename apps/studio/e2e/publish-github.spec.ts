@@ -12,7 +12,7 @@ const SITE = "https://e2e-tester.github.io/rosettes/";
 test.setTimeout(90_000);
 
 /** A branch that accepts everything, with `there` at its top. The files wait until `release` is called. */
-async function fakeGitHub(page: Page, there: { path: string; type: string }[] | "refuses" | null = null) {
+async function fakeGitHub(page: Page, there: { path: string; type: string }[] | "refuses" | null = null, breaks = false) {
   const pushed: string[] = [], looked: string[] = [];
   let release!: () => void;
   const released = new Promise<void>((resolve) => { release = resolve; });
@@ -28,6 +28,7 @@ async function fakeGitHub(page: Page, there: { path: string; type: string }[] | 
     if (request.method() === "GET") return route.fulfill({ status: 404, headers, json: {} });
     if (there === "refuses") return route.fulfill({ status: 500, headers, json: {} });
     if (request.url().endsWith("/git/blobs")) await released;
+    if (breaks) return route.fulfill({ status: 403, headers, json: { message: "no" } });
     if (request.url().endsWith("/git/trees")) pushed.push(request.postData()!);
     return route.fulfill({ status: 201, headers, json: { sha, html_url: "https://github.com/e2e-tester/rosettes/commit/1" } });
   });
@@ -101,6 +102,10 @@ test("a first publish explains its three steps, and the next one needs only a to
   await expect(dialog.getByText(/Keep this tab open/)).toBeVisible();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await openPublish(page);
+  await expect(upload).toBeVisible();
+  await page.goBack();
   await expect(dialog).toHaveCount(0);
   await openPublish(page);
   await expect(upload).toBeVisible();
@@ -190,6 +195,26 @@ test("before the press, the form names what goes from the branch, and it does no
   await publish.click();
   await expect(dialog.getByRole("alert")).toBeInViewport({ timeout: 60_000 });
   await expect(dialog.getByLabel("Access token")).toHaveValue("");
+});
+
+test("a publish that fails after the browser's Back closed its window says so when the window opens again", async ({ page }) => {
+  const github = await fakeGitHub(page, null, true);
+  await ownExhibit(page);
+  const dialog = await toGitHub(page);
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/rosettes");
+  await dialog.getByLabel("Access token").fill("not-a-real-token");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  const upload = dialog.getByRole("progressbar", { name: "Uploading the files" });
+  await expect(upload).toBeVisible({ timeout: 60_000 });
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  const answered = page.waitForResponse((r) => r.url().endsWith("/git/blobs") && r.request().method() === "POST");
+  github.release();
+  await answered;
+  await openPublish(page);
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(upload).toHaveCount(0);
+  expect(github.pushed).toEqual([]);
 });
 
 /** A picture of one colour, so that a large one is a small file. */
