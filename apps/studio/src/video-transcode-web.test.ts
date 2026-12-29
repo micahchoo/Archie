@@ -165,7 +165,7 @@ const mbState: {
 };
 
 vi.mock("mediabunny", () => ({
-  ALL_FORMATS: ["mock"],
+  MATROSKA: 0, MP4: 0, MPEG_TS: 0, OGG: 0, QTFF: 0, WEBM: 0,
   BlobSource: class { constructor(public b: Blob) {} },
   BufferTarget: class { buffer: ArrayBuffer | null = null; },
   Mp4OutputFormat: class {
