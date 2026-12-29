@@ -185,6 +185,7 @@ type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal; m
 
 // What the two note imports say when nothing came of a file.
 const NONE_ADDED = "No notes were added.";
+const waitsToPlace = (n: number): string => `${n} note${n === 1 ? " waits" : "s wait"} under “To place” until you draw ${n === 1 ? "its region" : "their regions"}.`;
 /** Every version of the notes that the exhibit has: a note from a file is still that note after somebody corrected it.
  *  Not of a note that is gone, by Undo or because the author deleted it: who opens the file again asks for its notes. */
 const versionsHere = (session: Pick<UndoWire, "notes" | "entries">) => {
@@ -1354,7 +1355,7 @@ export function createIngestFlows(ctx: IngestContext) {
     if (imported > 0) parts.push(`Added ${imported} note${imported === 1 ? "" : "s"} from your CSV.`);
     else if (staged === 0 && dup + plan.skipped.length > 0) parts.push(NONE_ADDED);
     if (dup > 0) parts.push(alreadyHere(dup));
-    if (staged > 0) parts.push(`${staged} note${staged === 1 ? " waits" : "s wait"} under “To place” until you draw ${staged === 1 ? "its region" : "their regions"}.`);
+    if (staged > 0) parts.push(waitsToPlace(staged));
     if (plan.skipped.length > 0) parts.push(`Skipped ${plan.skipped.length}: ${plan.skipped.slice(0, 3).map((s) => `line ${s.row}: ${s.reason}`).join("; ")}${plan.skipped.length > 3 ? "; …" : ""}`);
     // Skipped rows, or a CSV that yielded nothing at all, are outcomes the user needs to act on — not ✓.
     ctx.setImportNote(parts.length > 0 ? parts.join(" ") : "That CSV had no notes to add.",
@@ -1372,7 +1373,7 @@ export function createIngestFlows(ctx: IngestContext) {
     let json: unknown;
     try { json = JSON.parse(await file.text()); }
     catch { ctx.setImportNote(`Couldn't read “${file.name}” — it isn't a valid notes file.`, "problem"); return; }
-    const plan = planWadmImport(json, { objectIds: new Set(ctx.objects().map((o) => o.id)) });
+    const plan = planWadmImport(json, { objects: ctx.objects() });
     const keyFor = (target: unknown, body: unknown) => `${JSON.stringify(target)}|${JSON.stringify(body)}`;
     const existing = new Set(versionsHere(session).map((e) => keyFor(e.target, e.body ?? [])));
     const targetOf = (n: (typeof plan.notes)[number]) => ({ type: "SpecificResource" as const, source: ctx.canvasIdOf(n.objectId), selector: n.selector });
@@ -1393,7 +1394,12 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     });
     if (imported > 0) ctx.bump();
-    const head = imported === 0 ? NONE_ADDED : `Added ${imported} note${imported === 1 ? "" : "s"}.`;
+    const staged = ctx.addPendingNotes(plan.pending);
+    dup += plan.pending.length - staged;
+    const head = [
+      ...(imported > 0 ? [`Added ${imported} note${imported === 1 ? "" : "s"}.`] : staged > 0 ? [] : [NONE_ADDED]),
+      ...(staged > 0 ? [waitsToPlace(staged)] : []),
+    ].join(" ");
     const dupNote = dup > 0 ? ` ${alreadyHere(dup)}` : "";
     ctx.setImportNote(plan.skipped.length > 0
       ? `${head}${dupNote} Skipped ${plan.skipped.length}: ${plan.skipped.slice(0, 3).map((s) => `#${s.index}: ${s.reason}`).join("; ")}${plan.skipped.length > 3 ? "; …" : ""}`

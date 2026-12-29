@@ -310,6 +310,20 @@ describe("the same notes from a file again", () => {
   });
 });
 
+it("a place in percent on a picture without a size waits under “To place”, and the message says so", async () => {
+  const waits: unknown[] = [];
+  const { ctx, notes, exhibits, switchTo } = makeCtx({ addPendingNotes: (all) => { const fresh = all.length - waits.length; waits.push(...all.slice(waits.length)); return fresh; } });
+  exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [{ id: "o1", source: "/m.png", label: "Item" }] } as unknown as ExhibitMeta);
+  switchTo("a");
+  const wire = createUndoWire(() => new AnnotationSession(() => asClientId("alice")), () => {});
+  Object.assign(ctx, { session: () => wire, canvasIdOf: (id: string) => `https://example.org/canvas/${id}` });
+  const put = () => createIngestFlows(ctx).importNotesWadm(new File([JSON.stringify({ type: "Annotation", body: "a note", target: "https://example.org/canvas/o1#xywh=percent:1,2,3,4" })], "n.json"));
+  await put();
+  expect([waits, notes.at(-1)]).toEqual([[{ objectId: "o1", comment: "a note", tags: [] }], "1 note waits under “To place” until you draw its region."]);
+  await put();
+  expect([waits.length, notes.at(-1)]).toEqual([1, "No notes were added. 1 is already here."]);
+});
+
 describe("notes from a file for a picture that was turned here (ADR-0033)", () => {
   const start = (kind: "csv" | "wadm", answer: () => boolean = () => true) => {
     const asked: [readonly string[], number][] = [], waits: unknown[] = [];

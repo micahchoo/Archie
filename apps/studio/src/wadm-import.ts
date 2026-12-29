@@ -13,6 +13,8 @@
 // trailing `/canvas/<objectId>` segment when this exhibit has that object; rows that don't match
 // skip (never silently misplace someone's scholarship).
 import { idOf } from "./iiif-import.js";
+import type { CsvPendingNote } from "./csv-import.js";
+import { parseMediaFragment } from "@render/core";
 
 export type ImportedSelector =
   | { type: "FragmentSelector"; conformsTo: "http://www.w3.org/TR/media-frags/"; value: string }
@@ -32,6 +34,8 @@ export interface WadmNotePlan {
 
 export interface WadmImportPlan {
   notes: WadmNotePlan[];
+  /** Notes whose place cannot be worked out here: the person draws it. */
+  pending: CsvPendingNote[];
   skipped: { index: number; reason: string }[];
 }
 
@@ -103,22 +107,23 @@ export function sanitizeBodies(raw: unknown[]): ImportedBody[] {
     .map((b) => ({ type: "TextualBody" as const, value: b["value"] as string, purpose: b["purpose"] === "tagging" ? ("tagging" as const) : ("commenting" as const) }));
 }
 
-export function planWadmImport(json: unknown, ctx: { objectIds: Set<string> }): WadmImportPlan {
+export function planWadmImport(json: unknown, ctx: { objects: readonly { id: string; mediaType?: string; width?: number; height?: number }[] }): WadmImportPlan {
   if (isLegacyAnnotationList(json)) {
-    return { notes: [], skipped: [{ index: 0, reason: "This file uses an older annotation format Archie can't read yet. Re-export it as W3C Web Annotation (for example, from Mirador) and try again." }] };
+    return { notes: [], pending: [], skipped: [{ index: 0, reason: "This file uses an older annotation format Archie can't read yet. Re-export it as W3C Web Annotation (for example, from Mirador) and try again." }] };
   }
   const annos = annotationsIn(json);
   if (annos.length === 0) {
-    return { notes: [], skipped: [{ index: 0, reason: "No notes found in that file. Archie reads a W3C Web Annotation file (a single note or a list)." }] };
+    return { notes: [], pending: [], skipped: [{ index: 0, reason: "No notes found in that file. Archie reads a W3C Web Annotation file (a single note or a list)." }] };
   }
-  const notes: WadmNotePlan[] = [];
+  const notes: WadmNotePlan[] = [], pending: CsvPendingNote[] = [];
   const skipped: WadmImportPlan["skipped"] = [];
   for (let i = 0; i < annos.length; i++) {
     const a = annos[i]!;
     const target = a["target"] as Json | string | undefined;
     const source = typeof target === "string" ? target.split("#")[0] : sourceRef(target?.["source"]);
     const objectId = canvasObjectId(source);
-    if (!objectId || !ctx.objectIds.has(objectId)) {
+    const item = ctx.objects.find((o) => o.id === objectId);
+    if (!objectId || !item) {
       skipped.push({ index: i + 1, reason: "Points to media that isn't in this exhibit." });
       continue;
     }
@@ -130,7 +135,19 @@ export function planWadmImport(json: unknown, ctx: { objectIds: Set<string> }): 
     if ("err" in sel) { skipped.push({ index: i + 1, reason: sel.err }); continue; }
     const body = sanitizeBodies(asArray(a["body"]));
     if (body.length === 0) { skipped.push({ index: i + 1, reason: "no usable note text" }); continue; }
-    notes.push({ objectId, selector: sel.ok, body });
+    const selector = sel.ok, { box, unit } = parseMediaFragment(selector.value);
+    // Media Fragments URI 1.0 (4.2.2) counts percent from the size of the picture. The canvas draws only pixels; a film keeps it.
+    if (box && unit === "percent" && !item.mediaType) {
+      const { width, height } = item;
+      if (!width || !height) {
+        const words = (purpose: string) => body.filter((b) => b.purpose === purpose).map((b) => b.value), tags = words("tagging");
+        pending.push({ objectId, comment: words("commenting").join("\n\n") || tags.join(", "), tags });
+        continue;
+      }
+      const px = (percent: number, of: number) => Math.round(percent * of) / 100;
+      selector.value = `xywh=pixel:${px(box.x, width)},${px(box.y, height)},${px(box.w, width)},${px(box.h, height)}`;
+    }
+    notes.push({ objectId, selector, body });
   }
-  return { notes, skipped };
+  return { notes, pending, skipped };
 }

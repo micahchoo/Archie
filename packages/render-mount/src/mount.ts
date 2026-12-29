@@ -324,10 +324,11 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
         return false;
       });
       foreign.clear();
-      const shown = ok.map((a) => {
+      const shown = ok.flatMap((a) => {
         const form = forEngine(a);
-        if (form !== a && a.id !== undefined) foreign.set(a.id, (a as W3CImageAnnotation).target);
-        return form;
+        if (!form) console.warn(`[@render/mount] the place of note ${String(a.id)} cannot be drawn — the note is only in the list`, a);
+        else if (form !== a && a.id !== undefined) foreign.set(a.id, (a as W3CImageAnnotation).target);
+        return form ?? [];
       });
       // The MountSurface contract takes W3CAnnotation[]; the OSD annotator's external model is
       // W3CImageAnnotation. setAnnotations accepts Partial<E>[] (replace mode) — a WADM record that

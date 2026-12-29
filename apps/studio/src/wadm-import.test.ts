@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { annotationsIn, canvasObjectId, planWadmImport, sanitizeSelector, sourceRef } from "./wadm-import.js";
 
-const CTX = { objectIds: new Set(["o1", "o2"]) };
+const CTX = { objects: [{ id: "o1", width: 400, height: 300 }, { id: "o2" }, { id: "film", mediaType: "video", width: 640, height: 360 }] };
 const anno = (source: string, over: Record<string, unknown> = {}) => ({
   id: "https://elsewhere.org/anno/1",
   type: "Annotation",
@@ -49,6 +49,24 @@ describe("planWadmImport", () => {
       selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: "xywh=pixel:1,2,3,4" },
       body: [{ type: "TextualBody", value: "a note", purpose: "commenting" }],
     }]);
+  });
+  describe("a place in percent (Media Fragments URI 1.0, 4.2.2)", () => {
+    const at = (id: string, value: string, over = {}) => anno("", { target: `https://pub.org/lib/canvas/${id}#${value}`, ...over });
+    it("is in pixels of the picture, because the canvas draws only those", () => {
+      const plan = planWadmImport([at("o1", "xywh=percent:25,10,12.5,33.333"), at("o1", "xywh=percent:0,0,100,100")], CTX);
+      expect(plan.notes.map((n) => n.selector.value)).toEqual(["xywh=pixel:100,30,50,100", "xywh=pixel:0,0,400,300"]);
+      expect([plan.pending, plan.skipped]).toEqual([[], []]);
+    });
+    it("stays in percent on a film, where Archie writes it so too", () => {
+      expect(planWadmImport([at("film", "xywh=percent:25,10,50,50")], CTX).notes[0]!.selector.value).toBe("xywh=percent:25,10,50,50");
+    });
+    it("waits for the person when the size of the picture is not known, with its words and tags", () => {
+      const body = [{ type: "TextualBody", value: "a note" }, { type: "TextualBody", value: "more" }, { type: "TextualBody", value: "seal", purpose: "tagging" }];
+      const plan = planWadmImport([at("o2", "xywh=percent:25,10,50,50", { body }), at("o2", "xywh=1,2,3,4")], CTX);
+      expect(plan.pending).toEqual([{ objectId: "o2", comment: "a note\n\nmore", tags: ["seal"] }]);
+      expect(plan.notes).toHaveLength(1);
+      expect(plan.skipped).toEqual([]);
+    });
   });
   it("skips annotations whose canvas doesn't match an object here — never misplace scholarship", () => {
     const plan = planWadmImport([anno("https://pub.org/lib/canvas/o9")], CTX);
