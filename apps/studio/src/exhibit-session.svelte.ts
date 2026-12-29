@@ -88,6 +88,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       running += 1;
       // All of it in the job, because Try again runs only the job, also when another exhibit is open by then.
       const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", async () => {
+        if (sess === s.session && log.every((r) => stored.has(r))) return; // the store had them since (`isStoredAnyway`)
         await sess.save(dir, { baseUrl: deps.baseUrl });
         if (sess === s.session) stored = new Set(log);
         unparkNotes(currentSlug, new Set(log.map((r) => r.rev)));
