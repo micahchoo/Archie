@@ -51,7 +51,8 @@ import { logFromPages, presentLog } from "./present-log.js";
 import { thumbFileName } from "./thumb-name.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
-import { OwnFiles, OWN_LIST_FILE, asDiskCompares } from "./own-files.js";
+import { OwnFiles, asDiskCompares } from "./own-files.js";
+import { OWN_LIST_FILE } from "./own-list-names.js";
 import { FIXITY_MANIFEST_NAME, formatFixityManifest, mergeFixity, parseFixityManifest, type FixityEntry } from "./fixity.js";
 
 export interface PublishOptions {

@@ -14,6 +14,7 @@
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
 import { listChildren } from "../fs/flat-paths.js";
 import { lastBytes } from "../fs/lazy-file.js";
+import { NEW_LIST_FILE, OWN_LIST_FILE } from "./own-list-names.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { dziPyramid, DZI_OVERLAP, DZI_TILE_SIZE, tileExt } from "../geometry/dzi.js";
 import type { DziTileSource } from "../iiif/resolve.js";
@@ -27,10 +28,6 @@ import { SEARCH_FILE, isOwnSearchFile } from "./search-file.js";
 import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, isOwnNotFoundPage } from "./static-pages.js";
 import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 
-/** At the top of each tree. In a website it is public, so it has only the names of files that are public there too. */
-export const OWN_LIST_FILE = "archie-files.json";
-/** Beside it while a write runs, and after a write that stopped. */
-export const NEW_LIST_FILE = "archie-files-new.json";
 const MARKER = "archie.json", CITATION = "CITATION.cff", FIXITY = "manifest-sha256.txt";
 /** Everything Archie writes at the top of a site, besides a folder for each exhibit. */
 export const SITE_ENTRIES: ReadonlySet<string> = new Set([
