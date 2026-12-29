@@ -39,8 +39,11 @@ export async function readerFonts(read: Read): Promise<Map<string, string | Arra
 /** Every file that such declarations stand for. */
 export const readerFontFiles = (css: string): string[] => [...filesOf(facesOf(css)), ...LICENCES];
 
+/** The rules that call the stand-ins of the device, for Firefox. They mark the page, so only a page of Archie has them. */
+const callsOf = (css: string): string[] => css.replace(/\/\*[^]*?\*\//g, "").match(/^(?:html|body)::[^{]*\{[^}]*\}/gm) ?? [];
+
 /** The declarations inside viewer.html, one level above the fonts. */
-export const fontsForPage = (css: string): string => facesOf(css).join("").replaceAll("url(./", `url(./${TREE_VIEWER_DIR}/`);
+export const fontsForPage = (css: string): string => [...facesOf(css), ...callsOf(css)].join("").replaceAll("url(./", `url(./${TREE_VIEWER_DIR}/`);
 
 /** Declarations that hold their fonts, for a page that is one file: only the upright Latin faces, or it would grow by
  *  0.8 MB. Other letters are then in the visitor's own font, and the browser slants the upright ones for italics. The
