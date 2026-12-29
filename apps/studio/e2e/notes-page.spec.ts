@@ -36,7 +36,7 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
   await expect(rows(page).filter({ hasText: /opening leaf/i })).toHaveCount(1);
   await search(page).fill('"opening leaf"'); // as it stands
   await expect(rows(page)).toHaveCount(1);
-  const row = rows(page).first(), text = await row.locator(".text").innerText(), item = await row.locator(".item").innerText();
+  const row = rows(page).first(), text = (await row.locator(".text").textContent())!, item = (await row.locator(".item").textContent())!;
   await row.click();
   await expect(page).toHaveURL(new RegExp(`#/${COPY}/o/`));
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue(item);
