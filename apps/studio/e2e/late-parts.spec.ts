@@ -1,6 +1,7 @@
 // The parts of Studio that load after the start, when the connection is gone (missing-part.svelte.ts). The start's own two,
 // the examples and the change of old ids, are in src/library-boot.test.ts.
 import { expect, test, type Page } from "@playwright/test";
+import { openLocalArticle } from "./local-article.js";
 import { keepExample, toPage } from "./exhibit-pages.js";
 import { passageOf } from "./narrative-page.js";
 
@@ -32,6 +33,35 @@ for (const file of ["cmdk-entry.ts", "CmdK.svelte"]) {
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 }
+
+test("the words of a note are there after that reload, also when Cite and Reload came right after the last letter", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await openLocalArticle(page);
+  await page.route("**/src/cmdk-entry.ts*", (route) => route.abort());
+  await page.reload();
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  const text = page.locator(".note-editor-region").getByRole("textbox").first();
+  await text.click();
+  await page.keyboard.type("Known from the letter");
+  const loaded = page.waitForEvent("load");
+  // In one task from the last letter to Reload: faster than any save on a timer.
+  const pressed = await text.evaluate(async (el: HTMLTextAreaElement) => {
+    el.setRangeText("s", el.value.length, el.value.length, "end");
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, data: "s", inputType: "insertText" }));
+    const from = performance.now();
+    el.setSelectionRange(15, 22);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, bubbles: true, cancelable: true }));
+    const reload = () => [...document.querySelectorAll<HTMLElement>("[role=alert] button")].find((b) => b.textContent?.trim() === "Reload");
+    while (!reload()) await new Promise((resolve) => setTimeout(resolve, 5));
+    const kept = el.value.slice(el.selectionStart, el.selectionEnd), took = performance.now() - from;
+    setTimeout(() => reload()!.click());
+    return { kept, took };
+  });
+  expect(pressed.kept).toBe("letters");
+  expect(pressed.took).toBeLessThan(500);
+  await loaded;
+  await expect(page.getByText("Known from the letters").first()).toBeVisible({ timeout: 15_000 });
+});
 
 test("Keep a copy needs nothing more from the network: the work in an example is not lost with the connection", async ({ page }) => {
   await page.goto("/studio/#/voynich-reading/about");
