@@ -8,6 +8,9 @@ import type { PictureTurns, TurnHereDeps } from "./turn-picture.js";
 /** What the turns of a page leave for the next start. */
 export const TURNING_FILE = "turning.json";
 
+/** For the person, when a start cannot end a turn. */
+export const TURN_STUCK = "Archie was closed while it turned a picture, and it couldn't store the rest of that. Your library was not opened, because notes would stand in the wrong place. Nothing is lost. Free some space on this device, then reload to try again.";
+
 /** The turns in the file that have not ended. One that is torn was not complete, so nothing of its turn was stored. */
 export async function openTurns(project: FsDirectory): Promise<{ slug: string; id: string }[]> {
   const all = await readRecord<{ slug: string; id: string; done?: true }[]>(project, TURNING_FILE);
@@ -39,15 +42,15 @@ export function turnsOnDemand(deps: TurnHereDeps) {
     idle: async (): Promise<void> => { await (await made?.catch(() => null))?.idle(); },
     forget: (): void => { void made?.then((m) => m.forget(), () => {}); },
     /** At a start, in the tab that may write, after the parked notes are back and before an exhibit opens. Resolves to the
-     *  exhibits that changed, for a linked folder. */
-    finish: async (): Promise<string[]> => {
+     *  exhibits that changed, for a linked folder, and to whether one is still in the middle: then the library must not be shown. */
+    finish: async (): Promise<{ changed: string[]; stuck: boolean }> => {
       try {
         const project = await stored();
         // A move ends first (finishMoves). It takes this file along; while it cannot end, a turn would find half of its notes.
-        if (project && await readMoving(project) !== null) return [];
+        if (project && await readMoving(project) !== null) return { changed: [], stuck: (await openTurns(project)).length > 0 };
         if (project && await readRecord(project, TURNING_FILE) !== null) return await (await import("./turn-picture.js")).finishTurns(deps);
-      } catch (e) { console.error("[turn] an earlier turn could not be looked at; the next start tries again", e); }
-      return [];
+      } catch (e) { console.error("[turn] an earlier turn could not be looked at; the next start tries again", e); return { changed: [], stuck: true }; }
+      return { changed: [], stuck: false };
     },
   };
 }

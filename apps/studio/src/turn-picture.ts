@@ -3,8 +3,12 @@
 // Three stores change: library.json, the notes of the exhibit, and its section history. A page can go between any two of
 // their writes, and a turned picture under notes that are not turned is worse than either state. So the new files are
 // written first, where nothing names them; then one file, `turning.json`, says all that is to change; then the stores
-// follow. While it says so, the next start finishes what this page did not (`finishTurns`). Before that file is complete,
-// all is as it was; after it, all is turned.
+// follow, library.json as the last one. While it says so, the next start finishes what this page did not (`finishTurns`).
+// Before that file is complete, all is as it was; after it, all is turned.
+//
+// Or all goes back, when the device has no room for the rest. As long as library.json names the picture from before, the
+// new one is what makes the room for that. So it goes first, and a start that does not find it goes the same way back.
+// Prior art: a move that finds no room removes what it made (move-content.ts).
 //
 // Where something is, is not what the author wrote. So a turn changes the places in every version of a note and of a
 // section, old and deleted ones too, and makes no new version (ADR-0033).
@@ -28,13 +32,13 @@ import { structureRevlogEnabled } from "./feature-flags.js";
 import { openLibraryId } from "./open-library.js";
 import { THUMB_DIM, TURNED_QUALITY } from "./picture-canvas.js";
 import { residentProjectDir } from "./resident-store.js";
-import { enqueueSave, holdSaves } from "./save-queue.svelte.js";
-import { openExhibitAnnotationsDir, removeOwnMedia, type ObjectMeta } from "./store.js";
+import { enqueueSave, failedKeys, forgetFailedSaves, holdSaves, mayPersist } from "./save-queue.svelte.js";
+import { openExhibitAnnotationsDir, readLibraryText, removeOwnMedia, type LibraryMeta, type ObjectMeta } from "./store.js";
 import type { StructureSession } from "./structure-session.svelte.js";
 import { readMoving } from "./stopped-move.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
 import { loadNotes } from "./stored-notes.js";
-import { rememberTurn } from "./turned-places.js";
+import { rememberTurn, type Turn } from "./turned-places.js";
 import type { Act } from "./undo-line.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 
@@ -47,7 +51,7 @@ export const canTurn = (item: Pick<ObjectMeta, "source" | "mediaType" | "tileSou
 export interface TurnDeps {
   baseUrl: string;
   author: () => ClientId;
-  lib: Pick<LibraryStore, "meta" | "unsaved" | "patchExhibit" | "setObjects">;
+  lib: Pick<LibraryStore, "meta" | "unsaved" | "patchExhibit" | "setObjects" | "parkUnsaved">;
   structure: Pick<StructureSession, "ensureLoaded" | "change" | "openLog" | "flush">;
 }
 export interface TurnHereDeps extends TurnDeps {
@@ -77,16 +81,20 @@ function withPicture(object: ObjectMeta, picture: Picture): ObjectMeta {
   return { ...rest, ...picture };
 }
 
+/** The place of each version of a note, and the part that each version of a section shows. By `rev`, so that to do it
+ *  again changes nothing. */
+interface Places {
+  places: Record<string, W3CTarget>;
+  starts: Record<string, string>;
+}
 /** All of one turn, for the start that has to finish it. */
-interface Turning {
+interface Turning extends Places {
   slug: string;
   id: string;
   from: Picture;
   to: Picture;
-  /** The place of each version of a note, and the part that each version of a section shows, after the turn. By `rev`, so
-   *  that to do it again changes nothing. */
-  places: Record<string, W3CTarget>;
-  starts: Record<string, string>;
+  /** Before the turn. `places` and `starts` are after it. */
+  was: Places;
   /** The same for the sections in library.json, by section. */
   sections: Record<string, [was: string, is: string]>;
   /** All of it is stored. The record stays, because the next start removes the picture that nothing shows any more. */
@@ -94,9 +102,14 @@ interface Turning {
 }
 const isTurning = (v: unknown): v is Turning => {
   const t = v as Turning | null;
-  return typeof t?.slug === "string" && typeof t.id === "string" && typeof t.from?.source === "string" && typeof t.to?.source === "string" && [t.places, t.starts, t.sections].every((o) => o && typeof o === "object");
+  return typeof t?.slug === "string" && typeof t.id === "string" && typeof t.from?.source === "string" && typeof t.to?.source === "string" && [t.places, t.starts, t.sections, t.was?.places, t.was?.starts].every((o) => o && typeof o === "object");
 };
 
+/** The same turn, the other way. */
+const back = (t: Turning): Turning => ({
+  ...t, from: t.to, to: t.from, places: t.was.places, starts: t.was.starts, was: { places: t.places, starts: t.starts },
+  sections: Object.fromEntries(Object.entries(t.sections).map(([id, [was, is]]) => [id, [is, was]])),
+});
 const placeIn = ({ places }: Turning) => (r: AnnotationRecord): W3CTarget => places[r.rev] ?? r.target;
 const startIn = ({ starts }: Turning) => (log: SectionLog): SectionLog | null =>
   (log.some((s) => starts[s.rev] !== undefined && starts[s.rev] !== s.start) ? log.map((s) => (starts[s.rev] === undefined ? s : { ...s, start: starts[s.rev]! })) : null);
@@ -105,6 +118,7 @@ const turnedSections = (all: readonly Section[] | undefined, id: string, section
 
 const NOT_READ = "Archie couldn't read this picture, so it was not turned.";
 const NOT_STORED = "The picture was not turned, because it couldn't be stored. Free some space on this device, then try again.";
+const NOT_UNDONE = "The picture was not turned back, because it couldn't be stored. Free some space on this device, then turn it with the buttons.";
 const UNFINISHED = "An earlier turn in this exhibit is not finished. Reload the page, then try again.";
 const MOVING = "An earlier move in this library is not finished, so the picture was not turned. Reload the page, then try again.";
 const UNREAD = "Some notes or sections of this exhibit can't be read, so the picture was not turned: they would stay in the wrong place.";
@@ -148,15 +162,15 @@ export function createPictureTurns(deps: TurnHereDeps) {
     await deps.session.save(it.slug);
     const written = await deps.structure.flush(it.slug).then(() => true, () => false);
     if (!listed || !written || deps.session.dirty) return false;
-    Object.assign(it, { done: true, places: {}, starts: {}, sections: {} });
+    Object.assign(it, { done: true, places: {}, starts: {}, sections: {}, was: { places: {}, starts: {} } });
     open = null;
     await tell(library, told!.all); // when this fails, the next turn writes it along, and the next start has nothing to change
     return true;
   }
 
   /** What has to change with the picture, or why it cannot. */
-  function plan(slug: string, id: string, width: number, height: number, quarter: Quarter): Pick<Turning, "places" | "starts" | "sections"> | string {
-    const canvas = canvasIdFor(deps.baseUrl, slug, id), places: Turning["places"] = {}, starts: Turning["starts"] = {}, sections: Turning["sections"] = {};
+  function plan(slug: string, id: string, width: number, height: number, quarter: Quarter): Pick<Turning, "places" | "starts" | "sections" | "was"> | string {
+    const canvas = canvasIdFor(deps.baseUrl, slug, id), places: Turning["places"] = {}, starts: Turning["starts"] = {}, sections: Turning["sections"] = {}, was: Places = { places: {}, starts: {} };
     const { session } = deps.session, no = (what: string) => `The picture was not turned: Archie can't turn ${what}. To turn the picture, add it again as a new item. The notes stay with this one.`;
     if (session.loadCorruption.length > 0) return UNREAD;
     const ofId = new Map<LogicalId, string>(session.notes().map((r) => [r.logicalId, wordsOf(r)]));
@@ -167,7 +181,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
         const isNow = session.conflictHeads(r.logicalId).includes(r), said = `“${ofId.get(r.logicalId) ?? wordsOf(r)}”`;
         return no(ofId.has(r.logicalId) ? `the shape ${isNow ? "of" : "in an earlier version of"} the note ${said}` : `the shape of the deleted note ${said}`);
       }
-      if (value !== r.target) places[r.rev] = value;
+      if (value !== r.target) { places[r.rev] = value; was.places[r.rev] = r.target; }
     }
     const all = exhibitOf(slug)?.sections ?? [], log = deps.structure.openLog(slug);
     if (!log && structureRevlogEnabled() && all.length > 0) return UNREAD;
@@ -176,20 +190,65 @@ export function createPictureTurns(deps: TurnHereDeps) {
       const { value, unscalable } = turnFragment(s.start, width, height, quarter);
       if (unscalable !== undefined) return no(`the part that ${"rev" in s && !all.some((now) => now.start === s.start) ? "an earlier version of " : ""}the section “${s.title}” shows`);
       if (value === s.start) continue;
-      if ("rev" in s) starts[s.rev] = value; else sections[s.id] = [s.start, value];
+      if ("rev" in s) { starts[s.rev] = value; was.starts[s.rev] = s.start; } else sections[s.id] = [s.start, value];
     }
-    return { places, starts, sections };
+    return { places, starts, sections, was };
+  }
+
+  /** The place of a note, and the part of a section, on the picture after a turn. */
+  function turnOf(slug: string, id: string, { width, height }: { width: number; height: number }, quarter: Quarter): Turn {
+    const canvas = canvasIdFor(deps.baseUrl, slug, id);
+    return {
+      note: (n) => {
+        const target = isOn(n, canvas) ? turnTarget(n.target, width, height, quarter).value : n.target;
+        return target === n.target ? n : { ...n, target };
+      },
+      section: (s) => (s.objectId === id && s.start !== undefined ? { ...s, start: turnFragment(s.start, width, height, quarter).value } : s),
+    };
+  }
+  /** Store the notes and the history of the sections. False: this device did not take them. */
+  async function storePlaces(slug: string): Promise<boolean> {
+    await deps.session.save(slug);
+    const written = await deps.structure.flush(slug).then(() => true, () => false);
+    return written && !failedKeys().includes(`ann:${slug}`);
+  }
+  /** The turn found no room: all is as it was, on the screen at once, and then in the store. Nothing may write library.json
+   *  until this has ended. Resolves when the notes are stored; `listed` is the save of the library after it. */
+  async function takeBack(it: Turning, undo: Turn): Promise<{ listed: Promise<boolean> }> {
+    const { slug, id } = it, to = back(it), partIn = startIn(to);
+    const did = await holdSaves([`ann:${slug}`, `structure:${slug}`], async () => {
+      rememberTurn(undo);
+      // What was made in the meantime stands on the turned picture, and the record does not know it.
+      deps.wire.relocate((n) => to.places[n.rev] ?? undo.note(n).target);
+      deps.structure.change(slug, (log) => {
+        const next = (partIn(log) ?? log).map((s) => (to.starts[s.rev] === undefined ? undo.section(s) : s));
+        return next.some((s, i) => s.start !== log[i]!.start) ? next : null;
+      });
+      const { sections = [], objects } = exhibitOf(slug)!, known = turnedSections(sections, id, to.sections);
+      if (sections.some((s) => s.objectId === id)) deps.lib.patchExhibit(slug, { sections: known.map((s, i) => (s === sections[i] ? undo.section(s) : s)) });
+      const listed = deps.lib.setObjects(slug, objects.map((o) => (o.id === id ? withPicture(o, to.to) : o)));
+      deps.fileGone(slug, id, to.from.source.slice(ASSET_PREFIX.length));
+      Object.assign(it, to); // for `settle`
+      // It makes the room for the notes that have to be written again.
+      if (await storedSource(slug, id) === to.to.source) await removeFiles(slug, id, [to.from], deps.lib.meta, "");
+      forgetFailedSaves(slug);
+      return { listed };
+    });
+    await storePlaces(slug); // when also this fails, the save status says it, and the next start does it
+    return did;
   }
 
   /** Give the item its other picture, whose file is stored, and turn all that is on it. Null, or why it did not. */
   async function put(slug: string, id: string, to: Picture, quarter: Quarter, size: { width: number; height: number }): Promise<string | null> {
     if (!(await settle())) return WAITS;
-    const library = openLibraryId(), all = await toldHere(), canvas = canvasIdFor(deps.baseUrl, slug, id);
+    const library = openLibraryId(), all = await toldHere();
     if (all.some((t) => !t.done && t.slug === slug)) return UNFINISHED;
     const was = itemOf(slug, id)?.source;
+    const turn = turnOf(slug, id, size, quarter), undo = turnOf(slug, id, { width: size.height, height: size.width }, quarter === 1 ? -1 : 1);
+    type Did = { it: Turning; listed: Promise<boolean> };
     // No save runs meanwhile, so what is stored is what the record says until all of it is on the screen.
-    const did = await holdSaves(["library-meta", `ann:${slug}`, `structure:${slug}`], async (): Promise<{ listed: Promise<unknown> } | string> => {
-      const back = async (why: string) => {
+    const show = () => holdSaves([`ann:${slug}`, `structure:${slug}`], async (): Promise<Did | string> => {
+      const stop = async (why: string) => {
         // On a full device only a removal works. The file then does not name the pictures of earlier turns, and “Free space” finds those.
         if (!(await tell(library, all)) && !(await tell(library, []))) throw new Error("the record of a turn that was not made could not be removed");
         return why;
@@ -200,34 +259,39 @@ export function createPictureTurns(deps: TurnHereDeps) {
       for (let tries = 0; tries < 5; tries++) {
         const exhibit = exhibitOf(slug), object = itemOf(slug, id);
         const planned = exhibit && object && object.source === was && deps.session.openSlug === slug && openLibraryId() === library ? plan(slug, id, size.width, size.height, quarter) : NOT_READ;
-        if (typeof planned === "string") return it ? back(planned) : planned;
+        if (typeof planned === "string") return it ? stop(planned) : planned;
         const now: Turning = { slug, id, from: pictureOf(object!), to, ...planned };
         if (!it || JSON.stringify(now) !== JSON.stringify(it)) { // at first, and after an edit while the record was written
           it = now;
-          if (!(await tell(library, [...all, it]))) return back(NOT_STORED);
+          if (!(await tell(library, [...all, it]))) return stop(NOT_STORED);
           continue;
         }
         all.push(open = it);
         // From here nothing waits until all of it is on the screen, so no edit comes in between.
-        rememberTurn({
-          note: (n) => {
-            const target = isOn(n, canvas) ? turnTarget(n.target, size.width, size.height, quarter).value : n.target;
-            return target === n.target ? n : { ...n, target };
-          },
-          section: (s) => (s.objectId === id && s.start !== undefined ? { ...s, start: turnFragment(s.start, size.width, size.height, quarter).value } : s),
-        });
+        rememberTurn(turn);
         deps.wire.relocate(placeIn(it));
         deps.structure.change(slug, startIn(it));
         if (Object.keys(it.sections).length > 0) deps.lib.patchExhibit(slug, { sections: turnedSections(exhibit!.sections, id, it.sections) });
         const listed = deps.lib.setObjects(slug, exhibitOf(slug)!.objects.map((o) => (o.id === id ? withPicture(o, to) : o)));
         deps.fileGone(slug, id, it.from.source.slice(ASSET_PREFIX.length));
-        return { listed }; // not awaited here: that save waits for this
+        return { it, listed }; // not awaited here: that save waits for this
       }
-      return back(WAITS);
+      return stop(WAITS);
+    });
+    // And library.json waits for the rest, because until it changes all can go back.
+    const did = await holdSaves(["library-meta"], async () => {
+      const shown = await show();
+      if (typeof shown === "string" || await storePlaces(slug) || !mayPersist()) return shown;
+      return { ...shown, ...await takeBack(shown.it, undo), isBack: true };
     });
     if (typeof did === "string") return did;
-    await did.listed;
+    let isBack = "isBack" in did;
+    if (!(await did.listed) && !isBack && mayPersist()) {
+      isBack = true;
+      await (await holdSaves(["library-meta"], () => takeBack(did.it, undo))).listed;
+    }
     await settle(); // what is not stored is told by the save status, and the next start finishes it
+    if (isBack) return NOT_STORED;
     const name = to.source.slice(ASSET_PREFIX.length);
     const plate = await readThumbUrl(slug, name).catch(() => null) ?? await readAssetBlob(slug, name).then((b) => b && URL.createObjectURL(b), () => null);
     if (plate) deps.setPlate(id, plate);
@@ -305,13 +369,15 @@ export function createPictureTurns(deps: TurnHereDeps) {
         return why;
       }
       const label = object.label || "Untitled";
+      let isOver = false;
       deps.offerUndo({
-        message: () => (deps.session.openSlug === slug && itemOf(slug, id)?.source === to.source ? `Turned “${label}” to the ${quarter === 1 ? "right" : "left"}.` : null),
+        message: () => (!isOver && deps.session.openSlug === slug && itemOf(slug, id)?.source === to.source ? `Turned “${label}” to the ${quarter === 1 ? "right" : "left"}.` : null),
         undo: () => inTurn(async () => {
-          if (itemOf(slug, id)?.source !== to.source) return false;
+          if (isOver || itemOf(slug, id)?.source !== to.source) return false;
           const no = await put(slug, id, from, quarter === 1 ? -1 : 1, { width: to.width!, height: to.height! })
             .catch((e: unknown) => { console.error("[turn] it could not be taken back", e); return "That did not work. Reload the page, then try again."; });
-          if (no !== null) deps.tell(no);
+          isOver = no === NOT_STORED; // that took away the picture of before, to make room
+          if (no !== null) deps.tell(isOver ? NOT_UNDONE : no);
           return no === null;
         }),
       });
@@ -336,12 +402,19 @@ async function removeFiles(slug: string, id: string, pictures: readonly Picture[
   await removeOwnMedia([{ id: "", slug, title: "", objects }]);
 }
 
+/** The picture that library.json names for an item, or null. */
+async function storedSource(slug: string, id: string): Promise<string | null> {
+  const project = await residentProjectDir(false), text = project && await readLibraryText(project);
+  const meta = text ? JSON.parse(text) as LibraryMeta : null;
+  return meta?.exhibits.find((e) => e.slug === slug)?.objects.find((o) => o.id === id)?.source ?? null;
+}
+
 /** At a start, before an exhibit opens, and in the tab that may write: finish the turns that an earlier page began, and
  *  remove the pictures that nothing shows any more, because their Undo went with that page. Resolves to the exhibits that
- *  changed, for a linked folder. */
-export async function finishTurns(deps: TurnDeps): Promise<string[]> {
+ *  changed, for a linked folder. `stuck`: a picture and its notes are not of one turn, so the library must not be shown. */
+export async function finishTurns(deps: TurnDeps): Promise<{ changed: string[]; stuck: boolean }> {
   const project = await residentProjectDir(false);
-  if (!project) return [];
+  if (!project) return { changed: [], stuck: false };
   const left: Turning[] = [], changed: string[] = [];
   for (const it of await turnsIn(project)) {
     try {
@@ -354,34 +427,55 @@ export async function finishTurns(deps: TurnDeps): Promise<string[]> {
       left.push(it);
     }
   }
-  await writeRecord(project, TURNING_FILE, left.length > 0 ? left : null);
-  return changed;
+  const stuck = left.some((it) => !it.done);
+  // With all of it stored, a record that stays changes nothing at the next start.
+  await writeRecord(project, TURNING_FILE, left.length > 0 ? left : null).catch((e: unknown) => console.error("[turn] the record could not be written again", e));
+  return { changed, stuck };
 }
 /** What the file says. One that is torn was not complete, so nothing of its turn was stored. */
 async function turnsIn(project: FsDirectory | null): Promise<Turning[]> {
   const all = project && await readRecord<unknown>(project, TURNING_FILE);
   return Array.isArray(all) ? all.filter(isTurning) : [];
 }
-/** Returns the notes of the exhibit as text. */
-async function finish(it: Turning, { baseUrl, author, lib, structure }: TurnDeps): Promise<string> {
-  const exhibit = lib.meta.exhibits.find((e) => e.slug === it.slug), object = exhibit?.objects.find((o) => o.id === it.id);
-  if (!exhibit) return "";
-  const dir = await openExhibitAnnotationsDir(it.slug);
+/** Bring one turn to one of its two ends. Returns the notes of the exhibit as text. */
+async function finish(it: Turning, deps: TurnDeps): Promise<string> {
+  const { slug, id } = it, itemNow = () => deps.lib.meta.exhibits.find((e) => e.slug === slug)?.objects.find((o) => o.id === id);
+  if (!deps.lib.meta.exhibits.some((e) => e.slug === slug)) return "";
+  const object = itemNow();
+  if (it.done || !object || ![it.from.source, it.to.source].includes(object.source)) return JSON.stringify((await notesOf(slug, deps)).session.entries);
+  const isStored = async () => await storedSource(slug, id) === it.to.source;
+  const name = it.to.source.slice(ASSET_PREFIX.length);
+  // Its new picture is gone when an earlier page, or an earlier start, had no room and went back.
+  if (!(await isStored()) && await readAssetBlob(slug, name) === null) return bring(back(it), deps);
+  try { return await bring(it, deps); } catch (e) { console.warn("[turn] there is no room to end it as it is", e); }
+  // The picture that is not named in library.json makes room for the rest.
+  const way = await isStored() ? it : back(it);
+  const after = { ...deps.lib.meta, exhibits: deps.lib.meta.exhibits.map((x) => (x.slug === slug ? { ...x, objects: x.objects.map((o) => (o.id === id ? withPicture(o, way.to) : o)) } : x)) };
+  await removeFiles(slug, id, [way.from], after, "");
+  return bring(way, deps);
+}
+async function notesOf(slug: string, { author, lib }: TurnDeps) {
+  const dir = await openExhibitAnnotationsDir(slug);
   if (!dir) throw new Error("there is no store");
-  const session = await loadNotes(dir, author, it.slug, exhibit.objects);
-  if (session.loadCorruption.length > 0) throw new Error("some notes could not be read");
-  if (!it.done && object && [it.from.source, it.to.source].includes(object.source)) {
-    session.relocate(placeIn(it));
-    if (!(await enqueueSave(`ann:${it.slug}`, "Notes", () => session.save(dir, { baseUrl })))) throw new Error("the notes could not be stored");
-    const sections = turnedSections(exhibit.sections, it.id, it.sections);
-    if (Object.keys(it.sections).length > 0) lib.patchExhibit(it.slug, { sections });
-    if (Object.keys(it.starts).length > 0) {
-      await structure.ensureLoaded(it.slug, exhibit.id, sections);
-      structure.change(it.slug, startIn(it));
-      await structure.flush(it.slug);
-    }
-    const objects = lib.meta.exhibits.find((e) => e.slug === it.slug)!.objects;
-    if (!(await lib.setObjects(it.slug, objects.map((o) => (o.id === it.id ? withPicture(o, it.to) : o))))) throw new Error("the library could not be stored");
+  // A page of notes that is damaged stays as it is: only the pages that change are written.
+  return { dir, session: await loadNotes(dir, author, slug, lib.meta.exhibits.find((e) => e.slug === slug)!.objects) };
+}
+/** Give the item the picture `to`, with all that is on it. library.json is the last one, as in `put`. */
+async function bring(it: Turning, deps: TurnDeps): Promise<string> {
+  const { slug, id, to } = it, { baseUrl, lib, structure } = deps, exhibitNow = () => lib.meta.exhibits.find((e) => e.slug === slug)!;
+  const { dir, session } = await notesOf(slug, deps);
+  session.relocate(placeIn(it));
+  if (!(await enqueueSave(`ann:${slug}`, "Notes", () => session.save(dir, { baseUrl }), { told: true }))) throw new Error("the notes could not be stored");
+  const sections = turnedSections(exhibitNow().sections, id, it.sections);
+  if (Object.keys(it.starts).length > 0) {
+    await structure.ensureLoaded(slug, exhibitNow().id, sections);
+    structure.change(slug, startIn(it));
+    await structure.flush(slug);
+  }
+  if (Object.keys(it.sections).length > 0) lib.patchExhibit(slug, { sections });
+  if (!(await lib.setObjects(slug, exhibitNow().objects.map((o) => (o.id === id ? withPicture(o, to) : o))))) {
+    if (await storedSource(slug, id) !== to.source) throw new Error("the library could not be stored");
+    lib.parkUnsaved(); // only its other edits are not stored
   }
   return JSON.stringify(session.entries);
 }

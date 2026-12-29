@@ -62,7 +62,7 @@
   import { zipNameFor, triggerBlobDownload } from "./binding.js";
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { bootLibrary } from "./library-boot.js";
-  import { turnsOnDemand } from "./turns-on-demand.js";
+  import { TURN_STUCK, turnsOnDemand } from "./turns-on-demand.js";
   import type { DamagedList } from "./damaged-list.js";
   import { addressesInStore, isInUse } from "./exhibit-addresses.js";
   import { createMoves, tellFolder } from "./moves.svelte.js";
@@ -586,7 +586,11 @@
       bnd.markExhibitDirty(slug); // a bound folder does not have them either
     }
     // After the notes above, and after a stopped move: a turn needs every note, at its address of now.
-    if (writerLock.canWrite) for (const slug of await turns.finish()) bnd.markExhibitDirty(slug);
+    if (writerLock.canWrite) {
+      const { changed, stuck } = await turns.finish();
+      for (const slug of changed) bnd.markExhibitDirty(slug);
+      if (stuck) { startupFailure = TURN_STUCK; writerLock.release(); return; }
+    }
     // Restore a saved GitHub session (Task 13) — desktop only; web / no stored token resolves null with
     // no network. Non-blocking: the publish machine's live `initialSession` getter picks it up whenever
     // it lands, so a return visit opens straight on the one-click update. Dynamic import keeps the deploy

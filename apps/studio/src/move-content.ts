@@ -508,12 +508,13 @@ function waiting(map: Waiting, moves: readonly Move[], at: "both" | "from" | "to
 function eachTurn(turns: unknown, moves: readonly Move[]): unknown {
   if (!Array.isArray(turns)) return turns;
   let changed = false;
-  const next = (turns as { slug: string; places: Record<string, W3CTarget> }[]).map((t) => {
+  type At = Record<string, W3CTarget>;
+  const next = (turns as { slug: string; places: At; was?: { places: At } }[]).map((t) => {
     const move = moves.find((m) => isWhole(m) && m.from.slug === t.slug);
     if (!move) return t;
     changed = true;
-    const places = Object.entries(t.places).map(([rev, target]) => [rev, readdressLog([{ target }] as unknown as AnnotationLog, moves, BASE, () => undefined)[0]!.target]);
-    return { ...t, slug: move.to.slug, places: Object.fromEntries(places) as typeof t.places };
+    const places = (at: At): At => Object.fromEntries(Object.entries(at).map(([rev, target]) => [rev, readdressLog([{ target }] as unknown as AnnotationLog, moves, BASE, () => undefined)[0]!.target]));
+    return { ...t, slug: move.to.slug, places: places(t.places), ...(t.was ? { was: { ...t.was, places: places(t.was.places) } } : {}) };
   });
   return changed ? next : turns;
 }
