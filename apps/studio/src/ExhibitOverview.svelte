@@ -239,7 +239,7 @@
     onvisible(ids);
   });
 
-  // --- Order. A drag, the ⠿ grip with the keys, and "Move to place" for what is selected end in the same `reorder`. ---
+  // --- Order. A drag, the ⠿ grip with the keys, and "Move to position" for what is selected end in the same `reorder`. ---
   // Reordering is honest ONLY in reading order with nothing hidden: a drop on a part of the items would persist an order
   // that the author did not see. So every handler stops on this.
   const reorderable = $derived(canWrite && isReorderable(sortMode, search, lack !== "all"));
@@ -249,7 +249,7 @@
   function reorder(next: string[], moving: ReadonlySet<string>) {
     if (sameOrder(ids, next)) return; // no spurious persist + folder mirror
     const at = next.findIndex((id) => moving.has(id)), id = next[at]!;
-    onreorder(next, { id, message: `${moving.size === 1 ? `“${nameOf(id)}”` : `${moving.size} items`} moved to place ${at + 1}.` });
+    onreorder(next, { id, message: `${moving.size === 1 ? `“${nameOf(id)}”` : `${moving.size} items`} moved to position ${at + 1}.` });
   }
   /** What travels: the selection if the item is in it, else only the item. */
   const block = (id: string): ReadonlySet<string> => (selection.has(id) ? selection : new Set([id]));
@@ -264,7 +264,7 @@
   const dragPlace = $derived.by(() => {
     if (!drag.now) return "";
     const moving = block(drag.now.id), next = moveBlock(ids, moving, drag.now.before);
-    return `${moving.size > 1 ? `${moving.size} items to place` : "Place"} ${next.findIndex((id) => moving.has(id)) + 1}`;
+    return `${moving.size > 1 ? `${moving.size} items to position` : "Position"} ${next.findIndex((id) => moving.has(id)) + 1}`;
   });
   /** By touch a drag starts at the ⠿ grip only: on a tile the finger scrolls. */
   function onTileDown(e: PointerEvent, id: string) {
@@ -583,9 +583,9 @@
         <SelectionBar label="Selection actions" count={selection.size} all={displayObjects.length} allChosen={displayObjects.every((o) => selection.has(o.id))}
           onall={() => onmarquee(displayObjects.map((o) => o.id))} {onclear} warning={bulkWarning}>
           {#if objects.length > 1}
-            <!-- A place by its number is the way over a long distance, and the way by touch and by keys (WCAG 2.2, 2.5.7). -->
+            <!-- A position by its number is the way over a long distance, and the way by touch and by keys (WCAG 2.2, 2.5.7). -->
             <form onsubmit={moveSelection}>
-              <label><span class="to">Move to place</span><span class="to-short" aria-hidden="true">Place</span> <input type="number" min="1" max={objects.length} bind:value={place} disabled={!reorderable} title={reorderMessage || undefined} /></label>
+              <label><span class="to">Move to position</span><span class="to-short" aria-hidden="true">Position</span> <input type="number" min="1" max={objects.length} bind:value={place} disabled={!reorderable} title={reorderMessage || undefined} /> <span class="to">of {objects.length}</span></label>
               <button type="submit" disabled={!reorderable || !place} title={reorderMessage || undefined}>Move</button>
             </form>
           {/if}
@@ -686,7 +686,7 @@
     <!-- What can be done next, after the items and not before them. -->
     {#if !narrowed && ingest?.kind !== "running" && canWrite && sortMode === "reading"}
       <div class="below-media">
-        {#if objects.length > 1}<p>Drag {mode === "grid" ? "an item" : "a row by its handle"} to set the reading order, or select it and give its place.</p>{/if}
+        {#if objects.length > 1}<p>Drag {mode === "grid" ? "an item" : "a row by its handle"} to set the reading order, or select it and give its position.</p>{/if}
         {#if !hasNarrative}
           <p>Guide visitors through the media with your writing. <button type="button" class="text-link" onclick={() => onstartnarrative?.()}>Start the narrative</button></p>
         {/if}

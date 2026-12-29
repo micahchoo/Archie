@@ -47,7 +47,7 @@ test("an item goes far with one drag, and Undo brings it back", async ({ page })
     await expect.poll(() => page.evaluate(() => scrollY), { timeout: 10_000 }).toBe(0);
     const to = (await item(page, "scan_03").boundingBox())!;
     await page.mouse.move(to.x + 5, to.y + 4, { steps: 3 });
-    await expect(page.getByText("Place 3", { exact: true })).toBeVisible();
+    await expect(page.getByText("Position 3", { exact: true })).toBeVisible();
     await page.mouse.up();
     await expect.poll(() => order(page).then((o) => o.slice(0, 4))).toEqual(["scan_01", "scan_02", "scan_35", "scan_03"]);
     await expect.poll(async () => (await storedExhibits(page)).find((e) => e.title === "Scans")!.objects[2]).toBe("scan_35");
@@ -63,9 +63,9 @@ test("Escape ends a drag, and a press with an unsteady hand is not one", async (
   await page.mouse.move(box.x + 40, box.y + 40);
   await page.mouse.down();
   await page.mouse.move(to.x + 150, to.y + 40, { steps: 4 });
-  await expect(page.getByText("Place 3", { exact: true })).toBeVisible();
+  await expect(page.getByText("Position 3", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("Place 3", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Position 3", { exact: true })).toHaveCount(0);
   await page.mouse.move(box.x + 60, box.y + 60);
   await page.mouse.up(); // on the item itself, and still not a press on it
   await expect(items(page)).toHaveCount(4);
@@ -77,7 +77,7 @@ test("Escape ends a drag, and a press with an unsteady hand is not one", async (
   await expect(page.getByLabel("Item name")).toHaveValue("scan_01");
 });
 
-test("the chosen items go to a place by its number, on a phone too", async ({ page }) => {
+test("the chosen items go to a position by its number, on a phone too", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await exhibitOf(page, 24);
   await page.getByRole("button", { name: "Select", exact: true }).click();
@@ -87,10 +87,10 @@ test("the chosen items go to a place by its number, on a phone too", async ({ pa
   await item(page, "scan_22").click();
   const tops = await acts.locator(".acts button").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1); // all acts in one row
-  await acts.getByRole("spinbutton", { name: "Move to place" }).fill("3");
+  await acts.getByRole("spinbutton", { name: /^Move to position/ }).fill("3");
   await page.keyboard.press("Enter");
   await expect.poll(() => order(page).then((o) => o.slice(0, 5))).toEqual(["scan_01", "scan_02", "scan_20", "scan_22", "scan_03"]);
-  await expect(page.getByText("2 items moved to place 3.")).toBeVisible();
+  await expect(page.getByText("2 items moved to position 3.")).toBeVisible();
   await expect(item(page, "scan_20")).toBeInViewport(); // the page goes with them
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await page.getByRole("combobox", { name: "Sort items" }).selectOption("name");
