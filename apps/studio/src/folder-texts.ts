@@ -30,6 +30,10 @@ export const inTheWayText = (paths: readonly string[], again: string): string =>
 export const unprovenText = (paths: readonly string[], before: string): string =>
   `${paths.length === 1 ? "This file stays" : "These files stay"} in the folder, because Archie can't tell if it made ${paths.length === 1 ? "it" : "them"}: ${someOf(paths)}. Delete what nobody should see before you ${before}.`;
 
+/** After an exhibit or an item went from the folder: the files at its old place that are the author's. */
+export const staysText = (paths: readonly string[], folder = "your library"): string =>
+  `${paths.length === 1 ? "This file stays" : "These files stay"} in the folder “${folder}”, because Archie did not make ${paths.length === 1 ? "it" : "them"}: ${someOf(paths)}.`;
+
 /** Archie's own files, which the author had changed. The author can want their version back, so they must know. */
 export const changedText = (paths: readonly string[], folder?: string): string =>
   `${folder ? `In the folder “${folder}” you` : "You"} had changed ${someOf(paths)}. Archie wrote ${paths.length === 1 ? "it" : "them"} again, because an old file can show what you deleted. To keep your version of a picture, add it to your library.`;

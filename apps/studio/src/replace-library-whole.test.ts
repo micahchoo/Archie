@@ -247,6 +247,15 @@ describe("the file that names the library is lost after a change", () => {
     expect(await restart()).toEqual(whole);
   });
 
+  it("the record of a move that did not end goes with its library", async () => {
+    await storeOld();
+    await put(await projectDir(), "moving.json", "{}");
+    await openLibrary(await savedLibrary()).done;
+    await settled();
+    await restart();
+    expect(await inStore()).not.toContain("moving.json");
+  });
+
   it("the clean-up removes nothing while the named library is not whole", async () => {
     await storeOld();
     const dir = await projectDir();

@@ -10,6 +10,7 @@ import { parkedLibrary } from "./parked-library.js";
 import { asNoEdit } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
+import { finishMoves, type EndedMove } from "./stopped-move.js";
 import type { DamagedList } from "./damaged-list.js";
 import { DamagedListError, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
@@ -20,6 +21,8 @@ export interface BootLibraryDeps {
   install: (meta: LibraryMeta) => void;
   /** Store the library on screen. */
   persist: () => Promise<unknown>;
+  /** An earlier page stopped in the middle of a move. It has ended now, and a linked folder does not know of it. */
+  moved?: (end: EndedMove) => void;
 }
 
 const ANSWER_KEY = "archie.damagedList";
@@ -86,6 +89,10 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
  *  library that it could not read. */
 export async function bootLibrary(deps: BootLibraryDeps): Promise<string | DamagedList | null> {
   const wanted = answer();
+  // Before anything reads the library: until then it can be half at the old address. When it fails, the record stays for
+  // the next start, and `openStored` says what is wrong with the store.
+  const move = await finishMoves().catch((e: unknown) => { console.error("[store] a move could not be ended; the next start tries again", e); return null; });
+  if (move) deps.moved?.(move);
   let opened = await openStored(LOOK_AGAIN_MS);
   if (opened instanceof DamagedListError) {
     let next;

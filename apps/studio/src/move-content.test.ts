@@ -254,7 +254,8 @@ describe("while a move has not ended", () => {
   });
   it("the next start leaves no link to the old address, and tells which exhibits changed", async () => {
     await stopped();
-    expect((await finishMoves())!.sort()).toEqual(["atlas", "post"]);
+    const end = (await finishMoves())!;
+    expect({ ...end, changed: end.changed.sort() }).toMatchObject({ changed: ["atlas", "post"], filled: ["post"], left: [{ slug: "letters" }] });
     expect(JSON.stringify(await stored())).not.toMatch(/archie:letters[/)]/);
   });
   it.each([["exhibit", RENAME], ["item", PAGE]])("an edit that the page could not store any more goes along (%s)", async (what, moves) => {
@@ -388,6 +389,12 @@ describe("an item goes to another exhibit", () => {
     expect(JSON.stringify(there)).toContain("archie:letters/#/o/film?t=2");
     expect(JSON.parse(file("pending-notes.json")!)).toMatchObject({ letters: [{ id: "w2" }], "letters-2": [{ id: "w1" }] });
     expect(lib.meta.exhibits[2]!.summary).toBe(`[all](archie:letters/) [page](archie:letters-2/#/o/page) [film](archie:letters/#/o/film?t=2) [note](archie:letters-2/#/a/${onPage}) [2](archie:letters-2/)`);
+  });
+  it("says which files of a linked folder have no owner any more", async () => {
+    const { lib } = await library();
+    const { filled, left } = await moveContent(PAGE, open(lib));
+    expect(filled).toEqual(["letters-2"]);
+    expect(left).toEqual([{ slug: "letters", objId: "page" }, { slug: "letters", objId: "page", assetName: "page-scan.jpg" }, { slug: "letters", objId: "page", originalName: "raw-page-scan.jpg" }]);
   });
   it("a note on an item that stays does not go along because its words link to one that goes", async () => {
     const { lib, onFilm } = await library(), dir = (await openExhibitAnnotationsDir("letters"))!;

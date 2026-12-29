@@ -1,6 +1,7 @@
 // The record of a move that has not ended (move-content.ts, ADR-0031). This part is in the startup bundle, so it is only
 // what a start needs: the move itself comes when there is something to end.
 import { isNotFound, type FsDirectory, type Move, type Reading, type WorkingObjectMeta } from "@render/core";
+import type { Removal } from "./binding.js";
 import { safeKeys } from "./persisted.js";
 import { residentProjectDir } from "./resident-store.js";
 import { mayPersist } from "./save-queue.svelte.js";
@@ -27,6 +28,16 @@ export interface Moving {
   mixed: Record<string, string>;
 }
 
+/** A move that has come to its end. */
+export interface EndedMove {
+  /** The exhibits in which something changed: a linked folder has to write them again. */
+  changed: string[];
+  /** The exhibits that have media now which they had not: a linked folder has to copy these again. */
+  filled: string[];
+  /** What is not at its old place any more. */
+  left: Removal[];
+}
+
 /** Null: there is none. "torn": the page stopped while it wrote this file, so before all else. */
 export async function readMoving(project: FsDirectory): Promise<Moving | "torn" | null> {
   let bytes: ArrayBuffer;
@@ -42,10 +53,10 @@ export async function movingAddresses(): Promise<Set<string>> {
 }
 
 /**
- * At a start, before anything reads the library: end the move that a page did not. Resolves to the exhibits that changed,
- * for a linked folder. Null: there was no move, or it was taken back. A tab that may not write leaves it to the one that may.
+ * At a start, before anything reads the library: end the move that a page did not. Resolves to what
+ * a linked folder has to change. Null: there was no move, or it was taken back. A tab that may not write leaves it to the one that may.
  */
-export async function finishMoves(): Promise<string[] | null> {
+export async function finishMoves(): Promise<EndedMove | null> {
   if (!mayPersist()) return null;
   const project = await stored();
   if (!project || (await readMoving(project) === null && safeKeys("archie.parkedNotes.").length === 0)) return null;

@@ -38,6 +38,7 @@ const has = async (path: string, fs = folder) => {
 };
 
 /** Studio starts, with this library in the browser. A second call is a reload: its store and localStorage are kept. */
+const told = vi.fn();
 async function start(lib: Library, { getAsset = readable as () => Promise<Blob | null>, mayWrite = true } = {}) {
   await rest(); // the page before this one has stored what it knows of the folder
   vi.resetModules();
@@ -50,11 +51,10 @@ async function start(lib: Library, { getAsset = readable as () => Promise<Blob |
     flushExhibit: async () => {},
     writeToFolder: async (fs, plan) => {
       if (page.breaks) { page.breaks(); throw new Error("disk full"); }
-      await publish(fs, page.lib, { getAsset, ...plan });
-      return { receipt: null };
+      return { ...await publish(fs, page.lib, { getAsset, ...plan }), receipt: null };
     },
     downloadProjectZip: async () => true, replaceProjectFrom: async () => ({ missing: [] }),
-    openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: () => {},
+    openFile: async () => {}, library: () => ({}) as never, zipName: () => "l", confirmReplace: async () => true, tell: told,
   });
   await store.boot();
   return Object.assign(page, { store });
@@ -300,4 +300,19 @@ it("Undo during a write that then breaks: the next write does not delete the exh
   await page.store.autosaveToFolder();
   expect(page.store.dirty).toBe(false);
   expect(await has("map/assets/M.jpg")).toBe(true);
+});
+
+it("an exhibit with a new address leaves its old folder; a file of the author's stays there, and is named", async () => {
+  unlock();
+  const page = await start(library(KEEP, { ...MAP, slug: "atlas" }));
+  const own = await (await (await folder.root()).getDirectory("map")).getFile("my notes.txt", { create: true }), w = await own.writable();
+  await w.write("mine");
+  await w.close();
+  told.mockClear();
+  page.store.markExhibitRemoved("map");
+  page.store.markAssetsDirty("atlas");
+  await page.store.autosaveToFolder();
+  expect([await has("map/manifest.json"), await has("map/assets/M.jpg"), await has("map/my notes.txt"), await has("atlas/assets/M.jpg")]).toEqual([false, false, true, true]);
+  expect(told).toHaveBeenCalledWith("This file stays in the folder “F”, because Archie did not make it: map/my notes.txt.", true, true);
+  expect(page.store.dirty).toBe(false);
 });
