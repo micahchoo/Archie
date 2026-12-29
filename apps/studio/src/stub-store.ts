@@ -39,3 +39,44 @@ export function watchedFs(fs: Filesystem, on: (change: string) => void | Promise
   });
   return { root: async () => watch(await fs.root(), "") };
 }
+
+/** The bytes of all files. */
+export async function sizeOf(fs: Filesystem): Promise<number> {
+  const of = async (dir: FsDirectory): Promise<number> => {
+    let all = 0;
+    for await (const { name, kind } of dir.entries()) all += kind === "directory" ? await of(await dir.getDirectory(name)) : (await (await dir.getFile(name)).readable()).byteLength;
+    return all;
+  };
+  return of(await fs.root());
+}
+/** `fs` on a device that has `space` bytes. As in Chromium, a file is written beside the old one, which goes only when the
+ *  new one is complete. So also a file that gets smaller needs room. */
+export function limitedFs(fs: Filesystem, space: () => number): Filesystem {
+  let writing = 0;
+  const limit = (dir: FsDirectory): FsDirectory => ({
+    getDirectory: async (name, o) => limit(await dir.getDirectory(name, o)),
+    getFile: async (name, o) => {
+      const file = await dir.getFile(name, o);
+      return {
+        readable: () => file.readable(), getFile: () => file.getFile(), size: () => file.size(),
+        writable: async () => {
+          const w = await file.writable();
+          let mine = 0;
+          const done = () => { writing -= mine; mine = 0; };
+          return {
+            write: async (data) => {
+              const size = (await new Response(data as BodyInit).arrayBuffer()).byteLength;
+              mine += size; writing += size;
+              if (space() < Infinity && await sizeOf(fs) + writing > space()) { done(); throw new DOMException("full", "QuotaExceededError"); }
+              await w.write(data);
+            },
+            close: async () => { try { await w.close(); } finally { done(); } },
+          };
+        },
+      };
+    },
+    remove: (name) => dir.remove(name),
+    entries: () => dir.entries(),
+  });
+  return { root: async () => limit(await fs.root()) };
+}

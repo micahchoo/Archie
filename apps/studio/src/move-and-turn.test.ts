@@ -5,7 +5,7 @@ import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClient
 import type { BootLibraryDeps } from "./library-boot.js";
 import type { Moved } from "./move-content.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
-import { stubStore, watchedFs } from "./stub-store.js";
+import { limitedFs, sizeOf, stubStore, watchedFs } from "./stub-store.js";
 import type { Act } from "./undo-line.svelte.js";
 
 const me = asClientId("me");
@@ -14,11 +14,14 @@ const RED = "xywh=pixel:10,20,50,40", RED_TURNED = "xywh=pixel:240,10,40,50";
 const OLD = "exhibits/a", RENAME: Move[] = [{ from: { slug: "a" }, to: { slug: "post" } }], TO_B: Move[] = [{ from: { slug: "a", objectId: "scan" }, to: { slug: "b" } }];
 
 let fs: MemoryFilesystem;
+/** The bytes that this device has for the store. */
+let space = Infinity;
 beforeEach(async () => {
+  space = Infinity;
   fs = new MemoryFilesystem();
   stubLocalStorage();
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
+  vi.spyOn(console, "warn").mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
   await put("library.json", JSON.stringify({ exhibits: [
     { id: "ex-a", slug: "a", title: "A", objects: [scan, { ...scan, id: "stays", source: "/assets/stays.png" }], sections: [{ id: "s", title: "One", objectId: "scan", start: RED }] },
     { id: "ex-b", slug: "b", title: "B", objects: [] },
@@ -49,7 +52,7 @@ const media = async (slug: string): Promise<string[]> => { try { const [dir, lea
 /** A page over what is stored. `on` hears of each change of the store before it happens, and can stop it. */
 async function page(on: (change: string) => void = () => {}) {
   vi.resetModules();
-  stubStore(watchedFs(fs, on));
+  stubStore(limitedFs(watchedFs(fs, on), () => space));
   const queue = await import("./save-queue.svelte.js"), store = await import("./store.js"), turnsHere = await import("./turns-on-demand.js"), parts = await import("./move-content.js");
   const { createLibraryStore } = await import("./library-meta.svelte.js"), { createExhibitSession } = await import("./exhibit-session.svelte.js");
   const { createStructureSession } = await import("./structure-session.svelte.js"), { createUndoWire } = await import("./undo-wire.js"), { bootLibrary } = await import("./library-boot.js");
@@ -64,7 +67,7 @@ async function page(on: (change: string) => void = () => {}) {
     close: async () => { await turns.idle(); if (session.openSlug) await session.save(session.openSlug); session.forgetCurrent(); structure.reset(); turns.forget(); return true; },
   };
   return {
-    lib, session, acts, told, turn: turns.turn,
+    lib, session, structure, acts, told, turn: turns.turn,
     open: async (slug: string) => {
       await session.open("", { slug, objects: lib.meta.exhibits.find((x) => x.slug === slug)!.objects, resolveAssets: async () => {} });
       const e = lib.meta.exhibits.find((x) => x.slug === slug)!;
@@ -76,8 +79,7 @@ async function page(on: (change: string) => void = () => {}) {
     /** What App.svelte does at a start. */
     start: async () => {
       const refused = await bootLibrary({ defaults: [], install: (meta) => lib.setMeta(meta), persist: () => lib.persist() } satisfies BootLibraryDeps);
-      await turns.finish();
-      return refused;
+      return refused ?? ((await turns.finish()).stuck ? "closed" : null);
     },
   };
 }
@@ -276,3 +278,179 @@ describe.each([["all notes have the address of another place", true], ["some not
     expect(await places()).toEqual(right("a", "a", RED_TURNED, "xywh=pixel:270,0,30,20"));
   });
 });
+
+describe("a full device", () => {
+  const TURNED = { stands: true, box: RED_TURNED, part: RED_TURNED }, AS_BEFORE = { stands: false, box: RED, part: RED };
+  /** What a person sees in the exhibit: the picture that is there, its note, and its section. */
+  async function seen(p: Awaited<ReturnType<typeof page>>) {
+    if (p.session.openSlug !== "a") await p.open("a"); // else it is what the page shows now
+    const e = p.lib.meta.exhibits.find((x) => x.slug === "a")!, item = e.objects.find((o) => o.id === "scan")!;
+    expect(await read(`exhibits/a${item.source}`)).toMatch(item.height === 400 ? /^scan *turned 90/ : /^scan *$/);
+    const boxes = new Set(p.session.session.entries.map((r) => (r.target as { selector: { value: string } }).selector.value));
+    expect(boxes.size).toBe(1);
+    return { stands: item.height === 400, box: [...boxes][0], part: e.sections![0]!.start };
+  }
+  async function begin(heavy = true) {
+    const p = await page();
+    await p.open("a");
+    for (let i = 0; i < 6; i++) p.session.session.createNote({ target: { type: "SpecificResource", source: canvasIdFor(BASE, "a", "scan"), selector: { type: "FragmentSelector", value: RED } }, body: [{ type: "TextualBody", value: `more ${i}` }] });
+    p.session.markDirty();
+    await p.session.save("a");
+    const [dir, name] = await place(`exhibits/a${scan.source}`), w = await (await dir.getFile(name)).writable();
+    await w.write("scan" + " ".repeat(heavy ? 6000 : 0));
+    await w.close();
+    return copyOf(fs);
+  }
+  /** Close the page as a browser does: what is not stored is parked. */
+  const leave = (p: Awaited<ReturnType<typeof page>>) => { p.lib.parkUnsaved(); p.session.parkUnstored(); p.session.cancelPendingSave(); };
+
+  it("a turn that finds no room is taken back, and says so; the starts after it, still without room, show one state", async () => {
+    const first = await begin(), used = await sizeOf(first), results = new Set<string>();
+    for (let room = 0; room < 34_000; room += 450) {
+      fs = await copyOf(first); stubLocalStorage(); space = Infinity;
+      let p = await page();
+      await p.open("a");
+      space = used + room;
+      const said = await p.turn("scan", 1);
+      if (said !== null) expect(said).toContain("couldn't be stored");
+      const now = said === null ? TURNED : AS_BEFORE;
+      expect(await seen(p), `room ${room}`).toEqual(now);
+      results.add(String(said === null));
+      leave(p);
+      for (let starts = 0; starts < 2; starts++) {
+        p = await page();
+        expect(await p.start(), `room ${room}`).toBeNull();
+        expect(await seen(p), `room ${room}, a start`).toEqual(now);
+        leave(p);
+      }
+      space = Infinity;
+      expect(await (p = await page()).start()).toBeNull();
+      expect(await seen(p)).toEqual(now);
+      expect(await stored7()).toEqual(now);
+      expect(await read("turning.json")).toBeNull();
+    }
+    expect([...results].sort()).toEqual(["false", "true"]);
+  }, 120_000);
+
+  it("the same for its Undo", async () => {
+    const first = await begin();
+    for (let room = 0; room < 12_000; room += 400) {
+      fs = await copyOf(first); stubLocalStorage(); space = Infinity;
+      let p = await page();
+      await p.open("a");
+      expect(await p.turn("scan", 1)).toBeNull();
+      space = await sizeOf(fs) + room;
+      const did = await p.acts[0]!.undo(), now = did ? AS_BEFORE : TURNED;
+      expect(p.told.length).toBe(did ? 0 : 1);
+      expect(await seen(p), `room ${room}`).toEqual(now);
+      leave(p);
+      p = await page();
+      expect(await p.start(), `room ${room}`).toBeNull();
+      expect(await seen(p), `room ${room}, a start`).toEqual(now);
+    }
+  }, 120_000);
+
+  it("a picture that is too small to make room by its removal: one state, or a library that is not opened", async () => {
+    const first = await begin(false);
+    for (let room = 0; room < 9_000; room += 150) {
+      fs = await copyOf(first); stubLocalStorage(); space = Infinity;
+      let p = await page();
+      await p.open("a");
+      expect(await p.turn("scan", 1)).toBeNull();
+      space = await sizeOf(fs) + room;
+      const did = await p.acts[0]!.undo(), now = did ? AS_BEFORE : TURNED;
+      expect(await seen(p), `room ${room}`).toEqual(now);
+      leave(p);
+      for (let starts = 0; starts < 2; starts++) {
+        const refused = await (p = await page()).start();
+        if (refused === null) expect(await seen(p), `room ${room}, a start`).toEqual(now);
+        else expect(refused).toBe("closed");
+        leave(p);
+      }
+      space = Infinity;
+      expect(await (p = await page()).start()).toBeNull();
+      expect(await seen(p), `room ${room}, with room`).toEqual(now);
+    }
+  }, 120_000);
+
+  it("a page that goes at any moment of a turn without room: the next start shows one state, or does not open", async () => {
+    const first = await begin(), used = await sizeOf(first);
+    for (const room of [6_900, 8_200, 9_500, 12_000, 30_000]) for (const parks of [false, true]) for (let stop = 1, dead = true; dead; stop++) {
+      fs = await copyOf(first); stubLocalStorage(); space = Infinity;
+      let n = -Infinity;
+      dead = false;
+      let p = await page(() => { if (dead || ++n >= stop) { dead = true; throw new Error("the page is gone"); } });
+      await p.open("a");
+      space = used + room; n = 0;
+      await p.turn("scan", 1).catch(() => {});
+      if (parks) leave(p); else { p.session.cancelPendingSave(); stubLocalStorage(); }
+      const at = `room ${room}, before change ${stop}, parks ${parks}`;
+      for (let starts = 0; starts < 2; starts++) {
+        p = await page();
+        const refused = await p.start();
+        if (refused === null) expect([TURNED, AS_BEFORE], at).toContainEqual(await seen(p));
+        else expect(refused, at).toBe("closed");
+        leave(p);
+      }
+      space = Infinity;
+      expect(await (p = await page()).start()).toBeNull();
+      expect([TURNED, AS_BEFORE], at).toContainEqual(await seen(p));
+      expect(await stored7()).toEqual(await seen(p));
+    }
+  }, 240_000);
+
+  it.each([["a move", TO_B, "b"], ["another address", RENAME, "post"]] as const)("%s, with a title that is not stored: the item, its picture and its notes are at one place at each start, and the title stays", async (_, moves, to) => {
+    const first = await begin(), used = await sizeOf(first), ends = new Set<string>();
+    /** Where the item is; its picture and all of its notes have to be there too, as the page finds them. */
+    async function at(p: Awaited<ReturnType<typeof page>>) {
+      const e = p.lib.meta.exhibits.find((x) => x.objects.some((o) => o.id === "scan"))!, item = e.objects.find((o) => o.id === "scan")!;
+      await p.open(e.slug);
+      expect(await read(`exhibits/${e.slug}${item.source}`)).toMatch(/^scan *$/);
+      const canvas = canvasIdFor(BASE, e.slug, "scan");
+      return { slug: e.slug, notes: p.session.session.entries.filter((r) => (r.target as { source: string }).source === canvas).length, title: p.lib.meta.title };
+    }
+    for (let room = 0; room < 22_000; room += 500) for (const stop of [Infinity, 4, 9, 14, 19, 24]) {
+      fs = await copyOf(first); stubLocalStorage(); space = Infinity;
+      let n = -Infinity, dead = false;
+      let p = await page(() => { if (dead || ++n >= stop) { dead = true; throw new Error("the page is gone"); } });
+      await p.open("a");
+      space = used + room; n = 0;
+      p.lib.patchLibrary({ title: "Typed" });
+      const said = await p.move([...moves]).then(() => null, (e: Error) => e.message);
+      const about = `room ${room}, before change ${stop}`;
+      if (!dead) { ends.add(String(said)); expect((await at(p)).slug, about).toBe(said === null ? to : "a"); }
+      leave(p);
+      const slugs = new Set<string>();
+      for (const more of [0, 0, Infinity]) {
+        space = more || space;
+        expect(await (p = await page()).start(), about).toBeNull();
+        const now = await at(p);
+        expect(now, about).toEqual({ slug: now.slug, notes: 7, title: "Typed" });
+        slugs.add(now.slug);
+        leave(p);
+      }
+      expect(slugs.size, about).toBe(1);
+    }
+    expect([...ends].sort()).toEqual([expect.stringContaining("Nothing was changed"), "null"]);
+  }, 240_000);
+
+  async function stored7() {
+    const { exhibits } = JSON.parse((await read("library.json"))!) as { exhibits: { slug: string; objects: typeof scan[]; sections: { start: string }[] }[] };
+    const [dir, leaf] = await place(`${OLD}/annotations/history`), boxes = new Set<string>();
+    for await (const { name } of (await dir.getDirectory(leaf)).entries()) for (const box of (await read(`${OLD}/annotations/history/${name}`))!.match(/xywh=pixel:[\d,]+/g) ?? []) boxes.add(box);
+    expect(boxes.size).toBe(1);
+    return { stands: exhibits[0]!.objects[0]!.height === 400, box: [...boxes][0], part: exhibits[0]!.sections[0]!.start };
+  }
+});
+async function copyOf(from: MemoryFilesystem): Promise<MemoryFilesystem> {
+  const to = new MemoryFilesystem();
+  const walk = async (a: FsDirectory, b: FsDirectory): Promise<void> => {
+    for await (const { name, kind } of a.entries()) {
+      if (kind === "directory") { await walk(await a.getDirectory(name), await b.getDirectory(name, { create: true })); continue; }
+      const w = await (await b.getFile(name, { create: true })).writable();
+      await w.write(await (await a.getFile(name)).readable()); await w.close();
+    }
+  };
+  await walk(await from.root(), await to.root());
+  return to;
+}
