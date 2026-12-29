@@ -43,7 +43,7 @@
     onchangeitem: () => void;
   } = $props();
 
-  const CanvasLazy = lazyComponent(() => import("@render/svelte/Canvas.svelte"));
+  const CanvasLazy = lazyComponent(() => import("./editor-canvas.js"));
   const AvEditorLazy = lazyComponent(() => import("./AvEditor.svelte"));
 
   const ready = $derived(media.ready && media.objectId === item?.id);

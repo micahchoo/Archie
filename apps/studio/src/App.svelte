@@ -307,7 +307,7 @@
   // enters an exhibit (overview or editor), so it's warm by the time an object opens, while staying OUT
   // of the startup bundle (the library landing parses less JS). The editor's existing "Loading…" branch
   // covers the brief first-open gap. Loaded once, then cached.
-  const CanvasLazy = lazyComponent(() => import("@render/svelte/Canvas.svelte"));
+  const CanvasLazy = lazyComponent(() => import("./editor-canvas.js"));
   // What only the editor draws. Fetched when an exhibit opens, and after the start, so that an item does not wait.
   const EditorParts = lazyPart(() => import("./editor-parts.js"));
   $effect(() => { if (vs.view !== "library") { CanvasLazy.preload(); EditorParts.preload(); } });
