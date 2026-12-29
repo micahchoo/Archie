@@ -343,7 +343,7 @@ describe("re-import: same sheet + same mapping + same key is idempotent", () => 
     expect(third.updates).toHaveLength(1);
     expect(third.updates[0]!.objectId).toBe("o1");
     expect(Object.keys(third.updates[0]!.patch)).toEqual(["metadata"]);
-    expect(third.updates[0]!.changes).toEqual([{ field: "Date", from: "1610", to: "1612" }]);
+    expect(third.updates[0]!.changes).toEqual([{ field: "Date", from: "1610", to: "1612", replaces: true }]);
   });
 
   it("an UNMAPPED field is never touched by an import", () => {
@@ -368,7 +368,7 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
     );
     expect(plan.updates.map((u) => u.objectId)).toEqual(["o1", "o2"]);
     // spreadsheet line number: the header is line 1
-    expect(plan.skipped).toEqual([{ row: 3, reason: "no item matches “not-a-plate”" }]);
+    expect(plan.skipped).toEqual([{ row: 3, why: "none", reason: "no item matches “not-a-plate”" }]);
   });
 
   it("an ambiguous row names the count instead of guessing", () => {
@@ -381,7 +381,7 @@ describe("a bad row is skipped and reported — never a whole-file refusal", () 
   it("a blank match cell is a skip, not a match against the first object", () => {
     const plan = planMetadataImport("file,Object Title\n,Nameless\n", mapping, { objects: OBJECTS });
     expect(plan.updates).toHaveLength(0);
-    expect(plan.skipped).toEqual([{ row: 2, reason: "no item named in the match column" }]);
+    expect(plan.skipped).toEqual([{ row: 2, why: "none", reason: "no item named in the match column" }]);
   });
 
   it("an unusable license skips its row and says what a usable one looks like", () => {
@@ -579,12 +579,12 @@ describe("the starter CSV round-trips through the planner", () => {
     it("takes a new value at the end, beside the others", () => {
       const [u] = withSubject(tagged("harbour"), (c) => `${c}|boats`).updates;
       expect(u!.patch.metadata!.map((e) => e.value)).toEqual(["harbour", "boats"]);
-      expect(u!.changes).toEqual([{ field: "Subject", from: "harbour", to: "harbour | boats", values: ["harbour", "boats"] }]);
+      expect(u!.changes).toEqual([{ field: "Tags", from: "harbour", to: "harbour | boats", values: ["harbour", "boats"] }]);
     });
 
     it("says what goes, when the cell has fewer than the item: an old list had only the first", () => {
       const [u] = withSubject(tagged("harbour", "boats", "rain"), () => "harbour").updates;
-      expect(u!.changes).toEqual([{ field: "Subject", from: "harbour | boats | rain", to: "harbour", removes: 2 }]);
+      expect(u!.changes).toEqual([{ field: "Tags", from: "harbour | boats | rain", to: "harbour", removes: 2 }]);
       expect(u!.patch.metadata!.map((e) => e.value)).toEqual(["harbour"]);
     });
 
@@ -646,7 +646,7 @@ ${folder("1979 Fair")},IMG_003.jpg,Fair three
     const p = plan(csv);
     expect(titles(p)).toEqual(["Choir one", "Choir two"]);
     expect(p.chosen).toMatchObject({ rows: 2, others: 3 });
-    expect(p.skipped).toEqual([]);
+    expect(p.skipped.map((s) => s.why)).toEqual(["other", "other", "other"]);
     expect(p.repeated).toBeUndefined();
   });
 
@@ -678,7 +678,7 @@ ${folder("1979 Fair")},IMG_003.jpg,Fair three
     const p = plan("Folder,File name,Title\n1961 Choir Outing,IMG_001.jpg,One\n,IMG_002.jpg,Two\n");
     expect(titles(p)).toEqual(["One"]);
     expect(p.chosen).toBeUndefined();
-    expect(p.skipped).toEqual([{ row: 3, reason: "“Folder” is empty" }]);
+    expect(p.skipped).toEqual([{ row: 3, why: "place", reason: "“Folder” is empty" }]);
   });
 });
 
@@ -720,7 +720,7 @@ describe("a list that is about another exhibit, with each file name once", () =>
     const p = plan("File name,Title\n1922 First Communion/IMG_001.jpg,Communion\n1961 Choir Outing\\IMG_002.jpg,Choir\nIMG_003.jpg,Three\n");
     expect(p.updates.map((u) => u.patch.label)).toEqual(["Choir"]);
     expect(p.elsewhere).toBeUndefined();
-    expect(p.skipped).toEqual([{ row: 4, reason: "“IMG_003.jpg” has no folder before it" }]);
+    expect(p.skipped).toEqual([{ row: 2, why: "other", reason: "“1922 First Communion/IMG_001.jpg” is not this exhibit" }, { row: 4, why: "place", reason: "“IMG_003.jpg” has no folder before it" }]);
   });
 
   it("an item id or an identifier is enough by itself", () => {
@@ -779,7 +779,7 @@ describe("one exhibit from a folder of folders, where each item keeps its folder
 
   it("a folder that has the name of the exhibit is for no item here, when none is without a folder", () => {
     const p = plan("Folder,File name,Title\n1922,IMG_001.jpg,A\nParish Archive,IMG_001.jpg,wrong\n", ALL);
-    expect(p.skipped).toEqual([]);
+    expect(p.skipped).toEqual([{ row: 3, why: "other", reason: "no item here is from “Parish Archive”" }]);
     expect(p.chosen).toMatchObject({ rows: 1, others: 1 });
   });
 
@@ -794,7 +794,7 @@ describe("one exhibit from a folder of folders, where each item keeps its folder
     const loose = [photo("1922", 1), photo("", 2), photo("", 3)];
     const p = plan("Folder,File name,Title\n1922,IMG_001.jpg,A\n1961,IMG_002.jpg,wrong\n,IMG_002.jpg,loose\nParish Archive,IMG_003.jpg,cover\n,IMG_009.jpg,nobody\n", loose);
     expect(got(p)).toEqual({ "1922#1": "A", "loose#2": "loose", "loose#3": "cover" });
-    expect(p.skipped).toEqual([{ row: 6, reason: "“Folder” is empty" }]);
+    expect(p.skipped).toEqual([{ row: 3, why: "other", reason: "no item here is from “1961”" }, { row: 6, why: "place", reason: "“Folder” is empty" }]);
     expect(p.chosen).toMatchObject({ rows: 3, others: 1 });
   });
 
@@ -804,7 +804,7 @@ describe("one exhibit from a folder of folders, where each item keeps its folder
     expect(got(p)).toEqual({ "1922+front#1": "A", "1961+front#1": "B", "1961+back#1": "C" });
     const q = plan("Folder,File name,Title\nfront,IMG_001.jpg,A\nback,IMG_001.jpg,C\n", deep);
     expect(got(q)).toEqual({ "1961+back#1": "C" });
-    expect(q.skipped).toEqual([{ row: 2, reason: "“front” can be more than one folder" }]);
+    expect(q.skipped).toEqual([{ row: 2, why: "unclear", reason: "“front” can be more than one folder" }]);
   });
 
   it("two folders of the list that fit one folder here are both left out, unless one is in this exhibit", () => {

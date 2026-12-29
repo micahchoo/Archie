@@ -65,7 +65,7 @@ test("Add a field starts with the common fields, and finds one by its everyday n
   await page.getByRole("button", { name: "Add a field" }).click();
   const options = page.getByRole("listbox", { name: "Metadata fields" }).getByRole("option");
   await expect(page.getByText("Common fields", { exact: true })).toBeVisible();
-  await expect(options.first()).toContainText(/^(Creator|Date|Subject|Type|Identifier|Source|Spatial Coverage)/);
+  await expect(options.first()).toContainText(/^(Creator|Date|Tags|Type|Identifier|Source|Spatial Coverage)/);
   await page.getByRole("combobox", { name: "Search metadata fields" }).fill("place");
   await expect(options.first()).toContainText("Spatial Coverage");
 });

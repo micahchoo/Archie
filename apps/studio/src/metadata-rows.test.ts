@@ -136,8 +136,8 @@ describe("labels", () => {
     expect(displayLabelOf({ property: "dcterms:unheardOf" })).toBe("dcterms:unheardOf");
     expect(displayLabelOf({ label: "Shelfmark" })).toBe("Shelfmark");
     expect(displayLabelOf({})).toBe("Field");
-    expect(displayLabelOf({ property: "dcterms:subject" })).toBe("Subject (tags)");
-    expect(overrideLabelOf({ property: "dcterms:subject", label: "Subject (tags)" })).toBeUndefined(); // our word, not the author's
+    expect(displayLabelOf({ property: "dcterms:subject" })).toBe("Tags");
+    expect(overrideLabelOf({ property: "dcterms:subject", label: "Tags" })).toBeUndefined(); // our word, not the author's
   });
 
   it("marks the spine only while the label really departs from the vocabulary", () => {
@@ -308,7 +308,7 @@ describe("fieldChoices", () => {
 
   it("starts with the level's own fields, then the other common ones, then the rest by label", () => {
     const rs = rows({ property: "dcterms:creator", value: "Ann" });
-    expect(offered("", rs).slice(0, 5)).toEqual(["Date", "Subject (tags)", "Type", "Identifier", "Source"]);
+    expect(offered("", rs).slice(0, 5)).toEqual(["Date", "Tags", "Type", "Identifier", "Source"]);
     expect(offered("", rs, "library").slice(0, 3)).toEqual(["Publisher", "Date", "Identifier"]);
     const choices = fieldChoices(rs, "object");
     expect(choices.filter((c) => c.common).map((c) => c.label)).toContain("Spatial Coverage");

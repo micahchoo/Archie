@@ -136,8 +136,8 @@ test.describe("the list, however a person has it", () => {
     const list = (folder: string) => `${folder},File name,Title,Date taken,Keywords\n1922,herbal.png,First Communion,1922,communion; people\nVoynich,herbal.png,The herbal page,1961,plants; people; winter\n1979,script.png,The fair,1979,fair\n`;
     await take(list("Folder"));
     await expect(dialog.getByText("Used the 1 row whose Folder is “Voynich”.")).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByText("2 other rows are for other exhibits.")).toBeVisible();
-    await expect(dialog.getByText(/^1 to update · 0 already match · 0 skipped/)).toBeVisible();
+    await expect(dialog.getByText("Left out 2 rows: they are about other exhibits or folders.")).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText(/^1 to update · 0 already match · 2 left out/)).toBeVisible();
     await expect(dialog.getByText("“plants; people; winter” becomes 3 tags.")).toBeVisible();
     await expect(dialog.locator(".values > span")).toHaveText(["plants", "people", "winter"]);
     await expect(dialog.locator("table.preview").getByRole("cell", { name: "1961", exact: true })).toBeVisible();
@@ -150,7 +150,7 @@ test.describe("the list, however a person has it", () => {
     await dialog.getByRole("button", { name: "Use another list" }).click();
     await take(list("Folder").replace("Voynich", "1961"));
     await dialog.getByRole("button", { name: "Use these rows all the same" }).click();
-    await expect(dialog.getByText("Left out 2 rows: a name is in the list more than once, and no column says which rows are for “voynich”.")).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText("Left out 2 rows: they are in the list more than once. No column says which rows are for “voynich”: add one with the name of the exhibit.")).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(dialog.getByText(/^Left out 2 rows/)).toBeInViewport({ ratio: 1 });
     await shot(page, "twice-390");
@@ -160,6 +160,35 @@ test.describe("the list, however a person has it", () => {
     await shot(page, "whole-390");
     await dialog.getByRole("button", { name: "Import 1 item" }).click();
     await expectStored(page, "The herbal page");
+  });
+
+  test("words that a person wrote: the window counts what it replaces, and shows those items first, each change if asked", async ({ page }) => {
+    const dialog = await openDialog(page);
+    const take = (csv: string) => dialog.locator("input[type=file]").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await take("File name,Title,Description\nscript.png,My own title,My own words\n");
+    await expect(dialog.getByText(/^Replaces the/)).toHaveCount(0); // its title was the file name
+    await dialog.getByRole("button", { name: "Import 1 item" }).click();
+    await expectStored(page, "My own title");
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await page.getByRole("button", { name: "Import metadata…" }).click();
+    const lines = Array.from({ length: 8 }, (_, i) => `scan ${i}.png,x,y\n`).join("");
+    await take(`File name,Title,Description\nherbal.png,The herb,A herb\nscript.png,Theirs,Their words\n${lines}`);
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(dialog.getByText("Replaces the title of 1 item and the description of 1 item.")).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByText("Left out 8 rows: they name no item.")).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByRole("button", { name: "Import 2 items" })).toBeInViewport({ ratio: 1 });
+      await shot(page, `replaces-${width}`);
+    }
+    await expect(dialog.locator("table.preview tbody tr").first()).toContainText("My own title");
+    await dialog.getByRole("button", { name: "See the rows left out" }).press("Enter");
+    await expect(dialog.getByRole("heading", { name: "Left out: 8 rows" })).toBeFocused();
+    await expect(dialog.locator(".skipped li")).toHaveCount(8);
+    await expect(dialog.locator(".skipped li").first()).toBeInViewport({ ratio: 1 });
+    await shot(page, "left-out-390");
+    const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save these rows as a spreadsheet" }).click()]);
+    const saved = await readFile((await file.path())!, "utf8");
+    expect(saved.split("\n").slice(0, 2)).toEqual(["\uFEFFLine in your list,Why Archie left it out,File name,Title,Description", "4,no item matches “scan 0.png”,scan 0.png,x,y"]);
   });
 
   test("a list about another folder changes nothing until the person says that it is right", async ({ page }) => {
@@ -203,7 +232,7 @@ test.describe("the list, however a person has it", () => {
     const dialog = page.getByRole("dialog", { name: "Import metadata" });
     await dialog.locator("input[type=file]").setInputFiles({ name: "all.csv", mimeType: "text/csv", buffer: Buffer.from("Folder,File name,Title\n1961,IMG_001.jpg,The choir\n1922,IMG_001.jpg,First Communion\n1979,IMG_001.jpg,The fair\n") });
     await expect(dialog.getByText("Matched on Folder and File name together.")).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByText("1 other row is from a folder that no item here has.")).toBeVisible();
+    await expect(dialog.getByText("Left out 1 row: it is about another exhibit or folder.")).toBeVisible();
     await dialog.getByRole("button", { name: "Import 2 items" }).click();
     await expect(page.locator("main [data-plate-id]")).toContainText(["First Communion", "The choir"]);
   });

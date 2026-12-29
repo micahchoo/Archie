@@ -40,7 +40,7 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
     for (const [head, key] of [["File name", "filename"], ["Path", "path"]] as const) {
       const all = three(), p = plan(`${head},Title\n1961 Choir/IMG_0001.jpg,B\nFair\\IMG_0001.jpg,D\nIMG_0002.jpg,x\n`, all, key);
       expect(got(p, all)).toEqual({ "1961-choir > IMG_0001": "B", "fair > IMG_0001": "D" });
-      expect(p.skipped).toEqual([{ row: 4, reason: "“IMG_0002.jpg” has no folder before it" }]);
+      expect(p.skipped).toEqual([{ row: 4, why: "place", reason: "“IMG_0002.jpg” has no folder before it" }]);
     }
   });
 
@@ -48,10 +48,9 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
     const p = plan("File name,Title\nIMG_0001.jpg,A\nIMG_0002.jpg,B\n", three());
     expect(p.updates).toEqual([]);
     expect(p.skipped).toEqual([
-      { row: 2, reason: "“IMG_0001.jpg” can be 3 items, in “1922 First Communion”, “1961 Choir” and “Fair”" },
-      { row: 3, reason: "“IMG_0002.jpg” can be 2 items, in “1922 First Communion” and “1961 Choir”" },
+      { row: 2, why: "unclear", reason: "“IMG_0001.jpg” can be 3 items, in “1922 First Communion”, “1961 Choir” and “Fair”" },
+      { row: 3, why: "unclear", reason: "“IMG_0002.jpg” can be 2 items, in “1922 First Communion” and “1961 Choir”" },
     ]);
-    expect(p.unclear).toBe(2);
   });
 
   it("a name that only one item in the library has needs no folder", () => {
@@ -64,7 +63,7 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
     const p = plan(`Folder,archie_id,Title\nFair,${id},B\n`, all, "archieId");
     expect(got(p, all)).toEqual({ "1961-choir > IMG_0001": "B" });
     const old = [exhibit("One", [photo(1, "", { id: "o1" })]), exhibit("Two", [photo(2, "", { id: "o1" })])];
-    expect(plan("archie_id,Title\no1,x\n", old, "archieId")).toMatchObject({ updates: [], unclear: 1 });
+    expect(plan("archie_id,Title\no1,x\n", old, "archieId")).toMatchObject({ updates: [], skipped: [{ why: "unclear" }] });
   });
 
   it("a whole path or address needs no folder", () => {
@@ -76,7 +75,7 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
     const all = three(), p = plan("Folder,File name,Title\n1961 Choir,IMG_0001.jpg,B\n1961 Choir,IMG_0009.jpg,x\n1999 Fete,IMG_0001.jpg,x\n1999 Fete,IMG_0002.jpg,y\n,IMG_0001.jpg,z\n", all);
     expect(got(p, all)).toEqual({ "1961-choir > IMG_0001": "B" });
     expect(p).toMatchObject({ changed: 1, strange: ["1999 Fete"], lacking: ["1922 First Communion", "Fair"], chosen: { others: 2, column: "Folder" } });
-    expect(p.skipped).toEqual([{ row: 3, reason: "“1961 Choir” has no “IMG_0009.jpg”" }, { row: 6, reason: "“Folder” is empty" }]);
+    expect(p.skipped).toEqual([{ row: 3, why: "none", reason: "“1961 Choir” has no “IMG_0009.jpg”" }, { row: 4, why: "other", reason: "no exhibit or folder here is called “1999 Fete”" }, { row: 5, why: "other", reason: "no exhibit or folder here is called “1999 Fete”" }, { row: 6, why: "place", reason: "“Folder” is empty" }]);
   });
 
   it("a list about folders that are not here waits for the person", () => {
@@ -87,7 +86,7 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
 
   it("two exhibits with one title are not told apart, but by their addresses they are", () => {
     const all = [exhibit("Choir", [photo(1)], "choir-1"), exhibit("Choir", [photo(1)], "choir-2")];
-    expect(plan("Folder,File name,Title\nChoir,IMG_0001.jpg,x\n", all)).toMatchObject({ updates: [], unclear: 1 });
+    expect(plan("Folder,File name,Title\nChoir,IMG_0001.jpg,x\n", all)).toMatchObject({ updates: [], skipped: [{ why: "unclear" }] });
     expect(got(plan("Folder,File name,Title\nchoir-2,IMG_0001.jpg,B\n", all), all)).toEqual({ "choir-2 > IMG_0001": "B" });
   });
 
@@ -135,14 +134,14 @@ describe("exhibits made from a folder of folders, beside others", () => {
     const both = [...all(), exhibit("1922", [photo(1)])];
     const p = plan("Folder,File name,Title\n1922,IMG_0001.jpg,A\nFair,IMG_0001.jpg,D\n", both);
     expect(got(p, both)).toEqual({ "fair > IMG_0001": "D" });
-    expect(p.unclear).toBe(1);
+    expect(p.skipped.map((s) => s.why)).toEqual(["unclear"]);
     expect(titles("Folder,File name,Title\nParish Archive/1922,IMG_0001.jpg,A\n", both)).toEqual(["parish-archive 1922 A"]);
   });
 
   it("two folders of the list that end as one folder here are both left out", () => {
     const p = plan("Folder,File name,Title\n1950/Fair,IMG_0001.jpg,x\n1970/Fair,IMG_0001.jpg,y\n1922,IMG_0001.jpg,A\n", all());
     expect(p.updates.map((u) => u.patch.label)).toEqual(["A"]);
-    expect(p.skipped).toEqual([{ row: 2, reason: "“1950/Fair” can be more than one folder" }, { row: 3, reason: "“1970/Fair” can be more than one folder" }]);
+    expect(p.skipped).toEqual([{ row: 2, why: "unclear", reason: "“1950/Fair” can be more than one folder" }, { row: 3, why: "unclear", reason: "“1970/Fair” can be more than one folder" }]);
   });
 });
 

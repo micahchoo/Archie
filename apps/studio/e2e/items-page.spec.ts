@@ -304,7 +304,7 @@ test("Escape in a small menu of the details closes only that menu", async ({ pag
   await expect(drawer.getByPlaceholder("A short description of this item")).toBeVisible();
   await drawer.getByRole("tab", { name: /Metadata/ }).click();
   await drawer.getByRole("button", { name: "Add a field" }).click();
-  await expect(drawer.getByRole("option", { name: /^Subject \(tags\)/ })).toBeVisible();
+  await expect(drawer.getByRole("option", { name: /^Tags/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer.getByRole("listbox")).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Add a field" })).toBeFocused();

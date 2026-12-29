@@ -45,6 +45,9 @@
     type PlannedUpdate,
     type TagSeparator,
   } from "./metadata-import.js";
+  import { leftOutCsv, leftOutLine, replacesLine } from "./left-out.js";
+  import { respeltLine } from "./item-tags.js";
+  import { refusedLine } from "./save-queue.svelte.js";
   import { buildLibraryTemplate, listed, planLibraryImport, type ImportExhibit } from "./library-import.js";
   import { NoTableError, tableFromFile, tableFromPaste, type Table } from "./table-source.js";
   import { triggerBlobDownload } from "./binding.js";
@@ -70,8 +73,8 @@
     library?: readonly ImportExhibit[];
     /** The planned updates, each carrying a KEYED PARTIAL patch. The host forwards each to
      *  lib.patchObjects — it must NOT reconstruct anything from them
-     *  (.claude/rules/metadata-rights-keyed-writebacks.md). */
-    onapply: (updates: PlannedUpdate[]) => void;
+     *  (.claude/rules/metadata-rights-keyed-writebacks.md). False: this tab may not write, and the dialog stays. */
+    onapply: (updates: PlannedUpdate[]) => boolean | void;
     onclose: () => void;
   } = $props();
 
@@ -137,6 +140,7 @@
     chosenSign = undefined;
     commasToo = false;
     allTheSame = false;
+    everyChange = everyLeftOut = false;
     from = name;
     table = taken;
     await tick();
@@ -190,8 +194,24 @@
   const loses = (u: PlannedUpdate) => u.changes.reduce((n, c) => n + (c.removes ?? 0), 0);
   const losing = $derived(plan?.updates.filter((u) => loses(u) > 0) ?? []);
   const lost = $derived(losing.reduce((n, u) => n + loses(u), 0));
-  // The items that lose something come first, because only the first few are shown.
-  const preview = $derived([...losing, ...(plan?.updates.filter((u) => loses(u) === 0) ?? [])].slice(0, 5));
+  // The items that lose words of a person come first, because only the first few are shown.
+  const FEW = 5;
+  const takesWords = (u: PlannedUpdate) => u.changes.some((c) => c.replaces || c.removes);
+  const changing = $derived([...(plan?.updates.filter(takesWords) ?? []), ...(plan?.updates.filter((u) => !takesWords(u)) ?? [])]);
+  let everyChange = $state(false), everyLeftOut = $state(false);
+  const preview = $derived(everyChange ? changing : changing.slice(0, FEW));
+  const leftOut = $derived(plan?.skipped ?? []);
+  let leftOutHead = $state<HTMLElement>();
+  async function showLeftOut() {
+    everyLeftOut = true;
+    await tick();
+    leftOutHead?.focus();
+    leftOutHead?.scrollIntoView({ block: "start" });
+  }
+  function saveLeftOut() {
+    // The mark at the start tells Excel that the letters are UTF-8.
+    if (table) triggerBlobDownload(new Blob(["\uFEFF", leftOutCsv(table, leftOut)], { type: "text/csv;charset=utf-8" }), "rows-left-out.csv", 60_000);
+  }
   let allTheSame = $state(false); // the person says that a list about another folder is right for this exhibit
   const elsewhere = $derived(allTheSame ? undefined : plan?.elsewhere && listed(plan.elsewhere.names));
   const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0 && !elsewhere);
@@ -207,10 +227,15 @@
     triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${exhibit?.title || (library ? "library" : "exhibit")}-metadata.csv`, 60_000);
   }
 
+  const replaced = $derived(replacesLine(plan?.updates ?? []));
+  /** What would tell rows apart that fit more than one item, when no column does it yet. */
+  const advice = $derived(!plan || plan.chosen ? "" : plan.repeated && exhibit ? `No column says which rows are for “${exhibit.title}”: add one with the name of the exhibit.`
+    : plan.repeated || (library && library.length > 1 && leftOut.some((s) => s.why === "unclear")) ? "Add a column with the name of the exhibit." : "");
+  let refused = $state("");
   function importNow() {
     if (!plan || !canImport) return;
-    onapply(plan.updates);
-    onclose();
+    if (onapply(plan.updates) === false) refused = refusedLine();
+    else onclose();
   }
 </script>
 
@@ -327,11 +352,8 @@
           <p class="note">{plan.refusal}</p>
         {:else}
           <p class="spread">
-            {#if all}{plan.updates.length === 1 ? "1 item" : `${plan.updates.length} items`} in {exhibitsOf(all.changed)} {plan.updates.length === 1 ? "changes" : "change"}{:else}{plan.updates.length} to update{/if} · {plan.unchanged} already match · {plan.skipped.length} skipped
+            {#if all}{plan.updates.length === 1 ? "1 item" : `${plan.updates.length} items`} in {exhibitsOf(all.changed)} {plan.updates.length === 1 ? "changes" : "change"}{:else}{plan.updates.length} to update{/if} · {plan.unchanged} already match · {leftOut.length} left out
           </p>
-          {#if all && all.strange.length > 0}
-            <p class="note">{rowsOf(plan.chosen!.others)} {plan.chosen!.others === 1 ? "is" : "are"} about {listed(all.strange)}, and no exhibit here has that name.</p>
-          {:else if plan.chosen && plan.chosen.others > 0}<p class="note">{plan.chosen.others === 1 ? "1 other row is" : `${plan.chosen.others} other rows are`} {plan.chosen.value === undefined ? "from a folder that no item here has" : "for other exhibits"}.</p>{/if}
           {#if all && plan.updates.length > 0 && all.lacking.length > 0}<p class="note">{exhibitsOf(all.lacking.length)} {all.lacking.length === 1 ? "has" : "have"} no row in the list: {listed(all.lacking)}.</p>{/if}
           {#if preview.length > 0}
             <table class="preview">
@@ -344,28 +366,29 @@
                     <tr>
                       <th scope="row">{#if ci === 0}{u.objectLabel}{#if library}<span class="of">{titleOf(u)}</span>{/if}{/if}</th>
                       <td>{c.field}</td>
-                      <td class="from" class:whole={c.removes}>{c.from ?? "—"}</td>
+                      <td class="from" class:whole={c.removes || c.replaces}>{c.from ?? "—"}</td>
                       <td>{#if c.values}<span class="values">{#each c.values as v, vi (vi)}<span>{v}</span>{/each}</span>{:else}{c.to}{/if}{#if c.removes}<br /><strong>Removes {c.removes}</strong>{/if}</td>
                     </tr>
                   {/each}
                 {/each}
               </tbody>
             </table>
-            {#if plan.updates.length > preview.length}
-              <span class="note">Showing the first {preview.length} of {plan.updates.length}.</span>
+            {#if changing.length > FEW}
+              <button type="button" class="text-link" onclick={() => (everyChange = !everyChange)}>{everyChange ? `Show only the first ${FEW}` : `Show all ${changing.length} items that change`}</button>
             {/if}
+            {#if plan.respelt}<p class="note">{respeltLine(plan.respelt)}</p>{/if}
           {:else}
             <p class="note">Nothing to change yet. Point a column at a field, or check the match column.</p>
           {/if}
-          {#if plan.skipped.length > 0}
+          {#if leftOut.length > 0}
+            <h3 class="field-head left-out" tabindex="-1" bind:this={leftOutHead}>Left out: {rowsOf(leftOut.length)}</h3>
             <ul class="skipped">
-              {#each plan.skipped.slice(0, 5) as s (s.row)}
-                <li>Line {s.row}: {s.reason}</li>
-              {/each}
-              {#if plan.skipped.length > 5}
-                <li>…and {plan.skipped.length - 5} more.</li>
-              {/if}
+              {#each everyLeftOut ? leftOut : leftOut.slice(0, FEW) as s (s.row)}<li>Line {s.row}: {s.reason}</li>{/each}
             </ul>
+            <div class="links">
+              {#if leftOut.length > FEW}<button type="button" class="text-link" onclick={() => (everyLeftOut = !everyLeftOut)}>{everyLeftOut ? `Show only the first ${FEW}` : `Show all ${leftOut.length}`}</button>{/if}
+              <button type="button" class="text-link" onclick={saveLeftOut}>Save these rows as a spreadsheet</button>
+            </div>
           {/if}
         {/if}
       </div>
@@ -373,7 +396,19 @@
 
     <div class="actions">
       <!-- Beside the button, because the preview can be below the edge of the window. -->
-      <p class="need" role="status">{#if elsewhere}This list is about {elsewhere}, {exhibit ? `not “${exhibit.title}”` : "and no exhibit here has that name"}. {:else}{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for {exhibit ? `“${exhibit.title}”` : "which exhibit"}. Add a column with the name of the exhibit{/if}. {/if}{#if all && all.unclear > 0}{all.unclear === 1 ? "1 row" : `${all.unclear} rows`} can mean more than one item{#if !all.chosen}: add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}{/if}</p>
+      <div class="need">
+        <div role="status">
+          {#if elsewhere}<p>This list is about {elsewhere}, {exhibit ? `not “${exhibit.title}”` : "and no exhibit here has that name"}.</p>
+          {:else if plan && !plan.refusal}
+            {#if replaced}<p><strong>{replaced}</strong></p>{/if}
+            {#if lost > 0}<p>Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.</p>{/if}
+            {#if leftOut.length > 0}<p>{`${leftOutLine(leftOut, all ? listed(all.strange) : "")} ${advice}`.trim()}</p>{/if}
+            {#if plan.chosen}<p>{plan.chosen.value !== undefined ? `Used the ${rowsOf(plan.chosen.rows)} whose ${plan.chosen.column} is “${plan.chosen.value}”.` : chosenTogether(plan.chosen.column)}</p>{/if}
+          {/if}
+        </div>
+        {#if !elsewhere && leftOut.length > 0}<button type="button" class="text-link" onclick={showLeftOut}>See {leftOut.length === 1 ? "the row" : "the rows"} left out</button>{/if}
+        {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
+      </div>
       {#if elsewhere}<button type="button" class="btn btn-ghost" onclick={useAllTheSame}>Use these rows all the same</button>{/if}
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
       <button type="button" class="btn btn-primary" bind:this={importButton} disabled={!canImport} onclick={importNow}>
@@ -454,7 +489,12 @@
   .from.whole { max-width: 28ch; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .values { display: flex; flex-wrap: wrap; gap: 4px; }
   .values > span { padding: 0 6px; border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
-  .need { flex: 1 1 14rem; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
+  .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+  .left-out { margin: var(--space-3) 0 0; }
+  .left-out:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .need p { margin: 0; }
+  .need p + p { margin-top: var(--space-1); }
+  .need { flex: 1 1 14rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
   .also { display: flex; align-items: baseline; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; overflow-wrap: anywhere; cursor: pointer; }
   .of { display: block; font-weight: 400; color: var(--ink-canvas-secondary); }
   .skipped {
@@ -468,7 +508,7 @@
   /* Four columns do not fit a phone: the item, then under it the field, what it says now, and what it will say. */
   @media (max-width: 640px) {
     .need { flex-basis: 100%; }
-    .need:empty { flex-basis: 0; } /* or it pushes Import under Cancel */
+    .need:not(:has(p)) { flex-basis: 0; } /* or it pushes Import under Cancel */
     .preview thead { display: none; }
     .preview tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-canvas); }
     .preview :is(th, td) { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
