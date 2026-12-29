@@ -2,7 +2,7 @@
 // what a start needs: the move itself comes when there is something to end.
 import { isNotFound, type FsDirectory, type Move, type Reading, type WorkingObjectMeta } from "@render/core";
 import { readRecord } from "./act-record.js";
-import type { Removal } from "./binding.js";
+import type { Removal } from "./link-record.js";
 import { safeKeys } from "./persisted.js";
 import { residentProjectDir } from "./resident-store.js";
 import { mayPersist } from "./save-queue.svelte.js";

@@ -13,7 +13,7 @@ import {
 import { readRecord, writeRecord } from "./act-record.js";
 import { MEDIA_DIRS } from "./asset-store.js";
 import { copyMediaFrom, eachOf } from "./media-files.js";
-import type { Removal } from "./binding.js";
+import type { Removal } from "./link-record.js";
 import { addressesInStore } from "./exhibit-addresses.js";
 import { planJoin, type JoinPlan, type JoinSide, type Thing } from "./library-join.js";
 import { filesOf, logsOf, pathsIn, peaksOf, readNotes, readText, removePaths, withNames, writeText, type OpenLibrary } from "./move-content.js";

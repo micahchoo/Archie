@@ -7,7 +7,7 @@ import {
 } from "@render/core";
 import { MEDIA_DIRS } from "./asset-store.js";
 import { copyFiles, eachOf, placeOf } from "./media-files.js";
-import type { Removal } from "./binding.js";
+import type { Removal } from "./link-record.js";
 import { moveImportFreshness } from "./import-freshness.js";
 import { openLibraryId } from "./open-library.js";
 import { libraryIsStored, parkLibrary } from "./parked-library.js";

@@ -563,7 +563,7 @@ it("a move or a turn that a start ends is an edit: it does not go over what anot
   pc.use();
   const remembered = storage.get("archie.activeBinding.v1");
   expect(remembered).toBeDefined();
-  pc.restart();
+  await pc.restart();
   tellFolder(pc.store, { changed: ["post"], filled: ["post"], left: [{ slug: "letters" }] }); // the move
   pc.store.markExhibitDirty("post"); // the turn
   await settled();
