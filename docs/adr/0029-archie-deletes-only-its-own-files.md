@@ -37,6 +37,9 @@ proof. A new call cannot forget it.
   second list into the first one. A good write deletes it, after `archie.json`.
 - **Order.** The second list, the content, the deletions, the new list, `archie.json`. The files that wait at the same
   moment go into the second list together. After 300 names they go into the first list, so the second one stays small.
+- **What an autosave leaves.** The list says who made a file, and not that its content is good. An autosave leaves a
+  picture of the list when it has the size and the last 4 KB of ours, and its tiles with it when the last write ended well.
+  It stays on the list. A Save writes all.
 - **What a stop leaves opens.** The deletions come after `exhibits.json`, so it never names an exhibit that has no
   manifest. Before the first `exhibits.json` there is no library to open: the second list shows that a save stopped, and
   Archie says so.

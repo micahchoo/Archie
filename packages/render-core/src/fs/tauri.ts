@@ -31,6 +31,8 @@ export { writeAllToHandle, type WriteHandle as TauriWriteHandle } from "./atomic
  */
 export interface TauriFsBridge {
   readFile(path: string): Promise<Uint8Array>;
+  /** `length` bytes from `from` on; fewer where the file ends. Not the whole file: a save looks at the end of each picture. */
+  readPart(path: string, from: number, length: number): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
   /**
    * Open a path for STREAMING writes (create + truncate), returning a handle whose `write` is
@@ -93,7 +95,7 @@ class TauriFile implements FsFile {
     // LAZY (Archie-623e seam contract): stat for the size, defer the byte read. NEVER readFile() here —
     // the no-materialize proof (tauri.test.ts) spies that getFile() triggers zero content reads.
     const { size, mtimeMs } = await this.bridge.stat(this.path);
-    return lazyFile(this.name, size, async () => (await this.bridge.readFile(this.path)).slice(), mtimeMs);
+    return lazyFile(this.name, size, async () => (await this.bridge.readFile(this.path)).slice(), (from, length) => this.bridge.readPart(this.path, from, length), mtimeMs);
   }
 
   async size(): Promise<number> {
@@ -172,6 +174,7 @@ export function tauriFolderToRead(bridge: TauriFsBridge, rootPath: string): File
   // Each method by name, so that a new one that writes cannot come along unseen.
   const reads: TauriFsBridge = {
     readFile: (path) => bridge.readFile(path),
+    readPart: (path, from, length) => bridge.readPart(path, from, length),
     readDir: (path) => bridge.readDir(path),
     exists: (path) => bridge.exists(path),
     stat: (path) => bridge.stat(path),

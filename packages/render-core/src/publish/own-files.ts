@@ -7,14 +7,16 @@
 //
 // publishLibrary writes and deletes only through this Filesystem, so no call can forget to ask:
 //   - what is on the list is written again, also when the person changed it: a page that stays could show what they
-//     deleted in Archie since. The caller gets its name. With `leavesSame`, a file that has the new text already is
+//     deleted in Archie since. The caller gets its name. With `leavesSame`, a file that has the new content already is
 //     left as it is, and counts as written.
 //   - what is on the list is deleted only while it has a size that Archie gave it. Else somebody put another one there.
 //   - every other file stays, and the caller gets its name.
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
 import { listChildren } from "../fs/flat-paths.js";
+import { lastBytes } from "../fs/lazy-file.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { dziPyramid, tileExt } from "../geometry/dzi.js";
+import type { DziTileSource } from "../iiif/resolve.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
 import { isOwnCitationFile } from "../cite/citation.js";
@@ -86,6 +88,8 @@ function asTile(path: string): { pyramid: string; grid: Grid } | null {
   const [, dir, level, col, row, ext] = /^(.+_files)\/(\d+)\/(\d+)_(\d+)\.(\w+)$/.exec(path) ?? [];
   return dir === undefined ? null : { pyramid: `${dir}/*.${ext}`, grid: { [level!]: [Number(col), Number(row)] } };
 }
+/** All the tiles of a pyramid. */
+const gridOf = (t: DziTileSource): Grid => Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]]));
 const inGrid = (tile: Grid, grid: Grid | undefined): boolean => Object.entries(tile).every(([l, [c, r]]) => c <= (grid?.[l]?.[0] ?? -1) && r <= (grid?.[l]?.[1] ?? -1));
 const joined = (a: Grid = {}, b: Grid): Grid => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([l, [c, r]]) => [l, [Math.max(c, a[l]?.[0] ?? 0), Math.max(r, a[l]?.[1] ?? 0)]])) });
 
@@ -108,6 +112,7 @@ export class OwnFiles implements Filesystem {
   private readonly folders = new Map<string, string>();
   private readonly dirs = new Set<string>(); // with something of the list in them
   private readonly now = new Set<string>();
+  private readonly begun = new Set<string>(); // what this run wrote or is writing, and did not leave as it was
   private readonly gridsNow: Grids = new Map();
   private readonly isNew = new Map<string, Promise<boolean>>(); // nobody else's file can be in a new directory
   private generation: string | undefined;
@@ -123,9 +128,9 @@ export class OwnFiles implements Filesystem {
   /** `sink` is the tree itself, and `fs` the same one with the layers that see what is written. The second list goes to
    *  `sink`, because it is not part of the tree.
    *
-   *  `leavesSame`: do not write a text that the file on the disk has already. On a slow drive a write costs far more than
-   *  a read. It reads the file at each save and remembers nothing, so a file that something else changed, also to the same
-   *  size or with an old time, is written. */
+   *  `leavesSame`: do not write what the file on the disk has already. On a slow drive a write costs far more than a
+   *  read. It looks at the file at each save and remembers nothing. A text is read whole, so one that something else
+   *  changed, also to the same size or with an old time, is written. Of a picture it reads only the end ({@link endsAs}). */
   static async open(fs: Filesystem, sink: Filesystem, opts: { leavesSame?: boolean } = {}): Promise<OwnFiles> {
     return (await OwnFiles.read(fs, sink, { ...opts, adopts: true })).own;
   }
@@ -214,7 +219,7 @@ export class OwnFiles implements Filesystem {
         for (const { originalName, tileSource: t } of objectsFromManifest(manifest)) {
           if (originalName !== undefined) names.add(`assets-original/${originalName}`);
           if (t?.kind !== "dzi" || !t.filesPath.startsWith(base) || !(t.width > 0 && t.height > 0 && t.tileSize > 0)) continue;
-          this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${tileExt(t.format)}`, Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]])));
+          this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${tileExt(t.format)}`, gridOf(t));
         }
         // The manifest names the readings only on an item. Each has a page with its own address.
         const readings = await this.json(`${slug}/readings.json`);
@@ -285,6 +290,19 @@ export class OwnFiles implements Filesystem {
       if (!this.knows(path, size)) { this.plan(path, size); news = true; }
     }
     if (news) await this.announce();
+  }
+  /** Did this run leave the picture at `path` as it was, and may its tiles, in the folder `dir`, stay with it? `tiles`: what
+   *  the manifest in the tree says of them. Nobody reads them, because there can be hundreds: the last write ended well, and
+   *  the list has each one. It looks only if the last one is there, for a person who deleted the folder. */
+  async keepsTiles(path: string, dir: string, tiles: DziTileSource): Promise<boolean> {
+    const key = asDiskCompares(path), pyramid = `${dir}/*.${tileExt(tiles.format)}`;
+    if (this.isToSave || !this.now.has(key) || this.begun.has(key) || !(tiles.width > 0 && tiles.height > 0 && tiles.tileSize > 0)) return false;
+    const grid = gridOf(tiles), last = Math.max(...Object.keys(grid).map(Number));
+    if (!inGrid(grid, this.grids.get(asDiskCompares(pyramid))?.grid)) return false;
+    const size = await this.find(pyramid.replace("*", `${last}/${grid[last]!.join("_")}`)).then((file) => file?.size() ?? 0).catch(() => 0);
+    if (size === 0) return false;
+    this.putGrid(this.gridsNow, pyramid, grid);
+    return true;
   }
   /** May `name`, which people also make or change themselves, be written or deleted? CITATION.cff asks them to take its
    *  first line away when they want to keep it, so while it has that line, Archie writes over it. */
@@ -507,6 +525,7 @@ export class OwnFiles implements Filesystem {
         }
         let to: FsWritable | null = null, size = 0;
         const start = async (first: number): Promise<FsWritable> => {
+          this.begun.add(asDiskCompares(path));
           const known = this.knows(path) ? await open() : null;
           const isChanged = known && !this.stale && !this.isNow(path) && !await this.mayDelete(path, known);
           if (isChanged) this.changed.add(path);
@@ -514,11 +533,12 @@ export class OwnFiles implements Filesystem {
           return (known ?? await open()).writable();
         };
         const put = async (data: string | Blob | ArrayBuffer) => { to ??= await start(sizeOf(data)); await to.write(data); };
-        let waits: string | null = null; // the first text, until it is known if the file has it already
+        let waits: string | Blob | null = null; // the first content, until it is known if the file has it already
+        const looks = this.leavesSame && !asTile(path); // the tiles are asked about together, before they are cut
         return {
           write: async (data) => {
             size += sizeOf(data);
-            if (this.leavesSame && !to && waits === null && typeof data === "string") { waits = data; return; }
+            if (looks && !to && waits === null) { waits = data instanceof ArrayBuffer ? new Blob([data]) : data; return; }
             if (waits !== null) { const first = waits; waits = null; await put(first); }
             await put(data);
           },
@@ -540,13 +560,25 @@ export class OwnFiles implements Filesystem {
 }
 
 /** Has the file these bytes now? One that cannot be read has not. */
-async function holds(file: FsFile, text: string): Promise<boolean> {
+async function holds(file: FsFile, content: string | Blob): Promise<boolean> {
   try {
-    const now = await file.getFile(), want = new TextEncoder().encode(text);
+    const now = await file.getFile();
+    if (typeof content !== "string") return await endsAs(now, content);
+    const want = new TextEncoder().encode(content);
     if (now.size !== want.length) return false;
     const has = new Uint8Array(await now.arrayBuffer());
     return has.length === want.length && has.every((byte, i) => byte === want[i]);
   } catch { return false; }
+}
+const END = 4096;
+/** Has a picture, a film or a recording in the folder the size and the last 4 KB of ours? That is a short look and no proof.
+ *  It finds another file, one that was cut short, and one whose end never came to the disk: a drive that was pulled out can
+ *  leave the right size with zeros. So an end of zeros says nothing, also when ours has one. It does not find damage in the
+ *  middle: that waits for the next Save. */
+async function endsAs(now: Blob, ours: Blob): Promise<boolean> {
+  if (now.size !== ours.size) return false;
+  const [has, want] = await Promise.all([lastBytes(now, END), lastBytes(ours, END)]);
+  return has.some((byte) => byte !== 0) && has.every((byte, i) => byte === want[i]);
 }
 async function isEmpty(dir: FsDirectory): Promise<boolean> { for await (const _ of dir.entries()) return false; return true; }
 async function hasFiles(dir: FsDirectory): Promise<boolean> {

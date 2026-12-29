@@ -74,6 +74,8 @@ export interface FolderWritePlan {
   /** Rewrite all JSON and HTML, but copy and tile images only for the exhibits in `reassets`. Ignored,
    *  so the write is full, when the receipt no longer describes the folder. */
   reuse?: { receipt: FolderReceipt; reassets: ReadonlySet<string> };
+  /** Nobody pressed Save: also a full write leaves what the folder has already (`PublishOptions.leaveSame`). */
+  leaveSame?: true;
   removedExhibits?: string[];
   removedObjects?: { slug: string; objId: string; assetName?: string; originalName?: string }[];
 }

@@ -46,6 +46,14 @@ const nodeWriteIo: AtomicWriteIo = {
   remove: (path) => fsp.rm(path),
 };
 
+async function readPart(path: string, from: number, length: number): Promise<Uint8Array> {
+  const file = await fsp.open(path, "r");
+  try {
+    const { buffer, bytesRead } = await file.read(new Uint8Array(length), 0, length, from);
+    return buffer.subarray(0, bytesRead);
+  } finally { await file.close(); }
+}
+
 class NodeFile implements FsFile {
   constructor(
     private readonly path: string,
@@ -64,7 +72,7 @@ class NodeFile implements FsFile {
   async getFile(): Promise<File> {
     // LAZY (Archie-623e seam contract): stat for the size, defer the byte read. NEVER readFile() here.
     const { size, mtimeMs } = await fsp.stat(this.path);
-    return lazyFile(this.name, size, async () => new Uint8Array(await fsp.readFile(this.path)), mtimeMs);
+    return lazyFile(this.name, size, async () => new Uint8Array(await fsp.readFile(this.path)), (from, length) => readPart(this.path, from, length), mtimeMs);
   }
 
   async size(): Promise<number> {

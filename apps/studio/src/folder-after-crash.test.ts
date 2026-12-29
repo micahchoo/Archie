@@ -130,7 +130,7 @@ for (const [name, { next, mark }] of Object.entries(EDITS)) {
         if (name === "a deleted exhibit") expect((await files(folder)).filter((f) => f.startsWith("b/")), at).toEqual([]);
       }
     });
-    expect(moments).toBeGreaterThan(15); // it did die in each of the two disks
+    expect(moments).toBeGreaterThan(12); // it did die in each of the two disks; an autosave writes only what the folder has not
     expect(behind).toBeGreaterThan(10);
   });
 }

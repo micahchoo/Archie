@@ -52,6 +52,16 @@ export async function tauriFsBridge(): Promise<TauriFsBridge> {
   const { convertFileSrc } = await import("@tauri-apps/api/core");
   return {
     readFile: (path) => fs.readFile(path),
+    async readPart(path, from, length) {
+      const file = await fs.open(path, { read: true });
+      try {
+        await file.seek(from, fs.SeekMode.Start);
+        const part = new Uint8Array(length);
+        let got = 0;
+        for (let n: number | null; got < length && (n = await file.read(part.subarray(got))) !== null; ) got += n;
+        return part.subarray(0, got);
+      } finally { await file.close(); }
+    },
     writeFile: (path, data) => fs.writeFile(path, data),
     // Streaming write handle for the large-asset path (TauriFile.writable given a Blob). It may take fewer
     // bytes than given and returns how many, so render-core's writeAllToHandle loops it. See

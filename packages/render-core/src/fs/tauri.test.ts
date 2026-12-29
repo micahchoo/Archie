@@ -21,6 +21,7 @@ const nodeBridge: TauriFsBridge = {
   async readFile(path) {
     return new Uint8Array(await fsp.readFile(path));
   },
+  readPart: async (path, from, length) => { const f = await fsp.open(path, "r"); try { const { buffer, bytesRead } = await f.read(new Uint8Array(length), 0, length, from); return buffer.subarray(0, bytesRead); } finally { await f.close(); } },
   async writeFile(path, data) {
     await fsp.writeFile(path, data);
   },
