@@ -11,6 +11,8 @@
 // override the label per-entry (`MetadataEntry.label`) — display strings are resolved from this
 // module, never hardcoded into entries.
 
+import type { MetadataEntry } from "./model.js";
+
 /** One dcterms property: prefixed name + preferred label + one-line comment. */
 export interface DctermsProperty {
   /** Prefixed name, e.g. "dcterms:creator". */
@@ -142,3 +144,18 @@ export const DEFAULT_METADATA_FIELDS: Readonly<Record<"library" | "exhibit" | "o
   exhibit: ["dcterms:creator", "dcterms:date", "dcterms:subject"],
   object: ["dcterms:creator", "dcterms:date", "dcterms:subject", "dcterms:type", "dcterms:identifier", "dcterms:source"],
 };
+
+/**
+ * The display label for one entry: the per-entry `label` override wins (Tropy's alternate-label
+ * prior art — a curator who renamed a field meant it), else the dcterms vocabulary's preferred
+ * label, else the property's local name for a dcterms property this build's vocabulary doesn't know
+ * (forward compatibility beats printing a raw `dcterms:` prefix at a reader). `undefined` when the
+ * entry carries neither — a shape `isMetadataEntry` already rejects, guarded here anyway.
+ */
+export function metadataEntryLabel(entry: MetadataEntry): string | undefined {
+  const override = entry.label?.trim();
+  if (override) return override;
+  const property = entry.property;
+  if (property) return dctermsLabel(property) ?? (property.slice("dcterms:".length) || undefined);
+  return undefined;
+}

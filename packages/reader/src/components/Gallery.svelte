@@ -15,7 +15,7 @@
   // router (#/<slug>); wall images link to the object in its exhibit (#/<slug>/o/<id>) — the shell handles
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
   import { onMount, tick, untrack } from "svelte";
-  import type { ExhibitsJson, ImageIndex } from "@render/core";
+  import { valueText, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { corpusOf, findInLibrary, type FoundNote, type FoundText, type LibraryWords } from "../library-search.js";
   import Status from "@render/svelte/Status.svelte";
   import FoundRows from "./FoundRows.svelte";
@@ -257,7 +257,7 @@
           <span class="caption">
             <span class="c-title" dir="auto" title={ex.title}>{ex.title}</span>
             {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? MARKS.own : MARKS.other}</span>{/if}
-            {#if where ?? ex.description}<span class="desc" dir="auto">{where ?? ex.description}</span>{/if}
+            {#if where ?? ex.description}<span class="desc" dir="auto">{where ?? valueText(ex.description ?? "")}</span>{/if}
           </span>
         </a>
       </li>

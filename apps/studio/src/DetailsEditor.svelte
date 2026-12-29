@@ -16,6 +16,7 @@
   // its title here (`showTitle={false}`) because the object's label is already inline-editable in the rail.
   import type { Snippet } from "svelte";
   import { type MetadataEntry, type RightsFields } from "@render/core";
+  import GivenValue from "./GivenValue.svelte";
   import RightsEditor from "./RightsEditor.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
   import { levelOf } from "./metadata-rows.js";
@@ -171,10 +172,12 @@
         {#key undone.turn}<input value={title} placeholder="Name this {noun}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />{/key}
       </label>
     {/if}
+    <GivenValue value={summary} name="Description" head>
     <label class="field">
       <span class="field-head">Description</span>
       {#key undone.turn}<textarea rows="3" value={summary} placeholder="A short description of this {noun}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>{/key}
     </label>
+    </GivenValue>
     <RightsEditor value={rights} scope={noun} onchange={onrights} />
     {#if onunlisted}
       <!-- Gallery visibility (Archie-bdc0): an exhibit-only lever, so it renders only where a host wires

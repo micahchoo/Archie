@@ -18,6 +18,7 @@
 // so this never re-runs inheritance — same rule the credit line follows.
 
 import { dctermsLabel } from "../model/dcterms.js";
+import { valueText } from "../text/given-value.js";
 import type { MetadataEntry, RightsFields } from "../model/model.js";
 
 /** A CSL-JSON name variable (quire `name.js`: family/given split). */
@@ -80,7 +81,7 @@ function metaValues(entries: MetadataEntry[] | undefined, property: string): str
   for (const e of entries) {
     const label = (e.label ?? "").trim().toLowerCase();
     const matches = e.property === property || (wantLabel !== undefined && label === wantLabel);
-    const v = e.value.trim();
+    const v = valueText(e.value).trim();
     if (matches && v !== "") out.push(v);
   }
   return out;
@@ -109,10 +110,10 @@ export function yearOf(text: string | undefined): number | undefined {
 
 /** The credit and the licence, each with the thing that it is of when there is more than one: the item first. */
 function creditOf({ rights, exhibit, item }: CitationInput): Pick<CslItem, "note" | "rights"> {
-  const said = (r: RightsFields | undefined) => [r?.requiredStatement?.value.trim().replace(/\.$/, ""), r?.rights].filter(Boolean).join(". ");
+  const said = (r: RightsFields | undefined) => [valueText(r?.requiredStatement?.value ?? "").trim().replace(/\.$/, ""), r?.rights].filter(Boolean).join(". ");
   const own = said(rights), others = [["Item: ", said(item)], ["", own], ["Exhibit: ", said(exhibit)]] as const;
   if (others.every(([name, text]) => !name || !text || text === own)) {
-    const credit = rights?.requiredStatement?.value;
+    const credit = valueText(rights?.requiredStatement?.value ?? "");
     return { ...(credit ? { note: credit } : {}), ...(rights?.rights ? { rights: rights.rights } : {}) };
   }
   return { note: others.filter(([name, text]) => text && (!name || text !== own)).map(([name, text]) => `${name || (item ? "Exhibit: " : "")}${text}`).join(". ") };

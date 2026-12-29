@@ -160,6 +160,7 @@ export * from "./iiif/thumb-fallback.js";
 // Body sanitization (XSS): HTML/markdown note bodies → safe HTML/plain text. Framework-agnostic.
 export * from "./text/sanitize.js";
 export * from "./text/strip-markdown.js";
+export * from "./text/given-value.js";
 export * from "./text/escape.js";
 // Shared title-search primitive (case/diacritic-insensitive substring) — Gallery wall + overview toolbar.
 export * from "./text/match.js";

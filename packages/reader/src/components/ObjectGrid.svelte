@@ -6,8 +6,9 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { onMount, tick } from "svelte";
   import { useReader } from "../reader.svelte.js";
-  import { whereFound, type AObject, type RightsFields } from "@render/core";
+  import { asRead, whereFound, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
+  import LinkedText from "./LinkedText.svelte";
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import GridToolbar from "./GridToolbar.svelte";
@@ -94,7 +95,7 @@
 <main class="overview" bind:this={scroller} use:natural>
   <header>
     <h1 dir="auto">{title}</h1>
-    {#if summary}<p class="summary" dir="auto">{summary}</p>{/if}
+    {#if summary}<p class="summary" dir="auto"><LinkedText text={summary} /></p>{/if}
     <p class="credit-row"><Credit {rights} tone="canvas" /></p>
   </header>
 
@@ -115,7 +116,7 @@
         <ul class="grid" class:compact={density === "compact"} style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
           {#each shown as obj (obj.id)}
             {@const notes = countOf(obj.id)}
-            {@const where = many ? whereFound(obj, query) : null}
+            {@const where = many ? whereFound(asRead(obj), query) : null}
             <li>
               <button class="object" bind:this={cards[obj.id]} onclick={(e) => onselect(obj.id, topOf(e.currentTarget))}>
                 <!-- One designed plate per importable media type (image · video · audio · map). MediaThumbnail

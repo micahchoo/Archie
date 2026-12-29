@@ -79,6 +79,11 @@ describe("cslItemFor — quire's field mapping", () => {
     expect(cslItemFor({ title: "f1r", rights: voynich, publishedAt: "2026-12-28T10:00:00Z" }).issued).toEqual({ "date-parts": [[2026]] });
   });
 
+  it("has the words of a credit and a name that came as HTML", () => {
+    const item = cslItemFor({ title: "x", rights: { requiredStatement: { label: "S", value: '<p>Held by <a href="https://a.example/">Bodley</a></p>' }, metadata: [{ property: "dcterms:creator", value: "<span>Ada Lovelace</span>" }] } });
+    expect([item.note, item.author]).toEqual(["Held by Bodley", [{ family: "Ada Lovelace" }]]);
+  });
+
   it("carries the requiredStatement — a MUST-display credit must survive being pasted", () => {
     const item = cslItemFor({ title: "f1r", rights: voynich });
     expect(item.note).toBe(voynich.requiredStatement!.value);
