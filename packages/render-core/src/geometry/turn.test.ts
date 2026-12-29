@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { W3CSelector, W3CTarget } from "../wadm/types.js";
-import { turnFragment, turnTarget, type Quarter } from "./turn.js";
+import { pictureTurns, turnFragment, turnTarget, type Quarter } from "./turn.js";
 
 const box = (value: string): W3CSelector => ({ type: "FragmentSelector", value });
 const svg = (shape: string): W3CSelector => ({ type: "SvgSelector", value: `<svg xmlns="http://www.w3.org/2000/svg">${shape}</svg>` });
@@ -59,6 +59,32 @@ describe("four quarter turns give the first numbers again", () => {
   });
   it.each(shapes)("%s, there and back", (_name, selector) => {
     expect(turnTarget(turnTarget(on(selector), 400, 300, 1).value, 300, 400, -1).value).toEqual(on(selector));
+  });
+});
+
+describe("the places of a copy from before or after a turn", () => {
+  const of = (turned: 0 | 1 | 2 | 3) => ({ ...(turned % 2 ? { width: 300, height: 400 } : { width: 400, height: 300 }), ...(turned ? { turned } : {}) });
+  const bring = (from: ReturnType<typeof of>, to: ReturnType<typeof of>, target: W3CTarget) => pictureTurns.target(target, from, (pictureTurns.of(to) - pictureTurns.of(from) + 4) % 4);
+  it("go to where the thing is on the other side", () => {
+    expect(bring(of(0), of(1), on(box("xywh=pixel:10,20,50,40"))).value).toEqual(on(box("xywh=pixel:240,10,40,50")));
+    expect(bring(of(1), of(0), on(box("xywh=pixel:240,10,40,50"))).value).toEqual(on(box("xywh=pixel:10,20,50,40")));
+    expect(pictureTurns.fragment("xywh=pixel:10,20,50,40", of(0), 1)).toEqual({ value: "xywh=pixel:240,10,40,50" });
+  });
+  it.each(shapes)("by each difference, there and back: %s", (_name, selector) => {
+    for (const a of [0, 1, 2, 3] as const) for (const b of [0, 1, 2, 3] as const) {
+      let step = on(selector), at = of(a) as { width: number; height: number };
+      for (let i: number = a; i % 4 !== b; i++) { step = turnTarget(step, at.width, at.height, 1).value; at = { width: at.height, height: at.width }; }
+      expect(bring(of(a), of(b), on(selector))).toEqual({ value: step });
+      expect(bring(of(b), of(a), step)).toEqual({ value: on(selector) });
+    }
+  });
+  it("what cannot be turned comes back as it was, and says so", () => {
+    const odd = on(svg('<path d="M0 0"/>'));
+    expect(pictureTurns.target(odd, of(0), 2)).toEqual({ value: odd, unscalable: expect.any(String) });
+  });
+  it("without a size nothing is guessed", () => {
+    expect(pictureTurns.target(on(box("xywh=pixel:1,2,3,4")), {}, 1).unscalable).toBeTruthy();
+    expect(pictureTurns.target("https://x.example/c", {}, 1)).toEqual({ value: "https://x.example/c" });
   });
 });
 

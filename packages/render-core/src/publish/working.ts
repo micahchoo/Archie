@@ -91,6 +91,9 @@ export interface WorkingObjectMeta extends RightsFields {
   /** Hidden from visitors (see `AObject.hidden`). */
   hidden?: true;
   provenance?: WorkingObjectProvenance;
+  /** How many quarters to the right the author turned the picture since it came; absent = 0. A copy from before the turn
+   *  has its notes on the old places, and `turnBetween` brings them to these. */
+  turned?: 1 | 2 | 3;
 }
 
 /** A persisted exhibit (authored structure). Carries `RightsFields` (exhibit-level credit/license). */
@@ -173,6 +176,7 @@ const _workingObjectCarry = {
   id: "carry", source: "carry", label: "carry", summary: "carry", width: "carry", height: "carry",
   mediaType: "carry", format: "carry", originalName: "carry", fileName: "carry", duration: "carry", tileSource: "carry",
   thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
+  turned: { drop: "no copy says it yet, so notes in a returned copy can only be matched by its author" },
   provenance: { drop: "exif/transform are Studio-local; only originalName round-trips (→ Library.originalName)" },
 } satisfies Record<keyof WorkingObjectMeta, CarryDisposition>;
 

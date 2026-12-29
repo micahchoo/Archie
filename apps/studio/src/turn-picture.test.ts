@@ -67,29 +67,41 @@ async function files(): Promise<Record<string, string>> {
   }
   return out;
 }
+/** The record that a turn leaves for the next start. */
+async function record(): Promise<{ done?: boolean }[] | null> {
+  try { return JSON.parse(new TextDecoder().decode(await (await (await (await fs.root()).getDirectory("archie-demo-project")).getFile("turning.json")).readable())); } catch { return null; }
+}
 /** What is stored: the picture of the item, its boxes, and the part that the section shows, in both of its places. */
 async function stored(p: Page) {
   const meta = (await p.store.loadLibraryMeta())!.exhibits[0]!, dir = (await p.store.openExhibitAnnotationsDir("a"))!;
-  const notes = (await AnnotationSession.load(dir, () => me)).notes().map((r) => (r.target as { selector?: { value: string } }).selector?.value ?? "whole");
+  const session = await AnnotationSession.load(dir, () => me), placeOf = (r: { target: unknown }) => (r.target as { selector?: { value: string } }).selector?.value ?? "whole";
   await p.structure.ensureLoaded("a", meta.id, meta.sections ?? []);
   const o = meta.objects[0]!;
-  return { size: `${o.width} × ${o.height}`, turned: o.source !== item.source, notes: notes.sort(), section: meta.sections![0]!.start, log: p.structure.openLog("a")!.filter((r) => r.title === "One").at(-1)!.start };
+  return { size: `${o.width} × ${o.height}`, turned: o.source !== item.source, notes: session.notes().map(placeOf).sort(), versions: session.entries.map(placeOf).sort(), section: meta.sections![0]!.start, log: p.structure.openLog("a")!.filter((r) => r.objectId === "o1").map((r) => r.start) };
 }
-const OLD = { size: "400 × 300", turned: false, notes: ["whole", "xywh=pixel:10,20,50,40", "xywh=pixel:100,0,10,10"], section: "xywh=pixel:10,20,50,40", log: "xywh=pixel:10,20,50,40" };
-const NEW = { size: "300 × 400", turned: true, notes: ["whole", "xywh=pixel:240,10,40,50", "xywh=pixel:290,100,10,10"], section: "xywh=pixel:240,10,40,50", log: "xywh=pixel:240,10,40,50" };
+const OLD = { size: "400 × 300", turned: false, notes: ["whole", "xywh=pixel:10,20,50,40", "xywh=pixel:100,0,10,10"], versions: ["whole", "xywh=pixel:0,0,20,30", "xywh=pixel:0,0,20,30", "xywh=pixel:10,20,50,40", "xywh=pixel:100,0,10,10", "xywh=pixel:5,6,7,8"], section: "xywh=pixel:10,20,50,40", log: ["xywh=pixel:5,6,7,8", "xywh=pixel:10,20,50,40"] };
+const NEW = { size: "300 × 400", turned: true, notes: ["whole", "xywh=pixel:240,10,40,50", "xywh=pixel:290,100,10,10"], versions: ["whole", "xywh=pixel:240,10,40,50", "xywh=pixel:270,0,30,20", "xywh=pixel:270,0,30,20", "xywh=pixel:286,5,8,7", "xywh=pixel:290,100,10,10"], section: "xywh=pixel:240,10,40,50", log: ["xywh=pixel:286,5,8,7", "xywh=pixel:240,10,40,50"] };
 
-/** The library with three notes on the scan, stored. */
+/** The library with three notes on the scan, stored. A note and a section had another place before, and one note is deleted. */
 async function begin(): Promise<void> {
-  await put("library.json", JSON.stringify(library()));
+  const before = library();
+  before.exhibits[0]!.sections[0]!.start = "xywh=pixel:5,6,7,8";
+  await put("library.json", JSON.stringify(before));
   await put("exhibits/a/assets/o1-scan.png", "scan");
   await put("exhibits/a/assets-thumb/o1-scan.png", "small scan");
   const p = await page();
   await p.open();
-  p.wire.createNote({ target: box(10, 20, 50, 40), body: [{ type: "TextualBody", value: "red" }] });
+  const red = p.wire.createNote({ target: box(5, 6, 7, 8), body: [{ type: "TextualBody", value: "red" }] });
+  p.wire.editNote(red, { target: box(10, 20, 50, 40) });
   p.wire.createNote({ target: box(100, 0, 10, 10) });
   p.wire.createNote({ target: CANVAS });
+  p.wire.deleteNote(p.wire.createNote({ target: box(0, 0, 20, 30) }));
+  const { sections } = library().exhibits[0]!;
+  p.structure.apply("a", "ex-a", sections);
+  await p.structure.flush("a");
   await p.session.save("a");
   p.session.cancelPendingSave();
+  await put("library.json", JSON.stringify(library()));
 }
 
 describe("a turn", () => {
@@ -163,7 +175,7 @@ describe("a turn", () => {
     await p.turn("o1", 1);
     await (p = await page()).finish();
     expect(Object.keys(await files()).sort()).toEqual(["assets-original/o1-scan.png", "assets-thumb/o1-#.scan.png", "assets/o1-#.scan.png"]);
-    expect([...local.keys()].filter((k) => k.includes("turn"))).toEqual([]);
+    expect(await record()).toBeNull();
     expect(await stored(p)).toEqual(NEW);
     // And after an Undo there is only the picture as it was.
     await p.open();
@@ -171,6 +183,65 @@ describe("a turn", () => {
     await p.acts[0]!.undo();
     await (await page()).finish();
     expect(Object.keys(await files()).sort()).toEqual(["assets-original/o1-scan.png", "assets-thumb/o1-#.scan.png", "assets/o1-#.scan.png"]);
+  });
+});
+
+const PATH = { type: "SpecificResource" as const, source: CANVAS, selector: { type: "SvgSelector" as const, value: '<svg><path d="M0 0"/></svg>' } };
+describe("a turn is no edit (ADR-0033)", () => {
+  it("every version keeps its id, its author and its time, and none is added; there and back is the same log", async () => {
+    await begin();
+    const p = await page();
+    await p.open();
+    const log = () => p.wire.entries.map(({ target: _, ...r }) => r), was = [log(), p.wire.entries], story = p.structure.openLog("a");
+    await p.turn("o1", 1);
+    expect(log()).toEqual(was[0]);
+    expect(p.structure.openLog("a")!.map(({ start: _, ...r }) => r)).toEqual(story!.map(({ start: _, ...r }) => r));
+    await p.acts[0]!.undo();
+    expect([p.wire.entries, p.structure.openLog("a")]).toEqual([was[1], story]);
+    expect(await stored(await page())).toEqual(OLD);
+  });
+  it("a note and a section with two versions are turned in both", async () => {
+    await begin();
+    const p = await page();
+    await p.open();
+    const note = p.wire.notes()[0]!;
+    p.wire.editNote(note.logicalId, { target: box(1, 1, 1, 1) });
+    p.wire.importChanges([...p.wire.entries.filter((r) => r.rev === note.rev), { ...note, rev: `${note.rev}x` as never, parent: note.rev, version: note.version + 1, target: box(2, 2, 2, 2) }]);
+    expect(await p.turn("o1", 1)).toBeNull();
+    expect(p.wire.conflictHeads(note.logicalId).map((r) => (r.target as ReturnType<typeof box>).selector.value).sort()).toEqual(["xywh=pixel:296,2,2,2", "xywh=pixel:298,1,1,1"]);
+  });
+  it("an Undo of what was done before the turn gives a place on the turned picture, and Redo too", async () => {
+    await begin();
+    const p = await page();
+    await p.open();
+    const id = p.wire.notes()[0]!.logicalId, at = () => (p.wire.notes().find((r) => r.logicalId === id)?.target as ReturnType<typeof box> | undefined)?.selector.value;
+    const bulk = p.wire.changeNotes([id], () => ({ target: box(1, 2, 3, 4) })); // an act with its own Undo
+    p.wire.editNote(id, { target: box(5, 5, 5, 5) });
+    p.wire.deleteNote(id);
+    await p.turn("o1", 1);
+    p.wire.undo();
+    expect(at()).toBe("xywh=pixel:290,5,5,5");
+    p.wire.undo();
+    expect(at()).toBe("xywh=pixel:294,1,4,3");
+    p.wire.redo();
+    expect(at()).toBe("xywh=pixel:290,5,5,5");
+    p.wire.undo();
+    bulk.undo();
+    expect(at()).toBe("xywh=pixel:240,10,40,50");
+  });
+  it("a section that comes back after the turn shows the same part", async () => {
+    await begin();
+    const p = await page();
+    await p.open();
+    const { createSectionEdits } = await import("./section-edits.js");
+    const undo: (() => unknown)[] = [], sections = () => p.lib.meta.exhibits[0]!.sections!;
+    const edits = createSectionEdits({ sections, objects: () => p.lib.meta.exhibits[0]!.objects, write: (next) => { p.structure.apply("a", "ex-a", next); p.lib.patchExhibit("a", { sections: next }); }, offerUndo: (act) => undo.push(act.undo), show: () => {} });
+    edits.showWhole("s1", "o1");
+    edits.remove("s1");
+    await p.turn("o1", 1);
+    undo.pop()!();
+    undo.pop()!();
+    expect(sections()[0]!.start).toBe("xywh=pixel:240,10,40,50");
   });
 });
 
@@ -185,15 +256,14 @@ describe("what it does not do changes nothing", () => {
     expect(await p.turn("o1", 1), before).toContain(say);
     expect([await stored(p), await files(), p.boxes()]).toEqual(was);
     expect(p.acts).toEqual([]);
-    expect([...local.keys()].filter((k) => k.includes("turn"))).toEqual([]);
+    expect(await record()).toBeNull();
   };
-  it("a shape that cannot be turned", () => same("path", (p) => void p.wire.createNote({ target: { type: "SpecificResource", source: CANVAS, selector: { type: "SvgSelector", value: '<svg><path d="M0 0"/></svg>' } }, body: [{ type: "TextualBody", value: "odd one" }] }), "“odd one”"));
-  it("a note with two versions", () => same("two", (p) => {
-    const note = p.wire.notes()[0]!;
-    p.wire.editNote(note.logicalId, { target: box(1, 1, 1, 1) });
-    p.wire.importChanges([...p.wire.entries.filter((r) => r.rev === note.rev), { ...note, rev: `${note.rev}x` as never, parent: note.rev, version: 2, target: box(2, 2, 2, 2) }]);
-    expect(p.wire.conflicts()).toHaveLength(1);
-  }, "two versions"));
+  it("a shape that cannot be turned", () => same("path", (p) => void p.wire.createNote({ target: PATH, body: [{ type: "TextualBody", value: "odd one" }] }), "“odd one”"));
+  it("a shape that an earlier version had", () => same("old", (p) => {
+    const id = p.wire.createNote({ target: PATH, body: [{ type: "TextualBody", value: "was odd" }] });
+    p.wire.editNote(id, { target: box(1, 1, 1, 1) });
+  }, "an earlier version of the note “was odd”"));
+  it("a shape of a deleted note", () => same("deleted", (p) => { p.wire.deleteNote(p.wire.createNote({ target: PATH, body: [{ type: "TextualBody", value: "gone" }] })); }, "the deleted note “gone”"));
   it("a section that shows a part that Archie cannot read", () => same("start", async (p) => { p.lib.patchExhibit("a", { sections: [{ id: "s1", title: "One", objectId: "o1", start: "xywh=1,2" }] }); await p.lib.persist(); }, "“One”"));
   it("a picture that cannot be drawn", () => same("draw", () => void draw.mockRejectedValueOnce(new Error("damaged")), "couldn't read"));
   it("no room for the picture, or for the kept file", async () => {
@@ -207,15 +277,54 @@ describe("what it does not do changes nothing", () => {
       expect(p.boxes()).toEqual(["xywh=pixel:10,20,50,40", "xywh=pixel:100,0,10,10", "whole"]);
     }
   });
-  it("no room for the line that the next start needs", async () => {
+  it("no room for the record that the next start needs", async () => {
     await begin();
-    const p = await page();
+    const p = await page((change) => { if (change.startsWith("fill") && change.endsWith("/turning.json")) throw new DOMException("full", "QuotaExceededError"); });
     await p.open();
-    localStorage.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
     expect(await p.turn("o1", 1)).toContain("couldn't be stored");
     expect(await stored(p)).toEqual(OLD);
     expect(Object.keys(await files()).sort()).toEqual(["assets-thumb/o1-scan.png", "assets/o1-scan.png"]);
+    expect(await record()).toBeNull();
   });
+  it("no room for the record of a second turn, also not for the first one again", async () => {
+    await begin();
+    let full = false;
+    const p = await page((change) => { if (full && change.startsWith("fill") && change.endsWith("/turning.json")) throw new DOMException("full", "QuotaExceededError"); });
+    await p.open();
+    await p.turn("o1", 1);
+    full = true;
+    expect(await p.turn("o1", 1)).toContain("couldn't be stored");
+    await p.acts[0]!.undo();
+    expect(p.told).toEqual([expect.stringContaining("couldn't be stored")]);
+    const next = await page();
+    await next.finish();
+    expect(await stored(next)).toEqual(NEW);
+    expect(await next.store.readAssetBlob("a", next.now().source.slice(8))).not.toBeNull();
+  });
+});
+
+it("a note that comes while the record is written is turned too, and the record knows it", async () => {
+  await begin();
+  let write: (() => void) | null = null;
+  const p = await page((change) => { if (change === "fill archie-demo-project/turning.json") { write?.(); write = null; } });
+  await p.open();
+  write = () => { p.wire.createNote({ target: box(0, 0, 40, 50) }); };
+  expect(await p.turn("o1", 1)).toBeNull();
+  expect(p.boxes()).toContain("xywh=pixel:250,0,50,40");
+  expect(p.boxes()).not.toContain("xywh=pixel:0,0,40,50");
+  expect((await stored(p)).notes).toHaveLength(4);
+});
+
+it("the item keeps how many quarters it was turned to the right, for a copy from before the turn", async () => {
+  await begin();
+  const p = await page();
+  await p.open();
+  const said: (number | undefined)[] = [];
+  for (const quarter of [-1, -1, 1, 1, 1] as const) { await p.turn("o1", quarter); said.push(p.now().turned); }
+  expect(said).toEqual([3, 2, 3, undefined, 1]);
+  expect("turned" in item).toBe(false);
+  await p.acts.at(-1)!.undo();
+  expect("turned" in p.now()).toBe(false);
 });
 
 it("a page that goes at any moment leaves all of the old or all of the new", async () => {
@@ -237,9 +346,10 @@ it("a page that goes at any moment leaves all of the old or all of the new", asy
     const p = await page(() => { if (dead || ++n >= stop) { dead = true; throw new Error("the page is gone"); } });
     await p.open();
     n = 0;
-    await p.turn("o1", 1);
+    await p.turn("o1", 1).catch(() => {});
     if (parks) p.session.parkUnstored(); // a page that is closed can still do this; one that crashed cannot
     p.session.cancelPendingSave();
+    if (!parks) local.clear(); // a browser that is killed loses its last seconds of localStorage
     // The next start, as App does it: what was parked first.
     const next = await page();
     const { restoreParkedNotes } = await import("./parked-notes.js");
@@ -252,6 +362,7 @@ it("a page that goes at any moment leaves all of the old or all of the new", asy
     expect(await next.store.readAssetBlob("a", source.slice(8))).not.toBeNull();
     await next.open();
     expect(next.wire.conflicts()).toEqual([]);
+    expect(await record()).toBeNull();
   }
   expect([...seen].sort()).toEqual([NEW.size, OLD.size]);
 }, 60_000);

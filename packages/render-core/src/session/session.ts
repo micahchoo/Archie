@@ -262,6 +262,20 @@ export class AnnotationSession {
     return record;
   }
 
+  /** Give versions another place, each one as `place` says: old and deleted ones too. Where something is, is not what the
+   *  author wrote (ADR-0033), so this adds no version, and `rev`, editor and time stay. The next save writes those notes. */
+  relocate(place: (note: AnnotationRecord) => W3CTarget): void {
+    let changed = false;
+    const next = this.records.map((note) => {
+      const target = place(note);
+      if (target === note.target) return note;
+      changed = true;
+      this.dirty.add(note.logicalId);
+      return { ...note, target };
+    });
+    if (changed) this.setLog(next);
+  }
+
   /** The current live notes (head records) — for the sidebar list. Array identity is stable until the next mutation. */
   notes(): AnnotationRecord[] {
     return this.heads();

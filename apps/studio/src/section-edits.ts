@@ -3,6 +3,7 @@ import type { Section } from "@render/core";
 import type { ObjectMeta } from "./store.js";
 import type { Act } from "./undo-line.svelte.js";
 import { putBack } from "./removal.js";
+import { placesSince } from "./turned-places.js";
 
 /** The sections of one exhibit in one library. When another is open, it has none and takes none. */
 export interface SectionEditsDeps {
@@ -48,9 +49,10 @@ export function createSectionEdits(deps: SectionEditsDeps) {
       const at = before.findIndex((s) => s.id === id);
       if (at < 0) return;
       write(before.filter((s) => s.id !== id));
+      const since = placesSince();
       offerUndo({
         message: () => `Removed section “${before[at]!.title || `Section ${at + 1}`}”.${before.length === 1 ? " The exhibit opens with its media again." : ""}`,
-        undo: () => { write(putBack(sections(), before, new Set([id]))); show(id); },
+        undo: () => { write(putBack(sections(), before.map(since.section), new Set([id]))); show(id); },
       });
     },
     reorder(ids: readonly string[]) {
@@ -65,10 +67,10 @@ export function createSectionEdits(deps: SectionEditsDeps) {
       setShown(id, objectId);
       const old = objects().find((o) => o.id === was.objectId);
       if (!was.start || !old) return;
-      const part = old.mediaType === "sound" || old.mediaType === "video" ? "moment" : "area";
+      const part = old.mediaType === "sound" || old.mediaType === "video" ? "moment" : "area", since = placesSince();
       offerUndo({
         message: () => `The ${part} that this section showed on ${old.label} is removed.`,
-        undo: () => { setShown(id, was.objectId, was.start); show(id); },
+        undo: () => { setShown(id, was.objectId, since.section(was).start); show(id); },
       });
     },
   };

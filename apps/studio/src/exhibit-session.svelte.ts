@@ -14,7 +14,7 @@
 // container is never reassigned, so getters stay live across the module boundary. The editor CURSOR
 // (selected / editing / creating / currentObjectId / rev) stays in App — it is `bind:`-bound on the
 // Canvas and mutated per-keystroke, where moving it behind a getter would break two-way binding.
-import { AnnotationSession, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
+import { AnnotationSession, type AnnotationRecord, type FsDirectory, type ClientId, type CorruptAnnotationPage } from "@render/core";
 import { openExhibitAnnotationsDir } from "./store.js";
 import { openLibraryId } from "./open-library.js";
 import { parkNotes, parkedNotes, unparkNotes } from "./parked-notes.js";
@@ -69,9 +69,9 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
   const unparked = new Set<string>(); // left with notes that could be neither stored nor parked: to open one does not bring those back
   let running = 0; // saves started and not finished
   let opens = 0; // every open gets a number, and only the newest may take effect
-  let storedRevs = new Set<string>(); // the revisions known to be in annDir
+  let stored = new Set<AnnotationRecord>(); // the versions known to be in annDir. Not by `rev`: a turned picture changes places in versions that are stored (ADR-0033)
 
-  const unstored = () => s.session.entries.filter((r) => !storedRevs.has(r.rev));
+  const unstored = () => s.session.entries.filter((r) => !stored.has(r));
 
   /** Persist the current exhibit's log to OPFS (queued; serialized per-exhibit). Gated on a bound,
    *  non-template exhibit. Every way out of an exhibit comes through here, so with nothing new it writes
@@ -86,9 +86,8 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       // All of it in the job, because Try again runs only the job, also when another exhibit is open by then.
       const ok = await enqueueSave(`ann:${currentSlug}`, "Notes", async () => {
         await sess.save(dir, { baseUrl: deps.baseUrl });
-        const nowStored = new Set<string>(log.map((r) => r.rev));
-        if (sess === s.session) storedRevs = nowStored;
-        unparkNotes(currentSlug, nowStored);
+        if (sess === s.session) stored = new Set(log);
+        unparkNotes(currentSlug, new Set(log.map((r) => r.rev)));
         deps.markExhibitDirty(currentSlug);
       });
       running -= 1;
@@ -173,7 +172,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       await req.resolveAssets();
       // 3) Compute the incoming session + dir into LOCALS — all awaits happen here, BEFORE any state write.
       let nextDir: FsDirectory | null = null;
-      let nextSession: AnnotationSession, nextStored: Set<string> | undefined, loaded = true;
+      let nextSession: AnnotationSession, nextStored: Set<AnnotationRecord> | undefined, loaded = true;
       if (deps.isTemplate(req.slug)) {
         // Example = playground: in-memory only — never touch OPFS, always seed fresh (no leak from a
         // prior session's persisted notes).
@@ -191,7 +190,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
         else if (nextDir && mayPersist()) {
           // What an earlier visit could not store. Without it here, the next save would drop it for good.
           const parked = parkedNotes(req.slug, req.objects);
-          nextStored = new Set(nextSession.entries.map((r) => r.rev));
+          nextStored = new Set(nextSession.entries);
           if (parked.length > 0) nextSession.importChanges(parked);
         }
       }
@@ -201,7 +200,7 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
       annDir = nextDir;
       openSlug = req.slug;
       s.session = nextSession;
-      storedRevs = nextStored ?? new Set(nextSession.entries.map((r) => r.rev));
+      stored = nextStored ?? new Set(nextSession.entries);
       s.storeReady = nextDir !== null;
       s.dirty = unstored().length > 0;
       if (s.dirty) scheduleSave(req.slug);

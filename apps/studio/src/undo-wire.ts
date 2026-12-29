@@ -11,6 +11,7 @@ import {
   type AnnotationLog,
   type AnnotationRecord,
   type W3CAnnotation,
+  type W3CTarget,
   type NewNote,
   type NoteEdit,
   type LogicalId,
@@ -19,6 +20,7 @@ import {
   recordsToWorking,
 } from "@render/core";
 import { matches, typingInField } from "./shortcuts.js";
+import { placesSince } from "./turned-places.js";
 
 /** What an act did to several notes. */
 export interface NotesChange {
@@ -57,6 +59,9 @@ export interface UndoWire {
   /** Merge a colleague's log — passthrough to `session.importChanges`, then re-baseline the
    *  bypass tripwire (the merge's revisions are the ONE by-design bypass) and pulse `notify`. */
   importChanges(incoming: AnnotationLog): LogicalId[];
+  /** Give versions another place without a new version (`AnnotationSession.relocate`). Tell `rememberTurn` before, or an
+   *  Undo of an earlier change brings the old place back. */
+  relocate(place: (note: AnnotationRecord) => W3CTarget): void;
   undo(): void | Promise<void>;
   redo(): void;
   /** An act on something else than a note, in its place among the note changes. They outlive the session. */
@@ -106,7 +111,7 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     if (session !== current || !currentMgr) {
       current = session;
       const others = currentMgr?.others() ?? [];
-      currentMgr = new AnnotationUndoManager(session, { asStored });
+      currentMgr = new AnnotationUndoManager(session, { asStored, placesSince: () => placesSince().note });
       for (const act of others) currentMgr.offer(act);
       currentMgr.resyncLog();
       typing = null;
@@ -232,6 +237,14 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       mgr.resyncLog();
       notify();
       return ids;
+    },
+    relocate(place) {
+      const mgr = manager();
+      typing = null;
+      mgr.mark();
+      getSession().relocate(place);
+      mgr.resyncLog();
+      notify();
     },
     undo() { typing = null; const wait = manager().undo()?.then(notify); notify(); return wait; },
     offer(act) { typing = null; manager().offer(act); notify(); },
