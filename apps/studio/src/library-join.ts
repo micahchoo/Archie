@@ -1,0 +1,390 @@
+// Join the library of a colleague with one's own: what comes, what changes, and what a person must decide.
+// The rules are in docs/adr/0032-join-a-library.md; "here" is one's own library, "there" is the other one. Pure: it writes
+// nothing. The caller has read both without damage, and both have item ids of ADR-0026.
+import {
+  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, readdressLog, readdressText, sectionKey, stripMarkdown,
+  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type Section, type SectionLog, type SectionRecord, type W3CTarget,
+  type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
+} from "@render/core";
+import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
+import { reconcileSections, workingStructure } from "./structure-reconcile.js";
+
+export interface JoinSide {
+  meta: WorkingLibraryMeta;
+  /** By address. */
+  logs: Readonly<Record<string, AnnotationLog>>;
+  /** The history of the sections, by address. An exhibit without one has its sections in `meta` only. */
+  sections: Readonly<Record<string, SectionLog>>;
+}
+type Item = WorkingObjectMeta & { hidden?: true };
+
+/** Turned pictures: one side can have turned an item, and the places of the other side's notes follow. */
+export interface Turns {
+  /** How many quarters to the right this item was turned, 0 to 3. */
+  of(item: WorkingObjectMeta): number;
+  /** The place after `quarters` more. `unscalable` says why it cannot be turned. */
+  target(target: W3CTarget, item: WorkingObjectMeta, quarters: number): { value: W3CTarget; unscalable?: string };
+  fragment(value: string, item: WorkingObjectMeta, quarters: number): { value: string; unscalable?: string };
+}
+export interface JoinOptions {
+  /** What stands before the address in the place of a note. */
+  base: string;
+  /** For the history of sections that had none. */
+  you: ClientId;
+  /** Is nothing else stored at this address? */
+  isFree?: (slug: string) => boolean;
+  turns?: Turns;
+}
+
+/** An item, or an exhibit when `item` is not given, or the library when both are not. */
+export interface Thing { title: string; exhibit?: string; item?: string }
+export interface JoinPlan {
+  /** False = everything of "there" is here already. */
+  changes: boolean;
+  /** The joined library. */
+  joined: JoinSide;
+  /** The items whose files come, from the exhibit at `from` in the other library to the one at `to` here. */
+  media: { item: string; from: string; to: string }[];
+  exhibits: Thing[];
+  /** Exhibits that do not come, because each of their items is in another exhibit here, or has an id that is in use. */
+  leftOut: (Thing & { why: "items are here" | "ids in use" })[];
+  /** Items that come to exhibits that are here. One that was removed here on purpose looks the same. */
+  items: Thing[];
+  notes: { came: number; changed: number; deleted: number; back: number };
+  /** Notes and sections that have two versions since this join. */
+  review: { notes: number; sections: number };
+  sections: number;
+  filled: (Thing & { fields: string[] })[];
+  /** Both have something else there. One's own stays. */
+  differs: (Thing & { fields: string[] })[];
+  /** Items that this join hides from visitors. */
+  hidden: Thing[];
+  /** Notes and sections whose place could not be turned. They stay in the file. */
+  waits: (Thing & { text: string; why: string })[];
+}
+
+const NO_TURNS: Turns = { of: () => 0, target: (value) => ({ value }), fragment: (value) => ({ value }) };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const blank = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+const latest = (versions: readonly { modifiedAt: string }[]) => versions.reduce((max, v) => (v.modifiedAt > max ? v.modifiedAt : max), "");
+const placeOf = (target: W3CTarget, base: string): string | undefined => {
+  const iri = typeof target === "string" ? target : target.source;
+  return iri.startsWith(base) ? /^[^/]+\/canvas\/([^/#]+)/.exec(iri.slice(base.length))?.[1] : undefined;
+};
+function byNote(log: AnnotationLog): Map<LogicalId, AnnotationRecord[]> {
+  const notes = new Map<LogicalId, AnnotationRecord[]>();
+  for (const v of log) { const all = notes.get(v.logicalId); if (all) all.push(v); else notes.set(v.logicalId, [v]); }
+  return notes;
+}
+const words = (s: { title: string; objectId: string; start?: string; prose?: string }) => JSON.stringify([s.title, s.objectId, s.start ?? "", s.prose ?? ""]);
+
+// --- which exhibit is which -------------------------------------------------------------------------------------
+
+/** An id that a migration composed can be equal by chance. */
+const isProof = (a: WorkingObjectMeta, b: WorkingObjectMeta) => !/\.o\d+$/.test(a.id) || a.source === b.source;
+
+/** For each exhibit there, by address, the one here that is the same. Rule 1. */
+function partners(here: JoinSide, there: JoinSide): Map<string, WorkingExhibitMeta> {
+  const own = here.meta.exhibits.filter((e) => !isBundledExample(e));
+  const itemAt = new Map(own.flatMap((e) => e.objects.map((o) => [o.id, { e, o }] as const)));
+  const revAt = new Map<string, WorkingExhibitMeta>();
+  for (const e of own) for (const v of [...here.logs[e.slug] ?? [], ...here.sections[e.slug] ?? []]) revAt.set(v.rev, e);
+  const pairs = there.meta.exhibits.flatMap((t) => {
+    const shares = new Map<WorkingExhibitMeta, number>(), add = (e: WorkingExhibitMeta | undefined) => { if (e) shares.set(e, (shares.get(e) ?? 0) + 1); };
+    for (const o of t.objects) { const at = itemAt.get(o.id); if (at && isProof(at.o, o)) add(at.e); }
+    for (const v of [...there.logs[t.slug] ?? [], ...there.sections[t.slug] ?? []]) add(revAt.get(v.rev));
+    for (const s of t.sections ?? []) add(own.find((e) => e.sections?.some((x) => x.id === s.id && x.title === s.title && x.prose === s.prose)));
+    // One with nothing in it has only its name.
+    if (t.objects.length === 0 && !t.sections?.length && shares.size === 0) add(own.find((e) => e.title === t.title));
+    return [...shares].map(([e, n]) => ({ t, e, n: e.slug === t.slug ? Infinity : n }));
+  }).sort((a, b) => (a.n === b.n ? 0 : b.n - a.n));
+  const found = new Map<string, WorkingExhibitMeta>(), taken = new Set<WorkingExhibitMeta>();
+  for (const { t, e } of pairs) if (!found.has(t.slug) && !taken.has(e)) { found.set(t.slug, e); taken.add(e); }
+  return found;
+}
+
+// --- details ------------------------------------------------------------------------------------------------------
+
+type Details = RightsFields & { label?: string; title?: string; summary?: string };
+const NAMES = { label: "title", title: "title", summary: "description", rights: "license" } as const;
+
+/** One's own details, with the other's where they are empty. Rule 8. */
+function joinDetails<T extends Details>(own: T, other: Details): { next: T; filled: string[]; differs: string[] } {
+  const next: Details = { ...own }, filled: string[] = [], differs: string[] = [];
+  const take = (name: string, mine: unknown, theirs: unknown, fill: () => void) => {
+    if (blank(theirs) || same(mine, theirs)) return;
+    if (blank(mine)) { fill(); filled.push(name); } else differs.push(name);
+  };
+  for (const f of Object.keys(NAMES) as (keyof typeof NAMES)[]) take(NAMES[f], own[f], other[f], () => { next[f] = other[f]!; });
+  take("credit", own.requiredStatement?.value, other.requiredStatement?.value, () => { next.requiredStatement = other.requiredStatement!; });
+  const fieldOf = (m: { property?: string; label?: string }) => m.property ?? m.label ?? "";
+  const valuesOf = (d: Details, field: string) => (d.metadata ?? []).filter((m) => fieldOf(m) === field && !blank(m.value));
+  for (const field of new Set((other.metadata ?? []).map(fieldOf))) {
+    const mine = valuesOf(own, field), theirs = valuesOf(other, field);
+    if (theirs.length === 0) continue;
+    take(dctermsLabel(field) ?? field, mine.length > 0 ? mine.map((m) => m.value) : "", theirs.map((m) => m.value), () => {
+      next.metadata = [...(next.metadata ?? []).filter((m) => fieldOf(m) !== field), ...theirs];
+    });
+  }
+  return { next: filled.length > 0 ? next as T : own, filled, differs };
+}
+
+/** Every text in `value` with its links at the new addresses. */
+function relinked<T>(value: T, change: (md: string) => string): T {
+  if (typeof value === "string") return change(value) as T;
+  if (Array.isArray(value)) return value.map((v) => relinked(v, change)) as T;
+  return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, relinked(v, change)])) as T : value;
+}
+
+// --- the plan -----------------------------------------------------------------------------------------------------
+
+export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions): JoinPlan {
+  const { base, you, isFree = () => true, turns = NO_TURNS } = options;
+  const plan: JoinPlan = {
+    changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, deleted: 0, back: 0 },
+    review: { notes: 0, sections: 0 }, sections: 0, filled: [], differs: [], hidden: [], waits: [],
+  };
+  const isPartner = partners(here, there);
+  const itemHere = new Map<string, { slug: string; item: Item }>(), itemThere = new Map<string, Item>();
+  for (const e of here.meta.exhibits) if (!isBundledExample(e)) for (const o of e.objects) itemHere.set(o.id, { slug: e.slug, item: o });
+
+  // Where each exhibit and each item of "there" goes. Rules 1 and 2.
+  const used = new Set(here.meta.exhibits.flatMap((e) => [e.slug, e.id.replace(/^ex-/, "")])); // ADR-0031: the first address of an exhibit is not free
+  const addressFor = (slug: string): string => {
+    let at = slug;
+    for (let n = 2; used.has(at) || at === "sample" || !isFree(at); n++) at = `${slug}-${n}`;
+    used.add(at);
+    return at;
+  };
+  const targets = new Map<string, string>(), moves: Move[] = [], come: { from: WorkingExhibitMeta; to: string }[] = [], skipped = new Set<string>();
+  for (const t of there.meta.exhibits) {
+    const partner = isPartner.get(t.slug), byChance = !partner && t.objects.some((o) => itemHere.has(o.id) && !isProof(itemHere.get(o.id)!.item, o));
+    const allHere = !partner && t.objects.length > 0 && !t.sections?.length && t.objects.every((o) => itemHere.has(o.id));
+    let to: string;
+    if (partner) to = partner.slug;
+    else if (byChance || allHere) {
+      plan.leftOut.push({ title: t.title, exhibit: t.slug, why: byChance ? "ids in use" : "items are here" });
+      if (byChance) skipped.add(t.slug);
+      to = byChance ? addressFor(t.slug) : itemHere.get(t.objects[0]!.id)!.slug; // links to it lead nowhere, or to its first item's exhibit
+    } else {
+      to = addressFor(t.slug);
+      come.push({ from: t, to });
+      plan.exhibits.push({ title: t.title, exhibit: to });
+    }
+    targets.set(t.slug, to);
+    if (to !== t.slug) moves.push({ from: { slug: t.slug }, to: { slug: to } });
+    if (skipped.has(t.slug)) continue;
+    for (const o of t.objects) {
+      itemThere.set(o.id, o);
+      const at = itemHere.get(o.id)?.slug ?? to;
+      if (at !== to) moves.push({ from: { slug: t.slug, objectId: o.id }, to: { slug: at } });
+    }
+  }
+  const theirs = there.meta.exhibits.filter((t) => !skipped.has(t.slug));
+
+  // All of "there", at the addresses of "here". Rule 3.
+  const itemOfNote = new Map<LogicalId, string>();
+  for (const t of theirs) for (const [id, versions] of byNote(there.logs[t.slug] ?? [])) { const item = placeOf(headsIn(versions)[0]!.target, base); if (item) itemOfNote.set(id, item); }
+  const relink = <T>(value: T): T => (moves.length === 0 ? value : relinked(value, (md) => readdressText(md, moves, (id) => itemOfNote.get(id))));
+  const quartersOf = (item: string | undefined): number => {
+    const mine = item === undefined ? undefined : itemHere.get(item)?.item, other = item === undefined ? undefined : itemThere.get(item);
+    return mine && other ? (((turns.of(mine) - turns.of(other)) % 4) + 4) % 4 : 0;
+  };
+
+  // The items, with their marks and their details. Rules 2, 8 and 10.
+  const tell = (thing: Thing, { filled, differs }: { filled: string[]; differs: string[] }) => {
+    if (filled.length > 0) plan.filled.push({ ...thing, fields: filled });
+    if (differs.length > 0) plan.differs.push({ ...thing, fields: differs });
+  };
+  const exhibits = new Map(here.meta.exhibits.map((e) => [e.slug, e]));
+  const patched = new Map<string, Map<string, Item>>();
+  const newcomers = (t: WorkingExhibitMeta, to: string): Item[] => t.objects.filter((o) => !itemHere.has(o.id)).map((o) => {
+    plan.media.push({ item: o.id, from: t.slug, to });
+    if ((o as Item).hidden) plan.hidden.push({ title: o.label, exhibit: to, item: o.id });
+    return relink(o);
+  });
+  for (const t of theirs) for (const o of t.objects as Item[]) {
+    const at = itemHere.get(o.id);
+    if (!at) continue;
+    const thing = { title: at.item.label || o.label, exhibit: at.slug, item: o.id }, details = joinDetails(at.item, relink(o));
+    tell(thing, details);
+    const hides = o.hidden && !at.item.hidden;
+    if (hides) plan.hidden.push(thing);
+    if (hides || details.filled.length > 0) patched.set(at.slug, (patched.get(at.slug) ?? new Map()).set(o.id, hides ? { ...details.next, hidden: true } : details.next));
+  }
+  for (const [slug, items] of patched) { const e = exhibits.get(slug)!; exhibits.set(slug, { ...e, objects: e.objects.map((o) => items.get(o.id) ?? o) }); }
+  for (const t of theirs) {
+    const partner = isPartner.get(t.slug);
+    if (!partner) continue;
+    let e = exhibits.get(partner.slug)!;
+    const details = joinDetails(e, relink({ title: t.title, summary: t.summary, rights: t.rights, requiredStatement: t.requiredStatement, metadata: t.metadata } as Details));
+    const came = newcomers(t, partner.slug), { list, other } = joinReadings(e.readings ?? [], relink(t.readings ?? []));
+    tell({ title: e.title, exhibit: e.slug }, { ...details, differs: [...details.differs, ...other.map((name) => `reading “${name}”`)] });
+    plan.items.push(...came.map((o) => ({ title: o.label, exhibit: e.slug, item: o.id })));
+    e = details.next;
+    if (came.length > 0) e = { ...e, objects: [...e.objects, ...came] };
+    if (list.length > (e.readings?.length ?? 0)) e = { ...e, readings: list };
+    if (t.unlisted && !e.unlisted) e = { ...e, unlisted: true }; // a join makes nothing public
+    exhibits.set(partner.slug, e);
+  }
+  for (const { from, to } of come) {
+    const { seedVersion: _, ...rest } = from, linked = relink(rest);
+    exhibits.set(to, { ...linked, slug: to, id: `ex-${to}`, objects: newcomers(from, to) });
+  }
+  const library = joinDetails(here.meta, relink({ title: there.meta.title, summary: there.meta.summary, rights: there.meta.rights, requiredStatement: there.meta.requiredStatement, metadata: there.meta.metadata } as Details));
+  tell({ title: here.meta.title ?? "" }, library);
+
+  // The notes. Rules 4 to 6, 9 and 11.
+  const homeOf = new Map([...exhibits].flatMap(([slug, e]) => e.objects.map((o) => [o.id, slug] as const)));
+  const mine = new Map<LogicalId, { slug: string; versions: AnnotationRecord[] }>();
+  for (const [slug, log] of Object.entries(here.logs)) for (const [id, versions] of byNote(log)) mine.set(id, { slug, versions });
+  const logs = new Map(Object.entries(here.logs).map(([slug, log]) => [slug, byNote(log)]));
+  /** The readings that a note could bring to the exhibit at an address, by that address and their id there. */
+  const readings = new Map<string, Reading>();
+  /** The id that a reading of `t` has in the exhibit at `slug`. The same name is the same reading (ADR-0031). */
+  const readingsAt = (slug: string, t: WorkingExhibitMeta) => {
+    const ids = new Map<string, string>();
+    return (id: string): string => {
+      const other = t.readings?.find((r) => r.id === id), list = exhibits.get(slug)?.readings ?? [];
+      const found = other && matching(list, other, targets.get(t.slug) === slug);
+      if (!other || found) return found?.id ?? id;
+      const now = ids.get(id) ?? (list.some((r) => r.id === id) ? mintUlid() : id);
+      ids.set(id, now);
+      readings.set(`${slug} ${now}`, { ...relink(other), id: now });
+      return now;
+    };
+  };
+  /** A note shows it now, so it comes along. */
+  const showReading = (slug: string, id: string) => {
+    const comes = readings.get(`${slug} ${id}`), e = exhibits.get(slug);
+    if (comes && e && !e.readings?.some((r) => r.id === id)) exhibits.set(slug, { ...e, readings: [...e.readings ?? [], comes] });
+  };
+  const touched = new Set<string>();
+  for (const t of theirs) {
+    const log = readdressLog(there.logs[t.slug] ?? [], moves, base, (id) => itemOfNote.get(id));
+    for (const [id, incoming] of byNote(log)) {
+      const had = mine.get(id), known = new Set(had?.versions.map((v) => v.rev));
+      let why: string | undefined, versions = incoming.map((v) => {
+        const item = placeOf(v.target, base), quarters = known.has(v.rev) ? 0 : quartersOf(item);
+        if (quarters === 0) return v;
+        const turned = turns.target(v.target, itemThere.get(item!)!, quarters);
+        if (turned.unscalable === undefined) return { ...v, target: turned.value };
+        if (headsIn(incoming).includes(v) && !v.deleted) why = turned.unscalable; // an old version is only read
+        return v;
+      });
+      if (why !== undefined) {
+        const head = headsIn(incoming).at(-1)!, item = placeOf(head.target, base)!;
+        plan.waits.push({ title: itemHere.get(item)!.item.label, exhibit: homeOf.get(item)!, item, text: stripMarkdown(commentTextOf(head) ?? ""), why });
+        continue;
+      }
+      // The note is where its item is.
+      const homes = [...headsIn(union(had?.versions ?? [], versions))].sort((a, b) => Number(a.deleted) - Number(b.deleted)).flatMap((h) => homeOf.get(placeOf(h.target, base) ?? "") ?? []);
+      const home = had && (homes.length === 0 || homes.includes(had.slug)) ? had.slug : homes[0] ?? targets.get(t.slug)!;
+      const readAs = readingsAt(home, t);
+      versions = versions.map((v) => (v.reading !== undefined && readAs(v.reading) !== v.reading ? { ...v, reading: readAs(v.reading) } : v));
+
+      const item = placeOf(headsIn(incoming).at(-1)!.target, base), comes = item !== undefined && !itemHere.has(item);
+      let next = settle(comes ? union(versions, had?.versions ?? []) : union(had?.versions ?? [], versions)); // the picture of an item that comes is theirs, and so are the places on it
+      let heads = headsIn(next);
+      if (had && heads.length === 1 && heads[0]!.deleted) {
+        // Only one side has the item, and the note lived on it there. Rule 5.
+        const livedOn = (vs: readonly AnnotationRecord[], has: (item: string) => boolean, lacks: (item: string) => boolean) =>
+          headsIn(vs).some((h) => { const at = placeOf(h.target, base); return !h.deleted && at !== undefined && has(at) && lacks(at); });
+        const inHere = (i: string) => itemHere.has(i), inThere = (i: string) => itemThere.has(i);
+        const last = (livedOn(had.versions, inHere, (i) => !inThere(i)) || livedOn(versions, inThere, (i) => !inHere(i))) && lastWords(next, heads[0]!);
+        if (last) { next = [...next, after("back", last, heads)]; heads = headsIn(next); plan.notes.back++; }
+      }
+      const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had?.versions ?? []).filter((h) => !h.deleted);
+      for (const h of alive) if (h.reading !== undefined) showReading(home, h.reading);
+      if (had && had.slug === home && same(next, had.versions)) continue;
+      plan.changes = true;
+      if (!had) plan.notes.came += alive.length > 0 ? 1 : 0;
+      else if (alive.length === 0) plan.notes.deleted += wasAlive.length > 0 ? 1 : 0;
+      else if (wasAlive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) plan.notes.changed++;
+      if (heads.length > 1 && headsIn(had?.versions ?? []).length < 2) plan.review.notes++;
+      if (had && had.slug !== home) { logs.get(had.slug)!.delete(id); touched.add(had.slug); }
+      touched.add(home);
+      logs.set(home, (logs.get(home) ?? new Map<LogicalId, AnnotationRecord[]>()).set(id, next));
+      const e = exhibits.get(home), at = latest(versions.filter((v) => !known.has(v.rev)));
+      if (e && at > (e.changedAt ?? "")) exhibits.set(home, { ...e, changedAt: at });
+    }
+  }
+
+  // The stories. Rule 7.
+  const stories = new Map(Object.entries(here.sections));
+  for (const t of theirs) {
+    const slug = targets.get(t.slug)!, e = exhibits.get(slug)!, came = come.some((c) => c.from === t);
+    if (!came && !isPartner.has(t.slug)) continue;
+    const id = asExhibitId(e.id), stamp = { lastEditor: asClientId("unknown") };
+    const seeded = (log: SectionLog, sections: readonly Section[], by: typeof stamp): SectionLog =>
+      sections.some((s) => !log.some((v) => localSectionId(v.logicalId) === s.id)) ? reconcileSections(log, id, sections, by).log : log;
+    const own = came ? [] : seeded(here.sections[slug] ?? [], here.meta.exhibits.find((x) => x.slug === slug)!.sections ?? [], { lastEditor: you });
+    const incoming = seeded((there.sections[t.slug] ?? []).map((v) => ({ ...v, logicalId: sectionKey(id, localSectionId(v.logicalId)) })), t.sections ?? [], stamp).map(relink);
+    const next: SectionRecord[] = [], keys = new Set([...own, ...incoming].map((v) => v.logicalId));
+    let changed = came && incoming.length > 0;
+    for (const key of keys) {
+      const had = own.filter((v) => v.logicalId === key), known = new Set(had.map((v) => v.rev));
+      let why: string | undefined;
+      const versions = incoming.filter((v) => v.logicalId === key).map((v, _, all): SectionRecord => {
+        const quarters = known.has(v.rev) || !v.start ? 0 : quartersOf(v.objectId);
+        if (quarters === 0) return v;
+        const turned = turns.fragment(v.start!, itemThere.get(v.objectId)!, quarters);
+        if (turned.unscalable !== undefined && headsIn(all).includes(v)) why = turned.unscalable;
+        return { ...v, start: turned.value };
+      });
+      if (why !== undefined) {
+        const head = headsIn(versions).at(-1)!, item = itemHere.get(head.objectId)!;
+        plan.waits.push({ title: item.item.label, exhibit: slug, item: head.objectId, text: head.title, why });
+        next.push(...had);
+        continue;
+      }
+      const joined = joinSection(had, versions), heads = headsIn(joined);
+      next.push(...joined);
+      if (same(joined, had)) continue;
+      changed = true;
+      if (had.length === 0) plan.sections++;
+      if (heads.length > 1 && headsIn(had).length < 2) plan.review.sections++;
+    }
+    if (!changed) continue;
+    plan.changes = true;
+    stories.set(slug, next);
+    const now = exhibits.get(slug)!, { sections } = workingStructure(next, new Set());
+    exhibits.set(slug, { ...now, sections, ...(latest(incoming) > (now.changedAt ?? "") ? { changedAt: latest(incoming) } : {}) });
+  }
+
+  plan.changes ||= plan.exhibits.length + plan.items.length + plan.filled.length + plan.hidden.length > 0 || here.meta.exhibits.some((e) => exhibits.get(e.slug) !== e);
+  if (!plan.changes) return plan;
+  plan.joined = {
+    meta: { ...library.next, exhibits: [...exhibits.values()] },
+    logs: Object.fromEntries([...logs].map(([slug, notes]) => [slug, touched.has(slug) ? [...notes.values()].flat() : here.logs[slug]!])),
+    sections: Object.fromEntries(stories),
+  };
+  return plan;
+}
+
+/** The reading in `list` that `there` is. In two copies of one exhibit an id is enough, because a reading can get another name. */
+function matching(list: readonly Reading[], there: Reading, sameExhibit: boolean): Reading | undefined {
+  const name = (r: Reading) => r.name.trim().toLowerCase(), byId = list.find((r) => r.id === there.id);
+  return byId && (sameExhibit || name(byId) === name(there)) ? byId : list.find((r) => name(r) === name(there));
+}
+/** One's own readings, then those that only the other has. `other`: those that both have, with other words. */
+function joinReadings(own: readonly Reading[], theirs: readonly Reading[]): { list: Reading[]; other: string[] } {
+  const list = [...own], other: string[] = [];
+  for (const r of theirs) {
+    const found = matching(own, r, true);
+    if (!found) list.push(r);
+    else if (!same([found.name, found.description ?? "", found.prose ?? "", found.colour ?? ""], [r.name, r.description ?? "", r.prose ?? "", r.colour ?? ""])) other.push(found.name);
+  }
+  return { list, other };
+}
+
+/** The versions of one section. Without a version that both have, what they say is compared. */
+function joinSection(own: readonly SectionRecord[], theirs: readonly SectionRecord[]): SectionRecord[] {
+  if (own.length === 0 || theirs.length === 0 || own.some((v) => theirs.some((o) => o.rev === v.rev))) return settle(union(own, theirs));
+  const says = (v: SectionRecord) => (v.deleted ? "deleted" : words(v));
+  const has = (all: readonly SectionRecord[], heads: readonly SectionRecord[]) => heads.every((h) => all.some((v) => says(v) === says(h)));
+  const mine = headsIn(own), other = headsIn(theirs);
+  if (has(own, other)) return [...own]; // nothing that was not here before
+  const all = union(own, theirs);
+  return mine.length === 1 && other.length === 1 && has(theirs, mine) ? [...all, after("later", other[0]!, [mine[0]!, other[0]!])] : settle(all);
+}
