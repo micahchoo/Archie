@@ -521,7 +521,7 @@
   <p class="told" role="status">{told}</p>
   <!-- The panel is the element that scrolls, so it is the observer's root. The effect above adds its listeners. -->
   <Panel {slug} label="narrative" note={surface.selected} {steps} bind:el={asideEl} bind:hidden={panelHidden} {onhidden}>
-    <h1 dir="auto">{title}</h1>
+    <!-- Before the title. What stands over it scrolls away at the first step, and takes the steps from under the finger. -->
     <div class="panes">
       <div class="choice" role="group" aria-label="Show sections or notes">
         <button type="button" aria-pressed={shownPane === "sections"} onclick={() => show("sections")}>Sections</button>
@@ -533,6 +533,7 @@
         <CanvasStepper unit="note" {...surface.place} onstep={surface.step} />
       {/if}
     </div>
+    <h1 dir="auto">{title}</h1>
     {#if shownPane === "sections"}
       <ol class="sections">
         {#each sections as s, i (s.id)}

@@ -37,9 +37,9 @@ test.describe("the read surface", () => {
     await goOffline(page);
     // Its notes are all in readings, so the general notes it opens on are none.
     await page.goto("./#/screenshots/o/o3");
-    await expect(page.locator(".notes-head h2")).toHaveText("No notes on this item");
+    await expect(page.locator(".notes-head .count")).toHaveText("No notes on this item");
     await page.goto("./#/voynich/o/ex-voynich.o1");
-    await expect(page.locator(".notes-head h2")).toHaveText("2 notes");
+    await expect(page.locator(".notes-head .count")).toHaveText("2 notes");
   });
 
   test.describe("the column of items is one stop, not N (V27/V28)", () => {

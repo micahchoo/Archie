@@ -11,6 +11,8 @@
 :is(.reader, .narrative, .player).stacked { flex-direction: column; }
 :is(.reader, .narrative, .player).stacked > main { flex: 0 0 45cqh; }
 .player.stacked > main:not(:has(video)) { flex: 0 1 auto; }
+/* Among other items a sound has a picture's share, so the steps under it stay where they were. */
+.player.stacked.steps > main { min-height: 45cqh; }
 .stacked .panel.panel { flex: 1 1 0; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border-canvas); }
 
 /* On paper (ViewerShell.svelte) a reader that is the whole page: the picture in its own shape, then all the words. */

@@ -38,7 +38,7 @@
     onclick={() => step(-1)}
     aria-label={navStepName(unit, "prev", prevLabel)}
     title={navStepName(unit, "prev", prevLabel)}><Icon of={icon.chevronLeft} /></button>
-  <span class="cn-pos">{navPosition(index, total, unit)}</span>
+  <span class="cn-pos" data-widest={navPosition(total - 1, total, unit)}>{navPosition(index, total, unit)}</span>
   <button type="button" class="cn-step" aria-disabled={atEnd(1)}
     onclick={() => step(1)}
     aria-label={navStepName(unit, "next", nextLabel)}
@@ -46,7 +46,7 @@
 </nav>
 
 <style>
-  .canvas-nav { flex: none; display: inline-flex; align-items: center; margin-right: calc(-1 * var(--space-2)); }
+  .canvas-nav { flex: none; margin-left: auto; display: inline-flex; align-items: center; margin-right: calc(-1 * var(--space-2)); }
   .cn-step {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 28px; min-height: 28px; /* a real touch target, not a glyph's ink box (Fitts) */
@@ -60,6 +60,8 @@
   .cn-pos {
     font-family: var(--font-ui); font-variant-numeric: tabular-nums;
     font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary);
-    white-space: nowrap;
+    white-space: nowrap; text-align: center;
   }
+  /* As wide as its last position, so that "9 of 12" and "10 of 12" leave the arrows where they are. */
+  .cn-pos::before { content: attr(data-widest); display: block; height: 0; visibility: hidden; }
 </style>
