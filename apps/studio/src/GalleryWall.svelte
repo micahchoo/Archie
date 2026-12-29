@@ -2,7 +2,7 @@
 /**
  * @surface gallery
  * @composes GalleryThumb
- * @variants by exhibit, what a search found
+ * @variants by exhibit, what a search found; several being chosen
  * @constraint content-visibility: auto for virtualized off-screen tiles
  */
   // The all-images wall (SCALE-GALLERY Phase 3.2) — every Object across the Library on one virtualized
@@ -12,14 +12,20 @@
   // (spike-0004 §3). Clicking a tile opens that exhibit's editor at that object (onopenobject).
   import GalleryThumb from "./GalleryThumb.svelte";
   import type { GalleryImage } from "./gallery-data.js";
+  import { itemKey } from "./library-items.js";
+  import type { ClickMods } from "./library-selection.js";
 
-  let { images, why, onopenobject }: {
+  let { images, why, onopenobject, chosen, onchoose }: {
     images: ReadonlyArray<GalleryImage>;
     /** What a search found, best first: where it found each, when the title does not say it. Without it the wall is to
      *  look around in, and each exhibit has its heading. */
     why?: ((image: GalleryImage) => string | null) | undefined;
     /** Open the object in its exhibit's editor (App owns the cross-exhibit navigation). */
     onopenobject: (slug: string, objId: string) => void;
+    /** While several are chosen: these are, by itemKey, and a press on a picture chooses it. */
+    chosen?: ReadonlySet<string> | undefined;
+    /** Without `chosen`, a press with Ctrl or Shift begins it. Not given: these cannot be chosen. */
+    onchoose?: ((key: string, mods: ClickMods) => void) | undefined;
   } = $props();
 
   // The images come in library order, so those of one exhibit stand together.
@@ -32,6 +38,12 @@
     }
     return out;
   });
+
+  function press(im: GalleryImage, e: MouseEvent) {
+    const mods = { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey };
+    if (onchoose && (chosen || mods.meta || mods.shift)) onchoose(itemKey(im.exhibitSlug, im.objectId), mods);
+    else onopenobject(im.exhibitSlug, im.objectId);
+  }
 </script>
 
 <div class="groups">
@@ -41,11 +53,13 @@
     <ul class="wall">
       <!-- Key by slug+id: legacy composed ids repeat their ordinal tail across exhibits, and pre-migration
            libraries still carry exhibit-local "o<n>" ids that collide outright (Archie-9ea8). -->
-      {#each g.images as im (im.exhibitSlug + "/" + im.objectId)}
+      {#each g.images as im (itemKey(im.exhibitSlug, im.objectId))}
         {@const found = why?.(im)}
+        {@const on = chosen?.has(itemKey(im.exhibitSlug, im.objectId))}
         <li>
-          <button class="tile" data-exhibit={im.exhibitSlug} data-object={im.objectId} onclick={() => onopenobject(im.exhibitSlug, im.objectId)}
+          <button class="tile" class:selected={on} aria-pressed={on} data-exhibit={im.exhibitSlug} data-object={im.objectId} onclick={(e) => press(im, e)}
             title={`${im.title} — ${im.exhibitTitle}`}>
+            {#if chosen}<span class="checkbox" class:checked={on} aria-hidden="true"></span>{/if}
             <GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} tileSource={im.tileSource} alt="" />
             <span class="cap">
               <span class="t" dir="auto">{#each im.title.split(/(?<=[_.-])/) as part}{part}<wbr />{/each}</span>
@@ -68,13 +82,17 @@
   /* PERF: skip layout/paint/decode of off-screen tiles at Library scale (the 50+-object surface). Pairs
      with GalleryThumb's IntersectionObserver mint — content-visibility bounds paint, the observer bounds
      the blob-URL minting. `auto` remembers each tile's real height so the scrollbar never jumps. */
-  .wall > li { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+  .wall > li { content-visibility: auto; contain-intrinsic-size: auto 240px; overflow-clip-margin: 6px; } /* a ring is drawn outside its tile */
   @media (max-width: 600px) { .wall { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-4) var(--space-3); } }
   .tile {
-    display: flex; flex-direction: column; gap: var(--space-2); width: 100%; padding: 0; cursor: pointer; text-align: left;
+    position: relative; display: flex; flex-direction: column; gap: var(--space-2); width: 100%; padding: 0; cursor: pointer; text-align: left;
     background: none; color: inherit; border: none; border-radius: var(--radius-sm);
   }
   .tile:hover .t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+  .tile.selected { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .checkbox { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 1; width: 1.15rem; height: 1.15rem; border-radius: var(--radius-sm); border: 2px solid var(--border-canvas-emphasis); background: var(--surface-canvas-raised); }
+  .checkbox.checked { background: var(--accent); border-color: var(--accent); }
+  .checkbox.checked::after { content: ""; position: absolute; inset: 0; color: var(--ink-on-accent); background: currentColor; mask: var(--icon-check) center / 90% no-repeat; }
   .cap { display: flex; flex-direction: column; gap: 1px; }
   .cap { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; }
   .cap > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }

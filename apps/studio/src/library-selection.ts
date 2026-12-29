@@ -61,3 +61,18 @@ export function reconcileSelection(
   const anchor = state.anchor !== null && live.has(state.anchor) ? state.anchor : null;
   return { state: { selection, anchor }, selectionChanged: selection.size !== state.selection.size };
 }
+
+/**
+ * The same for items, whose choice is made with several searches. It is a list with check boxes: a press needs no Ctrl, and
+ * Shift adds the row between and takes nothing away, neither what is on the screen nor what the search now hides.
+ */
+export function pickAcross(state: SelectionState, id: string, mods: ClickMods, orderedIds: readonly string[]): SelectionState {
+  const range = mods.shift && state.anchor !== null && orderedIds.includes(state.anchor);
+  if (!range) return applyClick(state, id, { meta: true, shift: false }, orderedIds);
+  const next = applyClick(state, id, mods, orderedIds);
+  return { ...next, selection: new Set([...state.selection, ...next.selection]) };
+}
+
+export function selectAcross(state: SelectionState, orderedIds: readonly string[]): SelectionState {
+  return { selection: new Set([...state.selection, ...orderedIds]), anchor: orderedIds.at(-1) ?? state.anchor };
+}

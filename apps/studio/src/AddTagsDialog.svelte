@@ -4,17 +4,18 @@
  * @composes DialogHead, canvas-dialog (atmosphere.css), modality
  * @constraint it only adds: what an item has stays, and the act has an Undo
  */
-  // Tags for all the chosen items. The tags that the exhibit has are one press away, so that one thing gets one word.
+  // Tags for all the chosen items. The tags that are in use are one press away, so that one thing gets one word.
   import { onMount } from "svelte";
   import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { tagsFrom } from "./item-tags.js";
 
-  let { count, known, onapply, onclose }: {
+  let { count, known, where = "exhibit", onapply, onclose }: {
     /** How many items are chosen. */
     count: number;
-    /** The tags of this exhibit, the most used first. */
+    /** The tags of this exhibit, or of the whole library, the most used first. */
     known: readonly string[];
+    where?: "exhibit" | "library";
     onapply: (tags: string[]) => void;
     onclose: () => void;
   } = $props();
@@ -42,7 +43,7 @@
     </label>
     {#if known.length > 0}
       <div class="known" role="group" aria-labelledby="add-tags-known">
-        <span class="field-head" id="add-tags-known">Used in this exhibit</span>
+        <span class="field-head" id="add-tags-known">Used in this {where}</span>
         <div class="list">
           {#each shown as tag (tag)}<button type="button" dir="auto" aria-pressed={pressed.includes(tag)} onclick={() => toggle(tag)}>{tag}</button>{/each}
           {#if shown.length < known.length}<button type="button" class="text-link" onclick={() => (all = true)}>Show all ({known.length})</button>{/if}
