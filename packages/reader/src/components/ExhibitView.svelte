@@ -8,10 +8,11 @@
   import { CITE_EXHIBIT, type OpenExhibit } from "../cite-context.js";
   import {
     resolveLayout, selectorOf, asExhibitId,
-    logicalIdOf, citationFor, encodeContentState,
+    logicalIdOf, encodeContentState,
     type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
+  import { referenceOf, titleOfNote, type Cited } from "../cited.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
@@ -247,23 +248,17 @@
 
   /** What the reader is looking at, in words — the Cite button's name, the panel's heading and its
    *  citation title. One derivation, so the button cannot name a different thing than the panel cites. */
-  const citeSubject = $derived.by(() => {
+  const citeSubject = $derived.by((): { kind: string; title: string; cited: Cited } => {
     const note = locusNote ? noteById(locusNote, data) : undefined;
-    if (note) return { kind: "note", title: noteTitleOf(note), type: "graphic" as const, rights: undefined };
-    const obj = item;
-    if (obj) return { kind: obj.mediaType === "sound" || obj.mediaType === "video" ? "recording" : "image", title: obj.label, type: "graphic" as const, rights: objectRightsOf(obj.id) };
+    if (note) {
+      const on = data && locate(note.id, data, data.objects)?.objectId;
+      return { kind: "note", title: titleOfNote(note), cited: { type: "note", note, item: on ? objectRightsOf(on) : {} } };
+    }
+    if (item) return { kind: isAV ? "recording" : "image", title: item.label, cited: { type: "item", title: item.label, rights: objectRightsOf(item.id) } };
     const sec = page === "narrative" ? sections?.find((x) => x.id === locusSection) : undefined;
-    if (sec) return { kind: "section", title: sec.title, type: "chapter" as const, rights: undefined };
-    return { kind: "exhibit", title: data?.title ?? slug, type: "webpage" as const, rights: exhibitRights };
-  })
-
-  /** A note's first line of body text, trimmed — enough to name it without pasting the whole note. */
-  function noteTitleOf(a: W3CAnnotation): string {
-    const b = Array.isArray(a.body) ? a.body[0] : a.body;
-    const v = (b as { value?: string } | undefined)?.value ?? "";
-    const line = v.split(/\n/)[0]?.replace(/[#*_`>]/g, "").trim() ?? "";
-    return line.length > 80 ? `${line.slice(0, 77)}…` : line || "Note";
-  }
+    if (sec) return { kind: "section", title: sec.title, cited: { type: "section", title: sec.title } };
+    return { kind: "exhibit", title: data?.title ?? slug, cited: { type: "exhibit" } };
+  });
 
   /** IIIF Content State (ADR-0022) for the current NOTE, or null. Uses the existing codec — there is
    *  exactly one, and writing a second is how two encodings of the same thing start disagreeing.
@@ -278,8 +273,11 @@
     // state can never name a different owner than the note's arrival did).
     const owner = locate(locusNote, data, data.objects);
     if (!owner) return null;
+    // A site that was exported without its web address has relative ids. Another viewer can find nothing by them.
+    const canvas = canvasIdOf(owner.objectId);
+    if (!/^https?:\/\//.test(canvas)) return null;
     const sel = selectorOf(note);
-    return encodeContentState(note.id, canvasIdOf(owner.objectId), sel ?? { type: "FragmentSelector" });
+    return encodeContentState(note.id, canvas, sel ?? { type: "FragmentSelector" });
   });
 
   const citeData = $derived.by(() => {
@@ -287,14 +285,7 @@
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
     // drift, and then one of them is wrong. `locus` is what was just written there.
     const url = host.link();
-    const { text } = citationFor({
-      title: s.title,
-      ...(s.type !== "webpage" && data?.title ? { containerTitle: data.title } : {}),
-      ...(url ? { url } : {}),
-      ...(s.rights ? { rights: s.rights } : {}),
-      ...(data?.publishedAt ? { publishedAt: data.publishedAt } : {}),
-      type: s.type,
-    });
+    const text = referenceOf(s.cited, { title: data?.title ?? slug, rights: exhibitRights, publishedAt: data?.publishedAt }, url);
     return { label: s.title, link: url, citation: text, contentState: citeContentState };
   });
 

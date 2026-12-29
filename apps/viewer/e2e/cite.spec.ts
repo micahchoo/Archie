@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { decodeContentState } from "@render/core";
+import { appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, decodeContentState } from "@render/core";
+import { LIBRARY_AT, serveLibrary } from "./library-site.js";
 import { goOffline } from "./offline.js";
 
 // V102 / V106 — Archie-3ea1: the share panel.
@@ -120,4 +121,25 @@ test.describe("the share panel (V102)", () => {
     await expect(page).toHaveURL(/\/s\//);
     await expect(cite).toHaveAccessibleName("Share section");
   });
+});
+
+test("the citation of a note, an item and a section has the author, the credit and the licence of the exhibit", async ({ page }) => {
+  const { log } = appendNew([], { target: `${LIBRARY_AT}flood/canvas/mill`, body: { type: "TextualBody", purpose: "commenting", value: "The rope came from [the long shed](archie:flood/#/o/mill), says **she**." }, lastEditor: asClientId("Odile Tarrant"), now: 1 });
+  await goOffline(page);
+  await serveLibrary(page, { id: asLibraryId("l"), title: "County", exhibits: [{
+    id: asExhibitId("flood"), slug: "flood", title: "The Flood of 1911", rights: "http://creativecommons.org/licenses/by/4.0/",
+    requiredStatement: { label: "Credit", value: "River Archive" }, metadata: [{ property: "dcterms:creator", value: "Inês Falk" }],
+    objects: [{ id: asObjectId("mill"), label: "The mill door", source: "https://img.test/a.jpg", width: 100, height: 100, requiredStatement: { label: "Credit", value: "Bao Trinh" } }, { id: asObjectId("bridge"), label: "The bridge", source: "https://img.test/b.jpg", width: 100, height: 100 }],
+    sections: [{ id: "s1", title: "The first night", objectId: "bridge", prose: "Water." }],
+  }] }, log);
+  const said = async (hash: string) => {
+    await page.goto("about:blank");
+    await page.goto(`./#/flood/${hash}`);
+    await page.locator("button.cite-trigger").click();
+    return (await page.getByRole("textbox", { name: /^Citation for/ }).inputValue()).replace(/ http:\/\/localhost.*/, "");
+  };
+  const whole = "River Archive. http://creativecommons.org/licenses/by/4.0/.";
+  expect(await said(`a/${log[0]!.logicalId}`)).toBe(`Odile Tarrant. “The rope came from the long shed, says she.” In The Flood of 1911, by Inês Falk. Item: Bao Trinh. Exhibit: ${whole}`);
+  expect(await said("o/mill")).toBe(`“The mill door.” In The Flood of 1911, by Inês Falk. Bao Trinh. Exhibit: ${whole}`);
+  expect(await said("s/s1")).toBe(`Inês Falk. “The first night.” The Flood of 1911. ${whole}`);
 });

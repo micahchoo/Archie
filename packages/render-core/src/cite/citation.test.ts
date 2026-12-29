@@ -137,9 +137,51 @@ describe("citationText", () => {
     expect(text).not.toContain("ODbL..");
   });
 
+  it("does not double the mark at the end of a note that is a sentence", () => {
+    expect(["She left.", "Who left?", "Left"].map((title) => citationText(cslItemFor({ title })))).toEqual(["“She left.”", "“Who left?”", "“Left.”"]);
+    expect(apaText(cslItemFor({ title: "She left." }))).toBe("She left.");
+  });
+
   it("is built FROM the CSL item, so the two cannot disagree", () => {
     const { csl, text } = citationFor({ title: "f1r", rights: voynich });
     expect(text).toBe(citationText(csl));
+  });
+});
+
+describe("the reference of a part of an exhibit", () => {
+  const flood: RightsFields = {
+    rights: "http://creativecommons.org/licenses/by/4.0/",
+    requiredStatement: { label: "Credit", value: "Tarrant County River Archive" },
+    metadata: [{ property: "dcterms:creator", value: "Riverside Study Group" }],
+  };
+  const part = { title: "The first night", containerTitle: "The Flood of 1911" };
+  const FLOOD = "Tarrant County River Archive. http://creativecommons.org/licenses/by/4.0/.";
+  const BEINECKE = "Beinecke Rare Book & Manuscript Library, Yale University — MS 408 (public domain). http://creativecommons.org/publicdomain/mark/1.0/";
+
+  it("a text of the exhibit has the exhibit's author, credit and licence", () => {
+    const { csl, text } = citationFor({ ...part, rights: flood, type: "chapter" });
+    expect(text).toBe(`Riverside Study Group. “The first night.” The Flood of 1911. ${FLOOD}`);
+    expect(csl.rights).toBe(flood.rights);
+  });
+  it("a note that says who wrote it has that name first, and the exhibit's author with the exhibit", () => {
+    const { csl, text } = citationFor({ ...part, authors: ["Odile Tarrant"], rights: flood });
+    expect(text).toBe(`Odile Tarrant. “The first night.” In The Flood of 1911, by Riverside Study Group. ${FLOOD}`);
+    expect(csl["container-author"]).toEqual([{ family: "Riverside Study Group" }]);
+    expect(apaText(csl)).toBe("Odile Tarrant. The first night. In Riverside Study Group, The Flood of 1911.");
+    expect(bibtexText(csl)).toContain("bookauthor = {{Riverside Study Group}}");
+    expect(citationFor({ ...part, authors: ["Riverside Study Group"], rights: flood }).text).toBe(`Riverside Study Group. “The first night.” The Flood of 1911. ${FLOOD}`);
+  });
+  it("a note on an item with a credit of its own has that one first", () => {
+    const { csl, text } = citationFor({ ...part, rights: flood, item: voynich });
+    expect(text).toBe(`Riverside Study Group. “The first night.” The Flood of 1911. Item: ${BEINECKE}. Exhibit: ${FLOOD}`);
+    expect(csl.rights).toBeUndefined(); // two licences: neither is the one of the whole reference
+    expect(citationFor({ ...part, rights: flood, item: flood }).text).toBe(`Riverside Study Group. “The first night.” The Flood of 1911. ${FLOOD}`);
+    expect(citationFor({ ...part, rights: {}, item: voynich }).text).toBe(`“The first night.” The Flood of 1911. Item: ${BEINECKE}.`);
+  });
+  it("an item has its own first, and the exhibit's under the exhibit's name: its author did not say that it is the item's", () => {
+    expect(citationFor({ ...part, rights: {}, exhibit: flood }).text).toBe(`“The first night.” In The Flood of 1911, by Riverside Study Group. Exhibit: ${FLOOD}`);
+    expect(citationFor({ ...part, rights: { rights: voynich.rights!, requiredStatement: voynich.requiredStatement! }, exhibit: flood }).text).toBe(`“The first night.” In The Flood of 1911, by Riverside Study Group. ${BEINECKE}. Exhibit: ${FLOOD}`);
+    expect(citationFor({ ...part, rights: flood, exhibit: {} }).text).toBe(`Riverside Study Group. “The first night.” The Flood of 1911. ${FLOOD}`);
   });
 });
 
