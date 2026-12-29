@@ -1,12 +1,12 @@
 // The acts of Studio over the files of the desktop. Such a file holds nothing by itself (fs/lazy-file.ts), so what a browser
 // reads without the methods of that file gets an empty one, and no error in a test over another store shows it.
 // Real here: the store on a disk, the acts, and the drawing down to `createImageBitmap`.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveObjectURL } from "node:buffer";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
-import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, asClientId, collectFiles, loadLibrary, publishLibrary, workingToLibrary } from "@render/core";
+import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, ZipFilesystem, asClientId, collectFiles, loadLibrary, openArchieLibrary, publishLibrary, workingToLibrary, type Filesystem } from "@render/core";
 
 const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem }));
 vi.mock("./tauri-fs.js", async (original) => {
@@ -15,6 +15,7 @@ vi.mock("./tauri-fs.js", async (original) => {
 });
 vi.mock("./folder-backend.js", async (original) => ({ ...(await original<typeof import("./folder-backend.js")>()), pickFolderBinding: async () => ({ fs: (h.out = new MemoryFilesystem()), name: "site" }) }));
 
+import * as binding from "./binding.js";
 import { createExhibitSession } from "./exhibit-session.svelte.js";
 import { publishDeps } from "./fake-publish-deps.js";
 import { stubPictures } from "./fake-tauri-disk.js";
@@ -31,7 +32,8 @@ import { stubLocalStorage } from "./stub-local-storage.js";
 import { createPictureTurns } from "./turn-picture.js";
 import { createUndoWire } from "./undo-wire.js";
 
-const top = mkdtempSync(join(tmpdir(), "archie-desktop-files-"));
+const top = mkdtempSync(join(tmpdir(), "archie-desktop-files-")), theirFolder = join(top, "theirs");
+h.root = join(top, "library"); // one for all tests, because the store asks for the folder once
 afterAll(() => rmSync(top, { recursive: true }));
 
 const me = asClientId("me");
@@ -41,9 +43,8 @@ const META = () => ({ title: "L", exhibits: [
   { id: "ex-b", slug: "b", title: "B", objects: [item("other")] },
 ] }) as LibraryMeta;
 
-let run = 0;
 beforeEach(async () => {
-  mkdirSync(h.root = join(top, String(run++)));
+  for (const dir of [h.root, theirFolder]) { rmSync(dir, { recursive: true, force: true }); mkdirSync(dir); }
   stubLocalStorage();
   stubPictures();
   for (const level of ["error", "warn"] as const) vi.spyOn(console, level).mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
@@ -91,6 +92,7 @@ it("shows a small picture that was turned, which has no thumbnail", async () => 
 
 it("moves an item, and an exhibit to a new address, with the content of the files", async () => {
   const p = await studio(), before = onDisk(h.root);
+  expect(before).toHaveLength(3);
   await moveContent([{ from: { slug: "a", objectId: "scan" }, to: { slug: "b" } }], p.library);
   expect(await pictureOf(p.lib, "b", "scan")).toBe("4000x3000 scan");
   await moveContent([{ from: { slug: "b" }, to: { slug: "post" } }], p.library);
@@ -100,9 +102,7 @@ it("moves an item, and an exhibit to a new address, with the content of the file
 
 it("joins a library from a folder of the desktop", async () => {
   const p = await studio();
-  const { diskBridge } = await import("./fake-tauri-disk.js"), at = join(h.root, "..", `theirs-${run}`);
-  mkdirSync(at);
-  const fs = new TauriFilesystem(diskBridge(), at);
+  const { diskBridge } = await import("./fake-tauri-disk.js"), fs = new TauriFilesystem(diskBridge(), theirFolder);
   const theirs = { title: "L", exhibits: [{ id: "ex-c", slug: "c", title: "C", objects: [item("third")] }] } as LibraryMeta;
   await publishLibrary(fs, workingToLibrary(theirs), () => [], { baseUrl: BASE, getAsset: async (_, name) => new Blob([`4000x3000 ${name}`]) });
   await joinLibrary({ loaded: await loadLibrary(fs), fs }, p.library, () => false);
@@ -146,4 +146,47 @@ it("publishes at Web quality", async () => {
 it("publishes no PNG under the name of a WebP: a web view that cannot write WebP sends the pictures as they are", async () => {
   stubPictures(["image/png", "image/jpeg"]);
   expect(await publish("web")).toEqual(AS_STORED);
+});
+
+it("cuts a large picture into tiles", async () => {
+  const large = () => { const meta = META(); Object.assign(meta.exhibits[1]!.objects[0]!, { width: 6000, height: 5000 }); return meta; };
+  await saveAssetFile("b", "other.png", new Blob(["6000x5000 other"]));
+  const flows = createPublishFlows(publishDeps(() => workingToLibrary(large())));
+  await flows.localPublishFolder();
+  const tiles = Object.entries(await collectFiles(await h.out!.root())).filter(([path]) => /^b\/.*_files\//.test(path));
+  expect(tiles.length).toBeGreaterThan(400);
+  expect(tiles.every(([, file]) => / other$/.test(Buffer.from((file as { bytes: Uint8Array }).bytes).toString()))).toBe(true);
+});
+
+it("a preview, a file for others, a copy with the first files, and a deposit have the content of the files", async () => {
+  const saved: ZipFilesystem[] = [], html: string[] = [], bags: Uint8Array[] = [];
+  vi.spyOn(binding, "supportsStreamingZipSave").mockReturnValue(false);
+  vi.spyOn(binding, "saveZipToDisk").mockImplementation(async (zip, name) => { saved.push(zip); return { name }; });
+  vi.spyOn(binding, "saveBagZip").mockImplementation(async (bytes, name) => { bags.push(bytes); return name; });
+  vi.spyOn(binding, "downloadHtml").mockImplementation((async (text: string) => { html.push(text); }) as never);
+  const meta = META();
+  Object.assign(meta.exhibits[0]!.objects[0]!, { provenance: { originalName: "raw.png", exifOrientation: 1, transform: { rotate: 0, flipX: false, flipY: false, swapsAxes: false } } });
+  await saveOriginalFile("a", "raw.png", new Blob(["camera"]));
+  const flows = createPublishFlows(publishDeps(() => workingToLibrary(meta)));
+  const texts = async (fs: Filesystem) => Object.entries(await collectFiles(await fs.root())).filter(([path]) => /\/assets/.test(path)).map(([path, file]) => `${path.replace(/^.*?(?=[ab]\/assets)/, "")}: ${Buffer.from((file as { bytes: Uint8Array }).bytes)}`).sort();
+  const all = ["a/assets/scan.png: 4000x3000 scan", "a/assets/stays.png: 4000x3000 stays", "b/assets/other.png: 4000x3000 other"];
+  expect(await texts((await flows.previewTree()).fs)).toEqual(all);
+  await flows.download({ originals: true });
+  expect(await texts(saved[0]!)).toEqual(["a/assets-original/raw.png: camera", ...all]);
+  await flows.downloadForVisitors();
+  expect(await texts(saved[1]!)).toEqual(all);
+  await flows.depositBag();
+  expect(await texts(ZipFilesystem.fromZip(bags[0]!))).toEqual(all);
+  expect(await flows.exportSelfContained()).toMatchObject({ ok: true });
+  const inside = [...html[0]!.matchAll(/[A-Za-z0-9+/=]{400,}/g)].map(([text]) => Buffer.from(text, "base64")).find((bytes) => bytes.subarray(0, 2).toString() === "PK")!;
+  expect(await texts(ZipFilesystem.fromZip(new Uint8Array(inside)))).toEqual(all);
+});
+
+it("opens an .archie.zip that lies in a folder", async () => {
+  const zip = new ZipFilesystem();
+  await publishLibrary(zip, workingToLibrary(META()), () => [], { baseUrl: "" });
+  writeFileSync(join(theirFolder, "x.archie.zip"), zip.toZip());
+  const { diskBridge } = await import("./fake-tauri-disk.js");
+  const file = await (await (await new TauriFilesystem(diskBridge(), theirFolder).root()).getFile("x.archie.zip")).getFile();
+  expect((await loadLibrary(await openArchieLibrary(file))).library.exhibits.map((e) => e.slug)).toEqual(["a", "b"]);
 });
