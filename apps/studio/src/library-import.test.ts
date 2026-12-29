@@ -91,6 +91,21 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
     expect(got(plan("Folder,File name,Title\nchoir-2,IMG_0001.jpg,B\n", all), all)).toEqual({ "choir-2 > IMG_0001": "B" });
   });
 
+  it("the ending tells two files of one folder apart, whatever their titles are", () => {
+    const film = (label: string) => photo(1, "", { id: "film", source: "/assets/film-IMG_0001.mp4", label });
+    for (const label of ["IMG_0001", "The film"]) {
+      const all = [exhibit("1961 Choir", [photo(1, "", { label: label === "IMG_0001" ? "Mine" : "IMG_0001" }), film(label)])];
+      const p = plan("Folder,File name,Title\n1961 Choir,IMG_0001.jpg,A\n1961 Choir,IMG_0001.mp4,B\n", all);
+      expect(p.updates.map((u) => [u.objectId === "film", u.patch.label])).toEqual([[false, "A"], [true, "B"]]);
+    }
+  });
+
+  it("two files with one name in storage are both named", () => {
+    const one = (id: string, label: string) => photo(1, "", { id, source: `/assets/${id}-scan_1.jpg`, label });
+    expect(plan("Folder,File name,Title\nFair,scan 1.jpg,A\n", [exhibit("Fair", [one("a", "scan 1"), one("b", "The door")])]).skipped[0]!.reason)
+      .toBe("“scan 1.jpg” can be “scan 1” or “The door”: Archie keeps both files under one name");
+  });
+
   it("rows that say different things about one item are left out", () => {
     const p = plan("Folder,File name,Title\nFair,IMG_0001.jpg,A\nFair,IMG_0001.jpg,B\n", three());
     expect(p).toMatchObject({ updates: [], repeated: { rows: 2, items: 1 } });

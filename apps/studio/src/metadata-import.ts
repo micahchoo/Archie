@@ -41,6 +41,7 @@ import {
   METADATA_EXCLUDED_PROPERTIES,
   dctermsLabel,
   matchDctermsProperty,
+  mimeFromName,
   type MetadataEntry,
   type RightsFields,
   isHttpUrl,
@@ -172,29 +173,67 @@ const lower = (s: string) => s.trim().toLowerCase();
 const basename = (s: string) => s.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop() ?? "";
 const stripExt = (s: string) => s.replace(/\.[^./]+$/, "");
 
+/** How storage writes a file name (`addObjectFromFile` in ingest-flows.ts), without capitals. */
+const stored = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_").toLowerCase();
+/** A Mac writes é as two signs and most others as one, and storage makes "e_" of the one and "_" of the other. */
+const storedForms = (name: string) => dedupe([stored(name.normalize("NFC")), stored(name.normalize("NFD"))]);
+/** An ending has a letter in it: "Plate 1.25" and "St. Mary" have none. */
+const ENDING = /\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,5}$/i;
+const kindOf = (name: string) => mimeFromName(name).split("/")[0]!;
+/** The ids of each key. The keys of one item follow each other. */
+function mapped(entries: readonly [string, string][]): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const [key, id] of entries) {
+    const at = m.get(key);
+    if (key === "" || at?.at(-1) === id) continue;
+    if (at) at.push(id); else m.set(key, [id]);
+  }
+  return m;
+}
+
+/** The name that a file has in an address or in storage. */
+function fileIn(source: string): string {
+  const name = basename(source);
+  if (!isHttpUrl(source)) return source.split("/").at(-1)!;
+  try { return decodeURIComponent(name); } catch { return name; }
+}
+
 /**
- * The strings that count as "this object's file name", in two TIERS.
+ * The items by the name of their file. The title does not count: people change it, also to the name of another file.
  *
- * Why tiers, and why `label` is in here: Studio does NOT store the user's filename verbatim. An imported
- * file becomes `source = /assets/{objectId}-{safeName}` and, on the TIFF and EXIF paths, its extension is
- * rewritten (`addObjectFromFile` in ingest-flows.ts: TIFF → `.webp`, EXIF-rotated → `.jpg`). The one field
- * that reliably holds what the curator typed into their spreadsheet is `label`, which import sets to
- * `file.name` minus its extension (same function). So a filename match has to consider the label, the stored source, and the
- * preserved-original name — and has to tolerate a changed extension.
- *
- * Tier 1 is the exact name; tier 2 drops the extension and the `{objectId}-` storage prefix. Tier 1 is
- * tried across ALL objects before tier 2 is tried at all, so `plate.tif` and `plate.jpg` sitting in one
- * exhibit resolve exactly rather than collapsing into an ambiguity.
+ * A file can have two names. The first is that of the file as it came in; Archie keeps it where it turned the photo. The
+ * other is that of the picture that Archie made from it. A TIFF has only the second one: it became a .webp.
  */
-export function filenameKeysOf(o: ImportObject): { exact: string[]; loose: string[] } {
-  const raws = [o.label, basename(o.source), o.originalName ? basename(o.originalName) : ""].filter((s) => s !== "");
-  const exact = raws.map(lower);
-  const loose = raws.flatMap((r) => {
-    const noExt = stripExt(r), own = withoutId(o, r);
-    const noPrefix = own === r ? "" : own;
-    return [noExt, noPrefix, noPrefix ? stripExt(noPrefix) : ""].filter((s) => s !== "");
-  }).map(lower);
-  return { exact: dedupe(exact), loose: dedupe(loose.filter((l) => !exact.includes(l))) };
+function filesByName(objects: readonly ImportObject[], idOf: (o: ImportObject) => string): (cell: string) => Named {
+  const files = objects.map((o) => {
+    const now = fileIn(o.source), first = fileIn(o.originalName ?? o.provenance?.originalName ?? o.source);
+    return { id: idOf(o), label: o.label.normalize("NFC"), web: isHttpUrl(o.source), kept: [now, first], first: stored(withoutId(o, first)), now: stored(withoutId(o, now)) };
+  });
+  type File = (typeof files)[number];
+  const by = (keys: (f: File) => string[]) => mapped(files.flatMap((f) => keys(f).map((k): [string, string] => [k, f.id])));
+  const first = by((f) => [f.first]), now = by((f) => [f.now, ...f.kept.map(stored)]), stems = by((f) => [stripExt(f.first), stripExt(f.now)]);
+  // An item from the web can have no file name at all, or one that says nothing ("info.json"): then its title is its name.
+  const web = files.filter((f) => f.web), titles = mapped(web.map((f) => [lower(f.label), f.id])), titleStems = mapped(web.map((f) => [lower(f.label.replace(ENDING, "")), f.id]));
+  const kinds = new Map(files.map((f) => [f.id, kindOf(f.now)]));
+
+  return (cell) => {
+    const file = isHttpUrl(cell) ? fileIn(cell) : cell.split(/[\\/]/).at(-1)!, stem = file.replace(ENDING, ""), title = cell.normalize("NFC");
+    const find = (m: ReadonlyMap<string, string[]>, names: readonly string[]) => dedupe(names.flatMap((n) => m.get(n) ?? []));
+    const kind = stem === file ? "" : kindOf(file);
+    const sure = [
+      () => find(first, storedForms(file)),
+      () => find(now, [...storedForms(file), ...(/\.tiff?$/i.test(file) ? storedForms(`${stem}.webp`) : [])]),
+      () => find(stems, storedForms(file)),
+    ];
+    for (const look of sure) { const ids = look(); if (ids.length > 0) return { ids }; }
+    const unsure = [
+      () => find(stems, storedForms(stem)).filter((id) => !kind || !kinds.get(id) || kinds.get(id) === kind), // a film is not a photo
+      () => find(titles, [lower(title)]),
+      () => find(titleStems, [lower(title), lower(stem.normalize("NFC"))]),
+    ];
+    for (const look of unsure) { const ids = look(); if (ids.length > 0) return { ids, unsure: true }; }
+    return { ids: [] };
+  };
 }
 
 /** Storage puts an id before the name of a file. A copy of an item has a new id, and its file keeps the old one. */
@@ -239,66 +278,35 @@ export function splitValues(cell: string): string[] {
   return values.map(plain).filter((v) => v !== "");
 }
 
+/** `unsure`: it fits when no other row names the item better, as "a.jpg" for the file a.png. */
 export type MatchResult =
-  | { kind: "one"; objectId: string }
+  | { kind: "one"; objectId: string; unsure?: true }
   | { kind: "none" }
-  | { kind: "ambiguous"; count: number };
+  | { kind: "ambiguous"; ids: readonly string[] };
+export interface Named { ids: readonly string[]; unsure?: true }
 
 /** An index built once per import, so matching N rows against M objects stays O(N + M) rather than O(N·M)
  *  — a 1,000-row sheet against a 1,000-object exhibit is the case this feature exists for. */
-export interface MatchIndex {
-  key: MatchKey;
-  exact: Map<string, string[]>;
-  loose: Map<string, string[]>;
-}
+export interface MatchIndex { find: (cell: string) => Named }
 
 export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey, idOf = (o: ImportObject) => o.id): MatchIndex {
-  const exact = new Map<string, string[]>();
-  const loose = new Map<string, string[]>();
-  const put = (m: Map<string, string[]>, k: string, id: string) => {
-    if (k === "") return;
-    const at = m.get(k);
-    if (at) { if (at.at(-1) !== id) at.push(id); } else m.set(k, [id]);
+  if (key === "filename") {
+    const find = filesByName(objects, idOf);
+    return { find: (cell) => (cell.trim() === "" ? { ids: [] } : find(cell.trim())) };
+  }
+  const keysOf = (o: ImportObject) => (key === "archieId" ? [o.id] : key === "path" ? [o.source, o.source.replace(/^\.\//, "")] : valuesOf(o.metadata, "dcterms:identifier"));
+  const index = mapped(objects.flatMap((o) => keysOf(o).map((k): [string, string] => [lower(k), idOf(o)])));
+  return {
+    find: (cell) => {
+      for (const c of [cell, ...(key === "identifier" ? splitValues(cell) : [])]) { const ids = index.get(lower(c)); if (ids) return { ids }; }
+      return { ids: [] };
+    },
   };
-  for (const o of objects) {
-    const id = idOf(o);
-    if (key === "archieId") put(exact, lower(o.id), id);
-    else if (key === "path") {
-      put(exact, lower(o.source), id);
-      put(loose, lower(o.source.replace(/^\.\//, "")), id);
-    } else if (key === "identifier") {
-      for (const ident of valuesOf(o.metadata, "dcterms:identifier")) put(exact, lower(ident), id);
-    } else {
-      const keys = filenameKeysOf(o);
-      for (const k of keys.exact) put(exact, k, id);
-      for (const k of keys.loose) put(loose, k, id);
-    }
-  }
-  return { key, exact, loose };
 }
 
-/** Look one cell up. Exact tier first across every object, then the loose tier — see {@link filenameKeysOf}. */
-export function matchRow(index: MatchIndex, cell: string): MatchResult {
-  const hit = itemsNamed(index, cell);
-  return hit.length === 0 ? { kind: "none" } : hit.length === 1 ? { kind: "one", objectId: hit[0]! } : { kind: "ambiguous", count: hit.length };
-}
-
-/** All items that a cell can mean. */
-export function itemsNamed(index: MatchIndex, cell: string): readonly string[] {
-  const raw = lower(cell);
-  if (raw === "") return [];
-  const file = basename(cell.replaceAll("\\", "/"));
-  const candidates = index.key === "filename" ? dedupe([raw, lower(file), lower(stripExt(file))])
-    : index.key === "identifier" ? [raw, ...splitValues(cell).map(lower)]
-    : [raw];
-  for (const tier of [index.exact, index.loose]) {
-    for (const c of candidates) {
-      const hit = tier.get(c);
-      if (hit) return hit;
-    }
-  }
-  return [];
-}
+export const matchRow = (index: MatchIndex, cell: string): MatchResult => matchOf(index.find(cell));
+export const matchOf = ({ ids, unsure }: Named): MatchResult =>
+  ids.length === 0 ? { kind: "none" } : ids.length > 1 ? { kind: "ambiguous", ids } : { kind: "one", objectId: ids[0]!, ...(unsure ? { unsure } : {}) };
 
 // ---------------------------------------------------------------------------------------------
 // Values
@@ -548,12 +556,12 @@ export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>,
     const { line, match } = row;
     const cell = (i: number) => (row.cells[i] ?? "").trim();
     const name = cell(mapping.matchColumn);
-    if (match.kind === "none") {
+    if (match.kind === "none" || (match.kind === "one" && match.unsure && !isUnsure(fits.get(match.objectId)![0]!))) {
       skipped.push({ row: line, reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”` });
       continue;
     }
     if (match.kind === "ambiguous") {
-      skipped.push({ row: line, reason: unfit?.(row) ?? `“${name}” matches ${match.count} items — pick a column that names each one once` });
+      skipped.push({ row: line, reason: unfit?.(row) ?? unclearName(name, match.ids.map((id) => byId.get(id)!)) });
       continue;
     }
     const object = byId.get(match.objectId)!, group = fits.get(match.objectId)!;
@@ -574,16 +582,29 @@ export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>,
   return { updates, unchanged, skipped, ...(repeated.rows > 0 ? { repeated } : {}) };
 }
 
+/** Two files can have one name in storage: "scan 1.jpg" and "scan_1.jpg". Then no ending and no title helps, so both are named. */
+export function unclearName(name: string, items: readonly ImportObject[]): string {
+  const one = new Set(items.map((o) => `${folderOf(o)}/${stored(withoutId(o, fileIn(o.originalName ?? o.provenance?.originalName ?? o.source)))}`)).size === 1;
+  if (one && !isHttpUrl(items[0]!.source)) return `“${name}” can be ${items.map((o) => `“${o.label}”`).join(" or ")}: Archie keeps ${items.length === 2 ? "both" : "these"} files under one name`;
+  return `“${name}” matches ${items.length} items — pick a column that names each one once`;
+}
+
 export interface ListRow { line: number; cells: readonly string[]; match: MatchResult }
 /** The rows to use, and those that a rule left out with a reason. */
 export interface OwnRows { rows: ListRow[]; skipped: MetadataImportPlan["skipped"]; chosen?: NonNullable<MetadataImportPlan["chosen"]> }
 
+const isUnsure = ({ match }: ListRow) => match.kind === "one" && match.unsure === true;
+/** The rows of each item: those that name it surely, or without them those that can mean it. */
 export function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
   const groups = new Map<string, ListRow[]>();
   for (const row of rows) {
     if (row.match.kind !== "one") continue;
     const group = groups.get(row.match.objectId);
     if (group) group.push(row); else groups.set(row.match.objectId, [row]);
+  }
+  for (const [id, group] of groups) {
+    const sure = group.filter((row) => !isUnsure(row));
+    if (sure.length > 0) groups.set(id, sure);
   }
   return groups;
 }

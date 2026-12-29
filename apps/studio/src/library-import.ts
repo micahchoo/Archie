@@ -7,8 +7,8 @@
 import { itemKey } from "./library-items.js";
 import { slugify } from "./slug.js";
 import {
-  METADATA_TEMPLATE_COLUMNS, applyRows, buildMatchIndex, changingRows, csvOf, folderKey, folderOf, foldersFirst, itemsNamed, namesElsewhere, readList, templateRow, twice,
-  type ColumnMapping, type ImportObject, type ListRow, type MatchIndex, type MetadataImportPlan, type OwnRows,
+  METADATA_TEMPLATE_COLUMNS, applyRows, buildMatchIndex, changingRows, csvOf, folderKey, folderOf, foldersFirst, matchOf, namesElsewhere, readList, templateRow, twice,
+  type ColumnMapping, type ImportObject, type ListRow, type MatchIndex, type MetadataImportPlan, type Named, type OwnRows,
 } from "./metadata-import.js";
 
 export interface ImportExhibit { title: string; slug: string; objects: readonly ImportObject[] }
@@ -47,12 +47,13 @@ export function planLibraryImport(source: string | readonly (readonly string[])[
   }
   const { header, rows } = read;
 
-  const own: Placed = rowsByPlace(rows, header, mapping, exhibits, indexOf) ?? { rows, skipped: [], strange: [], unclear: 0, means: (row) => itemsNamed(index, row.cells[mapping.matchColumn] ?? "") };
+  const own: Placed = rowsByPlace(rows, header, mapping, exhibits, indexOf) ?? { rows, skipped: [], strange: [], unclear: 0 };
   const plan = applyRows(own, items, mapping, (row) => {
     const name = (row.cells[mapping.matchColumn] ?? "").trim();
     if (row.match.kind === "none") return own.placeOf && `“${own.placeOf(row)}” has no “${name.split(/[\\/]/).at(-1)}”`;
-    const means = own.means(row);
-    return `“${name}” can be ${means.length} items, in ${listed(means.map((key) => of.get(key)!.title))}`;
+    if (row.match.kind !== "ambiguous") return undefined;
+    const { ids } = row.match, places = new Set(ids.map((key) => of.get(key)!));
+    return places.size === 1 ? undefined : `“${name}” can be ${ids.length} items, in ${listed([...places].map((e) => e.title))}`;
   });
   const updates = plan.updates.map((u) => ({ ...u, slug: of.get(u.objectId)!.slug, objectId: items.get(u.objectId)!.id }));
   const elsewhere = own.chosen || mapping.matchKey !== "filename" ? [] : namesElsewhere(rows, changingRows(rows, updates), header, mapping.matchColumn, []);
@@ -74,7 +75,7 @@ export function listed(names: readonly string[]): string {
   return all.length > 3 ? `${all.slice(0, 2).join(", ")} and ${all.length - 2} more` : all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0] ?? "";
 }
 
-type Placed = OwnRows & { strange: string[]; unclear: number; placeOf?: (row: ListRow) => string; means: (row: ListRow) => readonly string[] };
+type Placed = OwnRows & { strange: string[]; unclear: number; placeOf?: (row: ListRow) => string };
 
 /** The rows, each with the item that its folder and its name say together: by the column that says it for the most rows.
  *  Null when no column names an exhibit or a folder of one. An id and a whole address name one item, and need none. */
@@ -98,7 +99,6 @@ function rowsByPlace(all: readonly ListRow[], header: readonly string[], mapping
       return withFile ? path.slice(0, -1).join("/") : cell;
     };
     const place = withoutRivals(new Set(all.map(placeOf)), fits);
-    const means = (row: ListRow) => [...new Set((place(placeOf(row)) ?? []).flatMap((fit) => itemsAt(fit, fileOf(row))))];
 
     const rows: ListRow[] = [], skipped: OwnRows["skipped"] = [], strange = new Set<string>();
     let first: ListRow | undefined, others = 0, unclear = 0, n = 0;
@@ -114,22 +114,28 @@ function rowsByPlace(all: readonly ListRow[], header: readonly string[], mapping
         others++;
         strange.add(said);
       } else {
-        const items = means(row);
-        if (items.length === 1) { n++; first ??= row; }
-        rows.push({ ...row, match: items.length === 0 ? { kind: "none" } : items.length === 1 ? { kind: "one", objectId: items[0]! } : { kind: "ambiguous", count: items.length } });
+        const match = matchOf(bestOf(at.map((fit) => itemsAt(fit, fileOf(row)))));
+        if (match.kind === "one") { n++; first ??= row; }
+        rows.push({ ...row, match });
       }
     }
     if (rows.length === 0 || (!folder && (n === 0 || twice(rows))) || n <= (best?.n ?? -1)) continue;
-    best = { n, placed: { rows, skipped, strange: [...strange], unclear, placeOf, means, chosen: { rows: rows.length, others, column: name, first: (first ?? rows[0]!).cells } } };
+    best = { n, placed: { rows, skipped, strange: [...strange], unclear, placeOf, chosen: { rows: rows.length, others, column: name, first: (first ?? rows[0]!).cells } } };
   }
   return best?.placed ?? null;
 }
 
+/** All that they name, without a guess when one of them is sure. */
+function bestOf(named: readonly Named[]): Named {
+  const found = named.filter((n) => n.ids.length > 0), sure = found.filter((n) => !n.unsure);
+  return { ids: [...new Set((sure.length > 0 ? sure : found).flatMap((n) => n.ids))], ...(sure.length === 0 ? { unsure: true } : {}) };
+}
+
 /** An exhibit that is named without a folder: first its items that have none, then all. */
-function itemsAt({ exhibit, folder }: Fit, file: string): readonly string[] {
-  if (folder !== undefined) return itemsNamed(exhibit.folders.get(folder)!, file);
-  const loose = exhibit.folders.get(""), found = loose ? itemsNamed(loose, file) : [];
-  return found.length > 0 ? found : itemsNamed(exhibit.all, file);
+function itemsAt({ exhibit, folder }: Fit, file: string): Named {
+  if (folder !== undefined) return exhibit.folders.get(folder)!.find(file);
+  const loose = exhibit.folders.get("")?.find(file), all = exhibit.all.find(file);
+  return loose && loose.ids.length > 0 && (!loose.unsure || all.unsure) ? loose : all;
 }
 
 const push = <T>(m: Map<string, T[]>, key: string, value: T) => { const at = m.get(key); if (at) at.push(value); else m.set(key, [value]); };
