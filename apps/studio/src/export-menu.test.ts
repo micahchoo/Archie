@@ -88,7 +88,7 @@ it("before a copy for visitors: what stays here, what it does to the rest, and w
   expect(said({ toKnow })).not.toContain("Open Review");
   expect(said({})).toBe("");
   const address = { ...toKnow, named: [{ slug: "maps", title: "Post", byTitle: false, byAddress: true }] };
-  expect(said({ toKnow: address })).not.toContain("Open About"); // nothing there can change it
+  expect(said({ toKnow: address })).toContain("Open About"); // the address is a field there
   const same = { ...toKnow, same: [{ label: "Letter", id: "1", slug: "box", title: "Box one", objectId: "2" }] };
   expect(said({ toKnow: same })).toContain("“Letter” is also in “Box one”, and visitors see it there.");
   expect(said({ toKnow: same })).not.toContain("Hide there too");

@@ -43,7 +43,7 @@ export interface EndedMove {
  *  open: nothing is wrong with it, and the next start, with a connection, ends the act. */
 export class EndingNotHereError extends Error {
   constructor(cause: unknown) {
-    super("Archie was closed while it moved or turned something, and it must finish that first. The part of Archie that does it didn't load, so your library was not opened. Nothing is lost. Check your connection, then reload to try again.", { cause });
+    super("Archie was closed while it moved, turned or added something, and it must finish that first. The part of Archie that does it didn't load, so your library was not opened. Nothing is lost. Check your connection, then reload to try again.", { cause });
   }
 }
 /** Fetch the part that ends an act. */
