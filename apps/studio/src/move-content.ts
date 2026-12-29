@@ -3,7 +3,7 @@
 // that closes at any moment leaves all of the old, or all of the new, for `finishMoves` at the next start.
 import {
   ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson,
-  workingToLibrary, writeAnnotations, type AnnotationLog, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading,
+  workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading,
 } from "@render/core";
 import { MEDIA_DIRS, copyFiles, eachOf, placeOf } from "./asset-store.js";
 import { moveImportFreshness } from "./import-freshness.js";
@@ -235,7 +235,7 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
       }
     };
     for (const [id, heads] of headsByLogicalId(notes.log)) {
-      const item = [...ids.keys()].find((o) => heads.some((h) => readdressLog([h], [{ from: { slug, objectId: o }, to: { slug: "" } }], BASE, () => undefined)[0] !== h));
+      const item = [...ids.keys()].find((o) => heads.some((h) => isOn(h, slug, o)));
       if (item === undefined) continue;
       made.notes[id] = item;
       const page = `history/${id}.json`, to = `${logsOf(ids.get(item)!)[0]}/${page}`;
@@ -256,6 +256,11 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
   return made;
 }
 
+/** Is the note on this item? Only its place says that: its words can link to an item that it is not on. */
+function isOn({ target }: AnnotationRecord, slug: string, objectId: string): boolean {
+  const place = [{ target }] as unknown as AnnotationLog;
+  return readdressLog(place, [{ from: { slug, objectId }, to: { slug: "" } }], BASE, () => undefined) !== place;
+}
 const nameOf = (r: Reading): string => r.name.trim().toLowerCase();
 
 /** The files of an item: where each one is in an exhibit, with something before its name. */
