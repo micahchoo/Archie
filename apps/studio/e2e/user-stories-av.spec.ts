@@ -240,7 +240,7 @@ test('every new note on a recording goes to the reading in use, and the player s
   await page.getByRole('button', { name: /Add note/ }).click();
   await editorOf(page).getByRole('textbox').first().fill('A moment');
   await editorOf(page).getByRole('button', { name: 'Done' }).click();
-  await page.locator('.import input[type="file"]').setInputFiles({ name: 'clip.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello there\n') });
+  await page.getByLabel('Add captions from a file').setInputFiles({ name: 'clip.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHello there\n') });
   await expect(page.getByText('Added 1 note from your captions to “Oral history”.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Notes on this item' }).getByText(/Oral history/)).toHaveCount(2);
 });

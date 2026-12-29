@@ -65,7 +65,7 @@ test("notes on a recording run in time order, and each card says when", async ({
   await page.getByRole("button", { name: /^1 clip\b/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
-  const captions = page.locator('.import input[type="file"]');
+  const captions = page.getByLabel('Add captions from a file');
   const add = (from: number, to: number, text: string) => captions.setInputFiles({
     name: `${text}.vtt`, mimeType: "text/vtt", buffer: Buffer.from(`WEBVTT\n\n00:00:${from}.000 --> 00:00:${to}.000\n${text}\n`),
   });
