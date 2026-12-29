@@ -114,7 +114,7 @@ test('STU-ANN-003/004 whole-image note: edit comment/tags and reload', async ({ 
 
 test('a cancelled redraw lets go of the note, and a redraw that changes shape does not', async ({ page }) => {
   await openLocalArticle(page);
-  const strip = page.locator('.mark-tools').getByRole('status'), editor = page.locator('.note-editor-region');
+  const strip = page.locator('.mark-tools .say'), editor = page.locator('.note-editor-region');
   const box = page.getByRole('button', { name: 'Box', exact: true });
   const rows = page.getByRole('list', { name: 'Notes on this item' }).locator('.note-opt');
   const at = async (x: number, y: number): Promise<[number, number]> => {

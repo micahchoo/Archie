@@ -151,7 +151,8 @@ for (const [name, open, medium] of [["an image", openLocalArticle, "image"], ["a
     await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
     const own = (await persistedTargets(page)).length;
     await enterOn(page, page.getByRole("button", { name: "Box", exact: true }));
-    await expect(page.getByRole("status").filter({ hasText: `Draw a box on the ${medium}, or press Enter on it` })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: `Draw a box on the ${medium}. Esc to stop.` })).toHaveCount(1);
+    await expect(page.locator(".mark-tools .say")).toHaveText(`Draw a box on the ${medium}, or press Enter on it. Esc to stop.`);
     await tabTo(page, picture(page));
     await expect(picture(page)).toHaveAccessibleName(/Enter puts a box in the middle$/);
     await page.keyboard.press("Enter");
@@ -215,7 +216,7 @@ test("the words for the tool in the hand are never cut", async ({ page }) => {
   const free = (await row.boundingBox())!.height;
   for (const text of ["as it comes", "wide"]) {
     if (text === "wide") await page.addStyleTag({ content: WIDE_TEXT });
-    for (const [tool, words] of [["Box", "Esc to stop."], ["Outline", "press the first one or Enter. Enter on the image"]] as const) {
+    for (const [tool, words] of [["Box", "Esc to stop."], ["Outline", "press the first one or Enter."]] as const) {
       await enterOn(page, page.getByRole("button", { name: tool, exact: true }), tool === "Box" ? "Shift+Tab" : "Tab");
       await expect(say).toContainText(words);
       expect(await cut(), `${tool}, text ${text}`).toBe(false);
@@ -244,3 +245,49 @@ for (const [name, open] of [["one group of notes", openLocalArticle], ["readings
     }
   });
 }
+
+/** All that a screen reader is told by a live region, from now on. */
+async function listen(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const told: string[] = [], LIVE = "[role=status], [role=alert], [aria-live]", was = new WeakMap<Element, string>();
+    const words = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    const look = (tell: boolean) => { for (const el of document.querySelectorAll(LIVE)) { const now = words(el); if (tell && now && now !== (was.get(el) ?? "")) told.push(now); was.set(el, now); } };
+    look(false);
+    new MutationObserver(() => look(true)).observe(document, { subtree: true, childList: true, characterData: true });
+    (window as unknown as { told: string[] }).told = told;
+  });
+  return () => page.evaluate(() => (window as unknown as { told: string[] }).told.splice(0));
+}
+
+test("what a tool needs is told once", async ({ page }) => {
+  await openLocalArticle(page);
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  const news = await listen(page), told: string[] = [];
+  const hints = async () => { told.push(...(await news()).filter((t) => /middle|Enter|Esc/.test(t))); return told; };
+  const outline = "Press each corner. To finish, press the first one or Enter.", box = "Draw a box on the image. Esc to stop."; // Enter is in the name of the picture, which comes next
+  await enterOn(page, page.getByRole("button", { name: "Outline", exact: true }));
+  await expect.poll(hints).toEqual([outline]);
+  await enterOn(page, page.getByRole("button", { name: "Box", exact: true }), "Shift+Tab");
+  await expect.poll(hints).toEqual([outline, box]);
+  await enterOn(page, picture(page));
+  await expect(corner(page)).toBeFocused();
+  await page.waitForTimeout(1500); // a second message would come late
+  expect(await hints()).toEqual([outline, box, "The place is in the middle of the image. The arrow keys move its corners."]);
+});
+
+test("Enter on a mark opens its note, also with Box in the hand", async ({ page }) => {
+  await forkExample(page);
+  const pin = page.locator(".marker-pin").nth(1);
+  await expect(pin).toBeVisible();
+  const before = (await persistedTargets(page)).length;
+  await enterOn(page, page.getByRole("button", { name: "Box", exact: true }));
+  await enterOn(page, page.getByRole("button", { name: "View whole object" }));
+  await expect(words(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(words(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Box", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await pin.focus();
+  await page.keyboard.press("Enter");
+  await expect(words(page)).toBeVisible();
+  expect(await persistedTargets(page)).toHaveLength(before);
+});
