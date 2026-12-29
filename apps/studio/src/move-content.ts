@@ -198,8 +198,10 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
     const stay = new Set(objects.filter((o) => !ids.has(o.id)).flatMap(filesOf).map((path) => path(slug)));
     for (const [id, to] of ids) {
       const object = objects.find((o) => o.id === id);
-      exhibitAt(to);
+      const { title, objects: others } = exhibitAt(to);
       if (!object) throw new Error(`"${slug}" has no item "${id}"`);
+      // Two copies of one example have items with the same ids. An exhibit can hold only one of the two.
+      if (others.some((o) => o.id === id) || made.arrives.some((a) => a.slug === to && a.object === id)) throw new CannotMoveError(`“${title}” already has “${object.label}”. Nothing was moved.`);
       made.arrives.push({ slug: to, object: id });
       const was = back?.before[id], first = was === undefined ? object : withNames(object, (name) => (name.startsWith(was) ? name.slice(was.length) : name));
       const files = filesOf(object), there = new Set([...await pathsIn(project, `exhibits/${to}`), ...await pathsIn(project, peaksOf(to)), ...made.copies.map(([, at]) => at)]);
@@ -216,7 +218,7 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
       }
     }
     const [annotations] = logsOf(slug), notes = await readNotes(project, annotations!);
-    if (notes.corrupt.length > 0) throw new Error(`Some notes of "${slug}" cannot be read, so it is not known which of them go along`);
+    if (notes.corrupt.length > 0) throw new CannotMoveError(`Some notes of “${exhibitAt(slug).title}” are damaged, so Archie can't tell which of them belong to these items. Nothing was moved.`);
     let waits: PendingNote[] = [];
     await changeJson(project, "pending-notes.json", (data) => { waits = (data as Waiting)[slug] ?? []; return data; });
     const { readings = [] } = exhibitAt(slug), asWell: Record<string, Record<string, string>> = {};
@@ -340,9 +342,11 @@ const hasArrived = (meta: LibraryMeta, { arrives }: Moving): boolean =>
 
 // --- the move ----------------------------------------------------------------------------------------------------
 
-/** Its message is for the person. The media are here twice for a moment. That there is no room for it shows only when a
+/** Nothing moved, and its message tells the person why. */
+export class CannotMoveError extends Error { override name = "CannotMoveError"; }
+/** The media are here twice for a moment. That there is no room for it shows only when a
  *  write fails: what a browser says of its free space is not true (persistAsset in ingest-flows.ts has the measurement). */
-export class NoRoomError extends Error {
+export class NoRoomError extends CannotMoveError {
   override name = "NoRoomError";
   constructor(cause: unknown) {
     super("There is not enough free space: for a moment, this needs room for a second copy of the media. Nothing was changed. Free some space, then try again.", { cause });
@@ -370,7 +374,7 @@ async function make(moves: readonly Move[], library: OpenLibrary, back: Back | n
     for (const { slug } of library.now().exhibits) {
       if (!hasParkedNotes(slug)) continue;
       await restoreParkedNotes(slug, (await openExhibitAnnotationsDir(slug))!, library.author, BASE);
-      if (hasParkedNotes(slug)) throw new Error(`Some notes of "${slug}" are not stored, so nothing was moved`);
+      if (hasParkedNotes(slug)) throw new CannotMoveError("Some notes are not stored yet, so nothing was moved. Reload the page, then try again.");
     }
     const todo = await plan(project, moves, library.now(), back), found: Mixed = {}, relink = relinkerOf(todo, found);
     const wayBack = backOf(library.now(), todo, found);
