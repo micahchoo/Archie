@@ -507,6 +507,15 @@ describe("the result screen can name the files that kept their full size, and th
 });
 
 describe("the size check", () => {
+  // An import that ends measures again, just when the window opens and asks too. The window chooses the place from the answer.
+  it("gives the answer to each one who asks while it runs", async () => {
+    const flows = createPublishFlows(deps());
+    const [first, second] = await Promise.all([flows.probeLibrary(), flows.probeLibrary()]);
+    expect(second).not.toBeNull();
+    expect(second).toEqual(first);
+    expect(flows.probing).toBe(false);
+  });
+
   // The same library every sink publishes, so the built-in examples it leaves out are not counted.
   it("counts the library that will be published", async () => {
     const probe = await createPublishFlows(deps()).probeLibrary();

@@ -1043,7 +1043,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
 
   const partSlugs = (): string[] | undefined => (s.only === null ? undefined : [s.only]);
   /** The files of the whole library, from the last look at them. */
-  let walked: ProbedFile[] | null = null, weighings = 0;
+  let walked: ProbedFile[] | null = null, weighings = 0, walkAgain = false, measuring: Promise<ArchiveProbe | null> | null = null;
   /** What the chosen copy weighs, which destinations it fits, and which quality to begin with. */
   async function weigh(): Promise<ArchiveProbe | null> {
     const now = ++weighings, files = walked?.filter((f) => s.only === null || f.relativePath.startsWith(`${s.only}/`));
@@ -1183,21 +1183,24 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * yield between chunks (`archive-inventory.ts`) and reports progress. `probeArchive` itself is
      * arithmetic and runs in one go.
      *
-     * A second call while one is in flight is REFUSED (returns the probe in hand, or null): the surface
-     * re-probes on open and on nothing else, so a concurrent pass would only be a double-open, and two
-     * inventory walks racing over the same OPFS handles is a cost with no upside.
+     * A second call while one is in flight does not start a second walk beside it. It gets the answer of the one that
+     * runs, which goes through the library once more first: an import can have ended meanwhile.
      */
-    async probeLibrary(onProgress?: (done: number, total: number) => void): Promise<ArchiveProbe | null> {
-      if (s.probing) return s.probe;
+    probeLibrary(onProgress?: (done: number, total: number) => void): Promise<ArchiveProbe | null> {
+      if (measuring) { walkAgain = true; return measuring; }
       s.probing = true;
-      try {
-        // For the ways out to visitors, which hold nothing of a hidden item.
-        const exhibits = libraryForZip().exhibits.map((e) => ({ ...e, objects: e.objects.filter((o) => !o.hidden) }));
-        walked = await libraryInventory(exhibits, onProgress);
-        return await weigh();
-      } finally {
-        s.probing = false;
-      }
+      const walk = async () => {
+        let probe: ArchiveProbe | null;
+        do {
+          walkAgain = false;
+          // For the ways out to visitors, which hold nothing of a hidden item.
+          const exhibits = libraryForZip().exhibits.map((e) => ({ ...e, objects: e.objects.filter((o) => !o.hidden) }));
+          walked = await libraryInventory(exhibits, onProgress);
+          probe = await weigh();
+        } while (walkAgain);
+        return probe;
+      };
+      return measuring = walk().finally(() => { measuring = null; s.probing = false; });
     },
     /**
      * "Deposit a copy" (Archie-039e): the same published bytes arranged as a BagIt bag — payload under
