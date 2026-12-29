@@ -15,7 +15,7 @@ test('STU-ANN-005A/B and STU-ANN-012A-F reading management', async ({ page }) =>
   await readingName.fill('Preservation'); await readingName.press('Tab');
   await modal.getByRole('textbox', { name: 'Description' }).fill('A careful description.');
   await modal.getByRole('textbox', { name: 'Wall text' }).fill('Visitors read this wall text.');
-  await modal.getByTitle('Use this colour').last().click();
+  await modal.getByRole('button', { name: 'Brown' }).click();
   const chosenColour = await modal.locator('section.reading').locator('button.swatch.on').getAttribute('style');
   await modal.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: /Manage readings|NEW READING/i }).click();
@@ -97,6 +97,27 @@ test('removing a reading moves its notes to General notes, and Undo puts them ba
   await page.reload();
   await expect(noteList(page).locator('.note-opt')).toHaveCount(3);
   await expect(noteList(page)).not.toContainText(/sceptic/i);
+});
+
+test('after Add the field for the next reading is in view, and each colour has a name', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /New reading/i }).click();
+  const dialog = page.getByRole('dialog', { name: 'Readings' }), next = dialog.getByRole('textbox', { name: 'New reading' });
+  for (const [name, by] of [['One', 'the key'], ['Two', 'the button'], ['Three', 'the key']] as const) {
+    await next.focus();
+    await page.keyboard.type(name);
+    if (by === 'the key') await page.keyboard.press('Enter');
+    else { await dialog.getByRole('button', { name: 'Add' }).focus(); await page.keyboard.press('Enter'); }
+    await expect(dialog.getByRole('region', { name, exact: true })).toHaveCount(1);
+    await expect(next).toBeFocused();
+    await expect(next).toBeInViewport({ ratio: 1 });
+    const own = () => next.evaluate((n) => { const r = n.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.bottom - 3) === n; });
+    expect(await own(), 'nothing lies over it').toBe(true);
+  }
+  const colours = dialog.getByRole('group', { name: 'Colour for One' }).getByRole('button');
+  await expect(colours).toHaveCount(6);
+  for (const [i, name] of ['Blue', 'Orange', 'Pink', 'Violet', 'Teal', 'Brown'].entries()) await expect(colours.nth(i)).toHaveAccessibleName(name);
 });
 
 test('the colour of a new reading differs from general notes and from each other reading', async ({ page }) => {
