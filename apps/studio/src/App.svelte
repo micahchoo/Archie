@@ -2589,6 +2589,16 @@
     await bnd.saveProject();
     return true;
   }
+  /** Save, from the copies to keep. A folder that is linked is saved all the time, so without a word the person sees
+   *  nothing happen. A file has a window that says where it goes. */
+  async function backUp() {
+    while (bnd.busy) await new Promise((r) => setTimeout(r, 100)); // a save that runs would take the place of this one
+    const wasLinked = bnd.binding.kind === "folder", saidNow = () => messages.elsewhere.find((m) => m.slug === LIBRARY)?.message;
+    const before = saidNow();
+    if (!(await requestSave()) || bnd.binding.kind !== "folder" || bnd.dirty || bnd.error !== null || bnd.stopped) return;
+    const after = saidNow(), made = !wasLinked && after !== before ? after : undefined; // it says which new folder it made, and where
+    messages.say(LIBRARY, { message: `${made ?? `Your library is saved in the folder “${bnd.binding.name}”.`} For a second copy, copy that folder to another disk.`, ok: true });
+  }
   /** The way out when this device cannot store the library: the file is made from what is on the screen. It is
    *  not a save, because what the store lacks it still lacks. */
   async function downloadCopy() {
@@ -3160,7 +3170,7 @@
     recheckPages={dp?.recheckPages}
     onpublish={p.publish}
     whatgoes={p.whatGoes}
-    onsave={() => void requestSave()}
+    onsave={() => void backUp()}
     brokenLinks={p.brokenLinks}
     incompleteCanvases={p.incompleteCanvases}
     corruptLogs={p.corruptLogs}

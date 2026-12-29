@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
-import { libraryButton, libraryMenu, tabs } from "./exhibit-pages.js";
+import { libraryButton, libraryMenu, openExport, tabs } from "./exhibit-pages.js";
 
 const FOLDER = "picked-folder";
 test.setTimeout(90_000);
@@ -297,4 +297,33 @@ test("a library that the browser lost comes back from its folder with one click"
   await page.getByRole("button", { name: "Open the folder “picked-folder”" }).click();
   await expectStored(page, "Kept in the folder");
   await expect(page.getByText(/It was linked to the folder/)).toHaveCount(0);
+});
+
+test("A backup of everything says where the library is, and how to get a second copy", async ({ page }) => {
+  const backUp = async () => {
+    await openExport(page);
+    await page.getByRole("dialog").locator('[data-export="save"]').click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  const said = page.getByRole("status").filter({ hasText: "For a second copy, copy that folder to another disk." });
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, "public/voynich/herbal.jpg");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expect(page.getByRole("button", { name: /^1 herbal/i }).first()).toBeVisible();
+  await page.goto("/studio/");
+  await rename(page, "Kept twice");
+  await closeDetails(page);
+  await backUp(); // the first one asks for the folder
+  await expect(said).toContainText("Your library is saved in the folder “picked-folder”.", { timeout: 60_000 });
+  expect(await inFolder(page, "Kept twice")).toBe(true);
+  await said.getByRole("button", { name: "Dismiss" }).click();
+  await expect(said).toHaveCount(0);
+  await backUp(); // and when all was saved before, it says so again
+  await expect(said).toContainText("Your library is saved in the folder “picked-folder”.");
+  // A folder that could not be written is no backup.
+  await said.getByRole("button", { name: "Dismiss" }).click();
+  await page.evaluate(() => { (window as any).failFolder = true; });
+  await backUp();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(said).toHaveCount(0);
 });
