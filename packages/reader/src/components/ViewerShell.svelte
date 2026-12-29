@@ -7,7 +7,7 @@
   // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
   import { flushSync, onMount, setContext } from "svelte";
   import { on } from "svelte/events";
-  import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { parseRoute, breadcrumbFor, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import { bootErrorMessage, libraryFailure, OFFLINE_LIBRARY, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
@@ -17,7 +17,7 @@
   import Notice from "./Notice.svelte";
   import ScaleCue from "./ScaleCue.svelte";
   import Gallery from "./Gallery.svelte";
-  import { galleryStart } from "../gallery-view.js";
+  import { galleryStart, hasLibraryPage, onlyExhibit } from "../gallery-view.js";
   // ExhibitView is imported LAZILY in the exhibit-route block below — its subtree (Reader/NarrativeReader →
   // @render/svelte → @render/mount/read) pulls OpenSeadragon, which the gallery landing does not need.
   // Static-importing it here forced that chunk onto the highest-traffic page.
@@ -84,23 +84,24 @@
     if (phase === "ready" && route.view === "gallery" && !choosing && routeElement) galleryPlace.scrollTop = routeElement.scrollTop;
   }
 
-  const PAST_THIS_LIBRARY = "That link leads past what this library holds — showing the library instead";
+  /** The only exhibit of the library that is open. */
+  const only = $derived(gallery ? onlyExhibit(gallery, host.showUnlisted) : undefined);
+  const pastThisLibrary = (): string => `That link leads past what this library holds — showing ${only ? "the one exhibit it has" : "the library"} instead`;
+  /** Where a visitor comes who asked for the library and not for a place in it. */
+  const front = (): ViewerRoute => (only ? { view: "exhibit", slug: only } : { view: "gallery" });
 
   /** The page around the reader opens a place in it. `null`: its link leads past what the library holds. */
   export function arrive(place: ViewerRoute | null) {
     if (phase !== "ready") return;
-    const hash = address(place ?? { view: "gallery" });
+    const to = place?.view === "exhibit" ? place : front();
+    const hash = address(to);
     if (hash !== host.read().hash) host.push({ hash, state: null });
     // Always as an arrival: to match a link from another program, every exhibit may have been opened, and then
     // the pictures of the one on the screen are gone.
     keepGalleryScroll();
     choosing = false;
-    land(place);
-  }
-
-  function land(place: ViewerRoute | null) {
-    route = place ?? { view: "gallery" };
-    degradeNotice = place ? "" : PAST_THIS_LIBRARY;
+    route = to;
+    degradeNotice = place ? "" : pastThisLibrary();
   }
 
   /** The IIIF identifier of the item that is on the screen. Null while none is. */
@@ -115,6 +116,7 @@
     if (exhibit?.goTo(next)) return;
     keepGalleryScroll();
     route = next;
+    if (gallery && !hasLibraryPage(gallery, host.showUnlisted)) goToOnly();
     // V2: any navigation — including browser Back — dismisses the chooser. Without this the hash changed
     // underneath a hall that stayed mounted, so the address said "#/{slug}" while the pixels said "no
     // library open", and only a reload reconciled them. Guarded on `ready` so a genuine empty state (no
@@ -160,18 +162,23 @@
   // Cold-arrival (§96): a deep-link to an exhibit/note landed, but no library is open here.
   const coldArrival = $derived(phase === "empty" && route.view === "exhibit" && !reader.source);
 
-  /** A library is available (hosted tree or an opened zip) — load the gallery + collapse if single. */
+  /** From the hall to the only exhibit. In place of the address, so that Back does not lead to the hall and from there
+   *  here again. */
+  function goToOnly() {
+    if (route.view !== "gallery" || !only) return;
+    route = { view: "exhibit", slug: only };
+    host.replace({ hash: address(route), state: null });
+  }
+
+  /** A library is available (hosted tree or an opened zip) — load the gallery, and go to its exhibit if it has one. */
   async function loadAndShow(): Promise<boolean> {
     try {
       const g = await loadGallery();
       gallery = g;
-      // ADR-0023 wall source — fire-and-forget so the landing (esp. the single-exhibit collapse below)
+      // ADR-0023 wall source — fire-and-forget so the landing (esp. on the only exhibit, below)
       // never waits on images.json; the wall populates reactively when it resolves, null → cards-only.
       void loadImageIndex().then((i) => (imageIndex = i));
-      // Single-exhibit collapse: a lone exhibit → land straight in it.
-      if (route.view === "gallery" && !shouldRenderGalleryFromJson(g) && g.exhibits[0]) {
-        route = { view: "exhibit", slug: g.exhibits[0].slug };
-      }
+      goToOnly();
       phase = "ready";
       return true;
     } catch {
@@ -188,9 +195,9 @@
   function degradeToGallery(slug: string): boolean {
     const exhibits = gallery?.exhibits ?? [];
     if (exhibits.some((e) => e.slug === slug) && !(host.offline && exhibits.length > 1)) return false;
-    if (exhibits.length === 1 && exhibits[0]) {
+    if (only) {
       // One-exhibit library: a bad slug can only have meant the single real exhibit — land in it.
-      route = { view: "exhibit", slug: exhibits[0].slug };
+      route = { view: "exhibit", slug: only };
       degradeNotice = "That exhibit isn’t in this library — showing the one it holds instead";
     } else {
       route = { view: "gallery" };
@@ -256,8 +263,9 @@
         const start = await given.start(reader.library);
         const hash = address(start ?? { view: "gallery" });
         if (hash !== host.read().hash) host.replace({ hash, state: null }); // else a reload keeps what it knew of this place
-        land(start);
+        route = start ?? { view: "gallery" };
         if (!(await loadAndShow())) throw new Error("This file isn’t an Archie library.");
+        degradeNotice = start ? "" : pastThisLibrary();
       } catch (e) {
         if (gone) return;
         const reason = e instanceof Error ? e.message : "";
@@ -329,7 +337,7 @@
     // A replacement actually arrived — leave the chooser. On failure we deliberately stay, so the error
     // sits beside the control that produced it (the embed's failed-`src` pattern, audit V10).
     choosing = false;
-    degradeNotice = start ? "" : PAST_THIS_LIBRARY;
+    degradeNotice = start ? "" : pastThisLibrary();
   }
 
   /**
@@ -392,9 +400,10 @@
     };
   });
 
-  // Exhibit↔Library up-nav — only when a gallery exists to return to (not when collapsed to one exhibit).
+  // Exhibit↔Library up-nav — only when there is a hall to go up to. From an exhibit that is not listed, it is the way to
+  // the one that is.
   const showCrumbs = $derived(
-    phase === "ready" && route.view === "exhibit" && gallery !== null && shouldRenderGalleryFromJson(gallery),
+    phase === "ready" && route.view === "exhibit" && gallery !== null && (hasLibraryPage(gallery, host.showUnlisted) || route.slug !== only),
   );
   /** The way to another library, where nothing is above: the gallery, or the one exhibit of a library (ADR-0008). */
   const canOpenAnother = $derived(!showCrumbs && !given?.fixed);
@@ -412,7 +421,7 @@
     if (phase !== "ready" || !gallery) return;
     const library = gallery.library.title ?? "Gallery";
     const here = crumbs[1]?.label;
-    host.title([bar?.place, here, library].filter(Boolean).join(" — "));
+    host.title([...new Set([bar?.place, here, library])].filter(Boolean).join(" — ")); // a copy of one exhibit has its name
   });
 
   // The bar has its room before the library is there, and the row of pages before the exhibit is: else the page moves down

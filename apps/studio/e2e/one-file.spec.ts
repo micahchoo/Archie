@@ -29,7 +29,6 @@ test("one file opens from the disk without a network, and shows a picture and th
   reader.on("pageerror", (e) => errors.push(e.message));
   const open = async (name: string) => {
     await reader.goto(pathToFileURL(file).href);
-    await reader.locator("archie-viewer a.card").first().click();
     await reader.locator("archie-viewer button.object", { hasText: name }).click();
   };
   await open("zz-plate");

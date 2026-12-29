@@ -50,6 +50,12 @@ same for the one reading that is chosen. It is not written beside a comparison, 
 those of `<img>` and `<iframe>`: without it nothing changes. `<model-viewer>` waits by default, but a gallery has words to
 read, print and reach with the keyboard, so a page must ask for the wait.
 
+**Amendment (2026-12-29): the only exhibit opens at once.** Without a target, a library with one listed exhibit opens that
+exhibit, in an embed, on a site and in the one-file export. Until now this held only for a library without a name, and
+Archie gives each one a name. The exhibit's address takes the place of the library's, so Back leaves the page and does not
+stop at a list with one card. The library's own page stays one step up when it has something to read there: a name that
+somebody gave it, a summary, a credit or details. An exhibit that is not listed does not count, and does not open by itself.
+
 **Amendment (2026-12-29): `gesture-handling`.** In a page that scrolls, the wheel and one finger over a picture move the
 page. With Ctrl or ⌘ the wheel moves the picture, and so do two fingers. This is Google Maps' `gestureHandling:
 "cooperative"`, and the name and the words are Google's. `cooperative` and `greedy` say it outright. Without the

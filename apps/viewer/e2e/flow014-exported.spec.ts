@@ -26,8 +26,7 @@ test("FLOW-014 opens the exact ZIP exported by Studio and shows its authored not
       new File([new Uint8Array(bytes as number[])], "studio-export.archie.zip"),
     );
   }, Array.from(readFileSync(zipPath)));
-  // The exhibit has one item, so it opens on that.
-  await viewer.locator("a.card", { hasText: "The Rosettes (copy)" }).click({ timeout: 30_000 });
+  // The library has one exhibit and that has one item, so it opens on the item.
   await expect(viewer.getByRole("heading", { level: 1, name: /Cosmological/ })).toBeVisible({ timeout: 30_000 });
   await expect(viewer).toContainText(note, { timeout: 30_000 });
 });

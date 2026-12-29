@@ -63,10 +63,10 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
   const publish = page.getByRole("button", { name: "Publish library", exact: true });
   const reader = page.getByRole("dialog", { name: "Preview" }).locator("archie-viewer");
 
-  for (const [place, onScreen, readerHeading] of [
-    ["#/", "New exhibit", "Archie Library"],
-    ["#/voynich-rosettes-copy", "Exhibits", "the Rosettes foldout"], // the name of its one item
-    ["#/voynich-rosettes-copy/o/ex-voynich.o9", "Exhibits", "the Rosettes foldout"],
+  for (const [place, onScreen] of [
+    ["#/", "New exhibit"],
+    ["#/voynich-rosettes-copy", "Exhibits"],
+    ["#/voynich-rosettes-copy/o/ex-voynich.o9", "Exhibits"],
   ] as const) {
     await page.goto(`/studio/${place}`);
     await expect(page.getByRole("button", { name: onScreen })).toBeVisible();
@@ -80,7 +80,7 @@ test("Preview, Publish, Export and Help are in the header of the library, the ex
     await page.keyboard.press("Escape");
 
     await preview.click();
-    await expect(reader.getByRole("heading", { level: 1 })).toContainText(readerHeading, { timeout: 40_000 });
+    await expect(reader.getByRole("heading", { level: 1 })).toContainText("the Rosettes foldout" /* the one item of the one exhibit */, { timeout: 40_000 });
     await page.keyboard.press("Escape");
     await expect(preview).toBeFocused();
 

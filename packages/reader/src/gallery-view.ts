@@ -1,7 +1,7 @@
 // Library Gallery view logic (SCALE-GALLERY Phase 3.3 / spike-0004 §2, §4). Pure, headless — the
 // component (Gallery.svelte) owns chrome; this owns "which views exist". What a search shows is in library-search.ts.
 
-import type { ImageIndex } from "@render/core";
+import { UNNAMED_LIBRARY, type ExhibitsJson, type ImageIndex } from "@render/core";
 import type { KeptIn } from "./published.js";
 
 /** The Gallery's two views: exhibit cards (always) and the all-images wall (only when an index loaded). */
@@ -41,6 +41,22 @@ export function hasWall(index: ImageIndex | null | undefined): boolean {
  */
 export function listedExhibits<T extends { slug: string; unlisted?: boolean }>(cards: readonly T[]): T[] {
   return cards.filter((c) => !c.unlisted);
+}
+
+/** The exhibit that a library opens on, when it is the only one in the hall (ADR-0021). A list with one card asks for a
+ *  click and gives no choice. One that is not listed neither counts nor opens: only its own link leads to it. */
+export function onlyExhibit({ exhibits }: ExhibitsJson, showUnlisted = false): string | undefined {
+  const cards = showUnlisted ? exhibits : listedExhibits(exhibits);
+  return cards.length === 1 ? cards[0]!.slug : undefined;
+}
+
+/** The hall has something to read: a choice of exhibits, or what the library says of itself. A copy of one exhibit has the
+ *  name of that exhibit, which is said already. */
+export function hasLibraryPage(gallery: ExhibitsJson, showUnlisted = false): boolean {
+  const { title, summary, requiredStatement, rights, metadata } = gallery.library, only = onlyExhibit(gallery, showUnlisted);
+  if (only === undefined) return true;
+  const named = title && title !== UNNAMED_LIBRARY && title !== gallery.exhibits.find((e) => e.slug === only)!.title;
+  return !!(named || summary || requiredStatement?.value || rights || metadata?.length);
 }
 
 /** The order of the cards: the person's own exhibits (saved in this browser) together, then those of the site. Each

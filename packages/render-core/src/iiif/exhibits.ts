@@ -36,6 +36,9 @@ export interface ExhibitsJson {
   presentation: Record<string, never>;
 }
 
+/** The name of a library whose author gave it none. Other people see it on the site, so Publish asks for a better one. */
+export const UNNAMED_LIBRARY = "Archie Library";
+
 /** Derived-cover width — matches the viewer's plate width (MediaThumbnail.svelte). */
 const COVER_WIDTH = 480;
 
@@ -121,14 +124,4 @@ export function toReadingCollection(reading: Reading, id: string): W3CAnnotation
     // like note bodies in the pages — a pure IIIF consumer treats summary as plain-ish text either way.
     ...(reading.prose || reading.description ? { summary: { en: [reading.prose ?? reading.description!] } } : {}),
   };
-}
-
-/**
- * The single-exhibit collapse THRESHOLD (UX-Q7), on the published shape: skip the Gallery only
- * when there is exactly one Exhibit AND no Library title/summary to frame it.
- */
-export function shouldRenderGalleryFromJson(ex: ExhibitsJson): boolean {
-  const single = ex.exhibits.length === 1;
-  const hasFraming = (ex.library.title ?? "").length > 0 || (ex.library.summary ?? "").length > 0;
-  return !(single && !hasFraming);
 }
