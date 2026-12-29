@@ -8,6 +8,7 @@ import { openLocalArticle } from "./local-article.js";
 import { passageOf, toNarrative, writeSection } from "./narrative-page.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
 import { CORE_URL } from "./persisted-targets.js";
+import { folderOnSlowDisk, folderWaits, slow } from "./slow-folder.js";
 import { expectStored, readStored } from "./stored-text.js";
 
 test.setTimeout(120_000);
@@ -483,6 +484,35 @@ test("a linked folder gets what came, and loses it again with the Undo; a folder
   await libraryMenu(page, "Open a library folder…");
   await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
   await expect(question(page).getByText("is in your library already")).toBeVisible();
+  await page.context().close();
+});
+
+test("while the linked folder still gets a change, the question waits and goes on by itself; Cancel stops it", async ({ browser, baseURL }) => {
+  const page = await (await browser.newContext({ baseURL: baseURL! })).newPage();
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Ada"));
+  await page.addInitScript(folderOnSlowDisk);
+  await openLocalArticle(page);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
+  await slow(page, true);
+  await addNote(page, "Hers");
+  await toPage(page, "Items");
+  await page.evaluate(() => { location.hash = "#/"; });
+  await expect(libraryButton(page)).toBeVisible();
+  await folderWaits(page);
+  const waits = question(page).getByText("This goes on by itself");
+  await pick(page, theirs, "Add a colleague’s copy…");
+  await expect(waits).toBeVisible();
+  await question(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(question(page)).toHaveCount(0);
+  await pick(page, theirs, "Add a colleague’s copy…");
+  await expect(waits).toBeVisible();
+  await slow(page, false);
+  await expect(question(page).getByText("This changes:")).toBeVisible({ timeout: 30_000 });
+  await add(page).click();
+  await expect(page.getByText(`Added “${FILE}”`)).toBeVisible();
+  await undo(page).click(); // at once: the folder still gets what came
+  await expect.poll(() => notes(page), { timeout: 60_000 }).toEqual(["Hers"]);
   await page.context().close();
 });
 

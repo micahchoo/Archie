@@ -1,5 +1,6 @@
 // The act "add a library to mine" as the open page makes it (ADR-0032): what stops it, what is closed before and opened
 // after, and its one Undo. The store is join-store.ts. All of it loads when a person asks for it.
+import { copyEnds, shortWait, stillCopying, type Wait } from "./copy-wait.js";
 import { CannotJoinError, ChangedSinceError, UnfinishedJoinError, isAsJoined, joinLibrary, previewJoin, undoJoin, type Incoming, type Joined } from "./join-store.js";
 import { joinedMessage, overMessage } from "./join-question.js";
 import type { JoinPlan } from "./library-join.js";
@@ -22,11 +23,14 @@ const NOT_STORED = "Your last changes are not stored yet, so nothing was changed
 
 export function createJoin(deps: JoinDeps) {
   function whyNot(): string | null {
-    const { readOnly, importing, copying, busy } = deps.state();
+    const state = deps.state(), { readOnly, importing } = state;
     if (readOnly) return refusedLine();
     if (importing) return "An import is not finished yet. Wait until it ends, then try again.";
-    if (copying) return "Archie is still making a copy of your library. Wait until it is finished, then try again.";
-    return busy ? "Archie is still reading or writing your folder or file. Wait a moment, then try again." : null;
+    return stillCopying(state);
+  }
+  /** `whyNot`, after the wait for a copy that is being made. */
+  async function whyNotAfter(wait: Wait): Promise<string | null> {
+    return await copyEnds(deps.state, wait) ? whyNot() : stillCopying(deps.state()) ?? "You stopped it, so nothing was changed.";
   }
   const messageOf = (e: unknown): string => {
     console.error("[join] the library is as it was", e);
@@ -34,8 +38,8 @@ export function createJoin(deps: JoinDeps) {
   };
 
   /** Rejects when nothing changed. The page takes nothing until then, as in moves.svelte.ts. */
-  async function run<T extends EndedMove>(act: (library: OpenLibrary) => Promise<T>): Promise<T> {
-    const why = whyNot();
+  async function run<T extends EndedMove>(act: (library: OpenLibrary) => Promise<T>, wait: Wait): Promise<T> {
+    const why = await whyNotAfter(wait);
     if (why !== null) throw new CannotJoinError(why);
     const stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
     window.addEventListener("keydown", stop, true);
@@ -88,9 +92,10 @@ export function createJoin(deps: JoinDeps) {
       message: () => (over || !asJoined() ? null : message),
       undo: async () => {
         undoing = true;
-        deps.tell("Archie is taking the other library out again…", true);
+        const taking = "Archie is taking the other library out again…";
+        deps.tell(taking, true);
         try {
-          await run((open) => undoJoin(joined, open));
+          await run((open) => undoJoin(joined, open), shortWait((why) => deps.tell(why ?? taking, true)));
           stop();
           deps.tell(null, true);
           return true;
@@ -107,9 +112,10 @@ export function createJoin(deps: JoinDeps) {
   }
 
   return {
-    /** What would happen, or why it can't. Everything on the screen is stored first. */
-    async preview(incoming: Incoming): Promise<JoinPlan | string> {
-      const why = whyNot();
+    /** What would happen, or why it can't. Everything on the screen is stored first. This and `add` wait for a copy of the
+     *  library that is being made. */
+    async preview(incoming: Incoming, wait: Wait): Promise<JoinPlan | string> {
+      const why = await whyNotAfter(wait);
       if (why !== null) return why;
       try {
         if (!(await deps.store())) return NOT_STORED;
@@ -118,10 +124,10 @@ export function createJoin(deps: JoinDeps) {
     },
     saveCopy: () => deps.saveCopy(),
     /** Resolves to null, or to why the library is as it was. `copy`: the file that it was saved in before. `take`: the details that come in place of one's own. */
-    async add(incoming: Incoming, name: string, copy: string | null, take: ReadonlySet<string>): Promise<string | null> {
+    async add(incoming: Incoming, name: string, copy: string | null, take: ReadonlySet<string>, wait: Wait): Promise<string | null> {
       try {
         const inFolder = await deps.folder().namesInFolder();
-        const joined = await run((library) => joinLibrary(incoming, library, inFolder, take)), n = joined.missing.length;
+        const joined = await run((library) => joinLibrary(incoming, library, inFolder, take), wait), n = joined.missing.length;
         offer(joined, name, copy);
         if (n > 0) deps.tell(`${n === 1 ? "1 media file" : `${n} media files`} in “${name}” couldn't be read and ${n === 1 ? "is" : "are"} missing here. To try again, undo this, then add it again.`, false);
         return null;

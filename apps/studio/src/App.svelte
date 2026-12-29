@@ -2643,7 +2643,7 @@
 {/snippet}
 {#if movingItems.length > 0 && MoveItemsDialogLazy.current}
   <MoveItemsDialogLazy.current items={movingItems} exhibits={lib.meta.exhibits.filter((e) => !isTemplate(e.slug))} published={publishBaseFor(openLibrarySiteId()) !== ""}
-    onmove={(to, going) => moves.moveItems(going, to)} onclose={() => (movingItems = [])} />
+    onmove={(to, going, wait) => moves.moveItems(going, to, wait)} onclose={() => (movingItems = [])} />
 {/if}
 {#if deleting.length > 0 && DeleteExhibitsDialogLazy.current}
   <DeleteExhibitsDialogLazy.current
@@ -2887,7 +2887,7 @@
         {slug} title={vs.currentExhibit.title} summary={vs.currentExhibit.summary ?? ""} rights={rightsOf(vs.currentExhibit)} unlisted={vs.currentExhibit.unlisted ?? false}
         itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit.sections?.length ?? 0}
         readonly={!canWriteNow || isTemplate(slug)} readonlyWhy=""
-        base={publishBaseFor(openLibrarySiteId())} onaddress={isTemplate(slug) ? undefined : (to) => moves.rename(slug, to)}
+        base={publishBaseFor(openLibrarySiteId())} onaddress={isTemplate(slug) ? undefined : (to, wait) => moves.rename(slug, to, wait)}
         edit={exhibitEditorOf(vs.currentExhibit.id, libraryTurn)} onremove={() => (deletingSlugs = [slug])}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(slug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}

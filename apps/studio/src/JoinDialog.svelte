@@ -3,7 +3,7 @@
  * @surface dialog
  * @composes DialogHead, DetailChoices, canvas-dialog (atmosphere.css), modality
  * @variants comparing; the question; nothing new; only details that the person can take; it can't be added
- * @constraint while it adds, nothing closes it: the store is in between
+ * @constraint while it adds, nothing closes it: the store is in between. While it waits for a copy that is being made, Cancel stops it
  */
   // What changes when a colleague's library is added to this one, before it does.
   import DetailChoices from "./DetailChoices.svelte";
@@ -21,14 +21,18 @@
     onclose: () => void;
   } = $props();
 
+  const stop = new AbortController();
+  /** What it waits for, before it goes on by itself. */
+  let waits = $state<string | null>(null);
+  const wait = { signal: stop.signal, tell: (why: string | null) => { waits = why; } };
   // svelte-ignore state_referenced_locally
-  const plan = join.preview(incoming); // the dialog is made for one library
+  const plan = join.preview(incoming, wait); // the dialog is made for one library
   let doing = $state<"save" | "add" | null>(null);
   let copy = $state<string | null>(null);
   /** The details that come in place of one's own. */
   let take = $state.raw<ReadonlySet<string>>(new Set());
   let refused = $state<string | null>(null);
-  const close = () => { if (!doing) onclose(); };
+  const close = () => { if (doing && waits === null) return; stop.abort(); onclose(); };
   async function save() {
     doing = "save";
     refused = null;
@@ -38,7 +42,8 @@
   }
   async function add() {
     doing = "add";
-    refused = await join.add(incoming, name, copy, take);
+    refused = await join.add(incoming, name, copy, take, wait);
+    if (stop.signal.aborted) return;
     doing = null;
     if (refused === null) onclose();
   }
@@ -50,7 +55,7 @@
   <!-- One status from the start: what comes into it is told, and the focus stays where it is. Only what is new. -->
   <div role="status" aria-atomic="false">
     {#await plan}
-      <p>Archie is comparing the two libraries…</p>
+      <p>{waits ?? "Archie is comparing the two libraries…"}</p>
     {:then found}
       {#if typeof found === "string"}
         <p>{found}</p>
@@ -83,10 +88,11 @@
   {:then found}
     <div class="actions">
       {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
+      <p class="waits" role="status">{doing === null ? "" : waits}</p>
       {#if typeof found !== "string" && (found.changes || found.differs.length > 0)}
-        <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={close}>Cancel</button>
+        <button type="button" class="btn btn-ghost" disabled={doing !== null && waits === null} onclick={close}>Cancel</button>
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={save}>{doing === "save" ? "Saving…" : copy === null ? "Save a copy first…" : "Save again…"}</button>
-        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size === 0)} aria-describedby="join-undo" onclick={add}>{doing === "add" ? "Adding…" : "Add to my library"}</button>
+        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size === 0)} aria-describedby="join-undo" onclick={add}>{doing === "add" ? (waits === null ? "Adding…" : "Waiting…") : "Add to my library"}</button>
       {:else}<button type="button" class="btn btn-primary" onclick={close}>Close</button>{/if}
     </div>
   {/await}
@@ -104,6 +110,8 @@
     linear-gradient(transparent, color-mix(in srgb, var(--ink-canvas-primary) 28%, transparent)) bottom / 100% 0.75rem no-repeat scroll; margin: 0 0 var(--space-3); padding: 0; list-style: none; }
   .lines > li { padding: var(--space-2) 0; border-top: 1px solid var(--border-canvas); }
   .mark { font-weight: 600; }
+  .waits { flex: 1 1 100%; margin: 0; }
+  .waits:empty { position: absolute; }
   summary { cursor: pointer; }
   details ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); font-weight: 400; }
 </style>

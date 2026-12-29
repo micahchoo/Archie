@@ -1,6 +1,7 @@
 // The acts "another address" and "move to another exhibit" as the open page knows them (ADR-0031): if one runs, and where
 // a thing is that has moved. How it is done is move-acts.ts, which loads at the first move.
 import { isBundledExample, type ClientId } from "@render/core";
+import type { Wait } from "./copy-wait.js";
 import type { createBindingStore } from "./binding-store.svelte.js";
 import type { LibraryStore } from "./library-meta.svelte.js";
 import type { Place } from "./place.js";
@@ -78,9 +79,9 @@ export function createMoves(deps: MovesDeps) {
     /** Another library took the place of this one. */
     forget(): void { went.clear(); },
 
-    /** Give an exhibit another address. Resolves to null, or to why it has the old one still. */
-    rename: (slug: string, to: string) => withActs((acts) => acts.rename(slug, to)),
-    /** Move items to an exhibit that is there, or to a new one. Resolves to null, or to why they are where they were. */
-    moveItems: (places: readonly ItemPlace[], to: { slug: string } | { title: string }) => withActs((acts) => acts.moveItems(places, to)),
+    /** Give an exhibit another address. It waits for a copy of the library that is being made. Resolves to null, or to why it has the old one still. */
+    rename: (slug: string, to: string, wait: Wait = { tell: () => {} }) => withActs((acts) => acts.rename(slug, to, wait)),
+    /** Move items to an exhibit that is there, or to a new one. It waits as `rename` does. Resolves to null, or to why they are where they were. */
+    moveItems: (places: readonly ItemPlace[], to: { slug: string } | { title: string }, wait: Wait = { tell: () => {} }) => withActs((acts) => acts.moveItems(places, to, wait)),
   };
 }

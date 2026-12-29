@@ -61,11 +61,49 @@ it("tells the linked folder, and refuses a name that the folder has", async () =
   expect(folder).toEqual(["gone a", "texts c", "media c"]);
 });
 
-it.each(["readOnly", "importing", "copying", "busy"] as const)("moves nothing while the page is %s, and makes no exhibit for it", async (why) => {
+it.each(["readOnly", "importing"] as const)("moves nothing while the page is %s, and makes no exhibit for it", async (why) => {
   const { moves, state, now } = await page(), before = now();
   state[why] = true;
   expect(await moves.moveItems([{ slug: "a", objectId: "one" }], { title: "New" })).toBeTruthy();
   expect(await moves.rename("a", "c")).toBeTruthy();
+  expect(now()).toEqual(before);
+});
+
+it.each(["copying", "busy"] as const)("waits while the page is %s, says so, and goes on by itself, unless the person stops it", async (why) => {
+  const { moves, state, now, acts } = await page(), before = now(), told: (string | null)[] = [];
+  const stop = new AbortController(), wait = { signal: stop.signal, tell: (what: string | null) => { told.push(what); } };
+  state[why] = true;
+  const stopped = moves.moveItems([{ slug: "a", objectId: "one" }], { title: "New" }, wait);
+  await vi.waitFor(() => expect(told).toEqual([expect.stringContaining("goes on by itself")]));
+  expect([now(), moves.running, body.inert]).toEqual([before, false, false]);
+  stop.abort();
+  expect(await stopped).toBeTruthy();
+  state[why] = false;
+  expect(now()).toEqual(before);
+
+  state[why] = true;
+  const renamed = moves.rename("a", "c", { tell: wait.tell });
+  await vi.waitFor(() => expect(told).toHaveLength(2));
+  state[why] = false;
+  expect(await renamed).toBeNull();
+  expect(told.at(-1)).toBeNull(); // it waits no more
+  expect(now()).toEqual({ c: "one,two", b: "three" });
+
+  state[why] = true;
+  const undone = acts[0]!.undo();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(now()).toEqual({ c: "one,two", b: "three" });
+  state[why] = false;
+  expect(await undone).toBe(true);
+  expect(now()).toEqual(before);
+});
+it("a wait ends when the page can move nothing any more", async () => {
+  const { moves, state, now } = await page(), before = now();
+  state.copying = true;
+  const refused = moves.rename("a", "c", { tell: () => {} });
+  await new Promise((r) => setTimeout(r, 20));
+  state.readOnly = true;
+  expect(await refused).toContain("read-only");
   expect(now()).toEqual(before);
 });
 

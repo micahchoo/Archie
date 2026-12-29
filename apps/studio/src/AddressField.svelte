@@ -5,6 +5,8 @@
  * @variants as it is; changed, with what the change does to links and the button for it; readonly (the form around it is off)
  * @constraint nothing changes before the button or Enter: all files and notes of the exhibit move, and links on other sites break
  */
+  import { onDestroy } from "svelte";
+  import type { Wait } from "./copy-wait.js";
   import { LONGEST_ADDRESS, addressRefusal, isFromTitle, offeredAddress, typedAddress } from "./slug.js";
 
   let { slug, title, base, onaddress }: {
@@ -13,7 +15,7 @@
     /** Where the library is on the web, with the slash at its end. "" when that is not known. */
     base: string;
     /** Resolves to null when the exhibit has the new address, or to why it does not, for the person. */
-    onaddress: (slug: string) => Promise<string | null>;
+    onaddress: (slug: string, wait: Wait) => Promise<string | null>;
   } = $props();
 
   const id = $props.id();
@@ -21,6 +23,10 @@
   let typed = $state<string | null>(null);
   let refused = $state<string | null>(null);
   let moving = $state(false);
+  /** What it waits for, before it goes on by itself. */
+  let waits = $state<string | null>(null);
+  let stop = new AbortController();
+  onDestroy(() => stop.abort());
   const next = $derived(typed === null ? slug : typedAddress(typed));
   const changed = $derived(typed !== null && next !== slug);
   /** Said while the person types: after the button it would be late. */
@@ -37,16 +43,19 @@
     typed = next;
     moving = true;
     try {
-      refused = await onaddress(next);
-      if (refused === null) typed = null;
+      stop = new AbortController();
+      const { signal } = stop, why = await onaddress(next, { signal, tell: (what) => { waits = what; } });
+      refused = signal.aborted ? null : why; // who stops it knows why
+      if (why === null) typed = null;
     } catch (e) {
       console.error("[address] the exhibit did not get its new address", e);
       refused = "The address was not changed. Try again.";
-    } finally { moving = false; }
+    } finally { moving = false; waits = null; }
   }
+  function cancel() { if (moving) { stop.abort(); input?.focus(); } else write(null); }
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void change(); }
-    if (e.key === "Escape" && typed !== null && !moving) { e.stopPropagation(); write(null); }
+    if (e.key === "Escape" && typed !== null && (!moving || waits !== null)) { e.stopPropagation(); cancel(); }
   }
 </script>
 
@@ -62,10 +71,11 @@
     {/if}
   </div>
   <p class="refused" id="{id}-refused" role="alert">{wrong ?? ""}</p>
+  <p role="status">{waits}</p>
   {#if changed}
     <div class="acts">
-      <button type="button" class="btn btn-primary" disabled={moving} onclick={change}>{moving ? "Changing…" : "Change address"}</button>
-      <button type="button" class="btn btn-ghost" disabled={moving} onclick={() => write(null)}>Cancel</button>
+      <button type="button" class="btn btn-primary" disabled={moving} onclick={change}>{waits !== null ? "Waiting…" : moving ? "Changing…" : "Change address"}</button>
+      <button type="button" class="btn btn-ghost" disabled={moving && waits === null} onclick={cancel}>Cancel</button>
     </div>
   {:else if offersTitle}
     <div class="acts"><button type="button" class="btn btn-ghost" onclick={() => write(ofTitle)}>Use the title: {ofTitle}</button></div>
