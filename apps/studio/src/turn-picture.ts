@@ -304,7 +304,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
   /** Draw the turned picture and store it. */
   async function make(slug: string, object: ObjectMeta, quarter: Quarter): Promise<{ to: Picture; width: number; height: number } | string> {
     const library = openLibraryId(), { id, provenance } = object, was = object.source.slice(ASSET_PREFIX.length);
-    const mime = (({ "image/jpeg": "image/jpeg", "image/png": "image/png" }) as Record<string, string>)[mimeFromName(was)] ?? "image/webp"; // what a canvas can write
+    const mime = (({ "image/jpeg": "image/jpeg", "image/png": "image/png" }) as Record<string, string>)[mimeFromName(was)] ?? "image/webp"; // what a canvas can write; WebKitGTK writes a PNG for the last
     const draw = deps.draw ?? (await import("./bake-async.js")).bakeDisplayMasterAsync;
     const drawn = (file: Blob, degrees: number) => draw(file, { mime, quality: TURNED_QUALITY, maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM, rotate: ((degrees + 360) % 360) as 0 | 90 | 180 | 270 });
     let first: Blob | null = null, baked: BakedMaster | null = null, back = false;
@@ -327,7 +327,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
       : await import("./location/credits.js").then((m) => m.withCredits(blob, source)).catch((e: unknown) => { console.warn("[turn] the credits stay behind", e); return blob; });
     // The person's name for the file stays in it, because a download shows it.
     const rest = (was.startsWith(`${id}-`) ? was.slice(id.length + 1) : was).replace(/^[0-9a-f]{8}\./, "").replace(/\.[^.]*$/, "");
-    const ending = back ? provenance!.originalName.split(".").pop()! : { "image/jpeg": "jpg", "image/png": "png" }[mime] ?? "webp";
+    const ending = back ? provenance!.originalName.split(".").pop()! : { "image/jpeg": "jpg", "image/png": "png" }[blob.type || mime] ?? "webp";
     const name = `${id}-${crypto.randomUUID().slice(0, 8)}.${rest}.${ending}`;
     const originalName = ours ? was : provenance!.originalName;
     const store = (write: () => Promise<void>) => enqueueSave(`assets:${slug}`, "Media", () => holdSaves(["pending-notes"], async () => {

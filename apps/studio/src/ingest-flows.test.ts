@@ -1037,6 +1037,16 @@ describe("TIFF ingest routes through the transcode (docs/research/browser-storag
     expect(obj.height).toBe(8);
   });
 
+  it("a web view that writes a PNG instead gives the file the name of a PNG", async () => {
+    const { ctx, exhibits } = makeCtx(), flows = createIngestFlows(ctx);
+    await ctx.newExhibit("Scans");
+    const png = { blob: new Blob([new Uint8Array([1, 2])], { type: "image/png" }), width: 8, height: 8 };
+    vi.mocked(await import("./tiff-transcode.js")).transcodeTiff.mockResolvedValueOnce(png);
+    vi.mocked(await import("./bake.js")).downscaleIfNeeded.mockResolvedValueOnce(png);
+    await flows.addFiles([new File([new Uint8Array([0x49])], "a.tif", { type: "image/tiff" }), new File([new Uint8Array([0x52])], "large.webp", { type: "image/webp" })]);
+    expect(exhibits.find((e) => e.slug === "scans")!.objects.map((o) => o.source.replace(/^.*-/, ""))).toEqual(["a.png", "large.png"]);
+  });
+
   it("classifies a TIFF the decoder rejects as 'undecodable' — named, not just counted", async () => {
     const { ctx, exhibits, notes } = makeCtx();
     const flows = createIngestFlows(ctx);
