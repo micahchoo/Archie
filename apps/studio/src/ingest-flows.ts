@@ -47,7 +47,7 @@ import { rectSel } from "./seed-data.js";
 import { assertMayPersist, enqueueSave, FOLDER_QUEUE, holdSaves } from "./save-queue.svelte.js";
 import { TYPING_QUEUE } from "./typing-draft.svelte.js";
 import { requestPersistence } from "./storage-quota.svelte.js";
-import type { LibraryStore } from "./library-meta.svelte.js";
+import { NotStoredError, type LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 
 type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
@@ -407,14 +407,12 @@ export function createIngestFlows(ctx: IngestContext) {
   };
   const exhibitBySlug = (slug: string): ExhibitMeta | undefined => ctx.lib.meta.exhibits.find((e) => e.slug === slug);
 
-  // Objects committed to library.json per durable persist during a multi-object import. THE scale fix: the
+  // Objects committed to library.json per durable persist while files or links come in. THE scale fix: the
   // old loops did one lib.appendObject → one whole-library.json rewrite PER object (O(N²) cumulative bytes;
   // 100 exhibits × 100 objects = ~10,000 rewrites). A batch folds a run into ONE rewrite. Chunked (not a
   // single end-of-import persist) DELIBERATELY: a single flush is O(N) bytes but a crash mid-import loses the
   // WHOLE import; chunking bounds crash-loss to <25 objects (roughly the per-object durability granularity
-  // the old code paid O(N²) for) while cutting rewrites 25×. A typical IIIF manifest (≤25 canvases) is thus
-  // exactly ONE persist — the collection path's "1 per manifest" target — and only a pathologically large
-  // single manifest takes several.
+  // the old code paid O(N²) for) while cutting rewrites 25×. A manifest has no steps: importManifestObjects says why.
   const IMPORT_PERSIST_CHUNK = 25;
 
   // Object ids are library-global ULIDs (mintObjectId, object-id.ts / Archie-9ea8). A ULID is unique the
@@ -1025,13 +1023,14 @@ export function createIngestFlows(ctx: IngestContext) {
       return null;
     }
   }
-  // Append a plan's objects onto `targetSlug`. Pinned slug (tend Issue 7, docs/state/NEGSPACE.md): the
-  // per-object loop awaits per object, and nothing blocks the user from navigating elsewhere mid-import —
-  // without pinning, a later object would silently land on whatever exhibit is now current.
+  // Append a plan's objects onto `targetSlug`. Pinned slug (tend Issue 7, docs/state/NEGSPACE.md): nothing
+  // blocks the user from navigating elsewhere while the exhibit is made or the pages are stored — without pinning,
+  // they would silently land on whatever exhibit is now current.
   async function importManifestObjects(plan: ManifestPlan, targetSlug: string) {
-    // Batch the appends (scale-fix): the manifest's canvases commit to library.json in ONE persist per chunk
-    // (a typical manifest = one persist), not one full-library.json rewrite per canvas. Progress still ticks
-    // per object. A flush throwing (storage broken) PROPAGATES — the collection drain catches it as fatal.
+    // ONE persist, whatever the number of pages. The whole plan is here already and no picture is stored, so nothing
+    // is waited for between two pages: steps would only write all of library.json once for each. With one write a tab
+    // that closes early, or a full device, does not leave a part of the pages.
+    // A flush throwing (NotStoredError) PROPAGATES: each caller says what is stored.
     const batch = beginBatch(targetSlug);
     const run = beginItems(() => targetSlug);
     try {
@@ -1040,7 +1039,6 @@ export function createIngestFlows(ctx: IngestContext) {
         run.tick({ name: o.label, index: i + 1, total: plan.objects.length });
         if (!batch.stays()) break; // exhibit vanished (deleted mid-import, or another library was opened) — stop; a flush is a no-op on it
         batch.add({ id: mintObjectId(), ...o });
-        await batch.flushIfFull();
       }
       await batch.flush();
     } finally {
@@ -1056,14 +1054,20 @@ export function createIngestFlows(ctx: IngestContext) {
     ...(plan.requiredStatement !== undefined ? { requiredStatement: plan.requiredStatement } : {}),
     ...(plan.metadata && plan.metadata.length ? { metadata: plan.metadata } : {}),
   });
-  // One manifest: open the new exhibit first, then add its pages in steps, so the person sees them arrive.
+  // One manifest: open the new exhibit first, then add all its pages. These are two writes, so the second can fail alone.
   async function createExhibitFromPlan(plan: ManifestPlan, title: string): Promise<void> {
     const sameLibrary = pinLibrary();
     await ctx.newExhibit(title);
     if (!sameLibrary()) return; // what the open library has at this address is not this exhibit
     const slug = ctx.currentSlug(), details = detailsOf(plan);
     if (Object.keys(details).length > 0) ctx.lib.patchExhibit(slug, details);
-    await importManifestObjects(plan, slug);
+    try {
+      await importManifestObjects(plan, slug);
+    } catch (e) {
+      if (!(e instanceof NotStoredError)) throw e;
+      const n = plan.objects.length;
+      throw new NotStoredError(`“${title}” is stored, but ${n === 1 ? "its item is not. It is on the screen, and a reload loses it." : `its ${n} items are not. They are on the screen, and a reload loses them.`}`);
+    }
   }
   // IIIF manifest URL → NEW exhibit (contributor-broadening ②, Archie-bc01): one paste bootstraps from any
   // institutional IIIF collection. Objects reference the REMOTE images (service base preferred), so
@@ -1081,16 +1085,15 @@ export function createIngestFlows(ctx: IngestContext) {
     const plan = previewed ?? await fetchManifestPlan(url);
     if (!plan) return;
     // Failure containment (scale-fix): createExhibitFromPlan mints the exhibit (ctx.newExhibit) then appends
-    // its objects. A save failure is already non-throwing (it surfaces in saveStatus via the save queue), but
-    // exhibit creation can reject — catch it so the single-manifest path never leaks an unhandled rejection,
-    // and surface it through the same ctx.alert channel the fetch/parse failures use. The exhibit may be
-    // left partially populated (its committed prefix persisted durably); the alert tells the user to check.
+    // its objects. Both reject when they cannot be stored — catch it so the single-manifest path never leaks an
+    // unhandled rejection, and surface it through the same ctx.alert channel the fetch/parse failures use. A
+    // NotStoredError says what is stored and what is not; of any other failure that is not known.
     try {
       await createExhibitFromPlan(plan, title && title.trim() !== "" ? title.trim() : plan.title);
       reportLeftOut(plan);
     } catch (e) {
       console.error("IIIF manifest import failed", e);
-      ctx.alert("Couldn't finish importing that manifest to this device — some of it may not have been added.");
+      ctx.alert(e instanceof NotStoredError ? e.message : "Couldn't finish importing that manifest to this device — some of it may not have been added.");
     }
   }
   // IIIF manifest URL → append into the CURRENT exhibit (Archie-56cf — the create dialog's IIIF path in

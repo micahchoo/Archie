@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createIngestFlows } from "./ingest-flows.js";
 import { makeCtx } from "./fake-ingest-context.js";
+import { NotStoredError } from "./library-meta.svelte.js";
 import { createUndoWire } from "./undo-wire.js";
 import { AnnotationSession, asClientId } from "@render/core";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
@@ -636,8 +637,8 @@ describe("fetchCollectionPreview (PLAN §5)", () => {
 
 // ── Import batching: library.json persist count (scale-fix) ──────────────────────────────────────
 // The blocker: every imported object drove one whole-library.json rewrite (O(N²) cumulative bytes). The
-// import loops now commit a run of objects in ONE appendObjects call per IMPORT_PERSIST_CHUNK (25); each
-// appendObjects call = ONE library.json persist. These pin the count so the amplification can't creep back.
+// import loops now commit a run of objects in ONE appendObjects call: per IMPORT_PERSIST_CHUNK (25) for files and
+// links, whole for a manifest. Each appendObjects call = ONE library.json persist. These pin the count so the amplification can't creep back.
 describe("import batches library.json persists (scale-fix)", () => {
   it("a 100-file drop commits in 4 persists, one per 25 files", async () => {
     const { ctx, exhibits, switchTo } = makeCtx();
@@ -657,7 +658,9 @@ describe("import batches library.json persists (scale-fix)", () => {
     expect(appendObjectSpy).not.toHaveBeenCalled();
   });
 
-  it("a 60-canvas manifest chunks at 25 (25 + 25 + 10) — the crash-durability window is bounded, not the whole import", async () => {
+  // A manifest waits for nothing between its pages, so steps only made the page slower, and a tab that closed
+  // early kept a part of the pages.
+  it("a 60-canvas manifest is stored whole, in one persist", async () => {
     const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
     const appendObjectsSpy = vi.spyOn(ctx.lib, "appendObjects");
@@ -669,7 +672,7 @@ describe("import batches library.json persists (scale-fix)", () => {
 
     expect(exhibits[0]!.objects.length).toBe(60);
     expect(new Set(exhibits[0]!.objects.map((o) => o.id)).size).toBe(60); // a distinct ULID per canvas
-    expect(appendObjectsSpy.mock.calls.map((c) => (c[1] as unknown[]).length)).toEqual([25, 25, 10]);
+    expect(appendObjectsSpy.mock.calls.map((c) => (c[1] as unknown[]).length)).toEqual([60]);
   });
 });
 
@@ -821,6 +824,41 @@ describe("newExhibitFromManifest — failure containment", () => {
 
     await expect(flows.newExhibitFromManifest("https://x/m.json")).resolves.toBeUndefined(); // no unhandled rejection
     expect(alerts.at(-1)).toMatch(/Couldn't finish importing/); // surfaced through the existing alert channel
+  });
+
+  const book = (pages: number): ManifestPlan => ({
+    title: "Register", objects: Array.from({ length: pages }, (_, i) => ({ source: `https://x/${i}.jpg`, label: `f. ${i}`, width: 8, height: 6 })),
+  });
+  /** As the library store does it: what is added stays on the screen, and the refused write throws. */
+  function fullDevice() {
+    const made = makeCtx(), append = made.ctx.lib.appendObjects.bind(made.ctx.lib);
+    made.ctx.lib.appendObjects = async (slug, objects) => { await append(slug, objects); throw new NotStoredError("Not stored."); };
+    return made;
+  }
+
+  it.each([
+    [60, "“Register” is stored, but its 60 items are not. They are on the screen, and a reload loses them."],
+    [1, "“Register” is stored, but its item is not. It is on the screen, and a reload loses it."],
+  ])("a full device: all %i pages are on the screen, and the message says what is stored", async (pages, message) => {
+    const { ctx, exhibits, alerts } = fullDevice();
+    await createIngestFlows(ctx).newExhibitFromManifest("https://x/m.json", undefined, book(pages));
+    expect(exhibits[0]!.objects).toHaveLength(pages);
+    expect(alerts).toEqual([message]);
+  });
+
+  it("a full device: an exhibit that could not be made says that, and not that some of it came in", async () => {
+    const { ctx, alerts } = makeCtx();
+    ctx.newExhibit = async () => { throw new NotStoredError("“Register” wasn't created."); };
+    await createIngestFlows(ctx).newExhibitFromManifest("https://x/m.json", undefined, book(60));
+    expect(alerts).toEqual(["“Register” wasn't created."]);
+  });
+
+  it("a full device: pages for the open exhibit all reach the screen, and the caller hears that they are not stored", async () => {
+    const { ctx, exhibits, notes } = fullDevice();
+    await ctx.newExhibit("Mine");
+    await expect(createIngestFlows(ctx).addManifestToExhibit("https://x/m.json", book(60))).rejects.toThrow(NotStoredError);
+    expect(exhibits[0]!.objects).toHaveLength(60);
+    expect(notes).toEqual([]); // no "Added 60 items"
   });
 });
 
