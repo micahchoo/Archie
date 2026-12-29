@@ -66,6 +66,9 @@ function deriveCover(e: Exhibit): string | undefined {
  *  so it is derived again. */
 export const chosenCover = (e: Exhibit): string | undefined => (e.cover && !/^\/?[^/:]+\/assets(-thumb)?\//.test(e.cover) ? e.cover : undefined);
 
+/** The picture that stands for an exhibit: on its card, and at the start of its text page. */
+export const coverOf = (e: Exhibit): string | undefined => chosenCover(e) ?? deriveCover(e);
+
 /** The cover on a published card that somebody chose, for the exhibit as it is opened again. One that `deriveCover` makes
  *  from the same objects is Archie's own, so it has to follow them. A copy cannot tell it from a choice of the same picture. */
 export function chosenCoverOf(card: ExhibitCard, opened: Exhibit): string | undefined {
@@ -86,7 +89,7 @@ export function toExhibitsJson(library: Library): ExhibitsJson {
       ...(library.metadata && library.metadata.length ? { metadata: library.metadata } : {}),
     },
     exhibits: library.exhibits.map((e, order) => {
-      const cover = chosenCover(e) ?? deriveCover(e);
+      const cover = coverOf(e);
       return {
         slug: e.slug,
         title: e.title,
