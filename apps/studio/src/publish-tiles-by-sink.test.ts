@@ -162,15 +162,31 @@ describe("the limit of the single .html is for the size of that file, at the cho
   });
   it("Full quality refuses with the size that goes out, and says a decimal when it is just over", async () => {
     stores(60);
-    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 60, tier: "archival" });
+    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 60, tier: "archival", web: { mb: 0.6, fits: true } });
     stores(50);
-    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 50.1, tier: "archival" });
+    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 50.1, tier: "archival", web: { mb: 0.6, fits: true } });
     expect(h.single).toBeNull();
+  });
+  it("the refusal of a whole library says at which quality one exhibit fits, without a file read", async () => {
+    const [first] = libraryOf("/assets/a.jpg").exhibits;
+    const many: Library = { ...library, exhibits: Array.from({ length: 30 }, (_, i) => ({ ...first!, id: asExhibitId(`e${i}`), slug: `s${i}`, title: `Box ${i}` })) };
+    h.stored = 40 * MB;
+    expect(await flowsFor(many).exportSelfContained()).toMatchObject({ ok: false, mb: 1200, tier: "archival", web: { fits: true }, oneFits: "archival" });
+    h.stored = 60 * MB;
+    expect(await flowsFor(many).exportSelfContained()).toMatchObject({ ok: false, mb: 1800, oneFits: "web" });
+    h.stored = 120 * MB;
+    const one = await flowsFor(many).exportSelfContained({ slugs: ["s1"] });
+    expect(one).toMatchObject({ ok: false, ofExhibit: true });
+    expect(one).not.toHaveProperty("oneFits");
+    h.reads = 0;
+    h.stored = 400 * MB;
+    expect(await flowsFor({ ...many, exhibits: many.exhibits.map((e) => ({ ...e, objects: libraryOf("/assets/talk.wav").exhibits[0]!.objects })) }).exportSelfContained()).not.toHaveProperty("oneFits");
+    expect(h.reads).toBe(0);
   });
   it("Full quality refuses a much larger library at once, and reads none of it", async () => {
     h.stored = 120 * MB;
-    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "archival" });
-    expect(await flowsFor(libraryOf("/assets/talk.wav")).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "archival", opened: true });
+    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "archival", web: { mb: 0.6, fits: true } });
+    expect(await flowsFor(libraryOf("/assets/talk.wav")).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "archival", opened: true, web: { mb: 120, fits: false } });
     expect(h.reads).toBe(0);
   });
   it("large as stored and small at Web quality: Web makes it", async () => {

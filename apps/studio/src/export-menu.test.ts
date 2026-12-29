@@ -1,5 +1,5 @@
 import { render } from "svelte/server";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import ExportMenu from "./ExportMenu.svelte";
 import { singleFileTooLargeText } from "./export-surface.js";
 import { changedText, inTheWayText, takenFoldersText } from "./folder-texts.js";
@@ -49,11 +49,26 @@ it("names what is not in the folder, and what stays there because nobody knows w
   expect(unprovenText(["1", "2", "3", "4", "5"], "run the commands")).toBe("These files stay in the folder, because Archie can't tell if it made them: 1, 2, 3 and 2 more. Delete what nobody should see before you run the commands.");
 });
 
-it("a library that is too large for one file: the size at the chosen quality, and what to do", () => {
+describe("a copy that is too large for one file", () => {
   const max = { mb: 50, openedMb: 100 };
-  expect(singleFileTooLargeText({ mb: 99, tier: "archival" }, max)).toMatch(/^At Full quality this library is about 99 MB\. One file can hold about 50 MB, because.*Choose Web quality and try again, or make the folder/);
-  expect(singleFileTooLargeText({ mb: 70, tier: "web" }, max)).toMatch(/^At Web quality this library is about 70 MB\..*\. Make the folder/);
-  expect(singleFileTooLargeText({ mb: 300, tier: "archival", opened: true }, max)).toMatch(/^At Full quality this library takes about 300 MB once it is open\. One file can hold about 50 MB, and 100 MB once it is open, because/);
+  it("says both sizes, and advises Web quality only when that fits", () => {
+    expect(singleFileTooLargeText({ mb: 99, tier: "archival", web: { mb: 30, fits: true } }, max)).toMatch(/^At Full quality this library is about 99 MB, and at Web quality about 30 MB\. One file can hold about 50 MB, because a phone may not open a larger one\. Choose Web quality, or make the folder/);
+    const both = singleFileTooLargeText({ mb: 279, tier: "archival", web: { mb: 187, fits: false } }, max);
+    expect(both).toMatch(/^At Full quality this library is about 279 MB, and at Web quality about 187 MB\..*one\. Make the folder/);
+    expect(both).not.toContain("Choose Web");
+    // The size at Web quality is a guess, so just under the limit it promises nothing.
+    expect(singleFileTooLargeText({ mb: 99, tier: "archival", web: { mb: 48, fits: false } }, max)).toContain("one. Choose Web quality, which may be small enough, or make the folder");
+    expect(singleFileTooLargeText({ mb: 70, tier: "web" }, max)).toMatch(/^At Web quality this library is about 70 MB\..*one\. Make the folder/);
+    expect(singleFileTooLargeText({ mb: 300, tier: "archival", opened: true, web: { mb: 280, fits: false } }, max)).toMatch(/^At Full quality this library takes about 300 MB once it is open, and at Web quality about 280 MB\. One file can hold about 50 MB, and 100 MB once it is open, because/);
+  });
+  it("names the choice of one exhibit, with the quality at which one fits", () => {
+    expect(singleFileTooLargeText({ mb: 187, tier: "web", oneFits: "web" }, max)).toContain("one. Choose one exhibit under “What goes into the copy”, or make the folder");
+    expect(singleFileTooLargeText({ mb: 279, tier: "archival", web: { mb: 40, fits: true }, oneFits: "archival" }, max)).toContain("one. Choose Web quality, or one exhibit under “What goes into the copy”, or make the folder");
+    expect(singleFileTooLargeText({ mb: 9000, tier: "archival", web: { mb: 900, fits: false }, oneFits: "web" }, max)).toContain("one. Choose one exhibit under “What goes into the copy” and Web quality, or make the folder");
+  });
+  it("calls one exhibit an exhibit", () => {
+    expect(singleFileTooLargeText({ mb: 70, tier: "web", ofExhibit: true }, max)).toMatch(/^At Web quality this exhibit is about 70 MB\./);
+  });
 });
 
 const words = (html: string) => html.replaceAll("</p>", " ").replace(/<!--.*?-->|<[^>]+>/g, "").replace(/\s+/g, " ");
