@@ -24,8 +24,21 @@ Visitors see the items in **Reading order**. To change it, use one of these ways
 - In the view **List**, go to the handle of an item with the Tab key and press Enter. Move the item with the arrow keys, and
   press Enter again.
 
-This works when the menus say **Reading order** and **All items**, and the search field is empty. The other choices, such as
-**Name** and **Date**, change only what you see.
+A drag works when the menus say **Reading order** and **All items**, and the search field is empty.
+
+### Sort many items at the same time
+
+1. Choose **Name**, **Date** or **Recently annotated** in the sort menu. This changes only what you see.
+2. To give this order to visitors, select **Keep this order** beside the menu. **Undo** brings back the order from before.
+
+Archie reads dates as archives write them: "1923-05-04", "May 1923", "c. 1923", "1920s", "192-?". Items without a clear date
+stay together at the end, and Archie says how many there are.
+
+### Put your exhibits in order
+
+The library begins with the exhibit that you changed last. Visitors get the exhibits in **Library order**. Choose it in the
+sort menu, and then drag an exhibit, or use **Select** and **Move to position**. **Keep this order** works here too, after a
+sort by **Name** or **Number of items**.
 
 ## Give credit
 
