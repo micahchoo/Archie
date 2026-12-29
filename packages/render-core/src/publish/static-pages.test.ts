@@ -943,3 +943,56 @@ describe("what a page says of itself is true", () => {
     expect(pictureOf([{ id: "i", label: "I", source: "https://iiif.x/one/info.json" }])).toBe("https://iiif.x/one/full/1200,/0/default.jpg");
   });
 });
+
+describe("a long text page is easy to use", () => {
+  const credit = { rights: "http://creativecommons.org/licenses/by/4.0/", requiredStatement: { label: "Credit", value: "Harbour Archive" } };
+  const items = (n: number, more: (i: number) => object = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: asObjectId(`o${i}`), source: `https://img/${i}.jpg`, thumbnail: `https://x/flood/assets-thumb/${i}.jpg`, label: `Plate <${i}>`, width: 9, height: 9, ...more(i) }));
+  const page = (objects: object[], more: object = {}, opts: object = {}) => exhibitPageHtml({ id: asExhibitId("e"), slug: "flood", title: "Flood", objects, ...more } as never, [], { baseUrl: "https://x/", ...opts });
+  const times = (html: string, what: string) => html.split(what).length - 1;
+
+  it("has a list of contents when it has more than ten parts", () => {
+    const sections = [{ id: "s1", title: "The first night", objectId: "o0" }];
+    expect(page(items(10))).not.toContain("<nav");
+    const html = page(items(10), { sections }), nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+    expect(nav).toContain('<a href="#section-s1">The first night</a>');
+    expect(nav).toContain('<a href="#object-o9">Plate &lt;9&gt;</a>');
+    for (const [, id] of nav.matchAll(/href="#([^"]+)"/g)) expect(html).toContain(`id="${id}"`);
+  });
+
+  it("starts with the exhibit's picture, found from this page, and has none when there is none", () => {
+    expect(page(items(2))).toContain('<img class="first" src="../flood/assets-thumb/0.jpg" alt="">');
+    expect(page(items(1, () => ({ thumbnail: "flood/assets-thumb/0.jpg" })), {}, { baseUrl: "" })).toContain('src="../flood/assets-thumb/0.jpg"');
+    expect(page(items(2), { cover: "https://elsewhere/c.jpg" })).toContain('src="https://elsewhere/c.jpg"');
+    expect(page(items(1, () => ({ mediaType: "sound" })))).not.toContain("<img");
+  });
+
+  it("has the reader's fonts when they are there", () => {
+    expect(page([], {}, { viewerBase: "../viewer.html", ownReader: true })).toContain('<link rel="stylesheet" href="../_viewer/fonts.css">');
+    expect(page([], {}, { viewerBase: "https://v/" })).not.toContain("fonts.css");
+  });
+
+  it("says once the credit that most items have, and for which items it is", () => {
+    const same = page(items(12, () => credit));
+    expect(times(same, "Credit: Harbour Archive")).toBe(1);
+    expect(times(same, 'rel="license"')).toBe(1);
+    expect(same).toContain("Every item here has this credit and licence:");
+    const all = page(items(12, () => credit), credit);
+    expect(times(all, "Credit: Harbour Archive")).toBe(1);
+    expect(all).toContain("Every item here has this credit and licence too.");
+    // An item with another one says so, and an item without any too: silence must not claim a licence that nobody gave.
+    const mixed = page(items(12, (i) => (i === 5 ? {} : i === 6 ? { requiredStatement: { label: "Credit", value: "A. Reader" } } : credit)));
+    expect(times(mixed, "Credit: Harbour Archive")).toBe(1);
+    expect(mixed).toContain("Every item here that says nothing else has this credit and licence:");
+    const part = (i: number) => mixed.slice(mixed.indexOf(`id="object-o${i}"`), mixed.indexOf(`id="object-o${i + 1}"`));
+    expect(part(5)).toContain("No credit or licence is given for this item.");
+    expect(part(6)).toContain("Credit: A. Reader");
+    expect(part(7)).not.toContain('class="credit"');
+    // No credit is that of most items: each says its own.
+    expect(times(page(items(2, (i) => (i ? credit : {}))), "Credit: Harbour Archive")).toBe(1);
+    expect(page(items(2, (i) => (i ? credit : {})))).not.toContain("Every item here");
+    // What an item says of itself stays with it.
+    const own = page(items(2, (i) => ({ ...credit, metadata: [{ property: "dcterms:date", value: `190${i}` }] })));
+    expect(times(own, "Credit: Harbour Archive")).toBe(1);
+    expect(own.indexOf("1901")).toBeGreaterThan(own.indexOf("Plate &lt;1&gt;</h2>"));
+  });
+});

@@ -22,6 +22,7 @@ import { resolveTileSource } from "../iiif/resolve.js";
 import { thumbnailCandidates } from "../iiif/thumb-fallback.js";
 import { metadataRows } from "../model/metadata-display.js";
 import { canvasIdFor } from "../iiif/canvasid.js";
+import { coverOf } from "../iiif/exhibits.js";
 import { sectionName } from "../iiif/manifest.js";
 import { licenseLabel } from "../iiif/rights.js";
 import { routeToHash } from "../url/route.js";
@@ -151,7 +152,7 @@ export const escapeBody = (md: string): string =>
 // One shared, deliberately minimal chrome: readable column, no script, the visitor's own font. The colours are those of
 // tokens.css. Each one is above 4.5:1 on the ground (#FBFAF6) and on the tint of a note (#F1F2EC), the darker of the two;
 // `node scripts/a11y-check.mjs` is the gate.
-const STYLE = `body{max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}.open{font-size:1.5rem;margin:1.25rem 0}.open a{display:inline-block;padding:0.6rem 1.25rem;border-radius:6px;background:#2D754C;color:#FBFAF6;text-decoration:none}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
+const STYLE = `body{overflow-wrap:break-word;max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}.open{font-size:1.5rem;margin:1.25rem 0}.open a{display:inline-block;padding:0.6rem 1.25rem;border-radius:6px;background:#2D754C;color:#FBFAF6;text-decoration:none}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
 
 /** The SEO head tags (Q-8): Open Graph + Twitter card + canonical + JSON-LD. Rendered only when a
  *  page supplies `meta`; the bare shell (no meta) keeps the minimal charset/viewport/title head. */
@@ -197,7 +198,9 @@ function metaTags(meta: PageMeta): string {
  * `This work is licensed under a <a rel="license" href=…>NAME</a>.` — the `rel="license"` link
  * relation is taken from there.
  */
-function rightsHtml(fields: RightsFields | undefined): string {
+const rightsHtml = (fields: RightsFields | undefined): string => [creditHtml(fields), metadataHtml(fields)].filter(Boolean).join("\n");
+/** The credit and the licence. */
+function creditHtml(fields: RightsFields | undefined): string {
   const parts: string[] = [];
   const rs = fields?.requiredStatement;
   if (rs) parts.push(`<p class="credit">${esc(rs.label)}: ${esc(rs.value)}</p>`);
@@ -208,32 +211,29 @@ function rightsHtml(fields: RightsFields | undefined): string {
   if (uri && licence) {
     parts.push(`<p class="credit">License: ${isHttpUrl(uri) ? `<a rel="license" href="${esc(uri.trim())}">${esc(licence)}</a>` : esc(licence)}</p>`);
   }
+  return parts.join("\n");
+}
+function metadataHtml(fields: RightsFields | undefined): string {
   // The SAME `metadataRows` projection the Viewer panel and the embed use — excluded properties, blank
   // values, credit echoes and repeat merging all resolve identically, so the three surfaces cannot
   // disagree about what this level says. Repeats join with "; " (MetadataList's delimiter): two values
   // run together read as one.
   const rows = metadataRows(fields);
-  if (rows.length > 0) {
-    parts.push(
-      `<dl class="meta">${rows
-        .map((r) => `<dt>${esc(r.label)}</dt><dd>${r.values.map((v) => esc(v.text)).join("; ")}</dd>`)
-        .join("")}</dl>`,
-    );
-  }
-  return parts.join("\n");
+  if (rows.length === 0) return "";
+  return `<dl class="meta">${rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${r.values.map((v) => esc(v.text)).join("; ")}</dd>`).join("")}</dl>`;
 }
 
 export const PUBLISHED_WITH = "Published with Archie";
 const TEXT_PAGE_FOOTER = `${PUBLISHED_WITH} — this page is the exhibit&#8217;s archival text; annotations and deep zoom live in the interactive viewer.`;
 
-function pageShell(title: string, body: string, meta?: PageMeta, footer = TEXT_PAGE_FOOTER, style = ""): string {
+function pageShell(title: string, body: string, meta?: PageMeta, footer = TEXT_PAGE_FOOTER, style = "", links = ""): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-${meta ? metaTags(meta) + "\n" : ""}<style>${STYLE}${style}</style>
+${meta ? metaTags(meta) + "\n" : ""}${links}<style>${STYLE}${style}</style>
 </head>
 <body>
 ${body}
@@ -537,6 +537,12 @@ function imageObjectFor(obj: Exhibit["objects"][number]): Record<string, unknown
   };
 }
 
+const TEXT_STYLE = `img{max-width:100%}.first{display:block;max-height:20rem;margin:1rem 0;border-radius:4px}nav{margin:1.5rem 0}nav h2{font-size:1rem;margin:0 0 0.35rem}nav ol{margin:0;padding-left:1.5rem;columns:14rem auto;column-gap:2rem;font-size:0.9375rem}nav li{break-inside:avoid;padding:0.15rem 0;overflow-wrap:anywhere}`;
+/** With the reader in the tree its fonts are there too, so the text has the same face as the rest of the site. */
+const TEXT_FONT_STYLE = `body{font-family:${UI_FONT}}h1{font-family:"Archie Heading",${UI_FONT};font-size:2.25rem;font-weight:400}`;
+/** A page with more parts than this starts with a list of them. */
+const CONTENTS_FROM = 11;
+
 const FRONT_STYLE = `body{max-width:72rem;font-family:${UI_FONT}}main>h1{font-family:"Archie Heading",${UI_FONT};font-size:2.25rem;font-weight:400;margin:0 0 0.75rem}main>p,dl.meta{max-width:42rem}.cards{list-style:none;margin:2rem 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(15rem,100%),1fr));gap:2rem 1.5rem}.cards img,.cards .none{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:#EFF1E9;border-radius:4px}.cards a{display:block;font-size:1.125rem;font-weight:600;line-height:1.3;color:#17261B;text-decoration:none}.cards a:hover,.cards a:focus-visible{color:#2D754C;text-decoration:underline}.cards a span{display:block;margin-top:0.6rem}.cards p{margin:0.25rem 0 0;font-size:0.9375rem;color:#4B574E}@media(max-width:40rem){.cards{grid-template-columns:repeat(auto-fill,minmax(min(9rem,100%),1fr));gap:1.25rem 1rem}}`;
 /** Each part of the page that belongs to one state only. The state is a class of `<html>`; without scripts there is none. */
 const STATES_STYLE = `.if-disk,.if-text,.if-failed{display:none}.disk .if-disk,.text .if-text,.failed .if-failed{display:block}.reader,.reader body{height:100%;margin:0;padding:0;max-width:none}.reader main,.reader footer{display:none}.to-text{position:fixed;left:0.5rem;top:-6rem;z-index:1;padding:0.5rem 1rem;background:#FBFAF6;border:1px solid #2D754C}.to-text:focus{top:0.5rem}html:not(.reader) .to-text{display:none}`;
@@ -723,17 +729,31 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   parts.push(`<h1>${esc(exhibit.title)}</h1>`);
   if (opts.ownReader) {
     parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">Open the full exhibit</a></p>`);
-    parts.push(`<p>This page has only the text of the exhibit.</p>`, back);
+    parts.push(`<p>This page has the text of the exhibit.</p>`, back);
+  }
+  const cover = coverOf(exhibit);
+  if (cover) {
+    const inTree = isHttpUrl(opts.baseUrl) && cover.startsWith(opts.baseUrl) ? cover.slice(opts.baseUrl.length) : cover;
+    parts.push(`<img class="first" src="${esc(isHttpUrl(inTree) ? inTree : `../${inTree}`)}" alt="">`);
   }
   if (exhibit.summary) parts.push(`<p>${lines(exhibit.summary)}</p>`);
-  const exRights = rightsHtml(exhibit);
+  // The credit that most items have is printed once, with the words that say for which items it is. An item with another
+  // one prints that, and an item without any says so: silence must not claim a licence that nobody gave.
+  const credits = exhibit.objects.map(creditHtml);
+  const shared = credits.find((c) => c !== "" && credits.length > 1 && credits.filter((o) => o === c).length * 2 > credits.length) ?? "";
+  const everyItem = credits.every((c) => c === shared) ? "Every item here" : "Every item here that says nothing else";
+  const exRights = rightsHtml(exhibit), sharesWithExhibit = shared !== "" && shared === creditHtml(exhibit);
   if (exRights) parts.push(exRights);
+  if (sharesWithExhibit) parts.push(`<p class="credit">${everyItem} has this credit and licence too.</p>`);
+  else if (shared) parts.push(`<p class="credit">${everyItem} has this credit and licence:</p>`, shared);
   if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}#/${esc(exhibit.slug)}">Open this exhibit in the interactive viewer</a></p>`);
 
   // Sections lead, before the per-object notes (V110): in a narrative exhibit the spine IS the reading, and the
   // notes are what it cites. Each carries a deep link on the section rung of the cite ladder (ADR-0021)
   // so a reader can cross from the archive back into the live spine at the right place.
   const sections = exhibit.sections ?? [];
+  const entries = [...sections.map((s, i) => [`section-${s.id}`, sectionName(s, i)] as const), ...exhibit.objects.map((o) => [`object-${o.id}`, o.label] as const)];
+  if (entries.length >= CONTENTS_FROM) parts.push(`<nav aria-labelledby="contents"><h2 id="contents">On this page</h2><ol>${entries.map(([id, name]) => `<li><a href="#${esc(id)}">${esc(name)}</a></li>`).join("")}</ol></nav>`);
   if (sections.length > 0) {
     parts.push(`<h2>The narrative</h2>`);
     for (const [i, sec] of sections.entries()) {
@@ -776,7 +796,8 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     // rights statement is about, and a hoisted block cannot say that. This is where the licence
     // actually lives in this corpus — every seed folio carries `rights` on the canvas and none of it
     // reached this page before.
-    const objRights = rightsHtml(obj);
+    const credit = creditHtml(obj);
+    const objRights = [shared === "" ? credit : credit === shared ? "" : credit || `<p class="credit">No credit or licence is given for this item.</p>`, metadataHtml(obj)].filter(Boolean).join("\n");
     // `object-` is the anchor of a link to the item (resolveViewerLink). An item without notes is here too: the page
     // promises the exhibit's full text, and its name is a part of that.
     parts.push(`<h2 id="object-${esc(obj.id)}">${esc(obj.label)}</h2>`);
@@ -829,5 +850,5 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     jsonLd,
     csl: exhibitCsl,
   };
-  return pageShell(`${exhibit.title} — archival text`, parts.join("\n"), meta);
+  return pageShell(`${exhibit.title} — archival text`, parts.join("\n"), meta, undefined, TEXT_STYLE + (opts.ownReader ? TEXT_FONT_STYLE : ""), opts.ownReader ? `<link rel="stylesheet" href="../${TREE_VIEWER_DIR}/fonts.css">\n` : "");
 }
