@@ -16,6 +16,7 @@ mod github;
 // WebCodecs, so the webview cannot transcode video itself; this shells out to the runtime's ffmpeg.
 // See video.rs for the measured GNOME 49 codec findings (H.264 needs the codecs-extra extension).
 mod video;
+mod film_poster;
 
 #[cfg(target_os = "linux")]
 mod media_plugin;
@@ -50,6 +51,7 @@ pub fn run() {
             github::gh_push_tree,
             video::video_probe_encoders,
             video::video_transcode,
+            film_poster::film_poster,
         ])
         .setup(|app| {
             let file = SubmenuBuilder::new(app, "File");

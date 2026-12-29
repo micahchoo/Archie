@@ -15,7 +15,7 @@ export const diskBridge = (reads: string[] = []): TauriFsBridge => ({
   remove: (p) => fsp.rm(p, { recursive: true }),
   exists: (p) => fsp.access(p).then(() => true, () => false),
   stat: async (p) => { const { size, mtimeMs } = await fsp.stat(p); return { size, mtimeMs }; },
-  resolveUrl: (p) => `asset://${p}`,
+  resolveUrl: (p) => `asset://localhost/${encodeURIComponent(p)}`,
 });
 
 /** What a browser finds in a file by itself. In a file of the desktop that is nothing: its bytes come only from the methods
