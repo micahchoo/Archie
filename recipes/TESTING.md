@@ -74,7 +74,7 @@ A passing local run does not establish cross-browser behavior or CDN release beh
 
 ## Check a pinned release separately
 
-The CDN examples use `v1.5`, while the local pages use the current build.
+The CDN examples use `v1.7`, while the local pages use the current build.
 For a CDN comparison, use the release script from [EMBED.md](EMBED.md#install).
 That section owns the optional SRI hash and its verification scope.
 Each build has its own hash.
