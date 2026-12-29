@@ -4,7 +4,7 @@
 // "No item names it" does not say "nobody needs it", so this keeps no list of the fields that can name a file. It
 // reads every text of the library, and a file goes only when its name is in none of them.
 import { PRE_MIGRATION_DIR, isNotFound, type FsDirectory } from "@render/core";
-import { MEDIA_DIRS } from "./asset-store.js";
+import { MEDIA_DIRS, STORING_FILE } from "./asset-store.js";
 import { damagedCopyKeepsAnother } from "./library-swap.js";
 import { openLibraryId } from "./open-library.js";
 import { otherTabs } from "./open-tabs.js";
@@ -12,7 +12,6 @@ import { assertLibraryStays, residentProjectDir } from "./resident-store.js";
 import { failedKeys, holdSaves, savesEnded } from "./save-queue.svelte.js";
 import { DAMAGED_COPIES, removeWhenFree } from "./store.js";
 import { isTauri } from "./tauri-fs.js";
-import { STORING_FILE } from "./storing.js";
 import { TYPING_QUEUE, held, typing } from "./typing-draft.svelte.js";
 
 /** What the app knows, and the store does not. */

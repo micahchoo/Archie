@@ -29,6 +29,8 @@ export async function assetsDir(slug: string, create: boolean, sub: MediaDir = "
 /** The directories that hold an exhibit's media, here and in a published tree. */
 export const MEDIA_DIRS = ["assets", "assets-thumb", "assets-original"] as const;
 export type MediaDir = (typeof MEDIA_DIRS)[number];
+/** The list of the media that are about to be stored (storing.ts). Here, so that a start does not load what keeps it. */
+export const STORING_FILE = "storing.json";
 
 export async function mediaDirIn(project: FsDirectory, slug: string, sub: MediaDir, create: boolean): Promise<FsDirectory> {
  const exhibits = await project.getDirectory("exhibits", { create });

@@ -8,9 +8,9 @@ import { assertLibraryStays, residentExternallyChanged, residentStoreRoot, resta
 import { LINK_FILE } from "./link-record.js";
 import { LAST_LIST, ResidentExternalChangeError, removeWhenFree } from "./store.js";
 import { JOINING_FILE, JOIN_MEDIA_FILE } from "./stopped-join.js";
+import { STORING_FILE } from "./asset-store.js";
 import { MOVING_FILE } from "./stopped-move.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
-import { STORING_FILE } from "./storing.js";
 import { TYPING_FILE } from "./typing-draft.svelte.js";
 
 /** A library that is being written beside the stored one. Nothing reads it before `commit`. */
