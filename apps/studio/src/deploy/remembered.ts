@@ -19,6 +19,7 @@ const TOKEN_REPOS = "archie:tokenRepo:";
 const LAST_DESTINATIONS = "archie:publishedTo:";
 const PAGES_STEPS = "archie:pagesStep:";
 const NAME_ASKED = "archie:nameAsked:";
+const VISITORS_FILES = "archie:visitorsFile:";
 const rememberKey = (libraryId: string) => HOMES + libraryId;
 /** Until 2026-12 this one record was for every library. */
 const OLD_KEY = rememberKey("archie-studio-library");
@@ -37,7 +38,7 @@ export function adoptOldHome(libraryId: string): void {
 
 /** Forget the site of every library but `keep`. The others are gone from the store. */
 export function forgetOtherSites(keep?: string): void {
-  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS, PAGES_STEPS, NAME_ASKED])
+  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS, PAGES_STEPS, NAME_ASKED, VISITORS_FILES])
     for (const key of safeKeys(kind)) if (keep === undefined || key !== kind + keep) safeRemove(key);
 }
 
@@ -61,6 +62,17 @@ export const lastDestination = (libraryId: string): DestinationId | null =>
 /** Publish asked for the library's name, and got an answer, which can be none. It does not ask again. */
 export const rememberNameAsked = (libraryId: string): void => { safeSet(NAME_ASKED + libraryId, "1"); };
 export const nameAsked = (libraryId: string): boolean => safeGet(NAME_ASKED + libraryId) !== null;
+
+/** The exhibits in the last file for visitors, by id, for each exhibit that its window was opened from ("" is the library).
+ *  The next file takes the place of that one on a website, so an exhibit that is not in it goes off that site. Null: the
+ *  file had what the window begins with. */
+export function rememberVisitorsFile(libraryId: string, from: string, ids: string[] | null): void {
+  const { [from]: _, ...others } = visitorsFiles(libraryId);
+  writeJson(VISITORS_FILES + libraryId, ids ? { ...others, [from]: ids } : others);
+}
+const visitorsFiles = (libraryId: string): Record<string, string[]> =>
+  readJson(VISITORS_FILES + libraryId, (v): v is Record<string, string[]> => !!v && typeof v === "object" && Object.values(v).every(Array.isArray)) ?? {};
+export const lastVisitorsFile = (libraryId: string, from: string): string[] | null => visitorsFiles(libraryId)[from] ?? null;
 
 /** The address of a site whose files are on GitHub, while GitHub does not show them yet: the person still has to turn
  *  Pages on. Null once the address has answered. */

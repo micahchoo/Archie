@@ -38,6 +38,7 @@ vi.mock("./single-file-export.js", async (original) => {
 
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import { publishDeps } from "./fake-publish-deps.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
 import { sectionsStayText } from "./hidden-texts.js";
 import { planJoin } from "./library-join.js";
 import { readIncomingStructure } from "./structure-import.js";
@@ -162,6 +163,38 @@ describe("the window of Export", () => {
     await vi.waitFor(() => expect(flows.toKnow?.left).toEqual([]));
     await flows.choosePart("letters");
     expect(flows.probe!.tiers.archival.zipBytes).toBe(one);
+  });
+
+  it("follows the ticks in the window of a file, and goes back to the choice after it", async () => {
+    h.size = 1000;
+    const flows = await opened("letters"), one = flows.probe!.tiers.archival.zipBytes;
+    expect(flows.toKnow!.left).not.toEqual([]);
+    await flows.tick(undefined); // both: the link leads somewhere now
+    await vi.waitFor(() => expect(flows.toKnow!.left).toEqual([]));
+    expect(flows.probe!.tiers.archival.zipBytes).toBeGreaterThan(one);
+    await flows.tick(["letters"]);
+    await vi.waitFor(() => expect(flows.toKnow!.left).not.toEqual([]));
+    await flows.tick(undefined);
+    await flows.tick(null);
+    await vi.waitFor(() => expect(flows.toKnow!.left).not.toEqual([]));
+    expect(flows.probe!.tiers.archival.zipBytes).toBe(one);
+    expect(flows.only).toBe("letters");
+  });
+
+  it("begins a file for visitors with the exhibits that it had the last time, and only that file", async () => {
+    stubLocalStorage();
+    const last = async (slug?: string) => (await opened(slug)).lastForVisitors;
+    const save = async (from: string | undefined, slugs?: string[]) => { await (await opened(from)).downloadForVisitors({ name: "a.archie.zip", ...(slugs ? { slugs } : {}) }); };
+    expect(await last("letters")).toBeNull();
+    await save("letters"); // the other one was ticked too
+    expect(await last("letters")).toEqual(["letters", "SECRET-cuttings"]);
+    expect(await last()).toBeNull();
+    await save(undefined, ["SECRET-cuttings"]); // one that was left out does not come back by itself
+    expect(await last()).toEqual(["SECRET-cuttings"]);
+    await save("letters", ["letters"]);
+    await save(undefined);
+    expect([await last("letters"), await last()]).toEqual([null, null]); // as it begins anyway
+    vi.unstubAllGlobals();
   });
 
   it("measures again what an import still added while it was measured, and only the exhibit that goes", async () => {
