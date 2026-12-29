@@ -15,7 +15,7 @@ import {
   resolveLicense,
   suggestMapping,
   suggestMatchColumn,
-  tagExamples,
+  tagsWithComma,
   tagSeparatorsIn,
   type ColumnMapping,
   type FieldTarget,
@@ -796,9 +796,8 @@ describe("several tags in one cell", () => {
   it("a list can use both signs: a comma divides only a cell that has no semicolon", () => {
     expect(values(run("choir, people, winter", ";,"))).toEqual(["choir", "people", "winter"]);
     expect(values(run("Churches, Medieval; choir", ";,"))).toEqual(["Churches, Medieval", "choir"]);
-    const rows = [["Tags"], ["a; b"], ["Churches, Medieval; c"], ["choir, people"]];
-    expect(tagExamples(rows, suggestMapping(rows[0]!), ";,")).toEqual(["a; b", "choir, people"]);
-    expect(tagExamples(rows, suggestMapping(rows[0]!), ";")).toEqual(["a; b"]);
+    const rows = [["Tags", "Creator"], ["a; b", "Doyle, M"], ["Churches, Medieval; c", ""], ["Hession, Tom", ""], ["choir, people", ""], ["choir", ""]];
+    expect(tagsWithComma(rows, suggestMapping(rows[0]!))).toEqual(["Hession, Tom", "choir, people"]);
   });
 
   it("no other field is split", () => {

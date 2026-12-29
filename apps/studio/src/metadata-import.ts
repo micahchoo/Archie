@@ -452,11 +452,10 @@ export function tagSeparatorsIn(rows: readonly (readonly string[])[], targets: r
   const found = ([";", ","] as const).filter((sign) => cells.some((c) => splitAt(c, sign).length > 1));
   return found.length === 0 ? null : { found, first: found[0] === ";" ? ";" : "", example: cells.find((c) => splitAt(c, found[0]!).length > 1)!.trim() };
 }
-/** A cell of the list to show what a sign does. With two signs, one for each. */
-export function tagExamples(rows: readonly (readonly string[])[], targets: readonly FieldTarget[], sign: TagSeparator): string[] {
-  const cells = rows.slice(1).flatMap((row) => row.filter((_, i) => isTags(targets[i])));
-  return (sign === ";," ? [";", ","] as const : [sign]).flatMap((s) => cells.find((c) => (s !== "," || sign === "," || !c.includes(";")) && splitAt(c, s).length > 1)?.trim() ?? []);
-}
+/** The cells of tags that have a comma and no semicolon. In a list that uses semicolons each is one tag ("Hession, Tom"),
+ *  until the person says that they are several. */
+export const tagsWithComma = (rows: readonly (readonly string[])[], targets: readonly FieldTarget[]): string[] =>
+  rows.slice(1).flatMap((row) => row.filter((c, i) => isTags(targets[i]) && !c.includes(";") && splitAt(c, ",").length > 1)).map((c) => c.trim());
 const isTags = (t: FieldTarget | undefined) => t?.kind === "dcterms" && t.property === "dcterms:subject";
 export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign !== ";," ? sign : cell.includes(";") ? ";" : ",")).map(plain).filter((v) => v !== "");
 
