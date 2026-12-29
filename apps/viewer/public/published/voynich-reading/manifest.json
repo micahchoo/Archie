@@ -301,7 +301,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:260,240,2400,3300"
+                  "value": "xywh=260,240,2400,3300"
                 }
               },
               "modified": "1970-01-01T00:00:00.001Z",
@@ -362,7 +362,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:1500,360,1200,520"
+                  "value": "xywh=1500,360,1200,520"
                 }
               },
               "modified": "1970-01-01T00:00:00.012Z",
@@ -434,7 +434,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:1500,360,1200,520"
+                  "value": "xywh=1500,360,1200,520"
                 }
               },
               "modified": "1970-01-01T00:00:00.013Z",
@@ -486,7 +486,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:1500,360,1200,520"
+                  "value": "xywh=1500,360,1200,520"
                 }
               },
               "modified": "1970-01-01T00:00:00.014Z",
@@ -751,7 +751,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:240,260,2360,3260"
+                  "value": "xywh=240,260,2360,3260"
                 }
               },
               "modified": "1970-01-01T00:00:00.002Z",
@@ -791,7 +791,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,1100,1100,620"
+                  "value": "xywh=300,1100,1100,620"
                 }
               },
               "modified": "1970-01-01T00:00:00.015Z",
@@ -853,7 +853,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,1100,1100,620"
+                  "value": "xywh=300,1100,1100,620"
                 }
               },
               "modified": "1970-01-01T00:00:00.016Z",
@@ -905,7 +905,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,1100,1100,620"
+                  "value": "xywh=300,1100,1100,620"
                 }
               },
               "modified": "1970-01-01T00:00:00.017Z",
@@ -1170,7 +1170,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:240,260,2380,3260"
+                  "value": "xywh=240,260,2380,3260"
                 }
               },
               "modified": "1970-01-01T00:00:00.003Z",
@@ -1210,7 +1210,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,260,2400,3200"
+                  "value": "xywh=200,260,2400,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.018Z",
@@ -1272,7 +1272,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,260,2400,3200"
+                  "value": "xywh=200,260,2400,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.019Z",
@@ -1324,7 +1324,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,260,2400,3200"
+                  "value": "xywh=200,260,2400,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.020Z",
@@ -1589,7 +1589,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:240,260,2380,3260"
+                  "value": "xywh=240,260,2380,3260"
                 }
               },
               "modified": "1970-01-01T00:00:00.004Z",
@@ -1629,7 +1629,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:260,2900,2300,560"
+                  "value": "xywh=260,2900,2300,560"
                 }
               },
               "modified": "1970-01-01T00:00:00.021Z",
@@ -1691,7 +1691,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:260,2900,2300,560"
+                  "value": "xywh=260,2900,2300,560"
                 }
               },
               "modified": "1970-01-01T00:00:00.022Z",
@@ -1743,7 +1743,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:260,2900,2300,560"
+                  "value": "xywh=260,2900,2300,560"
                 }
               },
               "modified": "1970-01-01T00:00:00.023Z",
@@ -2008,7 +2008,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,240,4300,3250"
+                  "value": "xywh=300,240,4300,3250"
                 }
               },
               "modified": "1970-01-01T00:00:00.005Z",
@@ -2097,7 +2097,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3600,520,420,180"
+                  "value": "xywh=3600,520,420,180"
                 }
               },
               "modified": "1970-01-01T00:00:00.024Z",
@@ -2164,7 +2164,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3600,520,420,180"
+                  "value": "xywh=3600,520,420,180"
                 }
               },
               "modified": "1970-01-01T00:00:00.025Z",
@@ -2216,7 +2216,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3600,520,420,180"
+                  "value": "xywh=3600,520,420,180"
                 }
               },
               "modified": "1970-01-01T00:00:00.026Z",
@@ -2481,7 +2481,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:400,240,7100,3350"
+                  "value": "xywh=400,240,7100,3350"
                 }
               },
               "modified": "1970-01-01T00:00:00.006Z",
@@ -2521,7 +2521,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3400,1400,1000,1000"
+                  "value": "xywh=3400,1400,1000,1000"
                 }
               },
               "modified": "1970-01-01T00:00:00.027Z",
@@ -2583,7 +2583,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3400,1400,1000,1000"
+                  "value": "xywh=3400,1400,1000,1000"
                 }
               },
               "modified": "1970-01-01T00:00:00.028Z",
@@ -2635,7 +2635,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3400,1400,1000,1000"
+                  "value": "xywh=3400,1400,1000,1000"
                 }
               },
               "modified": "1970-01-01T00:00:00.029Z",
@@ -2900,7 +2900,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:240,300,2360,3200"
+                  "value": "xywh=240,300,2360,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.007Z",
@@ -2940,7 +2940,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,900,2200,1900"
+                  "value": "xywh=300,900,2200,1900"
                 }
               },
               "modified": "1970-01-01T00:00:00.030Z",
@@ -3002,7 +3002,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,900,2200,1900"
+                  "value": "xywh=300,900,2200,1900"
                 }
               },
               "modified": "1970-01-01T00:00:00.031Z",
@@ -3054,7 +3054,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:300,900,2200,1900"
+                  "value": "xywh=300,900,2200,1900"
                 }
               },
               "modified": "1970-01-01T00:00:00.032Z",
@@ -3319,7 +3319,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:240,300,2300,3200"
+                  "value": "xywh=240,300,2300,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.008Z",
@@ -3359,7 +3359,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:1400,1600,360,150"
+                  "value": "xywh=1400,1600,360,150"
                 }
               },
               "modified": "1970-01-01T00:00:00.033Z",
@@ -3426,7 +3426,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:1400,1600,360,150"
+                  "value": "xywh=1400,1600,360,150"
                 }
               },
               "modified": "1970-01-01T00:00:00.034Z",
@@ -3478,7 +3478,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:1400,1600,360,150"
+                  "value": "xywh=1400,1600,360,150"
                 }
               },
               "modified": "1970-01-01T00:00:00.035Z",
@@ -3743,7 +3743,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:600,600,6700,6100"
+                  "value": "xywh=600,600,6700,6100"
                 }
               },
               "modified": "1970-01-01T00:00:00.009Z",
@@ -3832,7 +3832,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3500,3300,900,700"
+                  "value": "xywh=3500,3300,900,700"
                 }
               },
               "modified": "1970-01-01T00:00:00.036Z",
@@ -3899,7 +3899,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3500,3300,900,700"
+                  "value": "xywh=3500,3300,900,700"
                 }
               },
               "modified": "1970-01-01T00:00:00.037Z",
@@ -3951,7 +3951,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:3500,3300,900,700"
+                  "value": "xywh=3500,3300,900,700"
                 }
               },
               "modified": "1970-01-01T00:00:00.038Z",
@@ -4216,7 +4216,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:220,300,2260,3200"
+                  "value": "xywh=220,300,2260,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.010Z",
@@ -4256,7 +4256,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:320,820,360,150"
+                  "value": "xywh=320,820,360,150"
                 }
               },
               "modified": "1970-01-01T00:00:00.039Z",
@@ -4318,7 +4318,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:320,820,360,150"
+                  "value": "xywh=320,820,360,150"
                 }
               },
               "modified": "1970-01-01T00:00:00.040Z",
@@ -4370,7 +4370,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:320,820,360,150"
+                  "value": "xywh=320,820,360,150"
                 }
               },
               "modified": "1970-01-01T00:00:00.041Z",
@@ -4635,7 +4635,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,240,2280,3200"
+                  "value": "xywh=200,240,2280,3200"
                 }
               },
               "modified": "1970-01-01T00:00:00.011Z",
@@ -4675,7 +4675,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,160,2300,420"
+                  "value": "xywh=200,160,2300,420"
                 }
               },
               "modified": "1970-01-01T00:00:00.042Z",
@@ -4737,7 +4737,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,160,2300,420"
+                  "value": "xywh=200,160,2300,420"
                 }
               },
               "modified": "1970-01-01T00:00:00.043Z",
@@ -4789,7 +4789,7 @@
                 "selector": {
                   "type": "FragmentSelector",
                   "conformsTo": "http://www.w3.org/TR/media-frags/",
-                  "value": "xywh=pixel:200,160,2300,420"
+                  "value": "xywh=200,160,2300,420"
                 }
               },
               "modified": "1970-01-01T00:00:00.044Z",

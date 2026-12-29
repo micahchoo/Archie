@@ -12,7 +12,7 @@
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=pixel:260,240,2400,3300"
+          "value": "xywh=260,240,2400,3300"
         }
       },
       "modified": "1970-01-01T00:00:00.001Z",
