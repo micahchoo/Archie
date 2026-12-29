@@ -56,3 +56,26 @@ describe("a photo with a turn tag", () => {
     expect(written[0]!.blob).toBe(file);
   });
 });
+
+// The browser's store takes a name of any length, and a disk 255 bytes: a linked folder, or a website, could not be written.
+describe("a file with a very long name", () => {
+  it.each([
+    ["a".repeat(246), ".jpg", "image/jpeg", TURN_ME, ".jpg"],
+    ["\u0416".repeat(120), ".tar.JPEG", "image/jpeg", new Uint8Array([1]), ".JPEG"],
+    ["b".repeat(246), ".mp4", "video/mp4", new Uint8Array([1]), ".mp4"],
+    ["c".repeat(120) + "." + "d".repeat(120), "", "image/png", new Uint8Array([1]), ""],
+  ])("is stored under a shorter one, and keeps its ending and its title (%#)", async (stem, ending, type, bytes, end) => {
+    const object = await add(new File([bytes], stem + ending, { type }));
+    const names = [object.source.slice("/assets/".length), ...(object.provenance ? [object.provenance.originalName] : [])];
+    for (const name of names) {
+      // Room for what is put around it later: an id by a move, a part of one by a turn, and an ending by a copy or a disk.
+      expect(name.length).toBeLessThanOrEqual(26 + 1 + 100 + 11);
+      expect(name.startsWith(`${object.id}-`) && name.endsWith(end)).toBe(true);
+    }
+    expect(object.label).toBe((stem + ending).replace(/\.[^.]+$/, ""));
+  });
+  it("two of them that begin the same are two files", async () => {
+    const [one, two] = [await add(new File([new Uint8Array([1])], `${"a".repeat(240)}1.png`, { type: "image/png" })), await add(new File([new Uint8Array([1])], `${"a".repeat(240)}2.png`, { type: "image/png" }))];
+    expect(one.source).not.toBe(two.source);
+  });
+});

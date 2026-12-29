@@ -53,6 +53,14 @@ import type { UndoWire } from "./undo-wire.js";
 
 type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
 
+/** The name of a file as storage writes it, after the id of its item. The browser's store takes any length, but a disk takes
+ *  255 bytes, so a linked folder or a website could not be written. The ending stays, because it says what the file is. The
+ *  rest leaves room for what a move, a turn or a copy puts around it. The whole name is still in the title. */
+function storedName(name: string): string {
+  const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_"), ending = /\.[^.]{1,10}$/.exec(safe)?.[0] ?? "";
+  return safe.slice(0, safe.length - ending.length).slice(0, 100) + ending;
+}
+
 const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest linking by URL (never blocks)
 // Image-size probes in flight at once when adding a folder's links, on the web. The links share one
 // server, so this matches the manifest previews' width (HYDRATION_CONCURRENCY, create-exhibit-dialog.ts).
@@ -645,7 +653,7 @@ export function createIngestFlows(ctx: IngestContext) {
       const obj = folder ? { ...named, metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : named;
       return batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, slug);
     };
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const safe = storedName(file.name);
 
     // AV INGEST (§152 gate lifted 2026-05-26, user): store an audio/video file as an OPFS asset.
     // It renders in AvEditor (WaveSurfer waveform for audio · <video> for video). Local blob → no CORS on decode.
