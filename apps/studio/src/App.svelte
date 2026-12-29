@@ -2580,7 +2580,7 @@
     ondismiss={saveStatus.error ? undefined : () => bnd.dismissError()} />
 {/if}
 {#if typed.Notice}<typed.Notice />{/if}
-{#if !storesHere && NothingKeptLazy.current}<NothingKeptLazy.current />{/if}
+{#if !storesHere && NothingKeptLazy.current}<NothingKeptLazy.current unsaved={() => lib.unsaved || (sess.dirty && !isTemplate(vs.currentSlug)) || (bnd.binding.kind === "unbound" ? safetyHasRealWork : bnd.dirty)} />{/if}
 {#snippet unusedMedia(row: boolean)}
   {#if !isTauri() && storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing, sess.session]} onask={(offer) => (freeing = offer)} />{/if}
 {/snippet}
