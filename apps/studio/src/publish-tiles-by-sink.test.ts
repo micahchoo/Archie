@@ -5,7 +5,7 @@
 // one call site each. Only the browser's own steps (stored bytes, decode, slice, pickers) are stubbed.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  MemoryFilesystem, ZipFilesystem, collectFiles, loadLibrary, asLibraryId, asExhibitId, asObjectId,
+  MemoryFilesystem, ZipFilesystem, collectFiles, loadLibrary, openArchieLibrary, asLibraryId, asExhibitId, asObjectId,
   type FileContent, type Filesystem, type Library,
 } from "@render/core";
 
@@ -132,7 +132,7 @@ describe("a large photo that cannot be converted to Web quality", () => {
 describe("the limit of the single .html is for the size of that file, at the chosen quality", { timeout: 20_000 }, () => { // it packs up to 120 MB
   const MB = 1024 * 1024;
   /** What the store has for each object: `size` MB, and the same number is what the size of the file says. It packs to a
-   *  small part, but a reader refuses a file that packs to under a hundredth. */
+   *  small part, but not to under a hundredth: Archie stores such a file as it is. */
   const stores = (size: number, type = "image/jpeg") => {
     let seed = 1;
     const part = Uint8Array.from({ length: MB }, (_, i) => (i % 32 ? 0 : (seed = (seed * 48271) % 2147483647) & 255));
@@ -151,6 +151,13 @@ describe("the limit of the single .html is for the size of that file, at the cho
     expect(await flowsFor(libraryOf(...sources)).exportSelfContained()).toEqual({ ok: true });
     expect(h.single!.byteLength).toBeLessThan(50 * MB);
     expect(await filesOf(ZipFilesystem.fromZip(h.single!))).toContain(`ex${sources[0]}`); // as the page opens it
+  });
+  it("a silent recording is in it as it is, so that the page can open it", async () => {
+    h.stored = MB;
+    h.photo = new Blob([new Uint8Array(MB)], { type: "audio/wav" });
+    expect(await flowsFor(libraryOf("/assets/talk.wav")).exportSelfContained()).toEqual({ ok: true });
+    expect(await filesOf(await openArchieLibrary(h.single!))).toContain("ex/assets/talk.wav");
+    expect(h.single!.byteLength).toBeGreaterThan(MB);
   });
   it("Full quality refuses with the size that goes out, and says a decimal when it is just over", async () => {
     stores(60);

@@ -3,11 +3,12 @@
 // (fflate). On non-Chromium the zip IS the canonical file: explicit Save = download the zip,
 // Open = pick it (the "Word-doc 2003" model). Directories are implicit (zip path prefixes).
 
-import { zipSync, unzipSync, type Unzipped, type Zippable, type ZipOptions } from "fflate";
+import { zipSync, unzipSync, type Unzipped, type Zippable, type UnzipFileInfo, type ZipOptions } from "fflate";
 import { bufferedWritable } from "./buffered-writable.js";
 import { hasPath, joinRelative, listChildren } from "./flat-paths.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 import { assertSafeName } from "./names.js";
+import { SRC_MAX_BYTES } from "../limits.js";
 
 /** Store (no deflate). */
 const STORED: ZipOptions = { level: 0 };
@@ -57,8 +58,8 @@ export function isPrecompressed(path: string): boolean {
  *    masters) is not a zip round-trip candidate — host it as a published tree (folder / GitHub Pages);
  *    the cap message says so.
  *  - `maxRatio` 100 — per-entry decompressed:compressed (UNCHANGED — this is the real bomb defense).
- *    Deflate tops out near ~1032:1 on pathological input; 100:1 admits all real text/JSON/media while
- *    rejecting the classic single-entry bomb.
+ *    Deflate tops out near ~1032:1. Silence, a steady tone, a blank scan and repeated text come near it,
+ *    so `toZip` stores such an entry, and `fromZip` accepts a little of it (`MAX_OVERPACKED_BYTES`).
  *
  * Enforced from the CENTRAL DIRECTORY (via fflate's `filter`) BEFORE any entry is decompressed —
  * the declared `originalSize` / compressed `size` are read from directory headers, so a bomb is
@@ -74,6 +75,15 @@ export const ZIP_LIMITS: ZipLimits = {
   maxEntries: 500_000,
   maxRatio: 100,
 };
+/** What deflated entries over `maxRatio` may unpack to, together: older saves hold such recordings. It counts in
+ *  `maxTotalBytes`, so the most that a hostile file can unpack to stays the same. An entry that is not deflated
+ *  and still claims to grow is a lie, and gets none of this. */
+const MAX_OVERPACKED_BYTES = 256 * 1024 * 1024;
+
+/** The one test of the ratio, for the reader and the writer: a zip that Archie wrote must open in Archie. */
+function overpacked({ size, originalSize }: UnzipFileInfo, limits: ZipLimits): boolean {
+  return size > 0 && originalSize / size > limits.maxRatio;
+}
 
 /** A chunk sink for streaming serialization (A.1). Mirrors the slice of FileSystemWritableFileStream
  *  we need; `write` may be async (the browser sink awaits disk) and is drained serially. */
@@ -261,8 +271,7 @@ export class ZipFilesystem implements Filesystem {
   /** Serialize the whole tree to a zip (the canonical `.archie.zip` to download on Save). Refuses a
    *  tree past `ZIP_FORMAT_LIMITS.maxEntries` — many small files (DZI tiles) can breach the 2-byte
    *  entry count well under the byte ceilings, and fflate would emit a silently corrupt archive.
-   *  (The byte side needs no check here: the eager path is ceilinged at 1 GiB by its store, far
-   *  below the 4 GiB offset overflow.) `limits` is injectable ONLY for tests (fromZip's pattern);
+   *  Refuses a zip over `SRC_MAX_BYTES` as well, because Archie would not open it. `limits` is injectable ONLY for tests (fromZip's pattern);
    *  production always serializes under the canonical default. */
   toZip(limits: ZipFormatLimits = ZIP_FORMAT_LIMITS): Uint8Array {
     if (this.store.files.size > limits.maxEntries) throw zipFormatError(limits);
@@ -270,7 +279,18 @@ export class ZipFilesystem implements Filesystem {
     for (const [k, v] of this.store.files) {
       data[k] = isPrecompressed(k) ? [v, STORED] : v;
     }
-    return zipSync(data);
+    let zip = zipSync(data);
+    // Only the packed size shows which entries `fromZip` would refuse. Reading the directory unpacks nothing.
+    const tooFar: string[] = [];
+    unzipSync(zip, { filter: (file) => { if (overpacked(file, ZIP_LIMITS)) tooFar.push(file.name); return false; } });
+    if (tooFar.length > 0) {
+      for (const name of tooFar) data[name] = [this.store.files.get(name)!, STORED];
+      zip = zipSync(data);
+    }
+    if (zip.byteLength > SRC_MAX_BYTES) {
+      throw new Error("This library doesn’t fit in a .archie.zip: Archie can’t open a file over 1 GB. Publish to a folder instead, or export a subset of exhibits.");
+    }
+    return zip;
   }
 
   /**
@@ -298,6 +318,7 @@ export class ZipFilesystem implements Filesystem {
     const fs = new ZipFilesystem();
     let entries = 0;
     let totalBytes = 0;
+    let overpackedBytes = 0;
     // Declared UNCOMPRESSED size per entry name, captured by `filter` from the central directory
     // (the same metadata the caps gate on). Verified against the decoded bytes after unzipSync —
     // see the torn-body note in the doc above.
@@ -321,8 +342,8 @@ export class ZipFilesystem implements Filesystem {
           const declared = file.originalSize; // uncompressed size from the directory header
           const compressed = file.size;
           // Per-entry ratio: a small compressed blob declaring a huge uncompressed size is the classic
-          // single-file bomb. Guard only when there's something to compare against (compressed > 0).
-          if (compressed > 0 && declared / compressed > limits.maxRatio) {
+          // single-file bomb.
+          if (overpacked(file, limits) && (file.compression !== 8 || (overpackedBytes += declared) > MAX_OVERPACKED_BYTES)) {
             capRefusal = new Error(
               `archie.zip rejected: entry "${file.name}" has an implausible compression ratio ` +
                 `(${Math.round(declared / compressed)}× > ${limits.maxRatio}×) — possible zip bomb`,
