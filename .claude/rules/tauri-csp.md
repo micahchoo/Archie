@@ -31,6 +31,20 @@ it silently reverts publish tiling from ~0.46 s to ~17 s per large image and re-
 import, with the app looking entirely healthy. If you tighten this directive, verify with
 `node scripts/perf/worker-smoke.mjs` (boots the built workers in a browser) — not by clicking around.
 
+## `dangerousDisableAssetCspModification` is for `style-src` ONLY
+
+Tauri adds a nonce to `script-src` and `style-src` of each page. A browser that sees a nonce ignores
+`'unsafe-inline'`. So every style that the page makes itself was refused, and the exhibit pages of the reader
+were bare: Svelte adds the styles of a lazy component as a `<style>` (`apps/viewer/astro.config.mjs`,
+`css: "injected"`), the waveform (wavesurfer.js) has a `<style>` in its shadow root, and some markup has `style="…"`.
+The setting stops the nonce for `style-src`, and the `'unsafe-inline'` that is written there works again.
+
+Real CSS files in the desktop build are not enough: they mend only the first of these three.
+
+**Never set it to `true`, and never add `"script-src"`.** The nonce on `script-src` is what refuses an inline
+script or an `onerror="…"` that gets into a page. Measured in the packaged app on 2026-12-28 with this setting:
+styles work, and both kinds of inline script are still refused.
+
 ## `img-src` / `media-src` / `connect-src` must allow `https:`
 
 Archie is an image-annotation tool: the default Voynich seed loads folios **directly from a
