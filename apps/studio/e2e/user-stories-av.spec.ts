@@ -218,6 +218,17 @@ test('the moment of a section shows on the recording as soon as it is set', asyn
 const editorOf = (page: Page) => page.locator('.note-editor-region');
 const selectors = async (page: Page) => (await persistedTargets(page)).map((n) => n.target?.selector?.value);
 
+test('a film can be played after its section got a title and a text', async ({ page }) => {
+  await openAv(page, 'video');
+  await toNarrative(page);
+  const play = page.getByRole('button', { name: 'Play' });
+  await expect(play).toBeEnabled();
+  await writeSection(page, 'The first page', 'It turns.');
+  await page.waitForTimeout(500); // the section is stored meanwhile. The film is there already, so nothing says again that it loaded
+  await expect(page.locator('.media-state')).toHaveCount(0);
+  await expect(play).toBeEnabled();
+});
+
 test('every new note on a recording goes to the reading in use, and the player says which one that is', async ({ page }) => {
   await openAv(page, 'audio');
   await page.getByRole('button', { name: /NEW READING/i }).click();

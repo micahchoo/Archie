@@ -100,8 +100,11 @@
   // redirect (e.g. archive.org → a mirror). On desktop, pull the bytes via NATIVE Tauri http and serve
   // a same-origin blob: URL. Local / blob / data sources pass straight through (resolved === source).
   let resolved = $state("");
+  // The address, and not each new object that has it: a section that is stored gives the same one again. The film would stay
+  // on "Loading", because an element that keeps its address does not say again that it has loaded.
+  const address = $derived(source);
   $effect(() => {
-    const src = source;
+    const src = address;
     void attempt;
     let blob: string | null = null;
     let cancelled = false;
