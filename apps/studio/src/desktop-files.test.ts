@@ -23,8 +23,9 @@ import { createLibraryStore } from "./library-meta.svelte.js";
 import { moveContent } from "./move-content.js";
 import { createPublishFlows } from "./publish-flows.svelte.js";
 import type { QualityTier } from "./publish-tier.js";
+import { shownToo } from "./same-picture.js";
 import { enqueueSave } from "./save-queue.svelte.js";
-import { openExhibitStructureDir, readAssetBlob, saveAssetFile, saveLibraryMeta, saveThumbFile, type LibraryMeta } from "./store.js";
+import { openExhibitStructureDir, readAssetBlob, saveAssetFile, saveLibraryMeta, saveOriginalFile, saveThumbFile, type LibraryMeta } from "./store.js";
 import { createStructureSession } from "./structure-session.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { createPictureTurns } from "./turn-picture.js";
@@ -106,6 +107,20 @@ it("joins a library from a folder of the desktop", async () => {
   await publishLibrary(fs, workingToLibrary(theirs), () => [], { baseUrl: BASE, getAsset: async (_, name) => new Blob([`4000x3000 ${name}`]) });
   await joinLibrary({ loaded: await loadLibrary(fs), fs }, p.library, () => false);
   expect(await pictureOf(p.lib, "c", "third")).toBe("4000x3000 third.png");
+});
+
+it("finds a hidden picture that visitors still see elsewhere, by the picture or by its first file", async () => {
+  const meta = META(), [a, b] = meta.exhibits as [LibraryMeta["exhibits"][0], LibraryMeta["exhibits"][0]];
+  Object.assign(a.objects[0]!, { hidden: true });
+  await saveAssetFile("b", "other.png", new Blob(["4000x3000 scan"]));
+  const found = async () => (await shownToo(meta.exhibits)).map((s) => `${s.label} > ${s.slug}/${s.objectId}`);
+  expect(await found()).toEqual(["scan > b/other"]);
+  await saveAssetFile("b", "other.png", new Blob(["4000x3000 othr"])); // of the same size
+  expect(await found()).toEqual([]);
+  Object.assign(a.objects[0]!, { originalName: "raw.png" });
+  Object.assign(b.objects[0]!, { originalName: "raw.png" });
+  for (const slug of ["a", "b"]) await saveOriginalFile(slug, "raw.png", new Blob(["camera"]));
+  expect(await found()).toEqual(["scan > b/other"]);
 });
 
 /** Publish, and give the media of A. */

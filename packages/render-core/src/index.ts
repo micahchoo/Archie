@@ -177,7 +177,7 @@ export * from "./iiif/metadata.js";
 // memory (tests/Playground), zip (the `.archie.zip` file), fsa (Chromium folder, browser).
 export * from "./fs/seam.js";
 export { canRead } from "./fs/can-read.js";
-export { wholeFile } from "./fs/lazy-file.js";
+export { bytesFrom, wholeFile } from "./fs/lazy-file.js";
 // resolve (tryResolveFile — the ONE classified absent-vs-failed traversal).
 // Callers keep their own null-vs-throw decision.
 export * from "./fs/resolve.js";
