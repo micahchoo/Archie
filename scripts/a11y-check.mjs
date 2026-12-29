@@ -67,6 +67,8 @@ if (list.length === 0) {
 
 const browser = await launchBrowser();
 const page = await browser.newPage();
+// Some pages show pictures from a museum. A slow server there says nothing about our pages, so nothing outside is asked.
+await page.route(/^https?:/, (route) => route.abort());
 const results = {};
 try {
   for (const rel of list) {
