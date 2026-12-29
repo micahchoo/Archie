@@ -322,3 +322,12 @@ test("each stop of Tab on an open note has a name", async ({ page }) => {
   expect(stops.filter((s) => !/ \S/.test(s))).toEqual([]);
   expect(stops.at(-1)).toContain("The whole outline");
 });
+
+test("in forced colours the tool in the hand looks different from the other", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await openLocalArticle(page);
+  const look = (name: string) => page.getByRole("button", { name, exact: true }).evaluate((n) => { const c = getComputedStyle(n); return `${c.borderColor} ${c.backgroundColor}`; });
+  expect(await look("Box")).toBe(await look("Outline"));
+  await enterOn(page, page.getByRole("button", { name: "Outline", exact: true }));
+  expect(await look("Outline")).not.toBe(await look("Box"));
+});
