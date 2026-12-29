@@ -7,7 +7,7 @@
  */
   import { onMount } from "svelte";
   import { markdownOfHtml } from "./pasted-text.js";
-  import { linkHref, markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
+  import { citedWords, linkHref, linkOn, markdownIn, passageMarkdown, passageNodes } from "./passage-text.js";
 
   let { draft, value, label, placeholder, disabled = false, onchange, onrequestcite }: {
     /** Where its words go back to after a crash (typing-draft.svelte.ts). */
@@ -132,7 +132,20 @@
     if (text) insert(text); // an image alone has none, and must not delete what is selected
   }
 
-  /** Cite at the caret, or at the end when the author has not been here yet. */
+  /** The range without the spaces at its ends, and with the whole of each link that it touches. */
+  function wordsOf(range: Range): Range {
+    const words = range.cloneRange();
+    const first = linkAt(words.startContainer), last = linkAt(words.endContainer);
+    const { startContainer: a, endContainer: b } = words;
+    if (first) words.setStartBefore(first);
+    else if (a instanceof Text) while (words.startOffset < a.length && !words.collapsed && /\s/.test(a.data[words.startOffset]!)) words.setStart(a, words.startOffset + 1);
+    if (last) words.setEndAfter(last);
+    else if (b instanceof Text) while (words.endOffset > 0 && !words.collapsed && /\s/.test(b.data[words.endOffset - 1]!)) words.setEnd(b, words.endOffset - 1);
+    return words;
+  }
+
+  /** Cite at the caret, or at the end when the author has not been here yet. Selected words become the words of the
+   *  link, as with a note (note-links.ts, withLink). */
   export function cite() {
     if (disabled) return;
     onrequestcite((markdown) => requestAnimationFrame(() => { // after the palette has given the focus back
@@ -142,6 +155,15 @@
       selection.removeAllRanges();
       if (at) selection.addRange(at);
       else selection.selectAllChildren(el), selection.collapseToEnd();
+      if (at && !at.collapsed) {
+        const range = wordsOf(at), holder = document.createElement("div");
+        holder.append(range.cloneContents());
+        const words = citedWords(markdownIn(holder));
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (words) markdown = linkOn(words, markdown);
+        else selection.collapseToEnd(), markdown = ` ${markdown}`; // over more lines: after them
+      }
       insert(markdown);
     }));
   }

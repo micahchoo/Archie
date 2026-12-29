@@ -52,5 +52,13 @@ export function markdownIn(root: Node): string {
  *  they mean nothing in markdown. */
 export const passageMarkdown = (root: Node): string => markdownIn(root).trimEnd();
 
+/** The selected markdown as the words of one link. Empty: it has no words, or more lines than one. */
+export const citedWords = (markdown: string): string => {
+  const words = namesOnly(markdown).replace(/[[\]]/g, " ").trim();
+  return words.includes("\n") ? "" : words;
+};
+/** The link `[name](address)` with other words. */
+export const linkOn = (words: string, link: string): string => `[${words}]${link.slice(link.lastIndexOf("](") + 1)}`;
+
 /** A passage as plain words, for a field that has no links. */
 export const namesOnly = (markdown: string): string => markdown.replace(LINK, (all, image, name) => (image ? all : name));
