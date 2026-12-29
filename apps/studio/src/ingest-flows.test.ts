@@ -7,7 +7,7 @@ import { NotStoredError } from "./library-meta.svelte.js";
 import { createUndoWire } from "./undo-wire.js";
 import { AnnotationSession, asClientId } from "@render/core";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
-import { saveThumbFile, type ExhibitMeta } from "./store.js";
+import { saveAssetFile, saveThumbFile, type ExhibitMeta } from "./store.js";
 import { bakeDisplayMaster, bakeThumbnail, downscaleIfNeeded } from "./bake.js";
 import { count, DRAWN, fixture } from "./location/evidence.js";
 import type { ManifestPlan } from "./iiif-import.js";
@@ -759,6 +759,28 @@ describe("import batches library.json persists (scale-fix)", () => {
     expect(new Set(objs.map((o) => o.id)).size).toBe(100); // unique ids across the batch
     expect(appendObjectsSpy).toHaveBeenCalledTimes(4); // batched at 25 — not 100 library.json rewrites
     expect(appendObjectSpy).not.toHaveBeenCalled();
+  });
+
+  /** Drop `count` recordings that take `each` ms, into a library whose list takes `store` ms to write: how many items each write brought. */
+  async function writesOf(count: number, each: number, store: number): Promise<number[]> {
+    const { ctx, exhibits, switchTo } = makeCtx(), writes: number[] = [], append = ctx.lib.appendObjects;
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.mocked(saveAssetFile).mockImplementation(async () => { now += each; });
+    ctx.lib.appendObjects = async (slug, objects) => { now += store; writes.push(objects.length); await append(slug, objects); };
+    exhibits.push({ id: "ex-a", slug: "a", title: "A", objects: [] } as unknown as ExhibitMeta);
+    switchTo("a");
+    try { await createIngestFlows(ctx).addFiles(Array.from({ length: count }, (_, i) => new File(["x"], `f${i}.mp3`, { type: "audio/mpeg" }))); }
+    finally { vi.mocked(performance.now).mockRestore(); vi.mocked(saveAssetFile).mockImplementation(async () => {}); }
+    return writes;
+  }
+  it("a slow import is stored when 2 seconds have passed, so a page that dies loses little", async () => {
+    expect(await writesOf(10, 700, 10)).toEqual([3, 3, 3, 1]);
+    expect(await writesOf(3, 5000, 10)).toEqual([1, 1, 1]);
+  });
+  it("a library whose list is slow to write is written less often, and never later than each 25 items", async () => {
+    expect(await writesOf(30, 1000, 200)).toEqual([2, 10, 10, 8]);
+    expect(await writesOf(60, 1000, 2000)).toEqual([2, 25, 25, 8]);
   });
 
   // A manifest waits for nothing between its pages, so steps only made the page slower, and a tab that closed
