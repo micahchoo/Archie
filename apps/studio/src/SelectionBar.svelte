@@ -6,9 +6,11 @@
  */
   // How many are chosen, and what can be done with them. The acts come with the first one that is chosen.
   import type { Snippet } from "svelte";
-  let { label, count, all, allChosen, onall, onclear, warning = null, children }: {
+  let { label, count, hidden = 0, all, allChosen, onall, onclear, warning = null, children }: {
     label: string;
     count: number;
+    /** How many of them are not on the screen, because the search changed since. */
+    hidden?: number;
     /** How many "Select all" takes: what is on the screen, which a search makes fewer. */
     all: number;
     allChosen: boolean;
@@ -21,7 +23,7 @@
 
 <div class="selection" role="toolbar" aria-label={label}>
   {#if warning}<p role="alert">{warning}</p>{/if}
-  <span class="n" aria-live="polite">{count} selected</span>
+  <span class="n" aria-live="polite">{count} selected{#if hidden > 0}<span class="hidden">, {hidden} not in this search</span>{/if}</span>
   <button type="button" onclick={onall} disabled={allChosen}>Select all ({all})</button>
   {#if count > 0}
     <button type="button" onclick={onclear}>Clear</button>
@@ -33,6 +35,7 @@
   .selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 2rem; padding: var(--space-1) 0 var(--space-2); }
   p { flex-basis: 100%; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; overflow-wrap: anywhere; }
   .n { min-width: 6rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hidden { font-weight: 400; }
   .acts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .selection :global(button) {
     height: 2rem; font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: 0 var(--space-3); color: var(--ink-canvas-primary);

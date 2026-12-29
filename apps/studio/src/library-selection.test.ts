@@ -9,6 +9,8 @@ import {
   reconcileSelection,
   applyClick,
   selectAll,
+  pickAcross,
+  selectAcross,
 } from "./library-selection.js";
 
 type Ex = { slug: string };
@@ -81,5 +83,26 @@ describe("reconcileSelection — one source of truth after a removal", () => {
     const r = reconcileSelection({ selection: sel, anchor: "gone" }, ["a"]);
     expect(sel).toEqual(new Set(["a", "gone"]));
     expect(r.state.selection).not.toBe(sel);
+  });
+});
+
+describe("items that stay chosen while the search changes", () => {
+  const plain = { meta: false, shift: false }, shift = { meta: false, shift: true };
+  const at = (...ids: string[]) => ({ selection: new Set(ids), anchor: ids.at(-1) ?? null });
+  it("a press adds one or takes it away, and leaves those that the search hides", () => {
+    expect([...pickAcross(at("x", "a"), "b", plain, ["a", "b"]).selection]).toEqual(["x", "a", "b"]);
+    expect([...pickAcross(at("x", "a"), "a", plain, ["a", "b"]).selection]).toEqual(["x"]);
+  });
+  it("Shift takes the row between, and leaves those that the search hides", () => {
+    expect([...pickAcross(at("x", "a"), "c", shift, ["a", "b", "c"]).selection]).toEqual(["x", "a", "b", "c"]);
+  });
+  it("Shift takes none away that is on the screen", () => {
+    expect([...pickAcross(at("a", "c"), "d", shift, ["a", "b", "c", "d"]).selection]).toEqual(["a", "c", "d"]);
+  });
+  it("Shift after a new search has no first one to count from, so it adds one", () => {
+    expect([...pickAcross(at("x"), "c", shift, ["a", "b", "c"]).selection]).toEqual(["x", "c"]);
+  });
+  it("Select all adds what is on the screen", () => {
+    expect([...selectAcross(at("x"), ["a", "b"]).selection]).toEqual(["x", "a", "b"]);
   });
 });

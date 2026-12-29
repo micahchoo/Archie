@@ -25,6 +25,7 @@ export function libraryItemDetails({ exhibits, patchObjects, offer, show }: {
       }
       for (const [slug, some] of bySlug) patchObjects(slug, some);
     },
-    offer, show,
+    offer,
+    show: (keys) => show(keys.slice(0, 20)), // the page goes to the first one it finds
   };
 }
