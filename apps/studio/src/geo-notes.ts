@@ -5,7 +5,7 @@
 // basemap, never a DZI pyramid), so they are pure and unit-testable. The underlying
 // projection (pixel↔lng/lat) is core's geometry/geo — this module only composes it over a note's shape.
 import {
-  formatClock, formatLngLat, geoCenter, mediaFragmentOfAnnotation, parseFragmentXYWH, parsePolygonPoints, pixelToLngLat,
+  formatClock, formatLngLat, geoCenter, isLostOnMap, mediaFragmentOfAnnotation, NO_MARK_ON_MAP, parseFragmentXYWH, parsePolygonPoints, pixelToLngLat,
   type AnnotationRecord, type W3CTarget, type GeoAnchor, type TileSourceDescriptor, type XyzTileSource,
 } from "@render/core";
 
@@ -24,8 +24,9 @@ export function geoLabelOf(r: AnnotationRecord, ts: XyzTileSource | undefined): 
   return formatLngLat(pixelToLngLat({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, ts));
 }
 
-/** Where a note sits on a recording or a map; null on an image, where its box says it. */
+/** Where a note sits on a recording or a map, or why it sits nowhere; null on an image, where its box says it. */
 export function placeLabel(r: AnnotationRecord, item: { mediaType?: string; tileSource?: TileSourceDescriptor } | undefined): string | null {
+  if (isLostOnMap(r, item)) return NO_MARK_ON_MAP;
   if (item?.tileSource) { const g = geoLabelOf(r, item.tileSource.kind === "xyz" ? item.tileSource : undefined); return g && `📍 ${g}`; }
   if (item?.mediaType !== "sound" && item?.mediaType !== "video") return null;
   const t = mediaFragmentOfAnnotation(r).time;

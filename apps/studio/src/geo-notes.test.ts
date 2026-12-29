@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { geoLabelOf, geoForTarget, selectorValue } from "./geo-notes.js";
+import { geoLabelOf, geoForTarget, placeLabel, selectorValue } from "./geo-notes.js";
 import { geoBasemap } from "../../viewer/fixtures/geo.js";
 import { lngLatToPixel, type AnnotationRecord, type W3CTarget } from "@render/core";
 
@@ -30,6 +30,13 @@ describe("geo-notes", () => {
     const [lat, lng] = label!.split(", ").map(parseFloat);
     expect(lat).toBeCloseTo(london.lat, 1);
     expect(lng).toBeCloseTo(london.lng, 1);
+  });
+
+  it("placeLabel says why a place in percent has no mark on a map, and nothing of it on a picture", () => {
+    const target = rectTarget(0, 0, 0, 0) as { selector: { value: string } };
+    target.selector.value = "xywh=percent:10,10,20,20";
+    expect(placeLabel(rec(target as unknown as W3CTarget), { tileSource: geoBasemap })).toMatch(/^No mark on the map: /);
+    expect(placeLabel(rec(target as unknown as W3CTarget), {})).toBeNull();
   });
 
   it("geoLabelOf prefers stored geo-truth (bbox) over the pixel selector", () => {

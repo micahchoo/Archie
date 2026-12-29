@@ -73,7 +73,7 @@
     <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length} {arriving}>
       {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
-    <NoteList {groups} {surface} {readings} {now} />
+    <NoteList {groups} {surface} {readings} item={object} {now} />
     <ItemFacts what="recording" summary={object.summary} {rights} />
   </Panel>{/if}
 </div>
