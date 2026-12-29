@@ -112,12 +112,12 @@ test("notes that other programs drew with a path or at an angle turn with the pi
     await page.keyboard.press("Escape");
   }
   // And to look at a note does not write its shape again.
-  expect(await page.evaluate(async (coreUrl) => {
+  await expect.poll(() => page.evaluate(async (coreUrl) => {
     const { loadLibraryMeta, openExhibitAnnotationsDir } = await import("/studio/src/store.ts" as string);
     const { AnnotationSession } = await import(/* @vite-ignore */ coreUrl);
     const exhibit = (await loadLibraryMeta()).exhibits.find((e: { slug: string }) => location.hash.includes(e.slug));
     return (await AnnotationSession.load(await openExhibitAnnotationsDir(exhibit.slug), "x")).entries.map((r: { target: { selector: { value: string } } }) => r.target.selector.value);
-  }, CORE_URL)).toEqual(items.map((item) => item.target.selector.value));
+  }, CORE_URL)).toEqual(items.map((item) => item.target.selector.value)); // the notes are stored a moment after they are added
   // The reader has them in the same places, in the pixels of the picture.
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const marks = page.locator("[id^=archie-region-]");
