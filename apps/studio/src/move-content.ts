@@ -2,8 +2,8 @@
 // that counts, of library.json. `moving.json` says before the first write what will be made and what will go. So a page
 // that closes at any moment leaves all of the old, or all of the new, for `finishMoves` at the next start.
 import {
-  ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, readAnnotationsReport, readdressLog, readdressText,
-  writeAnnotations, type AnnotationLog, type ClientId, type FsDirectory, type ItemOfNote, type Move,
+  ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson,
+  workingToLibrary, writeAnnotations, type AnnotationLog, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading,
 } from "@render/core";
 import { MEDIA_DIRS, copyFiles, eachOf, placeOf } from "./asset-store.js";
 import { moveImportFreshness } from "./import-freshness.js";
@@ -11,6 +11,7 @@ import { openLibraryId } from "./open-library.js";
 import { libraryIsStored, parkLibrary } from "./parked-library.js";
 import { followParkedNotes, hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
 import { readJson } from "./persisted.js";
+import { putBack } from "./removal.js";
 import { assertLibraryStays, residentProjectAtRoot, residentProjectDir } from "./resident-store.js";
 import { FOLDER_QUEUE, assertMayPersist, holdSaves } from "./save-queue.svelte.js";
 import { openExhibitAnnotationsDir, readLibraryText, removeWhenFree, saveLibraryMeta, storedAddresses, type ExhibitMeta, type LibraryMeta, type ObjectMeta, type PendingNote } from "./store.js";
@@ -20,6 +21,19 @@ import { TYPING_FILE, TYPING_QUEUE } from "./typing-draft.svelte.js";
 /** Texts that already had a link to the new place, and that this move changed too. By the place of the text. Without them
  *  the way back would also take those links along. */
 export type Mixed = Record<string, string>;
+
+/** What the way back needs to know, so that it gives the first state and keeps what came after the move. */
+interface Back {
+  moves: Move[];
+  mixed: Mixed;
+  /** By the address of the first exhibit: the order of its items, and the cover that went with one. */
+  order: Record<string, string[]>;
+  covers: Record<string, string>;
+  /** By the address of the other exhibit: the readings that came along. */
+  came: Record<string, Reading[]>;
+  /** By item: what was put before the names of its files. */
+  before: Record<string, string>;
+}
 
 export interface OpenLibrary {
   /** Store all that is on the screen, and forget the open exhibit and the section logs: what they hold has the old
@@ -32,8 +46,8 @@ export interface OpenLibrary {
 }
 
 export interface Moved {
-  /** Give it to the move that takes this one back. */
-  mixed: Mixed;
+  /** For `moveBack`. */
+  back: Back;
   /** The exhibits in which something changed: a linked folder has to write them again. */
   changed: string[];
 }
@@ -128,12 +142,14 @@ async function removePaths(project: FsDirectory, paths: readonly string[]): Prom
   for (const dir of [...dirs].sort((a, b) => b.length - a.length)) await remove(dir, true);
 }
 /** One page of notes, or of the history of a section, with the new addresses. */
-function movePage(data: unknown, moves: readonly Move[], relink: Relink): unknown {
+function movePage(data: unknown, moves: readonly Move[], relink: Relink, readAs: Record<string, string> = {}): unknown {
   const page = eachText(data, relink) as { items?: unknown };
   if (!Array.isArray(page?.items)) return page;
   let changed = false;
-  const items = page.items.map((item: { target?: unknown } | null) => {
-    if (!item?.target) return item;
+  const items = page.items.map((was: { target?: unknown; [ARCHIE_READING]?: string } | null) => {
+    if (!was?.target) return was;
+    const reading = readAs[was[ARCHIE_READING] ?? ""], item = reading === undefined ? was : { ...was, [ARCHIE_READING]: reading };
+    changed ||= item !== was;
     const [moved] = readdressLog([{ target: item.target }] as unknown as AnnotationLog, moves, BASE, () => undefined);
     if (moved!.target === item.target) return item;
     changed = true;
@@ -147,11 +163,14 @@ function movePage(data: unknown, moves: readonly Move[], relink: Relink): unknow
 interface Plan extends Moving {
   /** Files as they are, and pages that change. */
   copies: [from: string, to: string][];
-  pages: [from: string, to: string][];
+  pages: [from: string, to: string, item?: string][];
+  /** By item: the readings of its notes that have another id in the new exhibit. */
+  readAs: Record<string, Record<string, string>>;
+  before: Back["before"];
 }
 
-async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryMeta, mixed: Mixed): Promise<Plan> {
-  const made: Plan = { moves: [...moves], arrives: [], made: [], gone: [], notes: {}, mixed, copies: [], pages: [], items: {}, also: {} };
+async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryMeta, back: Back | null): Promise<Plan> {
+  const made: Plan = { moves: [...moves], arrives: [], made: [], gone: [], notes: {}, mixed: back?.mixed ?? {}, copies: [], pages: [], items: {}, readings: {}, unread: {}, order: back?.order ?? {}, covers: back?.covers ?? {}, readAs: {}, before: {} };
   const exhibitAt = (slug: string): ExhibitMeta => {
     const exhibit = meta.exhibits.find((e) => e.slug === slug);
     if (!exhibit) throw new Error(`No exhibit has the address "${slug}"`);
@@ -177,34 +196,59 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
   const ofItems = moves.filter((m) => !isWhole(m));
   for (const slug of new Set(ofItems.map((m) => m.from.slug))) {
     const ids = new Map(ofItems.filter((m) => m.from.slug === slug).map((m) => [m.from.objectId!, m.to.slug])), { objects } = exhibitAt(slug);
-    const stay = new Set(objects.filter((o) => !ids.has(o.id)).flatMap(filesOf).map((f) => f.path(slug)));
+    const stay = new Set(objects.filter((o) => !ids.has(o.id)).flatMap(filesOf).map((path) => path(slug)));
     for (const [id, to] of ids) {
       const object = objects.find((o) => o.id === id);
       exhibitAt(to);
       if (!object) throw new Error(`"${slug}" has no item "${id}"`);
       made.arrives.push({ slug: to, object: id });
+      const was = back?.before[id], first = was === undefined ? object : withNames(object, (name) => (name.startsWith(was) ? name.slice(was.length) : name));
       const files = filesOf(object), there = new Set([...await pathsIn(project, `exhibits/${to}`), ...await pathsIn(project, peaksOf(to)), ...made.copies.map(([, at]) => at)]);
       let before = "";
-      for (let n = 1; files.some((f) => there.has(f.path(to, before))); n++) before = `${id}-${n > 1 ? `${n}-` : ""}`;
-      made.items[id] = before === "" ? object : withNames(object, before);
+      for (let n = 1; filesOf(first).some((path) => there.has(path(to, before))); n++) before = `${id}-${n > 1 ? `${n}-` : ""}`;
+      if (before !== "") made.before[id] = before;
+      const next = made.items[id] = before === "" ? first : withNames(first, (name) => before + name), names = filesOf(next);
       const stored = new Set([...await pathsIn(project, `exhibits/${slug}`), ...await pathsIn(project, peaksOf(slug))]);
-      for (const f of files) {
-        const path = f.path(slug);
+      for (const [i, file] of files.entries()) {
+        const path = file(slug);
         if (!stored.has(path)) continue;
-        made.copies.push([path, f.path(to, before)]);
+        made.copies.push([path, names[i]!(to)]);
         if (!stay.has(path)) made.gone.push(path);
       }
     }
     const [annotations] = logsOf(slug), notes = await readNotes(project, annotations!);
     if (notes.corrupt.length > 0) throw new Error(`Some notes of "${slug}" cannot be read, so it is not known which of them go along`);
+    let waits: PendingNote[] = [];
+    await changeJson(project, "pending-notes.json", (data) => { waits = (data as Waiting)[slug] ?? []; return data; });
+    const { readings = [] } = exhibitAt(slug), asWell: Record<string, Record<string, string>> = {};
+    /** The notes of `item` that are read as `used` keep their reading. The same name is the same reading; one that is not
+     *  there comes along when a note `shows` it now, and not for an old version only. */
+    const keepReadings = (item: string, used: readonly (string | undefined)[], shows: boolean) => {
+      const to = ids.get(item)!, readAs = made.readAs[item] = asWell[to] ??= {};
+      for (const reading of readings.filter((r) => used.includes(r.id) && !(r.id in readAs))) {
+        const there = [...exhibitAt(to).readings ?? [], ...made.readings[to] ?? []], taken = there.find((r) => r.id === reading.id);
+        const same = taken && nameOf(taken) === nameOf(reading) ? taken : readings.filter((r) => nameOf(r) === nameOf(reading)).length === 1 && there.find((r) => nameOf(r) === nameOf(reading));
+        if (!same && !shows) continue;
+        const next = same || (taken ? { ...reading, id: mintUlid() } : reading);
+        if (!same) (made.readings[to] ??= []).push(next);
+        readAs[reading.id] = next.id;
+      }
+    };
     for (const [id, heads] of headsByLogicalId(notes.log)) {
       const item = [...ids.keys()].find((o) => heads.some((h) => readdressLog([h], [{ from: { slug, objectId: o }, to: { slug: "" } }], BASE, () => undefined)[0] !== h));
       if (item === undefined) continue;
       made.notes[id] = item;
       const page = `history/${id}.json`, to = `${logsOf(ids.get(item)!)[0]}/${page}`;
       if (await readText(project, to) !== null) throw new Error(`The note "${id}" is in both exhibits`);
-      made.pages.push([`${annotations}/${page}`, to]);
+      made.pages.push([`${annotations}/${page}`, to, item]);
+      keepReadings(item, heads.map((h) => h.reading), true);
+      keepReadings(item, notes.log.filter((h) => h.logicalId === id).map((h) => h.reading), false);
     }
+    // On the way back, the readings that came along go, but not one that has a note now, or other words.
+    const read = new Set([...notes.log.filter((h) => made.notes[h.logicalId] === undefined).map((h) => h.reading), ...waits.filter((w) => !ids.has(w.objectId)).map((w) => w.reading)]);
+    const came = (back?.came[slug] ?? []).filter((c) => !read.has(c.id) && readings.some((now) => now.id === c.id && nameOf(now) === nameOf(c) && now.description === c.description));
+    if (came.length > 0) made.unread[slug] = came.map((c) => c.id);
+    for (const w of waits) if (ids.has(w.objectId)) keepReadings(w.objectId, [w.reading], true);
   }
   const pairs = [...made.pages, ...made.copies];
   made.made = pairs.map(([, to]) => to);
@@ -212,24 +256,26 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
   return made;
 }
 
+const nameOf = (r: Reading): string => r.name.trim().toLowerCase();
+
 /** The files of an item: where each one is in an exhibit, with something before its name. */
-function filesOf(o: ObjectMeta): { path(slug: string, before?: string): string }[] {
+function filesOf(o: ObjectMeta): ((slug: string, before?: string) => string)[] {
   const after = (prefix: string, ref: string | undefined) => (ref?.startsWith(prefix) ? [ref.slice(prefix.length)] : []);
   const [assets, thumbs, originals] = MEDIA_DIRS, masters = after(ASSET_PREFIX, o.source);
-  const at = (dir: (slug: string) => string, name: string) => ({ path: (slug: string, before = "") => `${dir(slug)}/${before}${name}` });
+  const at = (dir: (slug: string) => string, name: string) => (slug: string, before = "") => `${dir(slug)}/${before}${name}`;
   return [
     ...masters.flatMap((name) => [at((s) => `exhibits/${s}/${assets}`, name), at(peaksOf, `${name}.json`)]),
     ...after(THUMB_PREFIX, o.thumbnail).map((name) => at((s) => `exhibits/${s}/${thumbs}`, name)),
     ...new Set([o.originalName, o.provenance?.originalName].filter((n) => n !== undefined)),
   ].map((f) => (typeof f === "string" ? at((s) => `exhibits/${s}/${originals}`, f) : f));
 }
-function withNames(o: ObjectMeta, before: string): ObjectMeta {
-  const renamed = (prefix: string, ref: string) => (ref.startsWith(prefix) ? prefix + before + ref.slice(prefix.length) : ref);
+function withNames(o: ObjectMeta, name: (was: string) => string): ObjectMeta {
+  const renamed = (prefix: string, ref: string) => (ref.startsWith(prefix) ? prefix + name(ref.slice(prefix.length)) : ref);
   return {
     ...o, source: renamed(ASSET_PREFIX, o.source),
     ...(o.thumbnail === undefined ? {} : { thumbnail: renamed(THUMB_PREFIX, o.thumbnail) }),
-    ...(o.originalName === undefined ? {} : { originalName: before + o.originalName }),
-    ...(o.provenance ? { provenance: { ...o.provenance, originalName: before + o.provenance.originalName } } : {}),
+    ...(o.originalName === undefined ? {} : { originalName: name(o.originalName) }),
+    ...(o.provenance ? { provenance: { ...o.provenance, originalName: name(o.provenance.originalName) } } : {}),
   };
 }
 
@@ -243,28 +289,39 @@ async function readNotes(project: FsDirectory, annotations: string) {
   }
 }
 
+function backOf(meta: LibraryMeta, { moves, readings, before }: Plan, mixed: Mixed): Back {
+  const left = meta.exhibits.filter((e) => moves.some((m) => m.from.slug === e.slug && !isWhole(m)));
+  return {
+    moves: moves.map(({ from, to }) => ({ from: { ...from, slug: to.slug }, to: { slug: from.slug } })), mixed, came: readings, before,
+    order: Object.fromEntries(left.map((e) => [e.slug, e.objects.map((o) => o.id)])),
+    covers: Object.fromEntries(left.flatMap((e) => (isDerivedCover(e) ? [[e.slug, e.cover!]] : []))),
+  };
+}
+
 /** The library after the move. */
-function moved(meta: LibraryMeta, { moves, items }: Moving, relink: Relink): LibraryMeta {
+function moved(meta: LibraryMeta, { moves, items, readings, unread, order, covers }: Moving, relink: Relink): LibraryMeta {
   const exhibits = meta.exhibits.map((e) => {
     const goes = moves.filter((m) => m.from.slug === e.slug), whole = goes.find(isWhole);
     if (whole) return { ...e, slug: whole.to.slug };
     const come = moves.filter((m) => m.to.slug === e.slug).map((m) => items[m.from.objectId!]!).filter((o) => !e.objects.some((there) => there.id === o.id));
     if (goes.length + come.length === 0) return e;
-    return { ...e, objects: [...e.objects.filter((o) => !goes.some((m) => m.from.objectId === o.id)), ...come] };
+    const { cover, readings: were = [] } = e, went = new Set(goes.map((m) => m.from.objectId!)), came = new Set(come.map((o) => o.id));
+    const stay = e.objects.filter((o) => !went.has(o.id)), first = order[e.slug]?.flatMap((id) => [...stay, ...come].find((o) => o.id === id) ?? []);
+    const next: ExhibitMeta = { ...e, objects: first ? putBack(stay, first, came) : [...stay, ...come] };
+    const read = [...were.filter((r) => !unread[e.slug]?.includes(r.id)), ...(readings[e.slug] ?? []).filter((r) => !were.some((there) => there.id === r.id))];
+    if (read.length > 0) next.readings = read; else delete next.readings;
+    // A library that was opened has the cover that its publish made from an item. It is made again from those that stay.
+    const shown = cover === undefined ? covers[e.slug] : goes.length > 0 && isDerivedCover(e) ? undefined : cover;
+    if (shown === undefined) delete next.cover; else next.cover = shown;
+    return next;
   });
   return eachText({ ...meta, exhibits }, relink, "library");
 }
 
-/** What `next` has otherwise than `plain`, by exhibit. Null: the field is gone. */
-function fieldsOf(plain: LibraryMeta, next: LibraryMeta): Moving["also"] {
-  return Object.fromEntries(next.exhibits.flatMap((e) => {
-    const was = plain.exhibits.find((p) => p.id === e.id);
-    if (!was || was === e) return [];
-    const fields = [...new Set([...Object.keys(was), ...Object.keys(e)])] as (keyof ExhibitMeta)[];
-    const other = fields.filter((f) => JSON.stringify(was[f]) !== JSON.stringify(e[f]));
-    return other.length > 0 ? [[e.id, Object.fromEntries(other.map((f) => [f, e[f] ?? null]))]] : [];
-  }));
+function isDerivedCover({ cover, ...e }: ExhibitMeta): boolean {
+  return cover !== undefined && toExhibitsJson(workingToLibrary({ exhibits: [e] })).exhibits[0]!.cover === cover;
 }
+
 /** An edit of the library that the page which stopped could not store (parked-library.ts) can have no other copy. It was
  *  made over the old addresses, so it goes along: it gets the new ones, and waits for the stored library as it is now. */
 function takeParkedAlong(text: string, moving: Moving, relink: Relink): void {
@@ -272,10 +329,7 @@ function takeParkedAlong(text: string, moving: Moving, relink: Relink): void {
   if (!Array.isArray(edited?.exhibits) || hasArrived(edited, moving)) return;
   const next = moved(edited, moving, relink);
   libraryIsStored(text);
-  parkLibrary({ ...next, exhibits: next.exhibits.map((e) => {
-    const { [e.id]: fields } = moving.also;
-    return fields ? Object.fromEntries(Object.entries({ ...e, ...fields }).filter(([, value]) => value !== null)) as unknown as ExhibitMeta : e;
-  }) });
+  parkLibrary(next);
 }
 const hasArrived = (meta: LibraryMeta, { arrives }: Moving): boolean =>
   arrives.every(({ slug, exhibit, object }) => meta.exhibits.some((e) => e.slug === slug && (exhibit === undefined || e.id === exhibit) && (object === undefined || e.objects.some((o) => o.id === object))));
@@ -291,11 +345,13 @@ export class NoRoomError extends Error {
   }
 }
 
-/**
- * Make `moves`: whole exhibits, or items, not both. When it rejects, nothing has moved. `also` is what else changes in the
- * same save, for example the sections of an item that goes. `mixed` comes from the move that this one takes back.
- */
-export async function moveContent(moves: readonly Move[], library: OpenLibrary, { also = (meta) => meta, mixed = {} }: { also?: (meta: LibraryMeta) => LibraryMeta; mixed?: Mixed } = {}): Promise<Moved> {
+/** Make `moves`: whole exhibits, or items, not both. When it rejects, nothing has moved. */
+export const moveContent = (moves: readonly Move[], library: OpenLibrary): Promise<Moved> => make(moves, library, null);
+
+/** Take a move back. What came after it stays: other items, notes and words. */
+export const moveBack = ({ back }: Moved, library: OpenLibrary): Promise<Moved> => make(back.moves, library, back);
+
+async function make(moves: readonly Move[], library: OpenLibrary, back: Back | null): Promise<Moved> {
   assertMayPersist();
   const id = openLibraryId();
   if (!(await library.close())) throw new Error("Not all of the work is stored, so nothing was moved");
@@ -312,34 +368,33 @@ export async function moveContent(moves: readonly Move[], library: OpenLibrary, 
       await restoreParkedNotes(slug, (await openExhibitAnnotationsDir(slug))!, library.author, BASE);
       if (hasParkedNotes(slug)) throw new Error(`Some notes of "${slug}" are not stored, so nothing was moved`);
     }
-    const todo = await plan(project, moves, library.now(), mixed), found: Mixed = {}, relink = relinkerOf(todo, found);
+    const todo = await plan(project, moves, library.now(), back), found: Mixed = {}, relink = relinkerOf(todo, found);
+    const wayBack = backOf(library.now(), todo, found);
     const both = (changed: string[]) => [...new Set([...earlier?.changed ?? [], ...changed])];
-    const { copies, pages, ...record } = todo;
-    const plain = moved(library.now(), todo, relinkerOf(todo, {}));
-    record.also = fieldsOf(plain, also(plain));
+    const { copies, pages, readAs, before, ...record } = todo;
     try {
       await writeText(project, MOVING_FILE, JSON.stringify(record));
-      await eachOf(pages, async ([from, to]) => {
-        if (!(await changeJson(project, from, (data) => movePage(data, moves, relink), to))) copies.push([from, to]);
+      await eachOf(pages, async ([from, to, item]) => {
+        if (!(await changeJson(project, from, (data) => movePage(data, moves, relink, readAs[item ?? ""]), to))) copies.push([from, to]);
       });
       await copyFiles(project, copies);
-      await changePending(project, (map) => waiting(map, moves, "both", relink));
-      const now = library.now(), next = also(moved(now, todo, relink));
+      await changePending(project, (map) => waiting(map, moves, "both", relink, readAs));
+      const now = library.now(), next = moved(now, todo, relink);
       await saveLibraryMeta(next);
       const later = library.now();
-      library.show(later === now ? next : also(moved(later, todo, relink)), later === now);
+      library.show(later === now ? next : moved(later, todo, relink), later === now);
     } catch (e) {
       // The save can have landed and then failed, so library.json says which way it goes.
       const end = await settle(project, relink).catch((again: unknown) => { console.error("[store] a move could not be taken back; the next start does it", again); return null; });
       if (!end?.arrived) throw (e as Error | null)?.name === "QuotaExceededError" ? new NoRoomError(e) : e;
-      library.show(also(moved(library.now(), todo, relink)), false);
-      return { mixed: found, changed: both(end.changed) };
+      library.show(moved(library.now(), todo, relink), false);
+      return { back: wayBack, changed: both(end.changed) };
     }
     try {
-      return { mixed: found, changed: both((await settle(project, relink))!.changed) };
+      return { back: wayBack, changed: both((await settle(project, relink))!.changed) };
     } catch (e) {
       console.error("[store] a move is stored, but not all links follow yet; the next start does it", e);
-      return { mixed: found, changed: library.now().exhibits.map((x) => x.slug) };
+      return { back: wayBack, changed: library.now().exhibits.map((x) => x.slug) };
     }
   });
 }
@@ -398,7 +453,7 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<{ arrive
 type Waiting = Record<string, PendingNote[]>;
 const changePending = (project: FsDirectory, change: (map: Waiting) => Waiting) => changeJson(project, "pending-notes.json", (data) => change(data as Waiting));
 /** The notes that wait for a place, at both addresses while the move runs, and at one of them at its end. */
-function waiting(map: Waiting, moves: readonly Move[], at: "both" | "from" | "to", relink: Relink): Waiting {
+function waiting(map: Waiting, moves: readonly Move[], at: "both" | "from" | "to", relink: Relink, readAs: Plan["readAs"] = {}): Waiting {
   let next = map;
   for (const { from, to } of moves) {
     const goes = (n: PendingNote) => from.objectId === undefined || n.objectId === from.objectId;
@@ -407,7 +462,7 @@ function waiting(map: Waiting, moves: readonly Move[], at: "both" | "from" | "to
       const { [slug]: _, ...others } = next;
       next = notes.length > 0 ? { ...next, [slug]: notes } : others;
     };
-    if (at === "both") put(to.slug, [...next[to.slug] ?? [], ...(next[from.slug] ?? []).filter(goes)]);
+    if (at === "both") put(to.slug, [...next[to.slug] ?? [], ...(next[from.slug] ?? []).filter(goes).map((n) => { const reading = readAs[n.objectId]?.[n.reading ?? ""]; return reading === undefined ? n : { ...n, reading }; })]);
     else { const leaves = at === "from" ? to.slug : from.slug; put(leaves, (next[leaves] ?? []).filter((n) => !goes(n))); }
   }
   if (at !== "to") return next;

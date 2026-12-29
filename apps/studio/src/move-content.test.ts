@@ -6,12 +6,12 @@ import { addressesInStore, isInUse } from "./exhibit-addresses.js";
 import { createExhibitSession } from "./exhibit-session.svelte.js";
 import { loadImportFreshness, saveImportFreshness } from "./import-freshness.js";
 import { createLibraryStore } from "./library-meta.svelte.js";
-import { moveContent, type OpenLibrary } from "./move-content.js";
+import { moveBack, moveContent, type OpenLibrary } from "./move-content.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { parkLibrary, parkedLibrary } from "./parked-library.js";
 import { hasParkedNotes, parkNotes, parkedNotes } from "./parked-notes.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
-import { loadLibraryMeta, openExhibitAnnotationsDir, openExhibitStructureDir, saveAssetFile, saveOriginalFile, savePeaks, savePendingNotes, saveThumbFile, type ExhibitMeta, type LibraryMeta } from "./store.js";
+import { loadLibraryMeta, loadPendingNotes, openExhibitAnnotationsDir, openExhibitStructureDir, saveAssetFile, saveOriginalFile, savePeaks, savePendingNotes, saveThumbFile, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { MOVING_FILE, finishMoves } from "./stopped-move.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
@@ -92,7 +92,6 @@ const paths = async (slug: string) => Object.keys((await stored()).files).flatMa
 const notesOf = async (slug: string) => (await AnnotationSession.load((await openExhibitAnnotationsDir(slug))!, () => ada)).entries;
 
 const RENAME: Move[] = [{ from: { slug: "letters" }, to: { slug: "post" } }];
-const RENAME_BACK: Move[] = [{ from: { slug: "post" }, to: { slug: "letters" } }];
 const PAGE: Move[] = [{ from: { slug: "letters", objectId: "page" }, to: { slug: "letters-2" } }];
 
 describe("a page that stops after any single write", () => {
@@ -178,9 +177,9 @@ describe("an exhibit gets another address", () => {
     await session.save((await openExhibitAnnotationsDir("letters"))!, { baseUrl: BASE });
     await savePendingNotes({ letters: [{ id: "w1", objectId: "page", comment: both, tags: [] }] });
     const before = await stored();
-    const { mixed } = await moveContent(RENAME, open(lib));
+    const done = await moveContent(RENAME, open(lib));
     expect(JSON.stringify(await stored())).not.toContain("archie:letters/");
-    await moveContent(RENAME_BACK, open(lib), { mixed });
+    await moveBack(done, open(lib));
     expect(await stored()).toEqual(before);
   });
 
@@ -261,7 +260,6 @@ describe("while a move has not ended", () => {
   it.each([["exhibit", RENAME], ["item", PAGE]])("an edit that the page could not store any more goes along (%s)", async (what, moves) => {
     const { lib } = await library();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const also = (meta: LibraryMeta) => (what === "exhibit" ? meta : { ...meta, exhibits: meta.exhibits.map((e) => (e.slug === "letters" ? { ...e, sections: [] } : e)) });
     let saved = false;
     on = (change) => {
       if (saved) throw new Error("the page is gone");
@@ -269,7 +267,7 @@ describe("while a move has not ended", () => {
       // As App does when a page closes: this edit is nowhere else.
       parkLibrary({ ...lib.meta, title: "Edited", exhibits: lib.meta.exhibits.map((e) => (e.slug === "letters" ? { ...e, summary: "New words, [here](archie:letters/#/o/page)" } : e)) });
     };
-    await moveContent(moves, open(lib), { also });
+    await moveContent(moves, open(lib));
     newPage();
     await finishMoves();
     const stored = (await loadLibraryMeta())!, edited = parkedLibrary()!;
@@ -335,6 +333,43 @@ describe("someone who still has the old address", () => {
 });
 
 describe("an item goes to another exhibit", () => {
+  it("the notes keep their readings: one with the same name is the same, and the others come along", async () => {
+    const { lib } = await library(), dir = async () => (await openExhibitAnnotationsDir("letters"))!;
+    const session = await AnnotationSession.load(await dir(), () => ada);
+    const ids = ["a-hoax", "a-cipher", "a-abjad", "a-unused"], on = Object.fromEntries(ids.slice(0, 3).map((reading) => [reading, session.createNote({ target: box("letters", "page"), body: text(reading), reading })]));
+    await session.save(await dir(), { baseUrl: BASE });
+    await savePendingNotes({ letters: [{ id: "w1", objectId: "page", comment: "", tags: [], reading: "a-hoax" }] });
+    lib.patchExhibit("letters", { readings: ids.map((id) => ({ id, name: id.slice(2), prose: "[all](archie:letters/#/o/page)" })) });
+    lib.patchExhibit("letters-2", { readings: [{ id: "b-hoax", name: "Hoax " }, { id: "a-abjad", name: "Other" }] });
+    await lib.persist();
+    const before = await stored();
+
+    const done = await moveContent(PAGE, open(lib));
+    const readings = lib.meta.exhibits[1]!.readings!, fresh = readings[3]!.id;
+    expect(readings.map((r) => [r.id, r.name])).toEqual([["b-hoax", "Hoax "], ["a-abjad", "Other"], ["a-cipher", "cipher"], [fresh, "abjad"]]);
+    expect(readings[2]!.prose).toContain("archie:letters-2/#/o/page");
+    expect(ids).not.toContain(fresh);
+    const now = new Map((await notesOf("letters-2")).map((r) => [r.logicalId, r.reading]));
+    expect(ids.slice(0, 3).map((id) => now.get(on[id]!))).toEqual(["b-hoax", "a-cipher", fresh]);
+    expect((await loadPendingNotes())["letters-2"]![0]!.reading).toBe("b-hoax");
+
+    await moveBack(done, open(lib));
+    expect(await stored()).toEqual(before);
+  });
+
+  it("a cover that an earlier publish made from the item does not stay behind; one that somebody chose does", async () => {
+    const { lib } = await library(), [page, film] = lib.meta.exhibits[0]!.objects;
+    const cover = "https://img.example/page.jpg", { thumbnail: _, provenance: __, ...bare } = page!;
+    lib.patchExhibit("letters", { cover, objects: [{ ...bare, source: cover }, film!] });
+    await lib.persist();
+    await moveContent(PAGE, open(lib));
+    expect(lib.meta.exhibits[0]!.cover).toBeUndefined();
+    lib.patchExhibit("letters", { cover: "https://img.example/chosen.jpg" });
+    await lib.persist();
+    await moveContent([{ from: { slug: "letters", objectId: "film" }, to: { slug: "letters-2" } }], open(lib));
+    expect(lib.meta.exhibits[0]!.cover).toBe("https://img.example/chosen.jpg");
+  });
+
   it("takes its files, its notes with all versions, and the notes that wait for a place on it", async () => {
     const { lib, onPage, onFilm } = await library(), history = (await notesOf("letters")).filter((r) => r.logicalId === onPage).map((r) => r.rev);
     await moveContent(PAGE, open(lib));
@@ -361,9 +396,24 @@ describe("an item goes to another exhibit", () => {
     await moveContent(PAGE, open(lib));
     expect(await paths("letters")).toContain("assets/page-scan.jpg");
   });
-  it("changes what the caller asks for in the same save", async () => {
-    const { lib } = await library();
-    await moveContent(PAGE, open(lib), { also: (meta) => ({ ...meta, exhibits: meta.exhibits.map((e) => (e.slug === "letters" ? { ...e, sections: [] } : e)) }) });
-    expect((await loadLibraryMeta())!.exhibits[0]!.sections).toEqual([]);
+  it("back again keeps what came after the move: words, an order, an item, and a note in a reading that came along", async () => {
+    const { lib } = await library(), dir = async (slug: string) => (await openExhibitAnnotationsDir(slug))!;
+    const session = await AnnotationSession.load(await dir("letters"), () => ada);
+    session.createNote({ target: box("letters", "page"), body: text("x"), reading: "hoax" });
+    await session.save(await dir("letters"), { baseUrl: BASE });
+    lib.patchExhibit("letters", { readings: [{ id: "hoax", name: "Hoax" }], objects: [item("page"), item("film"), item("map")] });
+    await lib.persist();
+    const done = await moveContent(PAGE, open(lib));
+    const there = await AnnotationSession.load(await dir("letters-2"), () => ada);
+    there.createNote({ target: box("letters-2", "other"), body: text("new"), reading: "hoax" });
+    await there.save(await dir("letters-2"), { baseUrl: BASE });
+    lib.patchObjects("letters-2", new Map([["page", { label: "New title" } as never]]));
+    lib.patchExhibit("letters", { objects: [item("map"), item("new"), item("film")] });
+    await lib.persist();
+    await moveBack(done, open(lib));
+    const [letters, two] = lib.meta.exhibits;
+    expect(letters!.objects.map((o) => [o.id, o.label])).toEqual([["page", "New title"], ["map", "map"], ["new", "new"], ["film", "film"]]);
+    expect(two!.objects.map((o) => o.id)).toEqual(["other"]);
+    expect(two!.readings?.map((r) => r.id)).toEqual(["hoax"]);
   });
 });
