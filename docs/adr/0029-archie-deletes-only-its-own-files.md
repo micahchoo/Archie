@@ -35,6 +35,9 @@ proof. A new call cannot forget it.
   path and the size of each file, before the file is made. So after a stop, each half-written file is known by its exact
   path, and no name has to be guessed. A file that was about to be replaced has both sizes. The next write puts the
   second list into the first one. A good write deletes it, after `archie.json`.
+  The desktop app writes a list as `….json.tmp-7` and then gives it its name. One that a killed app left goes at the next
+  write when it has the token of that save. Any other stays, also an empty one: another computer can be writing it at that
+  moment, and its save would fail without it, while the file harms nobody.
 - **Order.** The second list, the content, the deletions, the new list, `archie.json`. The files that wait at the same
   moment go into the second list together. After 300 names they go into the first list, so the second one stays small.
 - **What an autosave leaves.** The list says who made a file, and not that its content is good. An autosave leaves a

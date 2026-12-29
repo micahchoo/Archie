@@ -12,9 +12,10 @@
 //   - what is on the list is deleted only while it has a size that Archie gave it. Else somebody put another one there.
 //   - every other file stays, and the caller gets its name.
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWritable } from "../fs/seam.js";
+import { tempFileOf } from "../fs/atomic-writable.js";
 import { listChildren } from "../fs/flat-paths.js";
 import { bytesFrom, lastBytes } from "../fs/lazy-file.js";
-import { NEW_LIST_FILE, OWN_LIST_FILE } from "./own-list-names.js";
+import { NEW_LIST_FILE, OWN_LIST_FILE, saverIn } from "./own-list-names.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { dziPyramid, DZI_OVERLAP, DZI_TILE_SIZE, tileExt } from "../geometry/dzi.js";
 import type { DziTileSource } from "../iiif/resolve.js";
@@ -68,6 +69,9 @@ const UNSAFE = /(?:^|\/)\.{0,2}(?:\/|$)|\\/;
 const NEW_MAX = 300;
 /** Written after the list, so not on it. They say themselves what they are. */
 const AFTER_LIST: ReadonlySet<string> = new Set([MARKER, FIXITY]);
+
+/** What a stop or a power cut leaves of a list of ours: nothing, only zeros, or a part. */
+const isPartOfList = (text: string): boolean => /^\0*$/.test(text) || text.startsWith('{\n "format": "archie-files"');
 
 const absent = (e: unknown): null => { if (isNotFound(e)) return null; throw e; };
 const textOf = async (file: FsFile): Promise<string> => new TextDecoder().decode(await file.readable());
@@ -183,8 +187,7 @@ export class OwnFiles implements Filesystem {
     if (!file) return "none";
     const text = await textOf(file);
     let list: Partial<OwnList> | null = null;
-    // Empty, only zeros, or a part: what a stop or a power cut leaves of ours.
-    try { list = JSON.parse(text) as Partial<OwnList> | null; } catch { if (/^\0*$/.test(text) || text.startsWith('{\n "format": "archie-files"')) return "torn"; }
+    try { list = JSON.parse(text) as Partial<OwnList> | null; } catch { if (isPartOfList(text)) return "torn"; }
     if (list?.format !== "archie-files" || list.version !== 1) { // another program's file
       if (name === OWN_LIST_FILE) this.listIsTheirs = true;
       this.journal = false;
@@ -292,8 +295,23 @@ export class OwnFiles implements Filesystem {
   /** Before the first write or removal. The second list is there from now on, so the next run knows if this one stopped. */
   async begin(): Promise<void> {
     if (!this.journal) return;
+    await this.removeTempLists();
     if (this.isToSave) await this.writeList(OWN_LIST_FILE, this.sizes, this.grids); // else what the last second list had is lost
     await this.announce();
+  }
+
+  /** On the desktop a list is written beside its place and then gets its name. An app that is killed in between leaves that
+   *  file, and no list has its name. Another computer can be writing one here now, and its save would fail without it. So
+   *  only one with the token of this save goes: a save that was killed keeps its token for the next try. Any other stays,
+   *  also an empty one, because it harms nobody. */
+  private async removeTempLists(): Promise<void> {
+    if (this.by === undefined) return;
+    const rests: string[] = [];
+    for await (const { name, kind } of this.disk.entries()) if (kind === "file" && tempFileOf(name) === NEW_LIST_FILE) rests.push(name); // the first list has no token
+    for (const name of rests) {
+      const text = await this.disk.getFile(name).then(textOf).catch(() => null); // one that cannot be read stops no save
+      if (text !== null && isPartOfList(text) && saverIn(text) === this.by) await this.disk.remove(name).catch(absent);
+    }
   }
 
   /** Say what is about to be made, all at once: else each file waits for its own turn on the second list. */

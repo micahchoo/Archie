@@ -191,6 +191,25 @@ describe("the list of Archie's own files", () => {
     await expectMine(fs, { "archie-files.json": '{"mine":1}' });
   });
 
+  it.each(disks)("a half list that a killed save left goes with its next try, and any other stays, on %s", async (_, disk) => {
+    const fs = await disk(), save = (by?: string) => publish(fs, lib(exhibit("a", [item(ONE)])), { ...media, ...(by ? { savedBy: by } : {}) });
+    await save("me");
+    const first = await readText(fs, ["archie-files.json"]), second = (by: string) => JSON.stringify({ format: "archie-files", version: 1, by, exhibits: [], files: {}, tiles: {} }, null, 1);
+    const ours = { "archie-files-new.json.tmp-649": second("me"), "archie-files-new.json.tmp-3": second("me").slice(0, 70) };
+    const theirs = {
+      "archie-files-new.json.tmp-1": second("them"), "archie-files-new.json.tmp-2": second("them").slice(0, 70), // another computer can be writing these now
+      "archie-files-new.json.tmp-0": "", "archie-files-new.json.tmp-4": "\0\0", "archie-files.json.tmp-5": first.slice(0, 60), // they do not say whose they are
+      "archie-files-new.json.tmp-7": '{"mine":1}', "archie-files-new.json.tmp-old": second("me"), "notes.json.tmp-1": second("me"), "a/archie-files-new.json.tmp-1": second("me"),
+    };
+    const before = await paths(fs);
+    await seedWritableFs(fs, { ...ours, ...theirs });
+    await save(); // it has no token, so none is its own
+    await expectMine(fs, { ...ours, ...theirs });
+    await save("me");
+    expect(await paths(fs)).toEqual([...before, ...Object.keys(theirs)].sort());
+    await expectMine(fs, theirs);
+  });
+
   it("an older Archie that wrote the tree since makes it worth less, but nothing of ours stays", async () => {
     const fs = new MemoryFilesystem();
     await publish(fs, lib(exhibit("a", [item(ONE)])), media);
