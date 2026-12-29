@@ -3,7 +3,7 @@
 //
 // The same means the same address on the web, or the same bytes: of the picture, or of the file that it was made from. Never
 // the same title. An import gives each copy a name of its own, so the names of the files tell nothing.
-import { ASSET_PREFIX, type AObject } from "@render/core";
+import { ASSET_PREFIX, bytesFrom, type AObject } from "@render/core";
 import { readAssetBlob, readOriginalBlob } from "./media-files.js";
 import { quoted } from "./removal.js";
 
@@ -18,7 +18,7 @@ const PART = 4 * 1024 * 1024; // a film does not fit in memory
 async function sameBytes(a: Blob | null, b: Blob | null): Promise<boolean> {
   if (!a || !b || a.size !== b.size) return false;
   for (let at = 0; at < a.size; at += PART) {
-    const [x, y] = await Promise.all([a, b].map(async (f) => new Uint8Array(await f.slice(at, at + PART).arrayBuffer())));
+    const [x, y] = await Promise.all([a, b].map((f) => bytesFrom(f, at, PART)));
     if (x!.some((byte, i) => byte !== y![i])) return false;
   }
   return true;
