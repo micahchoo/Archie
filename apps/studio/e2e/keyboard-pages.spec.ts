@@ -64,6 +64,27 @@ test("Next item keeps the keyboard at the last item", async ({ page }) => {
   await expect(page.locator(".stepper .at")).toHaveText(/^Item (\d+) of \1$/);
 });
 
+for (const view of ["grid", "list"]) test(`in Select mode Tab stops at each item, in the ${view}`, async ({ page }) => {
+  await page.goto("/studio/#/voynich-reading");
+  await page.getByRole("combobox", { name: "View items as" }).selectOption({ label: view === "grid" ? "Comfortable" : "List" });
+  await press(page, page.getByRole("button", { name: "Select", exact: true }));
+  const plates = page.locator("main [data-plate-id]"), names = await plates.evaluateAll((all) => all.map((p) => (p as HTMLElement).title));
+  await plates.first().focus();
+  const stops: string[] = [];
+  for (let i = 0; i < names.length * 3; i++) {
+    const at = await page.evaluate(() => (document.activeElement as HTMLElement).matches("[data-plate-id]") ? (document.activeElement as HTMLElement).title : "");
+    if (at) stops.push(at);
+    await page.keyboard.press("Tab");
+  }
+  expect(stops).toEqual(names);
+  // Space chooses, and the arrows still go from item to item.
+  await plates.nth(1).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(plates.nth(2)).toBeFocused();
+  for (const [n, on] of [[0, "false"], [1, "true"], [2, "true"], [3, "false"]] as const) await expect(plates.nth(n)).toHaveAttribute("aria-pressed", on);
+});
+
 test("on the way from an item to another exhibit the tab does not name an item that is not opened", async ({ page }) => {
   await page.goto("/studio/#/voynich-reading");
   const plates = page.locator("main [data-plate-id]"), last = (await plates.last().getAttribute("data-plate-id"))!, name = (await plates.last().getAttribute("title"))!;

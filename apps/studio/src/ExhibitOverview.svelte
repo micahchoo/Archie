@@ -394,22 +394,15 @@
     else openItem(id);
   }
 
-  // --- Roving tabindex in select mode (docs/research/a11y-interactions.md §1): one Tab stop, arrows move,
-  // Shift+Arrow extends. Out of select-mode every item keeps its own tab stop. ---
-  let roveId = $state<string | null>(null);
-  $effect(() => {
-    if (!selectMode) { roveId = null; return; }
-    if (roveId && displayObjects.some((o) => o.id === roveId)) return;
-    roveId = displayObjects[0]?.id ?? null;
-  });
+  // --- The keyboard in select mode: arrows go from item to item, and Shift+Arrow extends the selection. Tab stops at each
+  // item too, as out of this mode: with one stop for all, Tab passed over the others and nothing on the page said so. ---
   function onItemsKeyDown(e: KeyboardEvent) {
     if (!selectMode) return;
     const by = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
     if (!by || displayObjects.length === 0) return;
     e.preventDefault();
-    const at = displayObjects.findIndex((o) => o.id === roveId);
+    const at = displayObjects.findIndex((o) => o.id === (e.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset.row);
     const next = displayObjects[Math.min(displayObjects.length - 1, Math.max(0, Math.max(0, at) + by))]!.id;
-    roveId = next;
     if (e.shiftKey) onselect(next, { meta: false, shift: true });
     itemEl(next)?.focus();
   }
@@ -635,9 +628,7 @@
               onpointerdown={(e) => onTileDown(e, o.id)}
               onclick={(e) => onPlateClick(e, o.id)}
               ondblclick={() => openItem(o.id)}
-              onfocus={() => { if (selectMode) roveId = o.id; }}
               onkeydown={onItemsKeyDown}
-              tabindex={selectMode ? (o.id === roveId ? 0 : -1) : undefined}
               aria-pressed={selectMode ? selection.has(o.id) : undefined}>
               {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
               <span class="frame">{@render picture(o)}</span>
@@ -675,8 +666,6 @@
             <span role="gridcell" class="cell-main">
               <button class="open" data-plate-id={o.id} title={o.label}
                 onclick={(e) => onPlateClick(e, o.id)} ondblclick={() => openItem(o.id)}
-                onfocus={() => { if (selectMode) roveId = o.id; }}
-                tabindex={selectMode ? (o.id === roveId ? 0 : -1) : undefined}
                 aria-pressed={selectMode ? selection.has(o.id) : undefined}>
                 {#if selectMode}<span class="checkbox" class:checked={selection.has(o.id)} aria-hidden="true"></span>{/if}
                 <span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>
