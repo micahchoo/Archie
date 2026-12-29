@@ -79,7 +79,7 @@ describe("the places of a copy from before or after a turn", () => {
     }
   });
   it("what cannot be turned comes back as it was, and says so", () => {
-    const odd = on(svg('<path d="M0 0"/>'));
+    const odd = on(svg('<text x="1" y="1">a</text>'));
     expect(pictureTurns.target(odd, of(0), 2)).toEqual({ value: odd, unscalable: expect.any(String) });
   });
   it("without a size nothing is guessed", () => {
@@ -94,14 +94,12 @@ it("a note on the whole picture stays as it is", () => {
 
 describe("what cannot be turned is told, and comes back as it was", () => {
   it.each([
-    ["a path", svg('<path d="M0 0 L10 10"/>')],
-    ["a transform", svg('<rect transform="scale(2)" x="1" y="1" width="2" height="2"/>')],
     ["text", svg('<text x="1" y="1">a</text>')],
     ["other units", svg('<rect x="10%" y="1" width="2" height="2"/>')],
     ["nothing", svg("")],
     ["a box that is not one", box("xywh=1,2,3")],
     ["another kind", { type: "CssSelector", value: "#a" } as unknown as W3CSelector],
-    ["one of two", [box("xywh=1,2,3,4"), svg('<path d="M0 0"/>')]],
+    ["one of two", [box("xywh=1,2,3,4"), svg('<text x="1" y="1">a</text>')]],
   ] as [string, W3CSelector | W3CSelector[]][])("%s", (_name, selector) => {
     const { value, unscalable } = turnTarget(on(selector), 400, 300, 1);
     expect(unscalable).toBeTruthy();

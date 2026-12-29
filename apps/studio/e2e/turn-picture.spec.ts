@@ -27,9 +27,8 @@ const onScreen = (page: Page, points: [number, number][]) => page.locator(".a9s-
   return points.map(([x, y]) => { const p = new DOMPoint(x, y).matrixTransform(m); return [p.x, p.y] as [number, number]; });
 }, points);
 
-test("a box on the red corner is on the red corner after a turn, a reload and Undo", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
-  await page.goto("/studio/");
+/** A new exhibit with one picture of 400 × 300: red, green, blue and yellow. */
+async function openCorners(page: Page): Promise<void> {
   const corners = Buffer.from(await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(400, 300), ctx = canvas.getContext("2d")!;
     for (const [i, colour] of ["#f00", "#0f0", "#00f", "#ff0"].entries()) { ctx.fillStyle = colour; ctx.fillRect((i % 2) * 200, Math.floor(i / 2) * 150, 200, 150); }
@@ -39,6 +38,12 @@ test("a box on the red corner is on the red corner after a turn, a reload and Un
   await chooseFiles(page, [{ name: "corners.png", mimeType: "image/png", buffer: corners }]);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await page.getByRole("button", { name: "1 corners", exact: true }).click();
+}
+
+test("a box on the red corner is on the red corner after a turn, a reload and Undo", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await page.goto("/studio/");
+  await openCorners(page);
   await takeBox(page);
   await expect(page.locator(".a9s-osd-drawinglayer > g")).toBeAttached();
   await page.waitForTimeout(500); // the picture comes to rest
@@ -81,4 +86,42 @@ test("a box on the red corner is on the red corner after a turn, a reload and Un
   await expect(page.getByText("Turned “corners” to the left.")).toHaveCount(0);
   await expect.poll(async () => (await stored(page)).size).toBe("300 × 400");
   await expect.poll(async () => (await stored(page)).notes).toEqual(turned.notes);
+});
+
+test("notes that other programs drew with a path or at an angle turn with the picture", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester"));
+  await page.goto("/studio/");
+  await openCorners(page);
+  const canvas = await page.evaluate(() => { const [, slug, , id] = location.hash.slice(1).split("/"); return `https://other.example/${slug}/canvas/${decodeURIComponent(id!)}`; });
+  const shapes = { // each inside the red corner, 200 × 150
+    outline: '<path d="M 40 40 L 120 40 L 120 90 Z" />',
+    ellipse: '<path d="M60,80c0,-11 9,-20 20,-20c11,0 20,9 20,20c0,11 -9,20 -20,20c-11,0 -20,-9 -20,-20z" stroke="#00bfff"/>',
+    angle: '<rect x="110" y="40" width="60" height="30" transform="rotate(30 140 55)" />',
+  };
+  const items = Object.entries(shapes).map(([value, shape]) => ({ type: "Annotation", body: [{ type: "TextualBody", value }], target: { type: "SpecificResource", source: canvas, selector: { type: "SvgSelector", value: `<svg xmlns="http://www.w3.org/2000/svg">${shape}</svg>` } } }));
+  await page.getByLabel("Add notes from a file", { exact: true }).setInputFiles({ name: "notes.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ type: "AnnotationPage", items })) });
+  await expect(page.getByText("Added 3 notes.")).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/shapes-before.png` });
+  await page.getByRole("button", { name: "Turn right" }).click();
+  await expect(page.getByText("Turned “corners” to the right.")).toBeVisible();
+  await page.waitForTimeout(500); // the picture comes to rest
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/shapes-after.png` });
+  // The browser itself says where each kept shape is, in the pixels of the turned picture. It is no code of Archie.
+  const boxes = () => page.evaluate(async (coreUrl) => {
+    const { loadLibraryMeta, openExhibitAnnotationsDir } = await import("/studio/src/store.ts" as string);
+    const { AnnotationSession } = await import(/* @vite-ignore */ coreUrl);
+    const exhibit = (await loadLibraryMeta()).exhibits.find((e: { slug: string }) => location.hash.includes(e.slug));
+    const notes = (await AnnotationSession.load(await openExhibitAnnotationsDir(exhibit.slug), "x")).notes() as { target: { selector: { value: string } }; body: { value: string }[] }[];
+    return Object.fromEntries(notes.map((n) => {
+      const host = document.createElement("div");
+      host.innerHTML = n.target.selector.value;
+      const svg = host.firstElementChild as SVGSVGElement;
+      svg.style.cssText = "position:fixed;left:0;top:0;width:300px;height:400px";
+      document.body.append(host);
+      const b = svg.firstElementChild!.getBoundingClientRect();
+      host.remove();
+      return [n.body[0]!.value, [b.x, b.y, b.width, b.height].map(Math.round)];
+    }));
+  }, CORE_URL);
+  await expect.poll(boxes).toEqual({ outline: [210, 40, 50, 80], ellipse: [200, 60, 40, 40], angle: [217, 107, 56, 67] });
 });

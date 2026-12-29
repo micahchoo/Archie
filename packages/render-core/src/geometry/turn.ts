@@ -5,18 +5,13 @@
 // back, give the first numbers again. Nothing is rounded, except the noise that a computer adds to decimals.
 import type { W3CSelector, W3CSpecificResource, W3CTarget } from "../wadm/types.js";
 import { XYWH_UNIT_RE } from "./mediafragment.js";
+import { less, turnPath, turnTransform, type Point } from "./turn-path.js";
 import { CONTAINER_TAGS, ELEMENT_RE, POINTS_TAGS, type ScaleOutcome } from "./rescale.js";
 
 /** 1 = clockwise (to the right), -1 = counter-clockwise. */
 export type Quarter = 1 | -1;
 
-const decimals = (n: number): number => (String(n).split(".")[1] ?? "").length;
-/** `from` less all of `parts`, with no more decimals than they have. */
-const less = (from: number, ...parts: number[]): number =>
-  Number(parts.reduce((left, n) => left - n, from).toFixed(Math.min(12, Math.max(decimals(from), ...parts.map(decimals))))) + 0; // + 0: never -0
-
 /** Where a point of a `width` × `height` picture is after the turn. */
-type Point = [x: number, y: number];
 const turnPoint = ([x, y]: Point, width: number, height: number, quarter: Quarter): Point => (quarter === 1 ? [less(height, y), x] : [y, less(width, x)]);
 type Box = [x: number, y: number, w: number, h: number];
 const turnBox = ([x, y, w, h]: Box, width: number, height: number, quarter: Quarter): Box => (quarter === 1 ? [less(height, y, h), x, h, w] : [y, less(width, x, w), h, w]);
@@ -51,6 +46,11 @@ const SHAPES: Readonly<Record<string, { reads: readonly string[]; turned: Turned
 };
 
 const attribute = (name: string) => new RegExp(`((?:^|\\s)${name}\\s*=\\s*)(["'])(.*?)\\2`, "s");
+/** Give an attribute another value. Null when it is not there, or when `next` cannot read it. */
+function rewrite(attrs: string, name: string, next: (value: string) => string | null): string | null {
+  const m = attrs.match(attribute(name)), value = m && next(m[3]!);
+  return m && value !== null ? attrs.replace(m[0], () => `${m[1]}${m[2]}${value}${m[2]}`) : null;
+}
 /** Null when a number is not a plain one. */
 function turnShape(tag: string, attrs: string, turn: { point: (p: Point) => Point; box: (b: Box) => Box }): string | null {
   const shape = SHAPES[tag]!;
@@ -81,14 +81,16 @@ function turnPoints(attrs: string, point: (p: Point) => Point): string | null {
 
 function turnSvg(value: string, width: number, height: number, quarter: Quarter): ScaleOutcome<string> {
   const no = (unscalable: string) => ({ value, unscalable });
-  if (/\btransform\s*=/.test(value)) return no("SVG carries a transform");
   const turn = { point: (p: Point) => turnPoint(p, width, height, quarter), box: (b: Box) => turnBox(b, width, height, quarter) };
   let shapes = 0, wrong: string | undefined;
-  const next = value.replace(ELEMENT_RE, (all: string, name: string, attrs: string) => {
+  const next = value.replace(ELEMENT_RE, (_all: string, name: string, came: string) => {
     const tag = name.toLowerCase();
-    if (CONTAINER_TAGS.has(tag)) return all;
+    const attrs = rewrite(came, "transform", (text) => turnTransform(text, width, height, quarter, turn.point)) ?? (came.match(attribute("transform")) ? null : came);
+    if (attrs === null) { wrong ??= "the transform cannot be read"; return ""; }
+    if (CONTAINER_TAGS.has(tag)) return `<${name}${attrs}`;
     shapes++;
-    const turned = POINTS_TAGS.has(tag) ? turnPoints(attrs, turn.point) : SHAPES[tag] ? turnShape(tag, attrs, turn) : null;
+    const turned = tag === "path" ? rewrite(attrs, "d", (d) => turnPath(d, turn.point))
+      : POINTS_TAGS.has(tag) ? turnPoints(attrs, turn.point) : SHAPES[tag] ? turnShape(tag, attrs, turn) : null;
     if (turned === null) wrong ??= `<${tag}> cannot be turned`;
     return `<${name}${turned ?? attrs}`;
   });
