@@ -101,6 +101,8 @@ a.cite-card .cc-title { text-decoration: underline; text-decoration-thickness: 1
 @media (pointer: coarse) {
   :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .clear) { min-height: 44px; }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-height: 44px; }
+  /* Safari on iOS zooms the page to a field with smaller letters, and does not zoom back. Against each component's own size. */
+  input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: max(16px, 1rem) !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -52,4 +52,20 @@ test.describe("on a phone", () => {
     for (const what of [".sides select", ".compare", ".notes-list li.open"]) await expect.poll(() => inPane(page, what), what).toBe(true);
   });
 
+  test("a field has letters of 16 px, so that Safari does not zoom the page", async ({ page }) => {
+    await goOffline(page);
+    const small = () => page.locator(":is(input, select, textarea):visible").evaluateAll((all) => all.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map((el) => el.getAttribute("aria-label")));
+    await page.goto("./");
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    expect(await small()).toEqual([]);
+    await page.goto("./#/voynich/notes");
+    await expect(page.getByLabel("Show notes of")).toBeVisible();
+    expect(await small()).toEqual([]);
+    await page.goto("./#/voynich-reading/o/ex-voynich.o5");
+    await page.getByRole("button", { name: "Compare two readings" }).tap();
+    expect(await small()).toEqual([]);
+    await page.getByRole("button", { name: "Search" }).tap();
+    await expect(page.getByRole("searchbox", { name: "Search notes" })).toBeVisible();
+    expect(await small()).toEqual([]);
+  });
 });
