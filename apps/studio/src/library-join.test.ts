@@ -202,6 +202,7 @@ describe("details, marks and pictures", () => {
     const here = side([exhibit("a", [item("1", { turned: 1, ...upright })])], { a: known.log });
     const there = asFile(side([exhibit("a", [item("1", { turned: 2 })], { sections: [{ id: "s", title: "T", objectId: "1", start: "xywh=1,2,30,40" }] })], { a: theirs.log }));
     const plan = twiceIsOnce(here, there);
+    expect(plan.turned).toEqual([{ title: here.meta.exhibits[0]!.objects[0]!.label, exhibit: "a", item: "1" }]);
     // From two quarters to one is one back.
     expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([at("a", "1"), at("a", "1", "2,369,40,30")]);
     expect(plan.joined.meta.exhibits[0]!.sections![0]!.start).toBe("xywh=2,369,40,30");

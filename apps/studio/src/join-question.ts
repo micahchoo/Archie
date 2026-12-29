@@ -55,6 +55,10 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   if (waiting(plan) > 0) lines.push({ text: `You both changed ${joined(reviewOf(plan))}. ${waiting(plan) === 1 ? "It waits" : "They wait"} ${reviewIn(plan, titleOf)}, where you choose.`, ...(plan.review.in.length > NAMED ? { list: plan.review.in.map((slug) => `“${titleOf(slug)}”`) } : {}) });
   if (plan.filled.length > 0) lines.push({ text: filledOf(plan) === 1 ? "1 empty detail is filled in." : `${filledOf(plan)} empty details are filled in.`, list: fieldsIn(plan.filled) });
   if (plan.differs.length > 0) lines.push({ text: `Details that are not the same in the two libraries: yours stay.`, list: fieldsIn(plan.differs) });
+  if (plan.turned.length > 0) {
+    const [stays, on] = plan.turned.length === 1 ? ["It stays as it is", "it"] : ["They stay as they are", "them"], how = `turned another way there. ${stays} here, and notes and sections that come are put in the right place on ${on}.`;
+    lines.push(naming(plan.turned, (names) => `${names} ${plan.turned.length === 1 ? "is" : "are"} ${how}`, `${plan.turned.length} items are ${how}`));
+  }
   if (plan.hidden.length > 0) lines.push(naming(plan.hidden, (names) => `Hidden from visitors after this: ${names}.`, `${plan.hidden.length} items are hidden from visitors after this.`));
   if (plan.unlisted.length > 0) lines.push({ ...naming(plan.unlisted, (names) => `Not in the public gallery after this, as it is there: ${names}.`, `${plan.unlisted.length} exhibits are not in the public gallery after this, as it is there.`), mark: true });
   if (plan.lacks.length > 0) {

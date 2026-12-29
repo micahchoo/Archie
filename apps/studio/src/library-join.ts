@@ -61,6 +61,8 @@ export interface JoinPlan {
   differs: (Thing & { fields: string[] })[];
   /** Items that this join hides from visitors. */
   hidden: Thing[];
+  /** Items whose picture is turned another way there. The one here stays as it is. Rule 11. */
+  turned: Thing[];
   /** Notes and sections whose place could not be turned. They stay in the file. */
   waits: (Thing & { text: string; why: string })[];
 }
@@ -144,7 +146,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
   const { base, you, isFree = () => true } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-    review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], waits: [],
+    review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], turned: [], waits: [],
   };
   const isPartner = partners(here, there);
   const itemHere = new Map<string, { slug: string; item: WorkingObjectMeta }>(), itemThere = new Map<string, WorkingObjectMeta>();
@@ -210,6 +212,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     if (!at) continue;
     const thing = { title: at.item.label || o.label, exhibit: at.slug, item: o.id }, details = joinDetails(at.item, relink(o));
     tell(thing, details);
+    if (quartersOf(o.id) !== 0) plan.turned.push(thing);
     const hides = o.hidden && !at.item.hidden;
     if (hides) plan.hidden.push(thing);
     if (hides || details.filled.length > 0) patched.set(at.slug, (patched.get(at.slug) ?? new Map()).set(o.id, hides ? { ...details.next, hidden: true } : details.next));
