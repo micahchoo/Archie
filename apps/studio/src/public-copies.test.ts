@@ -18,7 +18,7 @@ vi.mock("@render/core", async (original) => {
         let dir: FsDirectory = await h.out.root();
         for (const n of names) dir = await dir.getDirectory(n, { create: true });
         const w = await (await dir.getFile(name, { create: true })).writable();
-        await w.write("text" in content ? content.text : new Uint8Array(Buffer.from(content.base64, "base64")).buffer);
+        await w.write("text" in content ? content.text : content.bytes.buffer);
         await w.close();
       }
       return { commitUrl: "c", pagesUrl: "p", pagesEnabled: true };
@@ -110,7 +110,7 @@ it.each(ways.flatMap(([kind, name, send]) => (["archival", "web"] as const).map(
   f.setTier(tier);
   await send(f);
   const tree = await sent();
-  const secrets = Object.entries(await collectFiles(await tree.root())).filter(([, c]) => /SECRET/.test("text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")));
+  const secrets = Object.entries(await collectFiles(await tree.root())).filter(([, c]) => /SECRET/.test("text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")));
   if (kind === "public") expect(secrets.map(([path]) => path)).toEqual([]);
   else expect(secrets.length).toBeGreaterThan(0);
 

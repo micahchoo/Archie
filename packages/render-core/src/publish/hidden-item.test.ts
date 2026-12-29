@@ -90,7 +90,7 @@ async function forPublic<F extends Filesystem>(fs: F, opts: PublishOptions = FUL
   return fs;
 }
 /** The path and the content of every file, whatever it is. */
-const filesIn = async (fs: Filesystem) => new Map(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")]));
+const filesIn = async (fs: Filesystem) => new Map(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")]));
 const withSecret = async (fs: Filesystem) => [...await filesIn(fs)].filter(([path, body]) => SECRET.test(path) || SECRET.test(body)).map(([path]) => path);
 const showAll = () => { library = { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map(({ hidden: _, ...o }) => o) })) }; };
 

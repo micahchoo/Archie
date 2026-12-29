@@ -51,7 +51,7 @@ async function media(): Promise<Record<string, Uint8Array>> {
   const files = h.out && "root" in h.out ? await collectFiles(await (h.out as Filesystem).root()) : (h.out as Record<string, FileContent>);
   return Object.fromEntries(Object.entries(files).flatMap(([path, bytes]) => {
     const name = /(?:^|\/)a\/(assets(?:-thumb|-original)?\/.+)$/.exec(path)?.[1];
-    return name ? [[name, Buffer.from((bytes as { base64: string }).base64, "base64")]] : [];
+    return name ? [[name, Buffer.from((bytes as { bytes: Uint8Array }).bytes)]] : [];
   }));
 }
 

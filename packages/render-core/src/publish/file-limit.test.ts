@@ -20,8 +20,7 @@ describe("assertGitHubAcceptsSize", () => {
 });
 
 describe("assertGitHubAcceptsFiles", () => {
-  // Four base64 characters carry three bytes.
-  const media = (bytes: number) => ({ base64: "A".repeat(Math.ceil(bytes / 3) * 4) });
+  const media = (size: number) => ({ bytes: new Uint8Array(size) });
 
   it("accepts a file at the limit", () => {
     const limit = 30;
@@ -29,8 +28,8 @@ describe("assertGitHubAcceptsFiles", () => {
   });
 
   it("names the file GitHub would reject, before anything is uploaded", () => {
-    expect(() => assertGitHubAcceptsFiles({ "x/assets/a.mp4": media(33) }, 30)).toThrow(GitHubPublishError);
-    expect(() => assertGitHubAcceptsFiles({ "x/assets/a.mp4": media(33) }, 30)).toThrow(/a\.mp4/);
+    expect(() => assertGitHubAcceptsFiles({ "x/assets/a.mp4": media(31) }, 30)).toThrow(GitHubPublishError);
+    expect(() => assertGitHubAcceptsFiles({ "x/assets/a.mp4": media(31) }, 30)).toThrow(/a\.mp4/);
   });
 
   it("defaults to GitHub's documented 100 MiB", () => {

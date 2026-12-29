@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { collectFiles, type FileContent } from "./snapshot.js";
 
-const bytesOf = (c: FileContent): number[] => [..."text" in c ? new TextEncoder().encode(c.text) : Uint8Array.from(atob(c.base64), (ch) => ch.charCodeAt(0))];
+const bytesOf = (c: FileContent): number[] => [..."text" in c ? new TextEncoder().encode(c.text) : c.bytes];
 
 describe("the files that are sent to GitHub", () => {
   it.each([

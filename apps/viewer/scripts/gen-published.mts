@@ -156,7 +156,7 @@ const pubResult = await publishLibrary(fs, library, getLog, {
 // No silent loss: an /assets/-sourced object whose bytes the source zip couldn't produce publishes
 // as a broken reference — say so per item instead of letting the bake pass for complete.
 for (const m of pubResult.missingAssets) console.warn(`gen-published: ${m.exhibitSlug}/${m.name} (object ${m.objectId}) has no bytes in the source — its image will be broken in the baked tree`);
-const files = await collectFiles(await fs.root()); // Record<path, {text}|{base64}>
+const files = await collectFiles(await fs.root()); // Record<path, {text}|{bytes}>
 
 // What does the EXISTING tree hold that this source doesn't own? (null on first run / fresh clone)
 const readJsonIf = <T,>(name: string): T | null => {
@@ -193,7 +193,7 @@ for (const [path, fc] of Object.entries(files)) {
   const full = join(OUT, path);
   mkdirSync(dirname(full), { recursive: true });
   if ("text" in fc) writeFileSync(full, fc.text);
-  else writeFileSync(full, Buffer.from(fc.base64, "base64"));
+  else writeFileSync(full, fc.bytes);
   n++;
 }
 

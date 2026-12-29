@@ -100,7 +100,7 @@ async function publishToDisk(library: Library, getLog: (id: string) => Annotatio
     const full = join(outDir, path);
     mkdirSync(dirname(full), { recursive: true });
     if ("text" in fc) writeFileSync(full, fc.text);
-    else writeFileSync(full, Buffer.from(fc.base64, "base64"));
+    else writeFileSync(full, fc.bytes);
   }
   return files;
 }

@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 const publish = async (fs: MemoryFilesystem, opts: PublishOptions = {}) => { await publishLibrary(fs, library, () => log, { baseUrl: BASE, viewerBase: "https://v/", getStructure: () => sections, ...opts }); return fs; };
-const readAll = async (fs: MemoryFilesystem) => Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.base64, "base64").toString()] as const);
+const readAll = async (fs: MemoryFilesystem) => Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString()] as const);
 const secretsIn = async (fs: MemoryFilesystem) => (await readAll(fs)).filter(([path, body]) => /SECRET/.test(path + body)).map(([path]) => path);
 const scaleSelectors = (_: string, id: string) => (id === "o1" ? { sx: 0.4, sy: 0.4 } : null);
 const targets = (l: AnnotationLog) => projectHeads(l).map((n) => [(n.body as { value: string }).value.slice(0, 13), typeof n.target === "string" ? n.target : (n.target.selector as { value: string }).value, n.geo]);

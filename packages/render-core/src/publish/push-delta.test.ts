@@ -46,7 +46,7 @@ describe("gitBlobSha — the same object id git itself computes", () => {
       { name: "empty", fc: { text: "" }, bytes: new Uint8Array() },
       { name: "unicode (multi-byte — a char count would be wrong here)", fc: { text: "café ☕\n" }, bytes: new TextEncoder().encode("café ☕\n") },
       { name: "json page", fc: { text: '{"type":"Collection"}' }, bytes: new TextEncoder().encode('{"type":"Collection"}') },
-      { name: "binary (non-utf8 bytes)", fc: { base64: Buffer.from([0, 1, 254, 255, 0]).toString("base64") }, bytes: new Uint8Array([0, 1, 254, 255, 0]) },
+      { name: "binary (non-utf8 bytes)", fc: { bytes: new Uint8Array([0, 1, 254, 255, 0]) }, bytes: new Uint8Array([0, 1, 254, 255, 0]) },
     ];
     for (const c of cases) {
       expect(await gitBlobSha(c.fc), c.name).toBe(gitHashObject(c.bytes));
@@ -56,7 +56,7 @@ describe("gitBlobSha — the same object id git itself computes", () => {
   it("localBlobShas keys every path and agrees with the single-file function", async () => {
     const files: Record<string, FileContent> = {
       "collection.json": { text: "{}" },
-      "a/assets/pic.png": { base64: Buffer.from([1, 2, 3]).toString("base64") },
+      "a/assets/pic.png": { bytes: new Uint8Array([1, 2, 3]) },
     };
     const shas = await localBlobShas(files);
     expect(Object.keys(shas).sort()).toEqual(["a/assets/pic.png", "collection.json"]);

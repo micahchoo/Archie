@@ -21,7 +21,7 @@ async function tree(opts: PublishOptions): Promise<Record<string, string>> {
   const fs = new MemoryFilesystem();
   const { danglingRefs } = await publishLibrary(fs, library, () => note, { baseUrl: "https://x.org/", ...opts });
   expect(danglingRefs).toEqual([]);
-  return Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.base64, "base64").toString()]));
+  return Object.fromEntries(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString()]));
 }
 
 it("describes the object that getAsset gives instead, everywhere", async () => {

@@ -93,7 +93,7 @@ async function publish(flows: Flows, tier: "archival" | "web") {
   const pyramids: Record<string, string> = {};
   for (const [path, c] of Object.entries(await collectFiles(await fs.root()))) {
     const dir = /^ex\/(.+)_files\//.exec(path)?.[1];
-    if (dir) pyramids[dir] = "text" in c ? c.text : Buffer.from(c.base64, "base64").toString("utf8");
+    if (dir) pyramids[dir] = "text" in c ? c.text : Buffer.from(c.bytes).toString("utf8");
   }
   return { ...cost, pyramids };
 }

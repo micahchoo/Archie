@@ -3,12 +3,12 @@ import { computeDelta } from "./delta.js";
 import type { FileContent } from "./snapshot.js";
 
 const text = (s: string): FileContent => ({ text: s });
-const b64 = (s: string): FileContent => ({ base64: s });
+const bytes = (s: string): FileContent => ({ bytes: new TextEncoder().encode(s) });
 
 describe("computeDelta — Archie-c85f: does an unchanged file come out byte-identical?", () => {
   it("identical maps: everything unchanged, nothing added/removed/changed", () => {
-    const prev = { "a.json": text("{}"), "b.jpg": b64("AAA") };
-    const next = { "a.json": text("{}"), "b.jpg": b64("AAA") };
+    const prev = { "a.json": text("{}"), "b.jpg": bytes("AAA") };
+    const next = { "a.json": text("{}"), "b.jpg": bytes("AAA") };
     expect(computeDelta(prev, next)).toEqual({ added: [], removed: [], changed: [], unchanged: ["a.json", "b.jpg"] });
   });
 
@@ -16,6 +16,12 @@ describe("computeDelta — Archie-c85f: does an unchanged file come out byte-ide
     const prev = { "a.json": text('{"v":1}') };
     const next = { "a.json": text('{"v":2}') };
     expect(computeDelta(prev, next)).toEqual({ added: [], removed: [], changed: ["a.json"], unchanged: [] });
+  });
+
+  it("a picture with one other byte, or with one byte more, is CHANGED", () => {
+    const prev = { "a.jpg": bytes("AAA"), "b.jpg": bytes("AAA"), "c.jpg": bytes("AAA") };
+    const next = { "a.jpg": bytes("AAB"), "b.jpg": bytes("AAAA"), "c.jpg": bytes("AAA") };
+    expect(computeDelta(prev, next)).toEqual({ added: [], removed: [], changed: ["a.jpg", "b.jpg"], unchanged: ["c.jpg"] });
   });
 
   it("a new path is ADDED", () => {
@@ -30,10 +36,9 @@ describe("computeDelta — Archie-c85f: does an unchanged file come out byte-ide
     expect(computeDelta(prev, next)).toEqual({ added: [], removed: ["stale/manifest.json"], changed: [], unchanged: ["a.json"] });
   });
 
-  it("same path, prev binary vs next text at the SAME string value is CHANGED (representation flip), never a false unchanged", () => {
-    // Regression guard for the encodedOf tag: without the t:/b: prefix, base64("AAA") happening to
-    // equal text("AAA") would report unchanged — silently wrong (rclone would skip a real content change).
-    const prev = { "x": b64("AAA") };
+  it("same path, prev binary vs next text with the SAME bytes is CHANGED (representation flip), never a false unchanged", () => {
+    // The two forms are never compared with each other, so no accident of encoding can report "unchanged".
+    const prev = { "x": bytes("AAA") };
     const next = { "x": text("AAA") };
     expect(computeDelta(prev, next).changed).toEqual(["x"]);
     expect(computeDelta(prev, next).unchanged).toEqual([]);
