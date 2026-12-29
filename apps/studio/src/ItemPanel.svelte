@@ -16,7 +16,7 @@
   import { serializePlace } from "./place.js";
   import { editorLabel, attributionChip } from "./collab-attribution.js";
 
-  let { vs, model, rdg, readings, medium, author, drawing, pending, placing, commentOf, tagsOf, name, form, details,
+  let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
     onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
@@ -25,7 +25,8 @@
     medium: "image" | "map" | "recording";
     author: ClientId;
     /** A place is being drawn: the form is folded, so that nothing in it is typed over. */
-    drawing: boolean;
+    /** A drag on the picture gives a note its place now, and makes no new one. */
+    placingNote: boolean;
     /** Notes of the exhibit that came without a place, and the one that is being given its place. */
     pending: readonly PendingNote[];
     placing: string | null;
@@ -192,7 +193,7 @@
   {#each listed as r (r.logicalId)}
     {@const conflicted = model.conflictedNoteIds.has(r.logicalId)}
     {@const review = vs.selected === r.logicalId && conflicted}
-    {@const open = review || (vs.editing === r.logicalId && !drawing)}
+    {@const open = review || (vs.editing === r.logicalId && !placingNote)}
     {@const place = placeLabel(r, item)}
     {@const reading = nameOf(r.reading)}
     <li class:open>

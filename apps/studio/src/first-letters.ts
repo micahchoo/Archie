@@ -7,13 +7,16 @@ const WAIT_MS = 1500; // a press that drew nothing opens no note
 
 export function catchFirstLetters(page: Window, isDrawing: () => boolean) {
   let letters = "", until = 0;
-  const drawn = () => { if (isDrawing()) { letters = ""; until = performance.now() + WAIT_MS; } };
+  let onPicture = false; // the drag began there. A press on a button is followed by a shortcut, perhaps
+  const pressed = (e: PointerEvent) => { onPicture = !!(e.target as Element | null)?.closest?.(".canvas-plate"); };
+  const drawn = () => { if (onPicture && isDrawing()) { letters = ""; until = performance.now() + WAIT_MS; } };
   const key = (e: KeyboardEvent) => {
     if (performance.now() > until || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typingInField(e) || (e.key === " " && !letters)) return;
     letters += e.key;
     e.preventDefault();
     e.stopImmediatePropagation(); // it is a word, and no shortcut
   };
+  page.addEventListener("pointerdown", pressed, true);
   page.addEventListener("pointerup", drawn, true);
   page.addEventListener("keydown", key, true);
   return {
@@ -26,6 +29,7 @@ export function catchFirstLetters(page: Window, isDrawing: () => boolean) {
       field.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
     },
     stop(): void {
+      page.removeEventListener("pointerdown", pressed, true);
       page.removeEventListener("pointerup", drawn, true);
       page.removeEventListener("keydown", key, true);
     },

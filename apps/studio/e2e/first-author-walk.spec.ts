@@ -2,7 +2,7 @@
 // outline that was hard to correct.
 import { writeFileSync } from "node:fs";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { drawBox } from "./draw-box.js";
+import { drawBox, takeBox } from "./draw-box.js";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
 import { outputFolder } from "./output-folder.js";
@@ -36,7 +36,7 @@ async function dragOnWaveform(page: Page, from: number, to: number) {
 /** Draw a box on the picture: the parts of the canvas from the left and from the top. */
 async function draw(page: Page, [x0, y0, x1, y1]: readonly [number, number, number, number]) {
   const plate = (await page.locator(".canvas-plate").boundingBox())!;
-  await press(page, "Box");
+  await takeBox(page);
   await drawBox(page, [plate.x + plate.width * x0, plate.y + plate.height * y0], [plate.x + plate.width * x1, plate.y + plate.height * y1]);
   await expect(comment(page)).toBeFocused();
 }
@@ -165,6 +165,7 @@ test("the outline moves by its line and by its button; a drag inside it moves th
   const middle = async (n: number) => { await corner(n).hover(); const b = (await corner(n).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const [a, c] = [await middle(1), await middle(3)];
 
+  await press(page, "Box"); // put it away: in the hand, it draws a new note from there
   await drawBox(page, [a.x, (a.y + c.y) / 2], [a.x + 50, (a.y + c.y) / 2 + 20]);
   await expect.poll(async () => (await place(page))[0]! > was[0] + 1).toBe(true);
   const moved = await place(page) as [number, number, number, number];
@@ -204,6 +205,7 @@ test("the corners of the open note are free, also when another note has the same
   for (const n of [1, 2, 3, 4]) await page.getByRole("button", { name: new RegExp(`^Corner ${n} of 4`) }).hover({ timeout: 4000 }); // fails when something else takes the pointer
   const pins = await page.locator(".marker-pin").all();
   expect(pins).toHaveLength(3);
+  await press(page, "Box"); // in the hand, it lets a drag begin on a number
   for (const pin of pins) await pin.hover({ timeout: 4000 }); // and the numbers can still be pressed
 });
 

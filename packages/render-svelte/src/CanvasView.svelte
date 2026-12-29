@@ -8,7 +8,7 @@
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
   import { rectCenter, type FrameOverlay, type MarkerStyle, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
-  import { dotsVisibleForBand, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
+  import { dotsVisibleForBand, PIN_RADIUS, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
   import NoteMark from "./NoteMark.svelte";
   import { mapCredit } from "./map-credit.js";
@@ -35,7 +35,7 @@
     dots,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
-    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void; onLost: () => void }) => Promise<ReadSurface>;
+    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void; onLost: () => void; numberAt: (x: number, y: number) => string | null }) => Promise<ReadSurface>;
     /** True while a change of `selected` must not move the view. */
     keepView?: () => boolean;
     /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
@@ -157,6 +157,7 @@
       surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), ...(small ? { small } : {}),
         onPicture: (arrived) => { picture = arrived ? "here" : "failed"; onsettled?.(); },
         onSmall: (here) => { smallHere = here; if (!here) place(); },
+        numberAt: (x, y) => [...pinAt].findLast(([, at]) => Math.hypot(at.x - (x - dotOrigin.left), at.y - (y - dotOrigin.top)) <= PIN_RADIUS)?.[0] ?? null,
         // Not at once: the viewer is still at work when it tells this, and `close` destroys it.
         onLost: () => setTimeout(() => { if (surface !== undefined && surface === opened) { close(); fail(); } }),
       });

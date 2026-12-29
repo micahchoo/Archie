@@ -21,12 +21,13 @@ import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
 import { openOsdViewer, releaseSources, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
-import type { OverlayViewerLike } from "./overlay-core.js";
+import { overlayBBox, type OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
 import { clipShape, isFlat, overlayShapeFor, valueOfShape } from "./overlay-shape.js";
-import { createDrawingGestures } from "./drawing-gestures.js";
+import { createDrawingGestures, SLIP } from "./drawing-gestures.js";
+import { shapeContains } from "./read-overlay.js";
 import { createOutlineHandles } from "./outline-handles.js";
 import type { TileSourceDescriptor, AnnotationLike } from "@render/core";
 import type { DrawTool, MountSurface, SelectionId, FrameOverlay, MarkerStyle } from "./surface.js";
@@ -59,6 +60,9 @@ export interface MountOptions {
   onSize?: () => void;
   /** With `small`: the picture could not be opened after the mount had resolved. */
   onLost?: () => void;
+  /** The note whose number the host shows at this place, in client pixels. With a tool in the hand the numbers take no
+   *  press themselves, so that a drag can begin on one. */
+  numberAt?: (x: number, y: number) => SelectionId | null;
   /** Desktop-only (Tauri) native-fetch escape hatch — see NativeFetch. When present, a remote image is
    *  pulled to a same-origin `blob:` URL and a IIIF info.json is fetched + parsed natively, so a
    *  CORS-restricted / redirecting host still opens. Absent on web → the plain webview loader, unchanged. */
@@ -161,6 +165,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     // Late again: this is not what is selected now, so the host has selected another note, or one with no mark.
     if (id !== (annotator.getSelected()[0]?.id ?? null)) return;
     openUnreported = dropped;
+    // With a tool in the hand nobody chooses through the annotator: a press is ours (markAt). What it reports then is the
+    // shape that was just drawn, or that it let go of the note which the host opened.
+    if (drawing) return;
     if (id === null ? selectedHasNoMark || dropped : id === drawnId) return;
     selectedHasNoMark = false;
     selectedHaloId = id;
@@ -178,9 +185,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   annotator.on("createAnnotation", (drawnAs: W3CImageAnnotation) => {
     const a = onPicture(drawnAs);
     const id = (a as { id?: string } | null)?.id ?? (drawnAs as { id?: string }).id;
-    const decision = guard.onCreate(id, a === null || isDegenerateSelectorValue(selectorValue(a)));
+    const decision = guard.onCreate(id, a === null || isSlip(a) || isDegenerateSelectorValue(selectorValue(a)));
     if (decision === "remove" || a === null) {
-      console.warn("[@render/mount] removed degenerate draw (empty/NaN geometry)", drawnAs);
+      console.warn("[@render/mount] removed degenerate draw (empty/NaN geometry, or a slip of the hand)", drawnAs);
       if (id !== undefined) annotator.removeAnnotation(id);
       return;
     }
@@ -206,6 +213,28 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     if (guard.onDelete(id) === "swallow") return; // the echo of our own degenerate-draw removal
     if (id !== undefined) for (const l of deleteL) l(id);
   });
+
+  const shapeOf = (a: unknown) => { const selector = selectorOf(a as AnnotationLike); return selector && overlayShapeFor(selector); };
+  const isSlip = (a: W3CImageAnnotation): boolean => {
+    const shape = shapeOf(a);
+    if (shape?.kind !== "rect") return false;
+    const at = (x: number, y: number) => viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(x, y));
+    const { x, y, w, h } = shape.box, from = at(x, y), to = at(x + w, y + h);
+    return Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) < SLIP;
+  };
+  /** The mark at a place on the screen. The smallest one wins, as without a tool. */
+  function markAt(clientX: number, clientY: number): SelectionId | null {
+    const box = viewer.element.getBoundingClientRect();
+    const at = viewer.viewport.viewerElementToImageCoordinates(new OpenSeadragon.Point(clientX - box.left, clientY - box.top));
+    let hit: { id: SelectionId; area: number } | null = null;
+    for (const a of annotations()) {
+      const shape = shapeOf(a);
+      if (!shape || !a.id || !shapeContains(shape, at, 0)) continue;
+      const { w, h } = overlayBBox(shape);
+      if (!hit || w * h < hit.area) hit = { id: a.id, area: w * h };
+    }
+    return hit?.id ?? null;
+  }
 
   /** What was drawn, without what is beside the picture. Null: all of it is. */
   function onPicture(a: W3CImageAnnotation): W3CImageAnnotation | null {
@@ -247,7 +276,11 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   let selectedHaloId: SelectionId | null = null;
   // The corners of the open note's outline can be moved and so can all of it (outline-handles.ts).
   let editable = false, drawing = false, tool: DrawTool = "rectangle";
-  const gestures = createDrawingGestures(viewer, () => annotator.cancelDrawing());
+  const gestures = createDrawingGestures(viewer, {
+    cancelDrawing: () => annotator.cancelDrawing(),
+    movesPicture: (on) => annotator.setDrawingEnabled(!on && drawing),
+    press: (x, y) => { const id = opts.numberAt?.(x, y) ?? markAt(x, y); if (id !== null) for (const l of selectL) l(id); },
+  });
   const handles = createOutlineHandles({
     element: viewer.canvas as HTMLElement,
     toScreen: (x, y) => viewer.viewport.imageToViewerElementCoordinates(new OpenSeadragon.Point(x, y)),
@@ -260,7 +293,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   });
   /** The ring round the open note, and the handles on its corners. */
   const paintHalo = (id: SelectionId | null): void => {
-    handles.show(editable && !drawing && id !== null ? annotations().find((a) => a.id === id) ?? null : null);
+    // With a tool in the hand the corners stay, because they can be seen. The line would catch a drag that begins at it.
+    handles.show(editable && id !== null ? annotations().find((a) => a.id === id) ?? null : null, !drawing);
     if (id === null) { halo.hide(); return; }
     // A whole-object note has no region geometry — showFor clears and returns false, leaving the
     // object FRAME as that note's indicator (frame-overlay.ts). Correct, not a miss.

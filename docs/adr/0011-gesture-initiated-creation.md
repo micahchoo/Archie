@@ -1,4 +1,4 @@
-# ADR-0011: Annotation creation is gesture-initiated; no persistent draw-tool mode
+# ADR-0011: Annotation creation is gesture-initiated; a tool that is taken stays in the hand
 
 ## Status
 
@@ -6,6 +6,25 @@ Accepted (2026-05-29). Supersedes the "3-Action Routing" and "Header (Tools)" cl
 `.interface-design/system.md` (the persistent Select | Rect | Polygon palette). Builds on
 ADR-0006 (edit-at-locus) and ADR-0005 (narrative section model). Decided via `/grill-with-docs`
 (seeds `Archie-6d65`).
+
+**Amended 2026-12-28: point 2 no longer holds for new notes.** A tool that is taken stays in the hand, over notes and
+items. A first author took Box once, then drew, typed and went to the next item, ten times: 1 note was made and 9 were
+missed, because the tool had disarmed itself and the drag moved the picture.
+
+- It leaves the hand with Esc, a second press, the other tool, or another page. While a person writes, Esc closes the
+  note first.
+- The cost that this ADR names, a mode that is forgotten, is met by what can be seen: the pressed button, the ring round
+  the picture, the crosshair, and "Esc to stop". The rest of the row stays, so "New notes go to" can be read and changed.
+- The picture still moves: with the wheel, two fingers, − and +, and a drag with Space held. A click without a drag
+  opens the note under it. A box smaller than 8 px both ways is a slip, and makes no note.
+- The corners of the new note can be moved at once. Its line can not, until the tool is put away: a box that begins on
+  the edge of the last one would move that one.
+- **Draw it again** and **Place on image** are for one note, and still disarm themselves.
+- Without a tool, point 1 holds as before.
+
+Prior art: Zotero keeps its annotation tools in the hand (since 7.0.10 as a setting for note, text and image), and puts
+them away with Esc or a second press. Label Studio has it as settings, "Keep selected tool" and "Keep label selected
+after creating a region". Tropy moves the picture while a key is held.
 
 ## Context
 

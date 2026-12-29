@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { drawBox } from "./draw-box.js";
+import { drawBox, takeBox } from "./draw-box.js";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
 import { outputFolder } from "./output-folder.js";
@@ -15,7 +15,7 @@ const zoom = (page: Page) => page.locator(".mark-tools .zoom");
 
 /** Draw a small box, and give its middle. */
 async function draw(page: Page): Promise<{ x: number; y: number }> {
-  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await takeBox(page);
   const plate = (await page.locator(".canvas-plate").boundingBox())!;
   const from = [plate.x + plate.width * 0.45, plate.y + plate.height * 0.4] as const;
   const to = [from[0] + 50, from[1] + 50] as const;

@@ -1408,9 +1408,8 @@
   // stays null so the note's inspector card expands to the "needs review" gate (below) instead of a form
   // that would throw on its first write — resolve in MergeReview first, then it opens normally.
   $effect(() => { if (vs.selected !== null) vs.editing = model.conflictedNoteIds.has(vs.selected) ? null : vs.selected; });
-  // ADR-0011: creation is gesture-initiated, not a sticky tool mode. Selection is ambient (the canvas
-  // resting state). `creating` is the transient armed state for a NEW NOTE — null = not drawing; a chosen
-  // shape = "draw the next region, then disarm". No persistent Select|Rect|Polygon palette anymore.
+  // ADR-0011, as amended: without a tool, a press on the picture chooses a note. A tool that is taken (`creating`) stays
+  // in the hand over notes and items, until Esc, a second press, the other tool, or another page.
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from the canvas (Canvas.svelte's
   // onzoom, itself MountSurface.getZoomRatio — the ratio zoomBand bands). Defaults to 1 (home/fit) so
   // the tool strip reads "1×" before the canvas has mounted, matching the eventual at-rest value.
@@ -1427,7 +1426,10 @@
   let pendingNotes = $state<PendingNote[]>([]);
   let pendingNotesLoadGeneration = 0;
   let placingPendingId = $state<string | null>(null);
-  const drawArmed = $derived(vs.creating !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
+  // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
+  const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
+  const inHand = $derived(isAvCurrent ? null : vs.creating); // a recording has no use for it: it waits for the next picture
+  const drawArmed = $derived(inHand !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
   let canvasWaiting = $state(false); // for the picture: nothing can be drawn on it yet
   const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // a placement always draws a box
   // P-2 (archie-ux Q-2): reading DISPLAY state — visible SET + active pen, never conflated.
@@ -1443,8 +1445,6 @@
   let editingObjectId = $state<string | null>(null);
   let editingIds = $state.raw<string[]>([]); // what the overview showed when the drawer opened: its next and previous
   const editingObject = $derived(vs.currentExhibit?.objects.find((o) => o.id === editingObjectId) ?? null);
-  // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
-  const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
   $effect(() => { if (vs.view === "editor" && isAvCurrent) AvEditorLazy.preload(); });
   // Map objects (geo-annotation): a tileSource descriptor mounts a slippy-map basemap on the same OSD
   // Canvas. The pin tool + lng/lat readout are gated on this.
@@ -1734,7 +1734,7 @@
    *  raises a keyboard, which would cover an image; a recording has nothing to cover. */
   async function writeNote(id: string, finger = false) {
     vs.selected = id;
-    vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
+    if (vs.redrawing !== null) vs.creating = null; // that was for one note. A tool for new notes stays in the hand (ADR-0011)
     if (EditorParts.current) flushSync(); // a phone shows its keyboard only during the press
     else {
       await EditorParts.ready(); // the form to focus is in it
@@ -1764,6 +1764,11 @@
   function chooseNote(id: string | null) {
     if (id === null || id === vs.selected || id === vs.editing) vs.selected = id;
     else void writeNote(id);
+  }
+  function takeTool(tool: DrawTool | null, typing = false) {
+    if (!mayWrite(typing)) return;
+    if (placingPendingId) cancelPlacing(); // one thing at a time
+    vs.creating = tool;
   }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
@@ -2064,7 +2069,8 @@
     // first): disarm a new-note gesture → pending placement → SELECTION → select-mode →
     // the page that led here → library.
     if (matches(e, "Esc")) {
-      if (vs.creating) { e.preventDefault(); vs.creating = null; return; } // disarm a new-note gesture first
+      const writes = model.sel && !redrawn && typingInField(e); // from the text of a note, the note closes first
+      if (inHand && !writes) { e.preventDefault(); vs.creating = null; return; }
       if (placingPendingId) { e.preventDefault(); cancelPlacing(); return; } // disarm a pending-note placement
       if (model.sel) { e.preventDefault(); leaveNote(); return; }
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
@@ -2076,6 +2082,9 @@
     }
     // Image-canvas shortcuts — bare letters, so skip while typing / on AV.
     if (typingInField(e) || inWord(e) || vs.view !== "editor" || isAvCurrent) return;
+    for (const [key, tool] of [["B", "rectangle"], ["O", "polygon"]] as const) {
+      if (matches(e, key) && !e.repeat) { e.preventDefault(); takeTool(tool, true); return; }
+    }
     if (matches(e, "⌫") && vs.editing) { e.preventDefault(); ondelete(vs.editing); }
     else if (matches(e, "[")) { e.preventDefault(); stepObject(-1); }
     else if (matches(e, "]")) { e.preventDefault(); stepObject(1); }
@@ -2684,21 +2693,21 @@
       ondragover={(e) => { e.preventDefault(); dragOver = true; }}
       ondragleave={(e) => { if (e.target === e.currentTarget) dragOver = false; }}
     >
-      <!-- ADR-0011: no tool is in the hand until it is taken. The row stands above the picture, never over it (Archie-a9fc). -->
+      <!-- ADR-0011: no tool is in the hand until it is taken, and then it stays. The row stands above the picture, never over it (Archie-a9fc). -->
       {#if vs.current && !isAvCurrent}
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
-          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
-            ontool={(tool) => { if (mayWrite()) vs.creating = tool; }} onwhole={createWholeObjectNote} onzoomin={() => canvas?.zoomIn()} onzoomout={() => canvas?.zoomOut()} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
+          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={inHand} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
+            ontool={takeTool} onwhole={createWholeObjectNote} onzoomin={() => canvas?.zoomIn()} onzoomout={() => canvas?.zoomOut()} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
             {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
         {:else}
           <div class="tools-place"></div>
         {/if}
       {/if}
-      <!-- What came of an act: ABSENT when there is nothing to say, or while a tool is in the hand, because it moves
+      <!-- What came of an act: ABSENT when there is nothing to say, or while a note gets another place, because it moves
            the picture. Below the tools: above them it moved a tool between press and release, and the click was lost. -->
-      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || needsLook)}
+      {#if !redrawn && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || needsLook)}
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
           {@render exhibitUndo()}
           {#if ingestActivity?.kind === "running"}
@@ -2752,7 +2761,7 @@
     <ResizeDivider side="right" label="panel" min={300} max={620} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />
     <aside class="panel" style:--panel-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="This item and its notes">
       {#if EditorParts.current}
-        <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
+        <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} placingNote={redrawn !== undefined || placingPendingId !== null} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
           name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
           onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}

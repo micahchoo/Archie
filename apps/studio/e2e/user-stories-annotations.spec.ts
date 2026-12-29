@@ -81,7 +81,7 @@ test('with a finger an outline is drawn from corner to corner, and the row of to
   const page = await context.newPage();
   await openLocalArticle(page);
   await page.getByRole('button', { name: 'Outline', exact: true }).tap();
-  await expect(page.locator('.mark-tools')).toContainText('Drag from corner to corner. To finish, end on the first one.');
+  await expect(page.locator('.mark-tools')).toContainText('Drag corner to corner, back to the first.');
   const box = (await page.locator('.canvas-plate').first().boundingBox())!;
   const cdp = await context.newCDPSession(page);
   const send = (type: string, at?: readonly [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at ? [{ x: box.x + box.width * at[0], y: box.y + box.height * at[1] }] : [] });
@@ -130,7 +130,7 @@ test('a cancelled redraw lets go of the note, and a redraw that changes shape do
   };
 
   await box.click();
-  await expect(strip).toContainText('new note');
+  await expect(strip).toContainText('each note');
   await draw(.16);
   await write('Finished work');
   const finished = await placeOf('Finished work');
@@ -176,7 +176,7 @@ test('a draw makes a new note when the note to redraw is deleted first', async (
   await expect(page.locator('.mark-tools')).toContainText('“Untitled note”');
   await page.keyboard.press('Backspace');
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('.mark-tools')).toContainText('for your new note');
+  await expect(page.locator('.mark-tools')).toContainText('for each note');
   await draw(.5);
   await expect(rows).toHaveCount(1);
 });
