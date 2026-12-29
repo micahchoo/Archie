@@ -81,6 +81,8 @@ export function createExhibitMessages(onScreen: () => string | null) {
         if (entry.notes.some((n) => n.stands?.() === false)) entry.notes = entry.notes.filter((n) => n.stands?.() !== false);
       }
     },
+    /** This exhibit has another address now. */
+    move(from: string, to: string): void { if (entries[from]) { entries[to] = entries[from]; delete entries[from]; } },
     /** This exhibit is gone, or, without a name, all of them. */
     forget(slug?: string): void { if (slug === undefined) entries = {}; else delete entries[slug]; },
   };

@@ -87,6 +87,7 @@
     onbulkrights,
     onbulkdetails,
     onhide,
+    onmoveitems,
     onvisible,
     safety,
     actions,
@@ -155,6 +156,8 @@
     onbulkdetails?: (patches: DetailsPatches, said?: string) => boolean | void;
     /** Hide these items from visitors, or show them again. */
     onhide: (ids: string[], hide: boolean) => void;
+    /** Ask where the selected items go. */
+    onmoveitems?: (() => void) | undefined;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -447,6 +450,7 @@
   /** What is done to many items less often than a tag. */
   const moreActs = $derived<MenuAct[]>([
     { label: "Rights…", run: () => (bulkRightsOpen = true), disabled: !canWrite },
+    ...(onmoveitems ? [{ label: "Move to…", run: onmoveitems, disabled: !canWrite }] : []),
     ...(selected.every((o) => o.hidden) ? [] : [{ label: HIDE, run: () => hide(true), disabled: !canWrite }]),
     ...(selected.some((o) => o.hidden) ? [{ label: SHOW, run: () => hide(false), disabled: !canWrite }] : []),
   ]);

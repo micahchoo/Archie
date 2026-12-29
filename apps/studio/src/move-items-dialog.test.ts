@@ -6,7 +6,7 @@ import type { ExhibitMeta } from "./store.js";
 const exhibit = (slug: string, title: string, more: Partial<ExhibitMeta> = {}) => ({ id: `ex-${slug}`, slug, title, objects: [], ...more }) as ExhibitMeta;
 const letters = exhibit("letters", "Letters", { sections: [{ id: "s", title: "Dawn", objectId: "a" }] });
 const at = (slug: string, ...ids: string[]) => ids.map((objectId) => ({ slug, objectId }));
-const dialog = (items: ReturnType<typeof at>, exhibits: ExhibitMeta[]) => render(MoveItemsDialog, { props: { items, exhibits, onmove: async () => null, onclose: () => {} } }).body;
+const dialog = (items: ReturnType<typeof at>, exhibits: ExhibitMeta[], published = false) => render(MoveItemsDialog, { props: { items, exhibits, published, onmove: async () => null, onclose: () => {} } }).body;
 const choices = (body: string) => [...body.matchAll(/<option[^>]*>([^<]*)/g)].map((m) => m[1]);
 
 it("offers the other exhibits by name, tells two of the same name apart, and does not offer the one the items are in", () => {
@@ -24,4 +24,9 @@ it("asks for a title at once when there is no other exhibit", () => {
   expect(body).not.toContain("<select");
   expect(body).toContain("Title of the new exhibit");
   expect(body).not.toContain("The section stays");
+});
+
+it("says before the act what the next publish removes from the website", () => {
+  expect(dialog(at("letters", "a"), [letters], true)).toContain("The next publish removes the old web addresses of these items from your website");
+  expect(dialog(at("letters", "a"), [letters])).toContain("If these items are on a website");
 });

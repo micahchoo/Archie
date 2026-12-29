@@ -12,7 +12,7 @@
   import AddressField from "./AddressField.svelte";
   import DetailsEditor from "./DetailsEditor.svelte";
 
-  let { slug, title, summary, rights, unlisted, itemCount, noteCount, sectionCount, readonly, readonlyWhy, edit, onremove, onback, safety, actions, banner, status, address, onaddress }: {
+  let { slug, title, summary, rights, unlisted, itemCount, noteCount, sectionCount, readonly, readonlyWhy, edit, onremove, onback, safety, actions, banner, status, base = "", onaddress }: {
     slug: string;
     title: string;
     summary: string;
@@ -32,8 +32,8 @@
     actions: Snippet;
     banner?: Snippet | undefined;
     status?: Snippet | undefined;
-    /** What the field "Address" needs beside the slug: see AddressField. Without `onaddress` there is no field. */
-    address?: { base: string; follows: boolean } | undefined;
+    /** Where the library is on the web, and the act of the field "Address": see AddressField. Without `onaddress` there is no field. */
+    base?: string;
     onaddress?: ((slug: string) => Promise<string | null>) | undefined;
   } = $props();
 
@@ -49,7 +49,7 @@
       ontitle={(title) => own({ title })} onsummary={(summary) => own({ summary })} onmetadata={(metadata) => own({ metadata })} onunlisted={(unlisted) => own({ unlisted })}
       onrights={(next) => own({ rights: next.rights, requiredStatement: next.requiredStatement })}
       onremove={readonly ? undefined : onremove}>
-      {#if address && onaddress}<AddressField {slug} {...address} {onaddress} />{/if}
+      {#if onaddress}<AddressField {slug} {title} {base} {onaddress} />{/if}
     </DetailsEditor>
   </main>
   <!-- At the foot, so that a line that comes does not move the field under the pointer. -->

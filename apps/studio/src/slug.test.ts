@@ -33,13 +33,15 @@ describe("an address that is not free", () => {
   });
 });
 
-it("About has the address with the whole web address and what a change does, once App gives it", () => {
+it("About has the address with the whole web address and what a change does, and offers the one of the title", () => {
   const nothing = () => {}, none = (() => {}) as never;
   const about = (more: object) => render(AboutPage, { props: { slug: "letters", title: "Letters", summary: "", rights: {}, unlisted: false, itemCount: 0, noteCount: 0, sectionCount: 0, readonly: false, edit: nothing, onremove: nothing, onback: nothing, safety: none, actions: none, ...more } }).body.replace(/<!--.*?-->/g, "");
   const onaddress = async () => null;
   expect(about({})).not.toContain("Address");
-  const known = about({ address: { base: "https://ada.github.io/mine/", follows: false }, onaddress });
+  const known = about({ base: "https://ada.github.io/mine/", onaddress });
   expect(known.replace(/<[^>]*>/g, "")).toContain("https://ada.github.io/mine/letters/");
-  expect(known).toContain("links to the old address stop working");
-  expect(about({ address: { base: "", follows: true }, onaddress })).toContain("The address follows the title until");
+  expect(known).not.toContain("stop working"); // nothing is about to change
+  expect(known).not.toContain("Use the title");
+  expect(about({ onaddress })).toContain("The web address will end with");
+  expect(about({ onaddress, title: "Post" })).toContain("Use the title: post");
 });
