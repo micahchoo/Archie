@@ -2,7 +2,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { test, expect, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
-import { openExport, openPlaces } from "./exhibit-pages.js";
+import { openExport, openPlaces, skipName } from "./exhibit-pages.js";
 
 // Publishing to GitHub from a browser, with a pasted token. GitHub is answered here: nothing reaches the
 // network, and the token is not a real one.
@@ -224,6 +224,61 @@ test("before the press, the form says when GitHub may stop the publish, and only
   await expect(limit).toHaveText(/^This publish sends about \d+ files\./); // nothing is there yet
   await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
   if (process.env.SHOT) await before.screenshot({ path: process.env.SHOT });
+});
+
+test("a form that is open while a picture is being added counts it when it is there", async ({ page }) => {
+  await page.addInitScript(() => {
+    const make = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = async function (...options) {
+      if (this.name.endsWith(".png")) await new Promise<void>((go) => { Object.assign(window, { store: go }); });
+      return make.apply(this, options);
+    };
+  });
+  await fakeGitHub(page);
+  await page.goto("/studio/#/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [{ name: "map.png", mimeType: "image/png", buffer: plainPng(600, 500) }]);
+  await page.getByRole("dialog").getByLabel(/title|name/i).first().fill("Slow Map");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await expectStored(page, "slow-map");
+  const dialog = await toGitHub(page);
+  await dialog.getByLabel("Address of the repository").fill("e2e-tester/rosettes");
+  const before = dialog.getByRole("region", { name: "When you press Publish" });
+  await expect(before).toContainText("0 items in 1 exhibit");
+  const release = setInterval(() => void page.evaluate(() => (window as { store?: () => void }).store?.()).catch(() => {}), 100); // each file of the picture
+  await expect(before).toContainText("1 item in 1 exhibit");
+  clearInterval(release);
+});
+
+test("a place is chosen also when an import ends just as the window opens", async ({ page }) => {
+  // The import measures the library at its end, and is still at it when the window comes and asks for the size.
+  await page.addInitScript(() => {
+    const held = window as unknown as { storing: boolean; measured?: () => void };
+    const { createWritable, getFile } = FileSystemFileHandle.prototype;
+    held.storing = true;
+    FileSystemFileHandle.prototype.createWritable = async function (...options) {
+      while (held.storing && this.name.endsWith(".png")) await new Promise((go) => setTimeout(go, 20));
+      return createWritable.apply(this, options);
+    };
+    FileSystemFileHandle.prototype.getFile = async function () {
+      if (!held.measured && /archive-inventory/.test(new Error().stack!)) await new Promise<void>((go) => { held.measured = go; });
+      return getFile.call(this);
+    };
+  });
+  let come = () => {}, asked = () => {};
+  const mayCome = new Promise<void>((go) => { come = go; }), opening = new Promise<void>((go) => { asked = go; });
+  await page.route("**/src/Publish.svelte", async (route) => { asked(); await mayCome; await route.continue(); });
+  await ownExhibit(page);
+  await page.locator(".publish-signal").click();
+  await opening; // an import that ends before Publish is opened measures nothing
+  await page.evaluate(() => { Object.assign(window, { storing: false }); });
+  await expect.poll(() => page.evaluate(() => "measured" in window), "the import measures").toBe(true);
+  come();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('[data-way="web"]').click();
+  await page.evaluate(() => (window as unknown as { measured: () => void }).measured());
+  await skipName(dialog, dialog.getByRole("heading", { name: "Where should your website be?" }));
+  await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
 });
 
 test("a file that stops the publish is named alone, with the reason at the button, and is forgotten once it is repaired", async ({ page }) => {

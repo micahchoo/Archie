@@ -2420,6 +2420,13 @@
   // Lazy publish flows (fflate + dompurify + GitHub publisher live behind this dynamic import). Created on
   // first publish / save-to-folder action, then cached — so none of that weight is in the startup bundle.
   let pub = $state<ReturnType<typeof import("./publish-flows.svelte.js").createPublishFlows> | null>(null);
+  // The Export and Publish windows measure the library when they open. What was still being added then is measured when it is there.
+  let wasImporting = false;
+  $effect(() => {
+    const importing = messages.importing;
+    if (wasImporting && !importing) untrack(() => { if (pub?.open) void pub.probeLibrary().catch((e) => console.error("Publish: archive probe failed", e)); });
+    wasImporting = importing;
+  });
   // Desktop "Publish to the web" seams (Task 13). `df` is the deploy-flows MODULE (sign-in / persist /
   // repo pre-flight / picker / Pages recheck — all token-in-only); `deploy` is the one-motion deploy over
   // the SAME site projection every sink uses (`pub.projectSiteFs`). Both load with the publish flows
