@@ -36,6 +36,7 @@
     suggestMapping,
     splitAt,
     suggestMatchColumn,
+    tagExamples,
     tagSeparatorsIn,
     targetLabel,
     type ImportObject,
@@ -44,6 +45,7 @@
     type PlannedUpdate,
     type TagSeparator,
   } from "./metadata-import.js";
+  import { buildLibraryTemplate, listed, planLibraryImport, type ImportExhibit } from "./library-import.js";
   import { NoTableError, tableFromFile, tableFromPaste, type Table } from "./table-source.js";
   import { triggerBlobDownload } from "./binding.js";
   import { setTargetAt, type MapperOption } from "./column-mapper.js";
@@ -53,16 +55,19 @@
     open,
     exhibit,
     others = [],
-    objects,
+    objects = [],
+    library,
     onapply,
     onclose,
   }: {
     open: boolean;
     /** The one that is updated. Its title and address also find its rows in a list of the whole archive. */
-    exhibit: { title: string; slug: string };
+    exhibit?: { title: string; slug: string };
     /** The other exhibits of the library, to see that a list is about one of them. */
     others?: readonly { title: string; slug: string }[];
-    objects: ImportObject[];
+    objects?: ImportObject[];
+    /** Instead of one exhibit: all own ones, for one list. Each update then has the `slug` of its exhibit. */
+    library?: readonly ImportExhibit[];
     /** The planned updates, each carrying a KEYED PARTIAL patch. The host forwards each to
      *  lib.patchObjects — it must NOT reconstruct anything from them
      *  (.claude/rules/metadata-rights-keyed-writebacks.md). */
@@ -161,16 +166,24 @@
   const fields = $derived(targets.map(parseFieldTargetValue));
   const tagSigns = $derived(table && tagSeparatorsIn(table.rows, fields));
   let chosenSign = $state<TagSeparator>(); // undefined: the person did not say it
-  const tagSeparator = $derived(tagSigns ? chosenSign ?? tagSigns.first : "");
-  const SIGNS: Record<TagSeparator, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
+  const signs = $derived<TagSeparator[]>(!tagSigns ? [] : [...(tagSigns.found.length > 1 ? [";," as const] : []), ...tagSigns.found, ""]);
+  const tagSeparator = $derived(tagSigns ? chosenSign ?? (tagSigns.found.length > 1 ? ";," : tagSigns.first) : "");
+  const SIGNS: Record<TagSeparator, string> = { ";,": "Semicolon, or comma where a cell has no semicolon", ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
 
-  const plan = $derived<MetadataImportPlan | null>(
-    table && planMetadataImport(table.rows, { targets: fields, matchColumn, matchKey, tagSeparator }, { objects, exhibit, others, above: table.above }),
-  );
+  const mapping = $derived({ targets: fields, matchColumn, matchKey, tagSeparator });
+  const all = $derived(table && library ? planLibraryImport(table.rows, mapping, { exhibits: library, above: table.above }) : null);
+  const plan = $derived<MetadataImportPlan | null>(all ?? (table && planMetadataImport(table.rows, mapping, { objects, ...(exhibit ? { exhibit } : {}), others, above: table.above })));
+  const exhibitsOf = (n: number) => (n === 1 ? "1 exhibit" : `${n} exhibits`);
+  const titleOf = (u: PlannedUpdate) => library?.find((e) => e.slug === u.slug)?.title;
   /** The first row that is used, shown beside each column so the curator maps against real values, not guesses. In a list of
    *  the whole archive the first row of all is about another exhibit. */
   const sample = $derived([...(plan?.chosen?.first ?? table?.rows[1] ?? [])]);
-  const tagExample = $derived((plan?.chosen && tagSeparatorsIn([header, sample], fields)?.example) || tagSigns?.example || "");
+  // The row that is shown above, when it has tags to divide.
+  const examples = $derived.by(() => {
+    const shown = tagSeparator === ";," || !plan?.chosen ? undefined : tagSeparatorsIn([header, sample], fields)?.example;
+    const own = shown === undefined && table ? tagExamples(table.rows, fields, tagSeparator) : [];
+    return own.length > 0 ? own : [shown ?? tagSigns?.example ?? ""];
+  });
   const rowsOf = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
   const chosenTogether = (column: string) => {
     const name = table?.rows[0]?.[matchColumn]?.trim() || `Column ${matchColumn + 1}`;
@@ -182,7 +195,7 @@
   // The items that lose something come first, because only the first few are shown.
   const preview = $derived([...losing, ...(plan?.updates.filter((u) => loses(u) === 0) ?? [])].slice(0, 5));
   let allTheSame = $state(false); // the person says that a list about another folder is right for this exhibit
-  const elsewhere = $derived(allTheSame ? undefined : plan?.elsewhere?.names.map((n) => `“${n}”`));
+  const elsewhere = $derived(allTheSame ? undefined : plan?.elsewhere && listed(plan.elsewhere.names));
   const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0 && !elsewhere);
   let importButton = $state<HTMLButtonElement>();
   async function useAllTheSame() {
@@ -192,8 +205,8 @@
   }
 
   function downloadTemplate() {
-    const csv = buildMetadataCsvTemplate(objects);
-    triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${exhibit.title || "exhibit"}-metadata.csv`, 60_000);
+    const csv = library ? buildLibraryTemplate(library) : buildMetadataCsvTemplate(objects);
+    triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${exhibit?.title || (library ? "library" : "exhibit")}-metadata.csv`, 60_000);
   }
 
   function importNow() {
@@ -217,7 +230,8 @@
   >
     <DialogHead id="metadata-import-title" title="Import metadata" {onclose} />
     {#if !table}<p class="lede">
-      Add titles, dates, creators and rights to the items in {exhibit.title} from a list that you have.
+      Add titles, dates, creators and rights to {exhibit ? `the items in ${exhibit.title}` : "the items of all your exhibits"} from a list that you have.
+      {#if library}A column with the name of the exhibit, or of its folder, tells pictures with the same file name apart.{/if}
       You say what each column means. Archie only changes the fields you point at, and nothing is written
       until you choose Import.
     </p>{/if}
@@ -246,10 +260,10 @@
       <div class="field">
         <span class="field-head">No list yet?</span>
         <button type="button" class="text-link" onclick={downloadTemplate}>
-          Download a starter spreadsheet for this exhibit
+          Download a starter spreadsheet for {library ? "all exhibits" : "this exhibit"}
         </button>
         <span class="note">
-          It already lists this exhibit's items with their ids, so filling it in and adding it back
+          It already lists {library ? "all your" : "this exhibit's"} items with their ids, so filling it in and adding it back
           matches every row exactly. Its columns are {METADATA_TEMPLATE_COLUMNS.join(", ")}.
           Several values stand in one cell, with | between them: harbour | boats.
         </span>
@@ -291,15 +305,17 @@
         targetAria={(h) => `Archie field for ${h}`}
       />
       {#if tagSigns}
-        {@const tags = splitAt(tagExample, tagSeparator)}
-        <div class="field">
+                <div class="field">
           <label class="control">
             <span class="field-head">Tags in one cell are separated by</span>
             <select value={tagSeparator} onchange={(e) => (chosenSign = e.currentTarget.value as TagSeparator)}>
-              {#each [...tagSigns.found, ""] as const as sign (sign)}<option value={sign}>{SIGNS[sign]}</option>{/each}
+              {#each signs as sign (sign)}<option value={sign}>{SIGNS[sign]}</option>{/each}
             </select>
           </label>
-          <span class="note">“{tagExample}” becomes {tags.length === 1 ? "one tag" : `${tags.length} tags`}.</span>
+          {#each examples as example (example)}
+            {@const n = splitAt(example, tagSeparator).length}
+            <span class="note">“{example}” becomes {n === 1 ? "one tag" : `${n} tags`}.</span>
+          {/each}
         </div>
       {/if}
     {/if}
@@ -311,19 +327,22 @@
           <p class="note">{plan.refusal}</p>
         {:else}
           <p class="spread">
-            {plan.updates.length} to update · {plan.unchanged} already match · {plan.skipped.length} skipped
+            {#if all}{plan.updates.length === 1 ? "1 item" : `${plan.updates.length} items`} in {exhibitsOf(all.changed)} {plan.updates.length === 1 ? "changes" : "change"}{:else}{plan.updates.length} to update{/if} · {plan.unchanged} already match · {plan.skipped.length} skipped
           </p>
-          {#if plan.chosen && plan.chosen.others > 0}<p class="note">{plan.chosen.others === 1 ? "1 other row is" : `${plan.chosen.others} other rows are`} {plan.chosen.value === undefined ? "from a folder that no item here has" : "for other exhibits"}.</p>{/if}
+          {#if all && all.strange.length > 0}
+            <p class="note">{rowsOf(plan.chosen!.others)} {plan.chosen!.others === 1 ? "is" : "are"} about {listed(all.strange)}, and no exhibit here has that name.</p>
+          {:else if plan.chosen && plan.chosen.others > 0}<p class="note">{plan.chosen.others === 1 ? "1 other row is" : `${plan.chosen.others} other rows are`} {plan.chosen.value === undefined ? "from a folder that no item here has" : "for other exhibits"}.</p>{/if}
+          {#if all && plan.updates.length > 0 && all.lacking.length > 0}<p class="note">{exhibitsOf(all.lacking.length)} {all.lacking.length === 1 ? "has" : "have"} no row in the list: {listed(all.lacking)}.</p>{/if}
           {#if preview.length > 0}
             <table class="preview">
               <thead>
                 <tr><th scope="col">Item</th><th scope="col">Field</th><th scope="col">Now</th><th scope="col">After</th></tr>
               </thead>
               <tbody>
-                {#each preview as u (u.objectId)}
+                {#each preview as u (`${u.slug}/${u.objectId}`)}
                   {#each u.changes as c, ci (ci)}
                     <tr>
-                      <th scope="row">{ci === 0 ? u.objectLabel : ""}</th>
+                      <th scope="row">{#if ci === 0}{u.objectLabel}{#if library}<span class="of">{titleOf(u)}</span>{/if}{/if}</th>
                       <td>{c.field}</td>
                       <td class="from" class:whole={c.removes}>{c.from ?? "—"}</td>
                       <td>{#if c.values}<span class="values">{#each c.values as v, vi (vi)}<span>{v}</span>{/each}</span>{:else}{c.to}{/if}{#if c.removes}<br /><strong>Removes {c.removes}</strong>{/if}</td>
@@ -354,7 +373,7 @@
 
     <div class="actions">
       <!-- Beside the button, because the preview can be below the edge of the window. -->
-      <p class="need" role="status">{#if elsewhere}This list is about {elsewhere.length > 3 ? `${elsewhere.slice(0, 2).join(", ")} and ${elsewhere.length - 2} more` : elsewhere.length > 1 ? `${elsewhere.slice(0, -1).join(", ")} and ${elsewhere.at(-1)}` : elsewhere[0]}, not “{exhibit.title}”. {:else}{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for “{exhibit.title}”. Add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}{/if}</p>
+      <p class="need" role="status">{#if elsewhere}This list is about {elsewhere}, {exhibit ? `not “${exhibit.title}”` : "and no exhibit here has that name"}. {:else}{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for {exhibit ? `“${exhibit.title}”` : "which exhibit"}. Add a column with the name of the exhibit{/if}. {/if}{#if all && all.unclear > 0}{all.unclear === 1 ? "1 row" : `${all.unclear} rows`} can mean more than one item{#if !all.chosen}: add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}{/if}</p>
       {#if elsewhere}<button type="button" class="btn btn-ghost" onclick={useAllTheSame}>Use these rows all the same</button>{/if}
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
       <button type="button" class="btn btn-primary" bind:this={importButton} disabled={!canImport} onclick={importNow}>
@@ -436,6 +455,7 @@
   .values { display: flex; flex-wrap: wrap; gap: 4px; }
   .values > span { padding: 0 6px; border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
   .need { flex: 1 1 14rem; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
+  .of { display: block; font-weight: 400; color: var(--ink-canvas-secondary); }
   .skipped {
     margin: 0;
     padding-left: 1.1rem;
