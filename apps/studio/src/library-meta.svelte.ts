@@ -7,7 +7,7 @@
 // binding seam stays on the App side — the store owns persistence, not binding state.
 import { openLibraryId } from "./open-library.js";
 import { saveLibraryMeta, type LibraryMeta, type ExhibitMeta, type ObjectMeta } from "./store";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, patchItemsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, type ExhibitMetaPatch, type ObjectMetaPatch } from "./library-meta-reducers";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, patchItemsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, orderExhibitsIn, type ExhibitMetaPatch, type ObjectMetaPatch } from "./library-meta-reducers";
 import { parkLibrary, unparkLibrary } from "./parked-library";
 import { enqueueSave, saveStatus } from "./save-queue.svelte";
 import { LIVE_CHANNEL } from "@render/core";
@@ -89,6 +89,8 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
     // instant); the library.json write coalesces across a burst of keystrokes.
     patchLibrary(fields: Partial<LibraryMeta>) { s.meta = patchLibraryIn(s.meta, fields); opts.onDirty?.({ kind: "library" }); schedulePersist(); },
     patchExhibit(slug: string, fields: Partial<ExhibitMeta>) { s.meta = patchExhibitIn(s.meta, slug, fields); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
+    /** The order of the exhibits, which visitors get. No exhibit changed, so none gets another date. */
+    orderExhibits(ids: readonly string[]) { s.meta = orderExhibitsIn(s.meta, ids); opts.onDirty?.({ kind: "library" }); schedulePersist(); signalLibraryChanged(); },
     /** From which versions of its history the sections of an exhibit are. The author changed nothing by it, so no copy is
      *  behind. `isEdit`: the history got words with it that a copy can lack. */
     markSections(slug: string, sectionsFrom: string[], isEdit = false) {

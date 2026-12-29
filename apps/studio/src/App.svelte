@@ -1224,6 +1224,21 @@
     });
   }
 
+  /** The same for the exhibits of the library: their order is what visitors get. */
+  function reorderExhibits(ids: string[], moved: { slug: string; message: string }) {
+    const before = lib.meta.exhibits.map((e) => ({ id: e.id }));
+    lib.orderExhibits(ids);
+    const isBack = () => { const now = lib.meta.exhibits; return inOrderOf(now, before).every((e, i) => e === now[i]); };
+    if (isBack()) return;
+    offerInLibrary({
+      message: () => (isBack() ? null : moved.message),
+      undo: () => {
+        lib.orderExhibits(before.map((e) => e.id));
+        focusOn(`[data-exhibit="${CSS.escape(moved.slug)}"]`);
+      },
+    });
+  }
+
   // --- Overview multi-select (SCALE-GALLERY Phase 2). Selection lives HERE, not in ExhibitOverview: bulk
   // delete rides App's removal path, ⌘A/Delete/Esc dispatch from onGlobalKey, and a future bulk-move is
   // library-scope — all need selection reachable above the one component. The math is the pure
@@ -2828,6 +2843,7 @@
     onmoveitems={(items) => (movingItems = items)}
     onlibrarydetails={(patches, said) => details.many(allItems, patches, said)}
     ondelete={(slugs) => (deletingSlugs = slugs)}
+    onreorder={reorderExhibits}
     loadnotes={(slugs) => loadLogs(false, slugs)}
     undoNote={libraryActs.message ? libraryUndo : undefined}
     undoTells={libraryActs.tells}

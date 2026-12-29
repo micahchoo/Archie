@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn } from "./library-meta-reducers.js";
+import { patchLibraryIn, patchExhibitIn, patchExhibitsIn, patchObjectsIn, appendObjectIn, addExhibitIn, removeExhibitsIn, removeObjectsIn, orderExhibitsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 
 // The pure reducers behind the library-meta store. Immutability + per-slug/per-object isolation are the
@@ -157,5 +157,19 @@ describe("library-meta reducers", () => {
   it("patchExhibitsIn returns the SAME meta ref when nothing is patched (no spurious write)", () => {
     const m = triMeta();
     expect(patchExhibitsIn(m, new Map())).toBe(m);
+  });
+});
+
+describe("orderExhibitsIn", () => {
+  const ids = (m: LibraryMeta) => m.exhibits.map((e) => e.id);
+  const of = (...all: string[]): LibraryMeta => ({ title: "Lib", exhibits: all.map((id) => ({ id, slug: id, title: id, objects: [] })) });
+  it("puts the named exhibits in this order, and each other one stays where it is", () => {
+    expect(ids(orderExhibitsIn(of("example", "a", "b", "c"), ["c", "a", "b"]))).toEqual(["example", "c", "a", "b"]);
+  });
+  it("leaves the exhibits as they are, and passes over one that is gone", () => {
+    const m = of("a", "b"), next = orderExhibitsIn(m, ["gone", "b", "a"]);
+    expect(ids(next)).toEqual(["b", "a"]);
+    expect(next.exhibits[1]).toBe(m.exhibits[0]);
+    expect(ids(m)).toEqual(["a", "b"]);
   });
 });

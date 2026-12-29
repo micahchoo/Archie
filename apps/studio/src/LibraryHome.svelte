@@ -17,7 +17,8 @@
   // whole library, and below them the ways to look at it.
   import type { ExhibitMeta } from "./store.js";
   import { type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
-  import { lazyComponent } from "./lazy.svelte.js";
+  import { lazyComponent, lazyPart } from "./lazy.svelte.js";
+  import { partOrNotice } from "./missing-part.svelte.js";
   import { patchWhereNone, type RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
   import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
@@ -107,6 +108,7 @@
     lack = $bindable("all"),
     undoTells = false,
     ondelete,
+    onreorder,
     undoNote,
     onopenobject,
     onopensection,
@@ -197,6 +199,8 @@
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
      *  not selectable (selectableSlugs), and their About page has no Delete. */
     ondelete: (slugs: string[]) => void;
+    /** Put the person's own exhibits in this order, by id, for visitors too. */
+    onreorder: (ids: string[], moved: { slug: string; message: string }) => void;
     /** What was just deleted or changed, with its Undo. */
     undoNote?: Snippet | undefined;
     /** It says what an Undo took back, and has no Undo itself. */
@@ -249,8 +253,8 @@
   let choosing = $state(false); // items of all exhibits (below)
   const sort = $derived(canArrange ? viewPrefs.librarySort : "library");
   /** The order when Select began, or when the person chose another. What an act changes would else go to the top of
-   *  "Recently changed", still selected and out of sight. */
-  const heldOrder = $derived.by(() => { const by = sort; return selectMode || choosing ? untrack(() => sortExhibits(exhibits, by).map((e) => e.slug)) : null; });
+   *  "Recently changed", still selected and out of sight. The library order moves only when the person moves something in it. */
+  const heldOrder = $derived.by(() => { const by = sort; return by !== "library" && (selectMode || choosing) ? untrack(() => sortExhibits(exhibits, by).map((e) => e.slug)) : null; });
   const sorted = $derived(heldOrder ? inOrderOf(exhibits, heldOrder) : sortExhibits(exhibits, sort));
   const view = $derived(!canArrange ? "comfortable" : viewPrefs.overviewMode === "list" ? "list" : viewPrefs.overviewDensity);
   const shelves = $derived(partitionExhibits(sorted, isTemplate));
@@ -505,6 +509,42 @@
     selection = r.selection;
     selAnchor = r.anchor;
   }
+  // --- Order. Visitors get the exhibits in the library order. A drag, a position for what is selected, and "Keep this
+  // order" beside a sort change it, as on the Items page. Omeka Classic orders the items of a collection by dragging too
+  // (https://omeka.org/classic/docs/Plugins/ItemOrder/), but on a page of its own, below the collection. ---
+  const reorderable = $derived(!readOnly && canArrange && sort === "library" && !hasQuery && exhibitsShown);
+  const orderOff = $derived(readOnlyWhy ?? (hasQuery ? "Clear the search first: it shows only some of your exhibits." : ""));
+  const SORTED_BY: Partial<Record<LibrarySort, string>> = { name: "their names", items: "their number of items" }; // the newest first is where the author works, not an order for visitors
+  let list = $state<HTMLElement>();
+  let sortSelect = $state<HTMLSelectElement>();
+  // What moves them is not in the start of Studio. When it does not load, the notice of App says so.
+  const orderPart = lazyPart(async () => {
+    const part = await partOrNotice(import("./exhibit-order.svelte.js"));
+    if (!part) throw new Error("the exhibits cannot be moved");
+    return part;
+  });
+  const order = $derived.by(() => {
+    const part = reorderable || selectMode || selectedCount > 0 ? orderPart.current : null;
+    return part && untrack(() => ({ ...part, moves: part.createExhibitOrder({
+      exhibits: () => ownExhibits, chosen: () => selection, nameOf: (slug) => nameOf(ownExhibits.find((e) => e.slug === slug)!),
+      list: () => list, across: () => view !== "list", top: () => bar?.bottom() ?? 0, onreorder,
+    }) }));
+  });
+  $effect(() => { const drag = order?.moves.drag; if (!reorderable) drag?.stop(); return drag?.stop; });
+  function moveSelection(place: number) {
+    const first = selectedExhibits[0];
+    order?.moves.moveChosen(place);
+    void tick().then(() => { if (first) document.querySelector(`[data-exhibit="${CSS.escape(first.slug)}"]`)?.scrollIntoView({ block: "center" }); });
+  }
+  function showLibraryOrder() { viewPrefs.setLibrarySort("library"); }
+  function keepThisOrder() {
+    const first = ownExhibits[0];
+    if (!first || orderOff) return;
+    onreorder(ownExhibits.map((e) => e.id), { slug: first.slug, message: `Visitors now get the exhibits in the order of ${SORTED_BY[sort]}.` });
+    showLibraryOrder();
+    sortSelect?.focus(); // the button that was pressed goes away
+  }
+
   function toggleSelectMode() { selectMode = !selectMode; if (!selectMode) clearLibrarySelection(); }
 
   // --- Items of all exhibits, for tags. While they are chosen only items are on the screen, and each search can add more. ---
@@ -615,13 +655,16 @@
 {#snippet tools()}
   {#if canArrange}
     <label class="sort-field">
-      <select value={viewPrefs.librarySort} onchange={setSort} aria-label="Sort exhibits">
+      <select value={viewPrefs.librarySort} bind:this={sortSelect} onchange={setSort} aria-label="Sort exhibits">
         <option value="library">Library order</option>
         <option value="recent">Recently changed</option>
         <option value="name">Name</option>
         <option value="items">Number of items</option>
       </select>
     </label>
+    {#if SORTED_BY[sort]}
+      <button type="button" class="keep" disabled={!!orderOff} title={orderOff || "Makes this the library order, which visitors get"} onclick={keepThisOrder}>Keep this order</button>
+    {/if}
     <ViewSelect label="View exhibits as" onview={showFromStart} />
   {/if}
   <!-- Multi-select entry (Phase 2, §9). Only where there is something selectable. A live selection also surfaces the
@@ -722,11 +765,13 @@
       ...(freshness[ex.slug] ? [freshness[ex.slug]] : []),
       ...(ex.unlisted ? ["Hidden from gallery"] : []),
     ]}
-    <li>
+    <li data-row={ex.id} class:dragging={order?.moves.drag.now?.id === ex.id}>
       <!-- In select-mode a selectable card is a TOGGLE (aria-pressed reflects it); a template is inert
            there and off-mode it opens the exhibit (onCardClick routes both). -->
       <button class="card" class:selected data-exhibit={ex.slug}
         aria-pressed={selectMode && canSelect ? selected : undefined}
+        onpointerdown={(e) => { if (reorderable && canSelect && e.pointerType !== "touch") order?.moves.drag.down(e, ex.id); }}
+        ondragstart={(e) => e.preventDefault()}
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
         <span class="cover">{#if cover}<GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" />{/if}</span>
@@ -765,6 +810,7 @@
        `selectable` is the on-screen, non-template set. -->
   {#if exhibitsShown && ((selectMode && selectable.length > 0) || selectedCount > 0)}
     <SelectionBar label="Exhibit selection" count={selectedCount} all={selectable.length} allChosen={false} onall={selectAllInView} onclear={clearLibrarySelection}>
+      {#if canArrange && order}<order.PositionForm count={ownExhibits.length} off={orderOff} onshoworder={sort !== "library" && !orderOff ? showLibraryOrder : undefined} onmove={moveSelection} />{/if}
       <!-- Bulk rights edit (Phase 2, §9 / Archie-d2cc): license + credit only (title/description stay per-exhibit). -->
       <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Rights…</button>
       <!-- App asks before it deletes, in a dialog: never a second click on this spot. -->
@@ -821,9 +867,11 @@
       </p>
     {/if}
   {/if}
-  <ul class="grid {view}">
+  <ul class="grid {view}" bind:this={list}>
     {#each hasQuery ? shownExhibits : ownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
   </ul>
+  {#if reorderable}<p class="aside order-hint">Visitors get your exhibits in this order. Drag one to move it, or select it and give its position.</p>
+  {:else if canArrange && !hasQuery && !readOnly}<p class="aside order-hint">Visitors get your exhibits in the library order. <button type="button" class="text-link" onclick={() => { showLibraryOrder(); sortSelect?.focus(); showFromStart(); }}>Show the library order</button></p>{/if}
 {:else if ownExhibits.length > 0 && !hasQuery}
   <GalleryWall images={wallImages} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={onlibrarydetails && chooseItem} />
 {/if}
@@ -876,6 +924,7 @@
     {/if}
   {/if}
 
+  {#if order}<order.OrderMark drag={order.moves.drag.now} place={order.moves.place} />{/if}
   <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
   {#snippet importedNote()}
     {#if imported}<UndoNote message={imported.message} onundo={imported.slugs.length > 0 ? undoImported : undefined} ondismiss={() => (imported = null)} />{/if}
@@ -965,6 +1014,9 @@
   .all-found { display: block; margin: var(--space-5) 0 0; min-height: 2rem; padding: 0 var(--space-3); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .all-found:hover { background: var(--surface-canvas-overlay); }
   .aside:not(:empty) { margin-top: var(--space-6); }
+
+  .dragging { opacity: 0.4; }
+  .order-hint { margin-top: var(--space-6); }
 
   .examples { margin: var(--space-10) 0 0; }
   .examples-head { padding: 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); background: none; border: 0; }

@@ -48,7 +48,7 @@ export function partitionExhibits<T extends { slug: string }>(
 export interface LibraryPlace { top: number; slug: string; objectId?: string }
 
 /** The exhibits in the order the person chose to SEE. A view: the stored library order, which is also the
- *  published order, never changes. Exhibits that compare equal keep library order. */
+ *  published order, changes only when the person keeps this one. Exhibits that compare equal keep library order. */
 export function sortExhibits<T extends { title: string; changedAt?: string; objects: ReadonlyArray<unknown> }>(exhibits: ReadonlyArray<T>, sort: LibrarySort): ReadonlyArray<T> {
   if (sort === "recent") {
     const at = (e: T) => Date.parse(e.changedAt ?? "") || 0; // no date, or one that cannot be read, is the oldest

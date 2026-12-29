@@ -1,6 +1,7 @@
 // Pure reducers over LibraryMeta. Plain (no runes) so they're unit-testable headless; the rune store
 // (library-meta.svelte.ts) calls these and owns reactivity + persistence. Each returns a NEW object
 // graph (unmatched refs preserved) so Svelte `$derived`/props invalidate correctly.
+import { inOrderOf } from "./overview-selection.js";
 import type { LibraryMeta, ExhibitMeta, ObjectMeta } from "./store.js";
 
 /** The keys of `T` that are OPTIONAL (`?`) — i.e. the only fields safe to CLEAR. `{} extends Pick<T, K>`
@@ -82,6 +83,11 @@ export function appendObjectIn(meta: LibraryMeta, slug: string, obj: ObjectMeta)
 
 export function addExhibitIn(meta: LibraryMeta, ex: ExhibitMeta): LibraryMeta {
   return { ...meta, exhibits: [...meta.exhibits, ex] };
+}
+
+/** Put these exhibits in this order, by id. The others, such as the examples, keep their places. */
+export function orderExhibitsIn(meta: LibraryMeta, ids: readonly string[]): LibraryMeta {
+  return { ...meta, exhibits: inOrderOf(meta.exhibits, ids.map((id) => ({ id }))) };
 }
 
 /** Remove a SET of objects from one exhibit in one pass (bulk delete, Phase 2). Survivors keep their
