@@ -32,13 +32,12 @@
 //
 // NOT SILENT. Anything this module cannot scale exactly comes back with an `unscalable` reason
 // instead of being passed through with wrong coordinates — the caller reports it
-// (`PublishResult.unscaledSelectors`). `<path d="…">` is the honest instance: arc flags and
-// elliptical-arc radii do not survive a non-uniform scale by attribute rewriting, and a path is
-// outside the v1 shape vocabulary (`isV1Shape`, selector.ts:124) that the overlay renderers will
-// draw, so inventing a transform for it would be inventing behaviour for geometry nothing renders.
+// (`PublishResult.unscaledSelectors`). A `<path>` and a `transform` do not scale by attribute rewriting, so the copy has
+// the outline of the shape instead (outline.ts): the same lines that Studio and the reader show.
 
 import type { W3CSelector, W3CSpecificResource, W3CTarget } from "../wadm/types.js";
 import { XYWH_UNIT_RE } from "./mediafragment.js";
+import { shapeOf, svgOfOutline } from "./selector.js";
 
 /** The per-axis linear factor from AUTHORED (master) pixel space to SERVED pixel space.
  *  `sx = served.width / master.width`; both axes are carried separately because `fitWithin` rounds
@@ -157,13 +156,15 @@ function scaleAttr(attrs: string, name: string, factor: number): { attrs: string
 /**
  * Scale every coordinate in an SVG selector's markup.
  *
- * A `transform` attribute anywhere is refused outright: it re-parents the coordinate system, so
- * rewriting the attributes underneath it would be wrong in a way no test of the attributes alone
- * would catch. Same for `<path>` — see the header.
+ * A `<path>`, and a shape under a `transform`, come back as their outline — see the header.
  */
 export function scaleSvgSelectorValue(value: string, s: SelectorScale): ScaleOutcome<string> {
   if (isIdentityScale(s)) return { value };
-  if (/\btransform\s*=/.test(value)) return { value, unscalable: "SVG carries a transform — the coordinate system is not the image's" };
+  if (/\btransform\s*=|<path\b/i.test(value)) {
+    const outline = shapeOf(value), scaled = (p: { x: number; y: number }) => ({ x: p.x * s.sx, y: p.y * s.sy });
+    if (!outline) return { value, unscalable: "a <path> or a transform cannot be read" };
+    return { value: svgOfOutline({ ...outline, points: outline.points.map(scaled), ...(outline.parts ? { parts: outline.parts.map((part) => part.map(scaled)) } : {}) }) };
+  }
   const mean = Math.sqrt(s.sx * s.sy);
   let out = "";
   let last = 0;
@@ -172,10 +173,6 @@ export function scaleSvgSelectorValue(value: string, s: SelectorScale): ScaleOut
   for (const m of value.matchAll(ELEMENT_RE)) {
     const tag = m[1]!.toLowerCase();
     if (CONTAINER_TAGS.has(tag)) continue;
-    if (tag === "path") {
-      unscalable ??= "<path> geometry cannot be rescaled by attribute rewriting (arc flags/radii)";
-      break;
-    }
     const attrs = m[2]!;
     let nextAttrs: string | null = null;
     if (POINTS_TAGS.has(tag)) {

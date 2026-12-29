@@ -28,9 +28,8 @@
 // rather than compounding.
 //
 // STILL FENCED (see `unscaledSelectors` in the publish result, surfaced by `warnTier`): a selector
-// the scaler cannot move EXACTLY — an `<path>`, or any SVG carrying a `transform` — ships in the
-// authored pixel space and is reported per note. Neither is in the v1 shape vocabulary Archie
-// authors or draws (`isV1Shape`), so this is an imported-WADM edge, counted rather than silent.
+// the scaler cannot move (`<text>`, damaged numbers) ships in the authored pixel space and is reported per note.
+// Only imported notes can have one.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 //
 // AUDIO — assessed against the browser-compat data on 2026-07-27, not from memory, and the ticket's

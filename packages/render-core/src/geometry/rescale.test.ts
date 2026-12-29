@@ -150,15 +150,15 @@ describe("scaleSvgSelectorValue", () => {
       .toBe(`<svg><polygon points="4,4 8,4 6,8" /><rect x="40" y="40" width="4" height="4" /></svg>`);
   });
 
-  it("REPORTS a <path> rather than rewriting arc geometry it cannot scale", () => {
-    const v = `<svg><path d="M10 10 A 20 20 0 0 1 30 30 Z" /></svg>`;
+  it("REPORTS a <path> that is damaged", () => {
+    const v = `<svg><path d="M10 10 A 20 20 0 2 1 30 30 Z" /></svg>`;
     const r = scaleSvgSelectorValue(v, WEB);
     expect(r.value).toBe(v);
     expect(r.unscalable).toMatch(/path/);
   });
 
-  it("REPORTS a transform — it re-parents the coordinate system the attributes live in", () => {
-    const v = `<svg><g transform="translate(50,50)"><polygon points="10,10 20,10 15,20" /></g></svg>`;
+  it("REPORTS a transform that is damaged", () => {
+    const v = `<svg><g transform="translate(50px,50px)"><polygon points="10,10 20,10 15,20" /></g></svg>`;
     const r = scaleSvgSelectorValue(v, WEB);
     expect(r.value).toBe(v);
     expect(r.unscalable).toMatch(/transform/);
@@ -210,7 +210,7 @@ describe("scaleSelector / scaleTarget", () => {
   });
 
   it("refuses the WHOLE target when one of its selectors is unscalable — never half-scaled", () => {
-    const t = { type: "SpecificResource" as const, source: "s", selector: [rect, { type: "SvgSelector" as const, value: `<svg><path d="M0 0 L1 1" /></svg>` }] };
+    const t = { type: "SpecificResource" as const, source: "s", selector: [rect, { type: "SvgSelector" as const, value: `<svg><path d="M0 0 L1" /></svg>` }] };
     const r = scaleTarget(t, WEB);
     expect(r.value).toBe(t); // the rect did NOT come back scaled beside an unscaled path
     expect(r.unscalable).toMatch(/path/);

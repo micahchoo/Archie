@@ -1,6 +1,7 @@
 // One source-parameterized reader for the published exhibit tree (ADR-0010). Callers vary on two axes:
 // the byte SOURCE (JsonSource: fs walk or HTTP) and an optional note TRANSFORM (portable's blob rewrite).
 
+import { readyForShapes } from "../geometry/shapes-on-demand.js";
 import { objectsFromManifest, canvasIdMap, sectionsFromManifest, annotationsFromManifest } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
@@ -344,6 +345,8 @@ export async function readExhibitTree(src: JsonSource, slug: string, transform?:
       }),
     ),
   ]);
+
+  await readyForShapes([...Object.values(annotationsByObject), ...Object.values(readingAnnotationsByObject).flatMap((of) => Object.values(of))].flat());
 
   const title = manifest.label?.none?.[0] ?? slug;
   const summary = manifest.summary?.none?.[0];

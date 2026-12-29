@@ -27,16 +27,43 @@ export function parseFragmentXYWH(value: string): Box | null {
   return { x, y, w, h };
 }
 
-/** Extract polygon points from an SVG selector value. Null if degenerate (NaN / empty). */
-export function parsePolygonPoints(svg: string): Point[] | null {
-  const m = svg.match(/<polygon\b[^>]*\bpoints=(?:"([^"]*)"|'([^']*)')/);
-  const raw = m ? (m[1] ?? m[2] ?? "") : "";
-  if (raw.trim() === "" || /\bNaN\b/.test(raw)) return null;
-  const nums = raw.trim().split(/[\s,]+/).map(Number);
-  if (nums.length < 6 || nums.length % 2 !== 0 || nums.some((n) => !Number.isFinite(n))) return null;
-  const points: Point[] = [];
-  for (let i = 0; i < nums.length; i += 2) points.push({ x: nums[i]!, y: nums[i + 1]! });
-  return points;
+export interface Outline {
+  /** Round the shape. With `parts`: round one after the other, there and back between them, so that a hole is outside. */
+  points: Point[];
+  /** When there is more than one: a shape with a hole, or some shapes. */
+  parts?: Point[][];
+  /** A line, whose end does not go back to its start. */
+  isOpen?: true;
+}
+
+/** A box or one outline, written as Archie writes it. The drawing engine shows it where it is, and it can be edited. */
+export const isPlainShape = (selector: W3CSelector): boolean =>
+  selector.type === "FragmentSelector" || /^\s*(<svg\b[^>]*>\s*)?<polygon\b(?![^>]*\stransform\s*=)[^>]*>\s*(<\/polygon>\s*)?(<\/svg>\s*)?$/.test(selector.value);
+
+/** Null when it is degenerate (NaN, or fewer than three points). */
+function plainOutline(svg: string): Outline | null {
+  const m = svg.match(/\bpoints\s*=\s*(?:"([^"]*)"|'([^']*)')/), raw = (m?.[1] ?? m?.[2] ?? "").trim();
+  const nums = raw.split(/[\s,]+/).map(Number);
+  if (raw === "" || nums.length < 6 || nums.length % 2 !== 0 || nums.some((n) => !Number.isFinite(n))) return null;
+  return { points: Array.from({ length: nums.length / 2 }, (_, i) => ({ x: nums[2 * i]!, y: nums[2 * i + 1]! })) };
+}
+
+let readForeign: ((svg: string) => Outline | null) | undefined;
+/** Give the reader for shapes that Archie does not write (`outlineOf`). It is 2.5 KB, and few exhibits need it. */
+export const readShapesWith = (read: typeof readForeign): void => { readForeign = read; };
+
+/** The one reading of an SVG selector value: what is shown, framed, measured and turned to a place on a map comes from it. */
+export const shapeOf = (svg: string): Outline | null => (isPlainShape({ type: "SvgSelector", value: svg }) ? plainOutline(svg) : readForeign?.(svg) ?? null);
+
+/** The points round what an SVG selector value shows. Null if it cannot be read. */
+export const parsePolygonPoints = (svg: string): Point[] | null => shapeOf(svg)?.points ?? null;
+
+const at = (n: number) => String(Math.round(n * 100) / 100);
+/** The SVG selector that `shapeOf` reads as this outline, in the forms that the drawing engine reads. */
+export function svgOfOutline({ points, parts, isOpen }: Outline): string {
+  if (!parts && !isOpen) return `<svg><polygon points="${points.map((p) => `${at(p.x)},${at(p.y)}`).join(" ")}" /></svg>`;
+  const d = (parts ?? [points]).map((part) => `M ${part.map((p) => `${at(p.x)} ${at(p.y)}`).join(" L ")}${isOpen ? "" : " Z"}`).join(" ");
+  return `<svg><path ${parts ? 'fill-rule="evenodd" ' : ""}d="${d}" /></svg>`;
 }
 
 /** Axis-aligned bounding box of a point set. Null if empty. */
@@ -119,10 +146,4 @@ export function shapeLabel(selector: W3CSelector): ShapeLabel {
   if (v.includes("<path")) return "Path";
   if (v.includes("<line")) return "Line";
   return "SVG";
-}
-
-/** The v1 shape vocabulary is rect + polygon ONLY (Q-1). Ellipse/path are a v1.1 svgpath gate. */
-export function isV1Shape(selector: W3CSelector): boolean {
-  const label = shapeLabel(selector);
-  return label === "Rect" || label === "Polygon";
 }

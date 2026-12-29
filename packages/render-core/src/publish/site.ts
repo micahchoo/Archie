@@ -26,6 +26,8 @@ import { buildImageIndex } from "../iiif/image-index.js";
 import { toManifest, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, sectionName, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
 import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
+import type { AnnotationLike } from "../geometry/selector.js";
+import { readyForShapes } from "../geometry/shapes-on-demand.js";
 import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, type SelectorScale } from "../geometry/rescale.js";
 import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.js";
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
@@ -1061,6 +1063,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const embeds = new Map<string, HeadsEmbed>();
 
     const log = logsBySlug[exhibit.slug]!;
+    if (opts.scaleSelectors) await readyForShapes(log as readonly AnnotationLike[]);
     const citeBase = `${baseUrl}${exhibit.slug}/annotations/`;
     const historyBaseAbs = `${baseUrl}${exhibit.slug}/annotations/history/`;
     const objectIds = new Set<string>(exhibit.objects.map((o) => o.id));

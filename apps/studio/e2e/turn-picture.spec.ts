@@ -96,12 +96,39 @@ test("notes that other programs drew with a path or at an angle turn with the pi
   const shapes = { // each inside the red corner, 200 × 150
     outline: '<path d="M 40 40 L 120 40 L 120 90 Z" />',
     ellipse: '<path d="M60,80c0,-11 9,-20 20,-20c11,0 20,9 20,20c0,11 -9,20 -20,20c-11,0 -20,-9 -20,-20z" stroke="#00bfff"/>',
+    moved: '<g transform="translate(20 100)"><path transform="scale(2)" d="m10,5h20v15h-20z"/></g>',
     angle: '<rect x="110" y="40" width="60" height="30" transform="rotate(30 140 55)" />',
   };
   const items = Object.entries(shapes).map(([value, shape]) => ({ type: "Annotation", body: [{ type: "TextualBody", value }], target: { type: "SpecificResource", source: canvas, selector: { type: "SvgSelector", value: `<svg xmlns="http://www.w3.org/2000/svg">${shape}</svg>` } } }));
   await page.getByLabel("Add notes from a file", { exact: true }).setInputFiles({ name: "notes.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ type: "AnnotationPage", items })) });
-  await expect(page.getByText("Added 3 notes.")).toBeVisible();
+  await expect(page.getByText("Added 4 notes.")).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/shapes-before.png` });
+  // Each shape is where its file says, before the turn too: a press in its middle opens its note.
+  const middles: [string, [number, number]][] = [["ellipse", [66, 88]], ["moved", [60, 125]], ["angle", [150, 60]]];
+  for (const [name, middle] of middles) {
+    const [at] = await onScreen(page, [middle]);
+    await page.mouse.click(...at!);
+    await expect(page.getByRole("textbox", { name: /^(Note|Comment)/ }).first(), name).toHaveValue(name);
+    await page.keyboard.press("Escape");
+  }
+  // And to look at a note does not write its shape again.
+  expect(await page.evaluate(async (coreUrl) => {
+    const { loadLibraryMeta, openExhibitAnnotationsDir } = await import("/studio/src/store.ts" as string);
+    const { AnnotationSession } = await import(/* @vite-ignore */ coreUrl);
+    const exhibit = (await loadLibraryMeta()).exhibits.find((e: { slug: string }) => location.hash.includes(e.slug));
+    return (await AnnotationSession.load(await openExhibitAnnotationsDir(exhibit.slug), "x")).entries.map((r: { target: { selector: { value: string } } }) => r.target.selector.value);
+  }, CORE_URL)).toEqual(items.map((item) => item.target.selector.value));
+  // The reader has them in the same places, in the pixels of the picture.
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const marks = page.locator("[id^=archie-region-]");
+  await expect(marks).toHaveCount(4);
+  if (process.env.SHOT) { await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOT}/shapes-reader.png` }); }
+  const places = await marks.evaluateAll((all) => Object.fromEntries(all.map((el) => {
+    const b = (el as SVGGraphicsElement).getBBox(), [x, y] = el.getAttribute("transform")!.match(/-?[\d.]+/g)!.map(Number) as [number, number];
+    return [el.getAttribute("aria-label"), [x + b.x, y + b.y, b.width, b.height].map(Math.round)];
+  })));
+  expect(places).toEqual({ outline: [40, 40, 80, 50], ellipse: [60, 60, 40, 40], moved: [40, 110, 40, 30], angle: [107, 27, 67, 56] });
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Turn right" }).click();
   await expect(page.getByText("Turned “corners” to the right.")).toBeVisible();
   await page.waitForTimeout(500); // the picture comes to rest
@@ -123,5 +150,5 @@ test("notes that other programs drew with a path or at an angle turn with the pi
       return [n.body[0]!.value, [b.x, b.y, b.width, b.height].map(Math.round)];
     }));
   }, CORE_URL);
-  await expect.poll(boxes).toEqual({ outline: [210, 40, 50, 80], ellipse: [200, 60, 40, 40], angle: [217, 107, 56, 67] });
+  await expect.poll(boxes).toEqual({ outline: [210, 40, 50, 80], ellipse: [200, 60, 40, 40], moved: [160, 40, 30, 40], angle: [217, 107, 56, 67] });
 });

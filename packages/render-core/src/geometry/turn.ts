@@ -5,7 +5,8 @@
 // back, give the first numbers again. Nothing is rounded, except the noise that a computer adds to decimals.
 import type { W3CSelector, W3CSpecificResource, W3CTarget } from "../wadm/types.js";
 import { XYWH_UNIT_RE } from "./mediafragment.js";
-import { less, turnPath, turnTransform, type Point } from "./turn-path.js";
+import { attribute, less, type Pair as Point } from "./svg-grammar.js";
+import { turnPath, turnTransform } from "./turn-path.js";
 import { CONTAINER_TAGS, ELEMENT_RE, POINTS_TAGS, type ScaleOutcome } from "./rescale.js";
 
 /** 1 = clockwise (to the right), -1 = counter-clockwise. */
@@ -45,7 +46,6 @@ const SHAPES: Readonly<Record<string, { reads: readonly string[]; turned: Turned
   } },
 };
 
-const attribute = (name: string) => new RegExp(`((?:^|\\s)${name}\\s*=\\s*)(["'])(.*?)\\2`, "s");
 /** Give an attribute another value. Null when it is not there, or when `next` cannot read it. */
 function rewrite(attrs: string, name: string, next: (value: string) => string | null): string | null {
   const m = attrs.match(attribute(name)), value = m && next(m[3]!);

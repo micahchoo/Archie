@@ -1,12 +1,14 @@
 // overlayShapeFor — pure selector → geometry descriptor; applies the v1 vocabulary gate itself (rect/polygon only, else null).
 import { describe, it, expect } from "vitest";
 import type { W3CSelector } from "@render/core";
-import { selectorOf } from "@render/core";
-import { overlayShapeFor } from "./overlay-shape.js";
+import { outlineOf } from "@render/core/shapes";
+import { selectorOf, readShapesWith } from "@render/core";
+import { overlayShapeFor, forEngine } from "./overlay-shape.js";
 
 const rect = (value: string): W3CSelector => ({ type: "FragmentSelector", value });
 const poly = (value: string): W3CSelector => ({ type: "SvgSelector", value });
 
+readShapesWith(outlineOf);
 describe("overlayShapeFor — selector → geometry-only descriptor", () => {
   it("(a) xywh=pixel rect → rect box", () => {
     expect(overlayShapeFor(rect("xywh=pixel:100,50,200,80"))).toEqual({
@@ -41,8 +43,14 @@ describe("overlayShapeFor — selector → geometry-only descriptor", () => {
     expect(overlayShapeFor(poly("<svg><polygon points=''/></svg>"))).toBeNull();
   });
 
-  it("(f) non-rect/non-polygon (ellipse) → null (v1 vocab gate, selector.ts:124)", () => {
-    expect(overlayShapeFor(poly("<svg><ellipse cx='10' cy='10' rx='5' ry='5'/></svg>"))).toBeNull();
+  it("(f) a shape that cannot be read → null", () => {
+    expect(overlayShapeFor(poly("<svg><text x='10' y='10'>a</text></svg>"))).toBeNull();
+  });
+
+  it("the drawing engine gets the outline of a shape that other programs wrote, and other notes as they are", () => {
+    const path = { id: "n", body: [], target: { source: "c", selector: poly('<svg><path d="M10,60l0,-40l50,0l0,40z"/></svg>') } };
+    expect(forEngine(path)).toEqual({ ...path, target: { source: "c", selector: poly('<svg><polygon points="10,60 10,20 60,20 60,60" /></svg>') } });
+    for (const note of [{ id: "b", target: { source: "c", selector: poly('<svg><polygon points="1,2 3,4 5,1"></polygon></svg>') } }, { id: "w", target: "c" }, { id: "t", target: { source: "c", selector: poly("<svg><text>a</text></svg>") } }]) expect(forEngine(note)).toBe(note);
   });
 
   it("(g) selectorOf resolves an Annotorious array-wrapped target's [0] selector", () => {

@@ -6,7 +6,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { createReadOnlyOverlay } from "./read-overlay.js";
 import { fakeView } from "./fake-overlay-view.js";
-import type { W3CAnnotation } from "@render/core";
+import { readShapesWith, type W3CAnnotation } from "@render/core";
+import { outlineOf } from "@render/core/shapes";
+
+readShapesWith(outlineOf); // as when an exhibit with shapes of other programs is open
 
 // A hostile SvgSelector: a valid <polygon> PLUS injected <script>/<image onerror> payloads.
 const HOSTILE =

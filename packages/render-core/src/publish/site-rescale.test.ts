@@ -156,9 +156,20 @@ describe("publishLibrary — scaleSelectors (Archie-4b0a)", () => {
     ].sort());
   });
 
+  it("gives the outline of a path, in the smaller images' pixels", async () => {
+    const log = appendNew([], {
+      target: { type: "SpecificResource", source: canvas("o1"), selector: { type: "SvgSelector", value: `<svg><path d="m1000,500l500,0l0,250z" /></svg>` } },
+      lastEditor: alice, modifiedAt: "t", now: 1,
+    }).log;
+    const fs = new MemoryFilesystem();
+    const result = await publishLibrary(fs, library, () => log, { baseUrl: BASE, scaleSelectors });
+    expect(result.unscaledSelectors).toEqual([]);
+    expect(await selectorsOn(fsJsonSource(fs), "o1")).toEqual([`<svg><polygon points="400,200 600,200 600,300" /></svg>`]);
+  });
+
   it("REPORTS a selector it cannot scale instead of shipping master-space coordinates silently", async () => {
     const pathLog = appendNew([], {
-      target: { type: "SpecificResource", source: canvas("o1"), selector: { type: "SvgSelector", value: `<svg><path d="M10 10 L30 30 Z" /></svg>` } },
+      target: { type: "SpecificResource", source: canvas("o1"), selector: { type: "SvgSelector", value: `<svg><path d="M10 10 L30 Z" /></svg>` } },
       lastEditor: alice, modifiedAt: "t", now: 1,
     }).log;
     const fs = new MemoryFilesystem();
@@ -167,6 +178,6 @@ describe("publishLibrary — scaleSelectors (Archie-4b0a)", () => {
     expect(result.unscaledSelectors[0]!.objectId).toBe("o1");
     expect(result.unscaledSelectors[0]!.reason).toMatch(/path/);
     // and the value shipped UNCHANGED — an unscalable selector is wrong in a KNOWN way, not a mangled one
-    expect(await selectorsOn(fsJsonSource(fs), "o1")).toEqual([`<svg><path d="M10 10 L30 30 Z" /></svg>`]);
+    expect(await selectorsOn(fsJsonSource(fs), "o1")).toEqual([`<svg><path d="M10 10 L30 Z" /></svg>`]);
   });
 });

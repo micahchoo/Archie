@@ -7,7 +7,7 @@ import {
   selectorOf,
   isDegenerateSelectorValue,
   shapeLabel,
-  isV1Shape,
+  isPlainShape,
 } from "./selector.js";
 import type { W3CFragmentSelector, W3CSvgSelector } from "../wadm/types.js";
 
@@ -70,7 +70,7 @@ describe("isDegenerateSelectorValue (the rect+polygon safety guard, anvil annota
   });
 });
 
-describe("shapeLabel + isV1Shape (v1 vocab = rect + polygon only, Q-1 shape decision)", () => {
+describe("shapeLabel + isPlainShape", () => {
   it("labels the two v1 shapes", () => {
     expect(shapeLabel({ type: "FragmentSelector", value: "xywh=pixel:0,0,1,1" })).toBe("Rect");
     expect(shapeLabel({ type: "SvgSelector", value: "<polygon points='0,0 1,1 2,0'/>" })).toBe("Polygon");
@@ -79,10 +79,11 @@ describe("shapeLabel + isV1Shape (v1 vocab = rect + polygon only, Q-1 shape deci
     expect(shapeLabel({ type: "SvgSelector", value: "<ellipse cx='1' cy='1' rx='2' ry='2'/>" })).toBe("Ellipse");
     expect(shapeLabel({ type: "SvgSelector", value: "<path d='M0 0 L1 1'/>" })).toBe("Path");
   });
-  it("isV1Shape accepts only rect + polygon", () => {
-    expect(isV1Shape({ type: "FragmentSelector", value: "xywh=pixel:0,0,1,1" })).toBe(true);
-    expect(isV1Shape({ type: "SvgSelector", value: "<polygon points='0,0 1,1 2,0'/>" })).toBe(true);
-    expect(isV1Shape({ type: "SvgSelector", value: "<ellipse cx='1' cy='1' rx='2' ry='2'/>" })).toBe(false);
+  it("isPlainShape: a box, or one outline without a transform", () => {
+    const svg = (value: string) => isPlainShape({ type: "SvgSelector", value });
+    expect(isPlainShape({ type: "FragmentSelector", value: "xywh=pixel:0,0,1,1" })).toBe(true);
+    expect(["<polygon points='0,0 1,1 2,0'/>", '<svg xmlns="x"><polygon points="0,0 1,1 2,0"></polygon></svg>'].map(svg)).toEqual([true, true]);
+    expect(["<ellipse cx='1' cy='1' rx='2' ry='2'/>", "<svg><polygon transform='scale(2)' points='0,0 1,1 2,0'/></svg>", "<svg><g transform='scale(2)'><polygon points='0,0 1,1 2,0'/></g></svg>"].map(svg)).toEqual([false, false, false]);
   });
 });
 
