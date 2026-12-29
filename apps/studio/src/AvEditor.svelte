@@ -434,8 +434,8 @@
 
 <div class="av">
   {#if isVideo}
-    <div class="picture">
-      <div class="frame" class:capturing={isDragging} style:--ratio={ratio}>
+    <div class="picture" style:--ratio={ratio}>
+      <div class="frame" class:capturing={isDragging}>
         {#key attempt}
           <!-- svelte-ignore a11y_media_has_caption -->
           <!-- No native `controls`: the frame is draw-first, so the overlay owns the whole frame. Playback is the
@@ -512,6 +512,22 @@
   .picture { position: relative; flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
   .frame { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
   .frame video { display: block; width: 100%; height: 100%; }
+  /* On a phone the film comes first, as in the reader: over the full width, but never so high that its controls or the
+     notes below have no room. The item's page gives a recording the height that it asks for, and what is more scrolls.
+     The same screens as in App.svelte. */
+  @media (max-width: 559.98px), (max-width: 767.98px) and (orientation: portrait) {
+    :global(.canvas-plate) > .av > .picture { flex: none; height: min(100vw / var(--ratio), 0.35 * var(--seen-h, 100dvh)); }
+    :global(.canvas-plate):has(> .av) { height: auto; min-height: calc(0.45 * var(--seen-h, 100dvh)); max-height: calc(0.7 * var(--seen-h, 100dvh)); display: flex; }
+    :global(.canvas-plate) > .av { flex: 1; min-width: 0; height: auto; overflow-y: auto; }
+  }
+  @media (max-width: 559.98px) and (max-height: 560px) {
+    :global(.canvas-plate):has(> .av) { max-height: calc(0.5 * var(--seen-h, 100dvh)); } /* the keyboard is there: the words need room */
+  }
+  /* A phone on its side: the controls below Play wait under the edge. */
+  @media (min-width: 560px) and (max-height: 500px) and (orientation: landscape) {
+    :global(.canvas-plate) > .av { overflow-y: auto; }
+    :global(.canvas-plate) > .av > .picture { flex: 1 0 auto; height: 60%; }
+  }
   /* Draw-first: the overlay is always the draw surface (no native controls underneath to protect). */
   .frame-overlay { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
   .frame-overlay.draws { touch-action: none; }
