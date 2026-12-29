@@ -54,6 +54,10 @@ export function endLink(): void {
 /** While another tab saves the list, Chromium can say for a moment that it is not there. */
 const LOOK_AGAIN_MS = [50, 100, 150, 200];
 
+/** Its own copy is made before the first change, so nothing is lost when the change cannot end. */
+export const NO_SPACE = "This device has no space left, so Archie can't open your library now. Your library is safe. Free some space on this device, then reload. Do not clear the data of this site, because that deletes your library.";
+export const isFull = (e: unknown): boolean => (e as Error | null)?.name === "QuotaExceededError";
+
 /** A bundled example is stale when its media or its seed content changed. */
 const isStale = (d: ExhibitMeta, p: ExhibitMeta): boolean =>
   p.objects.length !== d.objects.length || p.objects[0]?.source !== d.objects[0]?.source
@@ -73,6 +77,7 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
     // Without the role: another tab took it in the middle. It runs the migration again; this one only reads.
     if (mayPersist()) {
       console.error("[migrate] object-id migration failed — refusing to boot the session", e);
+      if (isFull(e)) return NO_SPACE;
       return "Couldn't prepare your library for this version of Archie. Your work is safe and untouched — reload to try again. Your previous version is preserved either way (a pre-migration snapshot, or the retained desktop copy).";
     }
   }
