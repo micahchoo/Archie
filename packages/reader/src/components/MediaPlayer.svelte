@@ -63,7 +63,7 @@
 
 <svelte:window onkeydown={reader.keys(onkey)} />
 
-<div class="player" class:stacked={reader.stacked}>
+<div class="player" class:stacked={reader.stacked} class:steps={!!items}>
   <main>
     <!-- The name, the player and the map of the notes are one group. A film is a picture: its name is in the panel. -->
     {#if titled}<h1 dir="auto" use:arrive={arriving}>{object.label}</h1>{/if}
