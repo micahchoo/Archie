@@ -350,3 +350,32 @@ test("a normal close after a correction says nothing; an erased letter, Escape a
   await page.keyboard.press("Tab");
   await expect(status(page)).toHaveText("Saved · only in this browser");
 });
+
+// The section history can have a version after the one that library.json names, and the words that a start puts into
+// library.json can be newer still. So a later version alone does not say that they are old.
+test("the library cannot be stored, a section is left and written in again, and the tab crashes: the last words are there", async ({ page: first, context }) => {
+  let page = first;
+  await openLocalArticle(page);
+  await toNarrative(page);
+  const narrative = page.url();
+  await typeInto(passageOf(page, 1), "One.");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => file(page)).toBeNull(); // the library has it
+  await page.evaluate(() => {
+    const open = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...args) {
+      return this.name.startsWith("library") ? Promise.reject(new DOMException("full", "QuotaExceededError")) : open.apply(this, args);
+    };
+  });
+  await passageOf(page, 1).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Two.");
+  await page.keyboard.press("Tab"); // a version of the history
+  await passageOf(page, 1).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Three.");
+  await expect.poll(() => file(page)).toContain("Three.");
+  await crash(page);
+  page = await startAgain(context, narrative);
+  await expect(passageOf(page, 1)).toHaveText("One. Two. Three.");
+});
