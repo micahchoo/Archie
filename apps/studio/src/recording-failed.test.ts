@@ -13,6 +13,11 @@ it("on the desktop says that the file is still there and where it plays, and doe
   for (const source of [desktopFile, "/assets/film.mp4"]) expect(recordingFailed(true, source)).not.toMatch(/Add media|again/);
 });
 
+it("does not send somebody in the Flatpak to the Flatpak", () => {
+  const said = recordingFailed(true, "asset://localhost/%2Fhome%2Fada%2F.var%2Fapp%2Fdigital.compost.archie%2Fdata%2Ffilm.mp4");
+  expect(said).toMatch(/Archie in a web browser may play it\.$/);
+});
+
 it("does not say that a file is there when it was not found", () => {
   expect(recordingFailed(true, "/assets/film.mp4")).toMatch(/could not find/);
 });

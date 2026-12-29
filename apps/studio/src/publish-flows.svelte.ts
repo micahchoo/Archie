@@ -972,7 +972,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // publish advisories.
   // `opts` comes from the dialog's working-copy chooser: a custom file name (the OS dialog remains the
   // final arbiter) and/or a subset of exhibits; absent = the current name, the whole library.
-  const saveProjectZip = countsAsReader(async (kind: CopyKind, opts: ZipExportOpts = {}): Promise<{ saved: false } | { saved: true; name: string; result: SinkResult }> => {
+  const saveProjectZip = countsAsReader(async (kind: CopyKind, opts: ZipExportOpts = {}): Promise<{ saved: false } | { saved: true; name: string; at?: SavedAt; result: SinkResult }> => {
     const name = opts.name?.trim() || deps.currentZipName();
     if (supportsStreamingZipSave()) {
       const target = await openStreamingZipSave(name); // picker; null = dismissed. First: it needs the click
@@ -982,7 +982,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         if (originals === null || !(await largeFileOk(opts.slugs, originals))) { await target.abort(); return { saved: false }; }
         const result = await publishInto(target.fs, kind, opts.slugs, (run) => (originals ? carryOriginals(run) : {})); // writes straight to disk, media released as it goes
         await target.finish(); // central directory + close the handle
-        return { saved: true, name: target.name, result }; // target.name = what the picker actually chose
+        return { saved: true, name: target.name, ...(target.at ? { at: target.at } : {}), result }; // target.name = what the picker actually chose
       } catch (e) {
         await target.abort(); // discard the partial file (never throws)
         if ((e as Error)?.name === "AbortError") return { saved: false }; // handle revoked mid-write
@@ -996,6 +996,12 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const res = await saveZipToDisk(fs, name);
     return { saved: true, name: res.name, result };
   });
+  /** Report what the copy lacks, and say where it is. */
+  function told(zip: Awaited<ReturnType<typeof saveProjectZip>>): { at?: SavedAt } | null {
+    if (!zip.saved) return null;
+    report(zip.result);
+    return zip.at ? { at: zip.at } : {};
+  }
   // The binding store's folder writer (Save + autosave), always at full quality. Takes the Filesystem
   // seam directly (FSA or Tauri), so the caller owns capability selection (folder-backend). It leaves the
   // reader out: this is the author's working copy, and 959 KB per full write buys nothing there.
@@ -1346,19 +1352,15 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     downloadProjectZip,
     saveCopy,
     /** The Publish-dialog zip download (SCALE #1: streams in bounded memory wherever
-     *  `supportsStreamingZipSave()` is true). Returns whether a save
-     *  actually HAPPENED — done-download must not claim a save the user cancelled. */
-    async download(opts?: ZipExportOpts): Promise<boolean> {
-      const zip = await saveProjectZip(WHOLE_COPY, opts);
-      if (zip.saved) report(zip.result);
-      return zip.saved;
+     *  `supportsStreamingZipSave()` is true). Null: no save HAPPENED — done-download must not claim a save the user
+     *  cancelled. */
+    async download(opts?: ZipExportOpts): Promise<{ at?: SavedAt } | null> {
+      return told(await saveProjectZip(WHOLE_COPY, opts));
     },
     /** The zip for visitors: what a website has, in one file, for the reader on a page or behind a link (recipe 02).
-     *  Returns whether a save happened. */
-    async downloadForVisitors({ name, slugs }: Omit<ZipExportOpts, "originals"> = {}): Promise<boolean> {
-      const zip = await saveProjectZip(publicCopy(), { ...(name ? { name } : {}), ...(slugs ? { slugs } : {}) });
-      if (zip.saved) report(zip.result);
-      return zip.saved;
+     *  Returns as `download` does. */
+    async downloadForVisitors({ name, slugs }: Omit<ZipExportOpts, "originals"> = {}): Promise<{ at?: SavedAt } | null> {
+      return told(await saveProjectZip(publicCopy(), { ...(name ? { name } : {}), ...(slugs ? { slugs } : {}) }));
     },
     /** GH publish (onProgress reports upload/commit/Pages).
      *

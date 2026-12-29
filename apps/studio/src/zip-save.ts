@@ -3,7 +3,9 @@
 import type { Filesystem, ZipFilesystem } from "@render/core";
 import { triggerBlobDownload } from "./blob-download.js";
 import { canStage } from "./resident-store.js";
-import { isTauri, openTauriStreamingZipSave, saveTauriFile } from "./tauri-fs.js";
+import { isTauri, openTauriStreamingZipSave, savedAt, saveTauriFile, type SavedAt } from "./tauri-fs.js";
+
+export type { SavedAt };
 
 /**
  * Save a BagIt deposit bag (Archie-039e / Archie-c367). Deliberately NOT `saveZipToDisk`, which forces
@@ -25,12 +27,6 @@ export async function saveBagZip(bytes: Uint8Array, filename: string): Promise<s
   return name;
 }
 
-/** Where the person put a file. No `folder` when the system tells Archie only a stand-in for it. */
-export interface SavedAt { name: string; folder?: string }
-/** A Flatpak gets this path in place of the real one, when the file is where the app may not look by itself:
- *  https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Documents.html */
-const STAND_IN = /^\/run\/(?:user\/\d+|flatpak)\/doc\//;
-
 /** Save the self-contained export as ONE .html file (archie-linkability Q-3). Same mechanism as
  *  `saveBagZip`; a different type and extension because the artifact is a document the recipient opens
  *  directly, not an archive they feed to something. Null when the native dialog was dismissed. A browser
@@ -39,9 +35,7 @@ export async function downloadHtml(html: string, filename: string): Promise<{ at
   const name = filename.endsWith(".html") ? filename : `${filename}.html`;
   if (isTauri()) {
     const path = await saveTauriFile(name, new TextEncoder().encode(html), "Web page");
-    if (!path) return null;
-    const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-    return { at: { name: path.slice(cut + 1), ...(STAND_IN.test(path) ? {} : { folder: path.slice(0, cut) || "/" }) } };
+    return path ? { at: savedAt(path) } : null;
   }
   triggerBlobDownload(new Blob([html], { type: "text/html;charset=utf-8" }), name, 60_000);
   return {};
@@ -106,6 +100,8 @@ export interface StreamingZipTarget {
   fs: Filesystem;
   /** The chosen filename (`handle.name`). */
   name: string;
+  /** Where the file is. Absent: the browser gives it to its downloads, and does not say under which name. */
+  at?: SavedAt;
   /** Flush queued entries, write the central directory, close the disk handle. Call after publishing. */
   finish(): Promise<void>;
   /** Discard the partial file (on a publish failure). Never throws. */
@@ -246,6 +242,7 @@ export async function openStreamingZipSave(filename: string): Promise<StreamingZ
   return {
     fs,
     name: handle.name ?? name,
+    ...(handle.name ? { at: { name: handle.name } } : {}),
     finish: () => fs.finish(),
     // The primary publish failure surfaces to the caller; abort() failing is a SEPARATE secondary
     // failure (a stuck partial file) — log rather than mask the primary (tend Issue 4 posture).

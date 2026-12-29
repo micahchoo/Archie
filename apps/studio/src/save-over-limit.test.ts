@@ -74,7 +74,7 @@ it.each([["straight into the folder", ""], ["into a folder of its own inside it"
 
 const WAYS: [string, (f: ReturnType<typeof flows>, slugs?: string[]) => Promise<boolean>][] = [
   ["a save", (f, slugs) => f.downloadProjectZip(slugs && { slugs })],
-  ["a shared copy", (f, slugs) => f.download(slugs && { slugs })],
+  ["a shared copy", (f, slugs) => f.download(slugs && { slugs }).then((saved) => saved !== null)],
 ];
 it.each(WAYS)("%s over the limit asks once, before anything is written", async (_name, write) => {
   await hold(1.5);

@@ -246,6 +246,17 @@ describe("the file to read, as one .html", () => {
   });
 });
 
+it("a copy to work on and a file for visitors say where they really are", async () => {
+  vi.restoreAllMocks();
+  const flows = createPublishFlows(publishDeps(() => workingToLibrary(META())));
+  for (const save of [flows.download, flows.downloadForVisitors]) {
+    h.chosen = join(theirFolder, "many3.archie.zip");
+    expect(await save({ name: "many.archie.zip" })).toEqual({ at: { name: "many3.archie.zip", folder: theirFolder } });
+    h.chosen = null;
+    expect(await save({ name: "many.archie.zip" })).toBeNull();
+  }
+});
+
 it("opens an .archie.zip that lies in a folder", async () => {
   const zip = new ZipFilesystem();
   await publishLibrary(zip, workingToLibrary(META()), () => [], { baseUrl: "" });

@@ -74,8 +74,8 @@ const WAYS: [string, (flows: Flows, slugs: { slugs?: string[] }) => Promise<File
     return { ...await filesOf(ZipFilesystem.fromZip(new Uint8Array(Buffer.concat(parts)))), "library.html": { text: h.html.replace(/<script class="archie-library"[^>]*>[^<]*</g, "") } };
   }],
   ["the folder with the reader", async (flows, o) => { await flows.localPublishFolder(o); return filesOf(h.picked!); }],
-  ["the file for visitors", async (flows, o) => { expect(await flows.downloadForVisitors(o)).toBe(true); return filesOf(h.zip!); }],
-  ["the copy to work on", async (flows, o) => { expect(await flows.download(o)).toBe(true); return filesOf(h.zip!); }],
+  ["the file for visitors", async (flows, o) => { expect(await flows.downloadForVisitors(o)).not.toBeNull(); return filesOf(h.zip!); }],
+  ["the copy to work on", async (flows, o) => { expect(await flows.download(o)).not.toBeNull(); return filesOf(h.zip!); }],
   ["the deposit copy", async (flows, o) => { await flows.depositBag(o); return filesOf(h.zip!); }],
 ];
 const wordsIn = (c: FileContent) => ("text" in c ? c.text : Buffer.from(c.bytes).toString("latin1"));

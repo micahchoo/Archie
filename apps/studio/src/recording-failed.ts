@@ -1,4 +1,4 @@
-import { ASSET_PREFIX } from "@render/core";
+import { ASSET_PREFIX, playsElsewhere } from "@render/core";
 
 /** What the player says about an imported recording that did not load. The web view gives one error for a damaged file and for
  *  one that it cannot play, so nothing here may say which of them it is.
@@ -7,5 +7,5 @@ import { ASSET_PREFIX } from "@render/core";
 export function recordingFailed(desktop: boolean, source: string): string {
   if (!desktop) return "The file may be missing or damaged, or this browser may not be able to play its format. If you still have the file, you can use Add media to add it again.";
   if (source.startsWith(ASSET_PREFIX)) return "Archie could not find or read the file in its library folder. If you moved it, put it back.";
-  return "This app cannot play it. The file is still in your library, and Archie did not change it. Archie in a web browser may play it. On Linux, so may the Flatpak of Archie.";
+  return `This app cannot play it. The file is still in your library, and Archie did not change it. ${playsElsewhere(source)}`;
 }
