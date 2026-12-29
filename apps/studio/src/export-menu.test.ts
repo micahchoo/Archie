@@ -19,7 +19,7 @@ it.each(["archival", "web"] as const)("the working copy is at full quality, and 
 
 it("the deposit copy says what it holds, because an archive may make it public", () => {
   const { body } = render(ExportMenu, { props: { probe, tier: "archival", ondeposit: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } });
-  expect(body.slice(body.indexOf('data-export="deposit"'))).toContain("It holds earlier versions and deleted notes too, and an archive may make them public.");
+  expect(body.slice(body.indexOf('data-export="deposit"'))).toContain("It holds earlier versions and deleted notes too, and an archive may make them public. Your original photos, with their place and camera data, are not in it.");
 });
 
 it("names the exhibits that are gone and still in the folder of the site: at most three, and how many more", () => {

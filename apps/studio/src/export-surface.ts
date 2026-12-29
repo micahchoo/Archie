@@ -191,7 +191,7 @@ export const SITE_DESTINATIONS: readonly DestinationId[] = ROW_ORDER.filter((id)
 export const FILES_LOSE = "Archie takes private data out of your files: where they were made, whose camera it was, comments and contact details. The name in “Creator” stays in them, with the copyright and the caption, and people can read it.";
 
 /** Before a deposit and after it: many archives make a deposit public. */
-export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, and an archive may make them public.";
+export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, and an archive may make them public. Your original photos, with their place and camera data, are not in it.";
 
 /** Why there is no single file, and what to do. `mb`: the size at the quality that the author chose, or with `opened`,
  *  what the library takes when a reader has unpacked it. */
