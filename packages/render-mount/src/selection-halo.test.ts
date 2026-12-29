@@ -226,10 +226,10 @@ describe("createSelectionHalo.showFor — resolving an id against the annotation
     expect(v.overlays).toHaveLength(0);
   });
 
-  it("returns false for a non-v1 shape (the vocabulary gate is overlayShapeFor's, shared)", () => {
-    const ellipse = { id: "e", target: { type: "SpecificResource", source: "c1", selector: { type: "SvgSelector", value: "<svg><ellipse cx='10' cy='10' rx='5' ry='5'/></svg>" } } } as unknown as AnnotationLike;
+  it("returns false for a shape that cannot be read", () => {
+    const text = { id: "e", target: { type: "SpecificResource", source: "c1", selector: { type: "SvgSelector", value: "<svg><text x='1' y='1'>a</text></svg>" } } } as unknown as AnnotationLike;
     const v = fakeViewer();
-    expect(createSelectionHalo(v).showFor([ellipse], "e")).toBe(false);
+    expect(createSelectionHalo(v).showFor([text], "e")).toBe(false);
   });
 
   it("passes the mark colour through to the contrast choice", () => {

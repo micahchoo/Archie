@@ -133,6 +133,12 @@ export function shapeElement(shape: OverlayShape, bbox: Box): SVGElement {
     r.setAttribute("height", String(bbox.h));
     return r;
   }
+  if (shape.parts || shape.isOpen) {
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("fill-rule", "evenodd");
+    path.setAttribute("d", (shape.parts ?? [shape.points]).map((part) => `M${part.map((pt) => `${pt.x - bbox.x} ${pt.y - bbox.y}`).join("L")}${shape.isOpen ? "" : "Z"}`).join(""));
+    return path;
+  }
   const p = document.createElementNS(NS, "polygon");
   // Points are shifted into the local bbox-origin user space, then joined into the `points`
   // ATTRIBUTE via setAttribute — NEVER innerHTML (ADR-0019 §5.2).

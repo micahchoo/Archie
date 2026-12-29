@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./spine": "./src/spine/index.ts",
+    "./shapes": "./src/geometry/outline.ts",
     "./worker": "./src/worker.ts",
     "./node": "./src/fs/node.ts",
     "./desktop": "./src/fs/desktop.ts",

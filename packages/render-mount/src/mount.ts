@@ -25,7 +25,7 @@ import { overlayBBox, type OverlayViewerLike } from "./overlay-core.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
 import { GestureGuard } from "./gesture-guard.js";
 import { createNavigatorDots } from "./navigator-dots.js";
-import { clipShape, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
+import { clipShape, forEngine, isFlat, overlayShapeFor, valueOfShape, type OverlayShape } from "./overlay-shape.js";
 import { createDrawingGestures } from "./drawing-gestures.js";
 import { shapeContains } from "./read-overlay.js";
 import { createOutlineHandles } from "./outline-handles.js";
@@ -197,6 +197,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     drawnId = id;
     for (const l of createL) l(a);
   });
+  /** The targets, as stored, of the notes whose shape the engine has in another form (`forEngine`). */
+  const foreign = new Map<string, W3CImageAnnotation["target"]>();
   annotator.on("updateAnnotation", (a: W3CImageAnnotation, previous: W3CImageAnnotation) => {
     const id = (a as { id?: string }).id;
     const decision = guard.onUpdate(id, isDegenerateSelectorValue(selectorValue(a)));
@@ -209,7 +211,9 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     // A drag on the SELECTED mark moves the geometry the ring is anchored to; repaint or it
     // detaches and sits over the shape's old position.
     if (id !== undefined && id === selectedHaloId) paintHalo(id);
-    for (const l of updateL) l(a);
+    // The shape of such a note cannot be edited here, so it stays in the words of the program that wrote it.
+    const target = id === undefined ? undefined : foreign.get(id);
+    for (const l of updateL) l(target ? { ...a, target } : a);
   });
   annotator.on("deleteAnnotation", (a: W3CImageAnnotation) => {
     const id = (a as { id?: string }).id;
@@ -297,7 +301,7 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
   /** The ring round the open note, and the handles on its corners. */
   const paintHalo = (id: SelectionId | null): void => {
     // Not with a tool in the hand: the next box often begins at a corner of the last one, and would change that one.
-    handles.show(editable && !drawing && id !== null ? annotations().find((a) => a.id === id) ?? null : null);
+    handles.show(editable && !drawing && id !== null && !foreign.has(id) ? annotations().find((a) => a.id === id) ?? null : null);
     if (id === null) { halo.hide(); return; }
     // A whole-object note has no region geometry — showFor clears and returns false, leaving the
     // object FRAME as that note's indicator (frame-overlay.ts). Correct, not a miss.
@@ -319,11 +323,17 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
         console.warn(`[@render/mount] legacy log record ${String(a.id)} has degenerate geometry — marker not rendered`, a);
         return false;
       });
+      foreign.clear();
+      const shown = ok.map((a) => {
+        const form = forEngine(a);
+        if (form !== a && a.id !== undefined) foreign.set(a.id, (a as W3CImageAnnotation).target);
+        return form;
+      });
       // The MountSurface contract takes W3CAnnotation[]; the OSD annotator's external model is
       // W3CImageAnnotation. setAnnotations accepts Partial<E>[] (replace mode) — a WADM record that
       // omits optional fields is still a valid partial. Narrow to that instead of erasing the type.
       const wasSelected = annotator.getSelected().length > 0;
-      annotator.setAnnotations(ok as Partial<W3CImageAnnotation>[], true);
+      annotator.setAnnotations(shown as Partial<W3CImageAnnotation>[], true);
       if (wasSelected && annotator.getSelected().length === 0) emptiedByReplace++;
       navigatorDots.render(); // note positions may have moved — reconcile the navigator dots
       // The ring is anchored to a geometry that may have just been replaced or removed. Repaint
