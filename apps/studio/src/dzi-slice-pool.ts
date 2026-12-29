@@ -15,7 +15,8 @@
 import {
   dziPyramid, dziTileSource, DZI_TILE_SIZE, DZI_OVERLAP, type DziTileSource, type DziLevel,
 } from "@render/core";
-import { sliceToDzi, type SlicedDzi } from "./dzi-slicer.js";
+import { DZI_ENCODE_CONCURRENCY, sliceToDzi, type SlicedDzi } from "./dzi-slicer.js";
+import { colorSpaceOf } from "./picture-canvas.js";
 
 /** Rough ceiling on decoded-source bytes held across the whole pool. ~768 MB is comfortable on desktop
  *  while still allowing 8 workers at the 6000x4000 import cap and 4 at 8000x6000-class remote masters. */
@@ -180,7 +181,7 @@ export async function sliceToDziAuto(
   }
   const bmp = await createImageBitmap(blob);
   try {
-    return await sliceToDzi(bmp, filesPath, format, DZI_TILE_SIZE, DZI_OVERLAP, quality);
+    return await sliceToDzi(bmp, filesPath, format, DZI_TILE_SIZE, DZI_OVERLAP, quality, DZI_ENCODE_CONCURRENCY, await colorSpaceOf(blob));
   } finally {
     bmp.close();
   }

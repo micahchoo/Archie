@@ -8,6 +8,7 @@
 // the core reader (readExifOrientation) decides WHETHER to bake and records the orientation/transform.
 // The dimension math (fitWithin) is the headless-tested core seam; only the canvas re-encode is here.
 import { fitWithin, exceedsCap } from "@render/core";
+import { colorSpaceOf, pictureContext, type ColorSpace } from "./picture-canvas.js";
 
 export interface BakedMaster {
   blob: Blob;
@@ -38,18 +39,17 @@ const THUMB_QUALITY = 0.8;
 /** Shared encode tail: draw `source` into a target-sized canvas and encode. `what` names the output in
  *  errors. With `thumbDim`, also make the thumbnail, from the master's own pixels. The canvas is emptied at
  *  the end, because its pixels otherwise stay until garbage collection. */
-async function encode(source: ImageBitmap | HTMLCanvasElement, width: number, height: number, mime: string, quality: number, what: string, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
+async function encode(source: ImageBitmap | HTMLCanvasElement, width: number, height: number, mime: string, quality: number, what: string, colors: ColorSpace, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
   const canvas = document.createElement("canvas");
   try {
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error(`2D canvas context unavailable for ${what}`);
+    const ctx = pictureContext(canvas, colors, what);
     ctx.drawImage(source, 0, 0, width, height); // dest dims = the downscale
     const lossy = mime === "image/jpeg" || mime === "image/webp";
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? quality : undefined));
     if (!blob) throw new Error(`canvas.toBlob produced no ${what}`);
-    return { blob, thumb: await thumbFrom(canvas, thumbDim, mime) };
+    return { blob, thumb: await thumbFrom(canvas, thumbDim, mime, colors) };
   } finally {
     canvas.width = canvas.height = 0;
   }
@@ -59,12 +59,12 @@ async function encode(source: ImageBitmap | HTMLCanvasElement, width: number, he
  *  stored master, without the second decode. So `source` must be what the master holds: its own canvas
  *  when it was re-encoded. Shrinking the larger original instead gives a visibly different thumbnail.
  *  Never throws: a thumbnail failure must not cost the caller a good master. */
-async function thumbFrom(source: ImageBitmap | HTMLCanvasElement, dim: number | undefined, mime: string): Promise<Blob | null | undefined> {
+async function thumbFrom(source: ImageBitmap | HTMLCanvasElement, dim: number | undefined, mime: string, colors: ColorSpace): Promise<Blob | null | undefined> {
   if (dim === undefined) return undefined;
   if (!exceedsCap(source.width, source.height, dim)) return null;
   try {
     const target = fitWithin(source.width, source.height, dim);
-    return (await encode(source, target.width, target.height, mime, THUMB_QUALITY, "thumbnail")).blob;
+    return (await encode(source, target.width, target.height, mime, THUMB_QUALITY, "thumbnail", colors)).blob;
   } catch (e) {
     console.warn("bake: no thumbnail with the master", e);
     return undefined;
@@ -80,7 +80,7 @@ export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Pro
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     const target = maxDim > 0 ? fitWithin(bmp.width, bmp.height, maxDim) : { width: bmp.width, height: bmp.height };
-    const { blob, thumb } = await encode(bmp, target.width, target.height, mime, quality, "display master", thumbDim);
+    const { blob, thumb } = await encode(bmp, target.width, target.height, mime, quality, "display master", await colorSpaceOf(file), thumbDim);
     return { blob, width: target.width, height: target.height, thumb };
   } finally {
     bmp.close();
@@ -98,7 +98,7 @@ export async function bakeThumbnail(master: Blob, dim: number, mime: string, qua
   try {
     if (!exceedsCap(bmp.width, bmp.height, dim)) return null; // master already small — use it directly
     const target = fitWithin(bmp.width, bmp.height, dim);
-    return (await encode(bmp, target.width, target.height, mime, quality, "thumbnail")).blob; // awaited so bmp closes after the encode
+    return (await encode(bmp, target.width, target.height, mime, quality, "thumbnail", await colorSpaceOf(master))).blob; // awaited so bmp closes after the encode
   } finally {
     bmp.close();
   }
@@ -113,10 +113,10 @@ export async function downscaleIfNeeded(file: Blob, maxDim: number, mime: string
   const bmp = await createImageBitmap(file);
   try {
     if (!exceedsCap(bmp.width, bmp.height, maxDim)) {
-      return { blob: file, width: bmp.width, height: bmp.height, thumb: await thumbFrom(bmp, thumbDim, mime) }; // under cap → keep the raw bytes
+      return { blob: file, width: bmp.width, height: bmp.height, thumb: await thumbFrom(bmp, thumbDim, mime, await colorSpaceOf(file)) }; // under cap → keep the raw bytes
     }
     const target = fitWithin(bmp.width, bmp.height, maxDim);
-    const { blob, thumb } = await encode(bmp, target.width, target.height, mime, 0.92, "downscaled master", thumbDim);
+    const { blob, thumb } = await encode(bmp, target.width, target.height, mime, 0.92, "downscaled master", await colorSpaceOf(file), thumbDim);
     return { blob, width: target.width, height: target.height, thumb };
   } finally {
     bmp.close();

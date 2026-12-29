@@ -17,6 +17,7 @@
 // The DOM-FREE subpath, deliberately — see bake-worker.ts and
 // packages/render-core/src/worker.ts. The barrel cannot be imported here.
 import { tileRect, tilePath, mapLimit, type DziLevel } from "@render/core/worker";
+import { colorSpaceOf, pictureContext, type ColorSpace } from "./picture-canvas.js";
 
 /** Encode fan-out WITHIN one worker. Deliberately smaller than the inline slicer's 48: this multiplies
  *  by the pool width, and the pool already saturates the encode threads. */
@@ -27,6 +28,7 @@ interface StripMsg { kind: "strip"; id: number; level: DziLevel; rowFrom: number
 interface LevelMsg { kind: "level"; id: number; level: DziLevel; tileSize: number; overlap: number; format: string; quality: number }
 
 let bitmap: ImageBitmap | null = null;
+let colors: ColorSpace = "srgb"; // of the picture
 
 /** Crop + encode a set of (col,row) tiles out of an already-rendered canvas. `originY` is the canvas's
  *  top edge in LEVEL coordinates (0 for a full level render, the band top for a strip). */
@@ -38,8 +40,7 @@ async function emit(
   return mapLimit(coords, WORKER_ENCODE_CONCURRENCY, async ({ col, row }) => {
     const r = tileRect(lvl, col, row, tileSize, overlap);
     const tc = new OffscreenCanvas(r.sw, r.sh);
-    const tctx = tc.getContext("2d");
-    if (!tctx) throw new Error("dzi-tile-worker: no 2d context for the tile canvas");
+    const tctx = pictureContext(tc, colors, "a tile");
     tctx.drawImage(src, r.sx, r.sy - originY, r.sw, r.sh, 0, 0, r.sw, r.sh);
     const blob = await tc.convertToBlob({ type: format, quality });
     return { path: tilePath(lvl.level, col, row, format), blob };
@@ -52,7 +53,7 @@ self.onmessage = async (e: MessageEvent<InitMsg | StripMsg | LevelMsg>) => {
 
   try {
     if (msg.kind === "init") {
-      bitmap = await createImageBitmap(msg.blob);
+      [bitmap, colors] = await Promise.all([createImageBitmap(msg.blob), colorSpaceOf(msg.blob)]);
       post({ kind: "ready" });
       return;
     }
@@ -72,8 +73,7 @@ self.onmessage = async (e: MessageEvent<InitMsg | StripMsg | LevelMsg>) => {
       }
       const bandH = maxSy - minSy;
       const strip = new OffscreenCanvas(lvl.scaledW, bandH);
-      const sctx = strip.getContext("2d");
-      if (!sctx) throw new Error("dzi-tile-worker: no 2d context for the strip canvas");
+      const sctx = pictureContext(strip, colors, "a strip of tiles");
       sctx.drawImage(bitmap, 0, minSy, lvl.scaledW, bandH, 0, 0, lvl.scaledW, bandH);
       post({ kind: "done", id, tiles: await emit(strip, minSy, lvl, coords, tileSize, overlap, format, quality) });
       return;
@@ -81,8 +81,7 @@ self.onmessage = async (e: MessageEvent<InitMsg | StripMsg | LevelMsg>) => {
 
     // Whole downscaled level — same single drawImage the serial slicer does.
     const lc = new OffscreenCanvas(lvl.scaledW, lvl.scaledH);
-    const lctx = lc.getContext("2d");
-    if (!lctx) throw new Error("dzi-tile-worker: no 2d context for the level canvas");
+    const lctx = pictureContext(lc, colors, "a level of tiles");
     lctx.drawImage(bitmap, 0, 0, lvl.scaledW, lvl.scaledH);
     const coords: { col: number; row: number }[] = [];
     for (let col = 0; col < lvl.cols; col++) for (let row = 0; row < lvl.rows; row++) coords.push({ col, row });
