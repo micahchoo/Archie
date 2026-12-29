@@ -12,11 +12,13 @@
   import { sectionsLosingAcross, type ItemPlace } from "./removal.js";
   import type { ExhibitMeta } from "./store.js";
 
-  let { items, exhibits, onmove, onclose }: {
+  let { items, exhibits, published, onmove, onclose }: {
     /** What was chosen, in its order. */
     items: readonly ItemPlace[];
     /** All of the author's own exhibits. No examples: nothing is stored in them. */
     exhibits: readonly ExhibitMeta[];
+    /** The library is on a website that Archie knows. */
+    published: boolean;
     /** Resolves to null when the items are there, or to why they are not, for the person. `going` is without those that are
      *  in that exhibit already. */
     onmove: (to: { slug: string } | { title: string }, going: ItemPlace[]) => Promise<string | null>;
@@ -77,7 +79,9 @@
       </label>
     {/if}
     {#if stay > 0}<p>{stay === 1 ? "1 item is" : `${stay} items are`} in this exhibit already.</p>{/if}
-    <p>Notes, tags and history go with the items.</p>
+    <p>Notes, tags and history go with the items. Links inside this library still work.</p>
+    <!-- The web address of an item has the one of its exhibit in it. -->
+    <p>{published ? "The next publish removes the old web addresses of these items from your website, and links to them stop working." : "If these items are on a website, the next publish there removes their old web addresses, and links to them stop working."}</p>
     {#if warning}<p class="warning">{warning}</p>{/if}
     {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
     <div class="actions">

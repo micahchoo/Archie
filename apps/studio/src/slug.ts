@@ -8,7 +8,7 @@ export function slugify(text: string, fallback: string): string {
  *  nothing survives. */
 export const typedAddress = (typed: string): string => slugify(typed.normalize("NFKD").replace(/\p{M}/gu, ""), "");
 
-/** Was this address made from this title, with a number when it was in use? Then it can follow the title. */
+/** Was this address made from this title, with a number when it was in use? Then there is no other to offer. */
 export function isFromTitle(slug: string, title: string): boolean {
   const base = slugify(title, "exhibit");
   return slug === base || (slug.startsWith(`${base}-`) && /^\d+$/.test(slug.slice(base.length + 1)));

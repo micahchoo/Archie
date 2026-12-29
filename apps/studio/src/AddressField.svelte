@@ -2,30 +2,34 @@
 /**
  * @surface paper
  * @composes a field of DetailsEditor
- * @variants the address follows the title; the address changes only here; readonly (the form around it is off)
- * @constraint the address changes when the field is left, not on each letter, because all files and notes of the exhibit move
+ * @variants as it is; changed, with what the change does to links and the button for it; readonly (the form around it is off)
+ * @constraint nothing changes before the button or Enter: all files and notes of the exhibit move, and links on other sites break
  */
-  import { addressRefusal, typedAddress } from "./slug.js";
+  import { addressRefusal, isFromTitle, typedAddress } from "./slug.js";
 
-  let { slug, base, follows, onaddress }: {
+  let { slug, title, base, onaddress }: {
     slug: string;
+    title: string;
     /** Where the library is on the web, with the slash at its end. "" when that is not known. */
     base: string;
-    /** Nobody has a link yet, so the address still changes with the title. */
-    follows: boolean;
     /** Resolves to null when the exhibit has the new address, or to why it does not, for the person. */
     onaddress: (slug: string) => Promise<string | null>;
   } = $props();
 
   const id = $props.id();
+  let input = $state<HTMLInputElement>();
   let typed = $state<string | null>(null);
   let refused = $state<string | null>(null);
   let moving = $state(false);
   const next = $derived(typed === null ? slug : typedAddress(typed));
+  const changed = $derived(typed !== null && next !== slug);
+  /** What a new exhibit with this title would get. */
+  const ofTitle = $derived(typedAddress(title));
+  const offersTitle = $derived(typed === null && ofTitle !== "" && !isFromTitle(slug, title) && slug !== ofTitle);
 
-  async function leave() {
-    if (typed === null || moving) return;
-    if (next === slug) { typed = refused = null; return; }
+  function write(address: string | null) { typed = address; refused = null; input?.focus(); }
+  async function change() {
+    if (!changed || moving) return;
     refused = addressRefusal(next, slug, []);
     if (refused !== null) return;
     typed = next;
@@ -39,20 +43,31 @@
     } finally { moving = false; }
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void leave(); }
-    if (e.key === "Escape" && typed !== null && !moving) { e.stopPropagation(); typed = refused = null; }
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void change(); }
+    if (e.key === "Escape" && typed !== null && !moving) { e.stopPropagation(); write(null); }
   }
 </script>
 
 <div class="field">
   <label class="field-head" for={id}>Address</label>
-  <input {id} value={typed ?? slug} readonly={moving} spellcheck="false" autocapitalize="off" autocomplete="off"
+  <input {id} bind:this={input} data-address value={typed ?? slug} readonly={moving} spellcheck="false" autocapitalize="off" autocomplete="off"
     aria-invalid={refused !== null} aria-describedby="{id}-where {id}-links {id}-refused"
-    oninput={(e) => { typed = e.currentTarget.value; refused = null; }} onblur={leave} {onkeydown} />
-  <p class="where" id="{id}-where">{#if base}{base}<wbr /><b>{next}</b>/{:else}The web address will end with <b>/{next}/</b>{/if}</p>
-  <p id="{id}-links">{follows ? "The address follows the title until you publish this exhibit or save a copy." : "If you change it, links to the old address stop working. Links inside this library still work."}</p>
+    oninput={(e) => { typed = e.currentTarget.value; refused = null; }} {onkeydown} />
+  <p id="{id}-where">{#if base}{base}<wbr /><b>{next}</b>/{:else}The web address will end with <b>/{next}/</b>{/if}</p>
+  <div id="{id}-links">
+    {#if changed}
+      <p>{#if base}The next publish removes {base}<wbr />{slug}/ from your website, and links to it stop working.{:else}If this exhibit is on a website, the next publish there removes the old address, and links to it stop working.{/if} Links inside this library still work.</p>
+    {/if}
+  </div>
   <p class="refused" id="{id}-refused" role="alert">{refused ?? ""}</p>
-  <p class="moving" role="status">{moving ? "Changing the address…" : ""}</p>
+  {#if changed}
+    <div class="acts">
+      <button type="button" class="btn btn-primary" disabled={moving} onclick={change}>{moving ? "Changing…" : "Change address"}</button>
+      <button type="button" class="btn btn-ghost" disabled={moving} onclick={() => write(null)}>Cancel</button>
+    </div>
+  {:else if offersTitle}
+    <div class="acts"><button type="button" class="btn btn-ghost" onclick={() => write(ofTitle)}>Use the title: {ofTitle}</button></div>
+  {/if}
 </div>
 
 <style>
@@ -64,6 +79,8 @@
   input[aria-invalid="true"] { border-color: var(--semantic-error); }
   p { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); overflow-wrap: anywhere; }
   p:empty { display: none; }
+  .acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+  .acts button { overflow-wrap: anywhere; }
   b { font-weight: 600; color: var(--ink-paper-primary); }
   .refused { font-size: var(--text-ui-sm); color: var(--semantic-error); }
 </style>

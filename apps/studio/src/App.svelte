@@ -63,7 +63,9 @@
   import { safeGet, safeSet, safeRemove, persistedFlag } from "./persisted.js";
   import { bootLibrary } from "./library-boot.js";
   import type { DamagedList } from "./damaged-list.js";
-  import { addressesInStore } from "./exhibit-addresses.js";
+  import { addressesInStore, isInUse } from "./exhibit-addresses.js";
+  import { createMoves, tellFolder } from "./moves.svelte.js";
+  import type { EndedMove } from "./stopped-move.js";
   import { canStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
@@ -92,7 +94,7 @@
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   // Persisted view preferences (Archie-c7ef): the width of the editor's panel. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
-  import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
+  import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
   import { createExhibitLine, createUndoLine, undone, type Act } from "./undo-line.svelte.js";
   import { HIDE_TOO, hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
@@ -150,6 +152,7 @@
   const FreeSpaceDialogLazy = lazyComponent(() => import("./FreeSpaceDialog.svelte"));
   const SaveZipDialogLazy = lazyComponent(() => import("./SaveZipDialog.svelte"));
   const CreateExhibitDialogLazy = lazyComponent(() => import("./CreateExhibitDialog.svelte"));
+  const MoveItemsDialogLazy = lazyComponent(() => import("./MoveItemsDialog.svelte"));
   const DeleteExhibitsDialogLazy = lazyComponent(() => import("./DeleteExhibitsDialog.svelte"));
   const ShortcutsHelpLazy = lazyComponent(() => import("./ShortcutsHelp.svelte"));
   const IdentityPromptLazy = lazyComponent(() => import("./IdentityPrompt.svelte"));
@@ -409,7 +412,7 @@
   // Load the entered exhibit's structure log (once per slug; seeds from a pre-revlog `sections` array
   // on the first flag-on run). Reruns on meta changes but ensureLoaded no-ops once loaded.
   $effect(() => {
-    if (!STRUCTURE_REVLOG || vs.view === "library") return;
+    if (!STRUCTURE_REVLOG || vs.view === "library" || moves.running) return; // during a move the log can still have the old links
     const ex = vs.currentExhibit;
     if (!ex) return;
     void structure.ensureLoaded(ex.slug, ex.id, ex.sections ?? []);
@@ -543,7 +546,9 @@
   onMount(async () => {
     await roleSettled; // before anything reads the store
     storesHere = canStore();
+    let stoppedMove: EndedMove | null = null;
     startupFailure = await bootLibrary({
+      moved: (end) => { stoppedMove = end; },
       defaults: DEFAULT_EXHIBITS,
       install: (meta) => lib.setMeta(meta), // set-only: persist stays conditional
       persist: () => lib.persist(),
@@ -558,6 +563,7 @@
     // Restore recents + the active-binding DESCRIPTOR so the chip shows continuity ("bound to X");
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
+    if (stoppedMove) { tellFolder(bnd, stoppedMove); signalLibraryChanged(); }
     // Park first: a tab without the lock parks nothing. A hidden page can be discarded with no further
     // event, so hiding parks too. Leaving the window parks for a tab in another window: it can take over and
     // read the store before this tab hears of it.
@@ -1019,7 +1025,7 @@
   // its OWN history bookkeeping: push a fresh entry, replace the bar in place (boot + a degrade correction),
   // or stay silent (a back/forward we're only reflecting).
   async function applyPlace(target: Place, history_: "push" | "replace" | "silent") {
-    const res = resolvePlace(target, librarySnapshot(lib.meta.exhibits));
+    const now = moves.placeNow(target), res = resolvePlace(now, librarySnapshot(lib.meta.exhibits));
     fallbackNotice = noticeFor(res.missing, res.place);
     // Commit the URL + guard SYNCHRONOUSLY, before the first await (B1). A single back/forward fires
     // popstate AND hashchange back-to-back; the second handler runs after this function's synchronous
@@ -1030,7 +1036,7 @@
     const url = serializePlace(res.place);
     committedUrl = url;
     rememberLastPlace(url);
-    const mode = history_ === "silent" && res.degraded ? "replace" : history_;
+    const mode = history_ === "silent" && (res.degraded || now !== target) ? "replace" : history_;
     if (mode === "push") history.pushState({ url }, "", url);
     else if (mode === "replace") history.replaceState({ url }, "", url);
     // Now move the view (async — session load). Suspended so intermediate cursor states don't re-push;
@@ -1055,7 +1061,7 @@
       else if (place.kind === "editor") openObject(place.objectId); // switchObject + view = editor
       else place satisfies never;
     };
-    if (vs.view === "library" || vs.currentSlug !== place.slug) await openExhibit(place.slug, land);
+    if (vs.view === "library" || vs.currentSlug !== place.slug || sess.openSlug === null) await openExhibit(place.slug, land); // null: a move forgot it
     else land();
   }
   // The fallback strip copy (ADR-0024 #4): one plain sentence naming what wasn't found (WWWWH-first).
@@ -1070,7 +1076,7 @@
   // dedupes the two events browsers fire together and ignores echoes of the place we already show.
   function onLocationChange() {
     const place = parsePlace(location.hash);
-    if (serializePlace(place) === committedUrl) return;
+    if (serializePlace(place) === committedUrl || moves.running) return; // the end of a move reads the address
     goOn();
     previewing = null; pub?.close(); // they were opened over the screen that Back leaves
     void applyPlace(place, "silent");
@@ -1202,7 +1208,7 @@
    *  and an exhibit that is made at the same moment gets another address. */
   async function takenAddresses(base: string): Promise<(slug: string) => boolean> {
     const [isStored, isInFolder] = await Promise.all([addressesInStore(base), bnd.namesInFolder()]);
-    return (slug) => isStored(slug) || isInFolder(slug) || lib.meta.exhibits.some((e) => e.slug === slug);
+    return (slug) => isStored(slug) || isInFolder(slug) || isInUse(lib.meta.exhibits, slug);
   }
   // Create an exhibit in the library and return its slug — WITHOUT navigating into it. The shared core of
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
@@ -1702,10 +1708,10 @@
     const turn = libraryTurn, here = vs.view === "library" ? undefined : offerUndoHere();
     return {
       many: "exhibits",
-      now: () => new Map(lib.meta.exhibits.map((e) => [e.slug, e])),
-      put: (patches) => lib.patchExhibits(patches),
+      now: () => new Map(lib.meta.exhibits.map((e) => [e.id, e])), // by its id, which stays when the address changes
+      put: (patches) => lib.patchExhibits(new Map(lib.meta.exhibits.flatMap((e) => (patches.has(e.id) ? [[e.slug, patches.get(e.id)!]] : [])))),
       offer: (act, later) => { if (libraryTurn === turn) { libraryActs.offer(act, later); here?.(act, later); } },
-      show: (slugs) => focusOn(vs.view === "library" ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
+      show: (ids) => focusOn(vs.view === "library" ? lib.meta.exhibits.filter((e) => ids.includes(e.id)).map((e) => `[data-exhibit="${CSS.escape(e.slug)}"]`).join() : "[data-own-details]"),
     };
   }
   const allItems = libraryItemDetails({
@@ -1737,7 +1743,7 @@
   };
   const editObject = (id: string, patch: DetailsPatch) => details.one(mediaDetails(), id, patch);
   /** For the page of one exhibit in one library: a field can still speak when another has taken its place. */
-  const exhibitEditorOf = (slug: string, turn: number) => (patch: DetailsPatch) => { if (libraryTurn === turn) details.one(exhibitDetails(), slug, patch); };
+  const exhibitEditorOf = (id: string, turn: number) => (patch: DetailsPatch) => { if (libraryTurn === turn) details.one(exhibitDetails(), id, patch); };
   const editLibrary = (patch: DetailsPatch) => details.one(libraryDetails, "", patch);
   const creditAndLicense = (next: RightsFields) => ({ rights: next.rights, requiredStatement: next.requiredStatement });
 
@@ -2054,6 +2060,47 @@
     state: () => ({ readOnly: !writerLock.canWrite, tookOver: takeOver === "asked", importing: messages.importing || runningFlows.calls > 0, copying: pub?.readsMedia ?? false, busy: bnd.busy }),
     endUndo: () => { libraryActs.clear(); exhibitActs.clear(); removedReading = null; },
   };
+  let movingItems = $state.raw<ItemPlace[]>([]); // the items that the open question is about
+  const moves = createMoves({
+    lib, author: () => author, state: librarySpace.state,
+    folder: () => bnd,
+    pause: () => { suspendSync(); return resumeSync; },
+    store: async () => {
+      closeNote(); // an empty one leaves with its form
+      typed.commit();
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (saveStatus.unstored !== null) return false; // a failed save waits for the author's "Try again", with the old address
+      await flushAuthoring();
+      await Promise.all(lib.meta.exhibits.map((e) => structure.flush(e.slug)));
+      return !lib.unsaved && !(sess.storeReady && sess.dirty);
+    },
+    forget: () => { sess.forgetCurrent(); structure.reset(); removedReading = null; },
+    follow: (renamed) => {
+      const now = (slug: string) => renamed.get(slug) ?? slug;
+      vs.currentSlug = now(vs.currentSlug);
+      ovScrollSlug = now(ovScrollSlug);
+      for (const [from, to] of renamed) {
+        messages.move(from, to);
+        overviewScrollTops.set(to, overviewScrollTops.get(from) ?? 0);
+        overviewScrollTops.delete(from);
+      }
+      if (libraryPlace) libraryPlace = { ...libraryPlace, slug: now(libraryPlace.slug) };
+      if (imported) imported = { ...imported, slugs: imported.slugs.map(now) };
+      if (lastPlace) lastPlace = moves.placeNow(lastPlace);
+      const last = safeGet(LAST_PLACE_KEY);
+      if (last) safeSet(LAST_PLACE_KEY, serializePlace(moves.placeNow(parsePlace(last))));
+    },
+    reopen: () => applyPlace(parsePlace(location.hash), "replace"),
+    offer: (act, again) => {
+      if (!again) libraryActs.offer(act);
+      if (vs.view !== "library") offerUndo(act);
+      focusUndo();
+    },
+    show: (items) => focusOn(vs.view === "about" ? "[data-address]" : items.map((i) => `[data-plate-id="${CSS.escape(i.objectId)}"], [data-obj-id="${CSS.escape(i.objectId)}"]`).join() || "[data-own-details]"),
+    tell: (message, ok) => { if (message === null) messages.dismiss(LIBRARY); else messages.say(LIBRARY, { message, ok }); },
+    create: (title) => createExhibitInLibrary(title),
+    remove: (slug) => removeExhibitsById([slug]),
+  });
   // Runtime facts About this app READS (diagnostics, never knobs). Passed as a thunk so the
   // panel reads them when it opens rather than this component re-deriving them on every tick;
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
@@ -2185,6 +2232,7 @@
     // its "refresh after a bulk note import" contract without a second invalidation idiom.
     bump: resync,
     finishReplace: () => {
+      moves.forget();
       typed.forget(); // it was for the old library, and the new one can have an exhibit of the same address
       libraryTurn++;
       bnd.closeProject(); // the bound copy is of the old library; whoever opened the new one binds it
@@ -2423,6 +2471,10 @@
 {#snippet libraryUndo()}
   {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.clear} />{/if}
 {/snippet}
+{#if movingItems.length > 0 && MoveItemsDialogLazy.current}
+  <MoveItemsDialogLazy.current items={movingItems} exhibits={lib.meta.exhibits.filter((e) => !isTemplate(e.slug))} published={publishBaseFor(openLibrarySiteId()) !== ""}
+    onmove={(to, going) => moves.moveItems(going, to)} onclose={() => (movingItems = [])} />
+{/if}
 {#if deleting.length > 0 && DeleteExhibitsDialogLazy.current}
   <DeleteExhibitsDialogLazy.current
     exhibits={deleting}
@@ -2521,7 +2573,7 @@
     librarySummary={lib.meta.summary}
     ontitle={(title) => editLibrary({ title })}
     onsummary={(summary) => editLibrary({ summary })}
-    onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
+    onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(lib.meta.exhibits.filter((e) => slugs.includes(e.slug)).map((e) => [e.id, patch])))}
     onlibrarydetails={(patches, said) => details.many(allItems, patches, said)}
     ondelete={(slugs) => (deletingSlugs = slugs)}
     loadnotes={(slugs) => loadLogs(false, slugs)}
@@ -2567,6 +2619,7 @@
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
       onhide={hideItems}
+      onmoveitems={isTemplate(vs.currentSlug) ? undefined : () => (movingItems = [...selection].map((objectId) => ({ slug: vs.currentSlug, objectId })))}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2659,7 +2712,8 @@
         {slug} title={vs.currentExhibit.title} summary={vs.currentExhibit.summary ?? ""} rights={rightsOf(vs.currentExhibit)} unlisted={vs.currentExhibit.unlisted ?? false}
         itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit.sections?.length ?? 0}
         readonly={!canWriteNow || isTemplate(slug)} readonlyWhy=""
-        edit={exhibitEditorOf(slug, libraryTurn)} onremove={() => (deletingSlugs = [slug])}
+        base={publishBaseFor(openLibrarySiteId())} onaddress={isTemplate(slug) ? undefined : (to) => moves.rename(slug, to)}
+        edit={exhibitEditorOf(vs.currentExhibit.id, libraryTurn)} onremove={() => (deletingSlugs = [slug])}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(slug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
       />
