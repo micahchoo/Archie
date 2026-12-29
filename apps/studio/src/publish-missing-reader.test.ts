@@ -15,7 +15,7 @@ vi.mock("./folder-backend.js", async (original) => ({
   ...(await original<typeof import("./folder-backend.js")>()),
   pickFolderBinding: async () => ({ fs: h.folder!, name: "site" }),
 }));
-vi.mock("@render/archie-viewer/single?raw", () => ({ default: "" }));
+vi.mock("@render/archie-viewer/single?raw", () => ({ default: '/*! Archie reader */\n/*needs ["chunk-library.js"]*/\n' }));
 vi.mock("./tauri-fs.js", async (original) => ({ ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => true }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => { h.invoked++; return { commitSha: "c" }; } }));
 vi.mock("@tauri-apps/api/path", () => ({ appDataDir: async () => "/data", sep: () => "/", join: async (...p: string[]) => p.join("/") }));
@@ -39,7 +39,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string | URL) => {
     const { hostname, pathname } = new URL(url);
     h.asked.push(hostname);
-    return new Response(pathname.endsWith("fonts.css") ? fontsCss : "/*! Archie reader */", { status: h.gone && pathname.endsWith(h.gone) ? 404 : 200 });
+    return new Response(pathname.endsWith("fonts.css") ? fontsCss : "/*! Archie reader */\nvar a;export{a as b};", { status: h.gone && pathname.endsWith(h.gone) ? 404 : 200 });
   });
   URL.createObjectURL = () => { h.downloads++; return "blob:x"; };
   URL.revokeObjectURL = () => {};
@@ -54,6 +54,7 @@ it.each<[string, string, (f: Flows) => Promise<unknown>]>([
   ["GitHub, from the desktop", "LARAZ-Regular.woff2", (f) => createDeployFlows({ library: { id: "lib" }, projectSite: (url) => f.projectSiteFs(url) })
     .deployToPages({ login: "o", token: "t" }, { owner: "o", repo: "r", branch: "gh-pages" }, () => {})],
   ["one file", "LARAZ-Regular.woff2", (f) => f.exportSelfContained()],
+  ["one file, without a library of its reader", "chunk-library.js", (f) => f.exportSelfContained()],
 ])("publishing to %s stops when %s is gone, writes and sends nothing, and says what to do", async (_name, gone, publish) => {
   h.gone = gone;
   vi.spyOn(console, "error").mockImplementation(() => {}); // the tree that is made ahead logs its own failure

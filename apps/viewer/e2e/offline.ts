@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { isWholeObjectFor, mediaFragmentOfAnnotation, selectorOf, wholeObjectFlagOf } from "@render/core";
 import type { W3CAnnotation } from "@render/core";
-import { ONE_FILE } from "./element.js";
+import { wholeReader } from "./element.js";
 
 // Most bundled sample exhibits point at a remote image service (Yale IIIF, archive.org, OSM tiles).
 // Cutting those off is what makes this suite hermetic — and it also sharpens the assertions: the
@@ -172,7 +172,7 @@ export async function mountEmbed(page: Page): Promise<Locator> {
   await goOffline(page);
   await page.goto("./");
   await page.evaluate(() => { document.body.innerHTML = "<archie-viewer></archie-viewer>"; });
-  await page.addScriptTag({ path: ONE_FILE });
+  await page.addScriptTag({ content: await wholeReader() });
   return page.locator("archie-viewer");
 }
 

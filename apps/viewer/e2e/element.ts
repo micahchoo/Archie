@@ -4,11 +4,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { oneFile } from "../../../packages/archie-viewer/src/one-file.js";
 import { singleFileFonts } from "@render/core";
 import type { ArchieViewerElement } from "@render/reader/element";
 
 export const PACKAGE = fileURLToPath(new URL("../../../packages/archie-viewer/", import.meta.url));
-export const ONE_FILE = `${PACKAGE}dist-single/archie-viewer.single.js`;
+/** The one-file reader, put together as the export does it. */
+export const wholeReader = async () => oneFile(await readFile(`${PACKAGE}dist-single/archie-viewer.single.js`, "utf8"), (name) => readFile(`${PACKAGE}dist/${name}`, "utf8"));
 export const FONTS = fileURLToPath(new URL("../../studio/public/fonts/", import.meta.url));
 /** The fonts as the one-file export holds them. */
 export const inlineFonts = () => singleFileFonts(async (name) => new Uint8Array(await readFile(FONTS + name)).buffer);

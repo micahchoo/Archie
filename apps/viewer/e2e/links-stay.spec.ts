@@ -13,7 +13,7 @@ import {
 import { NodeFilesystem } from "@render/core/node";
 import { escapeBody } from "../../../packages/render-core/src/publish/static-pages.js";
 import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
-import { ONE_FILE, PACKAGE, inlineFonts, openPage } from "./element.js";
+import { PACKAGE, inlineFonts, openPage, wholeReader } from "./element.js";
 
 const PICTURE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='400' height='300' fill='%23ccd'/%3E%3C/svg%3E";
 const OLD_SITE = "https://parish.example/archive/";
@@ -114,7 +114,7 @@ test("the one file, from a disk", async ({ page }) => {
   await copy({}, async (dir) => {
     const { zip } = await libraryToZip(library, () => [], { presentOnly: true });
     const file = join(dir, "export.html");
-    await writeFile(file, buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), fonts: await inlineFonts(), libraryBytes: zip }));
+    await writeFile(file, buildSingleFileHtml({ bundle: await wholeReader(), fonts: await inlineFonts(), libraryBytes: zip }));
     await page.goto(pathToFileURL(file).href);
     await page.locator("a.card", { hasText: "Letters" }).click();
     await followSection(page);

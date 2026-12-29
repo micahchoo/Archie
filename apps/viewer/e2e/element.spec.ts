@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { decodeContentState, encodeContentState } from "@render/core";
 import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
 import { canvasInk } from "./offline.js";
-import { go, hold, inlineFonts, ONE_FILE, openContracts, openPage, PUBLISHED, publishedZip } from "./element.js";
+import { go, hold, inlineFonts, openContracts, openPage, PUBLISHED, publishedZip, wholeReader } from "./element.js";
 
 const viewer = (page: Page) => page.locator("archie-viewer");
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
@@ -437,7 +437,7 @@ test.describe("where a page or a browser is strict", () => {
     try {
       const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
       // What Studio exports, with this element in it.
-      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), fonts: await inlineFonts(), libraryBytes }));
+      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await wholeReader(), fonts: await inlineFonts(), libraryBytes }));
       const errors: string[] = [], remote: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("request", (r) => { if (/^(http|file)/.test(r.url())) remote.push(r.url()); });
@@ -457,7 +457,7 @@ test.describe("where a page or a browser is strict", () => {
     const dir = await mkdtemp(join(tmpdir(), "archie-element-"));
     try {
       const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
-      const of = async (bytes: Uint8Array) => buildSingleFileHtml({ bundle: await readFile(ONE_FILE, "utf8"), fonts: await inlineFonts(), libraryBytes: bytes });
+      const of = async (bytes: Uint8Array) => buildSingleFileHtml({ bundle: await wholeReader(), fonts: await inlineFonts(), libraryBytes: bytes });
       const open = async (html: string) => {
         await writeFile(join(dir, "export.html"), html);
         await page.goto(pathToFileURL(join(dir, "export.html")).href);

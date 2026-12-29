@@ -15,7 +15,7 @@ import {
 import { probeArchive, probedKind, TILE_MIN_EDGE, type ArchiveProbe, type ProbedFile } from "./archive-probe.js";
 import { headerEdge } from "./image-size.js";
 import { neededPart } from "./missing-part.svelte.js";
-import { inlineFonts, readerFiles } from "./reader-files.js";
+import { inlineFonts, oneFileReader, readerFiles } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
 import { folderSinkSupported, pickFolderBinding, placeIn, type AskLike } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
@@ -1191,9 +1191,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         const web = await webBytes(opts?.slugs);
         if (web >= 2 * SINGLE_FILE_MAX_BYTES) return tooLarge(web, packs);
       }
-      const [{ buildSingleFileHtml }, bundleMod, fonts, { fs, result }] = await Promise.all([
+      const [{ buildSingleFileHtml }, bundle, fonts, { fs, result }] = await Promise.all([
         neededPart(import("./single-file-export.js")),
-        neededPart(import("@render/archie-viewer/single?raw")),
+        oneFileReader(),
         inlineFonts(),
         buildZipFs(kind, opts?.slugs),
       ]);
@@ -1202,7 +1202,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       const opened = await bytesUnder(await fs.root());
       if (opened >= SINGLE_FILE_MAX_OPEN_BYTES) return tooLarge(opened, true);
       const html = buildSingleFileHtml({
-        bundle: (bundleMod as { default: string }).default,
+        bundle,
         fonts,
         libraryBytes,
         title: deps.buildFullLibrary().title ?? "",
