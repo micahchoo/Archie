@@ -127,14 +127,14 @@ export const AUDIO_SOURCE_KBPS_DEFAULT = 192;
 export const DEFAULT_ASPECT = 4 / 3;
 
 /** Files `publishLibrary` (publish/site.ts) writes that do not scale with the library:
- *  collection.json, exhibits.json, index.html, sitemap.txt, sitemap.xml, images.json, archie-files.json, archie.json.
+ *  collection.json, exhibits.json, index.html, sitemap.txt, sitemap.xml, images.json, search.json, archie-files.json, archie.json.
  *  CITATION.cff (creator recorded), the opt-in fixity manifest, the viewer bundle and 404.html are not counted. */
-export const PUBLISH_FIXED_FILES = 8;
+export const PUBLISH_FIXED_FILES = 9;
 /** Per exhibit: manifest.json, index.html, history/index.json. */
 export const PUBLISH_FILES_PER_EXHIBIT = 3;
 /** Per object: annotations.json, the master asset, the thumbnail. */
 export const PUBLISH_FILES_PER_OBJECT = 3;
-// Cross-check, and the reason these three are stated rather than fitted: 7 + 2x3 + 6x3 = 31 (8 since `archie-files.json`), which
+// Cross-check, and the reason these three are stated rather than fitted: 7 + 2x3 + 6x3 = 31 (8 since `archie-files.json`, 9 since `search.json`), which
 // is EXACTLY the untiled file count `PROBE-tiling-threshold-2026-07-27.md` measured for its 2-exhibit
 // x 3-object library. Two independent derivations (reading the writer / counting a real tree) agree.
 
@@ -647,7 +647,7 @@ function folderVerdict(t: TierEstimate, supported: boolean): DestinationVerdict 
         fits: false,
         // Decision 11 (Archie-34a2) / Archie-c85f: state the reason, never hide it and never silently
         // swap in the zip. The fallback collision is what c367 exists to kill.
-        reason: "not available in this browser — writing to a folder needs the desktop app or Chrome",
+        reason: "Not available in this browser: writing to a folder needs the desktop app or Chrome.",
       };
 }
 
@@ -669,7 +669,7 @@ function objectStorageVerdict(t: TierEstimate, pricing: StoragePricing, folderSi
       fits: false,
       // Archie never touches credentials (decision 11), so the route is "write a folder, then rclone
       // sync it" — which means no folder sink is no object-storage route either.
-      reason: "not available in this browser — Archie writes the files to a folder for you to upload, and that needs the desktop app or Chrome",
+      reason: "Not available in this browser: Archie writes the files to a folder for you to upload, and that needs the desktop app or Chrome.",
     };
   }
   return { ...base, fits: true, reason: `${price} on ${pricing.label} for ${humanBytes(t.publishedBytes)}, uploaded with a command Archie writes for you` };

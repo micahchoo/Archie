@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { COPY, goTo, keepExample, storedNotes, tabs, toPage } from "./exhibit-pages.js";
 import { openLocalArticle } from "./local-article.js";
+import { readStored } from "./stored-text.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -25,6 +26,12 @@ async function toNotes(page: Page) {
   await expect(rows(page).first()).toBeVisible();
 }
 const stored = async (page: Page, ids: readonly string[]) => (await storedNotes(page)).filter((n) => ids.includes(n.id));
+/** One stored note. While Archie writes the file nothing is there for a moment: then it reads again. */
+const oneStored = (page: Page, id: string) => readStored(async () => {
+  const [note] = await stored(page, [id]);
+  if (!note) throw new Error(`no stored note ${id}`);
+  return note;
+});
 
 test("a word finds a note on any item, one press opens it there, and Back leads to its row", async ({ page }) => {
   await keepExample(page, "notes");
@@ -36,7 +43,7 @@ test("a word finds a note on any item, one press opens it there, and Back leads 
   await expect(rows(page).filter({ hasText: /opening leaf/i })).toHaveCount(1);
   await search(page).fill('"opening leaf"'); // as it stands
   await expect(rows(page)).toHaveCount(1);
-  const row = rows(page).first(), text = await row.locator(".text").innerText(), item = await row.locator(".item").innerText();
+  const row = rows(page).first(), text = (await row.locator(".text").textContent())!, item = (await row.locator(".item").textContent())!;
   await row.click();
   await expect(page).toHaveURL(new RegExp(`#/${COPY}/o/`));
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue(item);
@@ -148,7 +155,7 @@ async function write(page: Page, id: string, text: string) {
   await list(page).locator(`[data-note-id="${id}"]`).click();
   await comment(page).fill(text);
   await comment(page).blur();
-  await expect.poll(async () => (await stored(page, [id]))[0]!.text).toBe(text);
+  await expect.poll(async () => (await oneStored(page, id)).text).toBe(text);
 }
 for (const act of ["tag", "reading"] as const) {
   test(`⌘Z in the editor takes back the ${act} that was given on this page in its turn, and nothing else of the note`, async ({ page }) => {
@@ -161,10 +168,10 @@ for (const act of ["tag", "reading"] as const) {
     if (act === "tag") { await tagField(page).fill("harbour"); await page.keyboard.press("Enter"); }
     else { await tray(page).getByRole("button", { name: "Move to a reading" }).click(); await page.getByRole("menuitem", { name: /Hoax reading/ }).click(); }
     const given = (n: { tags: string[]; reading?: string }) => (act === "tag" ? n.tags.includes("harbour") : n.reading === "hoax");
-    await expect.poll(async () => given((await stored(page, [x!]))[0]!)).toBe(true);
+    await expect.poll(async () => given(await oneStored(page, x!))).toBe(true);
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await write(page, y!, "Other text");
-    const now = async () => { const [a, b] = await Promise.all([x!, y!].map(async (id) => (await stored(page, [id]))[0]!)); return [a!.text === "First text", given(a!), b!.text === "Other text"]; };
+    const now = async () => { const [a, b] = await Promise.all([oneStored(page, x!), oneStored(page, y!)]); return [a.text === "First text", given(a), b.text === "Other text"]; };
     for (const left of [[true, true, false], [true, false, false], [false, false, false]]) {
       await page.keyboard.press("ControlOrMeta+z");
       await expect.poll(now).toEqual(left);
@@ -298,7 +305,7 @@ test("an exhibit without notes says how to write one; with one note there is not
   await page.getByRole("link", { name: /^Items/ }).click();
   await toPage(page, "Notes");
   await page.getByRole("link", { name: "Open an item to write the first note" }).click();
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible();
   await page.goto(item);
   await page.getByRole("button", { name: /Whole image/ }).click();
   await page.locator(".note-editor-region").getByRole("textbox").first().fill("The only one");
@@ -306,6 +313,24 @@ test("an exhibit without notes says how to write one; with one note there is not
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText("The only one");
   await expect(search(page)).toHaveCount(0);
+});
+
+test("search, menus and Select have the same places as on the Items page, at every width", async ({ page }) => {
+  await keepExample(page, "notes");
+  const places = async () => {
+    const [field, menu, select] = await Promise.all([page.locator("main .search-field"), page.locator("main .sort-field").first(), page.getByRole("button", { name: "Select", exact: true })].map(async (l) => (await l.boundingBox())!));
+    const row = (a: { y: number; height: number }, b: { y: number; height: number }) => Math.sign(Math.round((a.y + a.height / 2 - b.y - b.height / 2) / 8));
+    return { searchLeft: field!.x, menuLeft: menu!.x, menuHeight: menu!.height, selectHeight: select!.height, searchToMenu: row(field!, menu!), selectToMenu: row(select!, menu!), selectAfterMenus: select!.x > menu!.x };
+  };
+  for (const width of [1440, 1000, 700, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await tabs(page).getByRole("link", { name: /^Notes/ }).click();
+    await expect(search(page)).toBeVisible();
+    const notes = await places();
+    await tabs(page).getByRole("link", { name: /^Items/ }).click();
+    await expect(page.getByRole("searchbox", { name: "Search items" })).toBeVisible();
+    expect(notes, `at ${width} px`).toEqual(await places());
+  }
 });
 
 test("on a phone the header is one row, the list starts near the top, and Back finds the row", async ({ page }) => {
@@ -318,11 +343,10 @@ test("on a phone the header is one row, the list starts near the top, and Back f
   expect((await rows(page).first().boundingBox())!.y).toBeLessThan(844 / 4);
   for (const width of [390, 320]) { // each filter says what it is, in full
     await page.setViewportSize({ width, height: 844 });
-    expect(await page.locator(".choices select").evaluateAll((all) => all.filter((s) => {
+    expect(await page.locator(".tools select").evaluateAll((all) => all.filter((s) => {
       const select = s as HTMLSelectElement, css = getComputedStyle(select), pen = document.createElement("canvas").getContext("2d")!;
       pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-      const arrow = 20;
-      return pen.measureText(select.selectedOptions[0]!.text).width > select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - arrow;
+      return pen.measureText(select.selectedOptions[0]!.text).width > select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     }).map((s) => (s as HTMLSelectElement).selectedOptions[0]!.text)), `at ${width} px`).toEqual([]);
   }
   await page.setViewportSize({ width: 390, height: 844 });

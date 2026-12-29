@@ -122,7 +122,9 @@
  /* ADR-0019: chrome docks OUT of the canvas as flow siblings, so no surface needs another surface's
      height. Do not add a token that lets one surface clear another; if a surface seems to need one, it
      is in the wrong place. */
- --scrim-dim: rgba(23, 38, 27, 0.72);
+ /* The veil over the page while something else has the screen. One for Studio and the reader: dark enough to say that the
+    page waits, light enough to see where you were. */
+ --scrim-dim: rgba(23, 38, 27, 0.45);
 
  /* ── One radius, one height for controls ── */
  --radius: 6px;

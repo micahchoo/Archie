@@ -11,7 +11,7 @@
   // Exhibit and Object, plus the inline panel in the object editor). Metadata is edited by DetailsEditor,
   // not here. Copy is CURATOR voice — no "requiredStatement"/"metadata" jargon.
   import { undone } from "./undo-line.svelte.js";
-  import { LICENSES, type RightsFields } from "@render/core";
+  import { LICENSES, licenseLabel, type RightsFields } from "@render/core";
 
   let {
     value,
@@ -30,7 +30,10 @@
   // already on the record (e.g. an imported "Source"/"Held by") — custom-label editing is the additive phase.
   const creditValue = $derived(value.requiredStatement?.value ?? "");
   const creditLabel = $derived(value.requiredStatement?.label ?? "Attribution");
-  const license = $derived(value.rights ?? "");
+  // A licence that came with somebody else's collection is not always in the list. Without its own line the menu is blank.
+  // One that is only written in another way (https, a deed page) is the one in the list.
+  const listed = $derived(LICENSES.find((l) => l.label === licenseLabel(value.rights)));
+  const license = $derived(listed?.uri ?? value.rights ?? "");
 
   function setCredit(text: string) {
     const next: RightsFields = { ...value };
@@ -65,6 +68,7 @@
       {#each LICENSES as opt (opt.uri)}
         <option value={opt.uri}>{opt.label}</option>
       {/each}
+      {#if license && !listed}<option value={license}>{licenseLabel(license)}</option>{/if}
     </select>
   </label>
 
@@ -81,7 +85,6 @@
   }
   textarea { resize: vertical; min-height: 2.4rem; }
   select { font-family: var(--font-ui); cursor: pointer; }
-  textarea:focus, select:focus { outline: none; border-color: var(--accent); }
   .hint {
     margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.6;
     color: var(--ink-paper-muted, var(--ink-paper-secondary));

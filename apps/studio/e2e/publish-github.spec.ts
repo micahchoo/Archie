@@ -229,3 +229,37 @@ test("an update that takes a deleted note off the site says that GitHub's histor
   await expect(notice.getByRole("link", { name: "How to remove them" })).toHaveAttribute("href", /^https:\/\/docs\.github\.com\/.*removing-sensitive-data-from-a-repository$/);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
+
+test("with GitHub Pages off, one step is left: on the result, and at the next visit until the address answers", async ({ page }) => {
+  await fakeGitHub(page).then((github) => github.release());
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  await page.route("https://api.github.com/repos/e2e-tester/rosettes/pages", (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 403, headers: cors, json: {} }) : route.fallback());
+  let answers = 404;
+  await page.route(`${SITE}**`, (route) => route.fulfill({ status: answers, headers: cors, body: "" }));
+  await ownExhibit(page);
+  const dialog = await toGitHub(page);
+  await dialog.getByLabel("Address of the repository").fill("https://github.com/e2e-tester/rosettes");
+  await dialog.getByLabel("Access token").fill("not-a-real-token");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByRole("heading", { level: 2, name: "One step is left on GitHub" })).toBeVisible({ timeout: 60_000 });
+  const settings = dialog.getByRole("link", { name: "Settings, then Pages" });
+  await expect(settings).toHaveAttribute("href", "https://github.com/e2e-tester/rosettes/settings/pages");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await page.reload();
+  await openPublish(page);
+  await expect(dialog.getByText(/Your site is at/)).toHaveCount(0);
+  await expect(dialog.getByText("One step is left before your site is there.")).toBeVisible();
+  await expect(settings).toBeVisible();
+
+  // The person did the step, and comes back to this window.
+  answers = 200;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dialog.getByText(/Your site is at/)).toBeVisible();
+  await expect(settings).toHaveCount(0);
+  answers = 404; // a site that answered once is not asked again
+  await page.reload();
+  await openPublish(page);
+  await expect(dialog.getByText(/Your site is at/)).toBeVisible();
+});

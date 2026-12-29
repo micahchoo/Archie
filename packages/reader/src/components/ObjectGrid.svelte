@@ -6,7 +6,7 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { onMount, tick } from "svelte";
   import { useReader } from "../reader.svelte.js";
-  import type { AObject, RightsFields } from "@render/core";
+  import { whereFound, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
@@ -35,7 +35,7 @@
     onselect: (objectId: string, top: number) => void;
     /** The exhibit-level credit/license (Q5) — shown under the title on this overview. */
     rights?: RightsFields;
-    /** The title search. The exhibit keeps it while an item is open. */
+    /** The search. The exhibit keeps it while an item is open. */
     query?: string;
     /** For a visitor who comes back from an item: the card they opened, which goes to the place it had. */
     opened?: { id: string; top: number } | undefined;
@@ -102,7 +102,7 @@
   {:else}
     <div class="items">
       {#if objects.length > 1}
-        <GridToolbar bind:query bind:density {scroller} search={many ? { placeholder: "Search this exhibit…", label: "Search this exhibit by title" } : undefined}>
+        <GridToolbar bind:query bind:density {scroller} search={many ? { placeholder: "Search this exhibit…", label: "Search the items of this exhibit" } : undefined}>
           {#if many}<span class="found" role="status">{searchActive(query) ? `${shown.length} of ${objects.length} items` : ""}</span>{/if}
         </GridToolbar>
       {/if}
@@ -113,6 +113,7 @@
         <ul class="grid" class:compact={density === "compact"} style:--grid-min={metrics.minCol} style:--grid-intrinsic={metrics.intrinsic}>
           {#each shown as obj (obj.id)}
             {@const notes = countOf(obj.id)}
+            {@const where = many ? whereFound(obj, query) : null}
             <li>
               <button class="object" bind:this={cards[obj.id]} onclick={(e) => onselect(obj.id, topOf(e.currentTarget))}>
                 <!-- One designed plate per importable media type (image · video · audio · map). MediaThumbnail
@@ -120,6 +121,7 @@
                 <MediaThumbnail object={obj} />
                 <span class="caption">
                   <ItemName name={obj.label} />
+                  {#if where}<span class="where" dir="auto">{where}</span>{/if}
                   {#if notes > 0}<span class="count">{notes} {notes === 1 ? "note" : "notes"}</span>{/if}
                 </span>
               </button>
@@ -161,6 +163,7 @@
   /* The plate (image · video poster · audio waveform · map motif) lives in MediaThumbnail — it owns the
      4/3 box, contain/cover, and the type badge; the card adds the name. */
   .caption { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 2px var(--space-1); }
+  .where { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-secondary); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .count { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
 
   .empty { max-width: 60rem; margin: 0 auto; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.6; color: var(--ink-canvas-secondary); padding: var(--space-6) 0; }

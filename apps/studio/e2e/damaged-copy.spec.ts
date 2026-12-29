@@ -69,6 +69,7 @@ test("a person downloads the damaged copy, removes it, and frees the picture tha
   await about.getByRole("button", { name: "Damaged copy…" }).dblclick(); // the second click must do nothing
   await expect(question(page)).toHaveAccessibleDescription(/only your download has what is in the copy\. Pictures and other media that only this copy names then count as unused/);
   await expect(question(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(question(page).getByRole("button", { name: "Close" })).toHaveCount(1); // × in the head
   await expect(removeButton(page)).toHaveAttribute("aria-disabled", "true");
   await removeButton(page).click({ force: true });
   expect(await stored(page)).toEqual(before);

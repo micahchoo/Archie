@@ -7,10 +7,11 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { foldForSearch, searchFor, searchIn, type Search, type XyzTileSource } from "@render/core";
+import { dctermsLabel, foldForSearch, itemWords, searchFor, searchIn, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { EXAMPLE_COVERS } from "./seed-data.js";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
-// PERF: image titles are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
+// PERF: the words of an item are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
 // fine for filterExhibits (tens of exhibits), but ~10k folds per keystroke on a wall of 10k Objects.
 
 /** One tile on the all-images wall — every Object across every Exhibit, in library → reading order. */
@@ -18,11 +19,14 @@ export interface GalleryImage {
   objectId: string;
   exhibitSlug: string;
   exhibitTitle: string;
-  /** Object label (the wall's search + caption key). */
+  /** The item's name. */
   title: string;
-  /** `title`, NFKD-folded ONCE at flatten time (see the PERF note above) — filterImages' search key,
-   *  so a keystroke does a plain `.includes` over 10k precomputed strings instead of re-folding every title. */
+  /** `title`, folded: a search shows the items that have it there first. */
+  titleKey: string;
+  /** All words of the item (itemWords), folded, so that a key in the search field folds nothing. */
   searchKey: string;
+  summary?: string;
+  metadata?: readonly MetadataEntry[];
   /** The object's source (`/assets/{name}` OPFS import, or a remote/IIIF URL) — drives thumb resolution. */
   source: string;
   mediaType?: string;
@@ -60,7 +64,10 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
         exhibitSlug: e.slug,
         exhibitTitle: e.title,
         title: o.label,
-        searchKey: foldForSearch(o.label),
+        titleKey: foldForSearch(o.label),
+        searchKey: foldForSearch(itemWords(o)),
+        ...(o.summary ? { summary: o.summary } : {}),
+        ...(o.metadata?.length ? { metadata: o.metadata } : {}),
         source: o.source,
         ...(o.mediaType ? { mediaType: o.mediaType } : {}),
         ...mapTiles(o),
@@ -77,10 +84,11 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
  *  object of any kind when no image exists (an all-AV exhibit keeps its honest motif cover), or null when
  *  empty. "Image" uses the same discriminator as the viewer's thumbKind (media-thumb.ts): an `xyz`
  *  tileSource is a map — not an image — otherwise `mediaType ?? "image"` decides. (No explicit-cover field
- *  exists on the working model yet; when one lands, prefer it here — the one place cover choice is decided.) */
+ *  exists on the working model yet; when one lands, prefer it here — the one place cover choice is decided.)
+ *  The examples share their pages, so some of them have a cover that was chosen (EXAMPLE_COVERS). */
 export function coverOf(exhibit: ExhibitMeta): Cover | null {
   const isImage = (o: ObjectMeta): boolean => o.tileSource?.kind !== "xyz" && (o.mediaType ?? "image") === "image";
-  const pick: ObjectMeta | undefined = exhibit.objects.find(isImage) ?? exhibit.objects[0];
+  const pick: ObjectMeta | undefined = exhibit.objects.find((o) => o.id === EXAMPLE_COVERS[exhibit.id]) ?? exhibit.objects.find(isImage) ?? exhibit.objects[0];
   if (!pick) return null;
   return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}), ...mapTiles(pick) };
 }
@@ -89,12 +97,12 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
  *  collection import writes where an exhibit came from into its description, so that is found here too. */
 const ownWords = (e: ExhibitMeta): string => foldForSearch([e.title, e.summary ?? "", ...(e.metadata ?? []).map((m) => m.value)].join("\n"));
 
-/** The search for all that the library page shows: it forgives a typing mistake only when neither the exhibits nor the images have it. */
-export const searchLibrary = (exhibits: ReadonlyArray<ExhibitMeta>, images: ReadonlyArray<GalleryImage>, query: string): Search =>
-  searchIn(query.trim() ? [...exhibits.map(ownWords), ...images.map((im) => im.searchKey)] : [], query);
+/** The search for all that the library page shows: it forgives a typing mistake only when no exhibit, item or note has it. */
+export const searchLibrary = (exhibits: ReadonlyArray<ExhibitMeta>, images: ReadonlyArray<GalleryImage>, query: string, notes: ReadonlyArray<{ find: string }> = []): Search =>
+  searchIn(query.trim() ? [...exhibits.map(ownWords), ...images.map((im) => im.searchKey), ...notes.map((n) => n.find)] : [], query);
 
-/** The exhibits that a search finds, each group in the order it came in: first by their own words, then by the
- *  titles of their media. `mediaHits` has the number of those for each slug (countByExhibit). An empty or
+/** The exhibits that a search finds, each group in the order it came in: first by their own words, then by their
+ *  items. `mediaHits` has the number of those for each slug (countByExhibit). An empty or
  *  whitespace query returns the input array itself. */
 export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: string, mediaHits?: ReadonlyMap<string, number>, search = searchFor(query)): ReadonlyArray<ExhibitMeta> {
   if (!query.trim()) return exhibits;
@@ -108,7 +116,28 @@ export function filterExhibits(exhibits: ReadonlyArray<ExhibitMeta>, query: stri
 export function whyFound(e: ExhibitMeta, query: string, mediaHits: ReadonlyMap<string, number>, search = searchFor(query)): string | null {
   if (!query.trim() || search.finds(foldForSearch(e.title))) return null;
   const n = mediaHits.get(e.slug) ?? 0;
-  return search.finds(ownWords(e)) ? "found in its details" : `${n} ${n === 1 ? "image" : "images"} found`;
+  return search.finds(ownWords(e)) ? "found in its details" : `${n} ${n === 1 ? "item" : "items"} found`;
+}
+
+/** A long text from a little before the first word that was typed, so that a cut at its end cannot hide that word.
+ *  `before`: how many letters may stand in front of it. */
+export function excerpt(text: string, query: string, before = 40): string {
+  const words = text.trim().split(/\s+/), typed = foldForSearch(query).split(/[\s"“”„«»]+/).filter(Boolean);
+  const at = words.findIndex((w) => typed.some((t) => foldForSearch(w).includes(t)));
+  let from = at;
+  for (let room = before; from > 0 && (room -= words[from - 1]!.length + 1) >= 0; from--);
+  return from > 0 ? `… ${words.slice(from).join(" ")}` : words.join(" ");
+}
+
+/** Where a search found this item, when its title does not say it: the detail, by its name. */
+export function whyItemFound(im: GalleryImage, query: string, search = searchFor(query)): string | null {
+  if (!query.trim() || search.finds(im.titleKey)) return null;
+  const details = [{ name: "Description", value: im.summary ?? "" }, ...(im.metadata ?? []).map((m) => ({ name: m.label ?? dctermsLabel(m.property ?? "") ?? "Details", value: m.value }))];
+  // The words can be in different places, and one of them is enough to show. Not one that the title has already.
+  const single = query.split(/\s+/).filter(Boolean).map((w) => searchFor(w)).filter((s) => !s.finds(im.titleKey));
+  const has = (s: Search) => details.find((d) => d.value && s.finds(foldForSearch(d.value)));
+  const hit = has(search) ?? single.map(has).find(Boolean);
+  return hit ? `${hit.name}: ${excerpt(hit.value, query, 16)}` : "found in its details"; // two lines of about 28 letters each
 }
 
 export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string, number> {
@@ -117,14 +146,12 @@ export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string,
   return n;
 }
 
-/** Filter wall tiles by object title (same primitive as the cards + the overview toolbar — ONE definition,
- *  same MATCH semantics as matchesTitle, through core's searchFor). PERF: each tile's side of the fold is
- *  already sitting in `searchKey` from flatten time, so this is a plain substring test per typed word, not a
- *  normalize+strip+lowercase per tile. Empty / whitespace query still returns the input array unchanged
- *  (identity — no needless re-render), matching filterExhibits and the pre-PERF behavior exactly. */
+/** The items that a search finds: first those with all of it in the title, then the others, each group in the order it
+ *  came in. An empty query returns the input array itself, so nothing is drawn again. */
 export function filterImages(images: ReadonlyArray<GalleryImage>, query: string, search = searchFor(query)): ReadonlyArray<GalleryImage> {
   if (!query.trim()) return images;
-  return images.filter((im) => search.finds(im.searchKey));
+  const found = images.filter((im) => search.finds(im.searchKey));
+  return [...found.filter((im) => search.finds(im.titleKey)), ...found.filter((im) => !search.finds(im.titleKey))];
 }
 
 const SEARCH_DEBOUNCE_MS = 130;

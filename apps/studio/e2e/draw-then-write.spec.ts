@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { drawBox } from "./draw-box.js";
+import { drawBox, reshape, takeBox } from "./draw-box.js";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
 import { outputFolder } from "./output-folder.js";
@@ -15,7 +15,7 @@ const zoom = (page: Page) => page.locator(".mark-tools .zoom");
 
 /** Draw a small box, and give its middle. */
 async function draw(page: Page): Promise<{ x: number; y: number }> {
-  await page.getByRole("button", { name: "Box", exact: true }).click();
+  await takeBox(page);
   const plate = (await page.locator(".canvas-plate").boundingBox())!;
   const from = [plate.x + plate.width * 0.45, plate.y + plate.height * 0.4] as const;
   const to = [from[0] + 50, from[1] + 50] as const;
@@ -42,6 +42,8 @@ test("draw, then write: the cursor is in Comment, the image stays, and Done is i
   const small = (await comment(page).boundingBox())!.height;
   await page.keyboard.type("The scribe drew this flower twice. ".repeat(12));
   await expect(zoom(page)).toHaveText(/1×/); // typing took longer than the old zoom to the box
+  await reshape(page);
+  await comment(page).focus();
   const corners = await page.getByRole("button", { name: /^Corner \d of 4 of the outline/ }).all();
   const at = await Promise.all(corners.map(async (c) => (await c.boundingBox())!));
   const mean = (of: number[]) => of.reduce((a, b) => a + b, 0) / of.length;

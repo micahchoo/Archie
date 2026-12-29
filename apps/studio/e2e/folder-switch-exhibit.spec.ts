@@ -67,7 +67,7 @@ async function goToExhibit(page: Page, slug: string): Promise<void> {
 
 async function openExhibit(page: Page, slug: string): Promise<void> {
   await goToExhibit(page, slug);
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible();
 }
 
 /** Go to `slug`, run `duringOpen`, and let the exhibit finish opening only after a folder write has read
@@ -176,7 +176,7 @@ test("Back while an exhibit opens slowly shows the one before it, with its own p
 
   await openExhibit(page, a);
   await goToExhibit(page, "");
-  await page.getByRole("button", { name: "All images" }).click();
+  await page.getByRole("button", { name: /^All items/ }).click();
   const endOfImage = await openSlowly(page, b, () => page.locator(`button.tile[data-exhibit="${b}"]`).first().click());
   await page.goBack();
   await expect(plates(page).first()).toBeVisible();

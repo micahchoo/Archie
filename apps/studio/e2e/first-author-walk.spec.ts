@@ -2,7 +2,7 @@
 // outline that was hard to correct.
 import { writeFileSync } from "node:fs";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { drawBox } from "./draw-box.js";
+import { drawBox, reshape, takeBox } from "./draw-box.js";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
 import { outputFolder } from "./output-folder.js";
@@ -36,7 +36,7 @@ async function dragOnWaveform(page: Page, from: number, to: number) {
 /** Draw a box on the picture: the parts of the canvas from the left and from the top. */
 async function draw(page: Page, [x0, y0, x1, y1]: readonly [number, number, number, number]) {
   const plate = (await page.locator(".canvas-plate").boundingBox())!;
-  await press(page, "Box");
+  await takeBox(page);
   await drawBox(page, [plate.x + plate.width * x0, plate.y + plate.height * y0], [plate.x + plate.width * x1, plate.y + plate.height * y1]);
   await expect(comment(page)).toBeFocused();
 }
@@ -163,6 +163,7 @@ test("the outline moves by its line and by its button; a drag inside it moves th
   const was = await place(page) as [number, number, number, number];
   const corner = (n: number) => page.getByRole("button", { name: new RegExp(`^Corner ${n} of 4`) });
   const middle = async (n: number) => { await corner(n).hover(); const b = (await corner(n).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  await reshape(page); // with Box in the hand, a drag draws a new note
   const [a, c] = [await middle(1), await middle(3)];
 
   await drawBox(page, [a.x, (a.y + c.y) / 2], [a.x + 50, (a.y + c.y) / 2 + 20]);
@@ -200,6 +201,7 @@ test("the corners of the open note are free, also when another note has the same
     await page.keyboard.type(text);
     await page.keyboard.press("Escape");
   }
+  await press(page, "Box"); // put it away: in the hand, there are no corners, and a drag can begin on a number
   await cards(page).last().click();
   for (const n of [1, 2, 3, 4]) await page.getByRole("button", { name: new RegExp(`^Corner ${n} of 4`) }).hover({ timeout: 4000 }); // fails when something else takes the pointer
   const pins = await page.locator(".marker-pin").all();
@@ -215,6 +217,7 @@ test("a note opened from the list keeps its surroundings in view, and Fit shows 
   await expect(page.getByRole("button", { name: "Fit" })).toBeDisabled();
   await cards(page).click();
   await expect.poll(() => zoomOf(page)).toBeGreaterThan(1.5);
+  await reshape(page);
   const corner = (n: number) => page.getByRole("button", { name: new RegExp(`^Corner ${n} of 4`) });
   await corner(1).hover();
   const [a, c] = [(await corner(1).boundingBox())!, (await corner(3).boundingBox())!];
@@ -251,6 +254,8 @@ const cornersAt = (page: Page) => page.getByRole("button", { name: /^Corner/ }).
 test("after a corner is dragged, the words go on in the text, and the picture is not mirrored or turned", async ({ page }) => {
   await openLocalArticle(page);
   await draw(page, [0.4, 0.35, 0.47, 0.5]);
+  await reshape(page);
+  await comment(page).focus();
   await page.keyboard.type("Base one");
   const at = await cornerAt(page, 3);
   await drawBox(page, at, [at[0] + 20, at[1] + 15]);
@@ -313,6 +318,8 @@ test("the open note keeps its corners and its number when it covers nearly the w
   await openLocalArticle(page);
   await draw(page, [0.4, 0.05, 0.6, 0.5]);
   await page.keyboard.type("All of it");
+  await reshape(page);
+  await comment(page).focus();
   for (const [n, dx, dy] of [[1, -700, -500], [3, 700, 700]] as const) {
     const at = await cornerAt(page, n);
     await drawBox(page, at, [at[0] + dx, at[1] + dy]);
@@ -392,6 +399,7 @@ test("a move that an arrow key still holds is stored when another note is presse
   // While a save is under way the notes can be missing for a moment: then this is NaN, and the poll reads again.
   const width = async () => Number((await persistedTargets(page)).find((n) => JSON.stringify(n.body).includes("Moved"))?.target.selector.value.split(",")[2]);
   const was = await width();
+  await reshape(page);
   await page.getByRole("button", { name: /^Corner 3/ }).focus();
   for (let n = 0; n < 5; n++) await page.keyboard.down("ArrowRight");
   await cards(page).filter({ hasText: "Other" }).click();
@@ -442,5 +450,6 @@ for (const rate of [2, 3, 5]) test(`on a computer that is ${rate} times slower, 
   await page.keyboard.type("Slow");
   await page.keyboard.press("Tab");
   await expectNoteSaved(page, "Slow");
+  await reshape(page);
   await expect(page.getByRole("button", { name: /^Corner/ })).toHaveCount(4);
 });

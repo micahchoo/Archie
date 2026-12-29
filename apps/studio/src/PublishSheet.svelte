@@ -7,8 +7,7 @@
   // is signed in is not asked a second time.
   //
   // Changing the home is deliberately a quiet link rather than a control: it is rare.
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
+  import DialogHead from "./DialogHead.svelte";
   import type { Snippet } from "svelte";
   import type { RememberedHome } from "./deploy/remembered.js";
 
@@ -17,11 +16,13 @@
     login = "",
     onsignout,
     before,
+    step,
     onpublish,
     onviewsite,
     onchangehome,
     onpreview,
     onback,
+    onclose,
   }: {
     /** Where this library lives. Never null here — the surface routes to SetupFlow when there is no
      *  home, so this component never has to render an "unknown destination" state. */
@@ -31,6 +32,8 @@
     onsignout?: () => void;
     /** What the press does (BeforePublish). */
     before: Snippet;
+    /** What the person still has to do on GitHub before the site is there. */
+    step?: Snippet | undefined;
     onpublish: () => void;
     /** Absent ⇒ no address to visit. */
     onviewsite?: () => void;
@@ -38,6 +41,7 @@
     onpreview?: () => void;
     /** To the other ways: give the library to somebody, or keep a copy. */
     onback: () => void;
+    onclose: () => void;
   } = $props();
 
   /** "2 days ago". Absent `publishedAt` renders NOTHING rather than "never": every record written
@@ -59,13 +63,11 @@
   });
 </script>
 
-<header>
-  <p class="eyebrow">Publish</p>
-  <h2>Publish your changes</h2>
-</header>
+<DialogHead title="Publish your changes" {onback} {onclose} />
 
 <div class="home">
-  <p class="h-label">Your library lives at</p>
+  {#if step}<p class="h-meta"><strong>One step is left before your site is there.</strong> {@render step()}</p>{/if}
+  <p class="h-label">{step ? "Your library will live at" : "Your library lives at"}</p>
   <p class="h-url" data-home-url={home.url}>{home.url}</p>
   <p class="h-meta">
     {#if lastPublished}<span data-last-published>Last published {lastPublished}</span>{/if}
@@ -84,7 +86,6 @@
 </div>
 
 <div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}><Icon of={icon.arrowLeft} /> Back</button>
   <button class="btn btn-primary" data-action="publish-changes" onclick={onpublish}>Publish changes</button>
 </div>
 

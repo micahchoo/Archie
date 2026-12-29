@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { placeInLibrary, renderMarkdown } from "@render/core";
-import { linksInside, splitProseCites, type ProseSegment } from "./cite-cards.js";
+import { placeInLibrary, renderMarkdown, type ClassifiedCite } from "@render/core";
+import { citedItem, linksInside, splitProseCites, type ProseSegment } from "./cite-cards.js";
 
 // Tested against REAL renderMarkdown output (snarkdown emits <br>, never <p>). Promotion is type-aware (ADR-0018).
 const known = new Set(["bidar", "voynich"]);
@@ -41,6 +41,22 @@ describe("splitProseCites (against real renderMarkdown output)", () => {
   it("returns a single html segment when there are no cites, and [] for empty", () => {
     expect(splitProseCites(renderMarkdown("plain prose"), known)).toEqual([{ kind: "html", html: "plain prose" }]);
     expect(splitProseCites("", known)).toEqual([]);
+  });
+});
+
+describe("the picture on a cite card", () => {
+  const image = (exhibitSlug: string, objectId: string) => ({ exhibitSlug, objectId, title: objectId, thumbnail: `${exhibitSlug}/${objectId}.jpg` });
+  const images = [image("voynich", "f1r"), image("voynich", "rosettes"), image("bidar", "rosettes")];
+  const item = (cite: object) => citedItem({ slug: "voynich", ...cite } as ClassifiedCite, images, { slug: "voynich", itemOf: (c) => (c.sectionId === "s1" || c.noteId === "n1" ? "rosettes" : undefined) })?.thumbnail;
+
+  it("is that of the item it names, and not the first one of its exhibit", () => {
+    expect(item({ kind: "object", objectId: "rosettes" })).toBe("voynich/rosettes.jpg");
+  });
+  it("is that of the item a section or a note is about, where the exhibit is open", () => {
+    expect([item({ kind: "section", sectionId: "s1" }), item({ kind: "note", noteId: "n1" }), item({ kind: "region", noteId: "n1", xywh: "1,1,2,2" })]).toEqual(Array(3).fill("voynich/rosettes.jpg"));
+  });
+  it("is none, and never a wrong one, where the item is not known", () => {
+    expect([item({ kind: "section", sectionId: "s1", slug: "bidar" }), item({ kind: "note", noteId: "gone" }), item({ kind: "object", objectId: "gone" })]).toEqual([undefined, undefined, undefined]);
   });
 });
 

@@ -40,13 +40,12 @@
     transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
   }
   .selection :global(button:hover:not(:disabled)) { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
-  .selection :global(button:disabled) { opacity: 0.5; cursor: default; }
   .selection :global(button.danger) { color: var(--semantic-error); }
   .selection :global(button.danger:hover:not(:disabled)), .selection :global(button.danger.confirming) { color: var(--ink-on-accent); background: var(--semantic-error); border-color: transparent; }
   @media (max-width: 49rem) {
     .selection { gap: var(--space-2); }
     .n { min-width: 5rem; }
-    .acts { margin-left: 0; }
-    .selection :global(button) { padding: 0 var(--space-2); }
+    .acts { margin-left: 0; gap: var(--space-1); }
+    .selection :global(button) { padding: 0 6px; }
   }
 </style>

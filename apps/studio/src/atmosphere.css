@@ -12,8 +12,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
-/* Form fields already carry the accent-muted glow on :focus; don't double the offset border. */
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 1px; }
+/* A field has an edge already, so its ring takes that place. */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: -1px; }
+
+/* ── What is chosen, what is off, what opens ──
+   One look for each, here and in no component. A component that needs another one says why. */
+html { accent-color: var(--accent); }
+:where(button):disabled { opacity: 0.45; cursor: default; }
+summary { width: fit-content; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: ""; display: inline-block; width: 1em; height: 1em; margin-right: var(--space-1); vertical-align: -0.15em;
+  background: currentColor; mask: var(--icon-chevron-right) center / contain no-repeat; transition: rotate 160ms ease;
+}
+[open] > summary::before { rotate: 90deg; }
 
 /* ── Buttons have no edge until a rule draws one ──
    The browser's own edge is a 2px black bevel. It returned on every card and row whose rule sets a fill
@@ -39,13 +51,13 @@ button { border: 0; }
    shadow was a second, redundant cue that happened to be the forbidden one. */
 .soft-btn:hover { background: var(--surface-canvas-overlay); }
 
-/* The canvas dialog: scrim, centred sheet, title, lede, notes and footer. Each dialog sets its own width.
+/* The canvas dialog: veil, centred sheet, head, lede, notes and footer. Each dialog sets its own width.
    The text defaults sit in :where(), so a dialog's own rule wins whichever file loads first. */
 .canvas-scrim {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: color-mix(in srgb, var(--scrim-dim) 60%, transparent);
+  background: var(--scrim-dim);
 }
 .canvas-dialog {
   --dialog-pad: var(--space-6);
@@ -71,14 +83,32 @@ button { border: 0; }
   outline: none;
   border-radius: var(--radius-lg);
 }
-.canvas-dialog > .head {
+/* The head of a dialog and of a drawer (DialogHead.svelte): Back, the title, ×. */
+.head { --head-row: var(--control); }
+:is(.canvas-dialog, .drawer, .tutorial) > .head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  align-items: flex-start; /* beside the first line of a long title */
+  gap: var(--space-2);
 }
-.canvas-dialog > .head > h2 { margin: 0; }
-.canvas-dialog > :is(.head, header) > h2 {
+.head > h2 { flex: 1; margin: 0; line-height: 1.3; padding-block: calc((var(--head-row) - 1.3em) / 2); }
+.head > :is(.back, .close-x) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--head-row);
+  height: var(--head-row);
+  padding: 0;
+  background: none;
+  color: var(--ink-canvas-secondary);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.head > :is(.back, .close-x):hover { background: var(--surface-canvas-overlay); color: var(--ink-canvas-primary); }
+/* The signs, not their buttons, line up with the text below. */
+.head > .back { margin-left: calc(-1 * var(--space-2)); }
+.head > .close-x { margin-right: calc(-1 * var(--space-2)); }
+.head > h2, .canvas-dialog > header > h2 {
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-heading);
@@ -136,20 +166,7 @@ button { border: 0; }
   }
 }
 
-:where(.canvas-dialog) .close-x {
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 1.3rem;
-  line-height: 1;
-  color: var(--ink-canvas-secondary);
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
-  transition: color 0.18s ease;
-}
-:where(.canvas-dialog) .close-x:hover {
-  color: var(--semantic-error);
-}
+:where(.canvas-dialog a:not(.btn)) { color: var(--accent-2); }
 :where(.canvas-dialog) .lede {
   margin: 0 0 var(--space-5);
   font-family: var(--font-ui);
@@ -169,6 +186,14 @@ button { border: 0; }
   font-size: var(--text-ui-sm);
   line-height: 1.45;
   color: var(--semantic-error);
+}
+
+/* A field in a dialog. Its edge, ground and ink are those of every field (@render/core/atmosphere.css). */
+:where(.canvas-dialog, .drawer) :where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])) {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-ui-sm);
+  resize: vertical;
 }
 
 /* The name of a form field, in every form. The ink token is the only dim: opacity on top of it drops the
@@ -192,6 +217,7 @@ button { border: 0; }
   border: 1px solid transparent;
   transition: background 160ms ease, opacity 160ms ease;
 }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .btn-primary {
   background: var(--accent);
   color: var(--ink-on-accent);
@@ -199,18 +225,23 @@ button { border: 0; }
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
-.btn-primary:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 .btn-ghost {
   background: var(--surface-canvas-raised);
   color: var(--ink-canvas-primary);
   border-color: var(--border-canvas-emphasis);
 }
-.btn-ghost:hover {
+.btn-ghost:hover:not(:disabled) {
   background: var(--surface-canvas-overlay);
 }
+
+/* A page with nothing in it yet: what belongs here, and the one act that brings it. */
+.empty-page { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
+.empty-page > div { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
+.empty-page h2 { margin: 0; font-family: var(--font-heading); font-size: 1.75rem; font-weight: 400; line-height: 1.1; word-spacing: 0.08em; }
+.empty-page p { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
+
+/* The name of a key. */
+kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas-secondary); }
 
 /* Visually hidden, still read by assistive technology. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -291,14 +322,17 @@ button { border: 0; }
   transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .details-pencil:hover { color: var(--accent); border-color: var(--accent); }
-.details-pencil:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* A finger needs 44 px (WCAG 2.5.5). A link inside a sentence, and what lies on a picture, keep their size. */
 @media (pointer: coarse) {
   :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .archie-outline-handle, .clear) { min-height: 44px; }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-height: 44px; }
+  .head { --head-row: 44px; }
+  /* No names of keys where there is no keyboard, and no line that is about keys. The list of shortcuts keeps them: only "?" opens it here. */
+  kbd:not(dt > kbd), p:has(> kbd) { display: none; }
+  :where(.canvas-dialog, .drawer) :where(select, textarea, input) { font-size: var(--text-note); } /* below 16 px, iOS zooms the page in on the field */
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .soft-btn { transition: none; }
+  .soft-btn, summary::before { transition: none; }
 }

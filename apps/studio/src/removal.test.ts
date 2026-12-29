@@ -52,10 +52,10 @@ describe("what a deleted exhibit says", () => {
   it("names one exhibit and what goes with it", () => {
     const charts = exhibit("Star charts", 3);
     expect(deletionQuestion([charts], false)).toEqual({
-      title: "Delete “Star charts”?", takes: "It goes with its 3 media items and all notes.", button: "Delete exhibit",
+      title: "Delete “Star charts”?", takes: "It goes with its 3 items and all notes.", button: "Delete exhibit",
     });
-    expect(deletedExhibitsMessage([charts])).toBe("Deleted “Star charts” and its 3 media items.");
-    expect(deletedExhibitsMessage([exhibit("x".repeat(80), 1)])).toBe(`Deleted “${"x".repeat(48)}…” and its 1 media item.`);
+    expect(deletedExhibitsMessage([charts])).toBe("Deleted “Star charts” and its 3 items.");
+    expect(deletedExhibitsMessage([exhibit("x".repeat(80), 1)])).toBe(`Deleted “${"x".repeat(48)}…” and its 1 item.`);
     expect(deletionQuestion([exhibit("Empty", 0)], false).takes).toBe("");
     expect(deletionQuestion([charts], false, "Parish").takes).toMatch(/^It goes with its .*\. It also goes from your folder “Parish”\. To keep a copy, cancel and copy that folder first\.$/);
     expect(deletionQuestion([exhibit("Empty", 0)], false, "Parish").takes).toMatch(/^It also goes from your folder/);
@@ -66,7 +66,7 @@ describe("what a deleted exhibit says", () => {
   it("counts many, names the first three, and says when it is all of them", () => {
     const many = ["A", "B", "C", "D", "E"].map((t) => exhibit(t, 1));
     expect(deletionQuestion(many, true)).toEqual({
-      title: "Delete all 5 exhibits?", takes: "“A”, “B”, “C” and 2 more, with their 5 media items and all notes.", button: "Delete 5 exhibits",
+      title: "Delete all 5 exhibits?", takes: "“A”, “B”, “C” and 2 more, with their 5 items and all notes.", button: "Delete 5 exhibits",
     });
     expect(deletionQuestion(many, false).title).toBe("Delete 5 exhibits?");
     expect(deletedExhibitsMessage(many)).toBe("Deleted 5 exhibits.");

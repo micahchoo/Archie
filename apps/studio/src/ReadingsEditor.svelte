@@ -106,7 +106,7 @@
   <label class="field name">New reading
     <input bind:value={newName} placeholder="For example: Conservation" />
   </label>
-  <button type="submit" disabled={newName.trim() === ""}>Add</button>
+  <button type="submit" class="btn btn-primary" disabled={newName.trim() === ""}>Add</button>
 </form>
 
 <style>
@@ -115,27 +115,12 @@
   .field { display: flex; flex-direction: column; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .name { flex: 1 1 12rem; }
   .swatches { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 2.25rem; }
-  .swatch { width: 24px; height: 24px; padding: 0; border: 2px solid var(--surface-canvas-raised); border-radius: 50%; cursor: pointer; }
+  .swatch { width: 24px; height: 24px; min-height: 0; padding: 0; border: 2px solid var(--surface-canvas-raised); border-radius: 50%; cursor: pointer; }
   .swatch.on { box-shadow: 0 0 0 2px var(--ink-paper-primary); }
-  input, textarea {
-    width: 100%; box-sizing: border-box;
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; padding: var(--space-1) var(--space-3);
-    background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
-  }
-  textarea { resize: vertical; padding-block: var(--space-2); }
-  input:focus, textarea:focus { outline: none; border-color: var(--accent-2); }
   .remove { align-self: flex-start; background: none; border: none; cursor: pointer; padding: var(--space-1) 0; min-height: 24px; color: var(--ink-paper-secondary); font-family: var(--font-ui); font-size: var(--text-ui-sm); text-decoration: underline; text-underline-offset: 0.18em; }
   .remove:hover { color: var(--semantic-error); }
   .removed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary); }
   .removed p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .removed button { flex: none; padding: var(--space-1) var(--space-4); }
   .add { display: flex; align-items: flex-end; gap: var(--space-2); padding-top: var(--space-4); }
-  .add button {
-    font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500;
-    padding: var(--space-1) var(--space-4); min-height: 2.25rem; cursor: pointer;
-    background: var(--accent); color: var(--ink-on-accent); border: none; border-radius: var(--radius-sm); transition: box-shadow 160ms ease, background 160ms ease;
-  }
-  .add button:hover:not(:disabled) { background: var(--accent-hover); }
-  .add button:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
 </style>

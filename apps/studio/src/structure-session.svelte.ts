@@ -14,6 +14,7 @@
 // injected `enabled: () => false` in structure-session.svelte.test.ts).
 import {
   asExhibitId,
+  headsByLogicalId,
   hiddenNoteIds,
   localSectionId,
   readStructureReport,
@@ -114,7 +115,29 @@ export function createStructureSession(deps: StructureSessionDeps) {
     });
   }
 
+  /** The log of a store that can be written. */
+  function openLog(slug: string): SectionLog | undefined {
+    return enabled() && !corrupt.has(slug) ? s.logs[slug] : undefined;
+  }
+
   return {
+    // The choice between competing versions is in section-versions.ts, which loads with the Review window. Here is
+    // only what it works on, and the count that the pages show before that.
+    openLog,
+    /** Put another log in the place of this one, and store it. `next` gives null for no change. Returns the sections
+     *  as they are then, for `library.json`. */
+    change(slug: string, next: (log: SectionLog) => SectionLog | null): Section[] | null {
+      const log = openLog(slug), changed = log && next(log);
+      if (!changed) return null;
+      s.logs[slug] = changed;
+      schedulePersist(slug);
+      return project(slug)!.sections;
+    },
+    /** How many sections have competing versions, those with a deletion too. */
+    conflictCount(slug: string): number {
+      return [...headsByLogicalId(openLog(slug) ?? [])].filter(([, heads]) => heads.length > 1).length;
+    },
+
     /**
      * Load (once per slug) the exhibit's structure log — called on exhibit open when the flag is on.
      * A log without some of the array's sections is the first flag-on run over an exhibit authored

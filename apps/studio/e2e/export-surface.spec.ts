@@ -273,7 +273,6 @@ test("in a large library, Export and Save keep their button in view, and one exh
     // @ts-expect-error non-optional in the lib types, deletable at runtime.
     delete window.showSaveFilePicker;
   });
-  page.on("dialog", (d) => void d.accept()); // "Added 12 files to 12 exhibits."
   await page.setViewportSize({ width: 390, height: 700 });
   const folder = info.outputPath("archive");
   for (let i = 1; i <= 12; i++) {
@@ -285,7 +284,7 @@ test("in a large library, Export and Save keep their button in view, and one exh
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await page.getByText("From this computer", { exact: true }).click();
   await page.getByLabel("Choose a folder of media").setInputFiles(folder);
-  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: /^Create \d+ exhibits$/ }).click();
   await page.locator("button.card").filter({ hasText: "Album 01" }).first().click({ timeout: 30_000 });
   await page.getByRole("button", { name: /^1 scan-1\b/ }).click();
 
@@ -333,25 +332,29 @@ test("the Save dialog keeps the typed name and the unticked exhibits when an imp
   await page.addInitScript(() => {
     // @ts-expect-error non-optional in the lib types, deletable at runtime.
     delete window.showSaveFilePicker;
-    // The import waits at the picture of the ninth exhibit until the test lets it go on.
+    // An import first reads the head of each photo. The test holds the last one there, before its exhibit is made.
     const w = window as any, released = new Promise<void>((resolve) => { w.letImportGo = resolve; });
-    const createWritable = FileSystemFileHandle.prototype.createWritable;
-    FileSystemFileHandle.prototype.createWritable = async function (...args) {
-      if (this.name.includes("leaf-09")) { w.importWaits = true; await released; }
-      return createWritable.apply(this, args);
+    const { slice } = File.prototype;
+    File.prototype.slice = function (...args) {
+      const part = slice.apply(this, args);
+      if (this.name === "leaf-10.jpg") { w.importWaits = true; const read = part.arrayBuffer.bind(part); part.arrayBuffer = async () => { await released; return read(); }; }
+      return part;
     };
   });
-  page.on("dialog", (d) => void d.accept()); // "Added 10 files to 10 exhibits."
-  const folder = info.outputPath("archive");
+  const folder = info.outputPath("archive"), last = info.outputPath("later", "Album 10");
   for (let i = 1; i <= 10; i++) { // more than 8, so that the list has Select none
-    const n = String(i).padStart(2, "0");
-    mkdirSync(join(folder, `Album ${n}`), { recursive: true });
-    cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(folder, `Album ${n}`, `leaf-${n}.jpg`));
+    const n = String(i).padStart(2, "0"), dir = i === 10 ? last : join(folder, `Album ${n}`);
+    mkdirSync(dir, { recursive: true });
+    cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(dir, `leaf-${n}.jpg`));
   }
   await page.goto("/studio/");
   await page.getByRole("button", { name: /New exhibit/ }).first().click();
   await chooseFolder(page, folder);
-  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: /^Create \d+ exhibits$/ }).click();
+  await expect(page.getByText("Added 9 files to 9 exhibits.")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, last);
+  await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).importWaits), { timeout: 30_000 }).toBe(true);
 
   await page.keyboard.press("Control+s");

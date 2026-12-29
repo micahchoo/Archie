@@ -12,9 +12,9 @@ const useFiveMegabytes = (page: Page) =>
 /** On a phone the controls of the header are behind one button. */
 const more = (page: Page) => page.getByRole("button", { name: "More", exact: true });
 const aboutThisApp = async (page: Page) => {
-  if (await more(page).count()) await more(page).click();
-  await page.getByRole("button", { name: "Help" }).click();
-  const item = page.getByRole("menuitem", { name: "About this app" });
+  const phone = await more(page).count() > 0;
+  await (phone ? more(page) : page.getByRole("button", { name: "Help" })).click();
+  const item = page.getByRole(phone ? "button" : "menuitem", { name: "About this app" });
   await expect(item).toBeInViewport({ ratio: 1 });
   await item.click();
   return page.getByRole("dialog", { name: "About this app" });
@@ -58,7 +58,7 @@ test("the Help menu stays on a phone screen", async ({ page }) => {
   await expect(await aboutThisApp(page)).toBeVisible();
 });
 
-test("About this app opens from the editor and reports real diagnostics", async ({ page }) => {
+test("About this app opens from the editor and shows no figures about Archie's insides", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(String(e)));
@@ -66,19 +66,42 @@ test("About this app opens from the editor and reports real diagnostics", async 
   await serveRosettes(page);
   await page.goto("/studio/#/voynich-rosettes/o/ex-voynich.o9");
   const about = await aboutThisApp(page);
-
-  // Only the values tell a readout that is wired from one that is not: the labels are there in both.
-  const value = (row: string) => about.locator(".row", { hasText: row }).locator(".r-value");
-  await expect(value("Import workers")).toHaveText(/^\d+$/);
-  await expect(value("Fell back to the slow path")).toHaveText("0"); // nothing has been imported
-  await expect(value("Publish tiling")).toHaveText(/in parallel|one at a time/i);
-
-  // Nothing here edits authored content.
-  await expect(about.getByRole("textbox")).toHaveCount(0);
+  await expect(about.locator(".row", { hasText: "Unused media" })).toBeVisible();
+  await expect(about).not.toContainText(/worker|tiling|slow/i);
+  await expect(about.getByRole("textbox")).toHaveCount(0); // nothing here edits authored content
 
   await page.keyboard.press("Escape");
   await expect(about).toBeHidden();
   expect(consoleErrors, "About this app must not log console errors").toEqual([]);
+});
+
+test("About this app says so when pictures were added the slow way", async ({ page }) => {
+  await page.addInitScript(() => { (window as any).Worker = class { constructor() { throw new Error("no workers here"); } }; });
+  await createExhibit(page);
+  const about = await aboutThisApp(page);
+  await expect(about.locator(".row", { hasText: "Pictures added the slow way" }).locator(".r-value")).toHaveText(/^[1-9]\d*$/);
+});
+
+test.describe("with a finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("the ⋯ menu is plain rows with words, and nothing names a key", async ({ page }) => {
+    await page.goto("/studio/#/voynich-reading/notes");
+    await page.getByRole("button", { name: "Keep a copy" }).click();
+    await expect(page).toHaveURL(/voynich-reading-copy/);
+    await more(page).click();
+    for (const act of ["Preview", "Publish library", "Export…", "Start the tutorial", "About this app"]) {
+      const row = page.getByRole("button", { name: act, exact: true });
+      await expect(row).toBeInViewport({ ratio: 1 });
+      await expect(row).toHaveCSS("border-top-width", "0px");
+      await expect(row).toHaveCSS("text-align", "left");
+    }
+    await expect(page.getByRole("button", { name: "Help" })).toHaveCount(0);
+    await expect(page.getByText("Keyboard shortcuts")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.goto("/studio/#/voynich-reading-copy/narrative");
+    await expect(page.getByRole("button", { name: "Cite" }).first()).toBeVisible();
+    await expect(page.locator("kbd").filter({ visible: true })).toHaveCount(0);
+  });
 });
 
 test("an import that does not fit says so once, in the overview and in the editor's status strip", async ({ page }) => {

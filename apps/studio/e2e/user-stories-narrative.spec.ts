@@ -16,7 +16,7 @@ const pasteInto = (field: Locator, type: string, data: string) => field.evaluate
   clipboardData.setData(type!, data!);
   el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
 }, [type, data]);
-const onItems = (page: Page) => expect(page.getByRole('combobox', { name: 'View media items as' })).toBeVisible();
+const onItems = (page: Page) => expect(page.getByRole('combobox', { name: 'View items as' })).toBeVisible();
 /** The narrative page of an exhibit of five items, with these sections. */
 async function openNarrative(page: Page, names: string[] = []) {
   await openLocalArticle(page);
@@ -362,7 +362,7 @@ test('text keeps its paragraphs, and a link shows as its name', async ({ page })
   await page.keyboard.type('See ');
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByRole('textbox').fill('herbal');
+  await palette.getByRole('combobox').fill('herbal');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
   await expect(passageOf(page, 1).locator('a')).toHaveText('herbal');
@@ -509,7 +509,7 @@ test('⌘K cites in the section that has the cursor, also when the author has sc
   await expect(passageOf(page, 1)).toBeFocused();
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByRole('textbox').fill('herbal');
+  await palette.getByRole('combobox').fill('herbal');
   await page.keyboard.press('Enter');
   await expect(passageOf(page, 1).locator('a')).toHaveText('herbal');
   await expect(passageOf(page, 1)).toBeFocused();
@@ -616,13 +616,13 @@ test('a section whose item was removed keeps its text and takes another item', a
   await page.getByRole('button', { name: 'Remove from exhibit' }).click();
   await page.getByRole('button', { name: 'Remove it anyway' }).click();
   await toNarrative(page);
-  await expect(stage(page)).toContainText('Media item removed');
+  await expect(stage(page)).toContainText('Item removed');
   await stage(page).getByRole('button', { name: 'Choose an item' }).click();
   await chooser(page).getByRole('button', { name: /^herbal/ }).click();
-  await expect(stage(page)).not.toContainText('Media item removed');
+  await expect(stage(page)).not.toContainText('Item removed');
   expect(await titles(page)).toEqual(['Opening']);
   await page.getByRole('link', { name: /^Items/ }).click();
-  await expect(page.getByRole('group', { name: 'Media items — reading order' }).getByRole('button', { name: /^herbal .*Section 1$/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Items — reading order' }).getByRole('button', { name: /^herbal .*Section 1$/ })).toBeVisible();
 });
 
 test('with many items, the chooser starts at the one that is shown and finds another by its title', async ({ page }) => {
@@ -748,7 +748,7 @@ test('a section that two people changed shows a notice and waits, and the others
   }, CORE_URL);
   await page.reload();
   await page.getByRole('link', { name: /^Narrative/ }).click();
-  await expect(page.getByText(/^Edited in two places at once/)).toHaveCount(1);
+  await expect(page.getByText(/^This section was changed in two places at once/)).toHaveCount(1);
   await expect(titleOf(page, 1)).toBeDisabled();
   await expect(stage(page).getByRole('button', { name: 'Set the view' })).toHaveCount(0);
   await titleOf(page, 2).fill('Still mine to write');

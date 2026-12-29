@@ -5,7 +5,7 @@ import { card, go, goToNote, openContracts, openPage, publishedZip, PUBLISHED } 
 const viewer = (page: Page) => page.locator("archie-viewer");
 const cards = (page: Page) => viewer(page).locator("a.card");
 const set = (page: Page, name: string, value: string) => viewer(page).evaluate((el, [name, value]) => el.setAttribute(name!, value!), [name, value]);
-const CANNOT = "This library can’t be shown right now.";
+const CANNOT = "Couldn’t reach the library. Check your connection and reload.";
 
 test.describe("it has a width in every layout of the page", () => {
   const X = `<archie-viewer ${PUBLISHED}></archie-viewer>`;

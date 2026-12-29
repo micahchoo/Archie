@@ -105,6 +105,26 @@ describe("newExhibitFromFolder — mid-flow exhibit switch (NEGSPACE row 4)", ()
   });
 });
 
+describe("a folder of folders as one exhibit", () => {
+  const files = () => ["Box 10/1.mp3", "Box 2/2.mp3", "Box 2/1.mp3", "cover.mp3"].map((path) =>
+    Object.assign(new File([new Uint8Array([0])], path.split("/").pop()!, { type: "audio/mpeg" }), { webkitRelativePath: `Archive/${path}` }));
+  const itemsOf = (exhibit: ExhibitMeta | undefined) => exhibit?.objects.map((o) => [o.label, ...(o.metadata ?? []).map((m) => `${m.label}: ${m.value}`)].join(" · "));
+  const wanted = ["cover", "1 · Folder: Box 2", "2 · Folder: Box 2", "1 · Folder: Box 10"];
+
+  it("comes in folder by folder, and each item keeps the name of its folder", async () => {
+    const { ctx, exhibits } = makeCtx();
+    await createIngestFlows(ctx).newExhibitFromFolder(files(), "Archive");
+    expect(itemsOf(exhibits.find((e) => e.title === "Archive"))).toEqual(wanted);
+  });
+  it("does the same in an exhibit that is there already", async () => {
+    const { ctx, exhibits, switchTo } = makeCtx();
+    exhibits.push({ id: "ex-other", slug: "other", title: "Other", objects: [] } as unknown as ExhibitMeta);
+    switchTo("other");
+    await createIngestFlows(ctx).addFiles(files());
+    expect(itemsOf(exhibits.find((e) => e.slug === "other"))).toEqual(wanted);
+  });
+});
+
 describe("newExhibitFromFolder / newExhibitFromManifest — optional title override (Archie-46bf)", () => {
   const makeFile = (dir: string, name: string) =>
     Object.assign(new File([new Uint8Array([0])], name, { type: "audio/mpeg" }), { webkitRelativePath: `${dir}/${name}` });
@@ -128,16 +148,6 @@ describe("newExhibitFromFolder / newExhibitFromManifest — optional title overr
     const flows = createIngestFlows(ctx);
     await flows.newExhibitFromFolder([makeFile("roll", "a.mp3")], "   ");
     expect(exhibits[0]!.title).toBe("roll");
-  });
-
-  it("ignores an override when the folder makes SEVERAL exhibits (per-subfolder groups) — a single title is inapplicable there", async () => {
-    const { ctx, exhibits } = makeCtx();
-    const flows = createIngestFlows(ctx);
-    // planFolderImportGroups needs a THIRD path segment to see a first-level subfolder (root/sub/file)
-    // — a two-segment path (root/file) reads as a loose file at the root, one group either way.
-    const files = [makeFile("roll/box-a", "a.mp3"), makeFile("roll/box-b", "b.mp3")];
-    await flows.newExhibitFromFolder(files, "Should be ignored");
-    expect(exhibits.map((e) => e.title).sort()).toEqual(["box-a", "box-b"]);
   });
 
   const oneCanvasManifest = {
@@ -205,7 +215,7 @@ describe("importing a manifest the dialog already previewed", () => {
       if (name === "addManifestToExhibit") await ctx.newExhibit("Mine");
       stubSingleFetch({ ...served, items: [...served.items, { type: "Canvas", items: [] }] });
       await run(createIngestFlows(ctx));
-      expect(said).toHaveBeenCalledWith("Added 1 media item. Left out: 1 canvas with nothing Archie can show.", "problem");
+      expect(said).toHaveBeenCalledWith("Added 1 item. Left out: 1 canvas with nothing Archie can show.", "problem");
       said.mockClear();
       await run(createIngestFlows(ctx), structuredClone(previewed));
       expect(said).not.toHaveBeenCalled();
@@ -864,8 +874,8 @@ describe("storage failure stops the batch early (no-preflight contract, docs/res
     expect(note).toContain("The remaining 2 files were not attempted.");
   });
 
-  it("newExhibitFromFolder: a storage failure in group 1 stops before minting group 2's exhibit", async () => {
-    const { ctx, exhibits, alerts } = makeCtx();
+  it("newExhibitsFromFolder: a full device in the first exhibit stops before the second is made", async () => {
+    const { ctx, exhibits } = makeCtx();
     const flows = createIngestFlows(ctx);
 
     const store = vi.mocked(await import("./store.js"));
@@ -874,7 +884,7 @@ describe("storage failure stops the batch early (no-preflight contract, docs/res
       .mockImplementationOnce(async () => {}) // roll/a.mp3 lands
       .mockImplementationOnce(async () => { throw new Error("QuotaExceededError: device full"); }); // roll/b.mp3 fails
 
-    await flows.newExhibitFromFolder([
+    const done = await flows.newExhibitsFromFolder([
       makeAudio("a.mp3", "top/roll/a.mp3"),
       makeAudio("b.mp3", "top/roll/b.mp3"),
       makeAudio("c.mp3", "top/roll/c.mp3"),
@@ -888,9 +898,10 @@ describe("storage failure stops the batch early (no-preflight contract, docs/res
     expect(exhibits.find((e) => e.slug === "roll")!.objects.length).toBe(1);
     expect(exhibits.find((e) => e.slug === "spool")).toBeUndefined();
     expect(store.saveAssetFile).toHaveBeenCalledTimes(2);
-    const summary = alerts.at(-1)!;
-    expect(summary).toContain("Added 1 file to 1 exhibit."); // exhibitsMade, not groups.length
-    expect(summary).toContain("The remaining 3 files were not attempted."); // 1 left in roll + 2 in spool
+    expect(done.createdSlugs).toEqual(["roll"]);
+    expect(done.files).toBe(1);
+    expect(done.troubles.join(" ")).toContain("“b.mp3” wasn't added, because it couldn't be stored");
+    expect(done.troubles.join(" ")).toContain("The remaining 3 files were not attempted."); // 1 left in roll + 2 in spool
   });
 });
 
@@ -1504,4 +1515,128 @@ describe("addUrlObjects — size probes overlap inside each persist window", () 
       });
     });
   }
+});
+
+describe("newExhibitsFromFolder — a folder of folders", () => {
+  beforeEach(() => openedLibrary("lib-first"));
+  afterEach(() => forgetLibraryForTests());
+  const file = (path: string, type = "audio/mpeg") => Object.assign(new File(["x"], path.split("/").pop()!, { type }), { webkitRelativePath: path });
+  const boxes = (n: number, each = 2) => Array.from({ length: n * each }, (_, i) => file(`top/box-${Math.floor(i / each) + 1}/${i}.mp3`));
+
+  it("makes all exhibits without opening one, counts them, and says nothing in an alert", async () => {
+    let opened = 0;
+    const plates: string[] = [];
+    // No exhibit is open on the library page, so its store is not ready. That is no reason to leave files out.
+    const { ctx, exhibits, alerts, notes } = makeCtx({ newExhibit: async () => { opened++; }, storeReady: () => false, setPlate: (id) => plates.push(id) });
+    const seen: string[] = [];
+    const done = await createIngestFlows(ctx).newExhibitsFromFolder(boxes(3), { onProgress: (n, of) => seen.push(`${n}/${of}`) });
+    expect(done).toMatchObject({ createdSlugs: ["box-1", "box-2", "box-3"], files: 6, troubles: [], cancelled: false, fatal: null });
+    expect(done.inOpenLibrary()).toBe(true);
+    expect(exhibits.map((e) => e.objects.length)).toEqual([2, 2, 2]);
+    expect(seen).toEqual(["0/3", "1/3", "2/3", "3/3"]);
+    expect([opened, alerts, notes, plates]).toEqual([0, [], [], []]);
+  });
+
+  it("stops where the person says so, keeps what is there, and names the exhibit that has only a part", async () => {
+    const { ctx, exhibits } = makeCtx();
+    const stop = new AbortController();
+    const store = vi.mocked(await import("./store.js"));
+    store.saveAssetFile.mockClear();
+    store.saveAssetFile.mockImplementation(async () => { if (store.saveAssetFile.mock.calls.length === 3) stop.abort(); });
+    const done = await createIngestFlows(ctx).newExhibitsFromFolder(boxes(3), { signal: stop.signal });
+    store.saveAssetFile.mockImplementation(async () => {});
+    expect(done).toMatchObject({ createdSlugs: ["box-1", "box-2"], files: 3, cancelled: true, cut: { title: "box-2", added: 1, of: 2 } });
+    expect(exhibits.map((e) => e.objects.length)).toEqual([2, 1]);
+  });
+
+  it("an exhibit that cannot be stored ends it, and what came before stays", async () => {
+    let made = 0;
+    const { ctx, exhibits } = makeCtx();
+    const create = ctx.newExhibitInLibrary;
+    ctx.newExhibitInLibrary = async (...a) => { if (++made === 2) throw new Error("disk full"); return create(...a); };
+    const done = await createIngestFlows(ctx).newExhibitsFromFolder(boxes(3));
+    expect(done).toMatchObject({ createdSlugs: ["box-1"], fatal: "disk full" });
+    expect(exhibits).toHaveLength(1);
+  });
+
+  it("another library that opens meanwhile gets nothing, and nothing of it can be undone", async () => {
+    const { ctx, exhibits } = makeCtx();
+    const done = await createIngestFlows(ctx).newExhibitsFromFolder(boxes(3), { onProgress: (n) => { if (n === 1) openedLibrary("lib-other"); } });
+    expect(done.createdSlugs).toEqual([]);
+    expect(done.inOpenLibrary()).toBe(false);
+    expect(exhibits).toHaveLength(1);
+  });
+
+  it("names a film that no browser plays", async () => {
+    const { ctx } = makeCtx();
+    const done = await createIngestFlows(ctx).newExhibitsFromFolder([file("top/a/one.mp3"), file("top/b/parade.mpg", "video/mpeg")]);
+    expect(done.troubles).toEqual([expect.stringContaining("Visitors can't play “parade.mpg”. No browser plays this kind of file.")]);
+  });
+});
+
+describe("what is said when media are added to an exhibit", () => {
+  const start = (over: Parameters<typeof makeCtx>[0] = {}) => {
+    const said: { message: string; tone: string | undefined; item: string | undefined }[] = [];
+    const made = makeCtx({ setImportNote: (message, tone, item) => { if (message) said.push({ message, tone, item }); }, ...over });
+    made.exhibits.push({ id: "ex-a", slug: "a", title: "Harbour", objects: [] } as unknown as ExhibitMeta);
+    made.switchTo("a");
+    return { ...made, said, flows: createIngestFlows(made.ctx) };
+  };
+  /** An image server: what it does with an address. */
+  const images = (answer: "loads" | "fails") => vi.stubGlobal("Image", class {
+    onload: (() => void) | null = null; onerror: (() => void) | null = null; naturalWidth = 0; naturalHeight = 0;
+    set src(v: string) { if (v) queueMicrotask(() => { if (answer === "fails") return this.onerror?.(); this.naturalWidth = 40; this.naturalHeight = 30; this.onload?.(); }); }
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a film that no browser plays is added, and is named at once", async () => {
+    const { flows, said, exhibits } = start();
+    await flows.addFiles([new File(["x"], "parade.mpg", { type: "video/mpeg" })]);
+    expect(exhibits[0]!.objects).toHaveLength(1);
+    expect(said).toEqual([{ message: expect.stringMatching(/^Added 1 file to “Harbour”\. Visitors can't play “parade\.mpg”\./), tone: "problem", item: undefined }]);
+  });
+
+  it("a recording that this browser refuses is added, and is named in the same line", async () => {
+    class Refuses extends EventTarget {
+      error: object | null = null;
+      removeAttribute() {}
+      load() {}
+      set src(_: string) { queueMicrotask(() => { this.error = { code: 4 }; this.dispatchEvent(new Event("error")); }); }
+    }
+    vi.stubGlobal("document", { createElement: () => new Refuses() });
+    const { flows, said, exhibits } = start();
+    await flows.addFiles([new File(["x"], "talk.mp3", { type: "audio/mpeg" })]);
+    expect(exhibits[0]!.objects).toHaveLength(1);
+    expect(said).toEqual([{ message: expect.stringMatching(/^Added 1 file to “Harbour”\. Archie could not play “talk\.mp3”\./), tone: "problem", item: undefined }]);
+  });
+
+  it("a link says that it was added, and to which item it leads", async () => {
+    images("loads");
+    const { flows, said, exhibits } = start();
+    await flows.addObject("https://host/pier.jpg", "The pier");
+    expect(said).toEqual([{ message: "Added “The pier” to “Harbour”.", tone: "ok", item: exhibits[0]!.objects[0]!.id }]);
+  });
+
+  it("a page that is not a picture makes no item, and the message says why", async () => {
+    images("fails");
+    const { flows, said, exhibits } = start();
+    await flows.addObject("https://www.youtube.com/watch?v=abc", "");
+    expect(exhibits[0]!.objects).toEqual([]);
+    expect(said).toEqual([{ message: expect.stringContaining("Nothing was added: there is no picture at https://www.youtube.com/watch?v=abc."), tone: "problem", item: undefined }]);
+  });
+
+  it("a link to a film that no browser plays makes no item", async () => {
+    const { flows, said, exhibits } = start();
+    await flows.addObject("https://host/films/parade.mpg?dl=1", "");
+    expect(exhibits[0]!.objects).toEqual([]);
+    expect(said[0]!.message).toContain("Nothing was added: no browser plays “parade.mpg”.");
+  });
+
+  it("files keep landing when the author leaves the exhibit while they are added", async () => {
+    let ready = true;
+    const { flows, said, exhibits } = start({ storeReady: () => ready, setImportStatus: (s) => { if (s?.index === 2) ready = false; } });
+    await flows.addFiles(["1", "2", "3"].map((n) => new File(["x"], `${n}.mp3`, { type: "audio/mpeg" })));
+    expect(exhibits[0]!.objects).toHaveLength(3);
+    expect(said.map((n) => n.message)).toEqual(["Added 3 files to “Harbour”."]);
+  });
 });

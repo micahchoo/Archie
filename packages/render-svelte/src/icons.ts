@@ -23,6 +23,7 @@ export const ellipsis: IconShape = ["ellipsis", "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 
 export const alert: IconShape = ["triangle-alert", "M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"];
 export const scan: IconShape = ["scan", "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"];
 export const captions: IconShape = ["captions", "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM7 15h4m4 0h2M7 11h2m4 0h4"];
+export const minus: IconShape = ["minus", "M5 12h14"];
 export const plus: IconShape = ["plus", "M5 12h14M12 5v14"];
 export const arrowUpRight: IconShape = ["arrow-up-right", "M7 7h10v10M7 17 17 7"];
 export const expand: IconShape = ["maximize-2", "M15 3h6v6M21 3l-7 7M3 21l7-7M9 21H3v-6"];

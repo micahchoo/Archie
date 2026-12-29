@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
+  import DialogHead from "./DialogHead.svelte";
 /**
  * @surface {in-dialog panel}
  * @composes {<archie-viewer> custom element, publish-flows previewTree}
@@ -30,19 +29,19 @@
   interface Props {
     /** Build the published tree in memory — publish-flows' previewTree. */
     previewtree: () => Promise<{ fs: Filesystem }>;
-    /** Leave the preview and return to the chooser (the nested-flow back affordance). */
-    onback: () => void;
+    /** To the question before it, where there is one. */
+    onback?: () => void;
+    onclose?: () => void;
     /** Where the reader lands (`#/<slug>`). Absent: the library's front page. */
     target?: string;
     lede?: string;
-    backlabel?: string;
   }
   let {
     previewtree,
     onback,
+    onclose,
     target,
     lede = "Your finished site. Nothing is published yet.",
-    backlabel,
   }: Props = $props();
 
   let host = $state<HTMLDivElement | null>(null);
@@ -97,11 +96,8 @@
   });
 </script>
 
-<header>
-  <p class="eyebrow">Preview</p>
-  <h2>As a reader sees it</h2>
-  <p class="lede">{lede}</p>
-</header>
+<DialogHead title="As a reader sees it" {onback} {onclose} />
+<p class="lede">{lede}</p>
 
 <div class="stage" class:busy={phase !== "ready"}>
   {#if phase === "error"}
@@ -110,10 +106,6 @@
     <p class="wait">Building the preview…</p>
   {/if}
   <div class="mount" bind:this={host}></div>
-</div>
-
-<div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}>{#if backlabel}{backlabel}{:else}<Icon of={icon.arrowLeft} /> Back{/if}</button>
 </div>
 
 <style>
@@ -126,7 +118,6 @@
   .lede { margin-bottom: var(--space-3); }
   @media (max-width: 720px), (max-height: 500px) {
     :global(.canvas-dialog):has(> .stage) { --dialog-pad: var(--space-3); width: calc(100vw - var(--space-4)); height: calc(100dvh - var(--space-4)); max-height: none; }
-    header > .eyebrow { display: none; }
   }
   @media (max-height: 500px) { .lede { display: none; } }
   /* A grid is taller than this box; without a scroll the last rows cannot be reached. */

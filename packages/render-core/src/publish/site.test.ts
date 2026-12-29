@@ -1165,7 +1165,7 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     // the shell loads the entry RELATIVE to itself — the chunk then resolves beside it
     const shell = await readText(fs, "viewer.html");
     expect(shell).toMatch(/<script type="module" src="\.\/_viewer\/archie-viewer\.js\?v=\w+">/);
-    expect(shell).toContain("<archie-viewer whole-page></archie-viewer>");
+    expect(shell).toContain("<archie-viewer whole-page>");
     expect(shell).not.toContain("@font-face"); // no font came with this reader
     expect(shell).not.toContain("modulepreload"); // nor a list of its scripts
     // GitHub Pages runs Jekyll by default, and Jekyll drops `_`-prefixed directories. Without this
@@ -1193,7 +1193,7 @@ describe("publishLibrary — the tree carries its own viewer (Archie-e09d)", () 
     // not self-contained.
     await publishLibrary(fs, library, getLog, { baseUrl: BASE, viewerBase: HOSTED, getViewerBundle: async () => bundle() });
     const lib = await readText(fs, "index.html");
-    expect(lib).toContain('href="viewer.html"');
+    expect(lib).toContain('src="./_viewer/archie-viewer.js?v='); // it is the reader itself
     expect(lib).not.toContain(HOSTED);
     // an exhibit page is ONE directory down, so its link climbs
     const ex = await readText(fs, "a/index.html");

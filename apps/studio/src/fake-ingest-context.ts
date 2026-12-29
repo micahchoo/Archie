@@ -55,7 +55,7 @@ export function makeCtx(overrides: Partial<IngestContext> = {}) {
     setPlate: () => {},
     setCurrentObjectId: (id: string) => { currentObjectId = id; },
     setImportStatus: () => {},
-    setImportNote: (s: string) => notes.push(s),
+    setImportNote: (s: string) => { notes.push(s); },
     addPendingNotes: () => 0,
     setCollabNote: () => {},
     canvasIdOf: (id: string) => id,

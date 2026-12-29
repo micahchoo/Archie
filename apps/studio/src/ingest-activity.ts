@@ -28,6 +28,8 @@ export type IngestNote = {
   ok: boolean;
   /** The device has no space left. */
   full?: boolean;
+  /** The one item that the message is about. */
+  item?: string;
   /** For a refusal: whether its reason still holds. The message leaves when it does not. */
   stands?: () => boolean;
   /** Stays until the author closes it, also a success: it says something that they have to know. */
@@ -43,7 +45,7 @@ export type IngestActivity =
   | { kind: "running"; name: string; index: number; total: number; done: number }
   /** The run finished; this is what happened. Persists until dismissed, or, for a success, until the
    *  author goes on to another screen or item (App's goOn). */
-  | { kind: "done"; message: string; ok: boolean; full?: boolean };
+  | { kind: "done"; message: string; ok: boolean; full?: boolean; item?: string };
 
 /**
  * Fold App's live ingest signals into the one thing the overview band renders.
@@ -72,7 +74,7 @@ export function ingestActivityOf(
     return { kind: "running", name: status.name, index: status.index, total: status.total, done };
   }
   if (busy > 0) return { kind: "preparing" };
-  if (note) return { kind: "done", message: note.message, ok: note.ok, ...(note.full ? { full: true } : {}) };
+  if (note) return { kind: "done", message: note.message, ok: note.ok, ...(note.full ? { full: true } : {}), ...(note.item ? { item: note.item } : {}) };
   return null;
 }
 

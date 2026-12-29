@@ -92,3 +92,12 @@ describe("only some items are shown", () => {
     expect(commitSortBlockedMessage("name", "", true)).toContain("Show all items first");
   });
 });
+
+describe("the order by date", () => {
+  it("is a view, as the others are: nothing is dragged in it, and it can become the reading order", () => {
+    expect(isReorderable("date", "")).toBe(false);
+    expect(reorderBlockedMessage("date", "")).toMatch(/sort is active/);
+    expect(canCommitSort("date", "")).toBe(true);
+    expect(canCommitSort("date", "harbour")).toBe(false);
+  });
+});

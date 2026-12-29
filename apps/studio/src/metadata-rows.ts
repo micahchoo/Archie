@@ -62,12 +62,16 @@ export function levelOf(scope: string): MetadataLevel {
   return scope === "library" || scope === "exhibit" ? scope : "object";
 }
 
+/** What the field is called where it is edited. Visitors read the vocabulary's own word, "Subject". */
+const EDIT_LABEL: Readonly<Record<string, string>> = { "dcterms:subject": "Subject (tags)" };
+const editLabelOf = (property: string) => EDIT_LABEL[property] ?? dctermsLabel(property);
+
 /** The label to show for a row: an override wins, else the vocabulary's preferred label, else the raw
  *  property (an unknown `dcterms:` name reads as itself rather than silently becoming "Field"). */
 export function displayLabelOf(r: Pick<MetadataRow, "property" | "label">): string {
   const override = r.label?.trim();
   if (override) return override;
-  if (r.property) return dctermsLabel(r.property) ?? r.property;
+  if (r.property) return editLabelOf(r.property) ?? r.property;
   return "Field";
 }
 
@@ -77,8 +81,7 @@ export function overrideLabelOf(r: Pick<MetadataRow, "property" | "label">): str
   const override = r.label?.trim();
   if (!override) return undefined;
   if (r.property) {
-    const preferred = dctermsLabel(r.property);
-    if (preferred && preferred.toLowerCase() === override.toLowerCase()) return undefined;
+    if ([dctermsLabel(r.property), editLabelOf(r.property)].some((l) => l?.toLowerCase() === override.toLowerCase())) return undefined;
   }
   return override;
 }
@@ -293,7 +296,7 @@ const ALSO_CALLED: Readonly<Record<string, string>> = {
   "dcterms:extent": "Size, dimensions, length",
   "dcterms:medium": "Material",
   "dcterms:creator": "Author, artist, photographer",
-  "dcterms:subject": "Topic, keywords",
+  "dcterms:subject": "Topic, keywords, tags",
   "dcterms:identifier": "Call number, shelfmark",
 };
 
@@ -339,6 +342,6 @@ export function fieldChoices(rows: readonly MetadataRow[], level: MetadataLevel,
     .sort((a, b) => a.at - b.at || a.p.label.localeCompare(b.p.label))
     .map(({ p }) => {
       const also = ALSO_CALLED[p.property];
-      return { property: p.property, label: p.label, hint: also ? `${also}. ${p.comment}` : p.comment, common: common.includes(p.property) };
+      return { property: p.property, label: editLabelOf(p.property) ?? p.label, hint: also ? `${also}. ${p.comment}` : p.comment, common: common.includes(p.property) };
     });
 }

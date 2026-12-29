@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { drawBox } from "./draw-box.js";
+import { drawBox, reshape, takeBox } from "./draw-box.js";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative } from "./narrative-page.js";
 import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
@@ -65,7 +65,8 @@ for (const [width, tall, least] of [[1440, 900, 55], [1024, 768, 50], [390, 844,
 
     const before = await picture.boundingBox();
     await tools.getByRole("button", { name: "Box" }).click();
-    await expect(tools.getByRole("button", { name: /Cancel/ })).toBeInViewport({ ratio: 1 });
+    await expect(tools.getByRole("button", { name: "Box" })).toHaveAttribute("aria-pressed", "true");
+    await expect(tools.getByRole("combobox", { name: "New notes go to" })).toBeInViewport({ ratio: 1 }); // the next box goes there too
     expect(await picture.boundingBox()).toEqual(before); // else the author aims at a place that moves
     await drawBox(page, [before!.x + before!.width * 0.45, before!.y + before!.height * 0.3], [before!.x + before!.width * 0.55, before!.y + before!.height * 0.5]);
     const form = page.locator(".note-editor-region");
@@ -105,6 +106,7 @@ test("each corner of an open note's outline can be moved, by hand and with the k
   const stored = async (): Promise<number[]> => (await persistedTargets(page))[0]!.target.selector.value.match(/[\d.]+/g).map(Number);
   const [x, y, w, h] = await stored() as [number, number, number, number];
 
+  await reshape(page);
   const corner = page.getByRole("button", { name: /^Corner 3 of 4 of the outline/ });
   await corner.hover(); // waits until the picture stands still
   const at = (await corner.boundingBox())!;
@@ -132,7 +134,7 @@ test("a mark, its row and its reading have one number, shape and colour, and the
   await addReading(page, "Cipher"); // new notes go to it
   const picture = (await page.locator(".canvas-plate").boundingBox())!;
   for (const y of [0.2, 0.5]) {
-    await page.getByRole("button", { name: "Box", exact: true }).click();
+    await takeBox(page);
     await drawBox(page, [picture.x + picture.width * 0.45, picture.y + picture.height * y], [picture.x + picture.width * 0.55, picture.y + picture.height * (y + 0.1)]);
     await page.locator(".note-editor-region").getByRole("textbox").first().fill(`At ${y}`);
     await page.locator(".note-editor-region").getByRole("button", { name: "Done" }).click();
@@ -144,6 +146,7 @@ test("a mark, its row and its reading have one number, shape and colour, and the
   expect(await look(row.locator(".note-mark"))).toEqual(seen);
   const chip = page.getByRole("group", { name: "Readings" }).locator("label").filter({ hasText: "Cipher" });
   expect((await look(chip.locator(".note-mark"))).slice(1)).toEqual(seen.slice(1));
+  await page.getByRole("button", { name: "Box", exact: true }).click(); // put it away
   await pin.click();
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("At 0.5");
 });
@@ -199,6 +202,6 @@ test("the notes that can become a section say which item they are on", async ({ 
   await toNarrative(page);
   await page.getByRole("button", { name: "Start from a note…" }).click();
   const choice = page.getByRole("dialog", { name: "Start a section from a note" });
-  await expect(choice.getByRole("button", { name: /On the article/ })).toContainText("article");
-  await expect(choice.getByRole("button", { name: /On the baths/ })).toContainText("balneological");
+  await expect(choice.getByRole("option", { name: /On the article/ })).toContainText("article");
+  await expect(choice.getByRole("option", { name: /On the baths/ })).toContainText("balneological");
 });

@@ -62,7 +62,6 @@
   .unstored .glyph { color: var(--semantic-error); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .btn { padding: var(--space-1) var(--space-3); }
-  .btn:disabled { opacity: 0.5; cursor: default; }
   .dismiss { cursor: pointer; background: none; border: none; padding: 6px var(--space-2); font: inherit; color: var(--ink-canvas-secondary); }
   .dismiss:hover { color: var(--ink-canvas-primary); }
 </style>

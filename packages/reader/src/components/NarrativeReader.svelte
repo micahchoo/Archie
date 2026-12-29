@@ -449,6 +449,10 @@
   }
 
   let mainEl = $state<HTMLElement | undefined>(undefined);
+  let canvas = $state<Canvas>();
+  /** For the − and + in the bar above. */
+  export const zoomIn = (): void => canvas?.zoomIn();
+  export const zoomOut = (): void => canvas?.zoomOut();
 </script>
 
 <svelte:window onkeydown={reader.keys(onkey)} />
@@ -468,6 +472,7 @@
           <Status text={OFFLINE_ITEM} />
         {:else}
           <Canvas
+            bind:this={canvas}
             source={activeObject.source}
             tileSource={activeObject.tileSource}
             small={reader.thumbWidths.small(slug, activeObject)}
@@ -489,7 +494,7 @@
     <div class="panes">
       <div class="choice" role="group" aria-label="Show sections or notes">
         <button type="button" aria-pressed={shownPane === "sections"} onclick={() => show("sections")}>Sections</button>
-        <button type="button" aria-pressed={shownPane === "notes"} onclick={() => show("notes")}>Notes {activeNotes.length}</button>
+        <button type="button" aria-pressed={shownPane === "notes"} onclick={() => show("notes")}>Notes{#if activeNotes.length > 0}{" "}{activeNotes.length}{/if}</button>
       </div>
       {#if shownPane === "sections" && steps}
         <CanvasStepper {...steps} />

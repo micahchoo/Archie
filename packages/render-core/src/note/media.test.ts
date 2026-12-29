@@ -18,6 +18,15 @@ describe("splitNoteMedia (note media vs prose, for the strip + lightbox)", () =>
   it("classifies a video file link as video", () => {
     expect(splitNoteMedia("see [clip](v.mp4) here").media).toEqual([{ kind: "video", url: "v.mp4", alt: "clip" }]);
   });
+  it("keeps the name of linked media in its sentence", () => {
+    expect(splitNoteMedia("The recording [interview.mp3](a.mp3) and the film [quay.webm](q.webm).")).toEqual({
+      media: [{ kind: "audio", url: "a.mp3", alt: "interview.mp3" }, { kind: "video", url: "q.webm", alt: "quay.webm" }],
+      text: "The recording interview.mp3 and the film quay.webm.",
+    });
+  });
+  it("takes a line that is nothing but media out of the prose", () => {
+    expect(splitNoteMedia("Listen:\n\n[one](a.mp3) [two](b.mp3)\n\nThen look.").text).toBe("Listen:\n\nThen look.");
+  });
   it("leaves non-media links (web pages) in the prose", () => {
     const r = splitNoteMedia("read [the page](https://example.com/article)");
     expect(r.media).toEqual([]);

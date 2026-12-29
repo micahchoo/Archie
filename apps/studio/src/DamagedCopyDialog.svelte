@@ -8,6 +8,7 @@
   // (https://vimhelp.org/usr_11.txt.html). Its frame is that of FreeSpaceDialog.
   import { tick } from "svelte";
   import { triggerBlobDownload } from "./binding.js";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { refreshQuota } from "./storage-quota.svelte.js";
   import { UnreadableLibraryError, removeDamagedCopy, type CopyRemoval, type DamagedCopy, type LibrarySpace } from "./unused-media.js";
@@ -72,7 +73,7 @@
   onkeydown={trapFocus}
 >
   {#if done}
-    <div class="head"><h2 id="damaged-copy-title">The {empty ? "empty" : "damaged"} copy is removed</h2></div>
+    <DialogHead id="damaged-copy-title" title={`The ${empty ? "empty" : "damaged"} copy is removed`} />
     <div id="damaged-copy-what">
       <p class="lede">Your library is as it was.{#if !empty}{" "}The file that you downloaded is the only copy now.{/if}</p>
       <p class="lede">{done.more ? "Archie keeps one more damaged copy. Open “About this app” to see it." : "Archie can look for unused media again. Open “About this app” to see what it finds."}</p>
@@ -81,7 +82,7 @@
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="damaged-copy-what" onclick={onclose}>Close</button>
     </div>
   {:else}
-    <div class="head"><h2 id="damaged-copy-title">Remove the {empty ? "empty" : "damaged"} copy?</h2></div>
+    <DialogHead id="damaged-copy-title" title={`Remove the ${empty ? "empty" : "damaged"} copy?`} onclose={once(close)} />
     <div id="damaged-copy-what">
       {#if empty}
       <p class="lede">Archie once found {notes ? "your list of imported notes that wait for a place on an item" : "the list of your exhibits and items"} empty. It kept a copy of that, and started a new list. A part of your library can have been lost then, for example in a power cut. The copy is empty, so there is nothing to download.</p>
@@ -100,7 +101,8 @@
     <p class="said" role="status">{#if downloaded}The download started. Check that “{fileName}” is in your downloads before you remove the copy here.{/if}</p>
     <p class="said" role="alert">{problem ?? ""}</p>
     <div class="actions">
-      <button type="button" class="btn btn-ghost" aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="button" class="btn btn-ghost" autofocus aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
       {#if !empty}<button type="button" class="btn btn-ghost" onclick={once(download)}>Download the copy</button>{/if}
       <button type="button" class="btn delete" aria-disabled={removing || !(downloaded || empty) || undefined} onclick={once(() => void remove())}>{removing ? "Removing…" : "Remove the copy"}</button>
     </div>

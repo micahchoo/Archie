@@ -20,6 +20,13 @@ describe("matchesTitle — shared title-search primitive (spike-0004 §4)", () =
     expect(matchesTitle("naïve", "naive")).toBe(true);
   });
 
+  it("finds the letters that Unicode does not take apart, typed either way", () => {
+    for (const [written, typed] of [["Łódź", "lodz"], ["Ærø", "aero"], ["Đorđe", "dorde"], ["STRAẞE, Straße", "strasse"], ["Œuvre", "oeuvre"], ["Ilıca", "ilica"], ["İzmir", "izmir"], ["Þingvellir", "thingvellir"], ["Għarb", "gharb"]] as const) {
+      expect(matchesTitle(written, typed), written).toBe(true);
+      expect(matchesTitle(typed, written.split(",")[0]!), written).toBe(true);
+    }
+  });
+
   it("an empty / whitespace-only query matches everything", () => {
     expect(matchesTitle("anything", "")).toBe(true);
     expect(matchesTitle("anything", "   ")).toBe(true);

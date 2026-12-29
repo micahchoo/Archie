@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
   import { useReader } from "../reader.svelte.js";
   const { address, library: { publishedAssetUrl } } = useReader();
   // A rich preview of a cited exhibit (the "mini version of the image/media/map" — dogfood feedback).
@@ -20,7 +18,7 @@
   <span class="cc-body">
     <span class="cc-title">{title}</span>
     {#if desc}<span class="cc-desc">{desc}</span>{/if}
-    <span class="cc-go">Open exhibit <Icon of={icon.arrowRight} /></span>
+    <span class="cc-from">Exhibit</span>
   </span>
 </a>
 
@@ -47,5 +45,5 @@
     font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.45; color: var(--ink-paper-secondary);
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
   }
-  .cc-go { margin-top: auto; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--accent-2); }
+  .cc-from { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
 </style>

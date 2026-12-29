@@ -9,7 +9,7 @@ test.setTimeout(120_000);
 const state = (page: Page) => page.locator(".safety-state").first();
 const exhibits = (page: Page) => page.getByRole("button", { name: /Exhibits/ }).first();
 const overview = (page: Page) => page.getByRole("link", { name: /^Items/ });
-const plates = (page: Page) => page.getByRole("group", { name: "Media items — reading order" });
+const plates = (page: Page) => page.getByRole("group", { name: "Items — reading order" });
 const noteText = (page: Page) => page.locator(".note-editor-region").getByRole("textbox").first();
 
 async function addNote(page: Page, text: string): Promise<void> {

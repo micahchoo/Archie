@@ -9,8 +9,10 @@
     <script src="/boot-error.js"></script>
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <style>
+      /* This page has to work without the stylesheet of the app, so it has the values of tokens.css and .btn itself.
+         start-screen.test.ts compares them. */
       html, body, #app { min-height: 100%; }
-      body { margin: 0; background: #f4f2e8; color: #163e31; }
+      body { margin: 0; background: #fbfaf6; color: #17261b; }
       .archie-boot-shell {
         min-height: 100vh;
         display: grid;
@@ -29,17 +31,21 @@
         font: 400 0.875rem / 1.4 "Archie UI", system-ui, sans-serif;
         color: #4b574e;
       }
-      .archie-boot-failure { margin: 1rem 0; font: 400 1rem / 1.5 system-ui, sans-serif; }
+      .archie-boot-failure { max-width: 34rem; margin: 1rem auto; font: 400 1rem / 1.5 "Archie UI", system-ui, sans-serif; }
       .archie-boot-reload {
-        padding: 0.6rem 1.4rem;
-        border: 1px solid #163e31;
+        min-height: 2.25rem;
+        padding: 0.4rem 1rem;
+        border: 1px solid transparent;
         border-radius: 4px;
-        background: #163e31;
-        color: #f4f2e8;
-        font: 500 0.95rem / 1.4 system-ui, sans-serif;
+        background: #2d754c;
+        color: #ffffff;
+        font: 600 0.875rem / 1.4 "Archie UI", system-ui, sans-serif;
         cursor: pointer;
       }
-      .archie-boot-reload:focus-visible { outline: 2px solid #163e31; outline-offset: 3px; }
+      .archie-boot-reload:hover { background: #235e3c; }
+      .archie-boot-reload.other { border-color: #cdd1c6; background: #ffffff; color: #17261b; }
+      .archie-boot-reload.other:hover { background: #eff1e9; }
+      .archie-boot-reload:focus-visible { outline: 2px solid #7a5a1e; outline-offset: 2px; }
     </style>
   </head>
   <body>

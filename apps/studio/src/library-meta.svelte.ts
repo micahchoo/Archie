@@ -157,13 +157,14 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
      *  (App.svelte onDirty → bnd.markExhibitRemoved, which pushes each slug onto dRemovedEx to prune that
      *  exhibit's `{slug}/` directory) is inherently per-slug, so a plural dirty kind would buy nothing but
      *  an internal consumer loop. Only for slugs that were actually present (removal is idempotent) so an
-     *  unknown slug can't queue a prune of a directory that never existed. */
-    async removeExhibits(slugs: string[]) {
+     *  unknown slug can't queue a prune of a directory that never existed. False: the new list is not stored. */
+    async removeExhibits(slugs: string[]): Promise<boolean> {
       const present = new Set(s.meta.exhibits.map((e) => e.slug));
       s.meta = removeExhibitsIn(s.meta, slugs);
       for (const slug of slugs) if (present.has(slug)) opts.onDirty?.({ kind: "exhibit-removed", slug });
-      await persist();
+      const stored = await persist();
       signalLibraryChanged();
+      return stored;
     },
     /** Undo of a deletion: all exhibits, with those of `slugs` in place again. The bound folder may have deleted
      *  their directories, so it copies their media once more. Not an edit: each keeps the date of its last change,

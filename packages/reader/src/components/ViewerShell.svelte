@@ -9,7 +9,7 @@
   import { on } from "svelte/events";
   import { parseRoute, breadcrumbFor, shouldRenderGalleryFromJson, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
-  import { bootErrorMessage, OFFLINE_LIBRARY, type HomeLibrary } from "../published.js";
+  import { bootErrorMessage, libraryFailure, OFFLINE_LIBRARY, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
   import type { ReaderHost } from "../reader-host.js";
   import { createReader, provideReader } from "../reader.svelte.js";
@@ -50,7 +50,7 @@
   let imageIndex = $state<ImageIndex | null>(null); // ADR-0023 wall source; null → Gallery hides the wall
   // Expose the loaded gallery to the cite-card layer (ProseCites) without prop-drilling — a getter ref
   // so consumers re-derive as the library loads. See cite-context.ts.
-  setContext(CITE_GALLERY, { get value() { return gallery; } } satisfies GalleryRef);
+  setContext(CITE_GALLERY, { get value() { return gallery; }, get images() { return imageIndex; } } satisfies GalleryRef);
   let phase = $state<"probing" | "empty" | "ready" | "error" | "unavailable">("probing");
   let errorMsg = $state("");
   let openError = $state(""); // shown in the empty hall when an open attempt fails
@@ -178,9 +178,11 @@
   // library used to throw a full-screen error (loadPublishedExhibit → readExhibitTree 404 → status=error).
   // Mirror the note-rung degrade (ExhibitView.arriveAtNote linkMissing): never a dead error screen — fall
   // back to the Gallery, or, when the library holds exactly ONE exhibit, straight into that exhibit. The
-  // load lives in ExhibitView; it calls this on a load failure instead of rendering its error state.
-  function degradeToGallery() {
+  // load lives in ExhibitView; it calls this on a load failure. False: the library does hold that exhibit, so
+  // the exhibit says that it did not load. An offline viewer has no use for "Try again", and shows the library.
+  function degradeToGallery(slug: string): boolean {
     const exhibits = gallery?.exhibits ?? [];
+    if (exhibits.some((e) => e.slug === slug) && !(host.offline && exhibits.length > 1)) return false;
     if (exhibits.length === 1 && exhibits[0]) {
       // One-exhibit library: a bad slug can only have meant the single real exhibit — land in it.
       route = { view: "exhibit", slug: exhibits[0].slug };
@@ -197,6 +199,7 @@
     // came from rather than bouncing off the dead target. Same policy now applies on the note/object/section rungs inside ExhibitView.
     const want = address(route);
     if (host.read().hash !== want) host.replace({ hash: want, state: null });
+    return true;
   }
 
   // Live refresh (no reload): re-probe the working store + reload the gallery IN PLACE so a newly-
@@ -255,7 +258,7 @@
         const reason = e instanceof Error ? e.message : "";
         if (given.fixed) {
           console.error("archie-viewer: couldn't open the library —", e);
-          errorMsg = reason === OFFLINE_LIBRARY ? reason : "This library can’t be shown right now.";
+          errorMsg = reason === OFFLINE_LIBRARY ? reason : libraryFailure(e);
           phase = "unavailable";
         } else {
           openError = reason || "This file isn’t an Archie library.";
@@ -444,7 +447,7 @@
           </nav>
         {/if}
         <div class="tools">
-          {#if bar.zoom !== null && !reader.narrow}<ScaleCue ratio={bar.zoom} />{/if}
+          {#if bar.zoom !== null && !reader.narrow}<ScaleCue {...bar.zoom} />{/if}
           {#if bar.hiddenPanel}
             {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
@@ -478,7 +481,8 @@
   <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={reader.source ? reload : undefined}
              oncancel={canCancelChoosing ? cancelChoosing : undefined} />
 {:else if phase === "unavailable"}
-  <div class="unavailable" use:natural><p role="alert">{errorMsg}</p></div>
+  <!-- An offline viewer opens it by itself once it may ask the network. -->
+  <div class="unavailable" use:natural><Status error text={errorMsg} action={errorMsg === OFFLINE_LIBRARY ? undefined : reload} /></div>
 {:else if phase === "error"}
   <Status error text={errorMsg} action={reload} />
 {:else if route.view === "exhibit"}
@@ -591,8 +595,7 @@
     .pages a { min-height: 32px; }
   }
 
-  .unavailable { display: grid; place-items: center; box-sizing: border-box; min-height: 100%; padding: var(--space-6); text-align: center; font-family: var(--font-ui), sans-serif; font-size: var(--text-lede); color: var(--ink-canvas-primary); background: var(--surface-canvas); }
-  .unavailable p { margin: 0; }
+  .unavailable { display: grid; min-height: 100%; }
 
   .drift {
     /* DOCKED (2026-07-26) — the FIRST row of the shell, above the bar. Its whole history is a tour of

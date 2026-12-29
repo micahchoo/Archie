@@ -17,6 +17,10 @@ export const smallTile = (small: SmallPicture) => ({
   crossOriginPolicy: false as const,
 });
 
+/** How often a part of a picture that did not arrive is asked for again: a phone that changes network loses what was on
+ *  its way. OSD's own number is 0, and a part stayed blurred until the visitor opened the item anew. */
+export const TILE_RETRY = { tileRetryMax: 2, tileRetryDelay: 1500 };
+
 /**
  * Tells when the first part of the picture is here (true), or that no part of it could load (false).
  * A viewer is "open" as soon as the size of the image is known, so an open viewer can still be blank.
@@ -29,25 +33,31 @@ export function watchPicture(
   small?: OpenSeadragon.TiledImage,
 ): void {
   let arrived = false;
-  let failed = false;
-  const lost = (e: { tiledImage: OpenSeadragon.TiledImage }): void => { if (e.tiledImage === image) failed = true; };
-  const loaded = (e: { tiledImage: OpenSeadragon.TiledImage }): void => {
+  const missing = new Map<OpenSeadragon.Tile, number>(); // how often each part was asked for in vain
+  const lost = (e: { tiledImage: OpenSeadragon.TiledImage; tile: OpenSeadragon.Tile; message?: string }): void => {
     if (e.tiledImage !== image) return;
-    viewer.removeHandler("tile-loaded", loaded);
+    // A server that was silent for the whole timeout has had its time. The visitor does not wait for it three times.
+    missing.set(e.tile, /timeout/.test(e.message ?? "") ? Infinity : (missing.get(e.tile) ?? 0) + 1);
+    settled();
+  };
+  const loaded = (e: { tiledImage: OpenSeadragon.TiledImage; tile: OpenSeadragon.Tile }): void => {
+    if (e.tiledImage !== image) return;
+    missing.delete(e.tile);
     arrived = true;
     if (!small) end();
   };
-  // OSD calls a view "fully loaded" when it has nothing more to ask for, and it does not ask again for a
-  // part that failed.
-  const settled = (e: { fullyLoaded?: boolean }): void => {
-    if (!e.fullyLoaded) return;
+  // OSD calls a view "fully loaded" also while a part that failed waits for its next turn, and does not say it again
+  // after that.
+  const settled = (): void => {
+    if (!image.getFullyLoaded()) return;
     if (arrived) end();
-    else if (failed) onPicture(false);
+    else if (missing.size > 0 && [...missing.values()].every((times) => times > TILE_RETRY.tileRetryMax)) onPicture(false);
   };
   const end = (): void => {
     image.removeHandler("fully-loaded-change", settled);
     viewer.removeHandler("tile-load-failed", lost);
-    if (small && !failed) viewer.world.removeItem(small); // it stays under a picture with a hole in it
+    viewer.removeHandler("tile-loaded", loaded);
+    if (small && missing.size === 0) viewer.world.removeItem(small); // it stays under a picture with a hole in it
     onPicture(true);
   };
   viewer.addHandler("tile-load-failed", lost);

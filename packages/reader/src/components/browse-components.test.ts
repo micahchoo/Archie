@@ -12,12 +12,14 @@ import { noteGroups, opensTogether } from "../note-list.js";
 import { createNoteSurface } from "../note-surface.svelte.js";
 import { sessionFor } from "./session-for.js";
 import SearchOverlay from "./SearchOverlay.svelte";
+import { flushSync } from "svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
 
 const live = vi.hoisted(() => new Set<string>());
+const answers = vi.hoisted(() => ({ words: [] as unknown[], asked: 0 }));
 vi.mock("../published.js", async (actual) => {
   const real = await actual<typeof import("../published.js")>();
-  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug) }) };
+  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug), loadWords: async () => { answers.asked++; return answers.words.shift() ?? { state: "whole", items: [] }; } }) };
 });
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
 
@@ -85,7 +87,91 @@ describe("exhibits that are saved only in this browser", () => {
       exhibits: ["alpha", "beta", "gamma"].map((slug, order) => ({ id: slug, slug, title: slug, order })),
     } as unknown as ExhibitsJson });
     expect(document.querySelector("header .saved")?.textContent).toBe(sentence);
-    expect(all("a.card .c-title").map((t) => t.textContent!.trim()).filter((t) => t.includes(" "))).toEqual(marked);
+    expect(all("a.card .caption").map((t) => t.textContent!.replace(/\s+/g, " ").trim()).filter((t) => t.includes(" "))).toEqual(marked);
+  });
+});
+
+describe("a search in the gallery", () => {
+  const library = { id: "L", title: "A library" };
+  const open = (query: string) => {
+    show(Gallery, {
+      gallery: { library, exhibits: [{ id: "e1", slug: "alpha", title: "Botanical Maps", order: 0 }] } as unknown as ExhibitsJson,
+      imageIndex: { images: [{ objectId: "o1", exhibitSlug: "alpha", title: "scan_1000" }] } as never,
+    });
+    type("input.search", query);
+    return all(".results .group-head").map((h) => h.textContent);
+  };
+
+  it("names only the groups that have something", () => {
+    expect(open("scan")).toEqual(["Items (1)"]);
+    expect(document.querySelector(".empty")).toBeNull();
+  });
+  it("and the other way round", () => {
+    expect(open("botanical")).toEqual(["Exhibits (1)"]);
+    expect(document.querySelector(".empty")).toBeNull();
+  });
+  const whole = { state: "whole", exhibits: [{ slug: "alpha", words: "Inês Falk\n1874", texts: [{ title: "The first night", text: "Nobody rang the bell.", sectionId: "s1" }, { title: "The engineer", text: "He came in May.", noteId: "n1" }] }], items: [{ exhibitSlug: "alpha", objectId: "o1", words: "scan_1000\nA quay", notes: [{ id: "n1", text: "A zeppelin over the bay" }] }] };
+  const arrive = async () => { await new Promise((done) => setTimeout(done)); flushSync(); };
+  const said = () => [...all(".looking"), ...all(".limits"), ...all(".empty"), ...all("[role=alert] p")].map((p) => p.textContent).filter(Boolean);
+
+  it("shows titles at once, then the notes, and does not say before that nothing was found", async () => {
+    Object.assign(answers, { words: [whole], asked: 0 });
+    expect(open("zeppelin")).toEqual([]);
+    expect(said()).toEqual(["Looking in the notes…"]);
+    type("input.search", "scan");
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Items (1)"]);
+    type("input.search", "zeppelin");
+    await arrive();
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Notes (1)"]);
+    expect(one("a.found-note").getAttribute("href")).toBe("#/alpha/a/n1");
+    expect(one("a.found-note .words").textContent!.replace(/\s+/g, " ").trim()).toBe("A zeppelin over the bay scan_1000 · Botanical Maps");
+    expect(said()).toEqual([]);
+    type("input.search", "xylophone");
+    expect(said()).toEqual(["No “xylophone” in the titles, texts, details and notes of this library."]);
+    expect(answers.asked).toBe(1);
+  });
+  it("says that the notes did not come, never that nothing was found, and can try again", async () => {
+    answers.words = [{ state: "failed", items: [], exhibits: [] }, whole];
+    open("zeppelin");
+    await arrive();
+    expect(said()).toEqual(["The notes, texts and details couldn’t be loaded, so they are not searched."]);
+    expect(all(".switch button").slice(2).map((b) => b.textContent)).toEqual(["Notes –", "Texts –"]); // not 0
+    click("[role=alert] button");
+    expect(said()).toEqual(["Looking in the notes…"]);
+    await arrive();
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Notes (1)"]);
+  });
+  it("says of an older site that only its titles were searched", async () => {
+    const only = "Only titles were searched. The notes of this library can’t be searched from here.";
+    answers.words = [{ state: "absent", items: [], exhibits: [] }];
+    open("zeppelin");
+    await arrive();
+    expect(said()).toEqual([only, "No “zeppelin” in the titles of this library."]);
+    type("input.search", "botanical"); // a title has it, and a note can too
+    expect(said()).toEqual([only]);
+  });
+  it("says of a site from before the texts could be searched that they were not", async () => {
+    const only = "The narratives and readings of this library can’t be searched from here.";
+    answers.words = [{ ...whole, state: "items", exhibits: [] }];
+    open("bell");
+    await arrive();
+    expect(said()).toEqual([only, "No “bell” in the titles, details and notes of this library."]);
+    expect(all(".switch button").slice(2).map((b) => b.textContent)).toEqual(["Notes 0", "Texts –"]);
+    type("input.search", "zeppelin");
+    expect(said()).toEqual([only]);
+  });
+  it("finds a section and a reading by their words and opens them, and an exhibit by its details", async () => {
+    answers.words = [whole];
+    open("rang the bell");
+    await arrive();
+    const row = () => { const a = one("a.found-note"); return [a.getAttribute("href"), a.querySelector(".text")!.textContent, a.querySelector(".where")!.textContent!.trim()]; };
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Texts (1)"]);
+    expect(row()).toEqual(["#/alpha/s/s1", "Nobody rang the bell.", "Section “The first night” · Botanical Maps"]);
+    type("input.search", "came in may");
+    expect(row()).toEqual(["#/alpha/a/n1", "He came in May.", "Reading “The engineer” · Botanical Maps"]);
+    type("input.search", "ines");
+    expect(all(".group-head").map((h) => h.textContent)).toEqual(["Exhibits (1)"]);
+    expect(one("a.card .desc").textContent).toBe("Details: Inês Falk");
   });
 });
 
@@ -173,6 +259,50 @@ describe("the finder", () => {
     expect(hits()).toBe(1);
     type(".finder-input", "");
     expect(hits()).toBe(2);
+  });
+});
+
+describe("what the finder says of its results", () => {
+  const note = (id: string, value: string, reading?: string) => ({
+    id, type: "Annotation", motivation: "commenting", target: "c", body: [{ type: "TextualBody", purpose: "commenting", value }], ...(reading ? { "archie:reading": reading } : {}),
+  }) as unknown as W3CAnnotation;
+  const readings = [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }];
+  const open = (more: object) => show(SearchOverlay, {
+    data: { annotationsByObject: { o1: [note("n1", "a star")] }, readingAnnotationsByObject: { o1: { r1: [note("n2", "a star chart", "r1")] } } },
+    onselect: () => {}, onclose: () => {}, ...more,
+  });
+
+  it("how many notes it found, and the reading of each", () => {
+    open({ readings });
+    expect(one(".finder-count").textContent).toBe("2 notes");
+    type(".finder-input", "chart");
+    expect(one(".finder-count").textContent).toBe("1 note");
+    expect(all(".locus-reading").map((r) => r.textContent!.trim())).toEqual(["Cipher"]);
+    type(".finder-input", "star");
+    expect(all(".locus-reading").map((r) => r.textContent!.trim())).toEqual(["General notes", "Cipher"]);
+    type(".finder-input", "zeppelin");
+    expect(one(".finder-count").textContent).toBe(""); // the sentence below says it
+  });
+
+  it("no reading where the exhibit has none", () => {
+    open({});
+    expect(all(".locus-reading")).toEqual([]);
+  });
+});
+
+describe("a licence that the credit names too", () => {
+  const cc = "http://creativecommons.org/licenses/by/3.0/";
+  const shown = (value: string, rights = cc) => {
+    show(Credit, { rights: { rights, requiredStatement: { label: "", value } } });
+    return [one(".credit").textContent!.replace(/\s+/g, " ").trim(), all(".credit a").map((a) => `${a.textContent} ${a.getAttribute("href")}`)];
+  };
+  it("is said once, and is the link to its terms", () => {
+    expect(shown("Big Buck Bunny, Blender Foundation, CC BY 3.0.")).toEqual(["Big Buck Bunny, Blender Foundation, CC BY 3.0.", [`CC BY 3.0 ${cc}`]]);
+  });
+  it("is said beside a credit that names another one", () => {
+    expect(shown("Photo, CC BY 3.0 NL")[0]).toBe("Photo, CC BY 3.0 NL · CC BY 3.0");
+    void hide();
+    expect(shown("Photo, CC BY-SA 3.0")[0]).toBe("Photo, CC BY-SA 3.0 · CC BY 3.0");
   });
 });
 

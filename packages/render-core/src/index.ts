@@ -58,7 +58,8 @@ export * from "./publish/library-dir.js";
 // Merge-preserving regen (Archie-9b93): regenerate owned exhibits, CARRY committed ones — index merge.
 export * from "./publish/merge.js";
 // The library landing page builder (ADR-0014) — the merge regen rebuilds it over the merged card set.
-export { libraryPageHtml, TREE_VIEWER_PAGE } from "./publish/static-pages.js";
+export { libraryPageHtml } from "./publish/static-pages.js";
+export { TREE_VIEWER_PAGE } from "./publish/tree-viewer-page.js";
 export { readerFonts, singleFileFonts, fontsForPage, READER_FONTS_CSS } from "./publish/reader-fonts.js";
 // Fixity (Archie-039e): the BagIt RFC 8493 `manifest-sha256.txt` format publishLibrary writes when
 // PublishOptions.fixity is set, and the incremental carry-forward merge that keeps it complete.
@@ -149,6 +150,7 @@ export * from "./text/strip-markdown.js";
 export * from "./text/escape.js";
 // Shared title-search primitive (case/diacritic-insensitive substring) — Gallery wall + overview toolbar.
 export * from "./text/match.js";
+export * from "./text/item-words.js";
 
 // IIIF Presentation 3 projections (Q-1 exhibit-nested): Manifest / Collection / exhibits.json.
 export * from "./iiif/presentation.js";
@@ -158,6 +160,7 @@ export * from "./iiif/collection.js";
 export * from "./iiif/exhibits.js";
 // Library-level image index baked at publish (ADR-0023) — the Viewer Gallery wall's one-fetch source.
 export * from "./iiif/image-index.js";
+export * from "./publish/search-file.js";
 export * from "./iiif/rights.js";
 // Descriptive-metadata projector (Archie-c6bf): MetadataEntry[] ↔ IIIF metadata[] + archieMetadata.
 export * from "./iiif/metadata.js";

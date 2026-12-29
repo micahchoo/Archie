@@ -7,7 +7,7 @@
 //
 // NOT here (still App-owned): the DOM-bound bits — notesListEl + its marker-follow $effect
 // (scrollIntoView touches the DOM, and bind:this must reference a component-scope variable) and
-// mergeReviewOpen (a modal flag, not a derivation). The pure helpers App still calls directly
+// reviewing (a modal flag, not a derivation). The pure helpers App still calls directly
 // (oneTarget / selHasSelector) are exported at module level beside the factory.
 import {
   stripMarkdown, BASE_MARKER, readingLook, hasNumber, readingMarkerStyle, emphasisOf, withZoomBand, readingIdOf, zoomBand,
@@ -244,8 +244,8 @@ export function createEditorModel(deps: EditorModelDeps) {
   return {
     // — conflict surface (the status strip's summary + every edit gate read these) —
     get conflictedSectionIds(): ReadonlySet<string> { return conflictedSectionIds; },
+    get noteConflicts(): readonly string[] { return noteConflicts; },
     get conflictedNoteIds(): ReadonlySet<string> { return conflictedNoteIds; },
-    get noteConflicts(): string[] { return noteConflicts; },
     // — editor-filter lens (exhibit-scoped; App resets to "all" on exhibit switch) —
     get editorFilter(): string { return s.editorFilter; },
     set editorFilter(v: string) { s.editorFilter = v; },

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
+  import DialogHead from "./DialogHead.svelte";
 /**
  * @surface dialog
  * @composes standalone
@@ -19,7 +18,7 @@
   const src = `${base}learn/0001-the-archie-journey.html`;
 
   let frame = $state<HTMLIFrameElement>();
-  let closeButton: HTMLButtonElement;
+  let panel: HTMLElement;
   // A key pressed in the frame never reaches App's keydown, so deck.js sends Done and Escape here.
   function onmessage(e: MessageEvent) {
     if (e.source === frame?.contentWindow && e.data === "archie-learn:close") onclose();
@@ -29,16 +28,13 @@
 <svelte:window {onmessage} />
 
 <div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-  <div class="panel" role="dialog" aria-modal="true" aria-label="Archie tutorial" tabindex="-1"
+  <div class="panel tutorial" bind:this={panel} role="dialog" aria-modal="true" aria-label="Archie tutorial" tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
-    <header>
-      <h2>Tutorial</h2>
-      <button bind:this={closeButton} class="close" onclick={onclose} aria-label="Close tutorial"><Icon of={icon.close} /></button>
-    </header>
+    <DialogHead title="Tutorial" {onclose} />
     <iframe bind:this={frame} class="frame" src={src} title="Archie onboarding tutorial"></iframe>
     <!-- trapFocus cannot see a Tab pressed in the frame. This stop comes after the frame and sends focus around. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <span tabindex="0" onfocus={() => closeButton.focus()}></span>
+    <span tabindex="0" onfocus={() => panel.querySelector<HTMLElement>(".close-x")?.focus()}></span>
   </div>
 </div>
 
@@ -54,20 +50,6 @@
     background: var(--surface-canvas-raised);
     border-radius: var(--radius-lg); box-shadow: var(--shadow-lift-mid);
   }
-  header {
-    display: flex; align-items: center; justify-content: space-between; flex: none;
-    padding: var(--space-3) var(--space-5);
-    border-bottom: 1px solid var(--border-canvas, rgba(26, 60, 35, 0.12));
-  }
-  header h2 {
-    margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.3rem; font-weight: 400;
-    color: var(--ink-paper-primary);
-  }
-  .close {
-    cursor: pointer; background: none; border: none; font-size: 1rem;
-    color: var(--ink-paper-muted); padding: 0 var(--space-1); border-radius: var(--radius-sm);
-    transition: color 160ms ease;
-  }
-  .close:hover { color: var(--ink-paper-primary); }
+  .panel > :global(.head) { flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--border-canvas); }
   .frame { flex: 1 1 auto; width: 100%; border: 0; display: block; }
 </style>

@@ -20,10 +20,6 @@ import {
 } from "@render/core";
 import { matches, typingInField } from "./shortcuts.js";
 
-/** The resolution payload `session.resolve` / `mgr.resolveNote` takes — re-derived, never
- *  re-declared. */
-export type ResolveChoice = Parameters<AnnotationSession["resolve"]>[1];
-
 /** What an act did to several notes. */
 export interface NotesChange {
   /** The notes that changed. */
@@ -54,8 +50,10 @@ export interface UndoWire {
   /** Delete several notes: all those of an item that goes, or those that an author selected. The act has its own Undo,
    *  so it adds nothing to this history. Returns the act that brings them back, in storage and not only on screen. */
   removeNotes(logicalIds: readonly LogicalId[]): () => void;
-  /** Resolve a conflict through the undo history (the `session.resolve(...)` call shape MergeReview uses). */
-  resolve(logicalId: LogicalId, choice?: ResolveChoice): void;
+  /** Settle a conflict by one of its versions, exactly as that version is. Like `changeNotes`, it has its own Undo. */
+  keepVersion(logicalId: LogicalId, rev: string): NotesChange;
+  /** Settle a conflict without a loss: this version stays the note, and each other one becomes a note of its own. */
+  keepAllVersions(logicalId: LogicalId, rev: string): NotesChange;
   /** Merge a colleague's log — passthrough to `session.importChanges`, then re-baseline the
    *  bypass tripwire (the merge's revisions are the ONE by-design bypass) and pulse `notify`. */
   importChanges(incoming: AnnotationLog): LogicalId[];
@@ -156,7 +154,32 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       }
     });
   }
-  const resolve = (id: LogicalId, choice: ResolveChoice = {}) => perform(m => { m.resolveNote(id, choice); settle(m, id); });
+  /** What the version does not have, the note does not get from the other one: `resolveConflict` would fill it in (C14). */
+  function take(id: LogicalId, head: AnnotationRecord): void {
+    const { target, motivation, reading, section, emphasis, wholeObject, geo } = head;
+    manager().resolveNote(id, {
+      target, body: head.body ?? [],
+      ...(motivation !== undefined ? { motivation } : {}), ...(reading !== undefined ? { reading } : {}),
+      ...(section !== undefined ? { section } : {}), ...(emphasis !== undefined ? { emphasis } : {}),
+      ...(wholeObject !== undefined ? { wholeObject } : {}), ...(geo !== undefined ? { geo } : {}),
+    });
+    const now = getSession().conflictHeads(id)[0]!;
+    const extra = (["reading", "section", "emphasis", "wholeObject", "geo"] as const).filter((k) => now[k] !== undefined && head[k] === undefined);
+    if (extra.length > 0) manager().editNote(id, Object.fromEntries(extra.map((k) => [k, null])));
+    if (head.deleted) manager().deleteNote(id);
+    else settle(manager(), id);
+  }
+  function keep(id: LogicalId, rev: string, all: boolean): NotesChange {
+    const heads = getSession().conflictHeads(id), head = heads.find((h) => h.rev === rev);
+    return beside(() => {
+      if (!head || heads.length < 2) return; // somebody settled it meanwhile
+      take(id, head);
+      if (all) for (const other of heads) if (other !== head && !other.deleted) {
+        const { logicalId: _id, rev: _rev, version: _v, parent: _p, mergeParents: _m, modifiedAt: _at, deleted: _d, ...words } = other;
+        settle(manager(), manager().createNote(words as NewNote));
+      }
+    });
+  }
   return {
     batch<T>(action: () => T): T {
       const mgr = manager();
@@ -199,7 +222,8 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     deleteNote: id => perform(m => m.deleteNote(id)),
     changeNotes,
     removeNotes: (ids) => beside(() => { for (const id of ids) if (isPlain(id)) manager().deleteNote(id); }).undo,
-    resolve,
+    keepVersion: (id, rev) => keep(id, rev, false),
+    keepAllVersions: (id, rev) => keep(id, rev, true),
     importChanges(incoming) {
       const mgr = manager();
       typing = null;

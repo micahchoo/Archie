@@ -110,6 +110,15 @@ describe("the committed published tree is not stale", () => {
     }
   });
 
+  it("the search has each item and note of the listed exhibits, and no other", async () => {
+    const { exhibits } = JSON.parse(readFileSync(join(PUBLISHED, "exhibits.json"), "utf8")) as { exhibits: { slug: string; unlisted?: boolean }[] };
+    const { items } = JSON.parse(readFileSync(join(PUBLISHED, "search.json"), "utf8")) as { items: { exhibitSlug: string; objectId: string; notes?: { id: string }[] }[] };
+    const inTree = exhibits.filter((e) => !e.unlisted).flatMap(({ slug }) =>
+      (JSON.parse(read(slug, "manifest.json")) as { items: { id: string; annotations?: { items?: { id: string }[] }[] }[] }).items.map((canvas) =>
+        `${slug} ${canvas.id.split("/canvas/")[1]} ${(canvas.annotations ?? []).flatMap((page) => page.items ?? []).length}`));
+    expect(items.map((i) => `${i.exhibitSlug} ${i.objectId} ${i.notes?.length ?? 0}`)).toEqual(inTree);
+  });
+
   it("the screenshot wall uses bounded thumbnails instead of its full-size masters", async () => {
     const manifest = JSON.parse(read("screenshots", "manifest.json")) as {
       items: Array<{

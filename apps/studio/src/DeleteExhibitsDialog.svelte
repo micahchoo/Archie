@@ -7,6 +7,7 @@
   // an exhibit can hold years of notes, so this act asks as well. It says what goes, away from the button that
   // opened it.
   import type { ExhibitMeta } from "./store.js";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { deletionQuestion } from "./removal.js";
 
@@ -35,10 +36,11 @@
   use:scrimmed={{ onClose: onclose }}
   onkeydown={trapFocus}
 >
-  <div class="head"><h2 id="delete-exhibits-title">{question.title}</h2></div>
+  <DialogHead id="delete-exhibits-title" title={question.title} onclose={once(onclose)} />
   <p class="lede" id="delete-exhibits-what">{question.takes} You can undo this until you close or reload Archie.</p>
   <div class="actions">
-    <button type="button" class="btn btn-ghost" onclick={once(onclose)}>Cancel</button>
+    <!-- svelte-ignore a11y_autofocus -->
+    <button type="button" class="btn btn-ghost" autofocus onclick={once(onclose)}>Cancel</button>
     <button type="button" class="btn delete" onclick={once(ondelete)}>{question.button}</button>
   </div>
 </div>

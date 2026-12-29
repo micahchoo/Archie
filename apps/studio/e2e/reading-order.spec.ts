@@ -15,7 +15,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const commit = (page: Page) => page.getByRole("button", { name: "Set as reading order" });
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
-const sort = (page: Page) => page.getByLabel("Sort media items");
+const sort = (page: Page) => page.getByLabel("Sort items");
 
 async function openFirstExhibit(page: Page): Promise<void> {
   await page.goto("/studio/");
@@ -72,7 +72,7 @@ test.describe("Set the active sort as the reading order (Archie-3b9f)", () => {
 
     // A filtered view is a subset, so committing it would have to invent a rule for the objects you cannot
     // see. Disabled with a reason, not hidden, so "why can't I?" has an answer where it is asked.
-    const search = page.getByLabel("Search media titles");
+    const search = page.getByLabel("Search items");
     await search.fill("a");
     await expect(commit(page)).toBeDisabled();
     await expect(commit(page)).toHaveAttribute("title", /Clear the search first/);

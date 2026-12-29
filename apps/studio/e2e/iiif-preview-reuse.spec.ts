@@ -57,7 +57,7 @@ async function preview(page: Page, name: string) {
 }
 
 const create = (page: Page) => page.getByRole("button", { name: /^(Create exhibit|Add to exhibit)$/ }).click();
-const mediaItems = (page: Page) => page.getByRole("group", { name: "Media items — reading order" });
+const mediaItems = (page: Page) => page.getByRole("group", { name: "Items — reading order" });
 
 for (const scope of SCOPES) {
   test(`${scope}: preview then create downloads the manifest once`, async ({ page }) => {
@@ -95,6 +95,6 @@ for (const scope of SCOPES) {
     await expect(page.getByRole("dialog").getByText(leftOut, { exact: true })).toBeVisible();
     await create(page);
     await expect(mediaItems(page)).toContainText("Page of gaps", { timeout: 20_000 });
-    await expect(page.getByText(`Added 1 media item. ${leftOut}`)).toBeVisible();
+    await expect(page.getByText(`Added 1 item. ${leftOut}`)).toBeVisible();
   });
 }

@@ -7,8 +7,9 @@
   // lives only in a non-active reading is still findable (note-tree.flattenNotes — the ONE walk).
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
+  import NoteMark from "@render/svelte/NoteMark.svelte";
   import * as icon from "@render/svelte/icons";
-  import { tagsOfAnnotation, type W3CAnnotation } from "@render/core";
+  import { readingIdOf, readingLook, tagsOfAnnotation, type Reading, type W3CAnnotation } from "@render/core";
   import { buildSearchIndex, filterResults, searchNotes, locateNotes, type SearchDoc } from "../lib/search-index.js";
   import { flattenNotes } from "../note-tree.js";
   import { dialog } from "../lib/dialog-a11y.js";
@@ -16,7 +17,7 @@
 
   const reader = useReader();
 
-  let { data, objects = [], sections = null, initialTag = null, onselect, onclose }: {
+  let { data, objects = [], sections = null, readings = [], initialTag = null, onselect, onclose }: {
     /** The published exhibit's note tree — base notes + per-reading overlays, flattened into the index. */
     data: {
       annotationsByObject: Record<string, W3CAnnotation[]>;
@@ -29,6 +30,8 @@
     objects?: readonly { id: string; label: string }[];
     /** The narrative spine, when this exhibit has one — a hit in a narrative names its section too. */
     sections?: readonly { id: string; title: string; objectId: string }[] | null;
+    /** The exhibit's readings. With one or more, each result says whose note it is. */
+    readings?: readonly Reading[];
     /** Pre-scope the finder with this tag active as a facet (a tag chip elsewhere opened the overlay). */
     initialTag?: string | null;
     /** A result was picked → land on that note (ExhibitView.arriveAtNote). The overlay closes itself. */
@@ -57,6 +60,10 @@
   // This builds no address — `ExhibitView.svelte`'s `locus` is the one address writer, and
   // `choose` routes through `arriveAtNote`, which feeds that writer. See `locateNotes`.
   const placeOf = $derived(locateNotes(data, objects, sections));
+
+  // Called as on the item (NoteControls.svelte): there, a visitor sees the same name and the same mark.
+  const readingOf = new Map(flat.map((a) => [a.id, readingIdOf(a) ?? null]));
+  const readingName = (id: string | null) => (id === null ? "General notes" : readings.find((r) => r.id === id)?.name);
 
   let query = $state("");
   // Active tag facets (OR'd by filterResults). Seeded from a chip that opened the overlay pre-scoped.
@@ -112,10 +119,13 @@
     </div>
   {/if}
 
+  <p class="finder-count" role="status">{results.length === 0 ? "" : `${results.length} ${results.length === 1 ? "note" : "notes"}`}</p>
   <CloseMatches search={{ close: search.close && results.length > 0 }} {query} />
   <ul class="finder-results">
     {#each results as r (r.id)}
       {@const where = placeOf.get(r.id)}
+      {@const reading = readingOf.get(r.id) ?? null}
+      {@const whose = readings.length > 0 ? readingName(reading) : undefined}
       <li>
         <button class="result" onclick={() => choose(r.id)}>
           <!-- WHERE the hit lives, before WHAT it says. Per-ROW, not a group header: mirador's
@@ -126,10 +136,11 @@
                would reorder it by place instead of by match quality. Section naming follows quire,
                the one corpus system that labels a hit by narrative unit rather than by canvas
                (`content/_assets/javascript/application/index.js:108-109`). -->
-          {#if where}
+          {#if where || whose}
             <span class="result-locus">
-              <span class="locus-object">{where.objectLabel}</span>
-              {#if where.sectionTitle}<span class="locus-section">{where.sectionTitle}</span>{/if}
+              {#if where}<span class="locus-object">{where.objectLabel}</span>{/if}
+              {#if where?.sectionTitle}<span class="locus-section">{where.sectionTitle}</span>{/if}
+              {#if whose}<span class="locus-reading"><NoteMark look={readingLook(reading, readings)} /><bdi>{whose}</bdi></span>{/if}
             </span>
           {/if}
           <span class="result-body">{r.body}</span>
@@ -157,6 +168,8 @@
   }
   .finder > :global(.close-matches) { padding: 0; } /* the column has its own gaps, and none for an empty line */
   .finder > :global(.close-matches:empty) { margin-bottom: calc(-1 * var(--space-3)); }
+  .finder-count { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
+  .finder-count:empty { margin-bottom: calc(-1 * var(--space-3)); }
   .finder-head { display: flex; align-items: baseline; justify-content: space-between; }
   .eyebrow { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-muted); }
   .finder-close { background: none; border: none; cursor: pointer; color: var(--ink-paper-muted); font-size: 1.4rem; line-height: 1; padding: 0; transition: color 160ms ease; }
@@ -167,13 +180,13 @@
     font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.4;
   }
 
-  /* Tag facets — quiet mono chips; the active facets fill with the rationed connector accent.
+  /* Tag facets — quiet chips; the active facets fill with the rationed connector accent.
      Its height is fixed on both sides. `max-height`, because a big exhibit has more than a hundred tags
      and they would push every result out of the panel. `flex: none`, because a long list of results
      would crush the tags to a line of 8px. Only the results shrink. */
   .finder-facets { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; max-height: 20cqh; overflow-y: auto; }
   .facet {
-    font-family: var(--font-mono); font-size: var(--text-ui-xs);
+    font-family: var(--font-ui); font-size: var(--text-ui-xs);
     color: var(--ink-paper-secondary); background: var(--surface-paper-hover);
     border: 1px solid transparent; border-radius: var(--radius-sm); padding: 2px var(--space-3); cursor: pointer;
     transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
@@ -193,16 +206,18 @@
     transition: background 160ms ease, border-color 160ms ease;
   }
   .result:hover { background: var(--surface-paper-hover); border-left-color: var(--accent); }
-  /* The locus line (V106) — quiet mono, above the prose: place first, then what was said there. It
+  /* The locus line (V106) — quiet, above the prose: place first, then what was said there. It
      reads as an eyebrow, not as content, so it never competes with the note body for the eye. */
   .result-locus { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
   .locus-object { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; color: var(--ink-paper-secondary); }
   /* The section reads as subordinate to the object it sits on — same scale, lighter ink, own marker. */
   .locus-section { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .locus-section::before { content: "§ "; }
+  .locus-reading { display: inline-flex; align-items: baseline; gap: var(--space-1); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
+  .locus-reading :global(.note-mark) { align-self: center; width: 14px; height: 15px; }
   .result-body { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .result-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-  .tag { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
+  .tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); background: var(--surface-paper-hover); padding: 2px var(--space-3); border-radius: var(--radius-sm); }
 
   .finder-empty { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-secondary); padding: var(--space-4); background: var(--surface-paper-hover); border-radius: var(--radius-md); }
 </style>

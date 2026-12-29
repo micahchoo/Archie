@@ -27,6 +27,11 @@ describe("foundItems — what a grid's search shows, and what Previous and Next 
   it("keeps the matches in the exhibit's order", () => {
     expect(foundItems(many, "HARBOUR 1").map((o) => o.id)).toEqual(["o1", ...Array.from({ length: 10 }, (_, i) => `o${10 + i}`)]);
   });
+  it("finds an item by its description and its details too", () => {
+    const dated = many.map((o) => (o.id === "o7" ? { ...o, summary: "The old quay", metadata: [{ property: "dcterms:date", value: "3 May 1887" }] } : o));
+    expect(foundItems(dated, "1887").map((o) => o.id)).toEqual(["o7"]);
+    expect(foundItems(dated, "harbour quay").map((o) => o.id)).toEqual(["o7"]);
+  });
   it("is every item without a search, and in an exhibit too small to have one", () => {
     expect(foundItems(many, " ")).toBe(many);
     expect(foundItems(many.slice(0, 24), "Harbour 1")).toHaveLength(24);

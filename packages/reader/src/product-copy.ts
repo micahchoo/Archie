@@ -35,3 +35,13 @@ export function navStepName(unit: NavUnit, direction: "prev" | "next", label?: s
 export function noteSurfaceName(eyebrow: string): string {
   return eyebrow ? `Note — ${eyebrow}` : "Note";
 }
+
+/** A name in a text, with what is before and after it. Only the whole name counts: "CC BY 3.0" is not in "CC BY 3.0 NL",
+ *  which is another licence. The last one counts, because a credit ends with its licence. */
+export function wordsAround(text: string, name: string): [before: string, name: string, after: string] | null {
+  const at = text.toLowerCase().lastIndexOf(name.toLowerCase());
+  if (at < 0) return null;
+  const before = text.slice(0, at), after = text.slice(at + name.length);
+  if (/[\p{L}\p{N}/-]$/u.test(before) || /^(?:[\p{L}\p{N}-]|\.\d| [A-Z]{2}\b)/u.test(after)) return null;
+  return [before, text.slice(at, at + name.length), after];
+}

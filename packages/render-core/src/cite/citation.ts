@@ -33,13 +33,16 @@ export interface CslItem {
   type: "graphic" | "chapter" | "webpage";
   title: string;
   "container-title"?: string;
+  /** Who made the whole, where that is not who made the part. A CSL variable: "the book author for a book chapter". */
+  "container-author"?: CslName[];
   author?: CslName[];
   publisher?: string;
   issued?: { "date-parts": number[][] };
   URL?: string;
   /** The IIIF `requiredStatement` — a MUST-display credit, carried so a pasted citation keeps it. */
   note?: string;
-  /** The licence URI. CSL has no rights variable; the renderers print it as its own segment or field. */
+  /** The licence URI. CSL has no rights variable; the renderers print it as its own segment or field. Absent where the
+   *  part and the whole each have their own: `note` then names each credit with its licence. */
   rights?: string;
 }
 
@@ -50,8 +53,19 @@ export interface CitationInput {
   containerTitle?: string;
   /** The address for this exact rung — READ from the live address, never re-derived (Archie-99b1). */
   url?: string;
-  /** Already-resolved rights for the cited thing: credit, licence, Dublin Core. */
+  /** Already-resolved rights for the cited thing: credit, licence, Dublin Core. A note or a section is a text of the
+   *  exhibit and has none of its own, so there these are the exhibit's. */
   rights?: RightsFields;
+  /** For an item: the rights of the exhibit it is in. They are named as the exhibit's, because its author did not say
+   *  that they are the item's too. */
+  exhibit?: RightsFields;
+  /** For a note: the rights of the item it is on. */
+  item?: RightsFields;
+  /** Who wrote a note, where it says so. */
+  authors?: readonly string[];
+  /** When the website was published (ISO 8601). `dcterms:date` is no answer to that: it is the date of the thing in
+   *  the picture, and gave a web page the year 1404. */
+  publishedAt?: string;
   /** Stable id for the CSL item — the note's logical id, the object id, the slug. */
   id?: string;
   /** `graphic` for an object/note on an image, `chapter` for a narrative section. Default `graphic`. */
@@ -72,66 +86,85 @@ function metaValues(entries: MetadataEntry[] | undefined, property: string): str
   return out;
 }
 
-/** Split a display name into CSL family/given, quire `name.js`'s rule: last token is the family name.
- *  A single-token name, or one with an institutional word ("Beinecke Rare Book & Manuscript
- *  Library"), stays whole as `family`, which is also how CSL represents a literal/institutional name. */
+/** Words of a body, not of a person. */
+const BODY = /\b(library|museum|archives?|collections?|university|college|school|foundation|institute?|institution|group|society|club|association|committee|council|church|parish|press|company|department|office|ministry|agency|trust|project|studio|team|union|bureau|service|administration)\b/i;
+
+/** Split a display name into CSL family/given, only where the author did it: "Moseley, Christopher", the way a library
+ *  catalogue writes a person. Every other name stays whole as `family`, which is also how CSL and CFF represent an
+ *  institution. The last word of a name is not always a family name: "Riverside Study Group" became "Group, R. S.", and
+ *  "Unknown scribe" became "scribe, U.". A name in its natural order is right in every style, if not in the style's order. */
 export function cslName(full: string): CslName {
-  const parts = full.trim().split(/\s+/);
-  if (parts.length < 2 || /library|museum|archive|collection|university|foundation/i.test(full)) {
-    return { family: full.trim() };
-  }
-  return { family: parts[parts.length - 1]!, given: parts.slice(0, -1).join(" ") };
+  const name = full.trim();
+  const [, family, given] = /^([^,]+),\s*([^,]+)$/.exec(name) ?? [];
+  if (!family || !given || BODY.test(name) || /\d/.test(name) || given.trim().split(/\s+/).length > 3) return { family: name };
+  return { family: family.trim(), given: given.trim() };
 }
 
-/** First 4-digit year in a free-text date ("ca. 1404–1438" → 1404). Undefined when there is none —
+/** First 4-digit year in a date ("ca. 1404–1438" → 1404). Undefined when there is none —
  *  never a guess: a wrong year in a citation is worse than an absent one. */
 export function yearOf(text: string | undefined): number | undefined {
   const m = text?.match(/\b(\d{4})\b/);
   return m ? Number(m[1]) : undefined;
 }
 
+/** The credit and the licence, each with the thing that it is of when there is more than one: the item first. */
+function creditOf({ rights, exhibit, item }: CitationInput): Pick<CslItem, "note" | "rights"> {
+  const said = (r: RightsFields | undefined) => [r?.requiredStatement?.value.trim().replace(/\.$/, ""), r?.rights].filter(Boolean).join(". ");
+  const own = said(rights), others = [["Item: ", said(item)], ["", own], ["Exhibit: ", said(exhibit)]] as const;
+  if (others.every(([name, text]) => !name || !text || text === own)) {
+    const credit = rights?.requiredStatement?.value;
+    return { ...(credit ? { note: credit } : {}), ...(rights?.rights ? { rights: rights.rights } : {}) };
+  }
+  return { note: others.filter(([name, text]) => text && (!name || text !== own)).map(([name, text]) => `${name || (item ? "Exhibit: " : "")}${text}`).join(". ") };
+}
+
 /** Build the CSL-JSON item. Pure. */
 export function cslItemFor(input: CitationInput): CslItem {
-  const md = input.rights?.metadata;
-  const creators = metaValues(md, "dcterms:creator");
-  const publisher = metaValues(md, "dcterms:publisher")[0];
-  const date = metaValues(md, "dcterms:date")[0];
-  const year = yearOf(date);
-  const credit = input.rights?.requiredStatement?.value;
+  const creators = metaValues(input.rights?.metadata, "dcterms:creator"), written = !!input.authors?.length;
+  const authors = written ? input.authors! : creators;
+  const whole = written ? creators : metaValues(input.exhibit?.metadata, "dcterms:creator");
+  const publisher = [input.rights, input.exhibit].flatMap((r) => metaValues(r?.metadata, "dcterms:publisher"))[0];
+  const year = yearOf(input.publishedAt);
   return {
     id: input.id ?? input.title,
     type: input.type ?? "graphic",
     title: input.title,
     ...(input.containerTitle ? { "container-title": input.containerTitle } : {}),
-    ...(creators.length ? { author: creators.map(cslName) } : {}),
+    ...(input.containerTitle && whole.length && whole.join() !== authors.join() ? { "container-author": whole.map(cslName) } : {}),
+    ...(authors.length ? { author: authors.map(cslName) } : {}),
     ...(publisher ? { publisher } : {}),
     ...(year !== undefined ? { issued: { "date-parts": [[year]] } } : {}),
     ...(input.url ? { URL: input.url } : {}),
-    ...(credit ? { note: credit } : {}),
-    ...(input.rights?.rights ? { rights: input.rights.rights } : {}),
+    ...creditOf(input),
   };
 }
+
+/** A part of a reference ends with one full stop, also when the text has its own end. */
+const ended = (text: string): string => (/[.?!…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
 const nameText = (n: CslName): string => (n.given ? `${n.given} ${n.family}` : n.family);
 
 /**
  * A plain Chicago-ish reference, built FROM the CSL item so the two can never drift.
  *
- * Shape: `Author. "Title." Container. Publisher, Year. Credit. Licence. URL.`
+ * Shape: `Author. "Title." Container. Publisher, Year. Credit. Licence. URL.`, and `In Container, by Author.` where the
+ * whole is by another. Chicago does so for a part of a book: `Harris, Muriel. "Talk to Me." In A Tutor's Guide, edited by
+ * Ben Rafoth.`
  * Every segment is omitted when its source field is absent — no empty brackets, no "n.d.", no
  * placeholder the reader has to delete. A citation that invents structure it does not have is worse
  * than a short one.
  */
 export function citationText(item: CslItem): string {
   const parts: string[] = [];
-  if (item.author?.length) parts.push(`${item.author.map(nameText).join(", ")}.`);
-  parts.push(`“${item.title}.”`);
-  if (item["container-title"]) parts.push(`${item["container-title"]}.`);
+  if (item.author?.length) parts.push(ended(item.author.map(nameText).join(", ")));
+  parts.push(`“${ended(item.title)}”`);
+  const whole = item["container-author"]?.map(nameText).join(", ");
+  if (item["container-title"]) parts.push(ended(whole ? `In ${item["container-title"]}, by ${whole}` : item["container-title"]));
   const year = item.issued?.["date-parts"]?.[0]?.[0];
   if (item.publisher && year !== undefined) parts.push(`${item.publisher}, ${year}.`);
-  else if (item.publisher) parts.push(`${item.publisher}.`);
+  else if (item.publisher) parts.push(ended(item.publisher));
   else if (year !== undefined) parts.push(`${year}.`);
-  if (item.note) parts.push(`${item.note.replace(/\.\s*$/, "")}.`);
+  if (item.note) parts.push(ended(item.note));
   if (item.rights) parts.push(`${item.rights}.`);
   if (item.URL) parts.push(item.URL);
   return parts.join(" ");
@@ -156,12 +189,14 @@ export function apaText(item: CslItem): string {
   // APA inverts to `Family, G.` — but an institutional name (cslName kept it whole, no `given`) is a
   // group author and stays exactly as written.
   const apaName = (n: CslName): string => (n.given ? `${n.family}, ${n.given.split(/\s+/).map((g) => `${g[0]!.toUpperCase()}.`).join(" ")}` : n.family);
-  if (item.author?.length) parts.push(`${item.author.map(apaName).join(", ")}.`);
+  if (item.author?.length) parts.push(ended(item.author.map(apaName).join(", ")));
   const year = item.issued?.["date-parts"]?.[0]?.[0];
   if (year !== undefined) parts.push(`(${year}).`);
-  parts.push(`${item.title}.`);
-  if (item["container-title"]) parts.push(`${item["container-title"]}.`);
-  if (item.publisher) parts.push(`${item.publisher}.`);
+  parts.push(ended(item.title));
+  // APA: "In E. E. Editor (Ed.), Title of work". There the initials come first.
+  const whole = item["container-author"]?.map((n) => (n.given ? `${n.given.split(/\s+/).map((g) => `${g[0]!.toUpperCase()}.`).join(" ")} ${n.family}` : n.family)).join(", ");
+  if (item["container-title"]) parts.push(ended(whole ? `In ${whole}, ${item["container-title"]}` : item["container-title"]));
+  if (item.publisher) parts.push(ended(item.publisher));
   if (item.URL) parts.push(item.URL);
   return parts.join(" ");
 }
@@ -181,10 +216,12 @@ export function bibtexText(item: CslItem): string {
   // Values here are already escaped: the braces round an institutional author are BibTeX grouping, so
   // they must not pass through bibEscape with the name.
   const fields: Array<[string, string]> = [];
-  if (item.author?.length) fields.push(["author", item.author.map((n) => (n.given ? bibEscape(`${n.given} ${n.family}`) : `{${bibEscape(n.family)}}`)).join(" and ")]);
+  const names = (all: CslName[]) => all.map((n) => (n.given ? bibEscape(`${n.given} ${n.family}`) : `{${bibEscape(n.family)}}`)).join(" and ");
+  if (item.author?.length) fields.push(["author", names(item.author)]);
   const plain = (key: string, value: string) => fields.push([key, bibEscape(value)]);
   plain("title", item.title);
   if (item["container-title"]) plain("booktitle", item["container-title"]);
+  if (item["container-author"]) fields.push(["bookauthor", names(item["container-author"])]);
   if (item.publisher) plain("publisher", item.publisher);
   const year = item.issued?.["date-parts"]?.[0]?.[0];
   if (year !== undefined) plain("year", String(year));

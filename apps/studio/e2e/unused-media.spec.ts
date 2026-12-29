@@ -53,6 +53,7 @@ test("a deleted exhibit's media go after a yes, and the other pictures are still
   await free.click();
   const question = page.getByRole("alertdialog", { name: /^Remove [\d.]+ [KM]B of unused media\?$/ });
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(question.getByRole("button", { name: "Close" })).toHaveCount(1); // × in the head
   await expect(question).toHaveAccessibleDescription(/After this, Undo can't bring back what you deleted in this visit, or take back other changes\. Only note changes that you made with an item open can still be undone\./);
   await page.keyboard.press("Enter"); // Cancel
   await expect(question).toHaveCount(0);
@@ -85,13 +86,13 @@ test("with no space left, the message has the button, and then the files can be 
   await page.addInitScript(() => {
     const createWritable = FileSystemFileHandle.prototype.createWritable;
     FileSystemFileHandle.prototype.createWritable = async function (...args) {
-      if ((window as any).deviceFull && /\.jpe?g$/i.test(this.name)) throw new DOMException("device full", "QuotaExceededError");
+      if ((window as any).deviceFull && /\.(jpe?g|png)$/i.test(this.name)) throw new DOMException("device full", "QuotaExceededError");
       return createWritable.apply(this, args);
     };
     const remove = FileSystemDirectoryHandle.prototype.removeEntry;
     FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
       await remove.apply(this, args);
-      if (/\.jpe?g$/i.test(args[0])) (window as any).deviceFull = false;
+      if (/\.(jpe?g|png)$/i.test(args[0])) (window as any).deviceFull = false;
     };
   });
   await openLocalArticle(page);

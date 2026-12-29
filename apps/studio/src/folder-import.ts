@@ -64,6 +64,19 @@ export interface FolderImportGroup<T extends PickedFile> {
   files: T[];
 }
 
+const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+/** The capture-date rule is scoped to IMAGES (review r9): a camera roll mixes JPG+MP4, and AV never carries
+ *  capturedAt — it must not veto shot-time ordering. When every image is dated, images sort by shot time and AV
+ *  appends after (path-ordered: a recording isn't a page in the photo sequence); any undated image -> the whole
+ *  group falls back to predictable path order. */
+function inReadingOrder<T extends PickedFile>(files: readonly T[]): T[] {
+  const byPath = (a: T, b: T) => natural(a.relativePath, b.relativePath);
+  const isImage = (f: T) => inferredMime(f).startsWith("image/");
+  const images = files.filter(isImage);
+  if (images.length === 0 || !images.every((f) => typeof f.capturedAt === "number")) return [...files].sort(byPath);
+  return [...images.sort((a, b) => (a.capturedAt! - b.capturedAt!) || byPath(a, b)), ...files.filter((f) => !isImage(f)).sort(byPath)];
+}
+
 /** Group a picked folder into exhibits: ONE EXHIBIT PER FIRST-LEVEL SUBFOLDER ("each box is an
  *  exhibit"); loose top-level files become an exhibit named for the root folder. Within a group,
  *  files order by EXIF capture date when EVERY file carries one (photo folders sort by shot time —
@@ -79,25 +92,13 @@ export function planFolderImportGroups<T extends PickedFile>(files: T[]): Folder
     byKey.get(key)!.push(f);
   }
   const rootName = folderNameFrom(files);
-  const byPath = (a: T, b: T) => a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true, sensitivity: "base" });
-  // The capture-date rule is scoped to IMAGES (review r9): a camera roll mixes JPG+MP4, and AV
-  // never carries capturedAt — it must not veto shot-time ordering. When every image is dated,
-  // images sort by shot time and AV appends after (path-ordered: a recording isn't a page in the
-  // photo sequence); any undated image -> the whole group falls back to predictable path order.
-  const order = (fs: T[]): T[] => {
-    const images = fs.filter((f) => inferredMime(f).startsWith("image/"));
-    const av = fs.filter((f) => !inferredMime(f).startsWith("image/"));
-    const imagesDated = images.length > 0 && images.every((f) => typeof f.capturedAt === "number");
-    if (!imagesDated) return [...fs].sort(byPath);
-    return [...[...images].sort((a, b) => (a.capturedAt! - b.capturedAt!) || byPath(a, b)), ...[...av].sort(byPath)];
-  };
-  const entries = [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+  const entries = [...byKey.entries()].sort(([a], [b]) => natural(a, b));
   const subNames = new Set(entries.filter(([k]) => k !== "").map(([k]) => k.trim().toLowerCase()));
   return entries.map(([key, fs]) => ({
     // A loose-files group whose root name collides with a subfolder would mint two identically-
     // titled exhibits (slugs dedupe; titles confuse) — suffix the loose one (review r9).
     name: key === "" ? (subNames.has(rootName.trim().toLowerCase()) ? `${rootName} (loose files)` : rootName) : key,
-    files: order(fs),
+    files: inReadingOrder(fs),
   }));
 }
 
@@ -139,16 +140,20 @@ export function folderGroupCount<T extends PickedFile>(files: T[]): number {
   return planFolderImportGroups(files).length;
 }
 
-/** relativePaths that collapse every file into ONE exhibit ("one exhibit from everything",
- *  Archie-8482's progressive-disclosure choice) — positionally matches `files`. Strips any
- *  subfolder segment so a downstream `planFolderImportGroups` call groups everything under one
- *  loose/root key, same as if the folder had no subfolders at all. Pure: `File.webkitRelativePath`
- *  is a live browser property this DOM-free module can't set directly — callers apply the returned
- *  paths to real File objects with withRelativePath (webkit-relative-path.ts). */
-export function flattenedRelativePaths<T extends PickedFile>(files: T[]): string[] {
-  const root = folderNameFrom(files);
-  return files.map((f) => {
-    const base = f.relativePath.includes("/") ? f.relativePath.split("/").pop()! : f.relativePath;
-    return `${root}/${base}`;
-  });
+/** Everything as the items of ONE exhibit: folder by folder, and in each folder in the order that it has as an exhibit of
+ *  its own. `folder` is the path inside the pick, "" for a file that lies loose in it. */
+export function planOneExhibit<T extends PickedFile>(files: readonly T[]): { file: T; folder: string }[] {
+  const media = files.filter((f) => !isHiddenPath(f.relativePath) && isImportableMedia(f));
+  const oneRoot = new Set(files.map((f) => f.relativePath.split("/")[0])).size === 1; // else several folders were dropped, and each has a name
+  const byFolder = new Map<string, T[]>();
+  for (const f of media) {
+    const folder = f.relativePath.split("/").slice(oneRoot ? 1 : 0, -1).join("/");
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), f]);
+  }
+  // Part by part, or "Box 1 b" would come between "Box 1" and "Box 1/recto".
+  const inOrder = (a: string, b: string): number => {
+    const as = a.split("/"), bs = b.split("/"), at = as.findIndex((part, i) => part !== bs[i]);
+    return at === -1 ? as.length - bs.length : bs[at] === undefined ? 1 : natural(as[at]!, bs[at]!);
+  };
+  return [...byFolder].sort(([a], [b]) => inOrder(a, b)).flatMap(([folder, fs]) => inReadingOrder(fs).map((file) => ({ file, folder })));
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink, pickedFromFiles,
+  leftOver, newTo, summarizeFolderImport, surfaceTitle, createActionLabel, offersStartEmpty, offersMap, offersLink, pickedFromFiles,
   emptyPathValid, folderPathValid, iiifPathValid, looksLikeUrl, previewManifest,
   folderTitleFieldApplies, iiifTitleFieldApplies, prefillTitle, linkPathValid,
   routeCollectionPreview, buildPickerRows, checkedCount, selectedRefs, setAllChecked,
@@ -16,6 +16,7 @@ describe("CreateSurfaceScope copy (Archie-beb6's prop-level parameter)", () => {
   it("titles + labels the new-exhibit scope", () => {
     expect(surfaceTitle({ kind: "new-exhibit" })).toBe("New exhibit");
     expect(createActionLabel({ kind: "new-exhibit" })).toBe("Create exhibit");
+    expect(createActionLabel({ kind: "new-exhibit" }, 60)).toBe("Create 60 exhibits");
     expect(offersStartEmpty({ kind: "new-exhibit" })).toBe(true);
   });
   it("the add-to-exhibit scope resolves its copy + offers the Map path, not Start-empty (Archie-56cf)", () => {
@@ -405,7 +406,7 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     for (const o of [{ createdSlugs: ["a", "b"] }, { cancelled: true }, { fatal: "quota", skipped }]) {
       const s = summarizeImport(outcome({ ...o, inOpenLibrary: () => false }), 5);
       expect(s).toMatchObject({ title: "Another library is open", createdCount: 0, failures: [], leftOut: null });
-      expect(s.headline).toBe("You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back to the list” and import again.");
+      expect(s.headline).toBe("You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back” and import again.");
     }
   });
 
@@ -446,18 +447,18 @@ describe("summarizeImport — the finished-batch summary surface (Archie-cbf6, P
     expect(summarizeImport(outcome({ skipped, fatal: "quota" }), 1).title).toBe("Import stopped");
   });
 
-  it("truncates the failure list past the cap and reports the overflow count (…and N more)", () => {
-    const skipped = Array.from({ length: 14 }, (_, i) => ({ id: `https://x/m${i}`, reason: "boom" }));
-    const s = summarizeImport(outcome({ createdSlugs: ["a"], skipped }), 15);
-    expect(s.failures).toHaveLength(IMPORT_FAILURE_LIST_CAP); // exactly 10 named
-    expect(s.overflow).toBe(4); // 14 - 10 elided into "…and 4 more"
-    expect(s.headline).toContain("14 couldn't be imported");
+  it("says a reason once, with the number and three names, however many exhibits it stopped", () => {
+    const skipped = Array.from({ length: 104 }, (_, i) => ({ id: `https://x/m${i}`, label: `Box ${i}`, reason: "Couldn't open that link." }));
+    const s = summarizeImport(outcome({ createdSlugs: ["a"], skipped }), 105);
+    expect(s.failures).toEqual(["104 exhibits (“Box 0”, “Box 1”, “Box 2” and 101 more) — Couldn't open that link."]);
+    expect(s.overflow).toBe(0);
+    expect(s.headline).toContain("104 couldn't be imported");
   });
 
-  it("cancelled reads 'Imported X of N before cancelling' and keeps the committed prefix", () => {
+  it("cancelled reads 'Imported X of N before you stopped it' and keeps the committed prefix", () => {
     const s = summarizeImport(outcome({ createdSlugs: ["a", "b"], cancelled: true }), 10);
     expect(s.tone).toBe("cancelled");
-    expect(s.headline).toBe("Imported 2 of 10 exhibits before cancelling.");
+    expect(s.headline).toBe("Imported 2 of 10 exhibits before you stopped it.");
     expect(s.createdCount).toBe(2);
   });
 
@@ -536,4 +537,35 @@ describe("folder picker helpers (folder-by-URL — same picker grammar as the co
       "2 subfolders not included (Archie lists one level) · 3 non-image files skipped",
     );
   });
+});
+
+describe("summarizeFolderImport", () => {
+  const done = (over: Partial<Parameters<typeof summarizeFolderImport>[0]> = {}) =>
+    summarizeFolderImport({ createdSlugs: ["a", "b"], files: 9, troubles: [], cut: null, cancelled: false, fatal: null, inOpenLibrary: () => true, ...over }, 60);
+  it("a clean import is one line", () => {
+    expect(done()).toMatchObject({ tone: "success", headline: "Added 9 files to 2 exhibits.", createdCount: 2 });
+  });
+  it("a stop says how far it came, and which exhibit has only a part", () => {
+    expect(done({ cancelled: true, cut: { title: "Harbour", added: 3, of: 120 } })).toMatchObject({ tone: "cancelled", headline: "Added 9 files to 2 of 60 exhibits. “Harbour” has 3 of its 120 files." });
+  });
+  it("what went wrong is listed", () => {
+    expect(done({ troubles: ["one", "two"] })).toMatchObject({ tone: "partial", failures: ["one", "two"] });
+    expect(done({ createdSlugs: [], files: 0, fatal: "disk full" }).headline).toBe("Couldn't save to this device, so the import stopped. Nothing was added.");
+  });
+});
+
+describe("leftOver — what another try is for", () => {
+  const refs = ["a", "b", "c", "d"].map((id) => dm(id));
+  const ids = (o: Parameters<typeof leftOver>[1]) => leftOver(refs, o).map((r) => r.id);
+  it("is what failed, and what the import had not come to", () => {
+    expect(ids({ createdSlugs: ["1", "2"], skipped: [{ id: "b", reason: "x" }, { id: "d", reason: "x" }] })).toEqual(["b", "d"]);
+    expect(ids({ createdSlugs: ["1"], skipped: [{ id: "a", reason: "x" }] })).toEqual(["a", "c", "d"]); // stopped after two
+    expect(ids({ createdSlugs: ["1", "2", "3", "4"], skipped: [] })).toEqual([]);
+  });
+});
+
+it("newTo keeps only the pages that the exhibit does not have", () => {
+  const two: ManifestPlan = { title: "T", objects: [{ source: "https://x/1", label: "1" }, { source: "https://x/2", label: "2" }] };
+  expect(newTo([{ source: "https://x/1" }], two).objects.map((o) => o.label)).toEqual(["2"]);
+  expect(newTo([], two).objects).toHaveLength(2);
 });

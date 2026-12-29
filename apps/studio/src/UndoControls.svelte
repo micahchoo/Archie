@@ -33,6 +33,4 @@
     font-size: 1.25rem; line-height: 1; color: var(--ink-canvas-primary); cursor: pointer;
   }
   button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
-  button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  button:disabled { opacity: 0.32; cursor: default; }
 </style>

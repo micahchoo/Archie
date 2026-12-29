@@ -5,8 +5,7 @@
   // The probe's recommendation arrives PRE-SELECTED, and an unavailable destination is drawn with its own reason
   // rather than dropped or swapped (`export-surface.ts`'s header records the defect that decided it). The refusal
   // is quiet and muted, never red caps.
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
+  import DialogHead from "./DialogHead.svelte";
   import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
   import { humanBytes } from "./archive-probe.js";
   import { FILES_LOSE, SITE_DESTINATIONS } from "./export-surface.js";
@@ -31,6 +30,7 @@
     onconfirm,
     onpreview,
     onback,
+    onclose,
   }: {
     probe?: ArchiveProbe | null;
     probing?: boolean;
@@ -55,6 +55,7 @@
     onconfirm: () => void;
     onpreview?: () => void;
     onback: () => void;
+    onclose: () => void;
   } = $props();
 
   const siteRows = $derived(rows.filter((r) => SITE_DESTINATIONS.includes(r.id)));
@@ -65,18 +66,15 @@
   const primaryLabel = $derived(destination === "github-pages" || !destination ? "Next" : "Choose a folder…");
 </script>
 
-<header>
-  <p class="eyebrow">Publish</p>
-  <h2>Where should your website be?</h2>
-  {#if probe}
-    <p class="lede">{probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}. The site is {humanBytes(probe.tiers[tier].publishedBytes)}, in {probe.tiers[tier].publishedFiles.toLocaleString()} files. Nothing is sent yet.</p>
-  {:else if probing}
-    <p class="lede probe-status" role="status">
-      <Spinner size={16} />
-      Sizing your library{#if probeTotal > 0}{" — "}{probeDone.toLocaleString()} of {probeTotal.toLocaleString()} items{/if}…
-    </p>
-  {/if}
-</header>
+<DialogHead title="Where should your website be?" {onback} {onclose} />
+{#if probe}
+  <p class="lede">{probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}. The site is {humanBytes(probe.tiers[tier].publishedBytes)}, in {probe.tiers[tier].publishedFiles.toLocaleString()} files. Nothing is sent yet.</p>
+{:else if probing}
+  <p class="lede probe-status" role="status">
+    <Spinner size={16} />
+    Sizing your library{#if probeTotal > 0}{" — "}{probeDone.toLocaleString()} of {probeTotal.toLocaleString()} items{/if}…
+  </p>
+{/if}
 
 {#if deadEnd && probe}
   <div class="blocker" role="alert">
@@ -127,7 +125,6 @@
 {/if}
 
 <div class="actions">
-  <button type="button" class="btn btn-ghost" onclick={onback}><Icon of={icon.arrowLeft} /> Back</button>
   {#if (probe || probing) && !deadEnd}
     <button class="btn btn-primary" disabled={!canPublishHere} onclick={onconfirm}>{primaryLabel}</button>
   {/if}
@@ -150,20 +147,22 @@
     transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   }
   .dest:hover:not(.unavailable) { background: var(--surface-paper-hover); }
-  .dest.chosen { border-color: var(--accent-2); box-shadow: var(--shadow-lift-mid); }
+  .dest.chosen { border-color: var(--accent); box-shadow: var(--shadow-lift-mid); }
   /* GREYED WITH ITS REASON. Dimmed and not selectable — but still drawn with its reason, because the
      reason is the entire point of leaving it on screen. */
-  .dest.unavailable { cursor: not-allowed; opacity: 0.62; box-shadow: none; background: transparent; }
-  .dest input { margin-top: 0.28rem; flex: none; accent-color: var(--accent-2); }
+  .dest.unavailable { cursor: not-allowed; box-shadow: none; background: transparent; }
+  /* The reason is what a person needs to read, so it is not dimmed with the rest. */
+  .unavailable :is(input, .d-title, .d-blurb) { opacity: 0.62; }
+  .dest input { margin-top: 0.28rem; flex: none; }
   .d-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .d-title { font-family: var(--font-ui); font-size: var(--text-lede); font-weight: 400; color: var(--ink-paper-primary); display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
   .d-rec { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--accent-2); }
   /* The refusal is QUIET (spec LD5). The wall drew it `--semantic-error` red, which made the two
      things an author could NOT do the loudest text on the screen — see the screenshot that opened
      this redesign. */
-  .d-reason { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .d-reason { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-primary); }
   .d-blurb { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
-  .d-facts { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
+  .d-facts { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .probe-status { display: flex; align-items: center; gap: var(--space-2); }
   .note { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); }
   .blocker { border: 1px solid var(--border-paper); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes metadata-import, ColumnMapper
@@ -26,6 +24,7 @@
   // scrim-click/Esc dismissal, focus trap and focus return as BulkRightsDialog, whose field/actions dress
   // this reuses rather than inventing a second dialog idiom.
   import { tick } from "svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import {
     METADATA_TEMPLATE_COLUMNS,
@@ -35,12 +34,15 @@
     parseFieldTargetValue,
     planMetadataImport,
     suggestMapping,
+    splitAt,
     suggestMatchColumn,
+    tagSeparatorsIn,
     targetLabel,
     type ImportObject,
     type MatchKey,
     type MetadataImportPlan,
     type PlannedUpdate,
+    type TagSeparator,
   } from "./metadata-import.js";
   import { NoTableError, tableFromFile, tableFromPaste, type Table } from "./table-source.js";
   import { triggerBlobDownload } from "./binding.js";
@@ -49,14 +51,17 @@
 
   let {
     open,
-    exhibitName,
+    exhibit,
+    others = [],
     objects,
     onapply,
     onclose,
   }: {
     open: boolean;
-    /** Names the exhibit being updated, so the curator can see they are pointed at the right one. */
-    exhibitName: string;
+    /** The one that is updated. Its title and address also find its rows in a list of the whole archive. */
+    exhibit: { title: string; slug: string };
+    /** The other exhibits of the library, to see that a list is about one of them. */
+    others?: readonly { title: string; slug: string }[];
     objects: ImportObject[];
     /** The planned updates, each carrying a KEYED PARTIAL patch. The host forwards each to
      *  lib.patchObjects — it must NOT reconstruct anything from them
@@ -75,8 +80,6 @@
   let matchColumn = $state(-1);
 
   const header = $derived(table?.rows[0] ?? []);
-  /** The first data row, shown beside each column so the curator maps against real values, not guesses. */
-  const sample = $derived(table?.rows[1] ?? []);
 
   const MATCH_KEYS: { key: MatchKey; label: string; hint: string }[] = [
     { key: "filename", label: "File name", hint: "Matches the name each file had when you added it." },
@@ -122,9 +125,12 @@
     const head = taken.rows[0]!;
     // Open the step filled in — a guessed mapping the curator corrects beats twenty empty dropdowns.
     targets = suggestMapping(head).map(fieldTargetValue);
-    const guessed = MATCH_KEYS.map((k) => ({ key: k.key, column: suggestMatchColumn(head, k.key) })).find((g) => g.column >= 0);
+    // Archie's own id first: it is exact, and the file names of IIIF items are all "info.json".
+    const guessed = [...MATCH_KEYS].sort((a, b) => Number(b.key === "archieId") - Number(a.key === "archieId")).map((k) => ({ key: k.key, column: suggestMatchColumn(head, k.key) })).find((g) => g.column >= 0);
     matchKey = guessed?.key ?? "filename";
     matchColumn = guessed?.column ?? -1;
+    chosenSign = undefined;
+    allTheSame = false;
     from = name;
     table = taken;
     await tick();
@@ -152,15 +158,42 @@
     pasteBox?.focus();
   }
 
+  const fields = $derived(targets.map(parseFieldTargetValue));
+  const tagSigns = $derived(table && tagSeparatorsIn(table.rows, fields));
+  let chosenSign = $state<TagSeparator>(); // undefined: the person did not say it
+  const tagSeparator = $derived(tagSigns ? chosenSign ?? tagSigns.first : "");
+  const SIGNS: Record<TagSeparator, string> = { ";": "Semicolon ( ; )", ",": "Comma ( , )", "": "Nothing: each cell is one tag" };
+
   const plan = $derived<MetadataImportPlan | null>(
-    table && planMetadataImport(table.rows, { targets: targets.map(parseFieldTargetValue), matchColumn, matchKey }, { objects, above: table.above }),
+    table && planMetadataImport(table.rows, { targets: fields, matchColumn, matchKey, tagSeparator }, { objects, exhibit, others, above: table.above }),
   );
-  const preview = $derived(plan?.updates.slice(0, 5) ?? []);
-  const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0);
+  /** The first row that is used, shown beside each column so the curator maps against real values, not guesses. In a list of
+   *  the whole archive the first row of all is about another exhibit. */
+  const sample = $derived([...(plan?.chosen?.first ?? table?.rows[1] ?? [])]);
+  const tagExample = $derived((plan?.chosen && tagSeparatorsIn([header, sample], fields)?.example) || tagSigns?.example || "");
+  const rowsOf = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
+  const chosenTogether = (column: string) => {
+    const name = table?.rows[0]?.[matchColumn]?.trim() || `Column ${matchColumn + 1}`;
+    return column === name ? `Matched on the folder and the name in ${name}.` : `Matched on ${column} and ${name} together.`;
+  };
+  const loses = (u: PlannedUpdate) => u.changes.reduce((n, c) => n + (c.removes ?? 0), 0);
+  const losing = $derived(plan?.updates.filter((u) => loses(u) > 0) ?? []);
+  const lost = $derived(losing.reduce((n, u) => n + loses(u), 0));
+  // The items that lose something come first, because only the first few are shown.
+  const preview = $derived([...losing, ...(plan?.updates.filter((u) => loses(u) === 0) ?? [])].slice(0, 5));
+  let allTheSame = $state(false); // the person says that a list about another folder is right for this exhibit
+  const elsewhere = $derived(allTheSame ? undefined : plan?.elsewhere?.names.map((n) => `“${n}”`));
+  const canImport = $derived(!!plan && !plan.refusal && plan.updates.length > 0 && !elsewhere);
+  let importButton = $state<HTMLButtonElement>();
+  async function useAllTheSame() {
+    allTheSame = true;
+    await tick();
+    importButton?.focus(); // the button that had the focus is gone
+  }
 
   function downloadTemplate() {
     const csv = buildMetadataCsvTemplate(objects);
-    triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${exhibitName || "exhibit"}-metadata.csv`, 60_000);
+    triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${exhibit.title || "exhibit"}-metadata.csv`, 60_000);
   }
 
   function importNow() {
@@ -182,15 +215,12 @@
     onkeydown={trapFocus}
     onpaste={onPaste}
   >
-    <div class="head">
-      <h2 id="metadata-import-title">Import metadata</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
-    <p class="lede">
-      Add titles, dates, creators and rights to the media items in {exhibitName} from a list that you have.
+    <DialogHead id="metadata-import-title" title="Import metadata" {onclose} />
+    {#if !table}<p class="lede">
+      Add titles, dates, creators and rights to the items in {exhibit.title} from a list that you have.
       You say what each column means. Archie only changes the fields you point at, and nothing is written
       until you choose Import.
-    </p>
+    </p>{/if}
 
     {#if table}
       <div class="field" role="status">
@@ -219,15 +249,16 @@
           Download a starter spreadsheet for this exhibit
         </button>
         <span class="note">
-          It already lists this exhibit's media items with their ids, so filling it in and adding it back
+          It already lists this exhibit's items with their ids, so filling it in and adding it back
           matches every row exactly. Its columns are {METADATA_TEMPLATE_COLUMNS.join(", ")}.
+          Several values stand in one cell, with | between them: harbour | boats.
         </span>
       </div>
     {/if}
 
     {#if header.length > 0}
       <div class="field">
-        <span class="field-head">Match rows to media items by</span>
+        <span class="field-head">Match rows to items by</span>
         <div class="match-row">
           <label class="control">
             <span class="sr-only">What to match on</span>
@@ -259,21 +290,34 @@
         targetHead="Archie field"
         targetAria={(h) => `Archie field for ${h}`}
       />
+      {#if tagSigns}
+        {@const tags = splitAt(tagExample, tagSeparator)}
+        <div class="field">
+          <label class="control">
+            <span class="field-head">Tags in one cell are separated by</span>
+            <select value={tagSeparator} onchange={(e) => (chosenSign = e.currentTarget.value as TagSeparator)}>
+              {#each [...tagSigns.found, ""] as const as sign (sign)}<option value={sign}>{SIGNS[sign]}</option>{/each}
+            </select>
+          </label>
+          <span class="note">“{tagExample}” becomes {tags.length === 1 ? "one tag" : `${tags.length} tags`}.</span>
+        </div>
+      {/if}
     {/if}
 
     {#if plan}
       <div class="field">
         <span class="field-head">Preview</span>
         {#if plan.refusal}
-          <p class="refusal">{plan.refusal}</p>
+          <p class="note">{plan.refusal}</p>
         {:else}
           <p class="spread">
             {plan.updates.length} to update · {plan.unchanged} already match · {plan.skipped.length} skipped
           </p>
+          {#if plan.chosen && plan.chosen.others > 0}<p class="note">{plan.chosen.others === 1 ? "1 other row is" : `${plan.chosen.others} other rows are`} {plan.chosen.value === undefined ? "from a folder that no item here has" : "for other exhibits"}.</p>{/if}
           {#if preview.length > 0}
             <table class="preview">
               <thead>
-                <tr><th scope="col">Media item</th><th scope="col">Field</th><th scope="col">Now</th><th scope="col">After</th></tr>
+                <tr><th scope="col">Item</th><th scope="col">Field</th><th scope="col">Now</th><th scope="col">After</th></tr>
               </thead>
               <tbody>
                 {#each preview as u (u.objectId)}
@@ -281,8 +325,8 @@
                     <tr>
                       <th scope="row">{ci === 0 ? u.objectLabel : ""}</th>
                       <td>{c.field}</td>
-                      <td class="from">{c.from ?? "—"}</td>
-                      <td>{c.to}</td>
+                      <td class="from" class:whole={c.removes}>{c.from ?? "—"}</td>
+                      <td>{#if c.values}<span class="values">{#each c.values as v, vi (vi)}<span>{v}</span>{/each}</span>{:else}{c.to}{/if}{#if c.removes}<br /><strong>Removes {c.removes}</strong>{/if}</td>
                     </tr>
                   {/each}
                 {/each}
@@ -309,9 +353,12 @@
     {/if}
 
     <div class="actions">
+      <!-- Beside the button, because the preview can be below the edge of the window. -->
+      <p class="need" role="status">{#if elsewhere}This list is about {elsewhere.length > 3 ? `${elsewhere.slice(0, 2).join(", ")} and ${elsewhere.length - 2} more` : elsewhere.length > 1 ? `${elsewhere.slice(0, -1).join(", ")} and ${elsewhere.at(-1)}` : elsewhere[0]}, not “{exhibit.title}”. {:else}{#if plan?.chosen?.value !== undefined}Used the {rowsOf(plan.chosen.rows)} whose {plan.chosen.column} is “{plan.chosen.value}”. {:else if plan?.chosen}{chosenTogether(plan.chosen.column)} {/if}{#if plan?.repeated}Left out {rowsOf(plan.repeated.rows)}: {plan.repeated.items === 1 ? "a name is" : `${plan.repeated.items} names are`} in the list more than once{#if !plan.chosen}, and no column says which rows are for “{exhibit.title}”. Add a column with the name of the exhibit{/if}. {/if}{#if lost > 0}Removes {lost} {lost === 1 ? "value" : "values"} from {losing.length} {losing.length === 1 ? "item" : "items"}: your list has fewer than Archie. A new starter spreadsheet has them all.{/if}{/if}</p>
+      {#if elsewhere}<button type="button" class="btn btn-ghost" onclick={useAllTheSame}>Use these rows all the same</button>{/if}
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-      <button type="button" class="btn btn-primary" disabled={!canImport} onclick={importNow}>
-        {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} media item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
+      <button type="button" class="btn btn-primary" bind:this={importButton} disabled={!canImport} onclick={importNow}>
+        {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
       </button>
     </div>
   </div>
@@ -334,41 +381,14 @@
     flex-direction: column;
     gap: var(--space-1);
   }
-  select,
-  textarea,
-  input[type="file"] {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    transition: border-color 160ms ease, box-shadow 160ms ease;
-  }
-  select {
-    cursor: pointer;
-  }
-  textarea {
-    resize: vertical;
-  }
-  select:focus,
-  textarea:focus,
-  input[type="file"]:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-muted);
-  }
   .match-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
   }
   .spread {
-    font-family: var(--font-mono);
-    font-size: var(--text-ui-xs, 0.7rem);
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
   .list-from {
@@ -380,10 +400,7 @@
   .text-link {
     align-self: flex-start;
     padding: 6px 0;
-    font-family: var(--font-ui);
     font-size: var(--text-ui-sm);
-    color: var(--accent);
-    text-decoration: underline;
   }
 
   table {
@@ -415,6 +432,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .from.whole { max-width: 28ch; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .values { display: flex; flex-wrap: wrap; gap: 4px; }
+  .values > span { padding: 0 6px; border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+  .need { flex: 1 1 14rem; margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; }
   .skipped {
     margin: 0;
     padding-left: 1.1rem;
@@ -425,6 +446,8 @@
   }
   /* Four columns do not fit a phone: the item, then under it the field, what it says now, and what it will say. */
   @media (max-width: 640px) {
+    .need { flex-basis: 100%; }
+    .need:empty { flex-basis: 0; } /* or it pushes Import under Cancel */
     .preview thead { display: none; }
     .preview tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-canvas); }
     .preview :is(th, td) { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }

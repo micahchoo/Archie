@@ -454,3 +454,49 @@ describe("an act beside the note history", () => {
     }
   });
 });
+
+describe("createUndoWire — a note with two versions", () => {
+  const words = (value: string) => [{ type: "TextualBody" as const, value, purpose: "commenting" as const }];
+  /** Alice gave the note a reading; bob, from the same start, wrote other words or deleted it. */
+  function conflict(bobDeletes = false) {
+    const session = new AnnotationSession(alice), other = new AnnotationSession(asClientId("bob"));
+    const id = session.createNote({ target: rect, body: words("start") });
+    other.importChanges(session.entries);
+    session.editNote(id, { reading: "r1" });
+    if (bobDeletes) other.deleteNote(id); else other.editNote(id, { body: words("bob's words") });
+    session.importChanges(other.entries);
+    const wire = createUndoWire(() => session, () => {});
+    const heads = wire.conflictHeads(id);
+    return { id, wire, alices: heads.find((h) => h.lastEditor === "alice")!, bobs: heads.find((h) => h.lastEditor === "bob")! };
+  }
+
+  it("becomes the chosen version exactly, and Undo lets both compete again", () => {
+    const { id, wire, bobs } = conflict();
+    const change = wire.keepVersion(id, bobs.rev);
+    expect(wire.notes()).toHaveLength(1);
+    expect(wire.notes()[0]).toMatchObject({ body: words("bob's words") });
+    expect(wire.notes()[0]!.reading).toBeUndefined(); // not alice's
+    expect(change.isLeft()).toBe(true);
+    change.undo();
+    expect(wire.conflictHeads(id).map((h) => [h.lastEditor, h.reading])).toEqual(expect.arrayContaining([["alice", "r1"], ["bob", undefined]]));
+    expect(change.isLeft()).toBe(false);
+  });
+
+  it("keeps both: the other version is a note of its own, under the name of its author", () => {
+    const { id, wire, alices } = conflict();
+    const change = wire.keepAllVersions(id, alices.rev);
+    expect(wire.conflicts()).toEqual([]);
+    expect(wire.notes().map((n) => [n.logicalId === id, n.lastEditor, n.reading])).toEqual(expect.arrayContaining([[true, "alice", "r1"], [false, "bob", undefined]]));
+    change.undo();
+    expect(wire.conflicts()).toEqual([id]);
+    expect(new Set(wire.notes().map((n) => n.logicalId))).toEqual(new Set([id]));
+  });
+
+  it("a deletion can be chosen, and taken back", () => {
+    const { id, wire, bobs } = conflict(true);
+    const change = wire.keepVersion(id, bobs.rev);
+    expect(wire.notes()).toEqual([]);
+    change.undo();
+    expect(wire.conflicts()).toEqual([id]);
+  });
+});

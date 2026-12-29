@@ -39,18 +39,92 @@ test.describe("the gallery", () => {
     ), { message: `${local} did not decode` }).toBe(true);
   });
 
-  test("search reaches images as well as exhibits (V6)", async ({ page }) => {
+  test("search reaches items as well as exhibits (V6)", async ({ page }) => {
     // Before the fix the lens was an either/or toggle, so a title search could not see images at all.
     // Searching shows BOTH groups, each with its own count, and hides the lens while it does.
     await page.locator("input.search").fill("ros");
     const heads = page.locator("h2.group-head");
-    await expect(heads).toHaveCount(2);
     await expect(heads.nth(0)).toHaveText(/^Exhibits \(\d+\)$/);
-    await expect(heads.nth(1)).toHaveText(/^Images \(\d+\)$/);
+    await expect(heads.nth(1)).toHaveText(/^Items \(\d+\)$/);
 
     // A term in the seed that matches on both sides, so this fails if either half stops being searched.
     await expect(heads.nth(0)).not.toHaveText("Exhibits (0)");
-    await expect(heads.nth(1)).not.toHaveText("Images (0)");
+    await expect(heads.nth(1)).not.toHaveText("Items (0)");
+  });
+
+  test("a search that finds only items starts with them", async ({ page }) => {
+    await page.locator("input.search").fill("f67r");
+    await expect(page.locator("h2.group-head").first()).toHaveText(/^Items \(\d+\)$/);
+    await expect(page.locator(".results .empty")).toHaveCount(0);
+    await page.locator("input.search").fill("zeppelin");
+    await expect(page.locator(".results")).toHaveText("No “zeppelin” in the titles, texts, details and notes of this library.");
+  });
+});
+
+test.describe("the search of the whole library", () => {
+  const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhibits, items and notes" });
+  const SEARCH = /\/search\.json/;
+  test.beforeEach(({ page }) => goOffline(page));
+
+  test("a word of a note finds it and opens it, and Back returns to the row", async ({ page }) => {
+    const asked: string[] = [];
+    page.on("request", (r) => { if (SEARCH.test(r.url())) asked.push(r.url()); });
+    const { items } = await (await page.request.get("./published/search.json")).json() as { items: { exhibitSlug: string; notes?: { id: string; text: string }[] }[] };
+    const slug = "screenshots", note = items.find((i) => i.exhibitSlug === slug && i.notes)!.notes![0]!;
+    await page.goto("./");
+    await expect(page.locator("a.card").first()).toBeVisible();
+    expect(asked).toEqual([]);
+    const words = `"${note.text.split(" ").slice(0, 6).join(" ")}"`;
+    await search(page).fill(words);
+    const row = page.locator("a.found-note").first();
+    await expect(row).toContainText(note.text.split(" ")[1]!);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`#/${slug}/a/${note.id}`));
+    await expect(page.locator(".note-body").filter({ hasText: note.text.split(" ").slice(0, 4).join(" ") }).first()).toBeVisible();
+    await page.goBack();
+    await expect(search(page)).toHaveValue(words);
+    await expect(row).toBeFocused();
+    expect(asked).toHaveLength(1);
+  });
+
+  test("a word of a narrative finds its section and opens it", async ({ page }) => {
+    const { exhibits } = await (await page.request.get("./published/search.json")).json() as { exhibits: { slug: string; texts?: { sectionId?: string; title: string; text: string }[] }[] };
+    const section = exhibits.find((e) => e.slug === "screenshots")!.texts![2]!;
+    const words = `"${section.text.split(" ").slice(0, 7).join(" ")}"`;
+    await page.goto("./");
+    await search(page).fill(words);
+    await page.getByRole("list", { name: "Texts that were found" }).getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`#/screenshots/s/${section.sectionId}$`));
+    await expect(page.locator('.sections [aria-current="true"]')).toContainText(section.title);
+    await page.goBack();
+    await expect(search(page)).toHaveValue(words);
+  });
+
+  test("a site from before that says so, with a title that matches too", async ({ page }) => {
+    await page.route(SEARCH, (route) => route.fulfill({ status: 404 }));
+    await page.goto("./");
+    await search(page).fill("f67r");
+    await expect(page.locator("a.tile").first()).toBeVisible();
+    await expect(page.getByText("Only titles were searched.")).toBeInViewport();
+  });
+
+  test("titles come at once, and a file that does not come is said and asked for again", async ({ page }) => {
+    let answer: (() => void) | undefined;
+    await page.route(SEARCH, async (route) => { await new Promise<void>((go) => { answer = go; }); await route.fulfill({ status: 503 }); });
+    await page.goto("./");
+    await search(page).fill("f67r");
+    await expect(page.locator("a.tile").first()).toBeVisible();
+    await expect(page.getByText("Looking in the notes…")).toBeVisible();
+    await search(page).fill("zeppelin");
+    await expect.poll(() => answer !== undefined).toBe(true);
+    answer!();
+    const failed = page.locator(".results").getByRole("alert");
+    await expect(failed).toContainText("couldn’t be loaded");
+    await expect(page.locator(".results .empty")).toHaveCount(0);
+    await page.unroute(SEARCH);
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".results .empty")).toHaveText("No “zeppelin” in the titles, texts, details and notes of this library.");
+    await expect(failed).toHaveCount(0);
   });
 });
 
@@ -63,6 +137,7 @@ test.describe("a gallery of many exhibits", () => {
     await page.setViewportSize({ width: 1000, height: 500 });
     await page.goto("./");
     await expect(page.locator("a.card").first()).toBeVisible();
+    await expect(page.locator(".static-body")).toHaveCount(0); // the reader takes the place of the drawn page, and its cards are new
   });
 
   test("the search and view controls stay in reach at the end of the page", async ({ page }) => {
@@ -129,19 +204,21 @@ test.describe("a gallery of many exhibits", () => {
 
   test("Compact puts two items side by side on a phone, and Comfortable one", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const sideBySide = async (items: Locator) => (await box(items.nth(0))).y === (await box(items.nth(1))).y;
+    // Both in one look, and again until it is so: a picture or a font that arrives between two looks moves the second.
+    const sideBySide = (items: Locator, yes: boolean, name?: string) =>
+      expect.poll(() => items.evaluateAll(([a, b]) => a!.getBoundingClientRect().y === b!.getBoundingClientRect().y), name).toBe(yes);
     const choose = (size: string) => page.getByRole("combobox", { name: "Grid density" }).selectOption(size);
     for (const items of ["a.card", "a.tile"]) {
       if (items === "a.tile") await page.getByRole("button", { name: "All images", exact: true }).click();
       await choose("compact");
-      expect(await sideBySide(page.locator(items)), items).toBe(true);
+      await sideBySide(page.locator(items), true, items);
       await choose("comfortable");
-      expect(await sideBySide(page.locator(items)), items).toBe(false);
+      await sideBySide(page.locator(items), false, items);
     }
     await page.goto("./#/voynich");
     await expect(page.locator("button.object").first()).toBeVisible();
     await choose("compact");
-    expect(await sideBySide(page.locator("button.object"))).toBe(true);
+    await sideBySide(page.locator("button.object"), true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 });
@@ -150,7 +227,7 @@ test.describe("a gallery of many exhibits", () => {
 // make the published manifest of one of them longer on its way to the page.
 test.describe("an exhibit of many items", () => {
   const items = (page: Page) => page.locator("button.object");
-  const search = (page: Page) => page.getByRole("searchbox", { name: "Search this exhibit by title" });
+  const search = (page: Page) => page.getByRole("searchbox", { name: "Search the items of this exhibit" });
   const findNote = (page: Page) => page.getByRole("button", { name: "Search", exact: true });
 
   async function open(page: Page, slug: string, count: number, notes: boolean) {
@@ -161,7 +238,8 @@ test.describe("an exhibit of many items", () => {
       const first = manifest.items.slice(0, 12);
       manifest.items = Array.from({ length: count }, (_, i) => {
         const canvas = structuredClone(first[i % first.length]);
-        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; }
+        if (i >= first.length) { canvas.id += `-${i}`; canvas.label = { none: [`Harbour ${i}`] }; delete canvas.summary; delete canvas.metadata; delete canvas.archieMetadata; }
+        if (i === 40) canvas.archieMetadata = [{ property: "dcterms:date", value: "May 1887" }];
         if (!notes || i > 0) for (const annotations of canvas.annotations) annotations.items = [];
         return canvas;
       });
@@ -170,7 +248,7 @@ test.describe("an exhibit of many items", () => {
     await page.goto(`./#/${slug}`);
   }
 
-  test("is searched by title, from any depth, and keeps the search while an item is open", async ({ page }) => {
+  test("is searched from any depth, and keeps the search while an item is open", async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 600 });
     await open(page, "voynich", 60, false);
     await expect(items(page)).toHaveCount(60);
@@ -194,6 +272,14 @@ test.describe("an exhibit of many items", () => {
     await expect(page.getByText("No items match “no such title”.")).toBeVisible();
     await search(page).fill("");
     await expect(items(page)).toHaveCount(60);
+  });
+
+  test("an item is found by its details, and says which one", async ({ page }) => {
+    await open(page, "voynich", 60, false);
+    await search(page).fill("1887");
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page)).toContainText("Harbour 40");
+    await expect(items(page)).toContainText("Date: May 1887");
   });
 
   // By its caption: offline, the name of the button also says that the picture is missing.
@@ -384,6 +470,7 @@ test.describe("coming back to the gallery", () => {
   test("a search is still there", async ({ page }) => {
     await search(page).fill("a");
     const tile = page.locator("a.tile").nth(6);
+    await expect(page.locator("h2.group-head", { hasText: "Notes" })).toBeVisible(); // until then the page says that it looks in the notes
     const heads = await page.locator("h2.group-head").allTextContents();
     const left = await open(page, tile);
     await page.goBack();

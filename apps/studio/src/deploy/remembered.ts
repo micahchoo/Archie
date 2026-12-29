@@ -17,6 +17,8 @@ import type { DestinationId } from "../archive-probe.js";
 const HOMES = "archie:deploy:";
 const TOKEN_REPOS = "archie:tokenRepo:";
 const LAST_DESTINATIONS = "archie:publishedTo:";
+const PAGES_STEPS = "archie:pagesStep:";
+const NAME_ASKED = "archie:nameAsked:";
 const rememberKey = (libraryId: string) => HOMES + libraryId;
 /** Until 2026-12 this one record was for every library. */
 const OLD_KEY = rememberKey("archie-studio-library");
@@ -35,7 +37,7 @@ export function adoptOldHome(libraryId: string): void {
 
 /** Forget the site of every library but `keep`. The others are gone from the store. */
 export function forgetOtherSites(keep?: string): void {
-  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS])
+  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS, PAGES_STEPS, NAME_ASKED])
     for (const key of safeKeys(kind)) if (keep === undefined || key !== kind + keep) safeRemove(key);
 }
 
@@ -55,6 +57,19 @@ export const tokenRepo = (libraryId: string): TokenRepo | null =>
 export const rememberDestination = (libraryId: string, to: DestinationId): void => writeJson(LAST_DESTINATIONS + libraryId, to);
 export const lastDestination = (libraryId: string): DestinationId | null =>
   readJson(LAST_DESTINATIONS + libraryId, (v): v is DestinationId => typeof v === "string") ?? (tokenRepo(libraryId) ? "github-pages" : null);
+
+/** Publish asked for the library's name, and got an answer, which can be none. It does not ask again. */
+export const rememberNameAsked = (libraryId: string): void => { safeSet(NAME_ASKED + libraryId, "1"); };
+export const nameAsked = (libraryId: string): boolean => safeGet(NAME_ASKED + libraryId) !== null;
+
+/** The address of a site whose files are on GitHub, while GitHub does not show them yet: the person still has to turn
+ *  Pages on. Null once the address has answered. */
+export function rememberPagesStep(libraryId: string, url: string | null): void {
+  if (url === null) safeRemove(PAGES_STEPS + libraryId);
+  else writeJson(PAGES_STEPS + libraryId, url);
+}
+export const pagesStep = (libraryId: string): string | null =>
+  readJson(PAGES_STEPS + libraryId, (v): v is string => typeof v === "string");
 
 /** Where a library lives — its HOME (Q-15), not merely where it last deployed.
  *

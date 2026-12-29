@@ -15,11 +15,11 @@
   // The header has the places of an exhibit's header (ExhibitHeader): the name, the save status, the acts on the
   // whole library, and below them the ways to look at it.
   import type { ExhibitMeta } from "./store.js";
-  import type { Binding, MetadataEntry, RecentProject, RightsFields } from "@render/core";
+  import { searchFor, type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
   import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
-  import type { CollectionPreview, CollectionImportOutcome } from "./ingest-flows.js";
+  import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
   import type { ManifestPlan } from "./iiif-import.js";
   import HeaderActions from "./HeaderActions.svelte";
@@ -27,7 +27,10 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, createSearchDebouncer } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import type { LibraryNote } from "./library-notes.js";
+  import { openLibraryId } from "./open-library.js";
+  import type { Imported } from "./stopped-imports.js";
   import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
@@ -38,6 +41,7 @@
   import CollectionBar from "./CollectionBar.svelte";
   import SelectionBar from "./SelectionBar.svelte";
   import UndoLine from "./UndoLine.svelte";
+  import UndoNote from "./UndoNote.svelte";
   import ViewSelect from "./ViewSelect.svelte";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
@@ -53,6 +57,7 @@
     onopen,
     oncreate,
     oncreatefromfolder,
+    oncreatefromfolders,
     oncreatefrommanifest,
     previewcollection,
     hydratemanifest,
@@ -81,6 +86,8 @@
     ontitle,
     onsummary,
     onbulkrights,
+    loadnotes,
+    imported = $bindable(null),
     ondelete,
     undoNote,
     onopenobject,
@@ -99,6 +106,8 @@
     /** A whole media folder (images, audio, video) becomes a new exhibit (contributor-broadening ① — Archie-e1d6).
      *  `title` (Archie-46bf) is the create dialog's optional editable-title override, passed through unchanged. */
     oncreatefromfolder: (files: File[], title?: string) => void;
+    /** A folder of folders: one exhibit for each, made while this page stays (ingest-flows' newExhibitsFromFolder). */
+    oncreatefromfolders?: ((files: File[], hooks: { signal: AbortSignal; onProgress: (done: number, total: number) => void }) => Promise<FolderImportOutcome>) | undefined;
     /** A pasted IIIF manifest URL becomes a new exhibit (contributor-broadening ② — Archie-bc01).
      *  `title` (Archie-46bf) is the create dialog's optional editable-title override, passed through unchanged. */
     oncreatefrommanifest: (url: string, title?: string, plan?: ManifestPlan) => void;
@@ -155,6 +164,10 @@
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
+    /** Exhibits that an import made. App has it, because it can come from the page before this one (stopped-imports.ts). */
+    imported?: Imported | null;
+    /** Every exhibit's notes, by the exhibit's id (not its slug). It reads them all from the disk: ask when they are needed, not at the start. */
+    loadnotes?: (slugs: ReadonlySet<string>) => Promise<Record<string, AnnotationLog>>;
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
      *  not selectable (selectableSlugs), and their About page has no Delete. */
     ondelete: (slugs: string[]) => void;
@@ -289,14 +302,60 @@
     showFromStart();
   }
 
-  const found = $derived(searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery));
+  // The notes are read at the first typed letter. While this page stays they change only with the list of exhibits (an
+  // import, an undone delete, another library), so each exhibit is read once for each visit, by its id.
+  let notesByExhibit = $state.raw<ReadonlyMap<string, readonly LibraryNote[]>>(new Map());
+  let notesFailed = $state(false);
+  let reading = false;
+  let readOf = openLibraryId(); // two copies of one library have exhibits with the same ids
+  // Reactive, because the search can ask for them before they are here.
+  let findIn = $state.raw<typeof import("./library-notes.js").findNotes>();
+  let FoundNotes = $state.raw<typeof import("./FoundNotes.svelte").default>();
+  const unread = $derived(exhibits.filter((ex) => !notesByExhibit.has(ex.id)));
+  async function readNotes() {
+    if (readOf !== openLibraryId()) { readOf = openLibraryId(); notesByExhibit = new Map(); }
+    if (!loadnotes || reading) return;
+    reading = true;
+    notesFailed = false;
+    try {
+      while (unread.length > 0 || !findIn) {
+        const now = unread, library = readOf;
+        const [{ notesOfLibrary, findNotes }, { default: list }, logs] = await Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte"), loadnotes(new Set(now.map((ex) => ex.slug)))]);
+        FoundNotes = list;
+        findIn = findNotes;
+        if (library !== readOf) continue; // these are of the library that was here before
+        const all = new Map(notesByExhibit);
+        for (const ex of now) all.set(ex.id, notesOfLibrary([ex], logs));
+        notesByExhibit = all;
+      }
+    } catch (e) {
+      console.warn("[library] the notes could not be read for the search", e);
+      notesFailed = true;
+    } finally { reading = false; }
+  }
+  $effect(() => { void unread; if (gallerySearch.trim()) untrack(() => void readNotes()); });
+  const keyOf = (slug: string, objectId: string) => `${slug}/${objectId}`;
+  const itemAt = $derived(new Map<string, GalleryImage>(notesByExhibit.size > 0 ? allImages.map((im) => [keyOf(im.exhibitSlug, im.objectId), im]) : []));
+  const itemOf = (n: LibraryNote) => itemAt.get(keyOf(n.exhibitSlug, n.object.id))!;
+  /** Not of an exhibit that was deleted since they were read, or that is hidden. */
+  const notesHere = $derived(exhibits.flatMap((ex) => notesByExhibit.get(ex.id) ?? []).filter(itemOf));
+  const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !findIn) && !notesFailed);
+
+  // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
+  const found = $derived(lookingInNotes ? searchFor(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
+  const shownNotes = $derived(findIn ? findIn(notesHere, filterQuery, found) : []);
+  const FIRST_NOTES = 12;
+  let allNotesFor = $state("");
+  const foundNotes = $derived(allNotesFor === filterQuery ? shownNotes : shownNotes.slice(0, FIRST_NOTES));
   const shownImages = $derived(filterImages(allImages, filterQuery, found));
   // One letter finds thousands of images, and each letter would draw them all. The first two rows or so say if the
   // search is right; the person asks for the rest.
   const FIRST_FOUND = 24;
   let allFoundFor = $state(""); // the search whose images are all asked for
   const foundImages = $derived(allFoundFor === filterQuery ? shownImages : shownImages.slice(0, FIRST_FOUND));
-  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages : []));
+  // An exhibit is also found by the titles of its items. Not by their details: one creator can be in all exhibits, and
+  // all of these would stand before the items.
+  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages.filter((im) => found.finds(im.titleKey)) : []));
   const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits, found)));
   // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (the now-moot lens
   // becomes the way to each group of results) and the body (renders both result groups) into "search results" mode, regardless of the persisted
@@ -410,11 +469,22 @@
     createOpen = true;
   }
 
+  // Folders that became exhibits, with the way back. A later act on this page has its own line, and takes its place.
+  $effect(() => { if (undoNote) imported = null; });
+  $effect(() => () => { imported = null; }); // whoever opens an exhibit can write in it, and this Undo would take that too
+  function undoImported() {
+    // Another library can have exhibits at the same addresses.
+    if (imported?.inOpenLibrary()) onundoimport?.(imported.slugs.filter((slug) => exhibits.some((e) => e.slug === slug)));
+    imported = null;
+  }
+
   // Page-level folder drop (Archie-8482 "B's best trait grafted"): dropping a folder anywhere on
   // the Library scale opens the create dialog pre-populated on the folder path, skipping the
   // in-dialog dropzone step. Lives here (not App.svelte) — this is a Library-scale affordance, not
   // an editor one.
   let libraryDragOver = $state(false);
+  // Of files only: a drag of a picture or of text that is on the page makes nothing here.
+  const bringsFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
   async function onLibraryDrop(e: DragEvent) {
     e.preventDefault();
     libraryDragOver = false;
@@ -458,8 +528,8 @@
   class="library"
   inert={opening}
   class:drag-over={libraryDragOver}
-  ondragover={(e) => { e.preventDefault(); libraryDragOver = true; }}
-  ondragleave={(e) => { if (e.target === e.currentTarget) libraryDragOver = false; }}
+  ondragover={(e) => { e.preventDefault(); libraryDragOver = bringsFiles(e); }}
+  ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) libraryDragOver = false; }}
   ondrop={onLibraryDrop}
 >
   <header>
@@ -495,6 +565,8 @@
       {takelibrary}
       {oncreate}
       {oncreatefromfolder}
+      {oncreatefromfolders}
+      onimported={(what) => (imported = what)}
       {oncreatefrommanifest}
       {previewcollection}
       {hydratemanifest}
@@ -550,19 +622,20 @@
   {#if goOn}<p class="go-on"><button type="button" class="text-link" onclick={goOn.run}>Go on with {goOn.label}</button></p>{/if}
   <!-- The box always filters BOTH corpora (Archie-2308). -->
   <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
-    searchLabel="Search exhibits and images" placeholder="Search exhibits and images" selecting={selectMode}
+    searchLabel="Search exhibits, items and notes" placeholder="Exhibits, items, notes" selecting={selectMode}
     tools={exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
     {#snippet views()}
       {#if hasQuery}
       <div role="group" aria-label="Search results">
-        <button type="button" disabled={shownExhibits.length === 0} onclick={() => showGroup("found-exhibits")}>Exhibits</button>
-        <button type="button" disabled={shownImages.length === 0} onclick={() => showGroup("found-images")}>Images</button>
+        {#each [["Exhibits", shownExhibits.length], ["Items", shownImages.length], ["Notes", lookingInNotes ? null : shownNotes.length]] as const as [name, n]}
+          <button type="button" disabled={!n} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n ?? "…"}</span></button>
+        {/each}
       </div>
       {:else}
       <div role="group" aria-label="Library view">
         <button type="button" class:on={galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} onclick={() => setLens("exhibits")}>Exhibits{#if ownExhibits.length > 0}{" "}<span class="n">{ownExhibits.length}</span>{/if}</button>
         {#if allImages.length > 0}
-          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All images</button>
+          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All items{#if ownImages.length > 0}{" "}<span class="n">{ownImages.length}</span>{/if}</button>
         {/if}
       </div>
       {/if}
@@ -598,8 +671,8 @@
          a letter in the search field moves the cards and does not draw each of them, with its picture, again. -->
     {#if hasQuery}
     <CloseMatches search={found} query={filterQuery} />
-    <h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
-    {#if shownExhibits.length === 0}<p class="no-match">No exhibits match “{filterQuery.trim()}”.</p>{/if}
+    {#if shownExhibits.length > 0}<h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
+    {:else if shownImages.length === 0 && shownNotes.length === 0 && !lookingInNotes}<p class="no-match">Nothing in this library has “{filterQuery.trim()}”.</p>{/if}
   {:else if ownExhibits.length === 0}
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
@@ -618,12 +691,21 @@
 {/if}
 
 {#if hasQuery}
-    <h2 class="group-head" id="found-images" tabindex="-1">Images ({shownImages.length})</h2>
-    <GalleryWall images={foundImages} query={filterQuery} {onopenobject} />
-    {#if foundImages.length < shownImages.length}
-      <button type="button" class="sel-btn all-found" onclick={() => (allFoundFor = filterQuery)}>Show all {shownImages.length} images</button>
+    {#if shownImages.length > 0}
+      <h2 class="group-head" id="found-items" tabindex="-1">Items ({shownImages.length})</h2>
+      <GalleryWall images={foundImages} why={(im) => whyItemFound(im, filterQuery, found)} {onopenobject} />
+      {#if foundImages.length < shownImages.length}
+        <button type="button" class="all-found" onclick={() => (allFoundFor = filterQuery)}>Show all {shownImages.length} items</button>
+      {/if}
     {/if}
-    <p class="aside">Notes are not searched here. Open an exhibit to search its notes.</p>
+    {#if shownNotes.length > 0}
+      <h2 class="group-head" id="found-notes" tabindex="-1">Notes ({shownNotes.length})</h2>
+      <FoundNotes notes={foundNotes} {itemOf} query={filterQuery} {onopenobject} />
+      {#if foundNotes.length < shownNotes.length}
+        <button type="button" class="all-found" onclick={() => (allNotesFor = filterQuery)}>Show all {shownNotes.length} notes</button>
+      {/if}
+    {/if}
+    <p class="aside" role="status">{lookingInNotes ? "Looking in the notes…" : notesFailed ? "The notes could not be read, so they are not searched." : ""}</p>
   {:else}
     {#if exampleExhibits.length > 0}
       <!-- Examples shelf (Archie-2308 item 4): a bundled playground, separated from the user's own work.
@@ -648,7 +730,13 @@
   {/if}
 
   <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
-  <UndoLine note={opening ? undefined : undoNote} />
+  {#snippet importedNote()}
+    {#if imported}<UndoNote message={imported.message} onundo={imported.slugs.length > 0 ? undoImported : undefined} ondismiss={() => (imported = null)} />{/if}
+  {/snippet}
+  <UndoLine note={opening ? undefined : undoNote ?? (imported ? importedNote : undefined)} />
+  {#if libraryDragOver && !createOpen}
+    <p class="drop-words">Drop photos, sound, film or a folder to make a new exhibit. Drop a library file to open it.</p>
+  {/if}
 </main>
 
 <style>
@@ -669,12 +757,6 @@
 
   /* Your-name field (Archie-2bf1) — DetailsEditor's field idiom, one level up (library scope, not a form). */
   .identity-field { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-paper); }
-  .identity-field input {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-primary);
-    background: var(--surface-paper-card); border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%; box-sizing: border-box;
-  }
-  .identity-field input:focus { outline: none; border-color: var(--accent); }
   .identity-field .field-hint { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }
 
   .recents { margin: var(--space-3) 0 0; }
@@ -682,9 +764,8 @@
   .recents li { display: flex; align-items: stretch; }
   .recent { display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); border-radius: var(--radius-sm) 0 0 var(--radius-sm); transition: background 160ms ease; }
   .recent:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
-  .recent:disabled { opacity: 0.5; cursor: default; }
   .r-name { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-primary); }
-  .r-meta { font-family: var(--font-mono); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
+  .r-meta { font-family: var(--font-ui); font-size: var(--text-ui-xs, 0.7rem); color: var(--ink-canvas-secondary); }
   .forget { cursor: pointer; padding: 0 var(--space-2); background: var(--surface-canvas-raised); color: var(--ink-canvas-muted); border: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 160ms ease; }
   .forget:hover { color: var(--semantic-error); }
 
@@ -694,7 +775,6 @@
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: var(--space-6) var(--space-5); }
   .card { position: relative; display: flex; flex-direction: column; gap: var(--space-1); width: 100%; height: 100%; padding: 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-sm); }
   .card:hover .title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .card.selected .cover { outline: 3px solid var(--accent); outline-offset: 0; border-radius: var(--radius-sm); }
   .cover { display: block; width: 100%; aspect-ratio: 4 / 3; margin-bottom: var(--space-1); background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
   .title { font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); font-weight: 400; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -733,10 +813,10 @@
   .sent, .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
   .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; scroll-margin-top: 6rem; }
-  .group-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-  .grid ~ .group-head { margin-top: var(--space-10); }
-  .all-found { margin: var(--space-5) 0 0; }
-  .aside { margin-top: var(--space-6); }
+  .grid:not(:empty) ~ .group-head, .group-head ~ .group-head { margin-top: var(--space-10); }
+  .all-found { display: block; margin: var(--space-5) 0 0; min-height: 2rem; padding: 0 var(--space-3); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
+  .all-found:hover { background: var(--surface-canvas-overlay); }
+  .aside:not(:empty) { margin-top: var(--space-6); }
 
   .examples { margin: var(--space-10) 0 0; }
   .examples-head { padding: 0; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); background: none; border: 0; }
@@ -763,4 +843,5 @@
     .comfortable .title { grid-row: 2; }
     .comfortable .meta { grid-row: 3; }
   }
+  .drop-words { position: fixed; inset: auto var(--space-4) var(--space-6); z-index: 22; width: fit-content; max-width: 34rem; margin: 0 auto; padding: var(--space-3) var(--space-5); pointer-events: none; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.4; text-align: center; color: var(--ink-on-accent); background: var(--accent); border-radius: var(--radius-md); box-shadow: var(--shadow-lift-mid); }
 </style>

@@ -11,7 +11,7 @@ test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, a
   await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
   const shortcuts = page.getByRole('dialog', { name: /Keyboard shortcuts|Shortcuts/ });
   await expect(shortcuts).toContainText('Cite a note or exhibit');
-  await expect(shortcuts).toContainText('Select all media items');
+  await expect(shortcuts).toContainText('Select all items');
   await page.keyboard.press('Escape');
   await expect(shortcuts).toHaveCount(0);
   await expect(help).toBeFocused();
@@ -21,7 +21,7 @@ test('STU-UX-001/002/007 Help lists the shortcuts, Escape returns focus to it, a
   const tutorial = page.getByRole('dialog', { name: /tutorial/i });
   await expect(tutorial).toBeVisible();
   await expect(tutorial.locator('iframe[title="Archie onboarding tutorial"]')).toBeAttached();
-  await tutorial.getByRole('button', { name: 'Close tutorial' }).click();
+  await tutorial.getByRole('button', { name: 'Close' }).click();
   await expect(tutorial).toHaveCount(0);
 });
 
@@ -54,7 +54,7 @@ test('the tutorial can be read to the end and closed with the keyboard alone', a
   await page.keyboard.press('ArrowRight'); // an arrow too many does not close it
   await tabTo(page, done);
   await page.keyboard.press('Tab'); // past the last control: around to the first, never to the page behind
-  await expect(tutorial.getByRole('button', { name: 'Close tutorial' })).toBeFocused();
+  await expect(tutorial.getByRole('button', { name: 'Close' })).toBeFocused();
   await tabTo(page, done);
   await page.keyboard.press('Enter');
   await expect(tutorial).toHaveCount(0);
@@ -103,17 +103,17 @@ test('STU-UX-010 and STU-ANN-010 a citation picked with the keyboard goes into t
   await editor.getByRole('button', { name: /Cite/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('tab', { name: 'Browse' }).click();
-  await expect(dialog.getByRole('tab', { name: 'Browse' })).toHaveAttribute('aria-selected', 'true');
-  await dialog.getByRole('tab', { name: 'Search' }).click();
-  const search = dialog.getByPlaceholder(/Search for a note or exhibit/);
+  await dialog.getByRole('tab', { name: 'Pictures' }).click();
+  await expect(dialog.getByRole('tab', { name: 'Pictures' })).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('tab', { name: 'List' }).click();
+  const search = dialog.getByPlaceholder(/Search for a note/);
   await search.fill('term-that-does-not-exist');
-  await expect(dialog).toContainText(/No notes, objects, or exhibits match/);
+  await expect(dialog).toContainText(/No note, item or exhibit matches/);
   await search.fill('article');
   await search.press('ArrowDown');
   await search.press('Enter');
-  await expect(editor.getByRole('textbox').first()).toHaveValue(/^Citation UX\[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\)$/i);
-  await expectNoteSaved(page, 'Citation UX[article](archie:'); // before Done, which stores the box's text anyway
+  await expect(editor.getByRole('textbox').first()).toHaveValue(/^Citation UX \[article\]\(archie:[^)]+\/#[^)]*\/o\/[^)]+\) $/i);
+  await expectNoteSaved(page, 'Citation UX [article](archie:'); // before Done, which stores the box's text anyway
 });
 
 test('the cite palette leaves out the examples, and an export says which link has nowhere to go', async ({ page }) => {
@@ -125,8 +125,8 @@ test('the cite palette leaves out the examples, and an export says which link ha
   await editor.getByRole('textbox').first().fill(text);
   await editor.getByRole('button', { name: /Cite/ }).click();
   const palette = page.getByRole('dialog', { name: 'Cite a note or exhibit' });
-  await palette.getByPlaceholder(/Search for a note or exhibit/).fill('The Whole Manuscript'); // an example, which is never published
-  await expect(palette).toContainText(/No notes, objects, or exhibits match/);
+  await palette.getByPlaceholder(/Search for a note/).fill('The Whole Manuscript'); // an example, which is never published
+  await expect(palette).toContainText(/No note, item or exhibit matches/);
   await page.keyboard.press('Escape');
   await expect(palette).toHaveCount(0);
   await expectNoteSaved(page, text);

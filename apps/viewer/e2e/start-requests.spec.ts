@@ -100,7 +100,7 @@ for (const [hash, files] of [
     release();
     await expect(page.locator(hash ? "archie-viewer button.object" : "archie-viewer a.card").first()).toBeVisible();
     // The list of all items comes when the page is there. It is for the finder, so no visitor waits for it.
-    expect(paths().filter((path) => path !== "images.json")).toEqual(files);
+    expect(paths().filter((path) => path !== "images.json")).toEqual(files); // and not search.json, which is only for a search
   });
 }
 

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
 /**
  * @surface dialog
  * @composes bulk-rights
@@ -22,6 +20,7 @@
   // erased); checked-but-blank = a deliberate clear-for-all. A muted line names the current spread across
   // the selection (all agree / mixed / none set) so the curator sees what an apply would overwrite.
   import { LICENSES, licenseLabel, type RightsFields } from "@render/core";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import {
     EMPTY_BULK_RIGHTS_FORM,
@@ -50,6 +49,13 @@
   } = $props();
 
   let form = $state<BulkRightsForm>({ ...EMPTY_BULK_RIGHTS_FORM });
+
+  /** Not a license: the list says what an Apply does as long as "Change license" is off. */
+  const KEEP = "keep";
+  function chooseLicense(v: string) {
+    form.changeLicense = v !== KEEP;
+    if (form.changeLicense) form.license = v;
+  }
 
   const count = $derived(selected.length);
   const noun = $derived(count === 1 ? one : `${one}s`);
@@ -87,10 +93,7 @@
   use:scrimmed={{ onClose: onclose }}
   onkeydown={trapFocus}
 >
-  <div class="head">
-    <h2 id="bulk-rights-title">Rights — {count} {noun}</h2>
-    <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-  </div>
+  <DialogHead id="bulk-rights-title" title="Rights — {count} {noun}" {onclose} />
   <p class="lede">
     Set the license and credit for the selected {noun} at once. Anything you leave unchecked keeps each
     {one}'s own value.
@@ -103,7 +106,8 @@
     </label>
     <label class="control">
       <span class="field-head">License</span>
-      <select bind:value={form.license} onchange={() => (form.changeLicense = true)} aria-describedby="bulk-license-spread">
+      <select bind:value={() => (form.changeLicense ? form.license : KEEP), chooseLicense} aria-describedby="bulk-license-spread">
+        <option value={KEEP}>Each {one} keeps its own</option>
         {#each LICENSES as opt (opt.uri)}
           <option value={opt.uri}>{opt.label}</option>
         {/each}
@@ -123,7 +127,7 @@
         rows="2"
         bind:value={form.credit}
         oninput={() => (form.changeCredit = true)}
-        placeholder="Who to credit when these {noun} are shown or shared"
+        placeholder="Who to credit when {count === 1 ? `this ${one} is` : `these ${noun} are`} shown or shared"
         aria-describedby="bulk-credit-spread bulk-credit-note"
       ></textarea>
     </label>
@@ -169,41 +173,14 @@
     flex-direction: column;
     gap: var(--space-1);
   }
-  select,
-  textarea {
-    width: 100%;
-    box-sizing: border-box;
-    font-family: var(--font-ui);
-    font-size: var(--text-note);
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-canvas-raised);
-    color: var(--ink-canvas-primary);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    transition: border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
-  }
-  select {
-    font-family: var(--font-ui);
-    cursor: pointer;
-  }
-  textarea {
-    resize: vertical;
-    min-height: 2.6rem;
-  }
-  select:focus,
-  textarea:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-muted);
-  }
+  /* Off until its box is ticked. */
   select:disabled,
   textarea:disabled {
     opacity: 0.45;
-    cursor: default;
   }
   .spread {
-    font-family: var(--font-mono);
-    font-size: var(--text-ui-xs, 0.7rem);
+    font-family: var(--font-ui);
+    font-size: var(--text-ui-xs);
     color: var(--ink-canvas-secondary);
   }
 

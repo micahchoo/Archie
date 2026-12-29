@@ -41,16 +41,15 @@
 
 <style>
   .quality, .misplaced { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.55; color: var(--ink-paper-secondary); }
-  summary { cursor: pointer; border-radius: var(--radius-sm); }
   .change { text-decoration: underline; text-underline-offset: 3px; color: var(--accent-2); }
   fieldset { display: flex; flex-direction: column; gap: var(--space-2); border: none; margin: var(--space-2) 0; padding: 0; min-width: 0; }
   label { display: flex; gap: var(--space-3); align-items: flex-start; cursor: pointer; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-paper); border-radius: var(--radius-md); }
   label:hover { background: var(--surface-paper-hover); }
-  label.chosen { border-color: var(--accent-2); }
-  input { margin-top: 0.28rem; flex: none; accent-color: var(--accent-2); }
+  label.chosen { border-color: var(--accent); }
+  input { margin-top: 0.28rem; flex: none; }
   .words { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .name { color: var(--ink-paper-primary); }
-  .size { font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
+  .size { font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   .blurb { font-size: var(--text-ui-xs); }
   .misplaced { padding: var(--space-3) var(--space-4); background: var(--surface-canvas-overlay); border-left: 3px solid var(--semantic-warning); border-radius: var(--radius-sm); }
   .misplaced p { margin: 0; }

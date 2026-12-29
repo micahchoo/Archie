@@ -461,7 +461,7 @@ describe("parkPending — the page may be closing", () => {
     expect(asks()).toBe(true);
 
     setWriterGate(() => false);
-    expect(asks()).toBe(false); // a read-only tab: its edits are refused on purpose
+    expect(asks()).toBe(true); // another tab took the role, and this note is still nowhere else
     setWriterGate(null);
     noSpace.mockRestore();
     await s.save("A");

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Icon from "@render/svelte/Icon.svelte";
-  import * as icon from "@render/svelte/icons";
   /**
    * @surface dialog
    * @composes column-mapper, ColumnMapper, csv-import
@@ -10,6 +8,7 @@
    *   invariant). Writes nothing itself: Import hands (file, mapping) back to the host, which runs
    *   flows.importNotesCsv and reports through its import note.
    */
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import ColumnMapper from "./ColumnMapper.svelte";
   import { setTargetAt, type MapperOption } from "./column-mapper.js";
@@ -21,6 +20,7 @@
     csvRoleMapping,
     suggestRoleGrid,
     type CsvColumnMapping,
+    type CsvRole,
   } from "./csv-import.js";
 
   let {
@@ -49,7 +49,8 @@
     grid = suggestRoleGrid(header);
   });
 
-  const ROLE_OPTIONS: MapperOption[] = CSV_ROLES.map((r) => ({ value: r, label: CSV_ROLE_LABELS[r] }));
+  const ROLE_OPTIONS: MapperOption[] = [{ value: "", label: "Don't import" }, ...CSV_ROLES.map((r) => ({ value: r, label: CSV_ROLE_LABELS[r] }))];
+  const NEEDS: Partial<Record<CsvRole, string>> = { object: "the item", comment: "the note text" };
   const missing = $derived(csvMappingMissing(header, grid));
   const canImport = $derived(missing.length === 0);
   const regionWarning = $derived(csvRegionPartiallyPointed(header, grid));
@@ -76,10 +77,7 @@
     use:scrimmed={{ onClose: onclose }}
     onkeydown={trapFocus}
   >
-    <div class="head">
-      <h2 id="csv-mapping-title">Map your columns</h2>
-      <button type="button" class="close-x" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
-    </div>
+    <DialogHead id="csv-mapping-title" title="Map your columns" {onclose} />
     <p class="lede">
       “{file.name}” doesn't use Archie's notes columns, so say what each one holds. Nothing is added
       until you choose Import.
@@ -91,18 +89,15 @@
       targets={grid}
       options={ROLE_OPTIONS}
       ontarget={setGridTarget}
-      targetHead="Annotation role"
-      targetAria={(h) => `Annotation role for ${h}`}
+      targetHead="What it holds"
+      targetAria={(h) => `What “${h}” holds`}
     />
 
     {#if missing.length > 0}
-      <p class="refusal">
-        Not mapped yet: {missing.map((m) => CSV_ROLE_LABELS[m]).join(", ")}. The media-item column says
-        which item each note belongs to; the note-text column holds what the note says.
-      </p>
+      <p class="note" role="status">Choose {missing.map((m) => `the column with ${NEEDS[m]}`).join(" and ")}.</p>
     {:else if regionWarning}
       <p class="note">
-        If you point a region column, point all four (x, y, w, h) — or none, and draw each box later
+        A box needs all four columns: x, y, width and height. Or choose none of them, and draw each box later
         from the list “To place”.
       </p>
     {/if}

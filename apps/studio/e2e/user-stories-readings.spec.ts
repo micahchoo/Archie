@@ -139,9 +139,10 @@ test('a new reading takes the notes of this item only, and one press gives them 
   await expect(tools.getByText('New notes go to', { exact: true })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pen.png` });
   await tools.getByRole('button', { name: 'Box' }).click();
-  await expect(tools).toContainText('Colleague'); // the menu gives its place to these words
+  await expect(tools).toContainText('for each note');
+  await expect(goesTo(page).locator('option:checked')).toHaveText('Colleague'); // each of them goes there
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pen-draw.png` });
-  await tools.getByRole('button', { name: /Cancel/ }).click();
+  await tools.getByRole('button', { name: 'Box' }).click();
   await back.click();
   await expect(goesTo(page).locator('option:checked')).toHaveText('General notes');
   await expect(goesTo(page)).toBeFocused();

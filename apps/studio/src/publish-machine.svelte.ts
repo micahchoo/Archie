@@ -96,6 +96,10 @@ export interface PublishMachineDeps {
    *  once GitHub reports the site enabled. Optional — unwired, the recheck button is hidden (the manual
    *  steps still stand). `| undefined` explicit for the same live-getter reason as `checkRepoExists`. */
   recheckPages?: ((session: DeploySession, target: DeployTarget) => Promise<boolean>) | undefined;
+  /** Does this site show what Archie published? GitHub can refuse to say it (a token without the Pages permission). */
+  siteAnswers?: (url: string) => Promise<boolean>;
+  /** After each publish and recheck: is the site of this library on, or has the person a step left on GitHub? */
+  onsite?: (libraryId: string, url: string, on: boolean) => void;
   /** The raw-token publish (publish-flows' publishToGitHub) — the advanced form's seam (the pre-Task-10
    *  flow folded in). Optional: unwired, the advanced screen's Publish button is disabled (the token
    *  form is the fallback when the device flow can't run — a fork with no publish engine offers nothing
@@ -252,7 +256,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       phase: "idle" | "publishing" | "done" | "error";
       commitUrl: string;
       pagesUrl: string; // visitor-facing URL, returned by publishToGitHub (project- vs user-site aware)
-      pagesEnabled: boolean; // false ⇒ the push landed but Pages must be enabled manually
       historyGone: boolean; // the update took earlier versions or deleted notes off the site
       olderFiles: boolean; // or only an older wording or a file
       error: string;
@@ -291,7 +294,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       pagesUrl: "",
       historyGone: false,
       olderFiles: false,
-      pagesEnabled: false,
       error: "",
       progress: null,
     },
@@ -491,12 +493,12 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     s.advanced.error = "";
     s.advanced.progress = null;
     try {
-      const target = tokenTarget();
+      const target = tokenTarget(), libraryId = s.advanced.library ?? deps.library.id;
       s.advanced.token = ""; // the form keeps no copy while the publish runs, nor after it, however it ends
       const res = await onpub(target, { includeOriginals: s.advanced.includeOriginals }, (p) => (s.advanced.progress = p));
       s.advanced.commitUrl = res.commitUrl;
       s.advanced.pagesUrl = res.pagesUrl;
-      s.advanced.pagesEnabled = res.pagesEnabled;
+      await siteIsOn(libraryId, res.pagesUrl, res.pagesEnabled);
       s.advanced.historyGone = res.historyGone === true;
       s.advanced.olderFiles = res.olderFiles === true;
       s.advanced.phase = "done";
@@ -540,11 +542,17 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     await runDeploy();
   }
 
+  async function siteIsOn(libraryId: string, url: string, enabled: boolean): Promise<boolean> {
+    const on = enabled || (await deps.siteAnswers?.(url)) === true;
+    deps.onsite?.(libraryId, url, on);
+    return on;
+  }
+
   /** Persist (if opted in), then run the one-motion deploy. Assumes the name is settled + safe to write. */
   async function runDeploy(): Promise<void> {
     if (!s.session) return;
     if (isOtherLibrary()) return startAgain();
-    const session = s.session;
+    const session = s.session, libraryId = s.library;
     s.state = "publishing";
     s.progress = null;
     s.error = null;
@@ -560,7 +568,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
       s.result = res;
       // The commit landed. If GitHub couldn't auto-enable Pages (org policy / private repo), the author
       // flips one switch themselves — a full `manual-pages` screen, not a footnote on success.
-      s.state = res.manualPagesNeeded ? "manual-pages" : "success";
+      s.state = (await siteIsOn(libraryId, res.url, !res.manualPagesNeeded)) ? "success" : "manual-pages";
     } catch (e) {
       s.error = asDeployError(e);
       s.state = "error";
@@ -628,7 +636,10 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     try {
       const enabled = await deps.recheckPages(s.session, targetOf());
       if (enabled) {
-        if (s.result) s.result = { ...s.result, manualPagesNeeded: false };
+        if (s.result) {
+          s.result = { ...s.result, manualPagesNeeded: false };
+          deps.onsite?.(s.library, s.result.url, true);
+        }
         s.state = "success";
       } else {
         s.recheckSaysOff = true;
@@ -769,7 +780,6 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     get advPhase(): "idle" | "publishing" | "done" | "error" { return s.advanced.phase; },
     get advCommitUrl(): string { return s.advanced.commitUrl; },
     get advPagesUrl(): string { return s.advanced.pagesUrl; },
-    get advPagesEnabled(): boolean { return s.advanced.pagesEnabled; },
     /** Did the publish that just ended take earlier versions or deleted notes off the site? On either path. */
     get historyGone(): boolean { return s.state === "advanced" ? s.advanced.historyGone : s.result?.historyGone === true; },
     get olderFiles(): boolean { return s.state === "advanced" ? s.advanced.olderFiles : s.result?.olderFiles === true; },

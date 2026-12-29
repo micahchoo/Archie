@@ -11,17 +11,18 @@
   import * as icon from "@render/svelte/icons";
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
+  import { referenceOf, type Cited, type CitedExhibit } from "../reference.js";
 
   const reader = useReader();
 
-  let { label, link, citation, contentState, onclose }: {
+  let { label, link, cited, exhibit, contentState, onclose }: {
     /** What is being shared, in words — the dialog's accessible name and its heading. */
     label: string;
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
     link: string | null;
-    /** The rendered reference (render-core `citationFor`). */
-    citation: string;
+    cited: Cited;
+    exhibit: CitedExhibit;
     /** IIIF Content State (ADR-0022), or null when the current rung has no annotation to encode —
      *  Content State names an annotation on a canvas, so an exhibit-level cite genuinely has none.
      *  Absent beats a fabricated payload that decodes to nothing. */
@@ -50,9 +51,19 @@
     timer = setTimeout(() => { copied = null; copyFailed = false; }, 2500);
   }
 
+  /** As high as its words: a box that hides a part of what it copies cannot be checked. `field-sizing: content` does the
+   *  same in CSS, and Firefox does not have it. */
+  function whole(field: HTMLTextAreaElement, _value: string) {
+    let width = 0;
+    const fit = () => { field.style.height = "0"; field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`; };
+    const sized = new ResizeObserver(() => { if (field.offsetWidth !== width) { width = field.offsetWidth; fit(); } });
+    sized.observe(field);
+    return { update: fit, destroy: () => sized.disconnect() };
+  }
+
   const grains = $derived([
     ...(link ? [{ key: "link", title: "Link", hint: "Send it to anyone. It opens this same place.", value: link }] : []),
-    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: citation },
+    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: referenceOf(cited, exhibit, link) },
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]
       : []),
@@ -78,7 +89,7 @@
         </div>
         <!-- readonly, not disabled: a disabled field is unreadable to a screen reader and unselectable
              by someone who prefers to select-and-copy by hand. -->
-        <textarea readonly rows={g.key === "citation" ? 3 : 2} value={g.value} aria-label={`${g.title} for ${label}`}></textarea>
+        <textarea readonly rows="1" value={g.value} use:whole={g.value} aria-label={`${g.title} for ${label}`}></textarea>
         <button class="copy" class:main={g.key === "link"} onclick={() => copy(g.key, g.value)} aria-label={`Copy ${g.title.toLowerCase()}`}>
           {copied === g.key ? "Copied" : "Copy"}
         </button>
@@ -113,7 +124,7 @@
   .name { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; }
   .hint { font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
   textarea {
-    width: 100%; box-sizing: border-box; resize: vertical; font-family: var(--font-ui);
+    width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font-family: var(--font-ui);
     font-size: var(--text-ui-xs); line-height: 1.5; padding: var(--space-2);
     border: 1px solid var(--border-control); border-radius: var(--radius-sm);
     background: var(--surface-paper); color: var(--ink-paper-primary);

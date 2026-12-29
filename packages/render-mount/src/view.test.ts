@@ -19,6 +19,8 @@ function setup(ts: TileSource, zoom = 1, noteMargin?: number) {
     getHomeZoom: () => 1,
     goHome: vi.fn((_still?: boolean) => {}),
     getAspectRatio: () => 1,
+    zoomBy: vi.fn((_factor: number, _at?: unknown, _still?: boolean) => {}),
+    applyConstraints: vi.fn(),
   };
   const element = document.createElement("div");
   element.getBoundingClientRect = () => ({ left: 100, top: 10 }) as DOMRect;
@@ -68,6 +70,32 @@ describe("a visitor who asked for no motion", () => {
     view.fitRegion("xywh=pixel:100,100,50,50");
     expect(viewport.fitBounds.mock.calls[1]![1]).toBe(false);
     asked.mockRestore();
+  });
+});
+
+describe("the − and + beside the zoom", () => {
+  it("go one step nearer and one step back, inside the limits of the picture", () => {
+    const { view, viewport } = setup(image, 4);
+    view.zoomIn();
+    view.zoomOut();
+    expect(viewport.zoomBy.mock.calls.map((c) => c[0])).toEqual([2, 0.5]);
+    expect(viewport.applyConstraints).toHaveBeenCalledTimes(2);
+  });
+
+  it("do not go out past the whole picture: a step that would shows all of it", () => {
+    const { view, viewport } = setup(image, 1.5);
+    view.zoomOut();
+    expect(viewport.zoomBy).not.toHaveBeenCalled();
+    expect(viewport.goHome).toHaveBeenCalledOnce();
+  });
+
+  it("do not go out past the region of a bounded map: there, a step back shows the whole region", () => {
+    const { view, viewport, fits } = setup(map); // opens on its region, which is the lowest zoom it has
+    view.zoomOut();
+    expect(viewport.zoomBy).not.toHaveBeenCalled();
+    expect(fits[1]).toEqual(expect.objectContaining({ x: fits[0]!.x, y: fits[0]!.y }));
+    view.zoomIn();
+    expect(viewport.zoomBy.mock.calls[0]![0]).toBe(2);
   });
 });
 

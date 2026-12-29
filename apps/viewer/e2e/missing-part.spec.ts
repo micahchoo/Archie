@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { HALO, canvasInk, goOffline } from "./offline.js";
 
@@ -123,4 +124,75 @@ test("an image whose picture cannot load says so, keeps its notes, and can be tr
   await expect(said).toHaveCount(0);
   await expect(page.getByText("Loading the image…")).toHaveCount(0);
   expect(await viewers.count(), "the first viewer is gone").toBe(before);
+});
+
+test("a part of an image that was lost on the way is asked for again", async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  const lost = new Set<string>(), came = new Set<string>();
+  await page.route("https://iiif.test/**", (route) => {
+    const url = route.request().url();
+    if (url.endsWith("info.json")) return route.fulfill({ json: slowInfo, headers: { "access-control-allow-origin": "*" } });
+    if (!lost.has(url)) { lost.add(url); return route.abort("connectionreset"); } // each part, the first time
+    came.add(url);
+    return route.fulfill({ contentType: "image/svg+xml", body: slowTile, headers: { "access-control-allow-origin": "*" } });
+  });
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { alerts: string[] }).alerts = []) as string[];
+    new MutationObserver(() => { for (const e of document.querySelectorAll('[role="alert"]')) seen.push(e.textContent!); }).observe(document, { childList: true, subtree: true });
+  });
+  await withRemoteImage(page);
+  const parts = () => [...lost].filter((url) => /\/\d+,\d+,\d+,\d+\//.test(url));
+  await expect.poll(() => parts().length > 0 && parts().every((url) => came.has(url))).toBe(true);
+  await expect(page.getByText("Loading the image…")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { alerts: string[] }).alerts.filter((said) => said.includes("This image")))).toEqual([]);
+});
+
+test("the full picture of a note that did not load can be tried again", async ({ page }) => {
+  await goOffline(page);
+  const picture = /iiif\/2\/1006076\/full\/400,/;
+  await page.route(picture, (route) => route.abort());
+  await page.goto("./#/sampler");
+  await page.locator("button.object").last().click();
+  await page.locator(".note-row").first().click();
+  await page.getByRole("button", { name: /^Open image/ }).click();
+  const said = page.getByRole("dialog").getByRole("alert");
+  await expect(said).toContainText("This image couldn’t be loaded.");
+  await page.route(picture, (route) => route.fulfill({ contentType: "image/svg+xml", body: slowTile }));
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => page.getByRole("dialog").locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await expect(said).toHaveCount(0);
+});
+
+for (const [fault, answer] of [["does not answer", { status: 500 }], ["is damaged", { status: 200, body: '{"items": [' }]] as const)
+  for (const many of [true, false])
+    test(`an exhibit whose data ${fault} says so, in a library of ${many ? "many" : "one"}`, async ({ page }) => {
+      await goOffline(page);
+      if (!many) await page.route("**/published/exhibits.json*", async (route) => {
+        const library = await (await route.fetch()).json() as { exhibits: { slug: string }[] };
+        return route.fulfill({ json: { ...library, exhibits: library.exhibits.filter((e) => e.slug === "voynich") } });
+      });
+      let asked = 0;
+      await page.route("**/published/voynich/manifest.json*", (route) => { asked += 1; return route.fulfill(answer); });
+      await page.goto("./#/voynich");
+      const said = page.getByRole("alert");
+      await expect(said).toContainText("This exhibit couldn’t be loaded.");
+      await expect(page.getByText("isn’t in this library")).toHaveCount(0);
+      expect(asked).toBe(1);
+      await expect(page).toHaveURL(/#\/voynich$/);
+      if (many) await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveAttribute("href", "#/");
+      await page.unroute("**/published/voynich/manifest.json*");
+      await said.getByRole("button", { name: "Try again" }).click();
+      await expect(page.locator("button.object").first()).toBeVisible();
+      await expect(said).toHaveCount(0);
+    });
+
+test("a library file whose opener cannot load says so", async ({ page }) => {
+  await goOffline(page);
+  const asked = await withoutPart(page, "zip");
+  await page.goto("./#/");
+  await expect(page.locator("a.card, .card a").first()).toBeVisible();
+  await page.getByRole("button", { name: "Open another library" }).click();
+  await page.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
+  await expect(page.getByRole("alert")).toContainText("The part of Archie that opens library files couldn’t be loaded. Check your connection, reload the page and try again.");
+  expect(asked(), "the opener's script was never requested").toBeGreaterThan(0);
 });

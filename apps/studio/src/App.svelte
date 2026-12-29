@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UNNAMED_LIBRARY } from "./library-name.js";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -21,6 +22,8 @@
   // Publish (the merged chooser + wizard surface, Archie-1921) is lazy-loaded with the publish flows
   // (ensurePub) — see PublishLazy below.
   import LibraryHome from "./LibraryHome.svelte";
+  import { tellStoppedImports, type Imported } from "./stopped-imports.js";
+  import { rememberImport, stayMessage, undoImport } from "./undo-import.js";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
@@ -28,11 +31,9 @@
   import type { MenuAct } from "./Menu.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import HeaderActions from "./HeaderActions.svelte";
-  // About this app's diagnostics — the pool width and fallback counter come from the modules
-  // that own them, never from a copied constant, so the panel cannot report a stale ceiling.
-  import { bakePoolSize, bakeFallbackCount } from "./bake-async.js";
-  import { poolAvailable } from "./dzi-slice-pool.js";
-  import { matches, typingInField } from "./shortcuts.js";
+  // For About this app: how many pictures took the slow way in.
+  import { bakeFallbackCount } from "./bake-async.js";
+  import { inWord, matches, typingInField, watchWords } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
@@ -49,7 +50,7 @@
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, importTranscript, smallPicture, thumbnailUrl,
     tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
-    DZI_TILE_SIZE, shownKeys,
+    shownKeys,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
@@ -124,6 +125,7 @@
   import type { SectionEditsDeps } from "./section-edits.js";
   import type { NarrativeNote } from "./narrative-note.js";
   import { createStructureSession } from "./structure-session.svelte.js";
+  import { reviewLine } from "./review-line.js";
   import { structureRevlogEnabled } from "./feature-flags.js";
   import { createAssetUrls } from "./asset-urls.svelte.js";
   // Place-addressable navigation (ADR-0024): the pure place model (parse/serialize/resolve) + Tauri detection.
@@ -147,7 +149,7 @@
   const DeleteExhibitsDialogLazy = lazyComponent(() => import("./DeleteExhibitsDialog.svelte"));
   const ShortcutsHelpLazy = lazyComponent(() => import("./ShortcutsHelp.svelte"));
   const IdentityPromptLazy = lazyComponent(() => import("./IdentityPrompt.svelte"));
-  const MergeReviewLazy = lazyComponent(() => import("./MergeReview.svelte"));
+  const ReviewParts = lazyPart(() => import("./review-parts.js"));
   const TutorialModalLazy = lazyComponent(() => import("./TutorialModal.svelte"));
   // Native-fetch escape hatch for the packaged desktop app (Archie-fada): the webview's own fetch fails
   // on CORS-restricted / cross-origin-redirecting hosts, so on Tauri we route remote image bytes + IIIF
@@ -278,6 +280,7 @@
   let ovScrollInitial = $state(0); // the offset handed DOWN to restore on enter (set only by restoreOverviewScroll)
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
+  let imported = $state.raw<Imported | null>(null);
   let libraryPlace = $state.raw<LibraryPlace>(); // where the library page was left, and by which exhibit
   // The overview's search, sort and filter last from the overview to an item and back, no longer: a filter that the
   // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
@@ -370,8 +373,8 @@
   // persist beside the annotation history, and library.json's `sections` becomes the log's projection
   // snapshot. The archie.structureRevlog flag now survives only as an emergency KILL-SWITCH ("0" →
   // OFF): OFF makes everything below inert — no structure/ dir, no reads/writes, setSections behaves
-  // byte-identically to the pre-revlog build. Conflict RESOLUTION UI is Studio-UX map territory
-  // (Archie-d71c/90f1) — here plural heads only GATE editing (NarrativePage conflictedIds).
+  // byte-identically to the pre-revlog build. A section with
+  // plural heads cannot be edited (NarrativePage conflictedIds) until the Review window settles it (review-cases.ts).
   const STRUCTURE_REVLOG = structureRevlogEnabled();
   const structure = createStructureSession({
     author: () => author,
@@ -424,7 +427,6 @@
   // Binding state machine lives in the binding store now (worklist 0.3 cut 1 — binding-store.svelte.ts);
   // `bnd` is created below the publish primitives it depends on. The App keeps only zip-open chrome.
   let collabNote = $state<string | null>(null); // ⑧: who-wrote-what after opening a zip (dismissible)
-  const PROJECT_TITLE = "Archie Library";
   // Cross-tab single-writer (Issue 22 / ledgers/TABS.md): the first tab to open this working library holds
   // the Web Lock and may save; a second tab is read-only (the save-queue gate refuses its writes) until it
   // takes over. claimed + wired to the queue gate in onMount.
@@ -432,6 +434,8 @@
     onPromoted: () => void restartIfIdle(),
     onDemoted: () => {
       typed.commit();
+      vs.creating = placingPendingId = null; // the tool leaves the hand, and what would still write closes
+      cmdkOpen = readingsOpen = false; reviewing = null;
       sess.parkUnstored(); // notes from the last moments of writing; the next start stores them
       lib.parkUnsaved(); // and sections, names and the like
       if (fallbackNotice === PROMOTED_NOTICE) fallbackNotice = null;
@@ -478,6 +482,16 @@
   // at boot; the save-queue's writer gate still refuses that brief window as before.
   const tabReadOnly = $derived(writerLock.otherTabActive && !writerLock.canWrite);
   const canWriteNow = $derived(!tabReadOnly);
+  let wantsToWrite = $state(false); // here, in a tab that can only read
+  /** Every act of the item page that writes asks this first. In a tab that can only read the answer is no, and the band
+   *  at the top then says how to write here. `typing`: the act was a key. The focus stays, because the next key, a
+   *  space, would press the button. */
+  function mayWrite(typing = false): boolean {
+    if (canWriteNow) return true;
+    wantsToWrite = true;
+    if (!typing) focusOn("[data-take-over]");
+    return false;
+  }
   /** Run an act that a read-only tab refuses. Its controls are disabled there, but another tab can take over
    *  while a dialog is open: then say why nothing happened. */
   function unlessReadOnly(act: Promise<unknown>): void {
@@ -577,6 +591,11 @@
     if (!isTauri() && addressed.kind === "library" && savedLastPlace.kind !== "library" && !isTemplate(savedLastPlace.slug)) lastPlace = savedLastPlace;
     try { await applyPlace(isTauri() ? savedLastPlace : addressed, "replace"); }
     finally { started = true; tendStoredLibrary(); }
+    if (writerLock.canWrite) {
+      const stopped = tellStoppedImports(lib.meta.exhibits, (slug, message) => messages.say(slug, { message, ok: false }));
+      if (stopped) rememberImport(lib.meta.exhibits, stopped.slugs);
+      imported = stopped && vs.view !== "library" ? { ...stopped, slugs: [] } : stopped; // no Undo for exhibits that are open to write in
+    }
     fetchAhead();
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
@@ -813,6 +832,7 @@
   // content-first / meta-last) lives with the sequence in exhibit-teardown.ts.
   // It refuses, with nothing torn down, in a read-only tab: call it through unlessReadOnly.
   async function removeExhibitsById(slugs: string[]) {
+    let listStored = false;
     const putLogsBack = await teardownAndRemoveExhibits(
       {
         keepLogs: async (slug) => {
@@ -830,22 +850,36 @@
         forgetStructure: (slug) => { structure.forget(slug); forgetFailedSaves(slug); },
         clearStructure: clearExhibitStructure,
         clearAnnotations: async (slug) => { await clearExhibitAnnotations(slug); await persistPending(slug, []); },
-        removeMeta: (ss) => lib.removeExhibits(ss),
+        removeMeta: async (ss) => { listStored = await lib.removeExhibits(ss); },
         revokeAssets: () => assets.revokeAll(),
       },
       slugs,
     );
     for (const slug of slugs) messages.forget(slug); // or a new exhibit of the same name inherits them
-    return putLogsBack;
+    return { putLogsBack, listStored };
   }
 
   let deletingSlugs = $state<string[]>([]); // the exhibits that the open question is about
   const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
   /** What was deleted or changed in the library since it was opened. Only in memory, so a reload ends it. */
   const libraryActs = createUndoLine(() => canWriteNow);
+  async function takeImportBack(slugs: string[]) {
+    const stay = await undoImport(slugs, {
+      exhibits: () => lib.meta.exhibits,
+      openExhibit: () => sess.openSlug ?? null,
+      remove: async (gone) => (await removeExhibitsById(gone)).listStored,
+    });
+    if (stay.length > 0) messages.say(LIBRARY, { message: stayMessage(stay), ok: false });
+  }
+  /** What the import made is what an Undo may take. */
+  async function remembered<T extends { createdSlugs: string[] }>(run: Promise<T>): Promise<T> {
+    const outcome = await run;
+    rememberImport(lib.meta.exhibits, outcome.createdSlugs);
+    return outcome;
+  }
   async function deleteExhibits(slugs: string[]) {
     const before = lib.meta.exhibits;
-    const putLogsBack = await removeExhibitsById(slugs);
+    const { putLogsBack } = await removeExhibitsById(slugs);
     vs.view = "library";
     const gone = before.filter((e) => putLogsBack.has(e.slug));
     // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
@@ -908,7 +942,7 @@
   const noteStore: NoteActsDeps = {
     wire: { notes: () => undoWire.notes(), changeNotes: (ids, change) => undoWire.changeNotes(ids, change), removeNotes: (ids) => undoWire.removeNotes(ids) },
     offerUndo: (act) => offerUndo(act),
-    show: (id) => { if (vs.view === "notes") void tick().then(() => (document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>("[data-notes-rest]"))?.focus()); },
+    show: (id) => { if (vs.view === "notes") void tick().then(() => (document.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>("[data-notes-rest]") ?? document.querySelector<HTMLElement>("main input[type=search]"))?.focus()); },
   };
   // The narrative shows one item at a time: the one of the section at work. Everything that serves the item in
   // view (its master image, its notes) follows the object cursor, so that is what moves.
@@ -1142,8 +1176,7 @@
     (document.activeElement as HTMLElement | null)?.blur();
     keeping = document.body.inert = true;
     try {
-      const isStored = await addressesInStore(`${ex.slug}-copy`);
-      const copy = copyOfExample(ex, undoWire.notes(), (slug) => isStored(slug) || lib.meta.exhibits.some((e) => e.slug === slug));
+      const copy = copyOfExample(ex, undoWire.notes(), await takenAddresses(`${ex.slug}-copy`));
       const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
       if (stored && committedUrl !== address) return; // Back was pressed: the copy waits in the library
       const from = vs.view;
@@ -1160,17 +1193,23 @@
       keeping = document.body.inert = false;
     }
   }
+  /** Which addresses like `base` are in use. All places are asked first, so the pick and lib.addExhibit are one step,
+   *  and an exhibit that is made at the same moment gets another address. */
+  async function takenAddresses(base: string): Promise<(slug: string) => boolean> {
+    const [isStored, isInFolder] = await Promise.all([addressesInStore(base), bnd.namesInFolder()]);
+    return (slug) => isStored(slug) || isInFolder(slug) || lib.meta.exhibits.some((e) => e.slug === slug);
+  }
   // Create an exhibit in the library and return its slug — WITHOUT navigating into it. The shared core of
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
   async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}): Promise<string> {
-    const base = slugify(title, "exhibit"), isStored = await addressesInStore(base);
+    const base = slugify(title, "exhibit"), isTaken = await takenAddresses(base);
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
     // slugged "sample" would silently alias any legacy data there. Skip it like a taken slug → "sample-2".
     let slug = base, n = 2;
-    while (slug === "sample" || isStored(slug) || lib.meta.exhibits.some((e) => e.slug === slug) || await bnd.hasFolderEntry(slug)) slug = `${base}-${n++}`;
+    while (slug === "sample" || isTaken(slug)) slug = `${base}-${n++}`;
     // No `layout` written (ADR-0016): the leading surface is DERIVED from content by resolveLayout
     // (sections → narrative, >1 object → grid, else single). The field is deprecated; Studio never writes it.
     await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit" });
@@ -1188,13 +1227,11 @@
   // The ingest flows (file/URL/AV/map object-add, folder/manifest exhibit-create, CSV/WADM bulk-note
   // import, and the destructive open-zip/open-folder replace) live in ingest-flows.ts now (the DOMINO
   // cut). `flows` is constructed below — after the $state + the lifecycle callbacks it closes over.
-  // `newExhibitFromFolder` lands at the LIBRARY scale (several new exhibits) — App finishes the nav.
   // `title` (Archie-46bf) is the create dialog's optional editable-title override, forwarded as-is.
   async function newExhibitFromFolder(files: File[], title?: string) {
     goOn();
-    const r = await ingest(null, (flows) => flows.newExhibitFromFolder(files, title),
+    await ingest(null, (flows) => flows.newExhibitFromFolder(files, title),
       "Couldn't finish adding that folder. What is already in your library stays there; try the rest again.");
-    if (r && r.groups > 1) await backToLibrary(); // multi-folder import → where they're all visible
   }
   /** The open that waits for an answer: may that library take the place of this one? */
   let replacing = $state.raw<{ Dialog: typeof import("./ReplaceLibraryDialog.svelte").default; question: ReplaceQuestion; from: { name: string; key?: string }; sameFolder: string | undefined; answer: (replace: boolean) => void } | null>(null);
@@ -1261,7 +1298,7 @@
     const { calls: flows } = ingestFlows({
       ...ingestContext,
       setImportStatus: (s) => { if (s) run?.tick(s); }, // its end is the end of the run, below
-      setImportNote: (message, tone) => { if (message) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full" }); },
+      setImportNote: (message, tone, item) => { if (message) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full", ...(item ? { item } : {}) }); },
       newExhibit: async (title) => {
         const made = await createExhibitInLibrary(title);
         run?.end();
@@ -1296,7 +1333,7 @@
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragOver = false;
-    takeFiles([...(e.dataTransfer?.files ?? [])]);
+    if (mayWrite()) takeFiles([...(e.dataTransfer?.files ?? [])]);
   }
 
   // Signals adoption (Archie-acdd): every session mutation (create/edit/delete note, merge,
@@ -1339,6 +1376,7 @@
   async function takeHistory(verb: "Undo" | "Redo", ids: readonly string[], act: () => void | Promise<void>) {
     const item = awayItemOf(ids);
     await act();
+    followPlaced(verb, ids);
     followHistory();
     if (!item) return;
     goToObject(item.id);
@@ -1346,8 +1384,8 @@
     if (note) { unhide(note); vs.selected = note.logicalId; }
     else confirmDone(`${verb} removed a note from “${item.label}”.`);
   }
-  const undoNewest = () => void takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest);
-  const redoNotes = () => void takeHistory("Redo", undoWire.redoes, exhibitActs.redo);
+  const undoNewest = () => void (mayWrite(true) && takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest));
+  const redoNotes = () => void (mayWrite(true) && takeHistory("Redo", undoWire.redoes, exhibitActs.redo));
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
   // do not show it. There ⌘Z then does nothing, because the act before it is not the newest. Inside a text field the
   // browser's own text undo must win (the installer skips typing targets). The effect returns the installer's detach as its cleanup.
@@ -1370,9 +1408,8 @@
   // stays null so the note's inspector card expands to the "needs review" gate (below) instead of a form
   // that would throw on its first write — resolve in MergeReview first, then it opens normally.
   $effect(() => { if (vs.selected !== null) vs.editing = model.conflictedNoteIds.has(vs.selected) ? null : vs.selected; });
-  // ADR-0011: creation is gesture-initiated, not a sticky tool mode. Selection is ambient (the canvas
-  // resting state). `creating` is the transient armed state for a NEW NOTE — null = not drawing; a chosen
-  // shape = "draw the next region, then disarm". No persistent Select|Rect|Polygon palette anymore.
+  // ADR-0011, as amended: without a tool, a press on the picture chooses a note. A tool that is taken (`creating`) stays
+  // in the hand over notes and items, until Esc, a second press, the other tool, or another page.
   // Scale cue (Archie-93fd): current zoom / home zoom, streamed live from the canvas (Canvas.svelte's
   // onzoom, itself MountSurface.getZoomRatio — the ratio zoomBand bands). Defaults to 1 (home/fit) so
   // the tool strip reads "1×" before the canvas has mounted, matching the eventual at-rest value.
@@ -1389,7 +1426,10 @@
   let pendingNotes = $state<PendingNote[]>([]);
   let pendingNotesLoadGeneration = 0;
   let placingPendingId = $state<string | null>(null);
-  const drawArmed = $derived(vs.creating !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
+  // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
+  const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
+  const inHand = $derived(isAvCurrent ? null : vs.creating); // a recording has no use for it: it waits for the next picture
+  const drawArmed = $derived(inHand !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
   let canvasWaiting = $state(false); // for the picture: nothing can be drawn on it yet
   const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // a placement always draws a box
   // P-2 (archie-ux Q-2): reading DISPLAY state — visible SET + active pen, never conflated.
@@ -1405,8 +1445,6 @@
   let editingObjectId = $state<string | null>(null);
   let editingIds = $state.raw<string[]>([]); // what the overview showed when the drawer opened: its next and previous
   const editingObject = $derived(vs.currentExhibit?.objects.find((o) => o.id === editingObjectId) ?? null);
-  // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
-  const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
   $effect(() => { if (vs.view === "editor" && isAvCurrent) AvEditorLazy.preload(); });
   // Map objects (geo-annotation): a tileSource descriptor mounts a slippy-map basemap on the same OSD
   // Canvas. The pin tool + lng/lat readout are gated on this.
@@ -1430,6 +1468,10 @@
     o.tileSource ? thumbnailUrl(o.tileSource, 240) // a Map → its z0 world tile (thumbnailUrl handles the descriptor)
     : isAsset(o.source) ? assets.thumbFor(o.id) : thumbnailUrl(o.source, 240)
   );
+  // On the Items page a film shows the picture that was made of it, as in the filmstrip. A sound has none, and a film
+  // on another site has only its own address, which is no picture: both keep their sign (MediaSign).
+  const itemThumb = (o: { id: string; source: string; mediaType?: string; tileSource?: TileSourceDescriptor }): string =>
+    !o.mediaType || o.mediaType === "image" || (o.mediaType === "video" && isAsset(o.source)) ? thumbSrc(o) : "";
   // What the canvas shows until the picture is here: the thumbnail that the columns have, and no other size.
   const currentSmall = $derived.by(() => {
     const o = vs.current, thumbnail = o && assets.bakedThumbFor(o.id);
@@ -1457,9 +1499,39 @@
     if (added > 0) void persistPending(vs.currentSlug, [...pendingNotes]);
     return added;
   }
-  function removePending(id: string) {
-    pendingNotes = pendingNotes.filter((p) => p.id !== id);
-    void persistPending(vs.currentSlug, [...pendingNotes]);
+  function setPending(notes: PendingNote[]) {
+    pendingNotes = notes;
+    void persistPending(vs.currentSlug, [...notes]);
+  }
+  /** Take a waiting note off the list. Returns the act that puts it back where it was. */
+  function takePending(id: string): () => void {
+    const before = [...pendingNotes];
+    setPending(pendingNotes.filter((p) => p.id !== id));
+    return () => setPending(putBack(pendingNotes, before, new Set([id])));
+  }
+  function removePending(p: PendingNote) {
+    const back = takePending(p.id), words = p.comment.length > 48 ? `${p.comment.slice(0, 47).trimEnd()}…` : p.comment;
+    offerUndo({
+      message: () => (pendingNotes.some((n) => n.id === p.id) ? null : `Removed the note “${words}”, which had no place yet.`),
+      undo: () => {
+        back();
+        if (vs.view === "editor" && vs.OBJECTS.some((o) => o.id === p.objectId)) vs.switchObject(p.objectId);
+        focusOn(`[data-pending-id="${CSS.escape(p.id)}"] button`);
+      },
+    });
+    focusUndo();
+  }
+  // Waiting notes that got their place in this visit, by the note that came of them. When Undo takes that note away, the
+  // words wait again. A note that the author deletes does not come back here.
+  const placed = new Map<string, { id: string; back: () => void }>();
+  function followPlaced(verb: "Undo" | "Redo", ids: readonly string[]) {
+    for (const id of ids) {
+      const p = placed.get(id), there = undoWire.notes().some((n) => n.logicalId === id);
+      if (!p || (verb === "Undo") === there) continue;
+      const waits = pendingNotes.some((n) => n.id === p.id);
+      if (verb === "Undo" && !waits) p.back();
+      if (verb === "Redo" && waits) p.back = takePending(p.id);
+    }
   }
   // "Place on image": arm the draw; onCreate consumes the next box.
   function startPlacing(id: string) {
@@ -1498,7 +1570,7 @@
   let metadataImportOpen = $state(false);
   function applyMetadataImport(updates: import("./metadata-import.js").PlannedUpdate[]) {
     const n = updates.length;
-    details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} media item${n === 1 ? "" : "s"} from your spreadsheet.`);
+    details.many(mediaDetails(), new Map(updates.map((u) => [u.objectId, u.patch])), `Updated ${n} item${n === 1 ? "" : "s"} from your spreadsheet.`);
   }
   function goToObject(objId: string) {
     if (objId !== vs.currentObjectId) goOn();
@@ -1603,7 +1675,7 @@
   function mediaDetails(): DetailsOf {
     const slug = vs.currentSlug;
     return {
-      many: "media items",
+      many: "items",
       now: () => new Map(lib.meta.exhibits.find((e) => e.slug === slug)?.objects.map((o) => [o.id, o])),
       put: (patches) => lib.patchObjects(slug, patches),
       offer: offerUndoHere(),
@@ -1637,28 +1709,42 @@
   const editLibrary = (patch: DetailsPatch) => details.one(libraryDetails, "", patch);
   const creditAndLicense = (next: RightsFields) => ({ rights: next.rights, requiredStatement: next.requiredStatement });
 
-  let mergeReviewOpen = $state(false);
+  let reviewing = $state<string | null>(null); // the Review window is open, and starts at this note or section ("" = at the first)
+  const toReview = $derived.by(() => {
+    void epochTick;
+    const parts = reviewing === null ? null : ReviewParts.current;
+    return parts && vs.currentExhibit ? parts.reviewCases({ you: () => author, wire: undoWire, readings: () => currentReadings, structure, slug: () => vs.currentSlug, sections: () => sectionStoreOf(vs.currentSlug, libraryTurn), itemName: (id) => vs.OBJECTS.find((o) => o.id === id)?.label, offerUndo }) : [];
+  });
   // A note made with one press (whole item, or this moment) that nobody wrote in leaves with its form. A drawn
   // region stays: the outline is work too, and its text can come later.
   let onePressNote: { id: string; place: string } | null = null;
   function dropEmptyNote() {
     const made = onePressNote;
-    if (!made || made.id !== vs.editing) return;
+    if (!canWriteNow || !made || made.id !== vs.editing) return;
     onePressNote = null;
     const r = undoWire.notes().find((n) => n.logicalId === made.id);
     if (r && !commentOf(r).trim() && tagsOf(r).length === 0 && selectorValue(r) === made.place) undoWire.deleteNote(r.logicalId);
   }
+  // It comes in one part with the tools and the item panel, so nothing can be drawn before it is here.
+  let firstLetters: ReturnType<typeof import("./first-letters.js").catchFirstLetters> | undefined;
+  const editorParts = $derived(vs.view === "library" ? null : EditorParts.current);
+  $effect(() => { const caught = firstLetters = editorParts?.catchFirstLetters(window, () => drawArmed); return () => caught?.stop(); });
+  $effect(() => editorParts?.keepMiddlePressOut(window));
+  $effect(() => watchWords(window));
   /** Open a note to write in it. The cursor goes into its text, or the letters would be shortcuts. With a finger that
    *  raises a keyboard, which would cover an image; a recording has nothing to cover. */
   async function writeNote(id: string, finger = false) {
     vs.selected = id;
-    vs.creating = null; // the gesture produced its note; disarm back to ambient selection (ADR-0011)
+    if (vs.redrawing !== null) vs.creating = null; // that was for one note. A tool for new notes stays in the hand (ADR-0011)
     if (EditorParts.current) flushSync(); // a phone shows its keyboard only during the press
     else {
       await EditorParts.ready(); // the form to focus is in it
       await tick();
     }
-    if (finger || window.matchMedia("(pointer: fine)").matches) commentEl?.focus({ preventScroll: true }); // the card scrolls itself into view
+    if (canWriteNow && (finger || window.matchMedia("(pointer: fine)").matches) && commentEl) {
+      commentEl.focus({ preventScroll: true }); // the card scrolls itself into view
+      firstLetters?.give(commentEl);
+    }
   }
   const noteRow = (id: string) => `[data-note-id="${CSS.escape(id)}"]`;
   /** Close the note, and give the keyboard its row: the form that had the focus is gone. */
@@ -1680,8 +1766,19 @@
     if (id === null || id === vs.selected || id === vs.editing) vs.selected = id;
     else void writeNote(id);
   }
+  function takeTool(tool: DrawTool | null, typing = false) {
+    if (!mayWrite(typing)) return;
+    if (placingPendingId) cancelPlacing(); // one thing at a time
+    vs.creating = tool;
+  }
+  /** The outline of the open note can be moved when no tool is in the hand. */
+  function reshape() {
+    takeTool(null);
+    focusOn(".archie-outline-handle"); // the button that was pressed is gone
+  }
   // --- canvas lifecycle ---
   function onCreate(a: W3CAnnotation) {
+    if (!mayWrite()) return resync();
     if (placingPendingId) {
       // Placing a coordinate-free import: the drawn box gives the staged note its geometry, then it's
       // consumed from the tray. Body mirrors importNotesCsv (comment + tags); reading + geo carried too.
@@ -1697,7 +1794,8 @@
           ...(geo ? { geo } : {}),
           ...(p.reading ? { reading: p.reading } : {}),
         });
-        removePending(p.id); // drop from the worklist + persist (reveals Notes once the list empties)
+        placed.set(id, { id: p.id, back: takePending(p.id) });
+        goOn(); // the message of the import counts it as waiting
         placingPendingId = null;
         void writeNote(id).then(() => askNameFor(id));
       }
@@ -1722,6 +1820,7 @@
   // CREATES one (there's no region to draw). CONVERTING an existing note is a separate, EXPLICIT affordance
   // in the note's own form (`setNoteScope`) — not an overload of this create button.
   function createWholeObjectNote() {
+    if (!mayWrite()) return;
     closeNote();
     const id = undoWire.createNote({ target: vs.canvasId, ...(rdg.newNoteReading() !== undefined ? { reading: rdg.newNoteReading()! } : {}) });
     onePressNote = { id, place: "" };
@@ -1732,7 +1831,7 @@
   // so the next draw gives the note geometry (onCreate's whole→region branch performs the edit). Both are
   // versioned `target` edits, reversible.
   function setNoteScope(scope: "whole" | "region") {
-    if (!vs.editing) return;
+    if (!vs.editing || !mayWrite()) return;
     if (scope === "whole") {
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
@@ -1766,6 +1865,7 @@
     undoWire.editNote(a.id as LogicalId, { target, ...(isMapCurrent ? { geo: geoOf(a) ?? null } : {}) });
   };
   const ondelete = (id: string) => {
+    if (!mayWrite(true)) return resync();
     // Same gate as onUpdate: deleteNote resolves the linear head and throws on plural heads.
     if (model.conflictedNoteIds.has(id)) {
       refuse("Two people edited this note at the same time. Open Review to settle it before deleting it — nothing has changed.", () => model.conflictedNoteIds.has(id));
@@ -1777,12 +1877,13 @@
     focusOn(next);
   };
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
-  let canvas = $state<{ fitAll: () => void } | null>(null);
+  let canvas = $state<{ zoomIn: () => void; zoomOut: () => void; fitAll: () => void } | null>(null);
   let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
   // Without an `end` the author marked no range: the note is about this moment.
   function onCreateTime(start: number, end?: number, box?: { x: number; y: number; w: number; h: number }) {
+    if (!mayWrite()) return;
     const time = end === undefined ? avEditor!.moment(start) : { start, end };
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
     const value = box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end);
@@ -1822,7 +1923,7 @@
 
   // --- WADM form helpers ---
   const commentOf = (r: AnnotationRecord) => commentTextOf(r) ?? "";
-  // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, mergeReviewOpen) stays in App.
+  // Constructed after commentOf, which the model takes as a dependency. UI-only state (notesListEl, reviewing) stays in App.
   const model = createEditorModel({
     session: () => undoWire, // its notes are the stored ones, each in a reading that exists
     vs,
@@ -1836,6 +1937,9 @@
     commentOf,
     open: (id) => void writeNote(id),
   });
+  /** What the pages say while notes or sections with two versions wait for a choice. */
+  const sectionConflicts = $derived(structure.conflictCount(vs.currentSlug));
+  const needsLook = $derived(vs.currentExhibit && model.noteConflicts.length + sectionConflicts > 0 ? reviewLine(model.noteConflicts.length, sectionConflicts) : null);
 
   const placeLabelOf = (r: AnnotationRecord): string | null => placeLabel(r, vs.current);
 
@@ -1860,16 +1964,16 @@
 
   // Everything citable, read from loadLogs so the current exhibit's live/unsaved notes are in it too.
   // An example is never published, so only another example may cite one.
-  async function citeEntries(): Promise<CmdEntry[]> {
+  const citable = () => buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) });
+  async function citeEntries(noteId: string | null = null): Promise<CmdEntry[]> {
     const logsById = await loadLogs();
-    // Thumbnails feed the picker's Browse (tile) view — the cite-by-image path (Archie-5968). thumbSrc
-    // works against the live OBJECTS, so only the current exhibit has them; the others stay text-only.
-    const thumbOf = (slug: string, objectId?: string): string => {
-      if (slug !== vs.currentSlug) return "";
-      const obj = objectId === undefined ? vs.OBJECTS[0] : vs.OBJECTS.find((o) => o.id === objectId);
-      return obj ? thumbSrc(obj) : "";
-    };
-    return buildCmdEntries(buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) }), (id) => logsById[id] ?? [], thumbOf);
+    return buildCmdEntries(citable(), (id) => logsById[id] ?? [], { slug: vs.currentSlug, noteId });
+  }
+  /** The same for a few exhibits: a note names where its links go. */
+  async function linkTargets(slugs: ReadonlySet<string>) {
+    const library = citable(), named = { ...library, exhibits: library.exhibits.filter((e) => slugs.has(e.slug)) };
+    const logsById = await loadLogs(false, slugs);
+    return { library: named, entries: buildCmdEntries(named, (id) => logsById[id] ?? [], { slug: vs.currentSlug }) };
   }
   // The cite palette (⌘K) is FIELD-AGNOSTIC: a requester supplies an `insert` closure that splices the
   // chosen `[label](ref)` into ITS OWN text field — a note's Comment, or a Section's prose (the spine→note
@@ -1880,11 +1984,8 @@
   async function requestCite(insert: (md: string) => void) {
     onCmdPick = (entry) => {
       insert(`[${entry.label}](${entry.ref})`);
-      // Confirm the outcome via the existing status idiom — the dogfood gap was "wasn't sure what the cite did".
-      // The narrative shows the link itself, in the text.
-      if (vs.view === "editor") confirmDone(`Added a link to “${entry.label}”. Readers can click through to it in your published exhibit.`);
     };
-    cmdkEntries = await citeEntries();
+    cmdkEntries = await citeEntries(vs.view === "editor" ? vs.editing : null);
     cmdkFor = "cite";
     cmdkOpen = true;
   }
@@ -1892,28 +1993,26 @@
   async function requestNote(use: (note: NarrativeNote) => void) {
     const notes = new Map(narrativeNotes.map((n) => [`n:${vs.currentSlug}:${n.id}`, n]));
     onCmdPick = (entry) => use(notes.get(entry.id)!);
-    // All of them are in this exhibit, so each row says its item in place of the exhibit.
-    const itemOf = (id: string) => vs.OBJECTS.find((o) => o.id === notes.get(id)!.objectId)?.label ?? "";
-    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id)).map((e) => ({ ...e, exhibitTitle: itemOf(e.id) }));
+    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id));
     cmdkFor = "note";
     cmdkOpen = true;
   }
   // The note-Comment cite target: splice at the cursor, persist via applyForm, restore focus past the link.
   async function citeIntoComment(md: string) {
-    if (!model.sel) return;
+    const parts = EditorParts.current; // the field is one of them
+    if (!parts || !model.sel || !mayWrite(true)) return;
     const full = commentEl?.value ?? commentOf(model.sel);
     const start = commentEl?.selectionStart ?? full.length;
     const end = commentEl?.selectionEnd ?? full.length;
-    const next = full.slice(0, start) + md + full.slice(end);
-    applyForm(next, tagsOf(model.sel).join(", "));
+    const { text, caret: pos } = parts.withLink(full, start, end, md);
+    applyForm(text, tagsOf(model.sel).join(", "));
     await tick();
-    const pos = start + md.length;
     commentEl?.focus();
     commentEl?.setSelectionRange(pos, pos);
   }
   let helpOpen = $state(false); // the `?` shortcuts cheat-sheet
   let tutorialOpen = $state(false); // the onboarding tutorial modal (embeds the learn decks)
-  let aboutOpen = $state(false); // About this app (door: the HelpMenu)
+  let aboutOpen = $state(false); // About this app (door: LibraryActions)
   let freeing = $state.raw<UnusedMedia | null>(null); // the unused media that the open question is about
   const librarySpace: LibrarySpace = {
     store: async () => { if (saveStatus.unstored === null) await flushAuthoring().catch(() => {}); }, // a failed save waits for the author's "Try again"
@@ -1928,10 +2027,7 @@
   // bakeFallbackCount in particular is a plain module counter, not reactive state.
   function appDiagnostics() {
     return {
-      bakeWorkers: bakePoolSize(),
       bakeFallbacks: bakeFallbackCount(),
-      tilePoolAvailable: poolAvailable(),
-      dziTileSize: DZI_TILE_SIZE,
     };
   }
   // Global + image-editor keyboard shortcuts (registry-driven; AV shortcuts live in AvEditor, palette in CmdK).
@@ -1940,7 +2036,7 @@
     // ? opens the shortcuts cheat-sheet when NOTHING is scrimmed (not while typing). When ShortcutsHelp IS
     // the open scrim, ? also closes it (the sheet's own toggle, handled in the gate); while any OTHER scrim
     // is open, ? is swallowed by the gate below like every shortcut — it never silently replaces that surface.
-    if (matches(e, "?") && !typingInField(e) && !modality.hasScrim) { e.preventDefault(); helpOpen = true; return; }
+    if (matches(e, "?") && !typingInField(e) && !inWord(e) && !modality.hasScrim) { e.preventDefault(); helpOpen = true; return; }
     // A scrimmed surface owns the keyboard while open (single-scrim, focus-trapped, CONTEXT.md → Surfaces):
     // route Esc through the shared ladder and swallow every OTHER global shortcut so none leaks to the page
     // behind the scrim — but let ordinary typing reach the surface's own fields (no preventDefault there).
@@ -1966,6 +2062,7 @@
     // hint instead of a silent no-op (shortcuts.ts advertises ⌘K; the dead-key was a dogfood gap).
     if (matches(e, "⌘K") && vs.view === "editor") {
       e.preventDefault();
+      if (!mayWrite(true)) return;
       if (model.sel) void requestCite(citeIntoComment);
       else refuse(`Open a note first — then ${shownKeys("⌘K")} cites another note or exhibit into it.`, () => !model.sel);
       return;
@@ -1978,7 +2075,8 @@
     // first): disarm a new-note gesture → pending placement → SELECTION → select-mode →
     // the page that led here → library.
     if (matches(e, "Esc")) {
-      if (vs.creating) { e.preventDefault(); vs.creating = null; return; } // disarm a new-note gesture first
+      const writes = model.sel && !redrawn && typingInField(e); // from the text of a note, the note closes first
+      if (inHand && !writes) { e.preventDefault(); vs.creating = null; return; }
       if (placingPendingId) { e.preventDefault(); cancelPlacing(); return; } // disarm a pending-note placement
       if (model.sel) { e.preventDefault(); leaveNote(); return; }
       // Phase 2 rungs — clear a selection first, then leave select-mode, BEFORE backing out of the overview.
@@ -1989,7 +2087,10 @@
       return;
     }
     // Image-canvas shortcuts — bare letters, so skip while typing / on AV.
-    if (typingInField(e) || vs.view !== "editor" || isAvCurrent) return;
+    if (typingInField(e) || inWord(e) || vs.view !== "editor" || isAvCurrent) return;
+    for (const [key, tool] of [["B", "rectangle"], ["O", "polygon"]] as const) {
+      if (matches(e, key) && !e.repeat) { e.preventDefault(); takeTool(tool, true); return; }
+    }
     if (matches(e, "⌫") && vs.editing) { e.preventDefault(); ondelete(vs.editing); }
     else if (matches(e, "[")) { e.preventDefault(); stepObject(-1); }
     else if (matches(e, "]")) { e.preventDefault(); stepObject(1); }
@@ -2002,16 +2103,16 @@
     // `includeTemplates`) — a template is a Playground example, not the author's content. The mapping
     // itself is core's workingToLibrary (Q-3: one mapper with the Viewer's live source, no drift).
     return workingToLibrary(lib.meta, {
-      fallbackTitle: PROJECT_TITLE,
+      fallbackTitle: UNNAMED_LIBRARY,
       ...(opts.includeTemplates !== undefined ? { includeTemplates: opts.includeTemplates } : {}),
     });
   }
   // The damaged exhibits of the last load for an export, which publish-flows reads right after that load to
   // warn in its dialog (Archie-a690). Not $state: publish-flows has its own reactive copy.
   let publishAnnotationCorruption: CorruptLogFinding[] = [];
-  async function loadLogs(forPublish = false): Promise<Record<string, AnnotationLog>> {
+  async function loadLogs(forPublish = false, only?: ReadonlySet<string>): Promise<Record<string, AnnotationLog>> {
     const { byId, damaged } = await loadAllLogs({
-      exhibits: lib.meta.exhibits, author, openDir: openExhibitAnnotationsDir, forPublish,
+      exhibits: only ? lib.meta.exhibits.filter((e) => only.has(e.slug)) : lib.meta.exhibits, author, openDir: openExhibitAnnotationsDir, forPublish,
       // Not vs.currentSlug: that names the next exhibit while the session still holds the last one.
       openSession: (slug) => (slug === sess.openSlug ? sess.session : null),
     });
@@ -2100,7 +2201,7 @@
   // Read at each use, because opening another library changes both. Each library has a site of its own.
   const deployLibrary = {
     get id() { return openLibrarySiteId(); },
-    get title() { return lib.meta.title || PROJECT_TITLE; },
+    get title() { return lib.meta.title || UNNAMED_LIBRARY; },
   };
   // The machine's platform seams, packaged only once the deploy flows have loaded (null before then, so
   // the <Publish> mount stays gated).
@@ -2163,7 +2264,7 @@
     library: () => buildFullLibrary(),
     confirmReplace,
     tell: (message, ok = false, stays = false) => messages.say(LIBRARY, { message, ok, stays }),
-    zipName: () => zipNameFor(lib.meta.title || PROJECT_TITLE),
+    zipName: () => zipNameFor(lib.meta.title || UNNAMED_LIBRARY),
   });
   function stopSavingThere() {
     const { name } = bnd.binding, behind = bnd.dirty;
@@ -2202,10 +2303,10 @@
     }
   }
   const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ slug: e.slug, title: e.title })));
-  const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || PROJECT_TITLE));
+  const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || UNNAMED_LIBRARY));
   // A copy of a library that has no name of its own is named after its only exhibit. A Save is not: the
   // library can grow, and its file would keep the name of one exhibit.
-  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || PROJECT_TITLE) !== PROJECT_TITLE || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.title));
+  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || UNNAMED_LIBRARY) !== UNNAMED_LIBRARY || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.title));
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />
@@ -2243,15 +2344,14 @@
        here won't save (the save-queue gate refuses it) until the user takes over. Reuses the amber
        banner styling (attention, not error). Archie-198c: names the other tab when known (otherTabWho),
        falling back to the impersonal phrasing when that tab is anonymous. -->
-  <div class="playground-banner" role="status">
-    <span class="pg-tag">Read-only</span>
+  <div class="playground-banner reads" role="status">
     {#if writerLock.promoted}
       <!-- The reload waits while the person types or has a dialog open (restartIfIdle). -->
-      <span class="pg-msg">The other tab closed. This tab must reload before you can edit here. It keeps the notes you wrote.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" onclick={() => void takeOverEditing()}>Reload and edit</button>
+      <span class="pg-msg">The other tab closed. This tab must reload before you can edit here.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Reload and edit</button>
     {:else}
-      <span class="pg-msg">{otherTabWho} in another tab — changes here won't be kept, to protect that tab's work.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" onclick={() => void takeOverEditing()}>Take over editing</button>
+      <span class="pg-msg">{wantsToWrite ? "You can only read in this tab. Take over editing to write here; the other tab can then only read." : `${otherTabWho} in another tab. You can only read here.`}{reloadProblem ? ` ${reloadProblem}` : ""}</span>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Take over editing</button>
     {/if}
   </div>
 {/if}
@@ -2363,8 +2463,10 @@
       // Library — LibraryHome (and this dialog hosting the progress/summary) stays mounted, and the new
       // exhibits appear behind the scrim reactively (lib.addExhibit). No backToLibrary needed. Returns the
       // outcome to the dialog, which owns the progress/summary/undo UI (Archie-cbf6).
-      libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
-    onundoimport={(slugs) => unlessReadOnly(removeExhibitsById(slugs))}
+      remembered(libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache }))}
+    oncreatefromfolders={(files, hooks) => remembered(libraryFlows.newExhibitsFromFolder(files, hooks))}
+    bind:imported
+    onundoimport={(slugs) => unlessReadOnly(takeImportBack(slugs))}
     {isTemplate}
     readOnly={tabReadOnly}
     binding={bnd.binding}
@@ -2389,6 +2491,7 @@
     onsummary={(summary) => editLibrary({ summary })}
     onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
     ondelete={(slugs) => (deletingSlugs = slugs)}
+    loadnotes={(slugs) => loadLogs(false, slugs)}
     undoNote={libraryActs.message ? libraryUndo : undefined}
     identity={identity ?? ""}
     onidentity={setIdentity}
@@ -2407,7 +2510,7 @@
       objects={vs.OBJECTS}
       {noteCount}
       noteCountOf={model.noteCountOf}
-      thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+      thumbFor={itemThumb}
       pictureMissing={assets.isMissing}
       sections={vs.currentExhibit.sections ?? []}
       onopenobject={(objId) => { goOn(); openObject(objId); }}
@@ -2426,8 +2529,10 @@
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
       undoNote={exhibitActs.message ? exhibitUndo : undefined}
+      review={needsLook ? { line: needsLook, onopen: () => { if (mayWrite()) reviewing = ""; } } : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
+      onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
       onvisible={(ids) => (visibleIds = ids)}
       bind:search={overviewSearch}
       bind:sortMode={overviewSort}
@@ -2451,7 +2556,7 @@
       <!-- Read-only (UX-CRITIQUE O1/B3): fields disabled with a reason line, remove withheld. Viewing stays legitimate. -->
       <ItemDetailsLazy.current
         item={editingObject} ids={editingIds} readonly={!canWriteNow}
-        thumb={editingObject.mediaType && editingObject.mediaType !== "image" ? "" : thumbSrc(editingObject)}
+        thumb={itemThumb(editingObject)}
         onitem={(id) => (editingObjectId = id)}
         onclose={() => (editingObjectId = null)}
         ontitle={(v) => renameObject(editingObject!.id, v)}
@@ -2463,11 +2568,12 @@
       />
     {/if}
     <!-- Bulk metadata import (Archie-3754) — the catalogue-spreadsheet door, at the EXHIBIT level because
-         one sheet describes many media items. Its trigger is in the Add media dialog; the notes CSV on-ramp stays in the inspector beside the notes it makes. -->
+         one sheet describes many items. Its trigger is in the Add media dialog; the notes CSV on-ramp stays in the inspector beside the notes it makes. -->
     {#if metadataImportOpen && MetadataImportLazy.current}
     <MetadataImportLazy.current
       open={metadataImportOpen}
-      exhibitName={vs.currentExhibit.title}
+      exhibit={vs.currentExhibit}
+      others={lib.meta.exhibits.filter((e) => e.slug !== vs.currentExhibit?.slug)}
       objects={vs.OBJECTS}
       onapply={applyMetadataImport}
       onclose={() => (metadataImportOpen = false)}
@@ -2485,8 +2591,8 @@
         slug={vs.currentSlug} title={vs.currentExhibit.title} sections={vs.currentExhibit.sections ?? []} objects={vs.OBJECTS} {noteCount}
         sectionId={vs.sectionId} onsection={(id) => { goOn(); fallbackNotice = null; vs.sectionId = id; }} store={sectionStoreOf(vs.currentSlug, libraryTurn)}
         media={{ objectId: vs.currentObjectId, ready: assets.sourceReadyFor(vs.currentSlug, vs.current), source: currentSource, small: currentSmall, canvasId: vs.canvasId, annotations: model.canvasAnnotations, marks: model.dotItems, styleOf: model.styleOfLive, nativeFetch }}
-        thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
-        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds}
+        thumbFor={itemThumb}
+        canWrite={canWriteNow} conflictedIds={model.conflictedSectionIds} onreview={(id) => { if (mayWrite()) reviewing = id; }}
         hasNotes={narrativeNotes.length > 0} onpicknote={requestNote} onrequestcite={requestCite}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
@@ -2502,7 +2608,7 @@
       <NotesPageLazy.current
         slug={vs.currentSlug} title={vs.currentExhibit.title} notes={model.exhibitNotes} ready={notesAreHere} objects={vs.OBJECTS} sectionCount={vs.currentExhibit.sections?.length ?? 0}
         readings={currentReadings} canvasIdOf={vs.canvasIdOf} look={notesLook} store={noteStore}
-        thumbFor={(o) => (o.mediaType && o.mediaType !== "image") ? "" : thumbSrc(o)}
+        thumbFor={itemThumb}
         canWrite={canWriteNow && !isTemplate(vs.currentSlug)} conflictedIds={model.conflictedNoteIds}
         onopen={(id) => { goOn(); openNote(id); }} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(vs.currentSlug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
@@ -2518,7 +2624,7 @@
       <AboutPageLazy.current
         {slug} title={vs.currentExhibit.title} summary={vs.currentExhibit.summary ?? ""} rights={rightsOf(vs.currentExhibit)} unlisted={vs.currentExhibit.unlisted ?? false}
         itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit.sections?.length ?? 0}
-        readonly={!canWriteNow || isTemplate(slug)} readonlyWhy={isTemplate(slug) ? "" : undefined}
+        readonly={!canWriteNow || isTemplate(slug)} readonlyWhy=""
         edit={exhibitEditorOf(slug, libraryTurn)} onremove={() => (deletingSlugs = [slug])}
         onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions}
         banner={isTemplate(slug) ? exampleToRead : undefined} status={exhibitActs.message ? exhibitUndo : undefined}
@@ -2541,9 +2647,9 @@
     <!-- ONE WADM form definition (ADR-0006) — never forked. The panel opens it in the row of the note. -->
     {#snippet noteForm()}
       {#if EditorParts.current}
-      <EditorParts.current.NoteEditor sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
+      <EditorParts.current.NoteEditor readonly={!canWriteNow} onrefused={() => void mayWrite(true)} sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} onreshape={inHand && !redrawn ? reshape : undefined} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}
@@ -2577,14 +2683,14 @@
           onmetadata={(metadata) => editObject(vs.currentObjectId, { metadata })}
           removeWarning={sectionsLosingItems(new Set([vs.currentObjectId]))}
           onremove={canWriteNow ? removeCurrentObject : undefined}
-          readonly={!canWriteNow}
+          readonly={!canWriteNow} readonlyWhy=""
         />
       {:else if vs.current}
         {@render loading(DetailsEditorLazy)}
       {/if}
     {/snippet}
     {#if EditorParts.current && vs.OBJECTS.length > 1}
-      <EditorParts.current.ItemColumn items={vs.OBJECTS} currentId={vs.currentObjectId} thumbFor={thumbSrc} countOf={model.noteCountOf} onopen={goToObject} onadd={() => (addMediaOpen = true)} />
+      <EditorParts.current.ItemColumn items={vs.OBJECTS} currentId={vs.currentObjectId} thumbFor={thumbSrc} countOf={model.noteCountOf} onopen={goToObject} onadd={() => { if (mayWrite()) addMediaOpen = true; }} />
     {/if}
     <main
       class:drawing={drawArmed}
@@ -2594,21 +2700,21 @@
       ondragover={(e) => { e.preventDefault(); dragOver = true; }}
       ondragleave={(e) => { if (e.target === e.currentTarget) dragOver = false; }}
     >
-      <!-- ADR-0011: no tool is in the hand until it is taken. The row stands above the picture, never over it (Archie-a9fc). -->
+      <!-- ADR-0011: no tool is in the hand until it is taken, and then it stays. The row stands above the picture, never over it (Archie-a9fc). -->
       {#if vs.current && !isAvCurrent}
         {#if EditorParts.current}
           {@const parts = EditorParts.current}
-          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={vs.creating} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
-            ontool={(tool) => (vs.creating = tool)} onwhole={createWholeObjectNote} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
+          <parts.MarkTools medium={isMapCurrent ? "map" : "image"} tool={inHand} waiting={canvasWaiting} redrawing={redrawn ? redrawnName : null} readings={currentReadings} into={rdg.active} zoom={zoomRatio}
+            ontool={takeTool} onwhole={createWholeObjectNote} onzoomin={() => canvas?.zoomIn()} onzoomout={() => canvas?.zoomOut()} onfit={() => canvas?.fitAll()} oninto={(id) => rdg.setActive(id)}>
             {#snippet history()}{@render undoControls()}{/snippet}
           </parts.MarkTools>
         {:else}
           <div class="tools-place"></div>
         {/if}
       {/if}
-      <!-- What came of an act: ABSENT when there is nothing to say, or while a tool is in the hand, because it moves
+      <!-- What came of an act: ABSENT when there is nothing to say, or while a note gets another place, because it moves
            the picture. Below the tools: above them it moved a tool between press and release, and the click was lost. -->
-      {#if !vs.creating && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || model.noteConflicts.length > 0)}
+      {#if !redrawn && ((ingestActivity && ingestActivity.kind !== "preparing") || exhibitActs.message || needsLook)}
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
           {@render exhibitUndo()}
           {#if ingestActivity?.kind === "running"}
@@ -2616,11 +2722,11 @@
           {:else if ingestActivity?.kind === "done"}
             <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />
           {/if}
-          {#if model.noteConflicts.length > 0}
+          {#if needsLook}
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
             <span class="ss-merge">
-              <span class="ss-msg">{model.noteConflicts.length} {model.noteConflicts.length === 1 ? "note needs" : "notes need"} a look.</span>
-              <button type="button" class="ss-cancel" onclick={() => (mergeReviewOpen = true)}>Review</button>
+              <span class="ss-msg">{needsLook}</span>
+              <button type="button" class="ss-cancel" onclick={() => { if (mayWrite()) reviewing = ""; }}>Review</button>
             </span>
           {/if}
         </div>
@@ -2634,7 +2740,7 @@
           <!-- AV object → temporal editor (remount on object switch so the media element reloads). -->
           {#key vs.canvasId}
             {#if AvEditorLazy.current}
-              <AvEditorLazy.current bind:this={avEditor} source={currentSource} mediaType={vs.current.mediaType}
+              <AvEditorLazy.current bind:this={avEditor} {mayWrite} source={currentSource} mediaType={vs.current.mediaType}
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} onopen={(id) => void writeNote(id)} history={undoControls} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 destination={currentReadings.length ? filingInto : undefined}
@@ -2655,16 +2761,16 @@
         {:else if vs.current}
           <div class="no-canvas">Loading…</div>
         {:else}
-          <div class="no-canvas"><p>This exhibit has no items. Drop an image here, or <button type="button" class="text-link" onclick={() => (addMediaOpen = true)}>add media</button>.</p></div>
+          <div class="no-canvas"><p>This exhibit has no items. Drop an image here, or <button type="button" class="text-link" onclick={() => { if (mayWrite()) addMediaOpen = true; }}>add media</button>.</p></div>
         {/if}
       </div>
     </main>
     <ResizeDivider side="right" label="panel" min={300} max={620} collapsible={false} bind:width={inspectorWidth} oncommit={(s) => viewPrefs.setInspectorWidth(s.width)} />
     <aside class="panel" style:--panel-w={inspectorWidth != null ? `${inspectorWidth}px` : null} aria-label="This item and its notes">
       {#if EditorParts.current}
-        <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} drawing={drawArmed} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
-          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => (readingsOpen = true)}
-          onplace={startPlacing} onunplace={cancelPlacing} ondrop={removePending} onreview={() => (mergeReviewOpen = true)}
+        <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} placingNote={redrawn !== undefined || placingPendingId !== null} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
+          name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
+          onplace={(id) => { if (mayWrite()) startPlacing(id); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
           oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} />
       {:else}
@@ -2706,6 +2812,7 @@
     library={deployLibrary}
     askName={identity === null}
     onname={setIdentity}
+    onnamelibrary={(title) => editLibrary({ title })}
     deviceFlowAvailable={dp?.deviceFlowAvailable ?? false}
     intent={p.intent}
     initialSession={initialSession}
@@ -2758,6 +2865,7 @@
 {#if vs.currentExhibit && addMediaOpen && CreateExhibitDialogLazy.current}
   <CreateExhibitDialogLazy.current
     scope={{ kind: "add-to-exhibit", slug: vs.currentSlug, title: vs.currentExhibit.title }}
+    here={vs.OBJECTS}
     oncreate={() => {}}
     takelibrary={takeLibrary}
     oncreatefromfolder={addFiles}
@@ -2795,8 +2903,8 @@
 {/if}
 <!-- GLOBAL: MergeReview (Archie-90f1) — opened by the status strip's "Review", source-agnostic over
      however sess.session got its plural heads (a merged zip today; live sync later). -->
-{#if mergeReviewOpen && MergeReviewLazy.current}
-  <MergeReviewLazy.current open={true} onclose={() => (mergeReviewOpen = false)} session={undoWire} conflicts={model.noteConflicts} onchange={resync} />
+{#if reviewing !== null && ReviewParts.current}
+  <ReviewParts.current.MergeReview cases={toReview} first={reviewing} canWrite={canWriteNow} onclose={() => (reviewing = null)} onsettled={focusUndo} status={exhibitActs.message ? exhibitUndo : undefined} />
 {/if}
 <!-- GLOBAL: the onboarding tutorial (embeds docs/learn decks from public/learn). -->
 {#if tutorialOpen && TutorialModalLazy.current}
@@ -2835,11 +2943,12 @@
   .cn-msg { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.6; color: var(--ink-canvas-primary); }
   .cn-x { background: none; border: none; cursor: pointer; padding: 6px var(--space-2); font-size: 1rem; color: var(--ink-canvas-secondary); }
   .cn-x:hover { color: var(--ink-canvas-primary); }
-  @media (max-width: 600px) { .playground-banner { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); } .playground-banner .pg-msg { flex-basis: 100%; order: 1; } .playground-banner .pg-tag { flex: 1; } }
+  @media (max-width: 600px) { .playground-banner { flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-4); } .playground-banner .pg-msg { flex-basis: 100%; order: 1; } .playground-banner .pg-tag { flex: 1; } .playground-banner.reads .pg-msg { order: 0; } }
   .pg-tag { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 400; color: var(--ink-canvas-muted); }
   .pg-msg { flex: 1; font-family: var(--font-ui); font-size: 0.95rem; line-height: 1.6; color: var(--ink-canvas-secondary); }
   .pg-keep { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: background 160ms ease; }
   .pg-keep:hover { background: var(--surface-canvas-overlay); }
+  .pg-keep.wanted { outline: 2px solid var(--accent-2); outline-offset: 2px; }
   .pg-keep:disabled { opacity: 0.6; cursor: default; box-shadow: none; }
 
   /* Where the notes of a recording go, in the player's own row. */
@@ -2900,6 +3009,6 @@
   }
   /* The keyboard is on the screen, and a note is open: the picture with its mark, and the text. The rest waits. */
   @media (max-width: 767.98px) and (max-height: 560px) {
-    .app:has(> .body :global(.wadm)) > :global(:is(header, .playground-banner)), .body:has(:global(.wadm)) :global(.mark-tools) { display: none; }
+    .app:has(> .body :global(.wadm)) > :global(:is(header, .playground-banner:not(.reads))), .body:has(:global(.wadm)) :global(.mark-tools) { display: none; }
   }
 </style>

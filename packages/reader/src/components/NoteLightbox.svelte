@@ -5,6 +5,7 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import ProseCites from "./ProseCites.svelte";
+  import Status from "@render/svelte/Status.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
   import type { NoteMediaItem } from "@render/core";
   import { useReader } from "../reader.svelte.js";
@@ -27,6 +28,7 @@
   // svelte-ignore state_referenced_locally -- initial-capture is the contract: `index` says where the
   // lightbox OPENS; prev/next own `i` from then on.
   let i = $state(index);
+  let failed = $state<string | null>(null); // the address that did not load
   const many = $derived(media.length > 1);
   const cur = $derived(media[i]);
   function prev() { if (media.length) i = (i - 1 + media.length) % media.length; }
@@ -55,17 +57,19 @@
 
       {#if !reader.resources.allows(cur.url)}
         <p>{OFFLINE_ITEM}</p>
+      {:else if failed === cur.url}
+        <div class="failed"><Status error text={`This ${cur.kind === "image" ? "image" : "recording"} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: () => (failed = null) }} /></div>
       {:else if cur.kind === "image"}
         <!-- The author's description, on the element it describes. alt="" here would assert "decorative",
              which is false for an image the author chose to embed and then wrote a caption for. -->
-        <img src={cur.url} alt={cur.alt ?? ""} />
+        <img src={cur.url} alt={cur.alt ?? ""} onerror={() => (failed = cur.url)} />
       {:else if cur.kind === "video"}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video src={cur.url} controls autoplay></video>
+        <video src={cur.url} controls autoplay onerror={() => (failed = cur.url)}></video>
       {:else}
         <div class="audio-stage">
           <span class="now">Audio</span>
-          <audio src={cur.url} controls autoplay></audio>
+          <audio src={cur.url} controls autoplay onerror={() => (failed = cur.url)}></audio>
         </div>
       {/if}
 
@@ -87,14 +91,18 @@
     width: min(92cqw, 1100px); max-height: 92cqh; box-sizing: border-box; padding: var(--space-4);
   }
   .lb-close {
-    position: absolute; top: -2px; right: -2px; z-index: 62;
-    background: none; border: none; cursor: pointer; color: var(--ink-canvas-secondary);
-    font-family: var(--font-ui); font-size: 2rem; line-height: 1;
+    /* A row of its own, on a plate of its own: seen on every ground, and never on the picture or a player. */
+    flex: none; align-self: flex-end; display: flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
+    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-size: 1.5rem; line-height: 1;
   }
-  .lb-close:hover { color: var(--ink-canvas-primary); }
+  .lb-close:hover { background: var(--surface-canvas-overlay); }
+  .lb-close:focus-visible { outline: 2px solid var(--surface-canvas-raised); outline-offset: 3px; }
 
   .lb-stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; flex: 1; }
-  .lb-stage img, .lb-stage video { max-width: 100%; max-height: 72cqh; object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
+  .lb-stage img, .lb-stage video { max-width: 100%; max-height: calc(72cqh - 60px); object-fit: contain; border-radius: var(--radius-md); background: var(--surface-canvas-raised); box-shadow: var(--shadow-lift-mid); }
+
+  .failed { width: min(40rem, 100%); border-radius: var(--radius-md); overflow: hidden; }
 
   .audio-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: min(40rem, 80cqw); }
   .audio-stage .now { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 600; color: var(--ink-canvas-secondary); opacity: 0.6; }
@@ -114,8 +122,8 @@
   .nav.next { right: var(--space-3); }
   .counter {
     position: absolute; bottom: var(--space-3); left: 50%; transform: translateX(-50%);
-    font-family: var(--font-mono, monospace); font-size: var(--text-ui-xs);
-    color: var(--ink-canvas-secondary); opacity: 0.62;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs);
+    color: var(--ink-canvas-secondary); 
     background: var(--surface-canvas-raised); padding: 3px 12px; border-radius: var(--radius-sm);
     box-shadow: var(--shadow-lift-low);
   }

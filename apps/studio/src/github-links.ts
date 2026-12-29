@@ -22,3 +22,8 @@ export function parseRepoAddress(text: string): { owner: string; repo: string } 
   const [, owner, repo] = REPO_ADDRESS.exec(text.trim()) ?? [];
   return owner && repo ? { owner, repo } : null;
 }
+
+/** Does the address show a site of Archie? It asks for the file that a publish writes last. A page of another branch can be
+ *  at the same address, so an answer alone says nothing. GitHub Pages lets any page read its files (CORS `*`). */
+export const siteAnswers = (url: string): Promise<boolean> =>
+  fetch(new URL("archie.json", url), { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);

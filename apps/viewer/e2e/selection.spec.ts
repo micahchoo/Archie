@@ -97,7 +97,7 @@ test.describe("nothing lies over the picture that the visitor did not ask for", 
     expect(Math.max(...await fills(page))).toBeLessThanOrEqual(0.1);
   });
 
-  for (const [at, width, height] of [["screenshots/o/o1", 1440, 900], ["screenshots/o/o1", 390, 844], ["screenshots", 1440, 900]] as const) {
+  for (const [at, width, height] of [["screenshots/o/o1", 1440, 900], ["screenshots", 1440, 900]] as const) {
     test(`the small map is there only while the picture is zoomed in (${at}, ${width} px)`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await goOffline(page);
@@ -113,6 +113,31 @@ test.describe("nothing lies over the picture that the visitor did not ask for", 
       }).toPass();
     });
   }
+
+  test("a phone has no small map: it would cover the marks", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await goOffline(page);
+    await openPaintedNote(page, (await aHaloNote(baseURL!)).ulid);
+    await expect(page.locator(HALO)).toHaveCount(1);
+    const mark = async () => (await boxOf(page, HALO))!.width;
+    const before = await mark();
+    await page.locator(CANVAS).first().hover();
+    await page.mouse.wheel(0, -600);
+    await expect.poll(mark, "the picture is nearer").toBeGreaterThan(before * 1.1);
+    await expect(page.locator(".navigator")).toHaveCount(0);
+  });
+
+  test("− and + bring the picture nearer and back, and − stops at the whole picture", async ({ page }) => {
+    await goOffline(page);
+    await openPainted(page, "screenshots/o/o1");
+    const zoom = page.getByText(/^Zoom [\d.]+×$/), back = page.getByRole("button", { name: "Zoom out" });
+    await expect(back).toHaveAttribute("aria-disabled", "true");
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(zoom).toHaveText("Zoom 2×");
+    await back.click();
+    await expect(zoom).toHaveText("Zoom 1×");
+    await expect(back).toHaveAttribute("aria-disabled", "true");
+  });
 });
 
 test.describe("one click in the note list opens the note", () => {
@@ -148,7 +173,7 @@ test.describe("one click in the note list opens the note", () => {
     await goOffline(page);
     await page.emulateMedia({ reducedMotion: "reduce" }); // the marks do not glow on arrival, which is 1.4 s of redrawing
     await open(page);
-    await page.getByRole("button", { name: /^Notes \d/ }).or(page.locator(".reader .notes-head")).first().click(); // in the narrative, the notes are behind their own button
+    await page.getByRole("button", { name: /^Notes( \d+)?$/ }).or(page.locator(".reader .notes-head")).first().click(); // in the narrative, the notes are behind their own button
     await page.getByRole("radio", { name: /Studio/ }).click();
   }
 

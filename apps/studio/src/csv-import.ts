@@ -183,7 +183,7 @@ export function csvRoleMapping(targets: readonly string[]): CsvColumnMapping {
 
 /** The mapper's dropdown labels for the roles (the dialog's vocabulary for the fixed dialect). */
 export const CSV_ROLE_LABELS: Record<CsvRole, string> = {
-  object: "Media item",
+  object: "Item",
   comment: "Note text",
   x: "Region x",
   y: "Region y",
@@ -193,12 +193,26 @@ export const CSV_ROLE_LABELS: Record<CsvRole, string> = {
   reading: "Reading",
 };
 
-/** The grid a mapping dialog OPENS with: every column whose header already says a dialect name is
- *  prefilled with that role (first occurrence wins), the rest blank — the same "a guessed mapping
- *  the author corrects beats empty dropdowns" reasoning as MetadataImport.pickFile. */
+/** What people call these columns in their own sheets, besides Archie's name and the words in the menu. */
+const EVERYDAY_NAMES: Partial<Record<CsvRole, readonly string[]>> = {
+  object: ["media item", "image"],
+  comment: ["note", "notes", "text", "annotation"],
+  w: ["width"],
+  h: ["height"],
+  tags: ["tag", "keywords"],
+};
+
+/** The grid a mapping dialog OPENS with: each role takes the first column with Archie's own name for it, else the first
+ *  with the words of the menu, else the first with an everyday name. A guess that the author corrects is better than an
+ *  empty menu. This is a guess for the dialog only: a sheet goes past the dialog by Archie's own names (csvHeaderConforms). */
 export function suggestRoleGrid(header: readonly string[]): string[] {
-  const mapping = csvRoleMapping(header);
-  return header.map((_, i) => CSV_ROLES.find((r) => mapping[r] === i) ?? "");
+  const names = header.map((h) => h.trim().toLowerCase());
+  const grid = header.map(() => "");
+  for (const role of CSV_ROLES) {
+    const at = [role, CSV_ROLE_LABELS[role].toLowerCase(), ...(EVERYDAY_NAMES[role] ?? [])].map((n) => names.indexOf(n)).find((n) => n >= 0);
+    if (at !== undefined && grid[at] === "") grid[at] = role;
+  }
+  return grid;
 }
 
 /** The REQUIRED roles still unresolvable by this grid — the Import button's gate. A role is
@@ -267,7 +281,7 @@ export function planCsvImport(text: string, ctx: CsvImportContext, mapping?: Csv
 
     const objRaw = cell("object");
     const objectId = objRaw === "" ? ctx.currentObjectId : (byId.get(objRaw.toLowerCase()) ?? byLabel.get(objRaw.toLowerCase()));
-    if (!objectId) { skipped.push({ row: r + 1, reason: `no media item named "${objRaw}"` }); continue; }
+    if (!objectId) { skipped.push({ row: r + 1, reason: `no item named "${objRaw}"` }); continue; }
     if (avIds.has(objectId)) { skipped.push({ row: r + 1, reason: "Audio and video can't take a region — skipped." }); continue; }
 
     const comment = cell("comment");

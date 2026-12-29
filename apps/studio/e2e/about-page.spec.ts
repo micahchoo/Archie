@@ -211,7 +211,7 @@ test("on a phone the header is one row and the form fits", async ({ page }) => {
   await keepExample(page, "about");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  expect((await box("Title")(page).boundingBox())!.y).toBeLessThan(844 / 4);
+  await expect.poll(async () => (await box("Title")(page).boundingBox())!.y).toBeLessThan(844 / 4); // the header changes a moment after the window
 });
 
 test("Delete is the last thing on the page, at every width", async ({ page }) => {

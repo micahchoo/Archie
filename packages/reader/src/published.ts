@@ -15,9 +15,11 @@ import {
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor, placeInLibrary,
-  type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
+  asSearchFile, SEARCH_FILE, type SearchFile,
+  type ArchieMarker, type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
+import { lesser, type LibraryWords } from "./library-search.js";
 
 /** Copies that Archie made before 2026-12-29 lead to this address from every link in their texts, wherever the copy is.
  *  Not from archie.config.json: that says where Archie is now, and those copies keep the old address when it moves. */
@@ -157,6 +159,13 @@ export function bootErrorMessage(mode: Exclude<ViewerMode, "portable">): string 
   }
 }
 
+/** The same words for a library that a page chose, from the error of opening it, or from that error's cause. A fetch
+ *  that got no answer throws a TypeError, or a DOMException when it waited too long. */
+export function libraryFailure(e: unknown): string {
+  const cause = e instanceof Error && e.cause !== undefined ? e.cause : e;
+  return bootErrorMessage(cause instanceof TypeError || cause instanceof DOMException ? "offline" : "broken");
+}
+
 /**
  * Merge the live (working-store) gallery over the hosted one — live wins on a slug collision (the
  * author's working copy fronts its published snapshot), and the live library's identity (the
@@ -219,6 +228,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     justOpened = null;
     if (next === PUBLISHED) return;
     PUBLISHED = next;
+    siteOpened = false;
     hostedCache.clear();
     hostedGeneration = null;
   }
@@ -334,6 +344,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
 
   const livePictures: PictureUrls = new Map();
 
+  let siteOpened = false; // there is a published library at this address
   let liveSlugs: ReadonlySet<string> = new Set();
   let liveRevoke: (() => void) | null = null;
   let liveSeq = 0; // mirrors portableSeq — guards the live-source revoke handle against the same load race
@@ -510,6 +521,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
       await checkMarker();
       try {
         hosted = await hostedSource().get<ExhibitsJson>("exhibits.json");
+        siteOpened = true;
       } catch (e) {
         hostedErr = e; // only fatal when there's no live source to carry the hall
       }
@@ -543,6 +555,30 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     } catch {
       return null; // fetch reject / corrupt JSON → degrade: no wall, cards only
     }
+  }
+
+  /** The words of all exhibits, items and notes (ADR-0030). Only for a search: a large library has about 1 MB of them. */
+  async function loadWords(): Promise<LibraryWords> {
+    const none = { items: [], exhibits: [] };
+    const read = async (from: JsonSource): Promise<LibraryWords> => {
+      try {
+        // A file of another shape is a person's own that was there first, so it says nothing about this library.
+        const file = asSearchFile(await from.getOptional<SearchFile>(SEARCH_FILE));
+        return file ? { items: file.items, exhibits: file.exhibits ?? [], state: file.exhibits ? "whole" : "items" } : { ...none, state: "absent" };
+      } catch {
+        return { ...none, state: "failed" };
+      }
+    };
+    if (portableFs) return read(fsJsonSource(portableFs));
+    const hosted: LibraryWords = PUBLISHED ? await read(hostedSource()) : { ...none, state: "absent" };
+    if (!liveFs) return hosted;
+    const slugs = liveSlugs, live = await read(fsJsonSource(liveFs));
+    return {
+      items: [...live.items, ...hosted.items.filter((i) => !slugs.has(i.exhibitSlug))],
+      exhibits: [...live.exhibits, ...hosted.exhibits.filter((e) => !slugs.has(e.slug))],
+      // Without a site there is only this browser, and it has all its words.
+      state: hosted.state === "absent" && !siteOpened ? live.state : lesser(live.state, hosted.state),
+    };
   }
 
   // Hosted exhibits come from an IMMUTABLE published tree (it changes only on republish → a full page
@@ -621,11 +657,13 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   // tree-open validation's exhibits.json — so wrapping at this one seam covers every reader. (The only
   // raw `httpSource` read left is the gate's own `archie.json` marker read, which must not migrate.)
   let hostedSchemaFrom: number | null = null;
+  let hostedPublishedAt: string | undefined;
   function hostedSource(): JsonSource {
     return hostedSchemaFrom === null ? httpSource : migratingJsonSource(httpSource, hostedSchemaFrom);
   }
   /** Remember what the gate found, so reads after it migrate. Absent/malformed marker → no migration. */
-  function rememberHostedSchema(marker: { version?: number } | null): void {
+  function rememberHostedSchema(marker: Partial<ArchieMarker> | null): void {
+    hostedPublishedAt = typeof marker?.publishedAt === "string" ? marker.publishedAt : undefined;
     hostedSchemaFrom = typeof marker?.version === "number" && Number.isFinite(marker.version) ? marker.version : null;
   }
 
@@ -684,7 +722,8 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     // Served from the session cache on revisit (the published tree is immutable until a reload).
     const cached = hostedCache.get(slug);
     if (cached) return cached;
-    const exhibit = await readExhibitTree(learnBase(hostedSource()), slug, hostedRebase); // Archie-5c8d
+    const read = await readExhibitTree(learnBase(hostedSource()), slug, hostedRebase); // Archie-5c8d
+    const exhibit = hostedPublishedAt === undefined ? read : { ...read, publishedAt: hostedPublishedAt };
     hostedCache.set(slug, exhibit);
     return exhibit;
   }
@@ -697,7 +736,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
     /** `#/{slug}…` for a link in a text that leads to a place in this library, else null. `viewer`: the page of this reader. */
     placeOf: (href: string, slugs: ReadonlySet<string>, viewer?: string): string | null =>
       placeInLibrary(href, slugs, [OLD_COPIES_VIEWER, PUBLISHED, ...(home ? [home.base] : []), ...publishedAt, ...(viewer ? [viewer] : [])]),
-    loadGallery, loadImageIndex, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
+    loadGallery, loadImageIndex, loadWords, loadPublishedExhibit, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, openLibraryFs,
     closePortableLibrary, isPortable, initLiveSource, isLiveSlug, openExhibitWasReplaced, publishedAssetUrl,
     /** The reader leaves the page: give back every picture URL. */
     /** Stop what is on its way. The next request starts anew. */

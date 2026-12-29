@@ -9,7 +9,7 @@
   import type { Reading } from "@render/core";
   import NotesInto from "./NotesInto.svelte";
 
-  let { medium, tool, waiting, redrawing, readings, into, zoom, history, ontool, onwhole, onfit, oninto }: {
+  let { medium, tool, waiting, redrawing, readings, into, zoom, history, ontool, onwhole, onzoomin, onzoomout, onfit, oninto }: {
     medium: "image" | "map";
     /** The tool in the author's hand. Null: a press on the picture chooses a note. */
     tool: DrawTool | null;
@@ -25,35 +25,42 @@
     history: Snippet;
     ontool: (tool: DrawTool | null) => void;
     onwhole: () => void;
+    onzoomin: () => void;
+    onzoomout: () => void;
     /** Show the whole picture again. */
     onfit: () => void;
     oninto: (reading: string) => void;
   } = $props();
 
-  /** A reading is named here too: the menu that names it gives its place to these words. */
-  const inReading = $derived.by(() => { const r = readings.find((r) => r.id === into); return r ? ` in “${r.name}”` : ""; });
   const TOOLS = [["rectangle", "Box", icon.square], ["polygon", "Outline", icon.pentagon]] as const;
 </script>
 
-<div class="mark-tools">
+<div class="mark-tools" class:outlining={tool === "polygon" && redrawing === null} class:waiting={tool !== null && waiting}>
   <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
   {#each TOOLS as [id, name, sign] (id)}
     <button type="button" class="tool" aria-pressed={tool === id} onclick={() => ontool(tool === id ? null : id)}
-      title={id === "rectangle" ? `Draw a box on the ${medium}` : `Trace an outline on the ${medium}`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
+      title={tool === id ? "Put it away (Esc)" : id === "rectangle" ? `Draw boxes on the ${medium} (B)` : `Trace outlines on the ${medium} (O)`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
   {/each}
-  {#if tool}
+  {#snippet say()}
     <span class="say" role="status">{#if waiting}Wait for the {medium}…
-      {:else if tool === "rectangle"}Draw a box on the {medium} for {redrawing === null ? `your new note${inReading}` : `“${redrawing}”`}.
-      {:else}{outlineByDragging() ? "Drag from corner to corner. To finish, end on the first one" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? (inReading && ` The note goes${inReading.replace(" in", " to")}.`) : ` For “${redrawing}”.`}{/if}</span>
+      {:else if tool === "rectangle"}{redrawing === null ? `Draw a box on the ${medium} for each note. Esc to stop.` : `Draw a box on the ${medium} for “${redrawing}”.`}
+      {:else if tool}{outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}{/if}</span>
+  {/snippet}
+  {#if tool && redrawing !== null}
+    {@render say()}
     <button type="button" class="cancel" onclick={() => ontool(null)}>Cancel <kbd>Esc</kbd></button>
   {:else}
-    <button type="button" class="tool" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>
+    <!-- The tool stays in the hand from note to note, so all that is needed between two notes stays too. -->
+    <button type="button" class="tool whole" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>
     {#if readings.length > 0}
       <NotesInto {readings} {into} {oninto} />
     {/if}
+    {#if tool}{@render say()}{/if}
     <span class="rest">
       {@render history()}
       <span class="zoom" aria-live="polite">Zoom {formatZoomRatio(zoom)}</span>
+      <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" title="Zoom out">−</button>
+      <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" title="Zoom in">+</button>
       <button type="button" disabled={Math.abs(zoom - 1) < 0.05} onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
     </span>
   {/if}
@@ -61,27 +68,29 @@
 
 <style>
   .mark-tools {
-    container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
+    user-select: none; container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
     background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-primary);
   }
   .lead { flex: none; margin-right: var(--space-1); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   button { flex: none; min-height: 32px; padding: 0 var(--space-2); font: inherit; white-space: nowrap; color: inherit; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; }
   button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
-  button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  button:disabled { opacity: 0.32; cursor: default; }
   .tool { font-weight: 600; }
   /* In the hand. The darker amber carries the light text at AA. */
   .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); }
-  .say { flex: 0 1 auto; min-width: 0; margin-left: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .outlining :is(.whole, .zoom) { display: none; } /* how an outline ends takes more words */
+  .say { flex: 0 1 auto; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cancel { border-color: var(--border-canvas-emphasis); }
   kbd { margin-left: var(--space-1); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-canvas-secondary); }
   .rest { flex: none; display: flex; align-items: center; margin-left: auto; }
-  .zoom { margin-left: var(--space-2); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
+  .step { min-width: 32px; padding: 0; font-size: 1.15rem; line-height: 1; }
+  .zoom { margin-inline: var(--space-2) var(--space-1); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* The container is the row itself, so its children answer. What gives way first is what the picture shows anyway. */
-  @container mark-tools (max-width: 44rem) { .zoom, .sign { display: none; } }
+  @container mark-tools (max-width: 44rem) { .zoom, .sign, .mark-tools:not(.outlining, .waiting) > .say:not(:has(~ .cancel)) { display: none; } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
   @container mark-tools (max-width: 34rem) {
     .lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .cancel { margin-left: auto; }
+    :is(.outlining, .waiting) > :is(.whole, .rest, :global(.into)) { display: none; } /* these words matter more */
+    .mark-tools:has(> :global(.into)) .step { display: none; } /* a phone has no room for both, and its fingers zoom */
     .mark-tools > button { padding-inline: 6px; }
     .say { font-size: var(--text-ui-sm); }
   }

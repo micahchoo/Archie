@@ -29,8 +29,10 @@ interface Mirror {
   // that name can be somebody else's. So they stay apart from `removals` until a write has ended well.
   owed: Removal[];
   marker: string | null; // the folder's `archie.json` after our last write
+  silent: boolean; // it was asked for its names and has not answered yet: an import must not wait at each exhibit
 }
-const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removals: [], owed: [], marker: null });
+const newMirror = (fs: Filesystem | null): Mirror => ({ fs, receipt: null, reassets: new Set(), removals: [], owed: [], marker: null, silent: false });
+const FOLDER_ANSWERS_MS = 1_500;
 
 /** Why autosave to the bound folder has stopped, until a click repairs it. `unreachable`: the browser gives no
  *  access without one. `changed`: the folder may hold work that this library does not. */
@@ -78,6 +80,7 @@ export function createBindingStore(deps: BindingDeps) {
 
   let mirror = newMirror(null);
   let edited = 0; // counts edits, so that a write can tell whether one came in after it read the library
+  let readAt = 0; // that count for the last write
   let autosaving = false;
 
   /** What to show when Archie REFUSED the library (a newer version saved it, or it is empty), or null. */
@@ -197,7 +200,7 @@ export function createBindingStore(deps: BindingDeps) {
       const asWeLeftIt = onDisk !== null && onDisk === s.binding.mirrorToken && m.marker !== null && m.marker === await readFolderMarker(fs);
       if (!asWeLeftIt) m.owed = [];
     }
-    const at = edited;
+    const at = readAt = edited;
     const { reassets } = m, removals = [...m.owed, ...m.removals];
     m.reassets = new Set(); // edits during the write collect here
     const removedExhibits = removals.flatMap((r) => (r.objId === undefined ? r.slug : []));
@@ -241,16 +244,17 @@ export function createBindingStore(deps: BindingDeps) {
   async function autosave(): Promise<void> {
     if (s.binding.kind !== "folder" || s.binding.saved || s.stopped === "changed" || autosaving || s.running > 0 || !mayPersist()) return;
     autosaving = true;
-    let wrote = false;
+    let again = false;
     try {
       const fs = await reachFolder(false);
-      if (fs) wrote = await writeBound(fs, { by: "autosave" });
+      // A write that left an exhibit out was a good one for the rest, so it counts when there is an edit after it.
+      if (fs) again = await writeBound(fs, { by: "autosave" }) || edited !== readAt;
     } catch { /* already shown */ }
     finally {
       autosaving = false;
-      // Edits during the write could not start one of their own. Only after a good write: a failing folder
-      // must not be tried in a loop.
-      if (wrote) void autosave();
+      // Edits during the write could not start one of their own. Not after a failure: a failing folder must not be
+      // tried in a loop.
+      if (again) void autosave();
     }
   }
 
@@ -264,15 +268,20 @@ export function createBindingStore(deps: BindingDeps) {
   }
   function remove(r: Removal) { touch(); mirror.removals.push(r); keepRemovals(); }
 
-  /** Has the bound folder something with this name? A new exhibit takes another one then, because that can be the
-   *  person's own. Without access to the folder nobody knows, and the write itself looks again. */
-  async function hasFolderEntry(name: string): Promise<boolean> {
-    if (s.binding.kind !== "folder" || !mirror.fs) return false;
-    const same = (a: string) => a.normalize("NFC").toLowerCase();
-    try {
-      for await (const e of (await mirror.fs.root()).entries()) if (same(e.name) === same(name)) return true;
-    } catch { /* the write says what is wrong */ }
-    return false;
+  /** Has the bound folder something with a name? A new exhibit takes another one then, because that can be the
+   *  person's own. When the browser gives no access without a click, or the folder does not answer soon, nobody knows:
+   *  a new exhibit does not wait for a disk, and the write itself looks again and leaves the folder alone. */
+  async function namesInFolder(): Promise<(name: string) => boolean> {
+    const m = mirror, names = new Set<string>(), same = (a: string) => a.normalize("NFC").toLowerCase();
+    if (s.binding.kind === "folder" && !m.silent) {
+      let late: ReturnType<typeof setTimeout> | undefined;
+      const looked = (async () => {
+        const fs = await reachFolder(false);
+        if (fs) for await (const e of (await fs.root()).entries()) names.add(same(e.name));
+      })().catch(() => {}).finally(() => { clearTimeout(late); m.silent = false; });
+      await Promise.race([looked, new Promise<void>((done) => { late = setTimeout(() => { m.silent = true; done(); }, FOLDER_ANSWERS_MS); })]);
+    }
+    return (name) => names.has(same(name));
   }
 
   /** Tell the person that opening `name` failed, and why. A tab that lost the writer role has its own words. */
@@ -476,6 +485,7 @@ export function createBindingStore(deps: BindingDeps) {
     closeProject: detach,
 
     autosaveToFolder: autosave,
+    namesInFolder,
 
     // — incremental dirty-set seams (spike-0002): the studio mutation sites tag what changed; the next folder
     //   write drains it. Each is also an edit. A slug in `reassets` reruns the expensive asset-copy + DZI-tiling
@@ -489,7 +499,6 @@ export function createBindingStore(deps: BindingDeps) {
     /** An object added / an asset changed — also rerun that exhibit's asset-copy + tiling byte passes. */
     markAssetsDirty(slug: string) { touch(); keepExhibit(slug); mirror.reassets.add(slug); },
     /** An object removed — rewrite the exhibit's manifest AND prune the object's orphaned tree files. */
-    hasFolderEntry,
     markObjectRemoved(slug: string, objId: string, assetName?: string, originalName?: string) {
       remove({ slug, objId, ...(assetName !== undefined ? { assetName } : {}), ...(originalName !== undefined ? { originalName } : {}) });
     },

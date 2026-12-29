@@ -5,18 +5,15 @@
  * @variants search, browse
  * @constraint scrimmed surface via shared modality helper — scrim-click + Esc + focus trap/return; list-navigation keys (↑↓/↵) stay local
  */
-  // ⌘K — the "catalog drawer" for intra-Library linking. While writing a
-  // note, the curator CITES another note/exhibit in the same Library: this picker finds the target by
-  // its text and the parent (App.svelte) splices an `archie:` ref into the Comment at the cursor.
-  //
-  // Deliberately NOT a dark IDE command bar (the default to reject): it is warm paper — it belongs to
-  // the note-writing surface — and each candidate is a catalog card in the exact idiom of the sidebar
-  // note cards (forest-green active border = the "link affordance" accent, system.md §19). Presentation
-  // only: the parent builds the entries (incl. the encoded `archie:` ref) and performs the insertion.
+  // ⌘K: find a note, an item or an exhibit of this library, to link to it or to start a section from it. App builds
+  // the entries, with the `archie:` ref in each, and does what comes of the choice.
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
+  import DialogHead from "./DialogHead.svelte";
+  import GalleryThumb from "./GalleryThumb.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
-  import { foldForSearch, searchIn } from "@render/core";
-  import type { CmdEntry } from "./cmdk-entry.js";
+  import { entrySearch, type CmdEntry } from "./cmdk-entry.js";
 
   let {
     entries,
@@ -31,194 +28,145 @@
     onclose: () => void;
   } = $props();
 
+  const MOST = 200; // a library can have ten thousand, and nobody scrolls through those
+
   const cites = $derived(purpose === "cite");
-  const noMatch = $derived(cites ? "No notes, objects, or exhibits match — refine the text, or write the link by hand." : "No note matches.");
+  const noMatch = $derived(cites ? "No note, item or exhibit matches." : "No note matches.");
   let query = $state("");
   let active = $state(0);
-  let view = $state<"search" | "browse">("search"); // Search = text list · Browse = thumbnail tiles (one picker, two views)
+  let view = $state<"search" | "browse">("search"); // the same targets, as a list or as pictures
 
-  const texts = $derived(entries.map((e) => foldForSearch(`${e.text ?? e.label} ${e.exhibitTitle} ${e.exhibitSlug}`))); // once, and not at each key
-  const search = $derived(searchIn(texts, query));
-  const filtered = $derived(query.trim() ? entries.filter((_, i) => search.finds(texts[i]!)) : entries);
+  const look = $derived(entrySearch(entries));
+  const result = $derived(look(query));
+  const shown = $derived(result.found.slice(0, MOST));
+  /** What it is, and where. A list of notes to start from is all of one exhibit. */
+  const about = (e: CmdEntry) => (e.kind === "exhibit" || !cites ? e.what : `${e.what} · ${e.here ? "this exhibit" : e.exhibitTitle}`);
 
-  // Keep `active` in range as the filter narrows. (Initial focus is the modality helper's job —
-  // `use:scrimmed` focuses the search input, the first focusable in the panel.)
-  $effect(() => { if (active >= filtered.length) active = Math.max(0, filtered.length - 1); });
+  let listEl = $state<HTMLElement | null>(null);
+  $effect(() => { void query; active = 0; });
+  function move(to: number) {
+    active = Math.max(0, Math.min(shown.length - 1, to));
+    listEl?.children[active]?.scrollIntoView({ block: "nearest" });
+  }
 
   // List navigation only — Esc/scrim-click/focus-trap are the shared helper's (Esc arrives via App's
   // global keydown → modality.handleEsc, so it works whether or not focus is in this input).
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, filtered.length - 1); return; }
-    if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); return; }
-    if (e.key === "Enter") { e.preventDefault(); const sel = filtered[active]; if (sel) onpick(sel); }
+    if (e.key === "ArrowDown") { e.preventDefault(); move(active + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(active - 1); }
+    else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const at = shown[active]; if (at) onpick(at); }
   }
 </script>
 
-<!-- Soft warm scrim over the gallery ground; the drawer itself is warm paper. Click-away closes. -->
-<div class="scrim" role="presentation" onclick={() => modality.dismiss()}>
-  <div class="drawer" role="dialog" aria-modal="true" aria-label={cites ? "Cite a note or exhibit" : "Start a section from a note"} tabindex="-1"
+{#snippet picture(e: CmdEntry)}
+  {@const media = e.picture?.mediaType}
+  <span class="picture" class:sound={media === "sound"} aria-hidden="true">
+    <!-- A film has the picture that was made of it. The player's sign says that it is one. -->
+    {#if e.picture && media !== "sound"}{#key e.id}<GalleryThumb slug={e.exhibitSlug} source={e.picture.source} tileSource={e.picture.tileSource} />{/key}{/if}
+    {#if media === "sound" || media === "video"}<span class="media"><Icon of={media === "video" ? icon.play : icon.music} /></span>{/if}
+  </span>
+{/snippet}
+
+<div class="veil" role="presentation" onclick={() => modality.dismiss()}>
+  <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="cmdk-title" tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
-    <div class="search">
-      <span class="seal" aria-hidden="true">¶</span>
+    <DialogHead id="cmdk-title" title={cites ? "Cite a note or exhibit" : "Start a section from a note"} {onclose} />
+    <p class="lead">{cites ? "It becomes a link in your text. Items can be cited too." : "The new section shows the note's place and starts with its text. The note stays."}</p>
+
+    <label class="search">
+      <Icon of={icon.search} />
+      <!-- svelte-ignore a11y_autofocus (what a person came for; the × is before it) -->
       <input
+        autofocus
         data-scratch
         bind:value={query}
         onkeydown={onKeydown}
         type="text"
-        placeholder={cites ? "Search for a note or exhibit to link to…" : "Search your notes…"}
+        role="combobox" aria-expanded="true" aria-controls="cmdk-results" aria-activedescendant={view === "search" && shown[active] ? `cmdk-${active}` : undefined}
+        aria-label={cites ? "Search for a note, item or exhibit" : "Search your notes"}
+        placeholder={cites ? "Search for a note, item or exhibit" : "Search your notes"}
         spellcheck="false"
+        autocomplete="off"
       />
-      <kbd>esc</kbd>
+    </label>
+    <div class="views" role="tablist" aria-label="Find it by">
+      <button type="button" role="tab" class:on={view === "search"} aria-selected={view === "search"} onclick={() => (view = "search")}>List</button>
+      <button type="button" role="tab" class:on={view === "browse"} aria-selected={view === "browse"} onclick={() => (view = "browse")}>Pictures</button>
     </div>
 
-    <p class="lead">{cites ? "Links to a note, object, or exhibit become clickable when you publish." : "The new section shows the note's place and starts with its text. The note stays."}</p>
-
-    <!-- One picker, two views: Search finds by text, Browse finds by image. -->
-    <div class="views" role="tablist" aria-label="Find a target by">
-      <button type="button" role="tab" class:on={view === "search"} aria-selected={view === "search"} onclick={() => (view = "search")}><span aria-hidden="true">¶</span> Search</button>
-      <button type="button" role="tab" class:on={view === "browse"} aria-selected={view === "browse"} onclick={() => (view = "browse")}><span aria-hidden="true">▦</span> Browse</button>
-    </div>
-
-    <div class="close"><CloseMatches {search} {query} /></div>
-    {#if view === "search"}
-      <ul class="results">
-        {#if filtered.length === 0}
-          <li class="empty">{noMatch}</li>
-        {:else}
-          {#each filtered as e, i (e.id)}
-            <li>
-              <button
-                class:active={i === active}
-                onmouseenter={() => (active = i)}
-                onclick={() => onpick(e)}
-              >
-                <span class="kind" class:exhibit={e.kind === "exhibit"}>{e.kind}</span>
-                <span class="label">{e.label}</span>
-                <span class="where">{e.exhibitTitle}</span>
-              </button>
-            </li>
-          {/each}
-        {/if}
-      </ul>
-    {:else if filtered.length === 0}
+    <div class="close"><CloseMatches search={result.search} {query} /></div>
+    {#if shown.length === 0}
       <p class="empty">{noMatch}</p>
     {:else}
-      <!-- Browse = eyes-first tiles. Thumbs resolve for
-           the current exhibit; cross-exhibit targets show a labelled placeholder tile. -->
-      <div class="browse">
-        {#each filtered as e (e.id)}
-          <button type="button" class="tile" onclick={() => onpick(e)} title={`${e.kind} · ${e.label} — ${e.exhibitTitle}`}>
-            <span class="tile-thumb" class:empty={!e.thumb} style={e.thumb ? `background-image:url(${e.thumb})` : ""} aria-hidden="true"><span class="tile-kind">{e.kind}</span></span>
-            <span class="tile-label">{e.label}</span>
-          </button>
-        {/each}
+      <div class="scroll">
+        {#if view === "search"}
+          <div class="results" id="cmdk-results" role="listbox" aria-label="Results" bind:this={listEl}>
+            {#each shown as e, i (e.id)}
+              <button type="button" role="option" id={`cmdk-${i}`} aria-selected={i === active} class:active={i === active} tabindex="-1" onmousemove={() => (active = i)} onclick={() => onpick(e)}>
+                {@render picture(e)}
+                <span class="words"><bdi class="label">{e.label}</bdi><span class="about">{about(e)}</span></span>
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <div class="browse" id="cmdk-results">
+            {#each shown as e (e.id)}
+              <button type="button" class="tile" onclick={() => onpick(e)}>
+                {@render picture(e)}
+                <bdi class="label">{e.label}</bdi><span class="about">{about(e)}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+        {#if result.found.length > MOST}<p class="more">These are the first {MOST} of {result.found.length.toLocaleString()}. Type a word to find the others.</p>{/if}
       </div>
     {/if}
-
-    <p class="hint"><kbd>↑↓</kbd> move · <kbd>↵</kbd> {cites ? "insert link · it points to the target once you publish" : "start the section"}</p>
   </div>
 </div>
 
 <style>
-  /* The catalog drawer floats over the gallery ground on warm paper — part of writing the note,
-     not a foreign command bar. A quiet accent-muted tint marks the active row (no loud fill). */
-  .scrim {
+  .veil {
     position: fixed; inset: 0; z-index: 60;
     display: flex; justify-content: center; align-items: flex-start;
-    padding-top: 12vh;
-    background: rgba(59, 49, 56, 0.42); /* warm charcoal haze, soft veil */
+    padding-top: 10vh; background: var(--scrim-dim);
   }
   .drawer {
-    width: min(560px, 92vw); max-height: 70vh; display: flex; flex-direction: column;
-    background: var(--surface-canvas-raised); color: var(--ink-paper-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lift-mid); /* soft warm lift, no hard offset */
-    overflow: hidden;
+    width: min(600px, 100vw - 2 * var(--space-4)); max-height: 78dvh; box-sizing: border-box; display: flex; flex-direction: column;
+    padding: var(--space-4) var(--space-5) 0; overflow: hidden;
+    background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-family: var(--font-ui);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-lift-mid);
   }
+  .drawer:focus-visible { outline: none; }
+  .lead { margin: 0 0 var(--space-3); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-secondary); }
 
-  /* Search row — the manuscript margin where you note a reference */
-  .search { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-canvas); }
-  .search .seal { font-family: var(--font-ui); font-weight: 400; font-size: var(--text-lede); color: var(--accent); }
-  .search input {
-    flex: 1; border: none; background: none; outline: none;
-    font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary);
-  }
-  .search input::placeholder { color: var(--ink-paper-muted); }
+  .search { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-3); background: var(--surface-canvas-raised); border: 1px solid var(--border-control); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); }
+  .search:focus-within { outline: 2px solid var(--accent-2); outline-offset: -1px; }
+  .search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font: inherit; font-size: var(--text-note); color: var(--ink-canvas-primary); }
+  .search input::placeholder { color: var(--ink-canvas-secondary); }
 
-  /* Orienting lead — what Cite does + its outcome, promoted from the easily-missed footer hint so a
-     first-time curator knows what picking a row will produce before they commit. */
-  .lead { margin: 0; padding: var(--space-3) var(--space-5) 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
+  .views { flex: none; display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
+  .views button { min-height: 28px; padding: 0 var(--space-2); background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; font: inherit; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); cursor: pointer; }
+  .views button.on { color: var(--ink-canvas-primary); border-bottom-color: var(--accent); }
 
-  kbd {
-    font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary);
-    background: var(--surface-paper-hover); border-radius: var(--radius-sm);
-    padding: 1px var(--space-2);
-  }
+  .close { flex: none; color: var(--ink-canvas-secondary); }
+  .scroll { min-height: 0; margin: 0 calc(-1 * var(--space-5)); padding: 0 var(--space-3) var(--space-3); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--border-canvas); }
+  .results { padding-top: var(--space-2); scroll-padding: var(--space-2); }
+  .results button { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; padding: var(--space-1) var(--space-2); text-align: left; font: inherit; color: inherit; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; }
+  .results button.active { background: var(--accent-muted); }
+  .results .picture { width: 56px; }
+  .words { flex: 1; min-width: 0; }
+  .label { display: block; font-size: var(--text-note); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .about { display: block; font-size: var(--text-ui-sm); line-height: 1.35; color: var(--ink-canvas-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Results — catalog cards, the sidebar note-card idiom */
-  .close { position: relative; padding: 0 var(--space-5); color: var(--ink-paper-secondary); }
-  .results { list-style: none; margin: 0; padding: var(--space-2); overflow-y: auto; }
-  .results button {
-    display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: var(--space-3);
-    width: 100%; text-align: left; cursor: pointer;
-    padding: var(--space-2) var(--space-3); margin-bottom: 2px;
-    background: transparent; color: var(--ink-paper-primary);
-    border: none; border-left: 2px solid transparent; border-radius: var(--radius-sm);
-    transition: background 140ms ease, border-color 140ms ease;
-  }
-  .results button.active { background: var(--accent-muted); border-left-color: var(--accent); }
-  .kind {
-    font-family: var(--font-mono); font-size: var(--text-ui-xs);
-    color: var(--accent); opacity: 0.62;
-  }
-  .kind.exhibit { color: var(--ink-paper-secondary); }
-  .label {
-    font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.3;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .where { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted); white-space: nowrap; }
-  .empty { padding: var(--space-5); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-secondary); }
+  .picture { position: relative; flex: none; display: block; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); background: var(--surface-canvas-overlay); overflow: hidden; }
+  .media { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--surface-canvas-raised); color: var(--accent-2-paper); }
+  .sound .media { background: none; font-size: 1.2em; }
 
-  /* View tabs — Search vs Browse, the two doors of the one picker (quiet, paper idiom). */
-  .views { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-5) 0; }
-  .views button {
-    background: none; border: none; cursor: pointer; padding: var(--space-1) var(--space-2);
-    font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted);
-    border-bottom: 2px solid transparent; transition: color 140ms ease, border-color 140ms ease;
-  }
-  .views button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .browse { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--space-3); padding: var(--space-3) var(--space-2) 0; }
+  .tile { min-width: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; }
+  .tile .label { margin-top: var(--space-1); font-size: var(--text-ui-sm); }
+  .tile:hover { background: var(--surface-canvas-overlay); }
 
-  /* Browse — eyes-first tiles. */
-  .browse {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3);
-    padding: var(--space-3); overflow-y: auto;
-  }
-  .tile {
-    display: flex; flex-direction: column; gap: var(--space-1); text-align: left; cursor: pointer;
-    /* Resting border, not transparent: the tile announced itself only on hover. */
-    background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); padding: var(--space-1);
-    transition: border-color 140ms ease, background 140ms ease;
-  }
-  .tile:hover { border-color: var(--accent); background: var(--accent-muted); }
-  .tile-thumb {
-    position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-sm);
-    background-color: var(--surface-canvas); background-size: cover; background-position: center;
-    display: flex; align-items: flex-end;
-  }
-  .tile-thumb.empty { background-color: var(--surface-paper-hover); }
-  .tile-kind {
-    font-family: var(--font-mono); font-size: var(--text-ui-xs);
-    color: var(--accent); opacity: 0.7; padding: 2px 5px;
-  }
-  .tile-label {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.25; color: var(--ink-paper-primary);
-    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
-  }
-
-  .hint {
-    margin: 0; padding: var(--space-2) var(--space-5) var(--space-3);
-    border-top: 1px solid var(--border-canvas);
-    font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-muted);
-  }
-  .hint kbd { margin: 0 1px; }
+  .empty, .more { margin: 0; padding: var(--space-4) var(--space-2); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
+  @media (max-width: 600px) { .veil { padding-top: var(--space-4); } .drawer { max-height: calc(100dvh - 2 * var(--space-4)); padding-inline: var(--space-4); } }
 </style>

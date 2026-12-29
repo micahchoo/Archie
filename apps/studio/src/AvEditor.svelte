@@ -15,7 +15,7 @@
   import type { Snippet } from "svelte";
   import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, parseMediaFragment, type Box, type W3CAnnotation, type TimeRange } from "@render/core";
   import AvTimeline from "./AvTimeline.svelte";
-  import { matches, typingInField } from "./shortcuts.js";
+  import { inWord, matches, typingInField } from "./shortcuts.js";
   import { modality } from "./modality.svelte";
   import { isTauri, fetchRemoteAsBlobUrl } from "./tauri-fs.js";
   import { readPeaks, savePeaks } from "./store.js";
@@ -40,6 +40,7 @@
     section = null,
     destination,
     purpose = "notes",
+    mayWrite = () => true,
   }: {
     source: string;
     mediaType?: "image" | "sound" | "video";
@@ -74,6 +75,8 @@
     destination?: Snippet | undefined;
     /** What a mark on the recording makes: a note, or the moment that a section shows. "play" makes nothing. */
     purpose?: "notes" | "moment" | "play";
+    /** Asked before a mark is made. No: the tab can only read, and has said so. `typing`: a key asks. */
+    mayWrite?: (typing?: boolean) => boolean;
   } = $props();
   const marking = $derived(purpose !== "play");
 
@@ -134,10 +137,10 @@
   const isRange = (r: { start: number; end: number } | null) => r !== null && r.end - r.start >= 0.1; // else it is a moment
   const marked = $derived(stretchTo(currentTime));
   // Plain-language label for the create button — states exactly what the note will cover, no "playhead"/"5s"/"in"
-  // jargon. "0:12 → 0:42" (a span you marked) or "at 0:42" (a moment here); "box · " prefix when a video region is set.
+  // jargon. "0:12 → 0:42" (a span you marked) or "at 0:42" (a moment here).
   const addLabel = $derived.by(() => {
     const span = marked && isRange(marked) ? `${formatClock(marked.start)} → ${formatClock(marked.end)}` : `at ${formatClock(currentTime)}`;
-    return `${purpose === "moment" ? "Set the moment" : "Add note"} (${isVideo && draftBox ? "box · " : ""}${span})`;
+    return `${purpose === "moment" ? "Set the moment" : "Add note"} (${span})`;
   });
 
   // --- VIDEO frame-draw (donor: video-canvas.html). The overlay box is PERCENT of the frame (resolution-
@@ -146,8 +149,8 @@
   // click does nothing (play is the spacebar / transport button, not a frame click). isDragging lights the
   // "you're drawing" outline only while a drag is in flight.
   let isDragging = $state(false);
-  let draftBox = $state<Box | null>(null); // the pending region for the next note
-  let spatialDrag: { startX: number; startY: number } | null = null;
+  let draftBox = $state<Box | null>(null); // while it is drawn
+  let spatialDrag: { startX: number; startY: number; at: number } | null = null; // `at`: the box is about what the film showed then
   const frameBoxes = $derived.by(() => {
     const out: { box: Box; sel: boolean }[] = [];
     for (const a of annotations) {
@@ -192,9 +195,10 @@
     if (next) selectNote(next);
   }
   function overlayDown(e: MouseEvent) {
-    if (!overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
+    if (e.button !== 0 || !overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
+    if (!mayWrite()) return;
     const r = overlayEl.getBoundingClientRect();
-    spatialDrag = { startX: ((e.clientX - r.left) / r.width) * 100, startY: ((e.clientY - r.top) / r.height) * 100 };
+    spatialDrag = { startX: ((e.clientX - r.left) / r.width) * 100, startY: ((e.clientY - r.top) / r.height) * 100, at: playhead() };
     isDragging = true;
     e.preventDefault();
   }
@@ -208,10 +212,11 @@
   }
   function onWindowMouseUp() {
     if (!spatialDrag) return;
-    spatialDrag = null;
+    const box = draftBox, { at } = spatialDrag;
+    spatialDrag = draftBox = null;
     isDragging = false;
-    // A plain click (no real drag) leaves a zero/sliver box — discard it so a stray click never sets a region.
-    if (draftBox && (draftBox.w < 1 || draftBox.h < 1)) draftBox = null;
+    // A plain click leaves no box, or a sliver. A box opens its note at once, as on an image.
+    if (box && box.w >= 1 && box.h >= 1) addNote(false, at, box);
   }
 
   // --- WaveSurfer (audio only): a drag on the waveform makes a note. AvTimeline draws the notes. ---
@@ -364,17 +369,14 @@
     }
     input.value = "";
   }
-  function setIn() { if (status === "ready") markedIn = playhead(); }
-  $effect(() => { if (!marking) { markedIn = null; draftBox = null; } });
-  // Create a note: time window (start mark → here, or this moment) + the draft frame box (video → spatiotemporal).
-  function addNote() {
-    if (status !== "ready") return;
-    const now = playhead();
+  function setIn(typing = false) { if (status === "ready" && mayWrite(typing)) markedIn = playhead(); }
+  $effect(() => { if (!marking) markedIn = null; });
+  // Create a note: time window (start mark → now, or this moment), and the box that was drawn (video → spatiotemporal).
+  function addNote(typing = false, now = playhead(), box?: Box) {
+    if (status !== "ready" || !mayWrite(typing)) return;
     const range = stretchTo(now);
     const { start, end } = range && isRange(range) ? range : { start: now, end: undefined };
     markedIn = null;
-    const box = isVideo && draftBox ? draftBox : undefined;
-    draftBox = null;
     oncreate(start, end, box);
   }
   function togglePlay() {
@@ -387,15 +389,14 @@
     // A scrimmed surface over the AV editor (ShortcutsHelp / Tutorial / Readings …) owns the keyboard —
     // don't let Space/←/→/I/N play media, step markers, or ADD a note behind the scrim (Archie-5968).
     if (modality.hasScrim) return;
-    if (typingInField(e)) return;
+    if (typingInField(e) || inWord(e)) return;
     // With nothing to play, Space stays with the button that has the focus, such as Try again.
     if (matches(e, "Space")) { if (status === "ready") { e.preventDefault(); togglePlay(); } }
     else if (matches(e, "←")) { e.preventDefault(); stepMarker(-1); }
     else if (matches(e, "→")) { e.preventDefault(); stepMarker(1); }
     else if (!marking) return;
-    else if (matches(e, "I")) { e.preventDefault(); setIn(); }
-    else if (matches(e, "N")) { e.preventDefault(); addNote(); }
-    else if (matches(e, "B") && isVideo && draftBox) { e.preventDefault(); draftBox = null; } // clear the pending frame box
+    else if (matches(e, "I")) { e.preventDefault(); setIn(true); }
+    else if (matches(e, "N")) { e.preventDefault(); addNote(true); }
   }
 </script>
 
@@ -420,7 +421,7 @@
 <div class="av">
   {#if isVideo}
     <div class="picture">
-      <div class="frame" class:capturing={isDragging || draftBox} style:--ratio={ratio}>
+      <div class="frame" class:capturing={isDragging} style:--ratio={ratio}>
         {#key attempt}
           <!-- svelte-ignore a11y_media_has_caption -->
           <!-- No native `controls`: the frame is draw-first, so the overlay owns the whole frame. Playback is the
@@ -459,24 +460,21 @@
     {#if markedIn !== null}
       <span class="chip" title="The note will run from here to the current time">from {formatClock(markedIn)}<button class="x" title="Clear the start mark" aria-label="Clear the start mark" onclick={() => (markedIn = null)}><Icon of={icon.close} /></button></span>
     {/if}
-    {#if isVideo && draftBox}
-      <span class="chip" title="The note will cover this spot on the frame. Drag again to redraw.">box set<button class="x" title="Clear the frame box" aria-label="Clear the frame box" onclick={() => (draftBox = null)}><Icon of={icon.close} /></button></span>
-    {/if}
     {#if status === "ready"}
-      <span class="line" title={activeText}>{activeText || !marking || (!isVideo && drawing !== "drawn") ? activeText : (isVideo ? "Drag on the video to draw a box." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
+      <span class="line" title={activeText}>{activeText || !marking || (!isVideo && drawing !== "drawn") ? activeText : (isVideo ? purpose === "moment" ? "Drag a box on the video to show that part." : "Drag a box on the video to write about that part." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
     {/if}
   </div>
 
   {#if marking}
   <div class="markbar">
-    <button class="mark" disabled={status !== "ready"} onclick={setIn} title="Marks the start of a time range — the note runs from here to where you are when you add it.">Mark start</button>
-    <button class="add" disabled={status !== "ready"} onclick={addNote} title={purpose === "moment" ? "This section plays from here" : "Create a note covering this moment"}>{addLabel}</button>
+    <button class="mark" disabled={status !== "ready"} onclick={() => setIn()} title="Marks the start of a time range — the note runs from here to where you are when you add it.">Mark start</button>
+    <button class="add" disabled={status !== "ready"} onclick={() => addNote()} title={purpose === "moment" ? "This section plays from here" : "Create a note covering this moment"}>{addLabel}</button>
     {#if oncreatewhole}
       <!-- Whole-object Note (ADR-0018): the whole recording, no time range — the AV analogue of "Whole image". -->
       <button class="mark" onclick={() => oncreatewhole?.()} title="A note about the WHOLE recording — no time range"><Icon of={icon.scan} /> Whole recording</button>
     {/if}
     {#if onimport}
-      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><Icon of={icon.captions} /> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onchange={loadTranscript} /></label>
+      <label class="import" title="Add captions (.vtt or .srt) — each line becomes a note at its time"><Icon of={icon.captions} /> Add captions<input type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" onclick={(e) => { if (!mayWrite()) e.preventDefault(); }} onchange={loadTranscript} /></label>
     {/if}
     {#if ondownloadcaptions}
       <span class="download" role="group" aria-label="Download captions">
@@ -521,12 +519,11 @@
   .transport .play, .media-state button { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .transport .play:hover:not(:disabled), .media-state button:hover { background: var(--surface-canvas-overlay); }
   .transport .play { min-width: 5.75rem; }
-  .play:disabled, .markbar button:disabled { cursor: default; opacity: 0.5; }
   .time { font-family: var(--font-ui); font-size: var(--text-note); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .clock { color: var(--ink-canvas-primary); }
   .line { flex: 1 1 12rem; min-width: 0; text-align: right; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-canvas-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .chip { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-ui-xs); color: var(--accent-2); background: var(--accent-2-muted); border-radius: var(--radius-sm); padding: 0 0 0 var(--space-3); }
+  .chip { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--accent-2); background: var(--accent-2-muted); border-radius: var(--radius-sm); padding: 0 0 0 var(--space-3); }
   .chip .x { background: none; border: none; cursor: pointer; color: var(--accent-2); font-size: 0.7rem; min-width: 24px; min-height: 24px; padding: 0; }
   .markbar button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease; }
   .markbar .mark { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-family: var(--font-ui); border: 1px solid var(--border-canvas); }

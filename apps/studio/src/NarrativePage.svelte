@@ -26,9 +26,10 @@
   import { createSectionEdits, newSectionId, type SectionEditsDeps } from "./section-edits.js";
   import { liftRow, moveRow, moveAnnouncement } from "./overview-move-mode.js";
   import { modality } from "./modality.svelte";
+  import { serializePlace } from "./place.js";
   import { matches } from "./shortcuts.js";
 
-  let { slug, title, sections, objects, noteCount, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
+  let { slug, title, sections, objects, noteCount, sectionId, onsection, store, media, thumbFor, canWrite, conflictedIds, onreview, hasNotes, onpicknote, onrequestcite, onback, safety, actions, banner, status }: {
     slug: string;
     title: string;
     sections: readonly Section[];
@@ -43,6 +44,8 @@
     thumbFor: (object: ObjectMeta) => string;
     canWrite: boolean;
     conflictedIds: ReadonlySet<string>;
+    /** Show the versions of a section that was changed in two places, and let the author choose. */
+    onreview: (sectionId: string) => void;
     hasNotes: boolean;
     /** Let the author choose a note of this exhibit. */
     onpicknote: (use: (note: NarrativeNote) => void) => void;
@@ -287,7 +290,11 @@
       {/if}
 
       {#if shown.length === 0}
-        <p class="lead">{objects.length === 0 && canWrite ? "A narrative guides visitors through the media of the exhibit. Add media on the Items page first." : "This exhibit has no narrative yet."}</p>
+        <div class="empty-page"><div>
+          <h2>No narrative yet</h2>
+          <p>A narrative guides visitors through the exhibit, one section at a time.</p>
+          {#if canWrite}<a class="btn btn-primary" href={serializePlace({ kind: "overview", slug })}>Add media first</a>{/if}
+        </div></div>
       {:else if none || isFirstVisit}
         <p class="lead">A narrative guides visitors through the exhibit, one section at a time. Each section is a passage of text with one item beside it. Visitors see your sections first, and the items after them.</p>
       {/if}
@@ -301,13 +308,13 @@
           {#if canWrite && i > 0}<div class="gap">{@render addHere(i, `Add a section before section ${i + 1}`, "add")}</div>{/if}
           <!-- Stays at the top of the screen while the section is written. -->
           <div class="n">
-            <p><span>{i + 1}</span> {item?.label ?? "Media item removed"}</p>
+            <p><span>{i + 1}</span> {item?.label ?? "Item removed"}</p>
             {#if !locked && !none}
               <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title={`Link to a note, an item or an exhibit (${shownKeys("⌘K")})`}>Cite <kbd>{shownKeys("⌘K")}</kbd></button>
               <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><Icon of={icon.ellipsis} /></Menu>
             {/if}
           </div>
-          {#if conflicted}<p class="conflict" role="status">Edited in two places at once — editing is paused until the versions are reconciled.</p>{/if}
+          {#if conflicted}<p class="conflict"><span>This section was changed in two places at once. {canWrite ? "Choose which version to keep, then you can write in it again." : "It has more than one version."}</span> <button type="button" class="btn btn-ghost" onclick={() => onreview(s.id)}>Review</button></p>{/if}
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
           <div class="title" data-text={s.title}>
@@ -345,7 +352,7 @@
     {:else}
       <button type="button" class="open-image" bind:this={bar} onclick={() => (imageOpen = true)}>
         {#if item}<span class="thumb" style:background-image={thumbFor(item) ? `url("${thumbFor(item)}")` : undefined} aria-hidden="true"></span>{/if}
-        <span class="open-name">{item?.label ?? "Media item removed"}</span>
+        <span class="open-name">{item?.label ?? "Item removed"}</span>
         <span class="open-verb">{!item ? "Choose" : canWrite ? "Show or change" : "Show"}</span>
       </button>
     {/if}
@@ -363,7 +370,8 @@
   .status:empty { display: none; }
   .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(26rem, 34rem) minmax(0, 1fr); }
   .columns:not(:has(> .list)) { grid-template-columns: minmax(24rem, 34rem) minmax(0, 1fr); }
-  .columns.alone { grid-template-columns: minmax(0, 38rem); }
+  .columns.alone { grid-template-columns: minmax(0, 1fr); }
+  .alone > .text { display: grid; padding: 0; }
   .list { min-height: 0; display: flex; flex-direction: column; padding: var(--space-5) var(--space-3); border-right: 1px solid var(--border-canvas); }
 
   .text { position: relative; min-width: 0; overflow-y: auto; background: var(--surface-paper); color: var(--ink-paper-primary); padding: var(--space-5) var(--space-6) 30vh; scroll-padding-block: 3rem 6rem; }
@@ -387,14 +395,15 @@
   .title textarea:disabled { opacity: 1; }
   .title::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; }
   .title { margin-bottom: var(--space-2); }
-  .conflict { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
+  .conflict > span { flex: 1 1 14rem; }
+  .conflict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
 
   .cite, .n :global(.section-menu) { flex: none; min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--accent-2); background: none; border: none; border-radius: var(--radius-sm); }
   .n :global(.section-menu) { min-width: 32px; margin-right: calc(-1 * var(--space-2)); font-size: 1.25rem; line-height: 1; color: var(--ink-paper-secondary); }
   .cite:hover, .n :global(.section-menu:hover), .n :global(.section-menu[aria-expanded="true"]) { background: var(--surface-paper-hover); color: var(--ink-paper-primary); }
   .cite { visibility: hidden; }
   .here .cite { visibility: visible; }
-  kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-paper-secondary); margin-left: 2px; }
+  kbd { margin-left: 2px; }
 
   .gap { display: flex; align-items: center; gap: var(--space-2); height: 3.5rem; margin-left: calc(-1 * var(--space-2)); }
   .gap::after { content: ""; flex: 1; height: 1px; background: var(--border-paper); }
@@ -405,7 +414,7 @@
   .end :global(.add-last:hover) { background: var(--surface-paper-hover); }
 
   .contents { margin-bottom: var(--space-5); padding: var(--space-2) var(--space-3); background: var(--surface-canvas); border-radius: var(--radius-md); }
-  .contents summary { min-height: 28px; line-height: 28px; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
+  .contents summary { min-height: 28px; line-height: 28px; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .contents nav { max-height: 50vh; display: flex; flex-direction: column; }
   .beside { min-width: 0; min-height: 0; border-left: 1px solid var(--border-canvas); }
 

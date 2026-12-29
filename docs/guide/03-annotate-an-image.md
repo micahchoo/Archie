@@ -10,7 +10,13 @@ To create a note about a region:
 3. Draw the region.
 4. Type the note. The cursor is already in the text. To take back a bad region
    before you type, press <kbd>Cmd</kbd> or <kbd>Ctrl</kbd> + <kbd>Z</kbd>.
-5. Select **Done**.
+5. Draw the next region, or go to the next item and draw there. The tool stays in your hand.
+6. To put the tool away, select it again or press <kbd>Esc</kbd>. While you write, the first <kbd>Esc</kbd> closes the
+   note.
+
+<kbd>B</kbd> takes **Box** and <kbd>O</kbd> takes **Outline** when you are not in a text field. With a tool in your
+hand, move the picture with the wheel, with two fingers, or with a drag while you hold <kbd>Space</kbd>. A click on a
+region opens its note.
 
 **Whole image** creates a note without a region. If you write nothing in it, it
 goes away when you close it. A drawn region stays, also without text. The panel at the right has the
@@ -18,7 +24,7 @@ notes of this item. Each note has a number, which is also at its mark on the pic
 row or the number to open the note. The cursor is then in its text. **Fit** shows the whole picture
 again.
 
-To correct a region, open its note. Drag the outline, or the round button under it, to move the
+To correct a region, open its note. If a tool is in your hand, select **Move or resize it** in the note. Drag the outline, or the round button under it, to move the
 region. Drag a corner to change its shape. A drag inside the outline moves the picture. With the
 keyboard, move to a corner or to the round button with Tab and press the arrow keys. **Draw it again** replaces the whole region. **Use the
 whole image** takes it off.

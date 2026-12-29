@@ -56,7 +56,7 @@ function countMasterReads() {
   };
 }
 
-const plates = (page: Page) => page.getByRole("group", { name: "Media items — reading order" }).locator("[data-plate-id]");
+const plates = (page: Page) => page.getByRole("group", { name: "Items — reading order" }).locator("[data-plate-id]");
 const card = (page: Page) => page.locator("button.card").filter({ hasText: "archie-masters" });
 const toOverview = (page: Page) => page.getByRole("link", { name: /^Items/ });
 const toLibrary = (page: Page) => page.getByRole("button", { name: "Exhibits", exact: true });

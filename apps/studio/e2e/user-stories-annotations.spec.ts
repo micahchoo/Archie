@@ -81,7 +81,7 @@ test('with a finger an outline is drawn from corner to corner, and the row of to
   const page = await context.newPage();
   await openLocalArticle(page);
   await page.getByRole('button', { name: 'Outline', exact: true }).tap();
-  await expect(page.locator('.mark-tools')).toContainText('Drag from corner to corner. To finish, end on the first one.');
+  await expect(page.locator('.mark-tools')).toContainText('Drag corner to corner, back to the first.');
   const box = (await page.locator('.canvas-plate').first().boundingBox())!;
   const cdp = await context.newCDPSession(page);
   const send = (type: string, at?: readonly [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at ? [{ x: box.x + box.width * at[0], y: box.y + box.height * at[1] }] : [] });
@@ -130,7 +130,7 @@ test('a cancelled redraw lets go of the note, and a redraw that changes shape do
   };
 
   await box.click();
-  await expect(strip).toContainText('new note');
+  await expect(strip).toContainText('each note');
   await draw(.16);
   await write('Finished work');
   const finished = await placeOf('Finished work');
@@ -176,7 +176,45 @@ test('a draw makes a new note when the note to redraw is deleted first', async (
   await expect(page.locator('.mark-tools')).toContainText('“Untitled note”');
   await page.keyboard.press('Backspace');
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('.mark-tools')).toContainText('for your new note');
+  await expect(page.locator('.mark-tools')).toContainText('for each note');
   await draw(.5);
   await expect(rows).toHaveCount(1);
+});
+
+test('the lines under a note say where its links go, and take a link out', async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  const editor = page.locator('.note-editor-region');
+  const text = editor.getByRole('textbox').first();
+  await text.fill('Compare this leaf with [the lost one](archie:lost/)');
+  const lines = editor.getByRole('list', { name: 'Links in this note' }).getByRole('listitem');
+  await expect(lines).toContainText(['“the lost one” goes nowhere']); // while it is typed
+  await text.press('End');
+  await text.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Cite a note or exhibit' }).getByRole('combobox');
+  await expect(search).toBeFocused();
+  await search.fill('cosmological');
+  await search.press('Enter');
+  await expect(text).toHaveValue(/lost\/\) \[cosmological\]\(archie:[^)]+\) $/);
+  await expect(lines).toContainText([/lost one/, /Goes to cosmological \(Image, this exhibit\)/]);
+  await lines.last().getByRole('button', { name: 'Remove the link “cosmological”' }).click();
+  await expect(text).toHaveValue('Compare this leaf with [the lost one](archie:lost/) ');
+  await expect(text).toBeFocused();
+  await lines.first().getByRole('button', { name: /^Remove the link/ }).click();
+  await expect(text).toHaveValue('Compare this leaf with the lost one ');
+  await expect(lines).toHaveCount(0);
+  await expectNoteSaved(page, 'Compare this leaf with the lost one');
+});
+
+test('the first letters go into the note when a person types right after the drawing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('archie.displayName.v1', 'Annotation tester'));
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: 'Box', exact: true }).click();
+  const box = (await page.locator('.canvas-plate').first().boundingBox())!;
+  await drawBox(page, [box.x + box.width * .45, box.y + box.height * .16], [box.x + box.width * .55, box.y + box.height * .30]);
+  await page.keyboard.type('in the leaf bin?');
+  const text = page.locator('.note-editor-region').getByRole('textbox').first();
+  await expect(text).toHaveValue('in the leaf bin?');
+  await text.press('Escape');
+  await expectNoteSaved(page, 'in the leaf bin?');
 });

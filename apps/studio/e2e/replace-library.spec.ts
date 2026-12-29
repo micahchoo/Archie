@@ -61,7 +61,7 @@ const started = async (page: Page) => {
 };
 const openX = async (page: Page) => {
   await page.locator("button.card").filter({ hasText: "Probe exhibit" }).first().click();
-  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View items as" })).toBeVisible();
 };
 /** Visit `x`, so that Studio holds it, and go back. */
 const visitX = async (page: Page) => { await openX(page); await page.keyboard.press("Escape"); await libraryShown(page); };

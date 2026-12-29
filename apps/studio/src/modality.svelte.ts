@@ -124,7 +124,8 @@ function focusablesWithin(container: HTMLElement): HTMLElement[] {
 
 /**
  * `use:scrimmed={{ onClose }}` on a scrimmed surface's panel. Presents to the store (single-scrim),
- * focuses the first control, and on unmount releases + returns focus to the opener. Pair it with
+ * focuses the first control (or the one marked `autofocus`, as the browser's own <dialog> does: the head's × comes
+ * first in the DOM and is rarely what a person came for), and on unmount releases + returns focus to the opener. Pair it with
  * `onkeydown={trapFocus}` on the same panel (Tab-trap) and `onclick={() => modality.dismiss()}` on the
  * scrim (scrim-click = Esc). Esc itself is delivered by App.svelte's global keydown → `handleEsc`.
  */
@@ -133,7 +134,7 @@ export function scrimmed(node: HTMLElement, params: { onClose: () => void }) {
   let onClose = params.onClose;
   const opener = document.activeElement as HTMLElement | null;
   presentScrim({ id, onClose: () => onClose(), restore: () => opener?.focus?.(), node, opener });
-  const first = focusablesWithin(node)[0];
+  const first = node.querySelector<HTMLElement>("[autofocus]") ?? focusablesWithin(node)[0];
   (first ?? node).focus();
   return {
     update(p: { onClose: () => void }) {

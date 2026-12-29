@@ -46,7 +46,7 @@ import {
   isHttpUrl,
 } from "@render/core";
 import { csvCell, parseCsv } from "./csv-import.js";
-import { sameEntries } from "./metadata-rows.js";
+import { slugify } from "./slug.js";
 
 // ---------------------------------------------------------------------------------------------
 // The mapping model
@@ -88,7 +88,11 @@ export interface ColumnMapping {
   /** The index of the column holding the match key. */
   matchColumn: number;
   matchKey: MatchKey;
+  /** The sign between the tags of one cell, besides `|`. Only tags have it: a comma or a semicolon can be part of a name. */
+  tagSeparator?: TagSeparator;
 }
+
+export type TagSeparator = "" | ";" | ",";
 
 /** What the planner needs to know about one object to match it and to compute a minimal patch. */
 export interface ImportObject extends RightsFields {
@@ -98,6 +102,7 @@ export interface ImportObject extends RightsFields {
   summary?: string;
   /** The preserved-original storage name, when the object was imported with one. */
   originalName?: string;
+  provenance?: { originalName?: string };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -123,6 +128,10 @@ export interface PlannedChange {
   /** The stored value this would replace, absent when the field is empty today. */
   from?: string;
   to: string;
+  /** Each value apart, when there are several: `to` alone cannot show if "a; b" is one tag or two. */
+  values?: string[];
+  /** How many values the item loses, when the cell has fewer of them than the item. The dialog must say it. */
+  removes?: number;
 }
 
 export interface PlannedUpdate {
@@ -140,6 +149,13 @@ export interface MetadataImportPlan {
   unchanged: number;
   /** Per-row reasons, numbered as the SPREADSHEET shows them. */
   skipped: { row: number; reason: string }[];
+  /** One column says which rows are for this exhibit, by its name (`value`), or, without a `value`, by the folder of each item. */
+  chosen?: { rows: number; others: number; column: string; value?: string; /** Its cells are the example beside each column. */ first: readonly string[] };
+  /** The list says that its rows are about other folders or exhibits, and no row is about this one: their file names fit, but
+   *  every camera makes an IMG_001. The updates are for a person who says that the rows are right all the same. */
+  elsewhere?: { names: string[] };
+  /** Rows that were left out, because several different ones fit one item. */
+  repeated?: { rows: number; items: number };
   /** Set when the FILE could not be read at all — no header, or a match column that isn't there. A
    *  refusal of this kind is not a row-level skip: no row could have been read either way. */
   refusal?: string;
@@ -171,20 +187,53 @@ export function filenameKeysOf(o: ImportObject): { exact: string[]; loose: strin
   const raws = [o.label, basename(o.source), o.originalName ? basename(o.originalName) : ""].filter((s) => s !== "");
   const exact = raws.map(lower);
   const loose = raws.flatMap((r) => {
-    const noExt = stripExt(r);
-    const noPrefix = r.startsWith(`${o.id}-`) ? r.slice(o.id.length + 1) : "";
+    const noExt = stripExt(r), own = withoutId(o, r);
+    const noPrefix = own === r ? "" : own;
     return [noExt, noPrefix, noPrefix ? stripExt(noPrefix) : ""].filter((s) => s !== "");
   }).map(lower);
   return { exact: dedupe(exact), loose: dedupe(loose.filter((l) => !exact.includes(l))) };
+}
+
+/** Storage puts an id before the name of a file. A copy of an item has a new id, and its file keeps the old one. */
+const withoutId = (o: ImportObject, name: string): string =>
+  name.startsWith(`${o.id}-`) ? name.slice(o.id.length + 1) : name.replace(/^[0-9A-HJKMNP-TV-Z]{26}-/, "");
+
+/** The name of the file as the author had it. Storage writes "_" for a space or an accent, and the first title of an item
+ *  still has them. */
+function ownFileName(o: ImportObject): string {
+  const name = withoutId(o, basename(o.originalName ?? o.provenance?.originalName ?? o.source));
+  const written = o.label + name.slice(stripExt(name).length);
+  return written.replace(/[^a-zA-Z0-9._-]/g, "_") === name ? written : name;
 }
 
 function dedupe(xs: string[]): string[] {
   return [...new Set(xs)];
 }
 
-/** The `dcterms:identifier` value an object currently carries, if any — the `identifier` match key's side. */
-export function identifierOf(o: ImportObject): string | undefined {
-  return o.metadata?.find((e) => e.property === "dcterms:identifier")?.value;
+/** The values that an item has for one property, in order. A blank entry is not one: a cell cannot show it. */
+const valuesOf = (entries: readonly MetadataEntry[] | undefined, property: string): string[] =>
+  (entries ?? []).filter((e) => e.property === property && e.value.trim() !== "").map((e) => plain(e.value));
+
+/** What a cell can hold of a value: a spreadsheet program changes line ends, and a cell is read without the space around it. */
+const plain = (s: string) => s.replace(/\r\n?/g, "\n").trim();
+
+/**
+ * Several values in one cell: `harbour | boats`. A stroke inside a value is written `\\|`, so it is not read as the next value,
+ * and so each backslash directly before a stroke is doubled.
+ */
+export const joinValues = (values: readonly string[]): string => values.map((v) => v.replace(/(\\*)\|/g, "$1$1\\|")).join(" | ");
+
+/** The inverse of {@link joinValues}. */
+export function splitValues(cell: string): string[] {
+  const values = [""];
+  for (const part of cell.split(/(\\*\|)/)) {
+    if (!part.endsWith("|")) { values[values.length - 1] += part; continue; }
+    const backslashes = part.length - 1;
+    values[values.length - 1] += "\\".repeat(backslashes >> 1);
+    if (backslashes % 2) values[values.length - 1] += "|";
+    else values.push("");
+  }
+  return values.map(plain).filter((v) => v !== "");
 }
 
 export type MatchResult =
@@ -214,8 +263,7 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey)
       put(exact, lower(o.source), o.id);
       put(loose, lower(o.source.replace(/^\.\//, "")), o.id);
     } else if (key === "identifier") {
-      const ident = identifierOf(o);
-      if (ident) put(exact, lower(ident), o.id);
+      for (const ident of valuesOf(o.metadata, "dcterms:identifier")) put(exact, lower(ident), o.id);
     } else {
       const keys = filenameKeysOf(o);
       for (const k of keys.exact) put(exact, k, o.id);
@@ -229,7 +277,10 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey)
 export function matchRow(index: MatchIndex, cell: string): MatchResult {
   const raw = lower(cell);
   if (raw === "") return { kind: "none" };
-  const candidates = index.key === "filename" ? dedupe([raw, lower(basename(cell)), lower(stripExt(basename(cell)))]) : [raw];
+  const file = basename(cell.replaceAll("\\", "/"));
+  const candidates = index.key === "filename" ? dedupe([raw, lower(file), lower(stripExt(file))])
+    : index.key === "identifier" ? [raw, ...splitValues(cell).map(lower)]
+    : [raw];
   for (const tier of [index.exact, index.loose]) {
     for (const c of candidates) {
       const hit = tier.get(c);
@@ -303,39 +354,49 @@ export function dctermsFieldOptions(): { property: string; label: string }[] {
  * The rules, and each one is load-bearing for a different contract:
  *  - An entry whose property is NOT mapped is carried through untouched, in place. That is contract 1 at
  *    the array level: mapping "Creator" must not disturb a verbatim entry a IIIF import left behind.
- *  - A mapped property REPLACES the first existing entry with that property IN PLACE, so display order
- *    survives a re-import, and DROPS any later repeats of that same property — otherwise every re-import
- *    would append another Creator and the second run would not be idempotent (contract 2).
- *  - A mapped property with no existing entry appends, in mapping order.
- *  - A BLANK incoming cell contributes nothing at all: the existing entry stays (contract 3).
+ *  - A cell says ALL the values of its property, so the item then has exactly those, in that order. A second run
+ *    finds them equal, and changes nothing (contract 2). Who has fewer values after it is told so: `PlannedChange.removes`.
+ *  - Values take the places that the property has already, and more of them follow the last, so display order survives.
+ *    A value that stays keeps its entry, with its own label; a changed one takes the entry that has no value now.
+ *  - Two columns for one property add up. A value that an earlier column gave is not given twice.
+ *  - A property the item does not have appends, in mapping order.
+ *  - A BLANK incoming cell contributes nothing at all: the existing entries stay (contract 3).
  *
- * Returns the merged array, or `undefined` when nothing about it would change — the caller omits the key.
+ * `incoming` has the cells as they are. Returns the merged array, or `undefined` when nothing about it would change: the
+ * caller omits the key.
  */
 export function mergeMetadata(
   existing: readonly MetadataEntry[] | undefined,
   incoming: readonly { property: string; value: string }[],
 ): MetadataEntry[] | undefined {
-  const wanted = new Map<string, string>();
+  const wanted = new Map<string, string[]>();
   for (const { property, value } of incoming) {
-    const v = value.trim();
-    if (v !== "") wanted.set(property, v); // last mapped column for a property wins
+    const before = wanted.get(property) ?? [];
+    const values = splitValues(value).filter((v) => !before.includes(v));
+    if (values.length > 0) wanted.set(property, [...before, ...values]);
   }
-  if (wanted.size === 0) return undefined;
+  let out: MetadataEntry[] | undefined;
+  for (const [property, values] of wanted) {
+    // Compared without repeats: to drop a double that the list does not speak of is not the work of an import.
+    if (sameValues(dedupe(valuesOf(existing, property)), dedupe(values))) continue;
+    out = withValues(out ?? existing ?? [], property, values);
+  }
+  return out;
+}
 
-  const out: MetadataEntry[] = [];
-  const placed = new Set<string>();
-  for (const entry of existing ?? []) {
-    const p = entry.property;
-    if (p === undefined || !wanted.has(p)) { out.push(entry); continue; }
-    if (placed.has(p)) continue; // a later repeat of a property we are now authoring — drop it
-    placed.add(p);
-    out.push({ ...entry, value: wanted.get(p)! });
-  }
-  for (const [property, value] of wanted) {
-    if (placed.has(property)) continue;
-    out.push({ property, value });
-  }
-  return sameEntries(existing ?? [], out) ? undefined : out;
+const sameValues = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+function withValues(entries: readonly MetadataEntry[], property: string, values: readonly string[]): MetadataEntry[] {
+  const mine = entries.filter((e) => e.property === property);
+  const free = [...mine];
+  const kept = values.map((v) => {
+    const at = free.findIndex((e) => plain(e.value) === v);
+    return at < 0 ? undefined : free.splice(at, 1)[0];
+  });
+  const next = values.map((value, i) => kept[i] ?? { ...(free.shift() ?? mine.at(-1)), property, value });
+  let places = mine.length;
+  const out = entries.flatMap((e) => (e.property !== property ? [e] : next.splice(0, --places === 0 ? next.length : 1)));
+  return [...out, ...next];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -354,11 +415,36 @@ export function suggestMapping(header: readonly string[]): FieldTarget[] {
     if (/^(description|summary|caption|abstract|notes?)$/.test(h)) return { kind: "native", field: "summary" } as const;
     if (/^(rights|license|licence|rights statement)$/.test(h)) return { kind: "native", field: "rights" } as const;
     if (/^(credit|attribution|credit line|courtesy)$/.test(h)) return { kind: "native", field: "credit" } as const;
-    const property = matchDctermsProperty(raw);
+    const property = matchDctermsProperty(raw) ?? everydayProperty(h, header);
     if (property && !METADATA_EXCLUDED_PROPERTIES.has(property)) return { kind: "dcterms", property } as const;
     return { kind: "ignore" } as const;
   });
 }
+
+const EVERYDAY_DATE = /^(date[ _](taken|made|of (the )?(photo|photograph|picture|image|item))|(photo|picture|image)[ _]date|taken( on)?|when|year)$/;
+/** What people call a column in a list of their own. A second date column would give each item two dates, so it is left alone. */
+function everydayProperty(name: string, header: readonly string[]): "dcterms:date" | "dcterms:subject" | undefined {
+  if (/^(tags?|keyword|subjects|topics)$/.test(name)) return "dcterms:subject";
+  if (!EVERYDAY_DATE.test(name)) return undefined;
+  const dates = header.map(lower).filter((h) => h === "date" || EVERYDAY_DATE.test(h));
+  return (dates.includes("date") ? "date" : dates[0]) === name ? "dcterms:date" : undefined;
+}
+
+/**
+ * The signs that can stand between the tags of one cell. `first` is the one to begin with: a semicolon has hardly another use
+ * in a tag, but a comma has ("Churches, Medieval"), so that one is only offered. Null when there is nothing to ask: the list
+ * uses `|`, which always splits, or each cell has one tag.
+ * Prior art: Tropy splits typed tags at ; and , only when the person asks for it (tag/adder.js); Omeka's CSV Import and
+ * OpenRefine ask for the sign.
+ */
+export function tagSeparatorsIn(rows: readonly (readonly string[])[], targets: readonly FieldTarget[]): { found: TagSeparator[]; first: TagSeparator; example: string } | null {
+  const cells = rows.slice(1).flatMap((row) => row.filter((_, i) => isTags(targets[i])));
+  if (cells.some((c) => c.includes("|"))) return null;
+  const found = ([";", ","] as const).filter((sign) => cells.some((c) => splitAt(c, sign).length > 1));
+  return found.length === 0 ? null : { found, first: found[0] === ";" ? ";" : "", example: cells.find((c) => splitAt(c, found[0]!).length > 1)!.trim() };
+}
+const isTags = (t: FieldTarget | undefined) => t?.kind === "dcterms" && t.property === "dcterms:subject";
+export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign)).map(plain).filter((v) => v !== "");
 
 /** The column a match key would most likely live in, or -1. Same reasoning as {@link suggestMapping}. */
 export function suggestMatchColumn(header: readonly string[], key: MatchKey): number {
@@ -374,6 +460,10 @@ export function suggestMatchColumn(header: readonly string[], key: MatchKey): nu
 /** Everything the planner needs about the exhibit. */
 export interface MetadataImportContext {
   objects: readonly ImportObject[];
+  /** To find the rows of this exhibit in a list of the whole archive. */
+  exhibit?: { title: string; slug: string };
+  /** The other exhibits of the library: a column that names them says what its rows are about. */
+  others?: readonly { title: string; slug: string }[];
   /** Lines above the header, such as the name of the list, so that a report names the line that the person sees. */
   above?: number;
 }
@@ -391,7 +481,7 @@ export function planMetadataImport(source: string | readonly (readonly string[])
   if (rows.length === 0) return { ...empty, refusal: "That file is empty." };
   const header = rows[0]!;
   if (mapping.matchColumn < 0 || mapping.matchColumn >= header.length) {
-    return { ...empty, refusal: "Pick the column that says which media item each row is about." };
+    return { ...empty, refusal: "Pick the column that says which item each row is about." };
   }
   const targets = mapping.targets;
   const mapped = targets.some((t) => t.kind !== "ignore");
@@ -402,42 +492,201 @@ export function planMetadataImport(source: string | readonly (readonly string[])
 
   const updates: PlannedUpdate[] = [];
   const skipped: MetadataImportPlan["skipped"] = [];
-  // One object per import run, even if the sheet names it twice: the second row would otherwise plan
-  // against a pre-merge snapshot and silently lose the first row's values.
-  const claimed = new Map<string, number>();
   let unchanged = 0;
 
+  const all: ListRow[] = [];
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r]!;
     if (cells.every((c) => c.trim() === "")) continue; // an empty line in the sheet
-    const line = r + 1 + (ctx.above ?? 0);
-    const cell = (i: number) => (cells[i] ?? "").trim();
+    all.push({ line: r + 1 + (ctx.above ?? 0), cells, match: matchRow(index, cells[mapping.matchColumn] ?? "") });
+  }
+  const own = rowsByFolder(all, header, mapping, ctx) ?? rowsOfExhibit(all, header, mapping, ctx.exhibit);
+  skipped.push(...own.skipped);
 
-    const match = matchRow(index, cell(mapping.matchColumn));
+  // A name that comes twice says nothing: camera names are the same in every folder, and the first row is as likely to be
+  // the wrong one. Rows that say the same are one row.
+  const said = (row: ListRow) => JSON.stringify(targets.map((t, i) => (t.kind === "ignore" ? "" : (row.cells[i] ?? "").trim())));
+  const repeated = { rows: 0, items: 0 };
+  const fits = byItem(own.rows);
+  for (const [id, group] of fits) {
+    if (new Set(group.map(said)).size === 1) fits.set(id, group.slice(0, 1));
+    else { repeated.rows += group.length; repeated.items++; }
+  }
+
+  for (const row of own.rows) {
+    const { line, match } = row;
+    const cell = (i: number) => (row.cells[i] ?? "").trim();
+    const name = cell(mapping.matchColumn);
     if (match.kind === "none") {
-      const raw = cell(mapping.matchColumn);
-      skipped.push({ row: line, reason: raw === "" ? "no media item named in the match column" : `no media item matches “${raw}”` });
+      skipped.push({ row: line, reason: name === "" ? "no item named in the match column" : `no item matches “${name}”` });
       continue;
     }
     if (match.kind === "ambiguous") {
-      skipped.push({ row: line, reason: `“${cell(mapping.matchColumn)}” matches ${match.count} media items — pick a column that names each one once` });
+      skipped.push({ row: line, reason: `“${name}” matches ${match.count} items — pick a column that names each one once` });
       continue;
     }
-    const object = byId.get(match.objectId)!;
-    const firstLine = claimed.get(object.id);
-    if (firstLine !== undefined) {
-      skipped.push({ row: line, reason: `“${object.label}” was already updated from line ${firstLine}` });
+    const object = byId.get(match.objectId)!, group = fits.get(object.id)!;
+    if (group.length > 1) {
+      const lines = group.map((g) => g.line), few = lines.slice(0, 3);
+      skipped.push({ row: line, reason: `“${name}” is in the list ${lines.length} times (lines ${lines.length > 3 ? `${few.join(", ")}, …` : `${few.slice(0, -1).join(", ")} and ${few.at(-1)}`})` });
       continue;
     }
+    if (group[0] !== row) { skipped.push({ row: line, reason: `says the same as line ${group[0]!.line}` }); continue; }
 
-    const built = buildObjectPatch(object, targets, cell);
+    const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "");
     if (built.error) { skipped.push({ row: line, reason: built.error }); continue; }
-    claimed.set(object.id, line);
     if (built.changes.length === 0) { unchanged++; continue; }
     updates.push({ row: line, objectId: object.id, objectLabel: object.label, patch: built.patch, changes: built.changes });
   }
 
-  return { updates, unchanged, skipped };
+  skipped.sort((a, b) => a.row - b.row);
+  const changing = new Set(updates.map((u) => u.row));
+  const elsewhere = own.chosen || mapping.matchKey !== "filename" ? [] : namesElsewhere(all, all.filter((row) => changing.has(row.line)), header, mapping.matchColumn, ctx.others ?? []);
+  return {
+    updates, unchanged, skipped,
+    ...(elsewhere.length > 0 ? { elsewhere: { names: elsewhere } } : {}),
+    ...(own.chosen && (own.chosen.others > 0 || own.chosen.value === undefined) ? { chosen: own.chosen } : {}),
+    ...(repeated.rows > 0 ? { repeated } : {}),
+  };
+}
+
+interface ListRow { line: number; cells: readonly string[]; match: MatchResult }
+/** The rows to use, and those that a rule left out with a reason. */
+interface OwnRows { rows: ListRow[]; skipped: MetadataImportPlan["skipped"]; chosen?: NonNullable<MetadataImportPlan["chosen"]> }
+
+function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
+  const groups = new Map<string, ListRow[]>();
+  for (const row of rows) {
+    if (row.match.kind !== "one") continue;
+    const group = groups.get(row.match.objectId);
+    if (group) group.push(row); else groups.set(row.match.objectId, [row]);
+  }
+  return groups;
+}
+
+const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|collection|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
+/** What stands before a file name is a folder too. */
+const foldersFirst = (header: readonly string[], matchColumn: number) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) || i === matchColumn })).sort((a, b) => Number(b.folder) - Number(a.folder));
+const isExhibit = (cell: string, exhibit: { title: string; slug: string }) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
+const twice = (rows: readonly ListRow[]) => [...byItem(rows).values()].some((g) => g.length > 1);
+
+/** A folder's path as one word to compare: no capitals, and a space, "-" and "_" are the same. A Mac writes é as two signs. */
+const folderKey = (path: string) => path.normalize("NFC").split(/[\\/]/).map((part) => lower(part).replace(/[\s_-]+/g, " ").trim()).filter((part) => part !== "").join("/");
+const folderOf = (o: ImportObject) => folderKey(o.metadata?.find((m) => m.label === "Folder")?.value ?? "");
+
+/**
+ * The rows of an exhibit that was made from a folder of folders: camera names come twice in it, but the folder and the file
+ * name together say which item. Used when a column agrees with the "Folder" of the items; null when none does. An item that
+ * has no folder gets only a row that has none, or that names the exhibit.
+ */
+function rowsByFolder(all: readonly ListRow[], header: readonly string[], mapping: ColumnMapping, { objects, exhibit }: MetadataImportContext): OwnRows | null {
+  if (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier") return null;
+  const byFolder = new Map<string, ImportObject[]>();
+  for (const o of objects) byFolder.set(folderOf(o), [...(byFolder.get(folderOf(o)) ?? []), o]);
+  const folders = [...byFolder.keys()].filter((f) => f !== "");
+  if (folders.length === 0) return null;
+  const indexes = new Map([...byFolder].map(([f, some]) => [f, buildMatchIndex(some, mapping.matchKey)]));
+  const repeats = twice(all) || all.some((row) => row.match.kind === "ambiguous");
+
+  for (const { i, name, folder } of foldersFirst(header, mapping.matchColumn)) {
+    if (!folder && !repeats) break;
+    const inName = i === mapping.matchColumn;
+    const fileOf = (row: ListRow) => {
+      const cell = row.cells[mapping.matchColumn] ?? "";
+      return mapping.matchKey === "filename" ? cell.split(/[\\/]/).at(-1)! : cell;
+    };
+    const pathOf = (row: ListRow) => {
+      const path = (row.cells[i] ?? "").split(/[\\/]/);
+      const withFile = inName || (path.length > 1 && lower(path.at(-1)!) === lower(fileOf(row)));
+      return folderKey((withFile ? path.slice(0, -1) : path).join("/"));
+    };
+    const place = placeFolders(new Set(all.map(pathOf)), folders, exhibit);
+
+    const rows: ListRow[] = [], skipped: OwnRows["skipped"] = [];
+    let first: ListRow | undefined;
+    for (const row of all) {
+      const path = pathOf(row), at = place(path);
+      if (at === undefined || (at === "" && path !== "" && !indexes.has(""))) continue;
+      if (at === null) { skipped.push({ row: row.line, reason: `“${(row.cells[i] ?? "").trim()}” can be more than one folder` }); continue; }
+      const index = indexes.get(at);
+      const match: MatchResult = index ? matchRow(index, fileOf(row)) : { kind: "none" };
+      if (match.kind === "none" && path === "" && !inName) { skipped.push({ row: row.line, reason: `“${name}” is empty` }); continue; }
+      rows.push({ ...row, match });
+      if (at !== "" && match.kind === "one") first ??= row;
+    }
+    if (!first || (!folder && twice(rows))) continue;
+    return { rows, skipped, chosen: { rows: rows.length, others: all.length - rows.length - skipped.length, column: name, first: first.cells } };
+  }
+  return null;
+}
+
+/**
+ * Which folder of the items a folder of the list is: the same path, or one is the end of the other ("D:/Scans/1922" and
+ * "1922"). "" is an item without a folder, undefined is no folder here, and null is more than one possible answer.
+ */
+function placeFolders(paths: ReadonlySet<string>, folders: readonly string[], exhibit: MetadataImportContext["exhibit"]): (path: string) => string | null | undefined {
+  const fits = (path: string) => (folders.includes(path) ? [path] : path === "" ? [] : folders.filter((f) => f.endsWith(`/${path}`) || path.endsWith(`/${f}`)));
+  const ofExhibit = (path: string) => exhibit !== undefined && path.split("/").some((part) => isExhibit(part, exhibit));
+  const from = new Map<string, string[]>();
+  for (const path of paths) for (const f of fits(path)) from.set(f, [...(from.get(f) ?? []), path]);
+  return (path) => {
+    if (path === "") return "";
+    const here = fits(path);
+    if (here.length > 1) return null;
+    if (here.length === 0) return exhibit && isExhibit(path.split("/").at(-1)!, exhibit) ? "" : undefined;
+    const rivals = from.get(here[0]!)!, sure = rivals.length === 1 ? rivals : rivals.includes(here[0]!) ? [here[0]!] : rivals.filter(ofExhibit);
+    return sure.length !== 1 ? null : sure[0] === path ? here[0] : undefined;
+  };
+}
+
+/**
+ * The rows of this exhibit in a list of the whole archive: those where one column has its title or its address, alone or as a
+ * part of a path. A column that is called a folder is always used, because a name that comes once can also be of another
+ * folder. Any other column is used only when names come twice and it leaves each of them once: a tag can be the title too.
+ * An id and a whole path name one item in the archive, so they need none of this.
+ */
+function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: ColumnMapping, exhibit: MetadataImportContext["exhibit"]): OwnRows {
+  const as = { rows, skipped: [] };
+  if (!exhibit || (mapping.matchKey !== "filename" && mapping.matchKey !== "identifier")) return as;
+  const names = (cell: string) => isExhibit(cell, exhibit);
+  const repeats = twice(rows);
+  for (const { i, name, folder } of foldersFirst(header, mapping.matchColumn)) {
+    if (!folder && !repeats) break;
+    const parts = (row: ListRow) => {
+      const cell = (row.cells[i] ?? "").trim(), path = cell.split(/[\\/]/);
+      return i === mapping.matchColumn ? path.slice(0, -1) : [cell, ...path]; // its last part is the file
+    };
+    const named = (row: ListRow) => parts(row).find(names);
+    const mine = rows.filter((row) => named(row) !== undefined);
+    if (mine.length === 0 || (!folder && (twice(mine) || byItem(mine).size === 0))) continue;
+    const unnamed = rows.filter((row) => (i === mapping.matchColumn ? parts(row).length === 0 : (row.cells[i] ?? "").trim() === ""));
+    const skipped = unnamed.map(({ line, cells }) => ({ row: line, reason: i === mapping.matchColumn && cells[i]?.trim() ? `“${cells[i].trim()}” has no folder before it` : `“${name}” is empty` }));
+    return { rows: mine, skipped, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: name, value: named(mine[0]!)!.trim(), first: mine[0]!.cells } };
+  }
+  return as;
+}
+
+/**
+ * What a list is about, when none of its rows is about this exhibit: the folders that `changing` rows name, or [] when no
+ * column plainly names one. Plainly is a column that is called a folder, a folder before the file name, or a column where
+ * every cell is another exhibit of this library. A column that only repeats a value is no sign: it can be the photographer.
+ */
+function namesElsewhere(all: readonly ListRow[], changing: readonly ListRow[], header: readonly string[], matchColumn: number, others: readonly { title: string; slug: string }[]): string[] {
+  const stem = (part: string) => lower(stripExt(part));
+  for (const { i, folder } of foldersFirst(header, matchColumn)) {
+    const cellOf = (row: ListRow) => (row.cells[i] ?? "").trim();
+    const nameOf = (row: ListRow) => {
+      const cell = cellOf(row), parts = cell.split(/[\\/]/).map((part) => part.trim());
+      if (/^[a-z]+:\/\//i.test(cell) || (/^location/.test(lower(header[i]!)) && parts.length === 1)) return ""; // an address on the web, or a town
+      if (i === matchColumn || stem(parts.at(-1)!) === stem((row.cells[matchColumn] ?? "").split(/[\\/]/).at(-1)!)) parts.pop();
+      return parts.filter((part) => !/^(\.*|[a-z]:)$/i.test(part)).at(-1) ?? "";
+    };
+    const isOther = (cell: string) => others.some((o) => isExhibit(cell, o));
+    if (!folder && !all.every((row) => cellOf(row) === "" || isOther(cellOf(row)))) continue;
+    const names = dedupe(changing.map(folder ? nameOf : cellOf).filter((n) => n !== ""));
+    if (names.length > 0) return names;
+  }
+  return [];
 }
 
 /**
@@ -450,6 +699,7 @@ function buildObjectPatch(
   object: ImportObject,
   targets: readonly FieldTarget[],
   cell: (i: number) => string,
+  tagSeparator: TagSeparator,
 ): { patch: ObjectFieldsPatch; changes: PlannedChange[]; error?: string } {
   const patch: ObjectFieldsPatch = {};
   const changes: PlannedChange[] = [];
@@ -461,20 +711,25 @@ function buildObjectPatch(
     const value = cell(c);
     if (value === "") continue; // contract 3: a blank cell says nothing
 
-    if (target.kind === "dcterms") { dcIncoming.push({ property: target.property, value }); continue; }
+    if (target.kind === "dcterms") {
+      const whole = tagSeparator === "" || !isTags(target) || valuesOf(object.metadata, target.property).includes(plain(value)); // or a tag of the item would fall apart
+      dcIncoming.push({ property: target.property, value: whole ? value : joinValues(splitAt(value, tagSeparator)) });
+      continue;
+    }
 
     switch (target.field) {
       case "label":
-        if (value === object.label) break;
+        if (plain(value) === plain(object.label)) break;
         patch.label = value;
         changes.push({ field: "Title", from: object.label, to: value });
         break;
       case "summary":
-        if (value === object.summary) break;
+        if (plain(value) === plain(object.summary ?? "")) break;
         patch.summary = value;
         changes.push({ field: "Description", ...(object.summary ? { from: object.summary } : {}), to: value });
         break;
       case "rights": {
+        if (value === object.rights?.trim()) break; // what it has now is not a mistake of the list
         const uri = resolveLicense(value);
         // A row-level refusal, per csv-import's precedent: the license is unusable, so say which cell and
         // what a usable one looks like rather than storing a rights statement that is not a URI.
@@ -486,7 +741,7 @@ function buildObjectPatch(
       }
       case "credit": {
         const current = object.requiredStatement;
-        if (current?.value === value) break;
+        if (plain(current?.value ?? "") === plain(value)) break;
         // The label is PRESERVED when the object already carries a custom one — RightsEditor.setCredit's
         // idiom (RightsEditor.svelte:24-31), not BulkRightsDialog's uniform-stamp divergence: a per-row
         // import writes per-object values, so there is no uniformity argument for overwriting the label.
@@ -500,20 +755,19 @@ function buildObjectPatch(
   const metadata = mergeMetadata(object.metadata, dcIncoming);
   if (metadata) {
     patch.metadata = metadata;
-    const before = new Map((object.metadata ?? []).filter((e) => e.property).map((e) => [e.property!, e.value]));
-    for (const { property, value } of dcIncoming) {
-      const from = before.get(property);
-      if (from === value.trim()) continue;
-      changes.push({ field: targetLabel({ kind: "dcterms", property }), ...(from ? { from } : {}), to: value.trim() });
+    for (const property of new Set(dcIncoming.map((d) => d.property))) {
+      const [now, after] = [valuesOf(object.metadata, property), valuesOf(metadata, property)];
+      if (sameValues(now, after)) continue;
+      changes.push({
+        field: targetLabel({ kind: "dcterms", property }),
+        ...(now.length > 0 ? { from: now.join(" | ") } : {}),
+        to: after.join(" | "),
+        ...(after.length > 1 ? { values: after } : {}),
+        ...(after.length < now.length ? { removes: now.length - after.length } : {}),
+      });
     }
   }
-  // INVARIANT: an empty change list means an empty patch, so what the preview shows and what the store
-  // is asked to write can never disagree. There is exactly one way they could drift, and it is worth
-  // naming: `mergeMetadata` may return a new array that only COLLAPSED a pre-existing duplicate
-  // property — a real array difference carrying no value difference, which would preview as a row with
-  // nothing in it and write anyway. Tidying a duplicate the sheet never mentioned is not this import's
-  // job, so the patch goes with the changes.
-  if (changes.length === 0) return { patch: {}, changes };
+  // An empty change list is an empty patch, so what the preview shows is what the store is asked to write.
   return { patch, changes };
 }
 
@@ -539,13 +793,12 @@ export const METADATA_TEMPLATE_COLUMNS = [
  * which columns are filled, which is precisely the shape institutional data gets mangled in.
  */
 export function buildMetadataCsvTemplate(objects: readonly ImportObject[]): string {
-  const dc = (o: ImportObject, property: string) =>
-    o.metadata?.find((e) => e.property === `dcterms:${property}`)?.value ?? "";
+  const dc = (o: ImportObject, property: string) => joinValues(valuesOf(o.metadata, `dcterms:${property}`));
   const lines = [METADATA_TEMPLATE_COLUMNS.join(",")];
   for (const o of objects) {
     lines.push([
       o.id,
-      basename(o.source),
+      ownFileName(o),
       o.label,
       o.summary ?? "",
       dc(o, "creator"),

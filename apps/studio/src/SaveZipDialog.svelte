@@ -12,6 +12,7 @@
  * @constraint {dialog: single-scrim invariant}
  */
   import { untrack } from "svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import ZipExportFields from "./ZipExportFields.svelte";
   import { baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
@@ -50,39 +51,19 @@
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Save your library" tabindex="-1"
   use:scrimmed={{ onClose: oncancel }} onkeydown={trapFocus}>
-  <header>
-    <p class="eyebrow">Save</p>
-    <h2>Save your library</h2>
-    <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use “Export…” at the top of the page instead: it leaves that out.</p>
-  </header>
+  <DialogHead title="Save your library" onclose={oncancel} />
+  <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use “Export…” at the top of the page instead: it leaves that out.</p>
   <ZipExportFields {exhibits} bind:name bind:selected
     subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use “Export…” at the top of the page instead.">
     {#snippet actions()}
       <div class="actions">
-        <button type="button" class="ghost" onclick={oncancel}>Cancel</button>
-        <button type="button" class="primary" disabled={busy || !canSave} onclick={() => onsave(exportOpts(name, selected, exhibits))}>{busy ? "Saving…" : "Save"}</button>
+        <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
+        <button type="button" class="btn btn-primary" disabled={busy || !canSave} onclick={() => onsave(exportOpts(name, selected, exhibits))}>{busy ? "Saving…" : "Save"}</button>
       </div>
     {/snippet}
   </ZipExportFields>
 </div>
 
 <style>
-  /* Same Soft Static chrome as the Publish surface (scrim + floating warm-paper dialog). */
   .dialog { width: min(30rem, calc(100vw - var(--space-8))); }
-  .eyebrow { color: var(--ink-paper-muted); }
-  .primary {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600;
-    padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
-    background: var(--accent); color: var(--ink-on-accent); border: none;
-    transition: background 160ms ease, box-shadow 160ms ease;
-  }
-  .primary:hover { background: var(--accent-hover); }
-  .primary:disabled { background: var(--accent-muted); color: var(--ink-paper-muted); box-shadow: none; cursor: default; }
-  .ghost {
-    font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500;
-    padding: var(--space-2) var(--space-5); border-radius: var(--radius-sm); cursor: pointer;
-    background: var(--surface-paper-card); color: var(--ink-paper-primary); border: 1px solid var(--border-canvas);
-    transition: background 160ms ease, border-color 160ms ease;
-  }
-  .ghost:hover { background: var(--surface-paper-hover); border-color: var(--border-canvas-emphasis); }
 </style>

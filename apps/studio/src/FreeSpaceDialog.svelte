@@ -8,6 +8,7 @@
   // An offer with a damaged copy has no media yet: that copy comes first, with a question of its own.
   import { tick } from "svelte";
   import DamagedCopyDialog from "./DamagedCopyDialog.svelte";
+  import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { formatBytes, refreshQuota } from "./storage-quota.svelte.js";
   import { UnreadableLibraryError, removeUnusedMedia, whyKept, type LibrarySpace, type Removal, type UnusedMedia } from "./unused-media.js";
@@ -60,7 +61,7 @@
   onkeydown={trapFocus}
 >
   {#if done}
-    <div class="head"><h2 id="free-space-title">{done.removed > 0 ? `Removed ${formatBytes(done.removed)}` : "Nothing was removed"}</h2></div>
+    <DialogHead id="free-space-title" title={done.removed > 0 ? `Removed ${formatBytes(done.removed)}` : "Nothing was removed"} />
     <div id="free-space-what">
       {#if done.stopped}<p class="lede">Then Archie had to stop. The other unused media are still there. Reload the page, then try again.</p>
       {:else if done.removed > 0}<p class="lede">There is space for new files now.</p>
@@ -71,7 +72,7 @@
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="free-space-what" onclick={onclose}>Close</button>
     </div>
   {:else}
-    <div class="head"><h2 id="free-space-title">Remove {size} of unused media?</h2></div>
+    <DialogHead id="free-space-title" title={`Remove ${size} of unused media?`} onclose={once(close)} />
     <div id="free-space-what">
       <p class="lede">Nothing in your library uses {n === 1 ? "this file" : `these ${n} files`}. {n === 1 ? "It is" : "They are"} left from items you deleted and from imports that did not finish.</p>
       <p class="undo-ends"><strong>After this, Undo can't bring back what you deleted in this visit, or take back other changes. Only note changes that you made with an item open can still be undone.</strong></p>
@@ -80,7 +81,8 @@
     </div>
     <p class="problem" role="alert">{#if problem}Nothing was removed. {problem}{/if}</p>
     <div class="actions">
-      <button type="button" class="btn btn-ghost" aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="button" class="btn btn-ghost" autofocus aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
       <button type="button" class="btn delete" aria-disabled={removing || undefined} onclick={once(() => void remove())}>{removing ? "Removing…" : `Remove ${size}`}</button>
     </div>
   {/if}

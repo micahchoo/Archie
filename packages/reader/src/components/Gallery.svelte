@@ -1,17 +1,25 @@
+<script lang="ts" module>
+  /** The words that a search read, for each gallery that is loaded. A visitor who comes back from a note finds the page as it was. */
+  const kept = new WeakMap<object, LibraryWords>();
+</script>
+
 <script lang="ts">
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { useReader } from "../reader.svelte.js";
   const reader = useReader();
-  const { address, natural, library: { isLiveSlug, publishedAssetUrl } } = reader;
+  const { address, natural, library: { isLiveSlug, publishedAssetUrl, loadWords } } = reader;
   const summaryId = $props.id();
   // The Library Gallery (UX-Q7) — rendered FROM exhibits.json at runtime, PLUS an
   // all-images wall from the baked image index (ADR-0023 / Phase 3.3). One surface, two views (Exhibit
-  // cards / all-images wall), one search box that filters BOTH corpora by title. Cards link via the hash
+  // cards / all-images wall), one search box that finds exhibits, items and notes. Cards link via the hash
   // router (#/<slug>); wall images link to the object in its exhibit (#/<slug>/o/<id>) — the shell handles
   // navigation, no page reload. The wall only appears when the image index loaded (older trees: cards only).
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { ExhibitsJson, ImageIndex } from "@render/core";
-  import { hasWall, filterByTitle, searchTitles, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, type GalleryPlace } from "../gallery-view.js";
+  import { corpusOf, findInLibrary, type FoundNote, type FoundText, type LibraryWords } from "../library-search.js";
+  import Status from "@render/svelte/Status.svelte";
+  import FoundRows from "./FoundRows.svelte";
+  import { hasWall, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, galleryStart, savedOnlyHere, hallOrder, type GalleryPlace } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
   import { OPENING_LIBRARY } from "../status-copy.js";
   import Credit from "./Credit.svelte";
@@ -33,7 +41,7 @@
   // The public hall lists only LISTED exhibits (Archie-77b2) — an unlisted card is reachable by direct
   // URL but absent here. `hidden` also drops unlisted exhibits' tiles from the all-images wall below.
   const listed = (exhibits: ExhibitsJson["exhibits"]) => (reader.host.showUnlisted ? exhibits : listedExhibits(exhibits));
-  const cards = $derived(listed([...gallery.exhibits].sort((a, b) => a.order - b.order)));
+  const cards = $derived(listed(hallOrder(gallery.exhibits, isLiveSlug)));
   const hidden = $derived(reader.host.showUnlisted ? new Set<string>() : unlistedSlugSet(gallery.exhibits));
   const title = $derived(gallery.library.title ?? "Gallery");
   const wall = $derived(hasWall(imageIndex));
@@ -65,9 +73,45 @@
   // "this library doesn't have it".
   const searching = $derived(searchActive(place.query));
   const images = $derived(imageIndex?.images.filter((e) => !hidden.has(e.exhibitSlug)) ?? []);
-  const search = $derived(searchTitles([...cards, ...images], place.query));
-  const shownCards = $derived(filterByTitle(cards, place.query, search));
-  const shownImages = $derived(filterByTitle(images, place.query, search));
+
+  // The titles are here, so they are found at once. The words of the notes are asked for at the first typed letter.
+  let words = $state.raw<LibraryWords | undefined>(untrack(() => kept.get(gallery)));
+  let attempt = $state(0);
+  $effect(() => {
+    void attempt;
+    const of = gallery, known = kept.get(of);
+    if (known) { words = known; return; }
+    if (!searching) return;
+    let left = false;
+    void loadWords().then((read) => {
+      if (left) return;
+      words = read;
+      if (read.state !== "failed") kept.set(of, read);
+    });
+    return () => { left = true; };
+  });
+  const again = () => { words = undefined; attempt++; };
+  const corpus = $derived(corpusOf(cards, images, words?.items, words?.exhibits));
+  const found = $derived(findInLibrary(corpus, place.query, words !== undefined && words.state !== "failed"));
+  const nothing = $derived(found.cards.length + found.items.length + found.notes.length + found.texts.length === 0);
+  // One letter finds thousands of them, and each would be drawn. The first ones say if the search is right.
+  const FIRST = { items: 24, notes: 12, texts: 6 };
+  const first = <T,>(all: T[], of: keyof typeof FIRST) => (place.all[of] === place.query ? all : all.slice(0, FIRST[of]));
+  const itemAt = $derived(new Map(images.map((i) => [`${i.exhibitSlug}/${i.objectId}`, i])));
+  const noteRow = (note: FoundNote) => {
+    const item = itemAt.get(`${note.exhibitSlug}/${note.objectId}`);
+    return { to: { view: "exhibit" as const, slug: note.exhibitSlug, noteId: note.id }, text: note.text, tags: note.tags, item, where: `${item?.title || note.itemTitle || "Untitled"} · ${titles.get(note.exhibitSlug) ?? ""}` };
+  };
+  const textRow = ({ exhibitSlug, sectionId, noteId, title, text }: FoundText) => ({
+    to: { view: "exhibit" as const, slug: exhibitSlug, ...(sectionId ? { sectionId } : { noteId: noteId! }) },
+    text: text || title, where: `${sectionId ? "Section" : "Reading"} “${title}” · ${titles.get(exhibitSlug) ?? ""}`,
+  });
+  // A site of an older Archie does not offer all its words. That is said with each search, also with one that finds something.
+  const LIMITS = { absent: "Only titles were searched. The notes of this library can’t be searched from here.", items: "The narratives and readings of this library can’t be searched from here." };
+  const READ = { absent: "titles", items: "titles, details and notes", whole: "titles, texts, details and notes" };
+  const countOf = (n: number, read: boolean) => n || (!words ? "…" : read ? 0 : "–");
+  const heads: Record<string, HTMLElement | undefined> = $state({});
+  const groups = $derived([["Exhibits", found.cards.length], ["Items", found.items.length], ["Notes", countOf(found.notes.length, words?.state === "whole" || words?.state === "items")], ["Texts", countOf(found.texts.length, words?.state === "whole")]] as const);
 
   // Density (Phase 4, reused): a 2-step per-device preference, the same one for the cards, the wall and
   // the objects of an exhibit.
@@ -126,9 +170,15 @@
     <!-- One name for one corpus: the box searches the whole library, so it says so and never swaps
          meaning underneath the reader. -->
     <GridToolbar bind:this={toolbar} bind:query={place.query} bind:density {scroller} opening={opening ? OPENING_LIBRARY : undefined}
-      search={wall ? { placeholder: "Search this library…", label: "Search this library by title" } : { placeholder: "Search exhibits…", label: "Search exhibits by title" }}>
-      <!-- The lens governs BROWSING only, so it hides while a search is live (V6). -->
-      {#if wall && !searching}
+      search={{ placeholder: "Search this library…", label: "Search exhibits, items and notes" }}>
+      <!-- The lens governs BROWSING only, so while a search is live the way to each group is in its place (V6). -->
+      {#if searching}
+        <div class="switch" role="group" aria-label="Search results">
+          {#each groups as [name, n] (name)}
+            <button type="button" disabled={!heads[name]} onclick={() => toolbar?.goTo(heads[name]!)}>{name} <span class="n">{n}</span></button>
+          {/each}
+        </div>
+      {:else if wall}
         <div class="switch views" role="group" aria-label="Gallery view">
           <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => setView("exhibits")}>Exhibits <span class="n">{cards.length}</span></button>
           <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => setView("wall")}>All images</button>
@@ -140,39 +190,56 @@
   {#if cards.length === 0}
     <p class="empty">No exhibits published yet.</p>
   {:else if searching}
-    <!-- SEARCH MODE (V6): both corpora, both groups, whatever the lens was set to. Counted headings so
-         "nothing here" is distinguishable from "nothing anywhere" without switching views to find out. -->
+    <!-- SEARCH MODE (V6): all groups, whatever the lens was set to. A group with nothing in it is not named: an
+         "Exhibits (0)" above the hits pushes them down and reads as if the search had failed. -->
     <div class="results">
-      <CloseMatches {search} query={place.query} />
-      <h2 class="group-head">Exhibits ({shownCards.length})</h2>
-      {#if shownCards.length === 0}
-        <p class="empty">No exhibits match “{place.query}”.</p>
-      {:else}
-        {@render cardGrid(shownCards)}
+      {#if words?.state === "failed"}
+        <Status error strip text="The notes, texts and details couldn’t be loaded, so they are not searched." action={{ label: "Try again", run: again }} />
       {/if}
-      {#if wall}
-        <h2 class="group-head">Images ({shownImages.length})</h2>
-        {#if shownImages.length === 0}
-          <p class="empty">No images match “{place.query}”.</p>
-        {:else}
-          {@render wallGrid(shownImages)}
-        {/if}
+      {#if words?.state === "absent" || words?.state === "items"}<p class="limits" role="status">{LIMITS[words.state]}</p>{/if}
+      <CloseMatches search={found.search} query={place.query} />
+      {#if found.cards.length > 0}
+        <h2 class="group-head" tabindex="-1" bind:this={heads.Exhibits}>Exhibits ({found.cards.length})</h2>
+        {@render cardGrid(found.cards)}
+      {/if}
+      {#if found.items.length > 0}
+        <h2 class="group-head" tabindex="-1" bind:this={heads.Items}>Items ({found.items.length})</h2>
+        {@const shown = first(found.items, "items")}
+        {@render wallGrid(shown)}
+        {#if shown.length < found.items.length}<button type="button" class="text-link all-found" onclick={() => (place.all.items = place.query)}>Show all {found.items.length} items</button>{/if}
+      {/if}
+      {#if found.notes.length > 0}
+        <h2 class="group-head" tabindex="-1" bind:this={heads.Notes}>Notes ({found.notes.length})</h2>
+        {@const shown = first(found.notes, "notes")}
+        <FoundRows label="Notes that were found" rows={shown.map(noteRow)} query={place.query} onopen={remember} />
+        {#if shown.length < found.notes.length}<button type="button" class="text-link all-found" onclick={() => (place.all.notes = place.query)}>Show all {found.notes.length} notes</button>{/if}
+      {/if}
+      {#if found.texts.length > 0}
+        <h2 class="group-head" tabindex="-1" bind:this={heads.Texts}>Texts ({found.texts.length})</h2>
+        {@const shown = first(found.texts, "texts")}
+        <FoundRows label="Texts that were found" rows={shown.map(textRow)} query={place.query} onopen={remember} />
+        {#if shown.length < found.texts.length}<button type="button" class="text-link all-found" onclick={() => (place.all.texts = place.query)}>Show all {found.texts.length} texts</button>{/if}
+      {/if}
+      <p class="looking" role="status">{words ? "" : "Looking in the notes…"}</p>
+      <!-- Said only when all was read, and only of what was read: a credit, for one, is not. -->
+      {#if nothing && words && words.state !== "failed"}
+        <p class="empty">No “{place.query}” in the {READ[words.state]} of this library.</p>
       {/if}
     </div>
   {:else if place.view === "exhibits"}
-    {@render cardGrid(shownCards)}
+    {@render cardGrid(cards.map((of) => ({ of, where: null })))}
   {:else}
     <!-- All-images wall: one entry per Object from the baked index; a click opens the Object in its
          Exhibit (#/<slug>/o/<id>). -->
-    {@render wallGrid(shownImages)}
+    {@render wallGrid(images.map((of) => ({ of, where: null })))}
   {/if}
 </main>
 
 <!-- The two result grids as snippets so search mode and browse mode render the SAME markup — the groups
      are a different arrangement of one gallery, not a second gallery. -->
-{#snippet cardGrid(items: typeof shownCards)}
+{#snippet cardGrid(items: typeof found.cards)}
   <ul class="grid" class:compact={density === "compact"} style:--grid-min={minCol}>
-    {#each items as ex (ex.slug)}
+    {#each items as { of: ex, where } (ex.slug)}
       {@const c = coverSrcOf(ex)}
       <li>
         <a class="card" href={address({ view: "exhibit", slug: ex.slug })} onclick={remember}>
@@ -182,8 +249,9 @@
             <span class="cover cover-fallback" dir="auto">{ex.title}</span>
           {/if}
           <span class="caption">
-            <span class="c-title" dir="auto">{ex.title} {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}</span>
-            {#if ex.description}<span class="desc" dir="auto">{ex.description}</span>{/if}
+            <span class="c-title" dir="auto" title={ex.title}>{ex.title}</span>
+            {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}
+            {#if where ?? ex.description}<span class="desc" dir="auto">{where ?? ex.description}</span>{/if}
           </span>
         </a>
       </li>
@@ -191,9 +259,9 @@
   </ul>
 {/snippet}
 
-{#snippet wallGrid(items: typeof shownImages)}
+{#snippet wallGrid(items: typeof found.items)}
   <ul class="grid" class:compact={density === "compact"} style:--grid-min={minCol}>
-    {#each items as img (`${img.exhibitSlug}/${img.objectId}`)}
+    {#each items as { of: img, where } (`${img.exhibitSlug}/${img.objectId}`)}
       {@const exhibit = titles.get(img.exhibitSlug) ?? ""}
       {@const picture = publishedAssetUrl(img.thumbnail) ?? ""}
       <li>
@@ -201,6 +269,7 @@
           <MediaThumbnail object={{ ...img, thumbnail: picture, source: picture }} />
           <span class="t-caption">
             <ItemName name={img.title || "Untitled"} />
+            {#if where}<span class="desc" dir="auto">{where}</span>{/if}
             <span class="t-exhibit" dir="auto" title={exhibit}>{exhibit}</span>
           </span>
         </a>
@@ -227,12 +296,18 @@
   .group-head { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
   .results .group-head:not(:first-child) { margin-top: var(--space-8); }
 
+  .group-head:focus { outline: none; } /* it is only a place to go on from */
+  .all-found { margin-top: var(--space-4); }
+  .looking { margin: var(--space-6) 0 0; font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-secondary); }
+  .limits { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-secondary); }
+  .looking:empty { margin: 0; }
+
   .cover { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background-color: var(--surface-canvas-overlay); border-radius: var(--radius); }
   .cover-fallback { display: flex; align-items: center; justify-content: center; padding: var(--space-4); box-sizing: border-box; text-align: center; overflow-wrap: anywhere; font-family: var(--font-heading); word-spacing: 0.08em; font-size: var(--text-lede); line-height: 1.2; color: var(--ink-canvas-secondary); }
   .caption, .t-caption { display: flex; flex-direction: column; gap: var(--space-1); }
   /* LARAZ has one weight and narrow spaces. */
-  .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; }
-  .mark { display: block; margin-top: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-xs); word-spacing: 0; color: var(--ink-paper-secondary); }
+  .c-title { font-family: var(--font-heading); font-size: var(--text-lede); font-weight: 400; word-spacing: 0.08em; line-height: 1.2; color: var(--ink-paper-primary); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .mark { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
   .desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* All images: the plate and the name of an exhibit's items, so that the captions line up and a tile's

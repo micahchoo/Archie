@@ -86,11 +86,10 @@
 </div>
 
 <style>
-  .failure { max-width: 34rem; margin-inline: auto; font: 400 1rem / 1.5 system-ui, sans-serif; text-align: start; }
+  .failure { max-width: 34rem; margin-inline: auto; font: 400 1rem / 1.5 "Archie UI", system-ui, sans-serif; text-align: start; }
   .failure p { margin: 1rem 0; }
-  h2 { margin: 1.5rem 0 0; font: 600 1.15rem / 1.4 system-ui, sans-serif; }
+  h2 { margin: 1.5rem 0 0; font: 400 1.25rem / 1.3 "Archie Heading", system-ui, sans-serif; word-spacing: 0.08em; }
   .path { overflow-wrap: anywhere; user-select: text; font-weight: 600; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; }
-  .other { background: transparent; color: #163e31; }
   .failure .said:empty { margin: 0; }
 </style>

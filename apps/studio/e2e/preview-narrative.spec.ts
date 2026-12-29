@@ -47,7 +47,7 @@ test("the preview opens with Prev and Next in view, below a credit line", async 
   await page.getByRole("button", { name: "Details — article" }).click();
   // The credit is under the first section, and its length must not push the steps off the screen.
   const credit = "Beinecke Rare Book and Manuscript Library, Yale University. ".repeat(4).trim();
-  await page.getByPlaceholder("Who to credit when this object is shown or shared").fill(credit);
+  await page.getByPlaceholder("Who to credit when this item is shown or shared").fill(credit);
   await page.getByRole("button", { name: "Close" }).click();
   await toNarrative(page);
   for (const title of ["Where the ink begins", "Where the ink ends"]) await writeSection(page, title);

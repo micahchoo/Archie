@@ -49,7 +49,7 @@ export function createViewState(deps: ViewStateDeps) {
     sectionId: string | null; // the section at work on the narrative page (null = none named yet)
     selected: string | null; // the canvas/inspector selection cursor (ambient; ADR-0011)
     editing: string | null; // FOLLOWS `selected` on real selections, held across Annotorious' null churn (P2-5)
-    creating: DrawTool | null; // the shape the next draw makes (null = not drawing)
+    creating: DrawTool | null; // the tool in the hand: the shape the next draw makes (null = none)
     redrawing: string | null; // the note whose region that draw replaces (null = it makes a NEW note)
     hoverNote: string | null; // per-note solo: the note momentarily lit on the canvas (hover in the list)
   }>({
@@ -100,7 +100,7 @@ export function createViewState(deps: ViewStateDeps) {
     move("currentObjectId", id);
     s.selected = null;
     s.editing = null;
-    setCreating(null); // cancel any armed draw when changing objects
+    if (s.redrawing !== null) setCreating(null); // that draw is for a note of the item before. A tool for new notes stays in the hand
     deps.onObjectSwitch(); // …and any armed pending-placement (App-owned)
   }
 

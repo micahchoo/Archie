@@ -51,6 +51,9 @@ export interface ReadSurface {
   /** What is on screen now, as the `xywh=...` that `fitRegion` takes: the part of the media inside the view.
    *  Null when that is all of it. */
   viewRegion(): string | null;
+  /** One step nearer, or back, around the middle of the view: the − and + beside the zoom. */
+  zoomIn(): void;
+  zoomOut(): void;
   /** Programmatically select a target, or clear selection with null. */
   setSelected(id: SelectionId | null): void;
   /** Draw (or replace) a canvas-wide coverage border framing the WHOLE media. Its stroke is the hit

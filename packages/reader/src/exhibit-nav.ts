@@ -2,7 +2,7 @@
 // filmstrip jump, ←/→ object-stepping, and the "Object N of M" / "Section N of M" indicators. Kept
 // out of the Svelte components so the index math is unit-testable (the components stay presentational,
 // as the viewer's `note-tree` / `section-landing` helpers already are). Viewer-local.
-import { foldForSearch, searchIn, type Search } from "@render/core";
+import { foldForSearch, itemWords, searchIn, type AObject, type Search } from "@render/core";
 import { searchActive } from "./gallery-view.js";
 
 /** Step from `currentId` by `delta` (±1) over an ordered object list, WITHOUT wrapping. Returns the
@@ -23,12 +23,14 @@ export function stepObjectId(
 /** More items than this are several screens of cards, so the grid gets a search. */
 export const MANY_ITEMS = 24;
 
-export const searchItems = (objects: readonly { label: string }[], query: string): Search => searchIn(objects.map((o) => foldForSearch(o.label)), query);
+type Item = Pick<AObject, "label" | "summary" | "metadata">;
+const wordsOf = (o: Item): string => foldForSearch(itemWords(o));
+export const searchItems = (objects: readonly Item[], query: string): Search => searchIn(objects.map(wordsOf), query);
 /** The items that the grid shows for a search, in the exhibit's order. Previous and Next go through the same. */
-export function foundItems<T extends { label: string }>(objects: readonly T[], query: string): readonly T[] {
+export function foundItems<T extends Item>(objects: readonly T[], query: string): readonly T[] {
   if (objects.length <= MANY_ITEMS || !searchActive(query)) return objects;
   const search = searchItems(objects, query);
-  return objects.filter((o) => search.finds(foldForSearch(o.label)));
+  return objects.filter((o) => search.finds(wordsOf(o)));
 }
 
 /** A persistent position indicator: 1-based `index` of `total`, named by `unit` (e.g. "Object 14 of 32",

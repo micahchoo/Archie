@@ -10,7 +10,7 @@ async function openLocalArticle(page: import("@playwright/test").Page) {
   await chooseFolder(page, "public/voynich");
   await expect(page.getByText(/image/).first()).toBeVisible();
   await page.getByRole("button", { name: /Create exhibit/ }).click();
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(page.locator(".canvas-plate").first()).toBeVisible({ timeout: 15_000 });
 }
@@ -31,10 +31,10 @@ test("FLOW-037/038 a CSV note survives a reload, and a W3C annotation file adds 
   });
   await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("CSV baseline note", { timeout: 15_000 });
   await page.getByRole("link", { name: /^Items/ }).click();
-  await expect(page.getByRole("combobox", { name: "View media items as" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "View items as" })).toBeVisible();
   await expectStored(page, "CSV baseline note");
   await page.reload();
-  await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(page.getByRole("list", { name: "Notes on this item" })).toContainText("CSV baseline note", { timeout: 15_000 });
 
@@ -60,8 +60,8 @@ test("FLOW-045 downloads a single HTML file that opens and contains the library 
   ]);
   // The screen names the file that was saved, which is not the working copy.
   expect(download.suggestedFilename()).toMatch(/\.html$/);
-  await expect(dialog.locator(".ok")).toContainText(".html");
-  await expect(dialog.getByText(`Your browser saved it as ${download.suggestedFilename()}, or a similar name`)).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Your file to read is saved." })).toBeVisible();
+  await expect(dialog.getByText(`The file is ${download.suggestedFilename()}`)).toBeVisible();
   await expect(dialog).not.toContainText(".archie.zip");
   // Playwright's own temp path has no extension, so Chromium would show the source instead of the page.
   const path = testInfo.outputPath("library.html");

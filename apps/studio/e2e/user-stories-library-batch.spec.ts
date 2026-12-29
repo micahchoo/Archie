@@ -44,7 +44,7 @@ function card(page: import('@playwright/test').Page, title: string) {
 
 test('STU-LIB-002/003/009 the chosen view, search, and Select all each cover the right exhibits', async ({ page }) => {
   await seedThree(page);
-  const allImages = page.getByRole('button', { name: 'All images', exact: true });
+  const allImages = page.getByRole('button', { name: /^All items/ });
   await allImages.click();
   await expect(allImages).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
@@ -52,7 +52,7 @@ test('STU-LIB-002/003/009 the chosen view, search, and Select all each cover the
   await page.getByRole('button', { name: 'Exhibits 3', exact: true }).click();
   for (const title of ['Alpha', 'Beta', 'Gamma']) await expect(card(page, title)).toBeVisible();
 
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits, items and notes' });
   await search.fill('Alpha');
   await expect(page.getByText('Exhibits (1)', { exact: true })).toBeVisible();
   await expect(card(page, 'Alpha')).toBeVisible();
@@ -124,7 +124,7 @@ test('STU-LIB-010A/B bulk rights and bulk delete change only the selected exhibi
 test('the library bar stays in reach: one New exhibit, search, and the selection controls, at any scroll position', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 520 });
   const newExhibit = page.getByRole('button', { name: /New exhibit/ });
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits, items and notes' });
   const toEnd = async () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
@@ -144,7 +144,7 @@ test('the library bar stays in reach: one New exhibit, search, and the selection
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   // A new view or a search starts at its first result, not in the middle of the page the person left.
-  await page.getByRole('button', { name: 'All images', exact: true }).click();
+  await page.getByRole('button', { name: /^All items/ }).click();
   await page.getByRole('button', { name: /^\W*Examples/ }).click(); // closed while the library has work of its own
   await toEnd();
   await expect(newExhibit).toHaveCount(1);
@@ -170,13 +170,13 @@ test('the keyboard keeps its place in a scrolled library: a bar control does not
   await page.keyboard.press('Escape');
   await expect(newExhibit).toBeFocused();
   expect(await scrollY()).toBe(start);
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('searchbox', { name: 'Search exhibits and images' })).toBeFocused();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab'); // Select, View, Sort, the search
+  await expect(page.getByRole('searchbox', { name: 'Search exhibits, items and notes' })).toBeFocused();
   expect(await scrollY()).toBe(start);
   // On a phone the view row has scrolled away. The keyboard still reaches it, in view.
-  const allImages = page.getByRole('button', { name: 'All images', exact: true });
+  const allImages = page.getByRole('button', { name: /^All items/ });
   await expect(allImages).not.toBeInViewport();
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab'); // Select, View, Sort, All images
+  await page.keyboard.press('Shift+Tab');
   await expect(allImages).toBeFocused();
   await expect(allImages).toBeInViewport({ ratio: 1 });
   expect(await scrollY()).toBe(start);
@@ -188,9 +188,9 @@ test('the keyboard keeps its place in a scrolled library: a bar control does not
 
 test('the library search field does not move when the view changes or a search starts', async ({ page }) => {
   await seedThree(page);
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits, items and notes' });
   const left = async () => (await search.boundingBox())!.x;
-  const allImages = page.getByRole('button', { name: 'All images', exact: true });
+  const allImages = page.getByRole('button', { name: /^All items/ });
   const start = await left();
   const sortLeft = async () => (await page.getByRole('combobox', { name: 'Sort exhibits' }).boundingBox())!.x;
   const sortStart = await sortLeft();
@@ -237,7 +237,7 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
     await page.setViewportSize({ width, height: 720 });
     // On a phone the header becomes one row a moment later, and moves the page.
     await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(width <= 600 ? 1 : 0);
-    const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits and images' })));
+    const gap = (await top(page.getByRole('button', { name: /New exhibit/ }))) - (await top(page.getByRole('searchbox', { name: 'Search exhibits, items and notes' })));
     expect(Math.abs(gap), `at ${width} px`).toBeLessThan(12);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -256,7 +256,7 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
   await card(page, 'Plates 2').click({ modifiers: ['Shift'] });
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   await expect(card(page, 'Plates 10')).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('searchbox', { name: 'Search exhibits and images' }).fill('Plates');
+  await page.getByRole('searchbox', { name: 'Search exhibits, items and notes' }).fill('Plates');
   await expect(page.getByText('Exhibits (2)', { exact: true })).toBeVisible();
   await expect(page.locator('main > ul .title')).toHaveText(['Plates 2', 'Plates 10']);
 
@@ -303,16 +303,17 @@ test('the library page shows the author\'s own work first, and each card says on
   expect(Math.round(title)).toBe(3);
   expect((await longCard.boundingBox())!.height).toBe((await card(page, 'Maps').boundingBox())!.height);
 
-  // All images: the author's picture, then the examples under their own heading. A search keeps that order.
-  await page.getByRole('button', { name: 'All images', exact: true }).click();
+  // All items: the author's picture, then the examples under their own heading. A search keeps that order.
+  await page.getByRole('button', { name: /^All items/ }).click();
   const tiles = page.locator('.tile');
   await expect(tiles).toHaveCount(1);
-  await expect(tiles).toContainText(long);
+  const heads = page.locator('main section h2');
+  await expect(heads).toHaveText([`${long} 1`]);
   await page.getByRole('button', { name: /^\W*Examples/ }).click();
-  await expect(tiles.nth(1)).toContainText('The Rosettes');
-  await expect(tiles.first()).toContainText(long);
+  await expect(heads.nth(1)).toHaveText('The Rosettes 1');
+  await expect(heads.first()).toHaveText(`${long} 1`);
   await expect(notice).toHaveCount(1);
-  await page.getByRole('searchbox', { name: 'Search exhibits and images' }).fill('e');
+  await page.getByRole('searchbox', { name: 'Search exhibits, items and notes' }).fill('e');
   await expect(page.locator('main > ul .title').first()).toHaveText(long);
   await expect(page.locator('main > ul .card').filter({ hasText: 'The Rosettes' })).toContainText('Example');
 });
@@ -391,7 +392,7 @@ test('the library shows many exhibits at once: more columns on a wide screen, an
   await page.getByRole('button', { name: 'Add media' }).click(); // an exhibit with no media has no view to choose
   await chooseFiles(page, [resolve(voynich, 'script.jpg')]);
   await page.getByRole('button', { name: 'Add to exhibit' }).click();
-  await expect(page.getByRole('combobox', { name: 'View media items as' })).toHaveValue('list');
+  await expect(page.getByRole('combobox', { name: 'View items as' })).toHaveValue('list');
 });
 
 /** An exhibit of one photo, with the photo's own name. */
@@ -437,7 +438,7 @@ test('Back in Archie returns to the exhibit, or the image on the wall, that was 
   expect(await scrollY()).toBe(left);
 
   // An image on the wall. The examples' shelf is open again when the way back is to one of them.
-  await page.getByRole('button', { name: 'All images', exact: true }).click();
+  await page.getByRole('button', { name: /^All items/ }).click();
   await page.getByRole('button', { name: /^\W*Examples/ }).click();
   const tile = page.locator('.tile[data-exhibit="voynich"]').last();
   const id = await tile.getAttribute('data-object');
@@ -492,19 +493,19 @@ test('search finds an exhibit by its details and by its media, says why, and lea
   await page.getByPlaceholder(/description of this exhibit/).fill('Notes on the script');
   await backToLibrary(page);
 
-  const search = page.getByRole('searchbox', { name: 'Search exhibits and images' });
+  const search = page.getByRole('searchbox', { name: 'Search exhibits, items and notes' });
   const found = page.locator('main > ul .card').filter({ hasNotText: 'Example' });
   await search.fill('script');
   await expect(found.locator('.title')).toHaveText(['Beta', 'Transcript', 'Alpha']); // by their own words first, and by an image last
   await expect(found.nth(0)).toContainText('found in its details');
   await expect(found.nth(1)).not.toContainText('found');
-  await expect(found.nth(2)).toContainText('1 item · 1 image found');
+  await expect(found.nth(2)).toContainText('1 item · 1 item found');
 
-  // However many exhibits there are, one press leads to the images.
+  // However many exhibits there are, one press leads to the items.
   await page.setViewportSize({ width: 390, height: 520 });
-  const images = page.getByRole('heading', { name: /^Images/ });
+  const images = page.getByRole('heading', { name: /^Items/ });
   await expect(images).not.toBeInViewport();
-  await page.getByRole('group', { name: 'Search results' }).getByRole('button', { name: 'Images' }).click();
+  await page.getByRole('group', { name: 'Search results' }).getByRole('button', { name: /^Items/ }).click();
   await expect(images).toBeFocused();
   await expect(images).toBeInViewport({ ratio: 1 });
   const bar = (await page.getByRole('button', { name: /New exhibit/ }).boundingBox())!;

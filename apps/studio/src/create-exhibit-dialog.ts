@@ -10,7 +10,8 @@
 // `fetchJsonCapped`, shared with the real import, but this never creates anything: a read-only check
 // the user can back out of for free.
 import { leftOutNote, manifestToExhibit, ManifestImportError, type LeftOut, type ManifestPlan } from "./iiif-import.js";
-import { fetchJsonCapped, IiifTooLargeError, type CollectionPreview, type CollectionImportOutcome } from "./ingest-flows.js";
+import { someNames } from "./file-names.js";
+import { fetchJsonCapped, IiifTooLargeError, type CollectionPreview, type CollectionImportOutcome, type FolderImportOutcome } from "./ingest-flows.js";
 import { urlSegment, type DiscoveredManifest, type TraverseSkip, type SkipReason } from "./collection-import.js";
 import type { PickedFile } from "./folder-import.js";
 import type { FolderEntry } from "./folder-listing.js";
@@ -26,8 +27,9 @@ export function surfaceTitle(scope: CreateSurfaceScope): string {
   return scope.kind === "new-exhibit" ? "New exhibit" : `Add to “${scope.title}”`;
 }
 
-export function createActionLabel(scope: CreateSurfaceScope): string {
-  return scope.kind === "new-exhibit" ? "Create exhibit" : "Add to exhibit";
+/** `exhibits`: how many the action makes. */
+export function createActionLabel(scope: CreateSurfaceScope, exhibits = 1): string {
+  return scope.kind !== "new-exhibit" ? "Add to exhibit" : exhibits === 1 ? "Create exhibit" : `Create ${exhibits} exhibits`;
 }
 
 /** Whether the "Start empty" path applies to this scope — there's nothing to start empty when
@@ -401,9 +403,23 @@ export interface ImportSummary {
 const exhibitsWord = (n: number): string => `exhibit${n === 1 ? "" : "s"}`;
 
 /** One failure line: prefer the manifest's own label, fall back to its URL, then the one-line reason. */
-function failureLine(s: { id: string; label?: string; reason: string }): string {
-  const name = s.label && s.label.trim() !== "" ? s.label : s.id;
-  return `${name} — ${s.reason}`;
+/** One line for each reason: a network that is cut gives a hundred times the same one. */
+function failureLines(skipped: CollectionImportOutcome["skipped"]): string[] {
+  const byReason = new Map<string, string[]>();
+  for (const s of skipped) byReason.set(s.reason, [...(byReason.get(s.reason) ?? []), s.label?.trim() ? s.label : s.id]);
+  return [...byReason].map(([reason, names]) => names.length === 1 ? `${names[0]} — ${reason}` : `${names.length} exhibits (${someNames(names)}) — ${reason}`);
+}
+
+/** What an import of `refs` did not bring: what failed, and what it had not come to. It goes through them in order. */
+export function leftOver(refs: readonly DiscoveredManifest[], o: Pick<CollectionImportOutcome, "createdSlugs" | "skipped">): DiscoveredManifest[] {
+  const failed = new Set(o.skipped.map((s) => s.id)), reached = o.createdSlugs.length + o.skipped.length;
+  return refs.filter((r, i) => i >= reached || failed.has(r.id));
+}
+
+/** The pages of a manifest that the exhibit does not have yet. An item from a manifest is its picture's address. */
+export function newTo(here: readonly { source: string }[], plan: ManifestPlan): ManifestPlan {
+  const sources = new Set(here.map((o) => o.source));
+  return { ...plan, objects: plan.objects.filter((o) => !sources.has(o.source)) };
 }
 
 function summarizeLeftOut(incomplete: CollectionImportOutcome["incomplete"]): ImportSummary["leftOut"] {
@@ -418,22 +434,42 @@ function summarizeLeftOut(incomplete: CollectionImportOutcome["incomplete"]): Im
   };
 }
 
+export const LIBRARY_GONE: ImportSummary = {
+  tone: "fatal",
+  title: "Another library is open",
+  headline: "You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back” and import again.",
+  failures: [], overflow: 0, leftOut: null, createdCount: 0,
+};
+
+/** What the dialog says of a folder that became `total` exhibits. Tone "success" needs no dialog: one line on the page
+ *  says it. */
+export function summarizeFolderImport(o: FolderImportOutcome, total: number): ImportSummary {
+  if (!o.inOpenLibrary()) return LIBRARY_GONE;
+  const made = o.createdSlugs.length;
+  const added = `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} ${exhibitsWord(made)}.`;
+  const rest = { failures: o.troubles, overflow: 0, leftOut: null, createdCount: made };
+  if (o.fatal !== null) return {
+    ...rest, tone: "fatal", title: "Import stopped",
+    headline: `Couldn't save to this device, so the import stopped. ${made === 0 ? "Nothing was added." : added}`,
+  };
+  if (o.cancelled) return {
+    ...rest, tone: "cancelled", title: "Import stopped",
+    headline: `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} of ${total} ${exhibitsWord(total)}.${o.cut ? ` “${o.cut.title}” has ${o.cut.added} of its ${o.cut.of} files.` : ""}`,
+  };
+  return { ...rest, tone: o.troubles.length > 0 ? "partial" : "success", title: "Import finished", headline: added };
+}
+
 /** Map a finished import's outcome to its summary surface (PLAN §6). `total` is how many manifests the user
  *  selected (the outcome doesn't carry it — cancel abandons un-fetched slots without recording them). */
 export function summarizeImport(outcome: CollectionImportOutcome, total: number): ImportSummary {
   const created = outcome.createdSlugs.length;
-  const allFailures = outcome.skipped.map(failureLine);
+  const allFailures = failureLines(outcome.skipped);
   const failures = allFailures.slice(0, IMPORT_FAILURE_LIST_CAP);
   const overflow = allFailures.length - failures.length;
   const leftOut = summarizeLeftOut(outcome.incomplete);
 
   if (!outcome.inOpenLibrary()) {
-    return {
-      tone: "fatal",
-      title: "Another library is open",
-      headline: "You opened another library, which replaced the one that this import was adding to. The imported exhibits went with it. The library that is open now was not changed. To add the exhibits here, choose “Back to the list” and import again.",
-      failures: [], overflow: 0, leftOut: null, createdCount: 0,
-    };
+    return LIBRARY_GONE;
   }
   // Precedence: a fatal storage stop is the most urgent thing to say, then a user cancel, then a
   // clean-but-partial result, else full success. fatal + cancelled can BOTH be set if an abort raced the
@@ -453,8 +489,8 @@ export function summarizeImport(outcome: CollectionImportOutcome, total: number)
   if (outcome.cancelled) {
     return {
       tone: "cancelled",
-      title: "Import cancelled",
-      headline: `Imported ${created} of ${total} ${exhibitsWord(total)} before cancelling.`,
+      title: "Import stopped",
+      headline: `Imported ${created} of ${total} ${exhibitsWord(total)} before you stopped it.`,
       failures, overflow, leftOut, createdCount: created,
     };
   }

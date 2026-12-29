@@ -1,14 +1,27 @@
 <script lang="ts">
-  // Scale cue (Archie-93fd): the locator answers WHERE the viewport sits in the image; this answers HOW
-  // FAR IN. A readout, not an action. aria-live so a screen-reader user hears it change without it
-  // stealing focus.
+  // How far in the picture is (Archie-93fd), between the way back and the way nearer. The small map says where. aria-live,
+  // so that whoever cannot see the picture hears what a press did.
   import { formatZoomRatio } from "@render/core";
+  import Icon from "@render/svelte/Icon.svelte";
+  import * as icon from "@render/svelte/icons";
 
-  let { ratio }: { ratio: number } = $props();
+  let { ratio, onin, onout }: { ratio: number; onin: () => void; onout: () => void } = $props();
+  // `aria-disabled`, not `disabled`: the button that a press has just turned off keeps the keyboard's place (CanvasStepper).
+  const whole = $derived(ratio < 1.05);
 </script>
 
-<span class="scale-cue" aria-live="polite">Zoom {formatZoomRatio(ratio)}</span>
+<div class="scale">
+  <button type="button" aria-label="Zoom out" title="Zoom out" aria-disabled={whole} onclick={() => { if (!whole) onout(); }}><Icon of={icon.minus} /></button>
+  <span class="scale-cue" aria-live="polite">Zoom {formatZoomRatio(ratio)}</span>
+  <button type="button" aria-label="Zoom in" title="Zoom in" onclick={onin}><Icon of={icon.plus} /></button>
+</div>
 
 <style>
-  .scale-cue { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-canvas-secondary); }
+  .scale { display: inline-flex; align-items: center; color: var(--ink-canvas-secondary); }
+  /* The widest usual number has its room, so that + stays under the pointer from press to press. */
+  .scale-cue { min-width: 5.5em; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  button { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; padding: 0; border: none; border-radius: var(--radius-sm); background: none; color: inherit; cursor: pointer; }
+  button:hover:not([aria-disabled="true"]) { color: var(--accent-2); }
+  button[aria-disabled="true"] { opacity: 0.32; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 </style>

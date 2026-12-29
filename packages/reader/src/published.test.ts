@@ -2,8 +2,8 @@
 // switches the Viewer's read path to the in-memory Filesystem (core's loadPortableExhibit) with media
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
-import { createOpenLibrary, modeFromProbe, bootErrorMessage, mergeGalleries, type HomeLibrary } from "./published.js";
+import { FailedReadError, MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendNew, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
+import { createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, mergeGalleries, type HomeLibrary } from "./published.js";
 
 /** What Archie's own site gives its reader; this browser has no Studio library. */
 const CANONICAL_BASE = "https://archie.example/viewer/published/";
@@ -59,6 +59,76 @@ describe("a reader in someone else's page", () => {
     expect(await initLiveSource()).toBe(false);
     expect(hasLiveSource).toBe(false);
     expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe("the words of a library", () => {
+  const own: Library = { ...library, exhibits: [{ ...library.exhibits[0]!, title: "Own" }] };
+  const other: Library = { ...library, exhibits: [...library.exhibits, { ...library.exhibits[0]!, id: asExhibitId("e2"), slug: "maps" }] };
+  const treeOf = async (lib: Library) => { const fs = new MemoryFilesystem(); await publishLibrary(fs, lib, () => [], { baseUrl: BASE }); return fs; };
+  const serve = (fs: MemoryFilesystem, search?: () => Response) => vi.stubGlobal("fetch", async (url: string) => {
+    if (search && url.includes("search.json")) return search();
+    const file = await tryResolveFile(fs, url.replace(/^\/published\//, "").replace(/\?.*/, "").split("/"));
+    return file ? new Response(await file.readable()) : new Response(null, { status: 404 });
+  });
+  const slugs = async (reader: ReturnType<typeof createOpenLibrary>) => { const { items, state } = await reader.loadWords(); return [state, ...items.map((i) => i.exhibitSlug)]; };
+
+  it("come from the site, from a zip, or from this browser before the site", async () => {
+    serve(await treeOf(other));
+    const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs: await treeOf(own), slugs: new Set([SLUG]), store: "s" }) as never });
+    expect(await slugs(reader)).toEqual(["whole", SLUG, "maps"]);
+    await reader.initLiveSource();
+    expect(await slugs(reader)).toEqual(["whole", SLUG, "maps"]);
+    await reader.openLibraryFromFile(await zipFile());
+    expect((await reader.loadWords()).items).toMatchObject([{ exhibitSlug: SLUG, words: "folio 1", notes: [{ text: "a head note" }] }]);
+  });
+  it.each([
+    ["an older site has none", () => new Response(null, { status: 404 }), "absent"],
+    ["a person's own file", () => Response.json({ items: [{ name: "x" }] }), "absent"],
+    ["a site from before the texts were in it", () => Response.json({ items: [] }), "items"],
+    ["a server that is down", () => new Response(null, { status: 503 }), "failed"],
+    ["half a file", () => new Response('{"items":[{"ex'), "failed"],
+  ])("%s", async (_, search, state) => {
+    serve(await treeOf(other), search);
+    expect(await slugs(createOpenLibrary(HOME))).toEqual([state]);
+  });
+  it("of an older site stay limited when this browser has exhibits too", async () => {
+    serve(await treeOf(other), () => new Response(null, { status: 404 }));
+    const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs: await treeOf(own), slugs: new Set([SLUG]), store: "s" }) as never });
+    await reader.initLiveSource();
+    await reader.loadGallery();
+    expect(await slugs(reader)).toEqual(["absent", SLUG]);
+  });
+});
+
+describe("when a library was published", () => {
+  const siteFrom = async (publishedAt?: string) => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, library, () => [], { baseUrl: BASE, ...(publishedAt ? { publishedAt } : {}) });
+    vi.stubGlobal("fetch", async (url: string) => {
+      const file = await tryResolveFile(fs, url.replace(/^\/published\//, "").replace(/\?.*/, "").split("/"));
+      return file ? new Response(await file.readable()) : new Response(null, { status: 404 });
+    });
+    return fs;
+  };
+  it("each of its exhibits says it", async () => {
+    await siteFrom("2025-12-28T10:00:00.000Z");
+    await loadGallery();
+    expect((await loadPublishedExhibit(SLUG)).publishedAt).toBe("2025-12-28T10:00:00.000Z");
+  });
+  it("one from before Archie wrote that says nothing, and today is no answer", async () => {
+    await siteFrom();
+    await loadGallery();
+    expect(await loadPublishedExhibit(SLUG)).not.toHaveProperty("publishedAt");
+  });
+  it("an exhibit of this browser's own library was not published with the site", async () => {
+    await siteFrom("2025-12-28T10:00:00.000Z");
+    const own = new MemoryFilesystem();
+    await publishLibrary(own, library, () => [], { baseUrl: BASE });
+    const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => ({ fs: own, slugs: new Set([SLUG]), store: "s" }) as never });
+    await reader.initLiveSource();
+    await reader.loadGallery();
+    expect(await reader.loadPublishedExhibit(SLUG)).not.toHaveProperty("publishedAt");
   });
 });
 
@@ -198,6 +268,19 @@ describe("bootErrorMessage — offline vs deploy-problem copy (Archie-a2b9)", ()
     // boot() reaches bootErrorMessage with "hosted" when exhibits.json probes fine yet loadGallery threw
     // (NotAnArchieLibraryError from a wrong-version archie.json marker) — same republish-to-fix copy.
     expect(bootErrorMessage("hosted")).toBe(bootErrorMessage("broken"));
+  });
+});
+
+describe("libraryFailure — why the library that a page chose does not open", () => {
+  it("blames the connection only when nothing answered", () => {
+    expect(libraryFailure(new FailedReadError("archie.json", new TypeError("Failed to fetch")))).toBe(bootErrorMessage("offline"));
+    expect(libraryFailure(new FailedReadError("archie.json", new DOMException("timed out", "TimeoutError")))).toBe(bootErrorMessage("offline"));
+    expect(libraryFailure(new TypeError("Failed to fetch"))).toBe(bootErrorMessage("offline"));
+    expect(libraryFailure(new Error("a part of Archie", { cause: new TypeError("Failed to fetch dynamically imported module") }))).toBe(bootErrorMessage("offline"));
+  });
+  it("says that the site is broken when it answered with something else than a library", () => {
+    for (const e of [new SyntaxError("Unexpected token <"), new Error("no such file: exhibits.json"), new FailedReadError("exhibits.json", new Error("HTTP 500"), { status: 500 })])
+      expect(libraryFailure(e)).toBe(bootErrorMessage("broken"));
   });
 });
 

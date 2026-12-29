@@ -14,3 +14,11 @@ export function cannotPlay(titles: readonly string[]): { heading: string; what: 
     what: `No browser plays ${one ? "this kind of file" : "these kinds of file"}. Make an MP4 of ${one ? "it" : "each"} (MP3 for sound) with a free program such as HandBrake or VLC. Then add ${one ? "that to your exhibit, and delete this one" : "those to your exhibit, and delete these"}.`,
   };
 }
+
+/** A recording that this browser refused when it was added. That is all Archie knows: the file can be damaged, or another
+ *  browser can have what this one lacks. So the file stays. Null when there are none. */
+export function didNotPlay(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  const one = names.length === 1;
+  return `Archie could not play ${someNames(names)}. ${one ? "The file is" : "The files are"} damaged, or this browser cannot play ${one ? "its" : "their"} kind. ${one ? "It was" : "They were"} added; try ${one ? "it" : "them"} before you publish.`;
+}

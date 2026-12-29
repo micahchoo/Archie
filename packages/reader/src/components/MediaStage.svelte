@@ -79,6 +79,8 @@
   );
 
   const isVideo = $derived(object.mediaType === "video");
+  const mapped = $derived(cues.length > 0 && !mediaError && dur > 0);
+  let mapHeight = $state(0);
 
   // V50 (Archie-7b86): the audio object used to be an empty cream field with a browser-default
   // scrubber. WaveSurfer draws the recording's shape and makes it click-to-seek.
@@ -180,10 +182,14 @@
   // any real video track, and still 0 afterwards for a file that has none. Checked only once
   // metadata is in, so it can't false-positive on the loading state.
   let noVideoTrack = $state(false);
+  let film = $state<{ width: number; height: number } | null>(null);
   function onMeta() {
     mediaDuration = mediaEl?.duration ?? 0;
     mediaReady = true;
-    if (isVideo) noVideoTrack = (mediaEl as HTMLVideoElement | undefined)?.videoWidth === 0;
+    if (!isVideo) return;
+    const { videoWidth: width, videoHeight: height } = mediaEl as HTMLVideoElement;
+    noVideoTrack = width === 0;
+    film = width && height ? { width, height } : null;
   }
   // Click the bare strip (not a mark) → travel to that point in the recording (scrub the time axis).
   function trackSeek(e: MouseEvent, el: HTMLElement) {
@@ -193,7 +199,7 @@
   }
 </script>
 
-<div class="media-stage" class:video={isVideo} class:plays={!blocked && !mediaError}>
+<div class="media-stage" class:video={isVideo} class:plays={!blocked && !mediaError} style:--map-height={`${mapped ? mapHeight : 0}px`}>
     <div class="media-region">
       <!-- Loading veil (#10): until metadata arrives a heavy recording is an indistinguishable-from-broken
            dead box — say so, so that it reads as "loading", not "failed". -->
@@ -207,7 +213,7 @@
       {:else if mediaError}
         <Status error text="This recording couldn’t be loaded. The file may be missing, or this browser can’t play its format." action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}
-        <div class="video-wrap">
+        <div class="video-wrap" class:film style:--film-width={film?.width} style:--film-height={film?.height}>
           <!-- V29: the recording plays but has no picture — say so, instead of leaving a black plate
                that is indistinguishable from a broken one. The audio still works, so this is a notice
                beside the media, not the `media-failed` replacement. -->
@@ -239,8 +245,8 @@
          mirror of the Studio annotation timeline (HANDOFF "AV affordance pareto-hybrid"). The native
          scrubber can't be marked (shadow DOM), so this sibling strip carries the marks. Click a mark to
          travel there; the note now playing is inked (shared `activeIdx`); a quiet line tracks position. -->
-    {#if cues.length > 0 && !mediaError && dur > 0}
-      <div class="timeline">
+    {#if mapped}
+      <div class="timeline" bind:offsetHeight={mapHeight}>
         <span class="tl-label">Where the notes fall in the recording</span>
         <div class="tl-track" role="presentation" onclick={(e) => trackSeek(e, e.currentTarget)}>
           {#each cues as c, i (c.id)}
@@ -261,7 +267,8 @@
   /* The player and the map of its notes stand together: a sound at the top, under its name, and a film in the middle. */
   .plays > .media-region { flex: 0 1 auto; }
   .plays:not(.video) { max-width: 62rem; }
-  .plays.video { justify-content: safe center; }
+  /* The box that a film is measured by: what the bar, the name and a phone's panel leave. */
+  .plays.video { justify-content: safe center; container-type: size; }
   /* In a short window the media scrolls in its own row, so it cannot run under the rows below it. */
   .media-region { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; align-items: safe center; justify-content: center; padding: var(--space-4); }
   /* Loading veil (#10) — over the stage until metadata arrives. */
@@ -291,8 +298,14 @@
   /* The wrap hugs the rendered video so the overlay aligns with the frame (boxes are % of the frame). */
   .video-wrap { position: relative; display: inline-block; max-width: 100%; max-height: 100%; line-height: 0; }
   .video-wrap video { display: block; max-width: 100%; max-height: 78cqh; }
+  /* The whole film with its controls, above the map of its notes. A small one grows to twice its size: more than that
+     shows its pixels. */
+  .film { width: min(100%, 2px * var(--film-width), (100cqh - 2 * var(--space-4) - var(--map-height)) * var(--film-width) / var(--film-height)); }
+  .film video { width: 100%; max-height: none; }
   .box-overlay { position: absolute; inset: 0; pointer-events: none; }
-  .rbox { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent-3); background: var(--accent-3-muted); border-radius: var(--radius-sm); }
-  .rbox.active { border-color: var(--accent); background: var(--accent-muted); }
+  /* Lines only, as on a picture: a fill hides what the note is about. The light and the dark line beside the colour keep
+     it visible on any film. The open note's have the widths of selection-halo.ts. */
+  .rbox { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent-3); border-radius: var(--radius-sm); --edge: 1px; --light: rgb(255 255 255 / 0.8); --dark: transparent; box-shadow: 0 0 0 var(--edge) var(--light), 0 0 0 calc(2 * var(--edge)) var(--dark), inset 0 0 0 var(--edge) var(--light), inset 0 0 0 calc(2 * var(--edge)) var(--dark); }
+  .rbox.active { border: 2px solid var(--accent); --edge: 1.25px; --light: #fff; --dark: rgb(0 0 0 / 0.55); }
 
 </style>

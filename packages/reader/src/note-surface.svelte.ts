@@ -2,6 +2,7 @@
 // NarrativeReader and MediaPlayer each make one. The host keeps what is its own: the binding to the canvas
 // (`bind:selected`) or to the player (`onSelect`), the Escape ladder's steps up, and the call of `reset()` when the item
 // or the section changes.
+import { namesOf } from "./cited.js";
 import {
   splitNoteMedia,
   stripMarkdown,
@@ -103,15 +104,13 @@ export function createNoteSurface(deps: NoteSurfaceDeps): NoteSurface {
   const current = $derived.by(() => deps.annotations().find((it) => it.id === selected) ?? null);
   function wordsOf(note: W3CAnnotation): NoteWords {
     const geo = geoOf(note);
-    const { creator, created, modified } = note;
-    const names = typeof creator === "object" ? [creator.name ?? []].flat() : []; // an address is not a name
+    const { names, isFirstVersion } = namesOf(note);
     return {
       ...splitNoteMedia(deps.textOf(note)),
       geo: geo ? formatLngLat(geoCenter(geo)) : null,
       tags: deps.onopenfinder ? tagsOfAnnotation(note) : [],
-      author: names.map((name) => name.trim()).filter(Boolean).join(", ") || null,
-      // The published name is that of the last editor. It is the writer's only while nobody has changed the note.
-      isFirstVersion: created !== undefined && created === modified,
+      author: names.join(", ") || null,
+      isFirstVersion,
     };
   }
   const eyebrow = $derived.by(() => deps.eyebrow());

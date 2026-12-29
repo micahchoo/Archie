@@ -4,13 +4,16 @@
   const { host, library, address, reload, thumbWidths } = thisReader;
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
-  import { flushSync, onDestroy, onMount } from "svelte";
+  import { flushSync, onDestroy, onMount, setContext } from "svelte";
+  import { CITE_EXHIBIT, type OpenExhibit } from "../cite-context.js";
   import {
     resolveLayout, selectorOf, asExhibitId,
-    logicalIdOf, citationFor, encodeContentState,
+    logicalIdOf, encodeContentState,
     type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
+  import { titleOfNote } from "../cited.js";
+  import type { Cited } from "../reference.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
   import { createReadingSession } from "../reading-session.svelte.js";
   import { resolveSectionIndex } from "../section-landing.js";
@@ -57,10 +60,10 @@
     t?: string;
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
      *  so the shell falls back to the Gallery / the single exhibit. */
-    ondegrade: () => void;
+    ondegrade: (slug: string) => boolean;
   } = $props();
 
-  let status = $state<"loading" | "ready">("loading");
+  let status = $state<"loading" | "ready" | "failed">("loading");
   let data = $state<PublishedExhibit | null>(null);
   let layout = $state<LayoutDescriptor | null>(null);
   const objects = $derived(layout?.objects ?? []);
@@ -126,7 +129,9 @@
     finderOpen = true;
   }
 
-  onMount(async () => {
+  onMount(load);
+  async function load() {
+    status = "loading";
     try {
       const d = await library.loadPublishedExhibit(slug);
       const secs = d.sections; // narrative spine round-tripped from the published manifest
@@ -168,10 +173,10 @@
     } catch {
       // Slug-level degrade-upward (4.3): a load failure (most commonly a slug absent from the library →
       // readExhibitTree 404) hands UP to the shell, which falls back to the Gallery / single exhibit,
-      // never a dead full-screen error.
-      ondegrade();
+      // never a dead full-screen error. An exhibit that the library does hold stays here, and says so.
+      if (!ondegrade(slug)) status = "failed";
     }
-  });
+  }
 
   /**
    * V4 (Archie-4635): a missed target degraded the VIEW but left the dead address in the bar — so a reader
@@ -244,23 +249,17 @@
 
   /** What the reader is looking at, in words — the Cite button's name, the panel's heading and its
    *  citation title. One derivation, so the button cannot name a different thing than the panel cites. */
-  const citeSubject = $derived.by(() => {
+  const citeSubject = $derived.by((): { kind: string; title: string; cited: Cited } => {
     const note = locusNote ? noteById(locusNote, data) : undefined;
-    if (note) return { kind: "note", title: noteTitleOf(note), type: "graphic" as const, rights: undefined };
-    const obj = item;
-    if (obj) return { kind: obj.mediaType === "sound" || obj.mediaType === "video" ? "recording" : "image", title: obj.label, type: "graphic" as const, rights: objectRightsOf(obj.id) };
+    if (note) {
+      const on = data && locate(note.id, data, data.objects)?.objectId;
+      return { kind: "note", title: titleOfNote(note), cited: { type: "note", note, item: on ? objectRightsOf(on) : {} } };
+    }
+    if (item) return { kind: isAV ? "recording" : "image", title: item.label, cited: { type: "item", title: item.label, rights: objectRightsOf(item.id) } };
     const sec = page === "narrative" ? sections?.find((x) => x.id === locusSection) : undefined;
-    if (sec) return { kind: "section", title: sec.title, type: "chapter" as const, rights: undefined };
-    return { kind: "exhibit", title: data?.title ?? slug, type: "webpage" as const, rights: exhibitRights };
-  })
-
-  /** A note's first line of body text, trimmed — enough to name it without pasting the whole note. */
-  function noteTitleOf(a: W3CAnnotation): string {
-    const b = Array.isArray(a.body) ? a.body[0] : a.body;
-    const v = (b as { value?: string } | undefined)?.value ?? "";
-    const line = v.split(/\n/)[0]?.replace(/[#*_`>]/g, "").trim() ?? "";
-    return line.length > 80 ? `${line.slice(0, 77)}…` : line || "Note";
-  }
+    if (sec) return { kind: "section", title: sec.title, cited: { type: "section", title: sec.title } };
+    return { kind: "exhibit", title: data?.title ?? slug, cited: { type: "exhibit" } };
+  });
 
   /** IIIF Content State (ADR-0022) for the current NOTE, or null. Uses the existing codec — there is
    *  exactly one, and writing a second is how two encodings of the same thing start disagreeing.
@@ -275,8 +274,11 @@
     // state can never name a different owner than the note's arrival did).
     const owner = locate(locusNote, data, data.objects);
     if (!owner) return null;
+    // A site that was exported without its web address has relative ids. Another viewer can find nothing by them.
+    const canvas = canvasIdOf(owner.objectId);
+    if (!/^https?:\/\//.test(canvas)) return null;
     const sel = selectorOf(note);
-    return encodeContentState(note.id, canvasIdOf(owner.objectId), sel ?? { type: "FragmentSelector" });
+    return encodeContentState(note.id, canvas, sel ?? { type: "FragmentSelector" });
   });
 
   const citeData = $derived.by(() => {
@@ -284,14 +286,7 @@
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
     // drift, and then one of them is wrong. `locus` is what was just written there.
     const url = host.link();
-    const { text } = citationFor({
-      title: s.title,
-      ...(s.type !== "webpage" && data?.title ? { containerTitle: data.title } : {}),
-      ...(url ? { url } : {}),
-      ...(s.rights ? { rights: s.rights } : {}),
-      type: s.type,
-    });
-    return { label: s.title, link: url, citation: text, contentState: citeContentState };
+    return { label: s.title, link: url, cited: s.cited, exhibit: { title: data?.title ?? slug, rights: exhibitRights, publishedAt: data?.publishedAt }, contentState: citeContentState };
   });
 
   // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
@@ -365,6 +360,11 @@
   }
 
   // From the published data, which says what kind of media it is.
+  setContext(CITE_EXHIBIT, {
+    get slug() { return slug; },
+    itemOf: (cite) => cite.sectionId ? layout?.sections?.find((s) => s.id === cite.sectionId)?.objectId
+      : cite.noteId && data ? locate(cite.noteId, data, data.objects)?.objectId : undefined,
+  } satisfies OpenExhibit);
   const item = $derived(data?.objects.find((o) => o.id === itemId));
   const isAV = $derived(item?.mediaType === "sound" || item?.mediaType === "video");
   // Canvas IRI from the published manifest (SNAG fix — matches annotation targets for any publish
@@ -527,7 +527,8 @@
   });
 
   let hiddenPanel = $state.raw<HiddenPanel | null>(null);
-  let zoom = $state(1);
+  let zoom = $state<number | null>(null); // no picture has opened yet
+  let picture = $state.raw<{ zoomIn(): void; zoomOut(): void } | null>();
 
   const PAGE_NAMES: Record<ExhibitPage, string> = { items: "Items", notes: "Notes", narrative: "Narrative", about: "About" };
   /** For the bar above the exhibit. Each part is read when the bar draws it. */
@@ -551,8 +552,8 @@
       }
       return all.length > 1 ? all : [];
     },
-    /** How far in the picture is, or null at rest. */
-    get zoom() { return !showsPicture || isAV || Math.abs(zoom - 1) < 0.05 ? null : zoom; },
+    /** How far in the picture is, and the way nearer and back. Null without a picture. */
+    get zoom() { return !showsPicture || isAV || zoom === null ? null : { ratio: zoom, onin: () => picture?.zoomIn(), onout: () => picture?.zoomOut() }; },
     get hiddenPanel() { return showsPicture ? hiddenPanel : null; },
     get search() { return hasNotes && !notesPage ? () => openFinder() : null; },
     get citeKind() { return citeSubject.kind; },
@@ -570,6 +571,8 @@
 <div class="exhibit" onscrollcapture={keepSoon} oninput={keepSoon} onchange={keepSoon}>
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
+{:else if status === "failed"}
+  <Status error text="This exhibit couldn’t be loaded. The site that holds it may not answer, or its data may be damaged." action={{ label: "Try again", run: load }} />
 {:else if data && layout}
   {#if data.incomplete}
     <!-- Issue 23 (READPOLICY): an authored layer (a base/per-reading note sidecar, or readings.json) FAILED
@@ -600,7 +603,7 @@
           {/if}
         {/key}
       {:else if ReaderLazy.current}
-        <ReaderLazy.current {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
+        <ReaderLazy.current bind:this={picture} {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
           rights={objectRightsOf(item.id)} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
           onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
           onup={over ? leaveItem : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
@@ -609,7 +612,7 @@
     </div>
   {:else if page === "narrative" && sections}
     {#if NarrativeReaderLazy.current}
-      <NarrativeReaderLazy.current {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
+      <NarrativeReaderLazy.current bind:this={picture} {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
         session={reading} {sections} title={data.title} rights={exhibitRights} itemRights={objectRightsOf} readings={data.readings}
         initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection}
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
@@ -645,7 +648,8 @@
     <CitePanelLazy.current
       label={citeData.label}
       link={citeData.link}
-      citation={citeData.citation}
+      cited={citeData.cited}
+      exhibit={citeData.exhibit}
       contentState={citeData.contentState}
       onclose={() => (citeOpen = false)}
     />
@@ -659,6 +663,7 @@
         data={{ annotationsByObject: data.annotationsByObject, readingAnnotationsByObject: data.readingAnnotationsByObject }}
         objects={layout.objects}
         {sections}
+        readings={data.readings}
         initialTag={finderTag}
         onselect={findNote}
         onclose={() => (finderOpen = false)}

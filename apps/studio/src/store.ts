@@ -13,7 +13,9 @@
 // The persisted working-store SHAPES live in core now (Q-3 archie-persistence: the Viewer's live
 // source reads the same format via loadWorkingLibrary). Re-exported under their original Studio
 // names so import sites stay stable; this module remains the WRITER of the layout.
+import { MEDIA_DIRS, type MediaDir } from "./asset-store.js";
 import {
+  ASSET_PREFIX, THUMB_PREFIX, mapLimit,
   ID_SCHEME_MARKER_FILE,
   assertNoLibraryYet,
   isNotFound,
@@ -31,7 +33,7 @@ export type { ObjectProvenance, ObjectMeta, ExhibitMeta, LibraryMeta };
 import { openLibraryId } from "./open-library.js";
 import { PROJECT } from "./opfs-project.js";
 import { libraryIsStored, storingLibrary } from "./parked-library.js";
-import { keepParkedNotes, unparkNotes } from "./parked-notes.js";
+import { hasParkedNotes, keepParkedNotes, unparkNotes } from "./parked-notes.js";
 import { assertMayPersist } from "./save-queue.svelte.js";
 // Archie-623e Phase 2 — the flip. The resident store is a native folder on desktop, OPFS on web; every
 // opener below routes through this ONE accessor instead of opening OPFS directly (web byte-identical).
@@ -445,6 +447,53 @@ export async function clearExhibitAnnotations(slug: string): Promise<void> {
  */
 export async function clearExhibitStructure(slug: string): Promise<void> {
   await removeExhibitSubdir(slug, "structure");
+}
+
+/** Did somebody write in this exhibit: is there a note, a section's history, or a note that waits for a place? What cannot
+ *  be read counts. Titles and details are in the list, and not asked here. */
+export async function holdsWriting(slug: string): Promise<boolean> {
+  if (hasParkedNotes(slug)) return true;
+  try {
+    if (((await loadPendingNotes())[slug] ?? []).length > 0) return true;
+    const project = await residentProjectDir(false);
+    if (!project) return false;
+    const dir = await exhibitDir(project, slug, false);
+    return await holdsWorkIn(dir, "annotations") || await holdsWorkIn(dir, "structure");
+  } catch (e) {
+    return !isNotFound(e);
+  }
+}
+
+/** Remove the media of these exhibits, so that their addresses are free again. Only for exhibits that nobody can bring
+ *  back: a deleted one keeps its media, because its Undo puts back only the list and the logs. By the names that the
+ *  items have, so a file that the person put there stays (ADR-0029). What stays does no harm: its address is then taken. */
+export async function removeOwnMedia(gone: readonly ExhibitMeta[]): Promise<void> {
+  try {
+    // Asked for once: this is the directory of the library that is open now, also when another one is opened meanwhile.
+    const exhibits = await (await residentProjectDir(false))?.getDirectory("exhibits");
+    if (exhibits) await mapLimit(gone.filter((e) => e.slug !== SAMPLE_SLUG), 8, (e) => removeMediaOf(exhibits, e));
+  } catch (e) {
+    if (!isNotFound(e)) console.warn("[store] files of an undone import stay behind", e);
+  }
+}
+async function removeMediaOf(exhibits: FsDirectory, { slug, objects }: ExhibitMeta): Promise<void> {
+  const within = (at: FsDirectory, name: string) => at.getDirectory(name).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
+  const dir = await within(exhibits, slug);
+  if (!dir) return;
+  const after = (prefix: string, ref: string | undefined) => (ref?.startsWith(prefix) ? [ref.slice(prefix.length)] : []);
+  const own: Record<MediaDir, string[]> = {
+    assets: objects.flatMap((o) => after(ASSET_PREFIX, o.source)),
+    "assets-thumb": objects.flatMap((o) => after(THUMB_PREFIX, o.thumbnail)),
+    "assets-original": objects.flatMap((o) => o.provenance?.originalName ?? []),
+  };
+  const isEmpty = async (at: FsDirectory) => { for await (const _ of at.entries()) return false; return true; };
+  for (const sub of MEDIA_DIRS) {
+    const media = await within(dir, sub);
+    if (!media) continue;
+    for (const name of own[sub]) await removeWhenFree(media, name);
+    if (await isEmpty(media)) await removeWhenFree(dir, sub);
+  }
+  if (await isEmpty(dir)) await removeWhenFree(exhibits, slug);
 }
 
 type KeptDir = Map<string, ArrayBuffer | KeptDir>;

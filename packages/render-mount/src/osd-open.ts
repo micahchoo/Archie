@@ -9,7 +9,7 @@ import OpenSeadragon from "openseadragon";
 import { xyzTileSource } from "./xyz.js";
 import { dziOsdSource } from "./dzi.js";
 import { applyCanvasA11y, type A11yViewerLike } from "./canvas-a11y.js";
-import { smallTile, type SmallPicture } from "./picture.js";
+import { smallTile, TILE_RETRY, type SmallPicture } from "./picture.js";
 import type { TileSource } from "@render/core";
 
 /** The tileSources shape OpenSeadragon accepts (string URL, a `{type}`/custom config, or a parsed
@@ -95,7 +95,7 @@ export interface OpenOsdOptions {
    *  only (the read-only path has no Tauri fetcher; resolveOsdTileSources degrades to the webview
    *  loader, byte-identical to before). */
   nativeFetch?: NativeFetch;
-  /** Show the OSD locator mini-map (worklist 1.1). */
+  /** Show the OSD locator mini-map (worklist 1.1), where there is room for it. */
   locator?: boolean;
   /** Open this copy of the picture first. It needs no answer from a server, so the viewer is open at once. The
    *  caller puts the picture (`sources` of the result) over it: `followSmall`. */
@@ -107,6 +107,9 @@ export interface OpenOsdOptions {
    *  A throw degrades upward — warn + let the open succeed. */
   onOpen?: (viewer: OpenOsdViewerLike, reject: (error: Error) => void) => void;
 }
+
+/** The width from which a picture has room for the small map: where the reader stops putting its panel below (`stacked`). */
+const ROOM_FOR_LOCATOR = 560;
 
 /** The keys of the picture: those that its name and Studio's help tell. OpenSeadragon has more. "f" mirrors the picture
  *  and "r" turns it, and nothing here says how to get back; w, a, s and d move it while somebody means to type. */
@@ -149,6 +152,7 @@ export async function openOsdViewer(
     crossOriginPolicy: "Anonymous",
     // Slow institutional IIIF backends were hitting the 30s default and dropping tiles — give them longer.
     timeout: 60000,
+    ...TILE_RETRY,
     showNavigationControl: false,
     gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: false },
     immediateRender: true,
@@ -173,7 +177,12 @@ export async function openOsdViewer(
 
     // Worklist 1.1: the locator mini-map (verified openseadragon@5.0.1 options — showNavigator/
     // navigatorPosition/navigatorSizeRatio/navigatorAutoFade).
-    ...(opts.locator ? { showNavigator: true, navigatorPosition: "BOTTOM_RIGHT", navigatorSizeRatio: 0.15, navigatorAutoFade: true } : {}),
+    // On paper, with a line in Archie's green: OSD's own is a black box with a red one. Not in a narrow view, such as a
+    // phone's: there it has a quarter of the picture under it, with the marks on that.
+    ...(opts.locator && container.clientWidth >= ROOM_FOR_LOCATOR ? {
+      showNavigator: true, navigatorPosition: "BOTTOM_RIGHT", navigatorSizeRatio: 0.15, navigatorAutoFade: true, navigatorOpacity: 1,
+      navigatorBackground: "var(--surface-paper-card, #fff)", navigatorBorderColor: "var(--border-paper, #ccc)", navigatorDisplayRegionColor: "var(--accent, #2d754c)",
+    } : {}),
   });
 
   // V90 (Archie-3d55) — name the canvas IMMEDIATELY, before the open await below. OSD builds its

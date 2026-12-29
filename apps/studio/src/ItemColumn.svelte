@@ -4,6 +4,8 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import MediaSign from "./MediaSign.svelte";
+  import { isAsset } from "./asset-store.js";
+  import { cutName } from "./name-end.js";
   import { roveIndex } from "./roving.js";
 
   let { items, currentId, thumbFor, countOf, onopen, onadd }: {
@@ -15,6 +17,8 @@
     onadd: () => void;
   } = $props();
 
+  /** A film that is stored here has a picture. One on another site has only its own address, and a sound has none. */
+  const pictureOf = (o: (typeof items)[number]) => (!o.mediaType || o.mediaType === "image" || (o.mediaType === "video" && isAsset(o.source)) ? thumbFor(o) : "");
   const notes = (id: string) => { const n = countOf(id); return n === 0 ? "" : n === 1 ? "1 note" : `${n} notes`; };
 
   let list = $state<HTMLElement | null>(null);
@@ -42,6 +46,8 @@
 <nav class="item-column" aria-label="All items">
   <ul bind:this={list}>
     {#each items as o, i (o.id)}
+      {@const picture = pictureOf(o)}
+      {@const [start, end] = cutName(o.label)}
       <li>
         <!-- The position is in the name: the pages of a manuscript look and sound alike. -->
         <button type="button" class="item" class:on={o.id === currentId} data-obj-id={o.id}
@@ -50,8 +56,8 @@
           aria-label={`${o.label} — item ${i + 1} of ${items.length}${notes(o.id) && `, ${notes(o.id)}`}`}
           aria-current={o.id === currentId ? "true" : undefined}
           title={o.label}>
-          <span class="thumb" style={`background-image:url(${thumbFor(o)})`}><MediaSign mediaType={o.mediaType} /></span>
-          <span class="name" dir="auto">{o.label}</span>
+          <span class="thumb" style={picture ? `background-image:url(${picture})` : undefined}><MediaSign mediaType={o.mediaType} onPicture={!!picture} /></span>
+          <span class="name" dir="auto"><span class="start">{start}</span>{#if end}<span class="end">{end}</span>{/if}</span>
           {#if notes(o.id)}<span class="count">{notes(o.id)}</span>{/if}
         </button>
       </li>
@@ -65,14 +71,16 @@
   ul { flex: 1; min-height: 0; margin: 0; padding: var(--space-2); list-style: none; overflow-y: auto; scrollbar-width: thin; }
   li { content-visibility: auto; contain-intrinsic-size: auto 104px; }
   .item { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.3; color: var(--ink-canvas-secondary); }
-  .thumb { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay) center / cover; }
-  .name { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thumb { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay) center / cover; }
+  .name { display: flex; margin-top: 4px; white-space: pre; }
+  .start { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .end { flex: none; }
   .count { font-size: var(--text-ui-xs); }
   .item:hover { color: var(--ink-canvas-primary); }
   .item.on { color: var(--ink-canvas-primary); font-weight: 600; }
   .item.on .thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
   .item.on .count { font-weight: 400; }
-  .item:focus-visible, .add:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .item:focus-visible, .add:focus-visible { outline-offset: -2px; }
   .add { flex: none; min-height: 40px; padding: 0 var(--space-1); cursor: pointer; background: none; border: none; border-top: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .add:hover { color: var(--accent-2); }
 </style>

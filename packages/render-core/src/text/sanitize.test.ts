@@ -56,6 +56,25 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("```\na\n\nb\n```")).toContain("a\n\nb");
   });
 
+  it.each([
+    ["a file name", "See scan_0042_final.tif, DSC_1000 and DSC_1001.", "See scan_0042_final.tif, DSC_1000 and DSC_1001."],
+    ["a name with accents", "été_1887_été", "été_1887_été"],
+    ["a mark without a pair", "_a and b_c, 1 _ 2 _ 3", "_a and b_c, 1 _ 2 _ 3"],
+    ["a bare address", "https://x.org/_old_/a_b_c?q=_d_, and more", "https://x.org/_old_/a_b_c?q=_d_, and more"],
+    ["a link", "[DSC_1_b](https://x.org/_old_/a_b_c)", '<a href="https://x.org/_old_/a_b_c">DSC_1_b</a>'],
+    ["a picture", "![my_old_map](https://x.org/_a_/my_old_map.jpg)", '<img src="https://x.org/_a_/my_old_map.jpg" alt="my_old_map">'],
+    ["a link in HTML", '<a href="https://x.org/_a_/b_c_d">it</a>', '<a href="https://x.org/_a_/b_c_d">it</a>'],
+    ["code", "`_a_ b_c_d`", "<code>_a_ b_c_d</code>"],
+    ["a list", "- DSC_1_a\n- _old_", "<ul><li>DSC_1_a</li><li><em>old</em></li></ul>"],
+  ])("keeps the underscores of %s", (_, md, html) => expect(renderMarkdown(md)).toBe(html));
+  it.each([
+    ["_old_ and (_sic_), _DSC_1000_.", "<em>old</em> and (<em>sic</em>), <em>DSC_1000</em>."],
+    ["__very__ _one __in__ one_", "<strong>very</strong> <em>one <strong>in</strong> one</em>"],
+    ["___both___ and **_both_**", "<strong><em>both</em></strong> and <strong><em>both</em></strong>"],
+    ["_see https://x.org/a_b_", "<em>see https://x.org/a_b</em>"],
+    ["_two\nlines_", "<em>two<br>lines</em>"],
+  ])("a pair of underscores round words still marks them: %s", (md, html) => expect(renderMarkdown(md)).toBe(html));
+
   it("ends a line where the author ended it, as in a letter or a poem", () => {
     expect(renderMarkdown("Dear Anna,\nthe **bell**\r\nis cracked.\n\nYours,\nT.")).toBe("Dear Anna,<br>the <strong>bell</strong><br>is cracked.<br><br>Yours,<br>T.");
     expect(renderMarkdown("> one\n> two")).toBe("<blockquote>one<br>two</blockquote>");

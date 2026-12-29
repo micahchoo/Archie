@@ -8,6 +8,7 @@
 
 import DOMPurify from "isomorphic-dompurify";
 import snarkdown from "snarkdown";
+import { pairOf } from "./strip-markdown.js";
 
 // "No dead anchors" invariant: when sanitization strips an <a>'s href (a disallowed scheme — a stray
 // internal `archie:` cite that escaped the publish rewrite, or a javascript: URL), UNWRAP the anchor to
@@ -36,6 +37,17 @@ function keepLineEnds(html: string): string {
     : part.replace(LINE_END, (end, before?: string, after?: string) => (before || after ? end : "<br />")))).join("");
 }
 
+// Code, a tag, where a link goes, and a bare address (without what ends its sentence): no underscore in them marks words.
+const NOT_WORDS = /```[^]*?```|`[^`]+`|<\/?[a-z][^>]*>|\]\([^)]*\)|^\[.+?\]:.*$|(?:https?:\/\/|www\.)[^\s<>)\]]*[^\s<>)\]_*.,;:!?"']/gim;
+const [KEPT, PAIR] = ["\uFDD0", "\uFDD1"]; // two characters that no text has
+
+/** snarkdown takes each underscore as a mark, so "scan_0042_final" lost two. It gets only those that are one
+ *  (`pairOf`); the others come back after it. */
+const hideUnderscores = (md: string): string => md
+  .replace(NOT_WORDS, (part) => part.replaceAll("_", KEPT))
+  .replace(pairOf("___"), `**${PAIR}$1${PAIR}**`).replace(pairOf("__"), `${PAIR}${PAIR}$1${PAIR}${PAIR}`).replace(pairOf("_"), `${PAIR}$1${PAIR}`)
+  .replaceAll("_", KEPT).replaceAll(PAIR, "_");
+
 /**
  * Render a markdown body to SAFE HTML for display (note bodies are authored as markdown — e.g. the
  * imported Voynich annotations). snarkdown → sanitizeHtml so markdown content can never inject
@@ -46,7 +58,7 @@ export function renderMarkdown(md: string): string {
   // snarkdown makes one line break of a blank line, so two paragraphs stood as two lines. The mark (a character that
   // no text has) says which breaks were blank lines; where a list, a heading or code took the blank line it goes.
   const marked = md.replace(/\r\n?/g, "\n").replace(/\n[ \t]*\n\s*(?![>*+-]\s|\d+\.\s|#{1,6}\s|```|\s)/g, "\n\n\u2029");
-  const html = snarkdown(marked).replace(/<br \/>\u2029/g, "<br /><br />").replaceAll("\u2029", "");
+  const html = snarkdown(hideUnderscores(marked)).replaceAll(KEPT, "_").replace(/<br \/>\u2029/g, "<br /><br />").replaceAll("\u2029", "");
   // A text that brings its own paragraphs is HTML, in which a line end is only a space.
   return sanitizeHtml(/<\/(p|div|li|table)>/i.test(md) ? html : keepLineEnds(html));
 }

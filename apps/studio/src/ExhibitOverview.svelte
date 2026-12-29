@@ -13,11 +13,17 @@
  * @variants grid, list
  * @constraint the page scrolls as a whole; tiles virtualized with content-visibility; spatial-canvas mode retired (SCALE-GALLERY)
  */
-  // The exhibit's Items page: every media item in reading order, with its number of notes and what it still lacks.
+  // The exhibit's Items page: every item in reading order, with its number of notes and what it still lacks.
   // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
-  import { foldForSearch, searchIn, type LayoutType, type RightsFields, type Section } from "@render/core";
+  import { foldForSearch, itemWords, searchIn, type LayoutType, type Section } from "@render/core";
+  import type { ObjectMeta } from "./store.js";
+  import type { DetailsPatches } from "./details-edits.js";
+  import { byDate, dateOf } from "./item-date.js";
+  import { addTags, tagsInUse } from "./item-tags.js";
+  import { foundLine } from "./found-line.js";
+  import { coverOf } from "./gallery-data.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
@@ -45,7 +51,7 @@
     type MoveState,
   } from "./overview-move-mode.js";
 
-  type OverviewObject = RightsFields & { id: string; label: string; source: string; mediaType?: "image" | "sound" | "video" };
+  type OverviewObject = ObjectMeta;
 
   let {
     slug,
@@ -74,8 +80,10 @@
     onbulkdelete,
     bulkWarning,
     undoNote,
+    review,
     banner,
     onbulkrights,
+    onbulkdetails,
     onvisible,
     safety,
     actions,
@@ -134,10 +142,14 @@
     bulkWarning: string | null;
     /** What was just removed, moved or changed, with its Undo. */
     undoNote?: Snippet | undefined;
+    /** Notes and sections that were changed in two places wait for a choice. */
+    review?: { line: string; onopen: () => void } | undefined;
     /** The example's "Keep a copy". */
     banner?: Snippet | undefined;
     /** Give every selected item the same license or credit. */
     onbulkrights: (patch: RightsFieldsPatch) => void;
+    /** Details for many items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
+    onbulkdetails?: (patches: DetailsPatches, said?: string) => void;
     /** Report what is on the screen, in its order, UP to App, so shift-range and ⌘A never take an item that a filter
      *  hides, which a bulk delete would then remove unseen. */
     onvisible: (orderedIds: string[]) => void;
@@ -145,7 +157,7 @@
     safety?: Snippet;
     /** Preview, Publish, Export and Help: the group that ends every header. */
     actions?: Snippet;
-    /** The title search, the sort and the filter. Bindable, so App keeps them while an item is open in the editor. */
+    /** The search, the sort and the filter. Bindable, so App keeps them while an item is open in the editor. */
     search?: string;
     sortMode?: OverviewSortMode;
     /** Show only the items that still lack this. */
@@ -195,16 +207,19 @@
   const lacking = $derived((Object.keys(LACKS) as Lack[]).map((id) => ({ id, option: LACKS[id].option, n: objects.filter(LACKS[id].has).length })));
   const orderIndexOf = $derived(new Map(objects.map((o, i) => [o.id, i])));
   const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
-  const titles = $derived(objects.map((o) => foldForSearch(o.label)));
-  const titleSearch = $derived(searchIn(titles, search));
+  const words = $derived(objects.map((o) => foldForSearch(itemWords(o))));
+  const found = $derived(searchIn(words, search));
   const displayObjects = $derived.by(() => {
-    let shown = search.trim() ? objects.filter((_, i) => titleSearch.finds(titles[i]!)) : objects;
+    let shown = search.trim() ? objects.filter((_, i) => found.finds(words[i]!)) : objects;
     if (lack !== "all") shown = shown.filter(LACKS[lack].has);
     if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
+    if (sortMode === "date") return byDate(shown);
     if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
     return shown; // reading order = canonical
   });
   const searching = $derived(search.trim() !== "");
+  /** The picture that the library shows for this exhibit. One item alone is it without saying so. */
+  const coverId = $derived(objects.length > 1 ? coverOf({ id: slug, slug, title, layout, objects })?.objectId : undefined);
   const narrowed = $derived(searching || lack !== "all");
   // Without media there is no field and no menu, so what was typed or chosen there must not hide the next media.
   $effect(() => { if (objects.length === 0) { search = ""; lack = "all"; } });
@@ -262,10 +277,11 @@
   // Archie-3b9f: turn the active sort INTO the reading order.
   const commitSortAvailable = $derived(canWrite && canCommitSort(sortMode, search, lack !== "all"));
   const commitSortReason = $derived(canWrite ? commitSortBlockedMessage(sortMode, search, lack !== "all") : READ_ONLY_MSG);
+  const ORDERED_BY: Record<OverviewSortMode, string> = { reading: "reading", name: "their names", date: "their dates", recent: "their newest notes" };
   function commitSortAsReadingOrder(): void {
     if (!commitSortAvailable) return;
     const next = displayObjects.map((o) => o.id);
-    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: `The items are in the order of ${sortMode === "name" ? "their names" : "their newest notes"}.` });
+    if (!sameOrder(ids, next)) onreorder(next, { id: next[0]!, message: `The items are in the order of ${ORDERED_BY[sortMode]}.` });
     sortMode = "reading"; // the view and the canonical order are now the same thing
   }
 
@@ -411,6 +427,14 @@
 
   const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
   let bulkRightsOpen = $state(false); // transient, like the selection itself
+  const AddTagsDialogLazy = lazyComponent(() => import("./AddTagsDialog.svelte"));
+  let tagsOpen = $state(false);
+  const selected = $derived(objects.filter((o) => selection.has(o.id)));
+  function giveTags(tags: string[]) {
+    tagsOpen = false;
+    const patches = addTags(selected, tags), n = patches.size;
+    if (n > 0) onbulkdetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${n} ${n === 1 ? "item" : "items"}.`);
+  }
 
   // --- Files dropped on the page go into this exhibit, as they make a new one in the library. ---
   let filesOver = $state(false);
@@ -429,7 +453,7 @@
   // The first import takes away the empty exhibit, and with it the Add media button that had the focus. The
   // bar's Add media is the same button in its new place, so the keyboard goes on from there.
   $effect.pre(() => {
-    if (objects.length === 0 || !document.activeElement?.closest(".no-media")) return;
+    if (objects.length === 0 || !document.activeElement?.closest(".empty-page")) return;
     void tick().then(() => document.querySelector<HTMLElement>("main .add-media")?.focus());
   });
 </script>
@@ -445,16 +469,17 @@
 
 {#snippet tools()}
   <label class="sort-field">
-    <select bind:value={sortMode} onchange={fromStart} aria-label="Sort media items">
+    <select bind:value={sortMode} onchange={fromStart} aria-label="Sort items">
       <option value="reading">Reading order</option>
       <option value="name">Name</option>
+      <option value="date">Date</option>
       <option value="recent">Recently annotated</option>
     </select>
   </label>
-  <ViewSelect label="View media items as" onview={fromStart} />
+  <ViewSelect label="View items as" onview={fromStart} />
   {#if lack !== "all" || lacking.some((l) => l.n > 0)}
     <label class="sort-field">
-      <select class="show" class:on={lack !== "all"} bind:value={lack} onchange={fromStart} aria-label="Show media items">
+      <select class="show" class:on={lack !== "all"} bind:value={lack} onchange={fromStart} aria-label="Show items">
         <option value="all">All items</option>
         {#each lacking as l (l.id)}{#if l.n > 0 || lack === l.id}<option value={l.id}>{l.option} ({l.n})</option>{/if}{/each}
       </select>
@@ -464,7 +489,7 @@
        can still leave it. -->
   <button type="button" aria-pressed={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
     onclick={() => { if (canWrite || selectMode) onselectmode(); }}
-    title={canWrite || selectMode ? "Select several media items to credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
+    title={canWrite || selectMode ? "Select several items to tag, credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
 {/snippet}
 
 <!-- An import that was started here. In the bar it stays in sight at any depth; the first import has no bar yet. -->
@@ -483,7 +508,7 @@
         <p class="ib-line" role="status"><Spinner size={13} /> <span class="ib-what">Reading what you added…</span></p>
       {:else}
         <!-- It stays until it is dismissed (a success also goes when the author goes on, App's goOn). -->
-        <ImportNote message={ingest.message} ok={ingest.ok} freeSpace={ingest.full && freeSpace} ondismiss={onimportdismiss} />
+        <ImportNote message={ingest.message} ok={ingest.ok} freeSpace={ingest.full && freeSpace} ondismiss={onimportdismiss} {...(ingest.item ? { act: "Open it", onopen: () => onopenobject(ingest.item!) } : {})} />
       {/if}
     </div>
   {/if}
@@ -495,16 +520,20 @@
   {:else}<span class="name" dir="auto">{#each o.label.split(/(?<=[_.-])/) as part}{part}<wbr />{/each}</span>{/if}
 {/snippet}
 
-{#snippet notes(o: OverviewObject)}
+<!-- Only what this item has. "No notes" under each of a hundred items says nothing: the Show menu counts them. -->
+{#snippet facts(o: OverviewObject)}
   {@const n = noteCountOf(o.id)}
-  {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{/if}
-  <span class="notes" class:none={n === 0}>{n === 0 ? "No notes" : `${n} ${n === 1 ? "note" : "notes"}`}</span>
+  {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{" "}{/if}
+  {#if o.id === coverId}<span class="none" title="The library shows this picture for the exhibit">Cover</span>{" "}{/if}
+  {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
+  {#if sortMode === "date"}{@const date = dateOf(o)}<span class="date" class:none={!date} dir="auto">{date || "No date"}</span>{" "}{/if}
+  {#if searching}{@const why = foundLine(o, search, found)}{#if why}<span class="none why" dir="auto">{why}</span>{" "}{/if}{/if}
 {/snippet}
 
 {#snippet picture(o: OverviewObject)}
   {@const thumb = thumbFor(o)}
   {#if noPicture(o)}<span class="missing">Picture does not load</span>
-  {:else if thumb}<img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (failed = new Set(failed).add(o.id))} />
+  {:else if thumb}<img src={thumb} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (failed = new Set(failed).add(o.id))} />{#if o.mediaType === "video"}<MediaSign mediaType="video" onPicture />{/if}
   {:else}<MediaSign mediaType={o.mediaType} />{/if}
 {/snippet}
 
@@ -514,13 +543,14 @@
   <p class="sr-only" role="status" aria-live="polite">{announce}</p>
   <ExhibitHeader page="items" {slug} {title} itemCount={objects.length} {noteCount} sectionCount={sections.length} {onback} {safety} {actions} />
   {@render banner?.()}
+  {#if review}<div class="to-review" role="status"><span>{review.line}</span> <button type="button" class="btn btn-ghost" onclick={review.onopen}>Review</button></div>{/if}
 
   {#if objects.length === 0}
     {@render importing()}
     <!-- The dashed frame of the viewer's empty hall: one invitation, one action. -->
     {@const coming = !!ingest && ingest.kind !== "done"}
-    <div class="no-media">
-      <div class="no-media-frame">
+    <div class="empty-page">
+      <div>
         {#if !coming}
           <h2>No media yet</h2>
           <p>{canWrite ? "Add images, sound or video from a folder or a link, or add a map." : READ_ONLY_MSG}</p>
@@ -531,7 +561,7 @@
     </div>
   {:else}
   <div class="page">
-    <CollectionBar bind:this={bar} {search} onsearch={(text) => (search = text)} searchLabel="Search media titles" placeholder="Search titles"
+    <CollectionBar bind:this={bar} {search} onsearch={(text) => { search = text; fromStart(); }} searchLabel="Search items" placeholder="Search items"
       count={narrowed ? `${displayObjects.length} of ${objects.length}` : ""} selecting={selectMode || selection.size > 0} {tools} main={addMedia}>
       <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): this is the only place of that warning. -->
       {#if selectMode || selection.size > 0}
@@ -544,8 +574,10 @@
               <button type="submit" disabled={!reorderable || !place} title={reorderMessage || undefined}>Move</button>
             </form>
           {/if}
+          <button type="button" onclick={() => (tagsOpen = true)} disabled={!canWrite}
+            title={canWrite ? "Add tags to the selected items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
           <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={!canWrite}
-            title={canWrite ? "Set one credit and license on the selected media items" : READ_ONLY_MSG}>Rights…</button>
+            title={canWrite ? "Set one credit and license on the selected items" : READ_ONLY_MSG}>Rights…</button>
           <button type="button" class="danger" class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
             title={canWrite ? undefined : READ_ONLY_MSG}>{bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}</button>
         </SelectionBar>
@@ -553,15 +585,15 @@
       {@render importing()}
     </CollectionBar>
 
-    <div class="close"><CloseMatches search={{ close: titleSearch.close && displayObjects.length > 0 }} query={search} /></div>
+    <div class="close"><CloseMatches search={{ close: found.close && displayObjects.length > 0 }} query={search} /></div>
     {#if displayObjects.length === 0}
       <p class="above-media">
-        {#if searching}No titles match “{search.trim()}”.
+        {#if searching}No items match “{search.trim()}”.
         {:else if lack !== "all"}{LACKS[lack].none} <button type="button" class="text-link" onclick={() => (lack = "all")}>Show all items</button>{/if}
       </p>
     {:else if reorderMessage || sortMode !== "reading" || (showHint && !selectMode)}
       <div class="above-media">
-        <p>{reorderMessage || "Click a media item to open it and add notes."}</p>
+        <p>{reorderMessage || "Click an item to open it and add notes."}</p>
         <!-- Disabled with the reason, not hidden, so that "why can't I?" has an answer where it is asked. -->
         {#if sortMode !== "reading"}
           <button type="button" class="text-link" disabled={!commitSortAvailable} title={commitSortReason} onclick={commitSortAsReadingOrder}>Set as reading order</button>
@@ -573,7 +605,7 @@
       <!-- role="group" (NOT application): docs/research/a11y-interactions.md condemns role="application" here. The marquee
            has a keyboard equivalent (Shift+Arrow on the tiles). -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="grid {viewPrefs.overviewDensity}" role="group" aria-label="Media items — reading order" bind:this={items}
+      <div class="grid {viewPrefs.overviewDensity}" role="group" aria-label="Items — reading order" bind:this={items}
         style:--tile-w={metrics.minCol} style:--tile-h={metrics.intrinsic}
         onpointerdown={onBgPointerDown} onpointermove={onBgPointerMove} onpointerup={onBgPointerUp} onpointercancel={() => (marquee = null)}>
         {#each displayObjects as o (o.id)}
@@ -590,7 +622,7 @@
               <span class="frame">{@render picture(o)}</span>
               <!-- With a narrative, a bare number here would read as a section number, so it gives way to one. -->
               <span class="caption" class:title={/\s/.test(o.label.trim())}>{#if !hasNarrative}<span class="order">{(orderIndexOf.get(o.id) ?? 0) + 1}</span>{" "}{/if}{@render name(o)}</span>
-              {" "}<span class="facts">{@render notes(o)}{#if use.has(o.id)}{" "}<span class="use">{use.get(o.id)}</span>{/if}</span>
+              {" "}<span class="facts">{@render facts(o)}{#if use.has(o.id)}{" "}<span class="use">{use.get(o.id)}</span>{/if}</span>
             </button>
             <!-- A SIBLING of the open button (no button in a button). The label carries the item, so that a page full of
                  pencils stays distinguishable to screen-reader users (Archie-3e0a / Archie-ebf4). -->
@@ -604,7 +636,7 @@
       {/if}
     {:else if displayObjects.length > 0}
       <!-- The APG Grid triple (docs/research/a11y-interactions.md §1): rows with controls in them are a Grid, not a Listbox. -->
-      <div class="list" class:selecting={selectMode} role="grid" aria-label="Media items — reading order" aria-multiselectable={selectMode ? true : undefined} tabindex="-1"
+      <div class="list" class:selecting={selectMode} role="grid" aria-label="Items — reading order" aria-multiselectable={selectMode ? true : undefined} tabindex="-1"
         bind:this={items} onkeydown={onItemsKeyDown}>
         {#each rows as o (o.id)}
           <div class="row" role="row" tabindex="-1" data-row={o.id} class:dragging={drag.now?.id === o.id} class:selected={selection.has(o.id)}
@@ -630,7 +662,7 @@
                 <span class="frame">{@render picture(o)}</span>
                 {@render name(o)}
                 {#if hasNarrative}<span class="use">{use.get(o.id) ?? ""}</span>{/if}
-                {@render notes(o)}
+                <span class="facts">{@render facts(o)}</span>
               </button>
             </span>
             <span role="gridcell" class="cell-edit">
@@ -644,7 +676,7 @@
     <!-- What can be done next, after the items and not before them. -->
     {#if !narrowed && ingest?.kind !== "running" && canWrite && sortMode === "reading"}
       <div class="below-media">
-        {#if objects.length > 1}<p>Drag {mode === "grid" ? "a media item" : "a row by its handle"} to set the reading order, or select it and give its place.</p>{/if}
+        {#if objects.length > 1}<p>Drag {mode === "grid" ? "an item" : "a row by its handle"} to set the reading order, or select it and give its place.</p>{/if}
         {#if !hasNarrative}
           <p>Guide visitors through the media with your writing. <button type="button" class="text-link" onclick={() => onstartnarrative?.()}>Start the narrative</button></p>
         {/if}
@@ -660,11 +692,14 @@
   <UndoLine note={undoNote} />
   {#if bulkRightsOpen && canWrite && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
-      selected={objects.filter((o) => selection.has(o.id)).map(rightsOf)}
-      noun="media item"
+      selected={selected.map(rightsOf)}
+      noun="item"
       onapply={(patch) => { onbulkrights(patch); bulkRightsOpen = false; }}
       onclose={() => (bulkRightsOpen = false)}
     />
+  {/if}
+  {#if tagsOpen && canWrite && AddTagsDialogLazy.current}
+    <AddTagsDialogLazy.current count={selected.length} known={tagsInUse(objects)} onapply={giveTags} onclose={() => (tagsOpen = false)} />
   {/if}
 </main>
 
@@ -680,7 +715,7 @@
   .ib-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; }
   /* The filename is the flexible part and can be arbitrarily long; the count must never wrap or shift. */
   .ib-what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .ib-count { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-ui-xs); color: var(--ink-canvas-muted); }
+  .ib-count { flex: none; font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   /* appearance:none + BOTH engine pseudo-elements: a native <progress> ignores background/color on the element itself. */
   .ib-track { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 4px; border: none; border-radius: var(--radius-sm); background: var(--accent-muted); color: var(--accent); }
   .ib-track::-webkit-progress-bar { background: var(--accent-muted); border-radius: var(--radius-sm); }
@@ -692,14 +727,11 @@
   .above-media { margin: calc(-1 * var(--space-2)) 0 var(--space-3); overflow-wrap: anywhere; }
   .below-media { justify-content: space-between; margin-top: var(--space-8); }
   .above-media p, .below-media p { margin: 0; }
-  .no-media { flex: 1; display: grid; place-items: center; padding: var(--space-6); }
-  .no-media-frame { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); max-width: 30rem; box-sizing: border-box; padding: var(--space-10) var(--space-8); text-align: center; border: 1.5px dashed var(--border-canvas-emphasis); border-radius: var(--radius-lg); }
-  .no-media h2 { margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-weight: 400; font-size: 1.75rem; line-height: 1.1; }
-  .no-media p { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
-  .no-media .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
-  .no-media .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
-  .no-media .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
-  @media not ((hover: hover) and (pointer: fine)) { .no-media .drop-hint { display: none; } } /* a finger has nothing to drop */
+  .to-review { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--edge); background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
+  .empty-page .add-media { height: 2.5rem; padding: 0 var(--space-6); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; background: var(--accent); color: var(--ink-on-accent); border: 0; border-radius: var(--radius-sm); }
+  .empty-page .add-media:hover:not([aria-disabled]) { background: var(--accent-hover); }
+  .empty-page .add-media[aria-disabled] { opacity: 0.45; cursor: default; }
+  @media not ((hover: hover) and (pointer: fine)) { .empty-page .drop-hint { display: none; } } /* a finger has nothing to drop */
 
   .show { max-width: 9rem; } /* its longest option is much longer than the one that is mostly there */
   form { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); }
@@ -715,8 +747,7 @@
   .tile { position: relative; content-visibility: auto; contain-intrinsic-size: auto var(--tile-h); overflow-clip-margin: 5px; }
   .plate { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-sm); -webkit-user-drag: none; user-select: none; }
   .plate:hover .name, .open:hover .name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
-  .plate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .frame { display: flex; align-items: center; justify-content: center; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
+  .frame { position: relative; display: flex; align-items: center; justify-content: center; flex: none; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-canvas-overlay); border-radius: var(--radius-sm); }
   .frame img { width: 100%; height: 100%; object-fit: cover; }
   .missing { padding: var(--space-2); text-align: center; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-secondary); }
   /* A file name is whole, because look-alikes often differ at the end only. A written title stops after three lines. */
@@ -724,8 +755,9 @@
   .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
   .order { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); }
   .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-height: 1.75rem; align-items: center; padding-right: 2rem; }
-  .notes, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
+  .notes, .date, .use { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); }
   .none { font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .why { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .name.none { font-style: italic; }
   .compact .caption { font-size: var(--text-ui-sm); }
   /* Quiet: a sign without a box, on the line of the notes. The hit area is larger than the sign. */
@@ -753,16 +785,17 @@
   .grip[aria-pressed="true"] { color: var(--accent); }
   .grip.off { opacity: 0.3; cursor: default; }
   .open { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-1) 0; cursor: pointer; text-align: left; color: inherit; background: none; border: 0; }
-  .open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } /* outside, the next row covers it */
+  .open:focus-visible { outline-offset: -2px; } /* outside, the next row covers it */
   .open .order { flex: none; min-width: 2.25rem; text-align: right; }
   .open .frame { width: 2.5rem; }
   .open .frame :global(.word) { display: none; } /* no room */
+  .open .frame :global(.on-picture) { font-size: 0.7rem; inset: auto auto 2px 2px; }
   .open .missing { padding: 0; font-size: 0; }
   .open .missing::before { content: ""; width: 1rem; height: 1rem; background: currentColor; mask: var(--icon-close) center / contain no-repeat; }
   .open .name { flex: 1; min-width: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .open .name.none { font-size: var(--text-ui-sm); }
   .open .use { flex: none; width: 9rem; }
-  .open .notes { flex: none; width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .open .facts { flex: none; width: 13rem; min-height: 0; padding: 0; justify-content: flex-end; font-variant-numeric: tabular-nums; }
   .selecting .open { padding-left: 1.75rem; }
   .open .checkbox { top: calc(50% - 0.575rem); left: 0.25rem; }
 
@@ -773,21 +806,22 @@
   .marquee { position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: var(--accent-muted); border-radius: var(--radius); }
 
   @media (pointer: coarse) { .grip { width: 2.75rem; } }
-  .to-short { display: none; }
+  .to-short, .short { display: none; }
   @media (max-width: 49rem) {
-    /* The notes below the name, so that a name has the width of the row. */
+    /* The facts below the name, so that a name has the width of the row. */
     .open { display: grid; grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); gap: 0 var(--space-3); }
     .open .order, .open .frame { grid-row: 1 / 3; }
     .open .name { grid-column: 3; align-self: end; }
     .open .order { min-width: 1.5rem; }
     .open .use { display: none; }
-    .open .notes { grid-column: 3; align-self: start; width: auto; text-align: left; }
+    .open .facts { grid-column: 3; align-self: start; width: auto; justify-content: flex-start; }
     .open .name { -webkit-line-clamp: 3; line-clamp: 3; }
     form { gap: var(--space-1); }
     form input { width: 2.9rem; padding: 0 var(--space-1); }
     /* All acts in one row. The button next to it says the rest. */
     form .to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    form .to-short { display: inline; }
+    form .to-short, .short { display: inline; }
+    .long { display: none; }
   }
   @media (max-width: 600px) {
     .overview { --edge: var(--space-4); }

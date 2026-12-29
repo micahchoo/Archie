@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   folderNameFrom, inferredMime, isHiddenPath, isImportableMedia, planFolderImportGroups,
-  summarizeFolderFiles, folderGroupCount, flattenedRelativePaths,
+  summarizeFolderFiles, folderGroupCount, planOneExhibit,
   leftOutMessage, leftOutOf,
+  type PickedFile,
 } from "./folder-import.js";
 
 const f = (relativePath: string, type = "") => ({ name: relativePath.split("/").pop() ?? "", relativePath, type });
@@ -156,20 +157,24 @@ describe("folderGroupCount — drives the progressive-disclosure grouping choice
   });
 });
 
-describe("flattenedRelativePaths — \"one exhibit from everything\" (Archie-8482)", () => {
-  it("collapses subfolder segments to <root>/<basename>, so planFolderImportGroups sees ONE group", () => {
-    const files = [
-      f("Box 7/1-recto/a.jpg", "image/jpeg"),
-      f("Box 7/2-verso/b.jpg", "image/jpeg"),
-    ];
-    const paths = flattenedRelativePaths(files);
-    expect(paths).toEqual(["Box 7/a.jpg", "Box 7/b.jpg"]);
-    const flattened = files.map((file, i) => ({ ...file, relativePath: paths[i]! }));
-    expect(planFolderImportGroups(flattened)).toHaveLength(1);
+describe("planOneExhibit", () => {
+  const plan = (...files: PickedFile[]) => planOneExhibit(files).map(({ file, folder }) => `${folder} > ${file.name}`);
+  const jpg = (path: string, capturedAt?: number) => ({ ...f(path, "image/jpeg"), ...(capturedAt !== undefined ? { capturedAt } : {}) });
+
+  it("goes folder by folder in natural order, loose files first, and keeps each folder's name", () => {
+    expect(plan(jpg("Archive/Box 10/1.jpg"), jpg("Archive/Box 2/2.jpg"), jpg("Archive/Box 2/10.jpg"), jpg("Archive/Box 2/1.jpg"), jpg("Archive/cover.jpg"), f("Archive/Box 2/list.docx", "")))
+      .toEqual([" > cover.jpg", "Box 2 > 1.jpg", "Box 2 > 2.jpg", "Box 2 > 10.jpg", "Box 10 > 1.jpg"]);
   });
-  it("is a no-op (well, an identity relative to loose grouping) for an already-loose folder", () => {
-    const files = [f("Loose/a.jpg", "image/jpeg"), f("Loose/b.jpg", "image/jpeg")];
-    expect(flattenedRelativePaths(files)).toEqual(["Loose/a.jpg", "Loose/b.jpg"]);
+  it("keeps a folder inside a folder with it", () => {
+    expect(plan(jpg("A/Box 1 b/1.jpg"), jpg("A/Box 1/verso/1.jpg"), jpg("A/Box 1/1.jpg"), jpg("A/Box 1/recto/1.jpg")))
+      .toEqual(["Box 1 > 1.jpg", "Box 1/recto > 1.jpg", "Box 1/verso > 1.jpg", "Box 1 b > 1.jpg"]);
+  });
+  it("sorts photos by their time inside a folder, never across folders", () => {
+    expect(plan(jpg("A/May/a.jpg", 9), jpg("A/May/b.jpg", 3), jpg("A/June/c.jpg", 5))).toEqual(["June > c.jpg", "May > b.jpg", "May > a.jpg"]);
+  });
+  it("names the folders when several were dropped, and none when there is only one", () => {
+    expect(plan(jpg("May/a.jpg"), jpg("June/b.jpg"))).toEqual(["June > b.jpg", "May > a.jpg"]);
+    expect(plan(jpg("May/a.jpg"), jpg("May/b.jpg"))).toEqual([" > a.jpg", " > b.jpg"]);
   });
 });
 

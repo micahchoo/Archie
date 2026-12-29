@@ -16,8 +16,8 @@
   import { serializePlace } from "./place.js";
   import { editorLabel, attributionChip } from "./collab-attribution.js";
 
-  let { vs, model, rdg, readings, medium, author, drawing, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview }: {
+  let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -25,7 +25,8 @@
     medium: "image" | "map" | "recording";
     author: ClientId;
     /** A place is being drawn: the form is folded, so that nothing in it is typed over. */
-    drawing: boolean;
+    /** A drag on the picture gives a note its place now, and makes no new one. */
+    placingNote: boolean;
     /** Notes of the exhibit that came without a place, and the one that is being given its place. */
     pending: readonly PendingNote[];
     placing: string | null;
@@ -45,11 +46,13 @@
     onreadings: () => void;
     onplace: (id: string) => void;
     onunplace: () => void;
-    ondrop: (id: string) => void;
+    ondrop: (note: PendingNote) => void;
     oncsv: (file: File) => void;
     oncsvtemplate: () => void;
     onannotations: (file: File) => void;
     onreview: () => void;
+    /** False: this tab can only read, and has said so. */
+    mayWrite: () => boolean;
   } = $props();
 
   const at = $derived(vs.OBJECTS.findIndex((o) => o.id === vs.currentObjectId));
@@ -153,7 +156,7 @@
     <summary>To place <span class="count">{toPlace.length}</span></summary>
     <ul bind:this={toPlaceEl} aria-label={`Notes to place on this ${medium}`}>
       {#each toPlace as p (p.id)}
-        <li class="np-row">
+        <li class="np-row" data-pending-id={p.id}>
           <p>{p.comment}</p>
           {#if p.tags.length}<span class="meta">{p.tags.map((t) => `#${t}`).join(" ")}</span>{/if}
           <div class="np-actions">
@@ -162,7 +165,7 @@
               <button type="button" class="text-link" onclick={onunplace}>Cancel</button>
             {:else}
               {#if medium !== "recording"}<button type="button" class="soft-btn" onclick={() => onplace(p.id)}>Place on {medium}</button>{/if}
-              <button type="button" class="text-link" onclick={() => ondrop(p.id)} title="Remove this imported note">Remove</button>
+              <button type="button" class="text-link" onclick={() => ondrop(p)} title="Remove this imported note">Remove</button>
             {/if}
           </div>
         </li>
@@ -190,7 +193,7 @@
   {#each listed as r (r.logicalId)}
     {@const conflicted = model.conflictedNoteIds.has(r.logicalId)}
     {@const review = vs.selected === r.logicalId && conflicted}
-    {@const open = review || (vs.editing === r.logicalId && !drawing)}
+    {@const open = review || (vs.editing === r.logicalId && !placingNote)}
     {@const place = placeLabel(r, item)}
     {@const reading = nameOf(r.reading)}
     <li class:open>
@@ -239,11 +242,11 @@
   <summary>Import notes…</summary>
   {#if item && medium !== "recording"}
     <!-- A box is in pixels, so only for a picture or a map. -->
-    <button type="button" class="text-link" onclick={() => csvEl?.click()} title="Columns: object, comment. Also x, y, w, h, tags and reading, when you have them. The header row comes first. In the object column goes the name of an item, or nothing for this one. A row without x, y, w, h waits under “To place”. With other columns, Archie asks what each of them holds.">From a CSV</button>
+    <button type="button" class="text-link" onclick={() => { if (mayWrite()) csvEl?.click(); }} title="Columns: object, comment. Also x, y, w, h, tags and reading, when you have them. The header row comes first. In the object column goes the name of an item, or nothing for this one. A row without x, y, w, h waits under “To place”. With other columns, Archie asks what each of them holds.">From a CSV</button>
     <input bind:this={csvEl} type="file" accept=".csv,text/csv" hidden aria-label="Add notes from a CSV file" onchange={(e) => take(e.currentTarget, oncsv)} />
     <button type="button" class="text-link" onclick={oncsvtemplate} title="It has this exhibit's items in it already. Fill it in with Excel or Sheets, then add it here.">Download a starter CSV to fill in</button>
   {/if}
-  <button type="button" class="text-link" onclick={() => wadmEl?.click()} title="From Archie or another annotation tool">From an annotation file</button>
+  <button type="button" class="text-link" onclick={() => { if (mayWrite()) wadmEl?.click(); }} title="From Archie or another annotation tool">From an annotation file</button>
   <input bind:this={wadmEl} type="file" accept=".json,application/json,application/ld+json" hidden aria-label="Add notes from a file" onchange={(e) => take(e.currentTarget, onannotations)} />
 </details>
 
@@ -268,8 +271,8 @@
   .stepper { display: inline-flex; align-items: center; margin-left: calc(-1 * var(--space-2)); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); white-space: nowrap; }
   .stepper button { width: 32px; height: 32px; padding: 0; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; font-size: 1.1rem; color: var(--ink-paper-primary); }
   .stepper button:hover:not(:disabled) { background: var(--surface-paper-hover); }
-  .stepper button:disabled { opacity: 0.32; cursor: default; }
-  .stepper button:focus-visible, .chip:focus-within, .note-opt:focus-visible, h2:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  /* Within the row, whose list would cut the ring; and a chip shows the ring of the choice that it holds. */
+  .chip:focus-within, .note-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
   h2 { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
   h2:focus { outline: none; }
 

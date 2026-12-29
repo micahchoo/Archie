@@ -22,10 +22,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, loadLibrary, mergePublishedIndexes, libraryPageHtml, asExhibitId,
-  buildImageIndex, stamp,
+  buildImageIndex, buildSearchFile, projectHeads, SEARCH_FILE, stamp,
   type AnnotationLog, type Library, type ExhibitsJson, type IIIFCollection, type PublishedIndexes,
   thumbFileName,
 } from "@render/core";
+import { NodeFilesystem } from "@render/core/node";
 import { library as sampleLibrary, getLog as sampleGetLog } from "../fixtures/sample-data.js";
 // Bases come from config (ADR-0013), NOT the sample fixture — so a dropped zip bakes against the real
 // deploy origin, not a demo base (Archie-3db4). VIEWER_BASE: canonical Viewer base so cites resolve
@@ -226,6 +227,10 @@ if (merged.preservedSlugs.length > 0) {
     await w.close();
   }
   writeFileSync(join(OUT, "images.json"), JSON.stringify(stamp(await buildImageIndex(fs, displayLibrary)), null, 2));
+
+  // search.json as well (ADR-0030), from the tree as it now is on the disk: it has the carried exhibits too.
+  const { library: union, logs } = await loadLibrary(new NodeFilesystem(OUT));
+  writeFileSync(join(OUT, SEARCH_FILE), JSON.stringify(stamp(buildSearchFile(union, (e) => projectHeads(logs[e.slug] ?? []), BASE))));
 
   console.log(`Preserved ${merged.preservedSlugs.length} committed exhibit(s): ${merged.preservedSlugs.join(", ")}`);
 }

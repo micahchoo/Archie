@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { publishLibrary } from "./site.js";
 import { exhibitPageHtml, libraryPageHtml, readerParts, viewerShellHtml, treeViewerBase, type ReaderParts } from "./static-pages.js";
+import { collectFiles } from "./snapshot.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { readText } from "../fs/test-read.js";
 import { seedWritableFs } from "../fs/conformance.js";
@@ -180,13 +181,37 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(ld["name"]).toBe("Exhibit Alpha");
     expect(ld["license"]).toBe("https://creativecommons.org/licenses/by/4.0/");
     expect(ld["creditText"]).toBe("Alpha exhibit credit");
-    expect(ld["datePublished"]).toBe("2026-06-20T00:00:00.000Z");
+    expect(ld["datePublished"]).toBe("2026");
     expect(ld).not.toHaveProperty("author");
     const img = (ld["image"] ?? (ld["hasPart"] as unknown[])?.[0]) as Record<string, unknown>;
     expect(img["@type"]).toBe("ImageObject");
     expect(img["width"]).toBe(10);
     expect(img["height"]).toBe(10);
     expect(img["contentUrl"]).toBe("https://img/a.jpg");
+  });
+
+  it("the citation has the year of the website, and none when that is not known", async () => {
+    const cited = async (fs: MemoryFilesystem, at: string[]) => (await readText(fs, at)).match(/<meta name="(?:citation_|DC\.)[^>]*>|<details class="cite">[^]*?<\/details>/g)!.join("\n");
+    const dated = (await publishToMem({ publishedAt: "2026-06-20T00:00:00.000Z" })).fs, undated = (await publishToMem()).fs;
+    for (const at of [["index.html"], ["a", "index.html"]]) {
+      expect(await cited(dated, at)).toContain("2026");
+      expect(await cited(undated, at)).not.toMatch(/\b20\d\d\b/);
+    }
+    expect(JSON.parse(await readText(dated, ["archie.json"])).publishedAt).toBe("2026-06-20T00:00:00.000Z");
+    expect(JSON.parse(await readText(undated, ["archie.json"]))).not.toHaveProperty("publishedAt");
+  });
+
+  it("a second publish in the same year changes only the date in archie.json", async () => {
+    const { library, getLog } = fixture();
+    const tree = async (publishedAt: string) => {
+      const fs = new MemoryFilesystem();
+      await publishLibrary(fs, library, getLog, { baseUrl: BASE, publishedAt });
+      return collectFiles(await fs.root());
+    };
+    const first = await tree("2026-01-02T10:00:00.000Z"), second = await tree("2026-12-28T10:00:00.000Z"), next = await tree("2027-01-01T00:00:00.000Z");
+    const differ = (a: typeof first, b: typeof first) => Object.keys(a).filter((path) => JSON.stringify(a[path]) !== JSON.stringify(b[path]));
+    expect(differ(first, second)).toEqual(["archie.json"]);
+    expect(differ(first, next)).toEqual(expect.arrayContaining(["index.html", "a/index.html"]));
   });
 
   // Archie-5a15 defect 1. The page and the manifest are two projections of ONE exhibit, and they were
@@ -251,7 +276,7 @@ describe("SEO meta — og/twitter/canonical + schema.org JSON-LD (Q-8)", () => {
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
     expect(locs).toEqual([`${BASE}index.html`, `${BASE}a/index.html`, `${BASE}b/index.html`]);
-    expect(xml).toContain("<lastmod>2026-06-20T00:00:00.000Z</lastmod>");
+    expect(xml).toContain("<lastmod>2026</lastmod>");
   });
 });
 
@@ -369,8 +394,8 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     expect(h).not.toContain("<dt>Date</dt>");
   });
 
-  it("stays silent for an object with neither notes nor rights (no empty headings)", () => {
-    expect(html()).not.toContain("BARE-OBJECT-NO-RIGHTS");
+  it("names an object with neither notes nor rights: the page promises the full text", () => {
+    expect(html()).toContain('<h2 id="object-o2">BARE-OBJECT-NO-RIGHTS</h2>');
   });
 
   it("entity-escapes a hostile metadata value (the same XSS floor as note bodies)", () => {
@@ -489,7 +514,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
   }
 
   it("emits citation_* and DC.* tags on the exhibit page", async () => {
-    const html = await readText(await pub(withCreator("Ada Lovelace")), ["a", "index.html"]);
+    const html = await readText(await pub(withCreator("Lovelace, Ada")), ["a", "index.html"]);
     expect(html).toContain('<meta name="citation_title" content="Exhibit Alpha">');
     expect(html).toContain('<meta name="citation_author" content="Lovelace, Ada">');
     expect(html).toContain('<meta name="DC.creator" content="Lovelace, Ada">');
@@ -519,7 +544,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
   });
 
   it("writes a CITATION.cff when the library records a creator", async () => {
-    const cff = await readText(await pub(withCreator("Ada Lovelace")), ["CITATION.cff"]);
+    const cff = await readText(await pub(withCreator("Lovelace, Ada")), ["CITATION.cff"]);
     expect(cff).toContain("cff-version: 1.2.0");
     expect(cff).toContain('family-names: "Lovelace"');
     expect(cff).toContain('given-names: "Ada"');
@@ -772,10 +797,25 @@ describe("the page-not-found page", () => {
     for (const asked of ["x", "a/x", "a/b/c/x/"]) expect(new URL(links[0]!, `${BASE}${asked}`).href).toBe(`${BASE}index.html`);
   });
 
-  it("has no link when the site's address is not known: a relative one would break below the root", async () => {
+  it("has no link in its text when the site's address is not known: a relative one would break below the root", async () => {
     const html = await notFound({ baseUrl: "" });
     expect(html).toContain("Page not found");
     expect(targets(html)).toEqual([]);
+  });
+
+  it("then finds the library above the address that was asked for, and shows no link when there is none", async () => {
+    const script = /<script>\n([\s\S]*?)<\/script>/.exec(await notFound({ baseUrl: "" }))![1]!;
+    const open = async (pathname: string, files: Record<string, string>) => {
+      const home = { hidden: true, firstChild: { href: "" } };
+      const fetch = async (path: string) => new Response(files[path] ?? "<h1>Not here</h1>", { status: files[path] === undefined ? 404 : 200 });
+      new Function("location", "document", "fetch", script)({ pathname }, { getElementById: () => home }, fetch);
+      await new Promise((r) => setTimeout(r, 20));
+      return home.hidden ? null : home.firstChild.href;
+    };
+    for (const asked of ["/county/x", "/county/flood/a/b/", "/county/flood/x.html"]) expect(await open(asked, { "/county/archie.json": "{}" })).toBe("/county/index.html");
+    expect(await open("/x", { "/archie.json": "{}" })).toBe("/index.html");
+    expect(await open("/a/b", {})).toBeNull();
+    expect(await open("/a/b", { "/a/archie.json": "<h1>every address gives this page</h1>" })).toBeNull();
   });
 
   it("is written only when asked for", async () => {
@@ -800,16 +840,78 @@ describe("a site that carries its own reader", () => {
   const exhibit = { id: asExhibitId("e"), slug: "tea", title: "Tea & cups", objects: [] };
   const linksOf = (html: string) => [...html.slice(html.indexOf("<body>")).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 
-  it("leads to the reader first, from the front page, from each exhibit's name and from each text page", () => {
-    const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "viewer.html", ownReader: true });
-    expect(linksOf(front)).toEqual(["viewer.html", "viewer.html#/tea", "tea/index.html"]);
+  it("is the reader on its front page, and the text pages lead to each other and to it", () => {
+    const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "viewer.html", ownReader: true, reader: {} });
+    expect(linksOf(front.slice(front.indexOf("<main>")).replace(/^/, "<body>"))).toEqual(["index.html", "tea/index.html"]);
     expect(front).not.toContain("archival text");
-    expect(front).not.toContain("<script src");
-    expect(linksOf(exhibitPageHtml(exhibit, [], { baseUrl: "", viewerBase: "../viewer.html", ownReader: true }))).toEqual(["../viewer.html#/tea", "../index.html"]);
+    expect(linksOf(exhibitPageHtml(exhibit, [], { baseUrl: "", viewerBase: "../viewer.html", ownReader: true }))).toEqual(["../viewer.html#/tea", "../index.html?text"]);
   });
 
   it("without one, an exhibit's name leads to its text page: another reader may not have this library", () => {
     const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "https://v/" });
     expect(linksOf(front)).toEqual(["https://v/", "tea/index.html"]);
+  });
+});
+
+describe("the text page of an exhibit has all of its public text", () => {
+  const exhibit: Library["exhibits"][number] = {
+    id: asExhibitId("e"), slug: "voices", title: "Voices",
+    objects: [
+      { id: asObjectId("rec"), source: "https://x/a.mp3", label: "The recording", mediaType: "sound", summary: "Said in\none breath." },
+      { id: asObjectId("film"), source: "https://x/a.mp4", label: "The film", mediaType: "video" },
+      { id: asObjectId("pic"), source: "https://x/a.jpg", label: "No notes on this one", summary: "A <b>zephyranthes</b>." },
+    ],
+    readings: [
+      { id: "r1", name: "The engineer", description: "What broke.", prose: "He came in [May](archie:voices/#/o/pic)." },
+      { id: "r2", name: "Only a name" },
+    ],
+  };
+  const page = async () => {
+    let log: AnnotationLog = [];
+    const add = (id: string, value: string, selector: string) => {
+      log = appendNew(log, { target: { type: "SpecificResource", source: `${BASE}voices/canvas/${id}`, selector: { type: "FragmentSelector", value: selector } } as never, body: { type: "TextualBody", value }, lastEditor: alice, modifiedAt: "t", now: log.length + 1 }).log;
+    };
+    add("rec", "the bell", "t=24,31.5"); add("film", "a boat", "t=65"); add("pic", "a leaf", "xywh=1,1,2,2");
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, { id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, () => log, { baseUrl: BASE, viewerBase: "https://v/" });
+    return readText(fs, "voices/index.html");
+  };
+
+  it("has the descriptions of items and the introductions of readings", async () => {
+    const html = await page();
+    expect(html).toContain("<p>Said in<br>one breath.</p>");
+    expect(html).toContain("A &lt;b&gt;zephyranthes&lt;/b&gt;.");
+    expect(html).toContain('<h2 id="object-pic">No notes on this one</h2>');
+    expect(html).toContain("<h3>The engineer</h3>\n<p>What broke.</p>");
+    expect(html).toContain("He came in [May](../voices/index.html#object-pic).");
+    expect(html).not.toContain("Only a name");
+  });
+
+  it("gives the time of a note in a recording or a film, and calls each by its name", async () => {
+    const html = await page();
+    const note = (words: string) => html.split("<article").find((part) => part.includes(words))!;
+    expect(note("the bell")).toContain("0:24–0:31");
+    expect(note("the bell")).toContain("Listen to it in the recording");
+    expect(note("a boat")).toContain("1:05");
+    expect(note("a boat")).toContain("Watch it in the film");
+    expect(note("a leaf")).toContain("View on the image");
+  });
+});
+
+describe("what a page says of itself is true", () => {
+  const html = (objects: object[], baseUrl = BASE) => exhibitPageHtml({ id: asExhibitId("e"), slug: "flood", title: "The flood", objects } as never, [], { baseUrl });
+  const pictureOf = (objects: object[]) => /property="og:image" content="([^"]*)"/.exec(html(objects))?.[1];
+
+  it("a site without a known address gives none, in the citation or anywhere", () => {
+    const own = html([], "") + libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [] }, { baseUrl: "" });
+    expect(own).not.toMatch(/(?:rel="canonical"|og:url|citation_public_url|DC\.identifier|url = \{|"url":)/);
+    expect(own).toContain("<dt>APA</dt><dd>The flood.</dd>");
+  });
+
+  it("the picture for a shared link is a picture: no map, no recording, no description of an image", () => {
+    const map = { id: "m", label: "M", source: "https://t/{z}/{x}/{y}.png" }, sound = { id: "s", label: "S", source: "https://x/a.mp3", mediaType: "sound" };
+    expect(pictureOf([map, { ...map, source: "https://t/", tileSource: { kind: "xyz", url: "https://t/{z}/{x}/{y}.png" } }, sound])).toBeUndefined();
+    expect(pictureOf([map, sound, { id: "p", label: "P", source: "https://x/p.jpg" }])).toBe("https://x/p.jpg");
+    expect(pictureOf([{ id: "i", label: "I", source: "https://iiif.x/one/info.json" }])).toBe("https://iiif.x/one/full/1200,/0/default.jpg");
   });
 });

@@ -138,7 +138,7 @@
     {:else}
       <p class="what">
         {#if item}<a class="name" href={serializePlace({ kind: "editor", slug, objectId: item.id })} title="Open this item and its notes">{item.label}</a> <span class="view">{view}</span>
-        {:else}<span class="name">Media item removed</span>{/if}
+        {:else}<span class="name">Item removed</span>{/if}
       </p>
       {#if canWrite}
         {#if item}
@@ -193,7 +193,6 @@
   a.name { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   .view { margin-left: var(--space-2); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   .act { flex: none; min-height: 32px; cursor: pointer; padding: 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 500; color: var(--ink-canvas-primary); background: var(--surface-canvas); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); transition: border-color 120ms ease; }
-  .act:disabled { opacity: 0.5; cursor: default; }
   .act:not(:disabled):hover { border-color: var(--accent-2); }
   .act[aria-pressed="true"] { color: var(--ink-on-accent); background: var(--accent-2-paper-hover); }
   .act.quiet { padding-inline: var(--space-1); background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }

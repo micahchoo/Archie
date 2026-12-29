@@ -43,7 +43,7 @@ test("an older copy of this library: the question names the note it lacks, and S
 
   await openFile(page, "from-ada.archie.zip", older);
   const question = replaceQuestion(page);
-  await expect(question).toContainText("1 exhibit, 5 media items and 2 notes");
+  await expect(question).toContainText("1 exhibit, 5 items and 2 notes");
   await expect(question).toContainText("“from-ada.archie.zip” does not have 1 note (“Only Ben has this”).");
   await expect(question).toContainText("does not have your last changes");
   await expect(button(page, "Cancel")).toBeFocused(); // Enter by habit loses nothing
@@ -56,7 +56,8 @@ test("an older copy of this library: the question names the note it lacks, and S
   await expect(question).toContainText(/is saved in the file/); // the browser may still ask where to put it
   await expect(button(page, "Save first")).toHaveCount(0);
   await page.keyboard.press("Tab"); // the focus stayed in the question
-  await expect(button(page, "Cancel")).toBeFocused();
+  // × is first by Tab because it is first for a screen reader too, and it does what Cancel does. Cancel has the first focus.
+  await expect(button(page, "Close")).toBeFocused();
   await button(page, "Replace").click();
   await expect(page.getByText(/Saved · .*from-ada\.archie\.zip/)).toBeVisible();
 

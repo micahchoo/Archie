@@ -1,6 +1,6 @@
 // Publish primitive (CONTEXT: "Publish = zip-primitive + per-host adapters"). Assemble the
 // whole published-site DATA tree through the Filesystem seam:
-//   collection.json · exhibits.json · images.json (library-level image index, ADR-0023)
+//   collection.json · exhibits.json · images.json (library-level image index, ADR-0023) · search.json (ADR-0030)
 //   {slug}/manifest.json
 //   {slug}/canvas/{objId}/annotations.json   — PER-CANVAS heads page (what the manifest links to)
 //   {slug}/annotations/history/{logicalId}.json + index.json   — history sidecar (reload/merge); in a copy for the
@@ -29,7 +29,8 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_PAGE, type StaticPageOptions } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, type ReaderPage, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, type StaticPageOptions } from "./static-pages.js";
+import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 import { fontsForPage, READER_FONTS_CSS } from "./reader-fonts.js";
 import { citationCff } from "../cite/citation.js";
 import { readAnnotationsReport, AnnotationsCorruptError } from "../spine/persist.js";
@@ -43,6 +44,7 @@ import { inListedReading, projectHeads } from "../spine/heads.js";
 import { headsPageFromRecords, headsPagesByReading, citationIdMap, targetSource, recordsByLogicalId } from "../spine/serialize.js";
 import { stamp } from "../migrate/migrate.js";
 import { ARCHIE_LIBRARY_MARKER, classifyArchieMarker, NotAnArchieLibraryError, type ArchieMarker } from "./marker.js";
+import { SEARCH_FILE, buildSearchFile } from "./search-file.js";
 import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
 import { logFromPages, presentLog } from "./present-log.js";
 import { thumbFileName } from "./thumb-name.js";
@@ -125,16 +127,15 @@ export interface PublishOptions {
    */
   renderBody?: (md: string) => string;
   /**
-   * The artifact's true publish time (ISO 8601, Q-8) — the static pages' JSON-LD `datePublished`/
-   * `dateModified` and the sitemap `<lastmod>`. App-supplied (the publish step's timestamp); absent =
-   * those fields are omitted (no fabricated date). Idempotency note: passing a fixed value keeps the
-   * pages byte-stable across republish; omitting it keeps the pre-Q-8 byte output.
+   * When this site is published (ISO 8601). App-supplied; absent = nothing says a date (no fabricated one).
+   * `archie.json` holds all of it. The pages and the sitemap hold only the year, for the citations: so a publish
+   * changes the pages whose content changed, and not every page of the site.
    */
   publishedAt?: string;
   /**
    * Publish-generation id (STALENESS / Issue 24), stamped into the root `archie.json` marker (the LAST
    * write = commit point). App-supplied for full control; ABSENT = derived deterministically from the
-   * authored library, annotation histories, image projection and optional `publishedAt`. Identical
+   * authored library, annotation histories, image projection and the year of `publishedAt`. Identical
    * content is deterministic; note-only changes invalidate hosted caches even without a timestamp.
    * The Viewer keys hosted fetches on `?g=<generation>`.
    */
@@ -462,7 +463,7 @@ async function writeFile(dir: FsDirectory, name: string, content: string | Blob 
  *
  * What an earlier publish wrote and this reader does not have goes last: until then the page that is there works.
  */
-async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<void> {
+async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<ReaderPage> {
   const dir = await root.getDirectory(TREE_VIEWER_DIR, { create: true });
   const text = async (name: string) => { const file = files.get(name); return typeof file === "string" || !file ? file ?? "" : new Blob([file]).text(); };
   for (const [name, content] of files) if (name !== TREE_VIEWER_ENTRY) await writeFile(dir, name, content);
@@ -470,11 +471,13 @@ async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBu
   await writeFile(dir, TREE_VIEWER_ENTRY, entry); // after the parts it asks for
   const code = await text(TREE_VIEWER_ENTRY);
   const version = generationHash([code]);
-  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, fonts: fontsForPage(await text(READER_FONTS_CSS)), parts: readerParts(code, (name) => files.has(name)) }));
+  const page: ReaderPage = { version, generation, fonts: fontsForPage(await text(READER_FONTS_CSS)), parts: readerParts(code, (name) => files.has(name)) };
+  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, page));
   // Jekyll off. Empty file; its NAME is the whole signal.
   await writeFile(root, ".nojekyll", "");
 
   await own.sweep(TREE_VIEWER_DIR, () => false);
+  return page;
 }
 
 /** Write a DZI tile pyramid into `{slug}/{name}/` through the fs seam. Tile keys are `{level}/{col}_{row}.{ext}`;
@@ -686,6 +689,7 @@ function isOwnPyramid(ts: TileSourceDescriptor, name: string): boolean {
  */
 export async function publishLibrary(sink: Filesystem, library: Library, getLog: LogLookup, opts: PublishOptions = {}): Promise<PublishResult> {
   const baseUrl = opts.baseUrl ?? "";
+  const publishedYear = opts.publishedAt?.slice(0, 4);
   const inc = opts.incremental; // spike-0002: present = incremental (dirty-set) publish; absent = full
   // FIXITY (Archie-039e). The decorator goes on HERE, around the sink, so every write below — every
   // write site in this file, plus writeStructure's in another module — is hashed without knowing it.
@@ -754,6 +758,14 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       });
   }
   const slugOf = new Map<string, string>(library.exhibits.map((ex) => [ex.id, ex.slug]));
+  // REBASE BEFORE GROUPING. The notes of an item are found by exact canvas-IRI equality against `baseUrl`, so a
+  // log authored at another origin (a Studio library on WORKING_IRI_BASE, a loaded tree being
+  // re-published elsewhere) would match nothing and drop every note with a healthy-looking publish.
+  // `rebaseCanvasId` re-mints only IRIs that provably denote this exhibit's own canvases.
+  const livingNotes = (exhibit: Exhibit): AnnotationRecord[] => {
+    const items = new Set<string>(exhibit.objects.map((o) => o.id));
+    return projectHeads(logsBySlug[exhibit.slug]!).map((h) => inListedReading(rebaseHeadTarget(h, baseUrl, exhibit.slug, (id) => items.has(id)), exhibit.readings ?? []));
+  };
   const linkIndex = buildLinkIndex(library.exhibits, (id) => logsBySlug[slugOf.get(id)!]!);
   const rw: LinkRewrite = {
     // One text is read from many places: the tree's viewer, a viewer elsewhere, an embed, a zip, a IIIF viewer. So the
@@ -1060,11 +1072,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
     // Per-canvas heads pages — grouped by the canvas (target.source) they annotate, at the path
     // the manifest references: {slug}/canvas/{objId}/annotations.json.
-    // REBASE BEFORE GROUPING. The filter below is exact canvas-IRI equality against `baseUrl`, so a
-    // log authored at another origin (a Studio library on WORKING_IRI_BASE, a loaded tree being
-    // re-published elsewhere) would match nothing and drop every note with a healthy-looking publish.
-    // `rebaseCanvasId` re-mints only IRIs that provably denote this exhibit's own canvases.
-    const heads = projectHeads(log).map((h) => inListedReading(rebaseHeadTarget(h, baseUrl, exhibit.slug, isObjectId), readings));
+    const heads = livingNotes(exhibit);
     const canvasDir = await exDir.getDirectory("canvas", { create: true });
     const collId = (rid: string) => `${baseUrl}${exhibit.slug}/annotations/readings/${rid}.json`;
     if (!opts.presentOnly) await removeStaleReadings(own, exDir, exhibit);
@@ -1176,6 +1184,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // advisory counts identical to the JSON path (canvas-matched refs already reported above).
     const htmlRecords = heads.map((h) => rewriteHeadBodies(h, exhibit.slug, forTextPage, []));
     const proseOf = new Map((exhibit.sections ?? []).map((s) => [s.id, s.prose]));
+    const htmlReadings = manifestExhibit.readings?.map((r) => (r.prose === undefined ? r : { ...r, prose: rewriteArchieLinks(r.prose, forTextPage).md }));
     const htmlSections = manifestExhibit.sections?.map((s) => (s.prose === undefined ? s : { ...s, prose: rewriteArchieLinks(proseOf.get(s.id) ?? s.prose, forTextPage).md }));
     // `manifestExhibit`, NOT `exhibit` (Archie-5a15). The static page emits schema.org ImageObject
     // `contentUrl` and resolves its og:image from `objects[].source`; the working model still holds
@@ -1190,7 +1199,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const historyByLogical = recordsByLogicalId(log);
     // An exhibit page sits ONE directory below the root, so its link to the tree's own viewer is
     // `../viewer.html` (Archie-e09d). Without a tree viewer this is `opts.viewerBase`, unchanged.
-    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}), ...(htmlReadings ? { readings: htmlReadings } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   });
   const served: Library = instead.size === 0 ? library
     : { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map((o) => instead.get(o) ?? o) })) };
@@ -1204,6 +1213,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // and incremental publishes. Exempt from dirty-tracking; the Viewer Gallery wall reads this one file.
   const imageIndex = stamp(await buildImageIndex(fs, library));
   await writeJson(root, "images.json", imageIndex);
+  // From memory, so an exhibit that this publish skips is in it too. On one line: a visitor downloads it.
+  await writeFile(root, SEARCH_FILE, JSON.stringify(stamp(buildSearchFile(library, livingNotes, baseUrl))));
 
   // Marker-last identifies a completed publish. It does not make in-place replacements atomic.
   // Hash authored content in bounded pieces: a note-only edit must change the default generation,
@@ -1212,7 +1223,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     yield JSON.stringify(served);
     yield JSON.stringify(exhibitsJson);
     yield JSON.stringify(imageIndex);
-    yield opts.publishedAt ?? "";
+    yield publishedYear ?? "";
     for (const slug of Object.keys(logsBySlug).sort()) {
       yield slug;
       for (const record of logsBySlug[slug]!) yield JSON.stringify(record);
@@ -1221,9 +1232,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
   // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
   // cannot exist without it, and well before the archie.json commit marker.
-  if (viewerFiles) await writeTreeViewer(own, root, viewerFiles, library, generation);
+  const reader = viewerFiles && await writeTreeViewer(own, root, viewerFiles, library, generation);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
-  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}) }));
+  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(reader ? { reader } : {}), covers: new Map(exhibitsJson.exhibits.flatMap(({ slug, cover }) => (cover ? [[slug, cover] as const] : []))), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
@@ -1235,7 +1246,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
   // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
   await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
-  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, opts.publishedAt));
+  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
   if (!hashing) await putOrRemove(own, root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
   // The folder of a website is online, so what the last publish left and this one does not have must go (ADR-0028):
   // pictures of another quality, files of removed items, histories. Only now, when the whole new site is there: a write
@@ -1268,7 +1279,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     fixity = entries.map((e) => ({ ...e, bytes: sizeOf.get(e.path) ?? null }));
   }
 
-  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.presentOnly ? { history: "present" as const } : {}) });
+  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}) });
   await own.done();
   return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, inTheWay: own.inTheWay, changed: [...own.changed].sort(), unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
 }
@@ -1497,4 +1508,6 @@ export interface PublishedExhibitData extends RightsFields {
   incomplete?: boolean;
   /** The address that the library was published for. Empty when it had none. */
   base?: string;
+  /** When the website that the exhibit is on was published (ISO 8601). Its reader adds it, from `archie.json`. */
+  publishedAt?: string;
 }

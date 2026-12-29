@@ -92,7 +92,7 @@ test("text in any field is kept, where it was typed, when the address changes to
     await field.fill(`typed${i}x`);
     await expect(field).toBeFocused();
     await goTo(page, "voynich-rosettes"); // a bundled example
-    await expect(page.getByRole("group", { name: "Media items — reading order" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Items — reading order" })).toBeVisible();
   }
   // Each text has a place of its own, so all of them can be looked for at the end.
   const lost = async () => { const stored = await storedFor(page, slug, item); return names.filter((_, i) => !stored.includes(`typed${i}x`)); };

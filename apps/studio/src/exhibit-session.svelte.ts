@@ -120,9 +120,10 @@ export function createExhibitSession(deps: ExhibitSessionDeps) {
     return !annDir || !openSlug || parkNotes(openSlug, unstored());
   }
 
-  /** Neither store takes these notes: let the browser ask the author before the page goes. */
+  /** Neither store takes these notes: let the browser ask the author before the page goes. Also in a tab that lost the
+   *  writer role: what it has not stored was written while it could write. A tab that only reads makes no notes. */
   function askIfLost(e: Event): void {
-    if (annDir && openSlug && mayPersist() && !parkNotes(openSlug, unstored())) e.preventDefault();
+    if (annDir && openSlug && !parkNotes(openSlug, unstored())) e.preventDefault();
   }
 
   function forgetCurrent() { cancelPendingSave(); annDir = null; openSlug = null; s.storeReady = false; }

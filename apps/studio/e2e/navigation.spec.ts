@@ -24,13 +24,13 @@ const GRAMMAR = {
 
 // --- Screen markers: role/label selectors, one per screen, mutually exclusive. ---
 //   library : the "The Rosettes" exhibit CARD (LibraryHome only)
-//   overview: the "View media items as" menu (ExhibitOverview only)
+//   overview: the "View items as" menu (ExhibitOverview only)
 //   editor  : the panel of one item (App editor only)
 // (A bare heading "The Rosettes" is shared by overview AND editor headers, so it can't distinguish
 // them; these three are each single-screen.)
 const marker = (page: Page) => ({
   libraryCard: page.locator("button.card").filter({ hasText: "The Rosettes" }),
-  overviewGroup: page.getByRole("combobox", { name: "View media items as" }),
+  overviewGroup: page.getByRole("combobox", { name: "View items as" }),
   editorNav: page.getByLabel("This item and its notes"),
   // The degrade/fallback notice (App.svelte noticeFor → .collab-note). Matched by a stable slice of its
   // copy that dodges the curly apostrophe in "isn’t".
@@ -180,7 +180,7 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
     // Enter the multi-object overview IN-APP (hash change, no reload — a reload would wipe the session-only
     // per-slug Map this feature relies on). Grid is the default mode on a fresh context.
     await page.evaluate(() => { location.hash = "#/voynich"; });
-    const grid = page.getByRole("group", { name: "Media items — reading order" });
+    const grid = page.getByRole("group", { name: "Items — reading order" });
     await expect(grid).toBeVisible();
 
     // Precondition: the grid actually overflows, else the assertion below would pass trivially at 0.
