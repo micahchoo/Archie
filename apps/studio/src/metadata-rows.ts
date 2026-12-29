@@ -63,8 +63,8 @@ export function levelOf(scope: string): MetadataLevel {
 }
 
 /** What the field is called where it is edited. Visitors read the vocabulary's own word, "Subject". */
-const EDIT_LABEL: Readonly<Record<string, string>> = { "dcterms:subject": "Subject (tags)" };
-const editLabelOf = (property: string) => EDIT_LABEL[property] ?? dctermsLabel(property);
+const EDIT_LABEL: Readonly<Record<string, string>> = { "dcterms:subject": "Tags" };
+export const editLabelOf = (property: string) => EDIT_LABEL[property] ?? dctermsLabel(property);
 
 /** The label to show for a row: an override wins, else the vocabulary's preferred label, else the raw
  *  property (an unknown `dcterms:` name reads as itself rather than silently becoming "Field"). */

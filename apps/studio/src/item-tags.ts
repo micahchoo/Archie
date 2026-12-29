@@ -26,6 +26,18 @@ export function addTags(items: readonly (Tagged & { id: string })[], tags: reado
   }));
 }
 
+/** One thing gets one word: a tag that differs only in capitals from one in use takes the spelling in use. */
+export function spellingIn(known: readonly string[]): (tag: string) => string {
+  const spelt = new Map([...known].reverse().map((tag) => [same(tag), tag]));
+  return (tag) => spelt.get(same(tag)) ?? tag;
+}
+export interface Respelt { from: string; to: string }
+/** “Wedding” becomes “wedding”, because that spelling is in use. Empty when nothing is respelt. */
+export function respeltLine(changed: readonly Respelt[]): string {
+  const all = [...new Map(changed.map((c) => [c.from, c])).values()];
+  return all.length === 0 ? "" : `${all.slice(0, 3).map((c) => `“${c.from}” becomes “${c.to}”`).join(", ")}${all.length > 3 ? `, and ${all.length - 3} more change too` : ""}: ${all.length === 1 ? "that spelling is" : "those spellings are"} in use.`;
+}
+
 /** The tags that these items have, the most used first. */
 export function tagsInUse(items: readonly Tagged[]): string[] {
   const uses = new Map<string, { tag: string; n: number }>();

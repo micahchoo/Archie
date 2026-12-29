@@ -16,11 +16,9 @@ export interface ImportExhibit { title: string; slug: string; objects: readonly 
 export interface LibraryImportPlan extends MetadataImportPlan {
   /** How many exhibits have an item that changes. */
   changed: number;
-  /** Rows that can mean more than one item. */
-  unclear: number;
   /** The exhibits with items that no row is about, by title. */
   lacking: string[];
-  /** What the column of folders says and no exhibit has. `chosen.others` counts their rows. */
+  /** What the column of folders says and no exhibit has. */
   strange: string[];
 }
 
@@ -38,7 +36,7 @@ export function planLibraryImport(source: string | readonly (readonly string[])[
   const every = [...items.values()];
   const indexOf = (objects: readonly ImportObject[]) => buildMatchIndex(objects, mapping.matchKey, (o) => keys.get(o)!);
   let index = indexOf(every), read = readList(source, mapping, index, above);
-  if ("refusal" in read) return { updates: [], unchanged: 0, skipped: [], refusal: read.refusal, changed: 0, unclear: 0, lacking: [], strange: [] };
+  if ("refusal" in read) return { updates: [], unchanged: 0, skipped: [], refusal: read.refusal, changed: 0, lacking: [], strange: [] };
   // "Path" is also what people call the place of a file on their disk. Archie has no such path, but its end is a folder and a name.
   if (mapping.matchKey === "path" && read.rows.every((row) => row.match.kind === "none")) {
     mapping = { ...mapping, matchKey: "filename" };
@@ -47,7 +45,7 @@ export function planLibraryImport(source: string | readonly (readonly string[])[
   }
   const { header, rows } = read;
 
-  const own: Placed = rowsByPlace(rows, header, mapping, exhibits, indexOf) ?? { rows, skipped: [], strange: [], unclear: 0 };
+  const own: Placed = rowsByPlace(rows, header, mapping, exhibits, indexOf) ?? { rows, skipped: [], strange: [] };
   const plan = applyRows(own, items, mapping, (row) => {
     const name = (row.cells[mapping.matchColumn] ?? "").trim();
     if (row.match.kind === "none") return own.placeOf && `“${own.placeOf(row)}” has no “${name.split(/[\\/]/).at(-1)}”`;
@@ -61,7 +59,6 @@ export function planLibraryImport(source: string | readonly (readonly string[])[
   return {
     ...plan, updates,
     changed: new Set(updates.map((u) => u.slug)).size,
-    unclear: own.unclear + own.rows.filter((row) => row.match.kind === "ambiguous").length,
     lacking: exhibits.filter((e) => e.objects.length > 0 && !spoken.has(e)).map((e) => e.title),
     strange: own.strange,
     ...(elsewhere.length > 0 ? { elsewhere: { names: elsewhere } } : {}),
@@ -75,7 +72,7 @@ export function listed(names: readonly string[]): string {
   return all.length > 3 ? `${all.slice(0, 2).join(", ")} and ${all.length - 2} more` : all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0] ?? "";
 }
 
-type Placed = OwnRows & { strange: string[]; unclear: number; placeOf?: (row: ListRow) => string };
+type Placed = OwnRows & { strange: string[]; placeOf?: (row: ListRow) => string };
 
 /** The rows, each with the item that its folder and its name say together: by the column that says it for the most rows.
  *  Null when no column names an exhibit or a folder of one. An id and a whole address name one item, and need none. */
@@ -101,18 +98,18 @@ function rowsByPlace(all: readonly ListRow[], header: readonly string[], mapping
     const place = withoutRivals(new Set(all.map(placeOf)), fits);
 
     const rows: ListRow[] = [], skipped: OwnRows["skipped"] = [], strange = new Set<string>();
-    let first: ListRow | undefined, others = 0, unclear = 0, n = 0;
+    let first: ListRow | undefined, others = 0, n = 0;
     for (const row of all) {
       const said = placeOf(row), at = place(said);
       if (said === "") {
         const cell = (row.cells[i] ?? "").trim();
-        skipped.push({ row: row.line, reason: inName && cell !== "" ? `“${cell}” has no folder before it` : `“${name}” is empty` });
+        skipped.push({ row: row.line, why: "place", reason: inName && cell !== "" ? `“${cell}” has no folder before it` : `“${name}” is empty` });
       } else if (at === null) {
-        unclear++;
-        skipped.push({ row: row.line, reason: `“${said}” can be more than one folder` });
+        skipped.push({ row: row.line, why: "unclear", reason: `“${said}” can be more than one folder` });
       } else if (at.length === 0) {
         others++;
         strange.add(said);
+        skipped.push({ row: row.line, why: "other", reason: `no exhibit or folder here is called “${said}”` });
       } else {
         const match = matchOf(bestOf(at.map((fit) => itemsAt(fit, fileOf(row)))));
         if (match.kind === "one") { n++; first ??= row; }
@@ -120,7 +117,7 @@ function rowsByPlace(all: readonly ListRow[], header: readonly string[], mapping
       }
     }
     if (rows.length === 0 || (!folder && (n === 0 || twice(rows))) || n <= (best?.n ?? -1)) continue;
-    best = { n, placed: { rows, skipped, strange: [...strange], unclear, placeOf, chosen: { rows: rows.length, others, column: name, first: (first ?? rows[0]!).cells } } };
+    best = { n, placed: { rows, skipped, strange: [...strange], placeOf, chosen: { rows: rows.length, others, column: name, first: (first ?? rows[0]!).cells } } };
   }
   return best?.placed ?? null;
 }

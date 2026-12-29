@@ -14,7 +14,7 @@ To give many objects the same tags:
 1. Select **Select**, and then the objects.
 2. Select **Add tags…** and type the tags with commas between them.
 
-Tags are kept in the field **Subject (tags)** of each object, and visitors see them there.
+Tags are kept in the field **Tags** of each object, and visitors see them there as **Subject**.
 
 To add media:
 

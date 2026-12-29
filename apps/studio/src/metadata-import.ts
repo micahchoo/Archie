@@ -39,7 +39,6 @@ import {
   DCTERMS_PROPERTIES,
   LICENSES,
   METADATA_EXCLUDED_PROPERTIES,
-  dctermsLabel,
   matchDctermsProperty,
   mimeFromName,
   type MetadataEntry,
@@ -47,6 +46,8 @@ import {
   isHttpUrl,
 } from "@render/core";
 import { csvCell, parseCsv } from "./csv-import.js";
+import { spellingIn, tagsInUse, type Respelt } from "./item-tags.js";
+import { editLabelOf } from "./metadata-rows.js";
 import { slugify } from "./slug.js";
 
 // ---------------------------------------------------------------------------------------------
@@ -134,6 +135,8 @@ export interface PlannedChange {
   values?: string[];
   /** How many values the item loses, when the cell has fewer of them than the item. The dialog must say it. */
   removes?: number;
+  /** It takes the place of something that a person wrote. A title that is still the name of the file is not that. */
+  replaces?: true;
 }
 
 export interface PlannedUpdate {
@@ -147,12 +150,19 @@ export interface PlannedUpdate {
   changes: PlannedChange[];
 }
 
+/** Why a row is left out: it names no item, or more than one, or an item that other rows name too; it says the same as another
+ *  row; it does not say its folder; it has a license that is none; or it is about another exhibit or folder. */
+export type Why = "none" | "unclear" | "repeated" | "same" | "place" | "license" | "other";
+export interface LeftOut { row: number; why: Why; reason: string }
+
 export interface MetadataImportPlan {
   updates: PlannedUpdate[];
   /** Rows that matched an object and asked for nothing it does not already say (contract 2). */
   unchanged: number;
-  /** Per-row reasons, numbered as the SPREADSHEET shows them. */
-  skipped: { row: number; reason: string }[];
+  /** Every other row, with its line in the spreadsheet: `updates`, `unchanged` and these are all rows of the list. */
+  skipped: LeftOut[];
+  /** Tags of the list that took the spelling in use. */
+  respelt?: Respelt[];
   /** One column says which rows are for this exhibit, by its name (`value`), or, without a `value`, by the folder of each item. */
   chosen?: { rows: number; others: number; column: string; value?: string; /** Its cells are the example beside each column. */ first: readonly string[] };
   /** The list says that its rows are about other folders or exhibits, and no row is about this one: their file names fit, but
@@ -248,6 +258,12 @@ function ownFileName(o: ImportObject): string {
   return written.replace(/[^a-zA-Z0-9._-]/g, "_") === name ? written : name;
 }
 
+/** The title is still what an import made of the file. */
+function isFileName(o: ImportObject): boolean {
+  const title = stored(o.label), names = [o.source, o.originalName ?? o.provenance?.originalName ?? ""].map((s) => stored(withoutId(o, fileIn(s))));
+  return o.label === "Untitled object" || names.some((n) => n !== "" && (title === n || title === stripExt(n)));
+}
+
 function dedupe(xs: string[]): string[] {
   return [...new Set(xs)];
 }
@@ -336,7 +352,7 @@ export function targetLabel(target: Exclude<FieldTarget, { kind: "ignore" }>): s
       : target.field === "rights" ? "License"
       : "Attribution / credit";
   }
-  return dctermsLabel(target.property) ?? target.property.slice("dcterms:".length);
+  return editLabelOf(target.property) ?? target.property.slice("dcterms:".length);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -362,7 +378,7 @@ export function parseFieldTargetValue(v: string): FieldTarget {
  *  native field (model/dcterms.ts METADATA_EXCLUDED_PROPERTIES — offering "dcterms:title" beside
  *  "Title" would publish two disagreeing titles). */
 export function dctermsFieldOptions(): { property: string; label: string }[] {
-  return DCTERMS_PROPERTIES.filter((p) => !METADATA_EXCLUDED_PROPERTIES.has(p.property));
+  return DCTERMS_PROPERTIES.filter((p) => !METADATA_EXCLUDED_PROPERTIES.has(p.property)).map(({ property }) => ({ property, label: targetLabel({ kind: "dcterms", property }) }));
 }
 
 /**
@@ -536,11 +552,12 @@ export function changingRows(rows: readonly ListRow[], updates: readonly Planned
 
 /** What these rows change in the items, by the ids that their matches have. `unfit` says why a row has no item, or more
  *  than one, where the caller knows more than the name. */
-export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>, mapping: ColumnMapping, unfit?: (row: ListRow) => string | undefined): Pick<MetadataImportPlan, "updates" | "unchanged" | "skipped" | "repeated"> {
+export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>, mapping: ColumnMapping, unfit?: (row: ListRow) => string | undefined): Pick<MetadataImportPlan, "updates" | "unchanged" | "skipped" | "repeated" | "respelt"> {
   const targets = mapping.targets;
   const updates: PlannedUpdate[] = [];
   const skipped = [...own.skipped];
   let unchanged = 0;
+  const respelt: Respelt[] = [], spelling = spellingIn(tagsInUse([...byId.values()]));
 
   // A name that comes twice says nothing: camera names are the same in every folder, and the first row is as likely to be
   // the wrong one. Rows that say the same are one row.
@@ -557,29 +574,29 @@ export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>,
     const cell = (i: number) => (row.cells[i] ?? "").trim();
     const name = cell(mapping.matchColumn);
     if (match.kind === "none" || (match.kind === "one" && match.unsure && !isUnsure(fits.get(match.objectId)![0]!))) {
-      skipped.push({ row: line, reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”` });
+      skipped.push({ row: line, why: "none", reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”` });
       continue;
     }
     if (match.kind === "ambiguous") {
-      skipped.push({ row: line, reason: unfit?.(row) ?? unclearName(name, match.ids.map((id) => byId.get(id)!)) });
+      skipped.push({ row: line, why: "unclear", reason: unfit?.(row) ?? unclearName(name, match.ids.map((id) => byId.get(id)!)) });
       continue;
     }
     const object = byId.get(match.objectId)!, group = fits.get(match.objectId)!;
     if (group.length > 1) {
       const lines = group.map((g) => g.line), few = lines.slice(0, 3);
-      skipped.push({ row: line, reason: `“${name}” is in the list ${lines.length} times (lines ${lines.length > 3 ? `${few.join(", ")}, …` : `${few.slice(0, -1).join(", ")} and ${few.at(-1)}`})` });
+      skipped.push({ row: line, why: "repeated", reason: `“${name}” is in the list ${lines.length} times (lines ${lines.length > 3 ? `${few.join(", ")}, …` : `${few.slice(0, -1).join(", ")} and ${few.at(-1)}`})` });
       continue;
     }
-    if (group[0] !== row) { skipped.push({ row: line, reason: `says the same as line ${group[0]!.line}` }); continue; }
+    if (group[0] !== row) { skipped.push({ row: line, why: "same", reason: `says the same as line ${group[0]!.line}` }); continue; }
 
-    const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "");
-    if (built.error) { skipped.push({ row: line, reason: built.error }); continue; }
+    const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "", (tag) => { const to = spelling(tag); if (to !== tag) respelt.push({ from: tag, to }); return to; });
+    if (built.error) { skipped.push({ row: line, why: "license", reason: built.error }); continue; }
     if (built.changes.length === 0) { unchanged++; continue; }
     updates.push({ row: line, objectId: match.objectId, objectLabel: object.label, patch: built.patch, changes: built.changes });
   }
 
   skipped.sort((a, b) => a.row - b.row);
-  return { updates, unchanged, skipped, ...(repeated.rows > 0 ? { repeated } : {}) };
+  return { updates, unchanged, skipped, ...(repeated.rows > 0 ? { repeated } : {}), ...(respelt.length > 0 ? { respelt } : {}) };
 }
 
 /** Two files can have one name in storage: "scan 1.jpg" and "scan_1.jpg". Then no ending and no title helps, so both are named. */
@@ -648,19 +665,19 @@ function rowsByFolder(all: readonly ListRow[], header: readonly string[], mappin
     const place = placeFolders(new Set(all.map(pathOf)), folders, exhibit);
 
     const rows: ListRow[] = [], skipped: OwnRows["skipped"] = [];
-    let first: ListRow | undefined;
+    let first: ListRow | undefined, others = 0;
     for (const row of all) {
       const path = pathOf(row), at = place(path);
-      if (at === undefined || (at === "" && path !== "" && !indexes.has(""))) continue;
-      if (at === null) { skipped.push({ row: row.line, reason: `“${(row.cells[i] ?? "").trim()}” can be more than one folder` }); continue; }
+      if (at === undefined || (at === "" && path !== "" && !indexes.has(""))) { others++; skipped.push({ row: row.line, why: "other", reason: `no item here is from “${(row.cells[i] ?? "").trim()}”` }); continue; }
+      if (at === null) { skipped.push({ row: row.line, why: "unclear", reason: `“${(row.cells[i] ?? "").trim()}” can be more than one folder` }); continue; }
       const index = indexes.get(at);
       const match: MatchResult = index ? matchRow(index, fileOf(row)) : { kind: "none" };
-      if (match.kind === "none" && path === "" && !inName) { skipped.push({ row: row.line, reason: `“${name}” is empty` }); continue; }
+      if (match.kind === "none" && path === "" && !inName) { skipped.push({ row: row.line, why: "place", reason: `“${name}” is empty` }); continue; }
       rows.push({ ...row, match });
       if (at !== "" && match.kind === "one") first ??= row;
     }
     if (!first || (!folder && twice(rows))) continue;
-    return { rows, skipped, chosen: { rows: rows.length, others: all.length - rows.length - skipped.length, column: name, first: first.cells } };
+    return { rows, skipped, chosen: { rows: rows.length, others, column: name, first: first.cells } };
   }
   return null;
 }
@@ -705,7 +722,12 @@ function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: Colu
     const mine = rows.filter((row) => named(row) !== undefined);
     if (mine.length === 0 || (!folder && (twice(mine) || byItem(mine).size === 0))) continue;
     const unnamed = rows.filter((row) => (i === mapping.matchColumn ? parts(row).length === 0 : (row.cells[i] ?? "").trim() === ""));
-    const skipped = unnamed.map(({ line, cells }) => ({ row: line, reason: i === mapping.matchColumn && cells[i]?.trim() ? `“${cells[i].trim()}” has no folder before it` : `“${name}” is empty` }));
+    const used = new Set(mine), silent = new Set(unnamed);
+    const skipped = rows.filter((row) => !used.has(row)).map((row): LeftOut => {
+      const cell = (row.cells[i] ?? "").trim();
+      return !silent.has(row) ? { row: row.line, why: "other", reason: `“${cell}” is not this exhibit` }
+        : { row: row.line, why: "place", reason: i === mapping.matchColumn && cell !== "" ? `“${cell}” has no folder before it` : `“${name}” is empty` };
+    });
     return { rows: mine, skipped, chosen: { rows: mine.length, others: rows.length - mine.length - unnamed.length, column: name, value: named(mine[0]!)!.trim(), first: mine[0]!.cells } };
   }
   return as;
@@ -745,6 +767,7 @@ function buildObjectPatch(
   targets: readonly FieldTarget[],
   cell: (i: number) => string,
   tagSeparator: TagSeparator,
+  spelling: (tag: string) => string,
 ): { patch: ObjectFieldsPatch; changes: PlannedChange[]; error?: string } {
   const patch: ObjectFieldsPatch = {};
   const changes: PlannedChange[] = [];
@@ -758,7 +781,8 @@ function buildObjectPatch(
 
     if (target.kind === "dcterms") {
       const whole = tagSeparator === "" || !isTags(target) || valuesOf(object.metadata, target.property).includes(plain(value)); // or a tag of the item would fall apart
-      dcIncoming.push({ property: target.property, value: whole ? value : joinValues(splitAt(value, tagSeparator)) });
+      const said = whole ? value : joinValues(splitAt(value, tagSeparator));
+      dcIncoming.push({ property: target.property, value: isTags(target) ? joinValues(dedupe(splitValues(said).map(spelling))) : said });
       continue;
     }
 
@@ -766,12 +790,12 @@ function buildObjectPatch(
       case "label":
         if (plain(value) === plain(object.label)) break;
         patch.label = value;
-        changes.push({ field: "Title", from: object.label, to: value });
+        changes.push({ field: "Title", from: object.label, to: value, ...(object.label.trim() !== "" && !isFileName(object) ? { replaces: true } : {}) });
         break;
       case "summary":
         if (plain(value) === plain(object.summary ?? "")) break;
         patch.summary = value;
-        changes.push({ field: "Description", ...(object.summary ? { from: object.summary } : {}), to: value });
+        changes.push({ field: "Description", ...(object.summary ? { from: object.summary, replaces: true } : {}), to: value });
         break;
       case "rights": {
         if (value === object.rights?.trim()) break; // what it has now is not a mistake of the list
@@ -781,7 +805,7 @@ function buildObjectPatch(
         if (!uri) return { patch, changes, error: `“${value}” isn’t a license Archie can publish — use a license URL, or one of the names in the license picker` };
         if (uri === object.rights) break;
         patch.rights = uri;
-        changes.push({ field: "License", ...(object.rights ? { from: object.rights } : {}), to: uri });
+        changes.push({ field: "License", ...(object.rights ? { from: object.rights, replaces: true } : {}), to: uri });
         break;
       }
       case "credit": {
@@ -791,7 +815,7 @@ function buildObjectPatch(
         // idiom (RightsEditor.svelte:24-31), not BulkRightsDialog's uniform-stamp divergence: a per-row
         // import writes per-object values, so there is no uniformity argument for overwriting the label.
         patch.requiredStatement = { label: current?.label || DEFAULT_ATTRIBUTION_LABEL, value };
-        changes.push({ field: "Attribution / credit", ...(current?.value ? { from: current.value } : {}), to: value });
+        changes.push({ field: "Attribution / credit", ...(current?.value ? { from: current.value, replaces: true } : {}), to: value });
         break;
       }
     }
@@ -809,6 +833,7 @@ function buildObjectPatch(
         to: after.join(" | "),
         ...(after.length > 1 ? { values: after } : {}),
         ...(after.length < now.length ? { removes: now.length - after.length } : {}),
+        ...(now.some((v) => !after.includes(v)) && after.some((v) => !now.includes(v)) ? { replaces: true } : {}),
       });
     }
   }
