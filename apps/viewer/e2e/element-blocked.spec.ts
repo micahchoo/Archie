@@ -1,5 +1,5 @@
-// <archie-viewer> where something keeps its files out: the host of the library, or the policy of the page. The words say
-// which, and they do not blame the visitor's connection or the file.
+// <archie-viewer> where something keeps its files out: the host of the library, the policy of the page, or a computer
+// without a network. The words say which, and they do not blame the visitor's connection or the file.
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { embedPolicy } from "../../studio/src/share-link.js";
@@ -64,4 +64,14 @@ test("the lines that Studio gives for a policy are enough", async ({ page }) => 
   const log = await embed(page, { policy: `default-src 'self'; ${embedPolicy(AT, "https://cdn.test/x.js").replace("https://cdn.test", "'self'")}`, target: ITEM });
   await expect.poll(() => inkOf(page.locator("archie-viewer .openseadragon-canvas canvas").first()), "the picture is drawn").toBeGreaterThan(50);
   expect(log.errors).toEqual([]);
+});
+
+test("without a network, the library and a recording say so", async ({ page, context }) => {
+  await openContracts(page);
+  await page.route("https://tracker.test/**", (route) => route.abort());
+  await context.setOffline(true);
+  await go(page, "#/slow/o/tape");
+  await expect(said(page).filter({ hasText: "recording" })).toContainText("You are not connected to the internet, so this recording can’t be loaded.");
+  await page.evaluate(() => { document.querySelector("archie-viewer")!.src = "https://nobody.test/library.archie.zip"; });
+  await expect(said(page)).toContainText("You are not connected to the internet, so this library can’t be loaded.");
 });

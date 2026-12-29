@@ -10,6 +10,7 @@
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, encodeContentState,
     type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
+    whyNotLoaded,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
   import { navTold } from "../product-copy.js";
@@ -588,7 +589,7 @@
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
 {:else if status === "failed"}
-  <Status error text="This exhibit couldn’t be loaded. The site that holds it may not answer, or its data may be damaged." action={{ label: "Try again", run: load }} />
+  <Status error text={whyNotLoaded("exhibit", location.href) ?? "This exhibit couldn’t be loaded. The site that holds it may not answer, or its data may be damaged."} action={{ label: "Try again", run: load }} />
 {:else if data && layout}
   {#if data.incomplete}
     <!-- Issue 23 (READPOLICY): an authored layer (a base/per-reading note sidecar, or readings.json) FAILED
