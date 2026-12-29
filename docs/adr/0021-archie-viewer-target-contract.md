@@ -38,7 +38,7 @@ rungs `o`, `a` and `s` always have an id after them, so the two cannot be confus
 degrades to the one that leads.
 
 **Amendment (2026-12-28): `whole-page`.** A page that holds only the viewer sets it, and then the page's address, title and
-Back follow the visitor. `viewer.html` of a published site has it. See ADR-0019, "One reader".
+Back follow the visitor. `viewer.html` of a published site has it, and so does the one-file export. See ADR-0019, "One reader".
 
 **Amendment (2026-12-28): `loading="lazy"`.** The library opens when the visitor comes near. The word and the default are
 those of `<img>` and `<iframe>`: without it nothing changes. `<model-viewer>` waits by default, but a gallery has words to

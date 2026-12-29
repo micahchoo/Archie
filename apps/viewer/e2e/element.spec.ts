@@ -453,6 +453,32 @@ test.describe("where a page or a browser is strict", () => {
     }
   });
 
+  test("the one file opens the place that its address names, follows the visitor, and offers no link to a disk", async ({ page }) => {
+    const dir = await mkdtemp(join(tmpdir(), "archie-element-"));
+    try {
+      const libraryBytes = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
+      await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await wholeReader(), fonts: await inlineFonts(), libraryBytes }));
+      const file = pathToFileURL(join(dir, "export.html")).href;
+      await page.goto(`${file}#/screenshots/items`);
+      await expect(viewer(page).locator("button.object").first()).toBeVisible();
+      await viewer(page).locator("button.object").first().click();
+      await expect(page).toHaveURL(/#\/screenshots\/o\//);
+      await expect(page).toHaveTitle(/Archie, Annotated/);
+      await viewer(page).getByRole("button", { name: /^Share/ }).click();
+      await expect(viewer(page).getByRole("dialog").getByRole("button", { name: "Copy citation" })).toBeVisible();
+      await expect(viewer(page).getByRole("dialog")).not.toContainText("file:");
+      await expect(viewer(page).getByRole("dialog").getByRole("button", { name: "Copy link" })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await page.goBack();
+      await expect(page).toHaveURL(`${file}#/screenshots/items`);
+      await expect(viewer(page).locator("button.object").first()).toBeVisible();
+      await page.reload();
+      await expect(viewer(page).locator("button.object").first()).toBeVisible();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("the one file says that it opens, that a download cut it off, and that its library is damaged", async ({ page }) => {
     const dir = await mkdtemp(join(tmpdir(), "archie-element-"));
     try {
