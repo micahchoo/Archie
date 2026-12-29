@@ -7,7 +7,7 @@ import { adoptOldHome, forgetOtherSites, openLibrarySiteId } from "./deploy/reme
 import { forgetFolderBinding } from "./folder-backend.js";
 import { openLibraryId } from "./open-library.js";
 import { parkedLibrary } from "./parked-library.js";
-import { asNoEdit } from "./resident-store.js";
+import { asNoEdit, STORE_REFUSED } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { finishJoin } from "./stopped-join.js";
@@ -73,6 +73,7 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
     // It changes notes everywhere, so not while a move or a turn is in the middle. The start after its end does it.
     await migrateResidentStoreIds(undefined, !mayPersist() || await isInTheMiddle());
   } catch (e) {
+    if ((e as Error | null)?.name === "SecurityError") return STORE_REFUSED;
     if (e instanceof NotAnArchieLibraryError || e instanceof LostLibraryError) return e.message; // a newer Archie stored it, or it cannot be found
     // Without the role: another tab took it in the middle. It runs the migration again; this one only reads.
     if (mayPersist()) {

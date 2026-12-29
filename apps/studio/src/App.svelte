@@ -69,7 +69,7 @@
   import { addressesInStore, isInUse } from "./exhibit-addresses.js";
   import { createMoves, tellFolder, type MovesDeps } from "./moves.svelte.js";
   import type { EndedMove } from "./stopped-move.js";
-  import { canStore } from "./resident-store.js";
+  import { findStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
   import { addressOfTitle } from "./slug.js";
@@ -490,7 +490,7 @@
   let takeOver: string | null = null;
   try { takeOver = sessionStorage.getItem(TAKE_OVER_KEY); sessionStorage.removeItem(TAKE_OVER_KEY); } catch { /* storage denied */ }
   tabIsOpen();
-  const roleSettled = writerLock.claim({ steal: takeOver !== null }); // asked now, answered while the page mounts
+  const roleSettled = findStore().then((here) => { storesHere = here; return writerLock.claim({ steal: takeOver !== null, alone: !here }); }); // asked now, answered while the page mounts
   // Archie-198c: name the other tab when we know it (rendered via plain text interpolation below, never
   // {@html} — the name is untrusted same-origin text). otherName is null when that tab is anonymous or
   // the name couldn't be learned (e.g. no BroadcastChannel) — falls back to the prior impersonal copy.
@@ -532,8 +532,9 @@
   let startupFailure = $state.raw<string | DamagedList | StoppedJoin | null>(null);
   const StoppedJoinLazy = lazyComponent(() => import("./StoppedJoin.svelte"));
   const StartupFailureLazy = lazyComponent(() => import("./StartupFailure.svelte"));
-  // Some private windows have no storage at all. Archie works there, but keeps nothing.
+  // Some private windows have no storage at all. Archie works there, in memory, and keeps nothing.
   let storesHere = $state(true);
+  const NothingKeptLazy = lazyComponent(() => import("./NothingKept.svelte"));
   /** The page may be closing: park what is not stored. A closing page does not take the focus from a field, so
    *  ask for its text first. */
   function parkPending() {
@@ -561,7 +562,6 @@
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
   onMount(async () => {
     await roleSettled; // before anything reads the store
-    storesHere = canStore();
     const stoppedActs: EndedMove[] = [];
     startupFailure = await bootLibrary({
       moved: (end) => { stoppedActs.push(end); },
@@ -2523,6 +2523,7 @@
     ondismiss={saveStatus.error ? undefined : () => bnd.dismissError()} />
 {/if}
 {#if typed.Notice}<typed.Notice />{/if}
+{#if !storesHere && NothingKeptLazy.current}<NothingKeptLazy.current />{/if}
 {#snippet unusedMedia(row: boolean)}
   {#if !isTauri() && storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing, sess.session]} onask={(offer) => (freeing = offer)} />{/if}
 {/snippet}

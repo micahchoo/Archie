@@ -76,7 +76,7 @@ function defaultLocks(): LocksLike | null {
 }
 function defaultChannel(name: string): BroadcastChannelLike | null {
   const BC = (globalThis as { BroadcastChannel?: new (n: string) => BroadcastChannelLike }).BroadcastChannel;
-  return BC ? new BC(name) : null;
+  try { return BC ? new BC(name) : null; } catch { return null; } // Firefox, with all storage blocked for the site
 }
 
 export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}) {
@@ -241,8 +241,10 @@ export function createWriterLock(libraryId: string, opts: WriterLockOptions = {}
 
     /** Acquire the writer role if free, else become a read-only reader (with Web Locks, promoted if
      *  the writer later closes). With `steal`, take it from the tab that has it. Resolves when the role
-     *  is settled; read nothing from the store before that. Call once at library open. */
-    async claim({ steal = false }: { steal?: boolean } = {}): Promise<void> {
+     *  is settled; read nothing from the store before that. Call once at library open. `alone`: this page
+     *  shares its store with no other tab (a private window), so there is nothing to ask. */
+    async claim({ steal = false, alone = false }: { steal?: boolean; alone?: boolean } = {}): Promise<void> {
+      if (alone) { s.canWrite = true; return; }
       if (!locks) return new Promise((settled) => fallbackClaim(steal, settled));
       // ifAvailable: got it → writer; not got → reader, then queue for the writer's release. Awaiting the
       // resolved boolean makes the writer/reader decision deterministic (no microtask race).

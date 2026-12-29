@@ -18,20 +18,54 @@
 // Web is byte-identical: nothing here runs off the `isTauri()` false branch that the pre-flip store.ts
 // didn't already do, and the store's Tauri fs access stays in tauri-fs.ts.
 
-import { FsaFilesystem, openLibraryDir, type Filesystem, type FsDirectory } from "@render/core";
+import { FsaFilesystem, MemoryFilesystem, openLibraryDir, type Filesystem, type FsDirectory } from "@render/core";
 import { isTauri, defaultLibraryRoot, makeTauriFilesystem } from "./tauri-fs.js";
 import { PROJECT, type OpfsRoot } from "./opfs-project.js";
 import { migrateOpfsToFolder } from "./opfs-to-folder.js";
 import { createGenerationGuard } from "./generation-guard.js";
 import { assertSameLibrary, libraryIsKnown, openLibraryId } from "./open-library.js";
+import { safeGet, safeSet } from "./persisted.js";
 import { writerDir } from "./writer-only-fs.js";
 
-/** Can Archie keep anything here? Some private windows have no storage. */
-export const canStore = (): boolean => isTauri() || typeof (navigator as Navigator & { storage?: OpfsRoot }).storage?.getDirectory === "function";
+const HAD_STORE_KEY = "archie.hadStore.v1";
+/** In a private window: this page's own store, in memory. All of Studio then works, until the page closes. */
+let inMemory: Filesystem | null = null;
+export const STORE_REFUSED = "This browser does not let Archie store anything on this site, so Archie did not open your library. A library that is stored here is still there. In the settings of the browser, let this site store data. Then reload.";
+
+/** Can Archie keep anything here? Asks the browser itself, once, at the start. With false, the page works in memory, so
+ *  that must never be the answer for a store that is there and fails: its library would look empty. */
+export async function findStore(): Promise<boolean> {
+  inMemory = null;
+  if (isTauri() || !(await isRefused())) return true;
+  inMemory = new MemoryFilesystem();
+  return false;
+}
+
+async function isRefused(): Promise<boolean> {
+  const storage = (navigator as Navigator & { storage?: OpfsRoot & Partial<StorageManager> }).storage;
+  if (!storage?.getDirectory) return true;
+  try {
+    await storage.getDirectory();
+    safeSet(HAD_STORE_KEY, "yes");
+    return false;
+  } catch (e) {
+    // Firefox and WebKit give these in a private window. A broken store can give the second one too, so what was here
+    // before decides: the answer of an earlier start, and else the space in use, which a private window starts without.
+    if (!["SecurityError", "UnknownError"].includes((e as Error | null)?.name ?? "")) return false;
+    const before = safeGet(HAD_STORE_KEY);
+    if (before !== null) return before === "no";
+    const space = await storage.estimate?.().catch(() => null);
+    return space?.usage === 0 && safeSet(HAD_STORE_KEY, "no"); // refused too: all storage is blocked, which can hide a library
+  }
+}
+
+/** False where the browser cannot hold a file for a moment either. */
+export const canStage = (): boolean => inMemory === null;
 
 /** The OPFS root as a Filesystem, or null where OPFS is unavailable (non-browser/headless). */
 async function opfsRootFs(): Promise<Filesystem | null> {
   const storage = (navigator as Navigator & { storage?: OpfsRoot }).storage;
+  if (inMemory) return inMemory;
   if (!storage?.getDirectory) return null;
   return new FsaFilesystem(await storage.getDirectory());
 }
