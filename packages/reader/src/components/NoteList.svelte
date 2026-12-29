@@ -5,6 +5,7 @@
   import { noteMarks, opensTogether, type NoteGroup } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import { bringIntoPane } from "../lib/bring-into-pane.js";
+  import { onResized } from "../lib/resized.js";
   import { focusedIn } from "../lib/focus.js";
   import { navPosition } from "../product-copy.js";
   import NoteMark from "@render/svelte/NoteMark.svelte";
@@ -36,6 +37,16 @@
     if (!row) { said = ""; return; }
     bringIntoPane(row);
     said = focusedIn(row)?.closest(".open-note") ? "" : opened.map((n) => `${opened.length > 1 ? `${nameOf(n)}: ` : ""}${stripMarkdown(surface.wordsOf(n).text)}`).join(" ");
+  });
+  // The open note stays on the screen when the panel gets another size, unless the visitor had scrolled it away.
+  $effect(() => {
+    const row = opened[0] && rows[opened[0].id], pane = row?.closest<HTMLElement>(".panel");
+    if (!row || !pane) return;
+    let seen = true;
+    const look = new IntersectionObserver((is) => { seen = is.at(-1)!.isIntersecting; }, { root: pane });
+    look.observe(row);
+    const size = onResized([pane, row], () => { if (seen) bringIntoPane(row); });
+    return () => { look.disconnect(); size.stop(); };
   });
   /** The open note has its end too. */
   const timeOf = (note: W3CAnnotation) => {

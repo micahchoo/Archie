@@ -134,10 +134,32 @@
   // "Start the narrative" was the press that asked to write.
   $effect(() => { if (column) untrack(() => { if (none && canWrite && matchMedia("(pointer: fine)").matches) column!.querySelector("textarea")?.focus(); }); });
 
+  // A turned phone or another width moves the text, or gives the scroll to the window. Nobody scrolled then, so the section
+  // at work stays, and comes back to the screen. On a phone the height alone is the browser's bar, which goes while the
+  // author scrolls.
+  const sizeNow = () => (narrow.current ? `${innerWidth}` : `${column?.clientWidth} ${column?.clientHeight}`);
+  let size = "";
+  function resized(): boolean {
+    const now = sizeNow();
+    if (!column || now === size) return false;
+    size = now;
+    byHand = false;
+    const field = document.activeElement?.closest<HTMLElement>("[data-field]");
+    (field && column.contains(field) ? field : at === null ? null : articleOf(at))?.scrollIntoView({ block: "nearest" });
+    return true;
+  }
+  $effect(() => {
+    if (!column) return;
+    size = untrack(sizeNow);
+    const observer = new ResizeObserver(() => void resized());
+    observer.observe(column);
+    return () => observer.disconnect();
+  });
+
   /** The reading line goes from the top of the text to its foot as the text scrolls from its start to its end, so
    *  that a short first or last section gets its turn too. */
   function onScroll() {
-    if (!byHand || !column) return;
+    if (resized() || !byHand || !column) return;
     const scroller = narrow.current ? document.scrollingElement! : column;
     const box = narrow.current ? { top: 0, height: innerHeight } : { top: column.getBoundingClientRect().top, height: column.clientHeight };
     const room = scroller.scrollHeight - scroller.clientHeight;
