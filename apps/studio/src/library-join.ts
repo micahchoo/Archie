@@ -2,7 +2,7 @@
 // The rules are in docs/adr/0032-join-a-library.md; "here" is one's own library, "there" is the other one. Pure: it writes
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
-  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, sectionKey, stripMarkdown,
+  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, stripMarkdown,
   type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
@@ -107,6 +107,32 @@ function partners(here: JoinSide, there: JoinSide): Map<string, WorkingExhibitMe
   return found;
 }
 
+/** The notes there that are one with a note here, though no id says so: "Keep a copy" of an example gives each note a new id
+ *  (keep-copy.ts), and both people kept it. Two such notes had the same words at the same place once. Only on an item of an
+ *  example: on an item of one's own, two people can each write "?". */
+function twins(here: JoinSide, there: JoinSide, isPartner: ReadonlyMap<string, WorkingExhibitMeta>, base: string): Map<LogicalId, LogicalId> {
+  const found = new Map<LogicalId, LogicalId>(), isMinted = (item: string) => /^[0-9A-Z]{26}$/.test(item);
+  /** What a version says, without the addresses and the ids of the exhibit that it is in. */
+  const once = (v: AnnotationRecord) => saying(v).replaceAll(base, "\n").replace(/\n[^/"]+\/canvas/g, "").replace(/\(archie:[^)]*\)/g, "()");
+  const said = (versions: readonly AnnotationRecord[]) => { const place = placeOf(versions[0]!.target, base); return place === undefined || isMinted(place) ? [] : versions.filter((v) => !v.deleted).map(once); };
+  for (const [slug, partner] of isPartner) {
+    const own = byNote(here.logs[partner.slug] ?? []), theirs = byNote(there.logs[slug] ?? []), free = new Map<string, LogicalId[]>();
+    for (const [id, versions] of own) if (!theirs.has(id)) for (const text of new Set(said(versions))) free.set(text, [...free.get(text) ?? [], id]);
+    if (free.size === 0) continue;
+    const taken = new Set<LogicalId>();
+    for (const [id, versions] of theirs) {
+      const twin = own.has(id) ? undefined : said(versions).flatMap((text) => free.get(text) ?? []).find((one) => !taken.has(one));
+      if (twin) { found.set(id, twin); taken.add(twin); }
+    }
+  }
+  return found;
+}
+/** The same library with other ids for some notes, also in the links to them. */
+function withNoteIds({ meta, logs, sections }: JoinSide, ids: ReadonlyMap<LogicalId, LogicalId>): JoinSide {
+  const links = <T>(value: T): T => relinked(value, (text) => (text.includes("archie:") ? remapArchieRefs(text, (t) => { const id = t.noteLogicalId && ids.get(t.noteLogicalId); return id ? { ...t, noteLogicalId: id } : t; }) : text));
+  return { meta: links(meta), sections: links(sections), logs: Object.fromEntries(Object.entries(logs).map(([slug, log]) => [slug, log.map((v) => ({ ...links(v), logicalId: ids.get(v.logicalId) ?? v.logicalId }))])) };
+}
+
 // --- details ------------------------------------------------------------------------------------------------------
 
 type Details = RightsFields & { label?: string; title?: string; summary?: string };
@@ -142,13 +168,14 @@ function relinked<T>(value: T, change: (md: string) => string): T {
 
 // --- the plan -----------------------------------------------------------------------------------------------------
 
-export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions): JoinPlan {
+export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions): JoinPlan {
   const { base, you, isFree = () => true } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
     review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], turned: [], waits: [],
   };
-  const isPartner = partners(here, there);
+  const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
+  const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
   const itemHere = new Map<string, { slug: string; item: WorkingObjectMeta }>(), itemThere = new Map<string, WorkingObjectMeta>();
   for (const e of here.meta.exhibits) if (!isBundledExample(e)) for (const o of e.objects) itemHere.set(o.id, { slug: e.slug, item: o });
 
@@ -297,7 +324,8 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
       versions = versions.map((v) => (v.reading !== undefined && readAs(v.reading) !== v.reading ? { ...v, reading: readAs(v.reading) } : v));
 
       const item = placeOf(headsIn(incoming).at(-1)!.target, base), comes = item !== undefined && !itemHere.has(item);
-      let next = settle(comes ? union(versions, had?.versions ?? []) : union(had?.versions ?? [], versions)); // the picture of an item that comes is theirs, and so are the places on it
+      let next = had && twin.has(id) ? joinVersions(had.versions, versions, saying)
+        : settle(comes ? union(versions, had?.versions ?? []) : union(had?.versions ?? [], versions)); // the picture of an item that comes is theirs, and so are the places on it
       let heads = headsIn(next);
       if (had && heads.length === 1 && heads[0]!.deleted) {
         // Only one side has the item, and the note lived on it there. Rule 5.
@@ -351,7 +379,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
         next.push(...had);
         continue;
       }
-      const joined = joinSection(had, versions), heads = headsIn(joined);
+      const joined = joinVersions(had, versions, (v) => (v.deleted ? "deleted" : words(v))), heads = headsIn(joined);
       next.push(...joined);
       if (same(joined, had)) continue;
       changed = true;
@@ -394,11 +422,10 @@ function joinReadings(own: readonly Reading[], theirs: readonly Reading[]): { li
   return { list, other };
 }
 
-/** The versions of one section. Without a version that both have, what they say is compared. */
-function joinSection(own: readonly SectionRecord[], theirs: readonly SectionRecord[]): SectionRecord[] {
+/** The versions of one section, or of one note. Without a version that both have, what they say is compared. */
+function joinVersions<R extends AnnotationRecord | SectionRecord>(own: readonly R[], theirs: readonly R[], says: (v: R) => string): R[] {
   if (own.length === 0 || theirs.length === 0 || own.some((v) => theirs.some((o) => o.rev === v.rev))) return settle(union(own, theirs));
-  const says = (v: SectionRecord) => (v.deleted ? "deleted" : words(v));
-  const has = (all: readonly SectionRecord[], heads: readonly SectionRecord[]) => heads.every((h) => all.some((v) => says(v) === says(h)));
+  const has = (all: readonly R[], heads: readonly R[]) => heads.every((h) => all.some((v) => says(v) === says(h)));
   const mine = headsIn(own), other = headsIn(theirs);
   if (has(own, other)) return [...own]; // nothing that was not here before
   const all = union(own, theirs);
