@@ -1,16 +1,18 @@
 // A join of two libraries over the real store, save queue and library, in memory. The first test is the proof of the way it
 // is stored (ADR-0032): a page that stops after any single write leaves the library as it was, or all of the join.
 import {
-  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, appendEditSection, appendNewSection, asClientId, asExhibitId, canvasIdFor, loadLibrary, publishLibrary, readStructureReport, sectionKey, workingToLibrary, writeStructure,
-  type AnnotationLog, type FsDirectory,
+  AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, appendEditSection, appendNewSection, asClientId, asExhibitId, canvasIdFor, loadLibrary, openArchieLibrary, projectHeads, publishLibrary, readStructureReport, sectionKey, workingToLibrary, writeStructure,
+  type AnnotationLog, type FsDirectory, type ZipFilesystem,
 } from "@render/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as binding from "./binding.js";
 import { joinLibrary, previewJoin, undoJoin, isAsJoined, type Incoming, type Joined } from "./join-store.js";
 import { bootLibrary } from "./library-boot.js";
 import { createLibraryStore } from "./library-meta.svelte.js";
 import type { OpenLibrary } from "./move-content.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
+import { saveStoppedJoin } from "./stopped-join-copy.js";
 import { finishJoin } from "./stopped-join.js";
 import { loadLibraryMeta, openExhibitAnnotationsDir, openExhibitStructureDir, saveAssetFile, savePendingNotes, saveOriginalFile, saveThumbFile, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
@@ -162,8 +164,19 @@ describe("a page that stops after any single write", () => {
     let ended: unknown = null;
     newPage();
     on = () => { throw new DOMException("full", "QuotaExceededError"); };
-    expect(await start()).toMatch(/couldn't finish it now. Your work is safe/);
+    expect(await start()).toEqual({ stoppedJoin: true, message: expect.stringMatching(/couldn't finish it now\. Nothing is lost\./) });
     expect(installed).not.toHaveBeenCalled();
+    // Until then the person can have all of it as a file, also what the stores do not have yet.
+    let saved: ZipFilesystem | null = null;
+    vi.spyOn(binding, "supportsStreamingZipSave").mockReturnValue(false);
+    vi.spyOn(binding, "saveZipToDisk").mockImplementation(async (zip, name) => { saved = zip; return { name }; });
+    const stopped = await stored();
+    expect(await saveStoppedJoin()).toBe("mill.archie.zip");
+    const opened = await loadLibrary(await openArchieLibrary(new File([saved!.toZip() as BlobPart], "x.archie.zip")));
+    expect(opened.library.exhibits.map((e) => [e.slug, e.objects.length])).toEqual([["letters", 3], ["atlas", 1], ["maps", 1]]);
+    expect(projectHeads(opened.logs.letters!).map((n) => (n.body as { value: string }[])[0]!.value).sort()).toEqual(["first, by Bo", "on the new one", "second, by Ada", "third"]);
+    expect(opened.library.exhibits[0]!.sections![0]!.title).toBe("Bo's start");
+    expect(await stored()).toEqual(stopped);
     newPage();
     expect(await start()).toBeNull();
     expect(ended).toMatchObject({ changed: ["letters", "maps"], filled: ["letters", "maps"] });
@@ -246,7 +259,8 @@ describe("the Undo", () => {
   it("gives the first library again, byte for byte, and tells a linked folder what goes", async () => {
     const { lib, file } = await both(), before = await stored(), meta = lib.meta;
     const joined = await joinLibrary(file, open(lib), free);
-    expect(isAsJoined({ ...lib.meta, exhibits: lib.meta.exhibits.map((e) => ({ ...e, changedAt: "later" })) }, joined)).toBe(true);
+    expect(isAsJoined(structuredClone(lib.meta), joined)).toBe(true);
+    expect(isAsJoined({ ...lib.meta, exhibits: lib.meta.exhibits.map((e) => ({ ...e, changedAt: "later" })) }, joined)).toBe(false);
     // Somebody looked at the new exhibit: that makes directories, and changes nothing.
     await keep("maps", await session("maps"));
     await openExhibitStructureDir("maps");

@@ -318,7 +318,7 @@ export interface IngestContext {
    *  and land on the first exhibit at the Library scale. Synchronous, so that nothing sees a part of each. */
   finishReplace: () => void;
   /** Ask before `incoming`, from the file `from`, takes the place of the library that is here. */
-  confirmReplace: (incoming: LoadedLibrary, from: { name: string }) => Promise<boolean>;
+  confirmReplace: (incoming: LoadedLibrary, from: { name: string; fs: Filesystem }) => Promise<boolean>;
   /** Ask before `notes` places go on these pictures, which were turned here: their file does not say how they stood. */
   confirmTurned: (labels: readonly string[], notes: number) => Promise<boolean>;
   alert: (msg: string) => void;
@@ -1485,7 +1485,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // both throw a specific, user-facing message, which App shows (SILENCE row, tend Issue 4).
     const srcFs = await openArchieLibrary(file).catch((e: unknown) => { throw isForeignZip(e) ? new NotAnArchieLibraryError(ORDINARY_ZIP) : e; });
     const loaded = await loadLibrary(srcFs);
-    if (!(await ctx.confirmReplace(loaded, file))) return null;
+    if (!(await ctx.confirmReplace(loaded, { name: file.name, fs: srcFs }))) return null;
     const { missing } = await replaceProjectFrom(loaded, srcFs);
     // ⑧ (Archie-59a8): the summary panel — who wrote what in the copy you just opened.
     ctx.setCollabNote(collabSummaryText(file.name, collabBreakdown(loaded.logs, ctx.author())));

@@ -14,7 +14,7 @@
   import { modality, scrimmed, trapFocus } from "./modality.svelte";
   import type { ReplaceQuestion } from "./replace-question.js";
 
-  let { question, binding, sameFolder, onsave, onanswer }: {
+  let { question, binding, sameFolder, onsave, onanswer, onjoin }: {
     question: ReplaceQuestion;
     /** Where this library is saved now. */
     binding: Binding;
@@ -23,6 +23,8 @@
     /** Save this library. Resolves to why it could not, or null. */
     onsave: () => Promise<string | null>;
     onanswer: (replace: boolean) => void;
+    /** Add that library to this one, and replace nothing. Not for a website: it lacks what a join needs. */
+    onjoin?: (() => void) | undefined;
   } = $props();
 
   let dialog = $state<HTMLElement>();
@@ -56,6 +58,12 @@
     {:else if bound}The {copy} does not have your last changes.
     {:else}This library has no other copy.{/if}
   </p>
+  {#if onjoin}
+    <div class="other">
+      <p>Is it a copy that somebody else worked on? Then you can add their work, and keep yours.</p>
+      <button type="button" class="btn btn-ghost" disabled={saving} onclick={onjoin}>Add it to my library…</button>
+    </div>
+  {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class="actions">
     <!-- svelte-ignore a11y_autofocus -->
@@ -69,6 +77,7 @@
   .dialog { width: min(30rem, calc(100vw - var(--space-8))); font-family: var(--font-ui); overflow-wrap: anywhere; }
   p { margin: 0 0 var(--space-3); }
   .warning { color: var(--semantic-warning); }
+  .other { margin-bottom: var(--space-4); padding: var(--space-3) 0; border-block: 1px solid var(--border-canvas); }
   .problem { color: var(--semantic-error); }
   .danger { color: var(--semantic-error); }
   .danger:hover:not(:disabled) { background: var(--semantic-error); color: var(--ink-on-accent); }

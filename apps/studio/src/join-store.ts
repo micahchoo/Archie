@@ -29,7 +29,7 @@ import { TYPING_QUEUE } from "./typing-draft.svelte.js";
 
 /** A library that was read from a file or a folder. */
 export interface Incoming { loaded: LoadedLibrary; fs: Filesystem }
-interface Joining {
+export interface Joining {
   library: LibraryMeta;
   /** The pages of notes and sections, by path. Null: it is not there. */
   pages: Record<string, string | null>;
@@ -49,6 +49,8 @@ export interface Joined extends EndedMove {
 
 /** The library is as it was, and the message tells the person why. */
 export class CannotJoinError extends Error { override name = "CannotJoinError"; }
+/** An Undo came too late: something changed since. */
+export class ChangedSinceError extends CannotJoinError { override name = "ChangedSinceError"; }
 /** The act is stored and cannot be brought to its end here. This page may not write any more: the next start ends it. */
 export class UnfinishedJoinError extends Error { override name = "UnfinishedJoinError"; }
 const NO_ROOM = "There is not enough free space for what comes. Nothing was changed. Free some space, then try again.";
@@ -66,10 +68,10 @@ async function sectionsOf(project: FsDirectory, slug: string, id: string): Promi
 const DAMAGED = (title: string) => `Some notes or sections of “${title}” are damaged, so Archie can't add a library to this one. Nothing was changed.`;
 
 /** The library in `project`, whole. A damaged page rejects: what it holds would look as if it was not there. */
-async function readSide(project: FsDirectory, meta: LibraryMeta): Promise<JoinSide> {
+export async function readSide(project: FsDirectory, meta: LibraryMeta): Promise<JoinSide> {
   const logs: Record<string, AnnotationLog> = {}, sections: Record<string, SectionLog> = {};
-  await eachOf(meta.exhibits.filter((e) => !isBundledExample(e)), async ({ slug, id, title }) => {
-    const notes = await readNotes(project, logsOf(slug)[0]!);
+  await eachOf(meta.exhibits.filter((e) => !isBundledExample(e)), async ({ slug, id, title, objects }) => {
+    const notes = await readNotes(project, logsOf(slug)[0]!, { slug, objects });
     if (notes.corrupt.length > 0) throw new CannotJoinError(DAMAGED(title));
     logs[slug] = notes.log;
     const history = await sectionsOf(project, slug, id);
@@ -170,19 +172,18 @@ async function logsAt(project: FsDirectory, meta: LibraryMeta, slugs: readonly s
   const byRev = (log: readonly { rev: string }[]) => [...log].sort((a, b) => (a.rev < b.rev ? -1 : 1));
   const all: unknown[] = [], waiting = await loadPendingNotes();
   for (const slug of [...slugs].sort()) {
-    const id = meta.exhibits.find((e) => e.slug === slug)?.id ?? "";
-    all.push([slug, byRev((await readNotes(project, logsOf(slug)[0]!)).log), byRev(await sectionsOf(project, slug, id)), waiting[slug] ?? []]);
+    const { id = "", objects = [] } = meta.exhibits.find((e) => e.slug === slug) ?? {};
+    all.push([slug, byRev((await readNotes(project, logsOf(slug)[0]!, { slug, objects })).log), byRev(await sectionsOf(project, slug, id)), waiting[slug] ?? []]);
   }
   return JSON.stringify(all);
 }
-const withoutDates = (meta: LibraryMeta): string => JSON.stringify({ ...meta, exhibits: meta.exhibits.map(({ changedAt: _, ...e }) => e) });
-/** Is this library what the join made, apart from the dates of the last change? */
+/** Is this library what the join made? A new note changes the date of its exhibit, so most of those show here too. */
 export function isAsJoined(meta: LibraryMeta, { after }: Joined): boolean {
   if (meta === after.library) return true;
   // An exhibit that nobody touched is the same object, and this is asked at every change.
   const { exhibits, ...own } = meta, { exhibits: made, ...first } = after.library;
   return exhibits.length === made.length && JSON.stringify(own) === JSON.stringify(first)
-    && exhibits.every((e, i) => e === made[i] || withoutDates({ exhibits: [e] }) === withoutDates({ exhibits: [made[i]!] }));
+    && exhibits.every((e, i) => e === made[i] || JSON.stringify(e) === JSON.stringify(made[i]));
 }
 
 // --- the act ------------------------------------------------------------------------------------------------------
@@ -307,7 +308,7 @@ export function undoJoin(joined: Joined, library: OpenLibrary): Promise<EndedMov
   return alone(library, async (project) => {
     const { back, after } = joined, now = library.now();
     if (!isAsJoined(now, joined) || await logsAt(project, now, joined.changed) !== after.logs)
-      throw new CannotJoinError("You changed something after the other library was added, so Archie can't take that back now. Nothing was changed.");
+      throw new ChangedSinceError("You changed something after the other library was added, so Archie can't undo that any more. Nothing was changed.");
     const forward: Joining = { library: now, pages: {}, gone: [], end: joined };
     for (const path of Object.keys(back.pages)) forward.pages[path] = await readText(project, path);
     try { await make(project, back, forward); } catch (e) { throw isFull(e) ? new CannotJoinError(NO_ROOM, { cause: e }) : e; }
