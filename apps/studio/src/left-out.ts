@@ -6,6 +6,7 @@ import { csvOf, type LeftOut, type PlannedUpdate, type Why } from "./metadata-im
 
 const REASONS: readonly [Why, one: string, many: string][] = [
   ["none", "names no item", "name no item"],
+  ["unproven", "may be about a picture whose exact file name Archie did not keep", "may be about pictures whose exact file names Archie did not keep"],
   ["unclear", "can mean more than one item", "can mean more than one item"],
   ["repeated", "is in the list more than once", "are in the list more than once"],
   ["place", "has no folder", "have no folder"],
