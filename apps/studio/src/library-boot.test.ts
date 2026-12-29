@@ -1,6 +1,8 @@
 // What a start does to the stored library, over the real store. App.svelte claims the writer role first.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bootLibrary } from "./library-boot.js";
+import { saveLastBinding } from "./binding.js";
+import { forgetLostLibrary, lostLibrary, noteLibrary } from "./had-library.js";
+import { bootLibrary, startWith } from "./library-boot.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { saveLibraryMeta, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
@@ -72,6 +74,50 @@ async function storedAfterStart(exhibits: ExhibitMeta[]): Promise<LibraryMeta> {
   expect(await boot()).toBeNull();
   return JSON.parse(opfs.text(LIBRARY)!) as LibraryMeta;
 }
+
+it("an empty store where a library was is no first visit, at each start until the person has seen it", async () => {
+  noteLibrary(true);
+  saveLastBinding({ kind: "folder", name: "Letters", handleKey: "k" });
+  await boot();
+  expect(lostLibrary()).toEqual({ lost: true, savedTo: { kind: "folder", name: "Letters" } });
+  noteLibrary(false); // the empty library that this start stored
+  await boot();
+  expect(lostLibrary()).toMatchObject({ lost: true });
+  forgetLostLibrary();
+  await boot();
+  expect(lostLibrary()).toBeNull();
+});
+
+it("no library is missed by a first visit, by one who only looked, or by one who deleted all exhibits", async () => {
+  await boot();
+  noteLibrary(false);
+  stubOpfs();
+  await boot();
+  expect(lostLibrary()).toBeNull();
+  noteLibrary(true);
+  noteLibrary(false);
+  stubOpfs();
+  await boot();
+  expect(lostLibrary()).toBeNull();
+});
+
+it("a person who chose a new list in place of a damaged one is not told that a library is gone", async () => {
+  const session = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => session.set(k, v), removeItem: (k: string) => session.delete(k) });
+  noteLibrary(true);
+  opfs.put(LIBRARY, "");
+  opfs.put("archie-demo-project/exhibits/mine/annotations/history/N.json", "{}");
+  startWith("new");
+  expect(await boot()).toBeNull();
+  expect(lostLibrary()).toBeNull();
+});
+
+it("a tab that may not write says nothing about an empty store", async () => {
+  noteLibrary(true);
+  setWriterGate(() => false);
+  await boot();
+  expect(lostLibrary()).toBeNull();
+});
 const NOTE = "archie-demo-project/exhibits/example/annotations/history/N.json";
 
 it("an author's exhibit with an example's slug stays the author's, with or without notes", async () => {

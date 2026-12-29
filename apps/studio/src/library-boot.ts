@@ -5,6 +5,7 @@ import { isBundledExample, LostLibraryError, NotAnArchieLibraryError } from "@re
 import { loadLastBinding, loadRecents, saveLastBinding } from "./binding.js";
 import { adoptOldHome, forgetOtherSites, openLibrarySiteId } from "./deploy/remembered.js";
 import { forgetFolderBinding } from "./folder-backend.js";
+import { noteEmptyStore } from "./had-library.js";
 import { openLibraryId } from "./open-library.js";
 import { parkedLibrary } from "./parked-library.js";
 import { asNoEdit, STORE_REFUSED } from "./resident-store.js";
@@ -141,6 +142,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   let meta = opened;
   if (!meta) {
     if (mayPersist()) {
+      if (wanted !== "new") noteEmptyStore();
       endLink(); // before the save: autosave would write this library over the copy
       forgetOtherSites(); // of a library that was stored here once: this new one was never published
       await deps.persist(); // first run — persist the defaults
