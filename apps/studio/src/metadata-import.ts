@@ -135,6 +135,8 @@ export interface PlannedChange {
 }
 
 export interface PlannedUpdate {
+  /** The item's exhibit, in a list for the whole library. */
+  slug?: string;
   /** The spreadsheet's own line number (header = line 1), so a report names a line the curator can find. */
   row: number;
   objectId: string;
@@ -249,25 +251,26 @@ export interface MatchIndex {
   loose: Map<string, string[]>;
 }
 
-export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey): MatchIndex {
+export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey, idOf = (o: ImportObject) => o.id): MatchIndex {
   const exact = new Map<string, string[]>();
   const loose = new Map<string, string[]>();
   const put = (m: Map<string, string[]>, k: string, id: string) => {
     if (k === "") return;
     const at = m.get(k);
-    if (at) { if (!at.includes(id)) at.push(id); } else m.set(k, [id]);
+    if (at) { if (at.at(-1) !== id) at.push(id); } else m.set(k, [id]);
   };
   for (const o of objects) {
-    if (key === "archieId") put(exact, lower(o.id), o.id);
+    const id = idOf(o);
+    if (key === "archieId") put(exact, lower(o.id), id);
     else if (key === "path") {
-      put(exact, lower(o.source), o.id);
-      put(loose, lower(o.source.replace(/^\.\//, "")), o.id);
+      put(exact, lower(o.source), id);
+      put(loose, lower(o.source.replace(/^\.\//, "")), id);
     } else if (key === "identifier") {
-      for (const ident of valuesOf(o.metadata, "dcterms:identifier")) put(exact, lower(ident), o.id);
+      for (const ident of valuesOf(o.metadata, "dcterms:identifier")) put(exact, lower(ident), id);
     } else {
       const keys = filenameKeysOf(o);
-      for (const k of keys.exact) put(exact, k, o.id);
-      for (const k of keys.loose) put(loose, k, o.id);
+      for (const k of keys.exact) put(exact, k, id);
+      for (const k of keys.loose) put(loose, k, id);
     }
   }
   return { key, exact, loose };
@@ -275,8 +278,14 @@ export function buildMatchIndex(objects: readonly ImportObject[], key: MatchKey)
 
 /** Look one cell up. Exact tier first across every object, then the loose tier — see {@link filenameKeysOf}. */
 export function matchRow(index: MatchIndex, cell: string): MatchResult {
+  const hit = itemsNamed(index, cell);
+  return hit.length === 0 ? { kind: "none" } : hit.length === 1 ? { kind: "one", objectId: hit[0]! } : { kind: "ambiguous", count: hit.length };
+}
+
+/** All items that a cell can mean. */
+export function itemsNamed(index: MatchIndex, cell: string): readonly string[] {
   const raw = lower(cell);
-  if (raw === "") return { kind: "none" };
+  if (raw === "") return [];
   const file = basename(cell.replaceAll("\\", "/"));
   const candidates = index.key === "filename" ? dedupe([raw, lower(file), lower(stripExt(file))])
     : index.key === "identifier" ? [raw, ...splitValues(cell).map(lower)]
@@ -284,11 +293,10 @@ export function matchRow(index: MatchIndex, cell: string): MatchResult {
   for (const tier of [index.exact, index.loose]) {
     for (const c of candidates) {
       const hit = tier.get(c);
-      if (!hit) continue;
-      return hit.length === 1 ? { kind: "one", objectId: hit[0]! } : { kind: "ambiguous", count: hit.length };
+      if (hit) return hit;
     }
   }
-  return { kind: "none" };
+  return [];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -476,32 +484,50 @@ export interface MetadataImportContext {
  * what makes preview-before-commit (Archie-3754, required) a property of the design rather than a promise.
  */
 export function planMetadataImport(source: string | readonly (readonly string[])[], mapping: ColumnMapping, ctx: MetadataImportContext): MetadataImportPlan {
-  const empty: MetadataImportPlan = { updates: [], unchanged: 0, skipped: [] };
+  const read = readList(source, mapping, buildMatchIndex(ctx.objects, mapping.matchKey), ctx.above);
+  if ("refusal" in read) return { updates: [], unchanged: 0, skipped: [], refusal: read.refusal };
+  const { header, rows: all } = read;
+  const own = rowsByFolder(all, header, mapping, ctx) ?? rowsOfExhibit(all, header, mapping, ctx.exhibit);
+  const plan = applyRows(own, new Map(ctx.objects.map((o) => [o.id, o])), mapping);
+  const elsewhere = own.chosen || mapping.matchKey !== "filename" ? [] : namesElsewhere(all, changingRows(all, plan.updates), header, mapping.matchColumn, ctx.others ?? []);
+  return {
+    ...plan,
+    ...(elsewhere.length > 0 ? { elsewhere: { names: elsewhere } } : {}),
+    ...(own.chosen && (own.chosen.others > 0 || own.chosen.value === undefined) ? { chosen: own.chosen } : {}),
+  };
+}
+
+/** The rows of a list, each with the item that it names by the match column alone. */
+export function readList(source: string | readonly (readonly string[])[], mapping: ColumnMapping, index: MatchIndex, above = 0): { header: readonly string[]; rows: ListRow[] } | { refusal: string } {
   const rows = typeof source === "string" ? parseCsv(source) : source;
-  if (rows.length === 0) return { ...empty, refusal: "That file is empty." };
+  if (rows.length === 0) return { refusal: "That file is empty." };
   const header = rows[0]!;
   if (mapping.matchColumn < 0 || mapping.matchColumn >= header.length) {
-    return { ...empty, refusal: "Pick the column that says which item each row is about." };
+    return { refusal: "Pick the column that says which item each row is about." };
   }
-  const targets = mapping.targets;
-  const mapped = targets.some((t) => t.kind !== "ignore");
-  if (!mapped) return { ...empty, refusal: "Point at least one column at a field before importing." };
-
-  const index = buildMatchIndex(ctx.objects, mapping.matchKey);
-  const byId = new Map(ctx.objects.map((o) => [o.id, o]));
-
-  const updates: PlannedUpdate[] = [];
-  const skipped: MetadataImportPlan["skipped"] = [];
-  let unchanged = 0;
+  if (!mapping.targets.some((t) => t.kind !== "ignore")) return { refusal: "Point at least one column at a field before importing." };
 
   const all: ListRow[] = [];
   for (let r = 1; r < rows.length; r++) {
     const cells = rows[r]!;
     if (cells.every((c) => c.trim() === "")) continue; // an empty line in the sheet
-    all.push({ line: r + 1 + (ctx.above ?? 0), cells, match: matchRow(index, cells[mapping.matchColumn] ?? "") });
+    all.push({ line: r + 1 + above, cells, match: matchRow(index, cells[mapping.matchColumn] ?? "") });
   }
-  const own = rowsByFolder(all, header, mapping, ctx) ?? rowsOfExhibit(all, header, mapping, ctx.exhibit);
-  skipped.push(...own.skipped);
+  return { header, rows: all };
+}
+
+export function changingRows(rows: readonly ListRow[], updates: readonly PlannedUpdate[]): ListRow[] {
+  const lines = new Set(updates.map((u) => u.row));
+  return rows.filter((row) => lines.has(row.line));
+}
+
+/** What these rows change in the items, by the ids that their matches have. `unfit` says why a row has no item, or more
+ *  than one, where the caller knows more than the name. */
+export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>, mapping: ColumnMapping, unfit?: (row: ListRow) => string | undefined): Pick<MetadataImportPlan, "updates" | "unchanged" | "skipped" | "repeated"> {
+  const targets = mapping.targets;
+  const updates: PlannedUpdate[] = [];
+  const skipped = [...own.skipped];
+  let unchanged = 0;
 
   // A name that comes twice says nothing: camera names are the same in every folder, and the first row is as likely to be
   // the wrong one. Rows that say the same are one row.
@@ -518,14 +544,14 @@ export function planMetadataImport(source: string | readonly (readonly string[])
     const cell = (i: number) => (row.cells[i] ?? "").trim();
     const name = cell(mapping.matchColumn);
     if (match.kind === "none") {
-      skipped.push({ row: line, reason: name === "" ? "no item named in the match column" : `no item matches “${name}”` });
+      skipped.push({ row: line, reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”` });
       continue;
     }
     if (match.kind === "ambiguous") {
-      skipped.push({ row: line, reason: `“${name}” matches ${match.count} items — pick a column that names each one once` });
+      skipped.push({ row: line, reason: unfit?.(row) ?? `“${name}” matches ${match.count} items — pick a column that names each one once` });
       continue;
     }
-    const object = byId.get(match.objectId)!, group = fits.get(object.id)!;
+    const object = byId.get(match.objectId)!, group = fits.get(match.objectId)!;
     if (group.length > 1) {
       const lines = group.map((g) => g.line), few = lines.slice(0, 3);
       skipped.push({ row: line, reason: `“${name}” is in the list ${lines.length} times (lines ${lines.length > 3 ? `${few.join(", ")}, …` : `${few.slice(0, -1).join(", ")} and ${few.at(-1)}`})` });
@@ -536,25 +562,18 @@ export function planMetadataImport(source: string | readonly (readonly string[])
     const built = buildObjectPatch(object, targets, cell, mapping.tagSeparator ?? "");
     if (built.error) { skipped.push({ row: line, reason: built.error }); continue; }
     if (built.changes.length === 0) { unchanged++; continue; }
-    updates.push({ row: line, objectId: object.id, objectLabel: object.label, patch: built.patch, changes: built.changes });
+    updates.push({ row: line, objectId: match.objectId, objectLabel: object.label, patch: built.patch, changes: built.changes });
   }
 
   skipped.sort((a, b) => a.row - b.row);
-  const changing = new Set(updates.map((u) => u.row));
-  const elsewhere = own.chosen || mapping.matchKey !== "filename" ? [] : namesElsewhere(all, all.filter((row) => changing.has(row.line)), header, mapping.matchColumn, ctx.others ?? []);
-  return {
-    updates, unchanged, skipped,
-    ...(elsewhere.length > 0 ? { elsewhere: { names: elsewhere } } : {}),
-    ...(own.chosen && (own.chosen.others > 0 || own.chosen.value === undefined) ? { chosen: own.chosen } : {}),
-    ...(repeated.rows > 0 ? { repeated } : {}),
-  };
+  return { updates, unchanged, skipped, ...(repeated.rows > 0 ? { repeated } : {}) };
 }
 
-interface ListRow { line: number; cells: readonly string[]; match: MatchResult }
+export interface ListRow { line: number; cells: readonly string[]; match: MatchResult }
 /** The rows to use, and those that a rule left out with a reason. */
-interface OwnRows { rows: ListRow[]; skipped: MetadataImportPlan["skipped"]; chosen?: NonNullable<MetadataImportPlan["chosen"]> }
+export interface OwnRows { rows: ListRow[]; skipped: MetadataImportPlan["skipped"]; chosen?: NonNullable<MetadataImportPlan["chosen"]> }
 
-function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
+export function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
   const groups = new Map<string, ListRow[]>();
   for (const row of rows) {
     if (row.match.kind !== "one") continue;
@@ -566,13 +585,13 @@ function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
 
 const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|collection|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
 /** What stands before a file name is a folder too. */
-const foldersFirst = (header: readonly string[], matchColumn: number) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) || i === matchColumn })).sort((a, b) => Number(b.folder) - Number(a.folder));
+export const foldersFirst = (header: readonly string[], matchColumn: number) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) || i === matchColumn })).sort((a, b) => Number(b.folder) - Number(a.folder));
 const isExhibit = (cell: string, exhibit: { title: string; slug: string }) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
-const twice = (rows: readonly ListRow[]) => [...byItem(rows).values()].some((g) => g.length > 1);
+export const twice = (rows: readonly ListRow[]) => [...byItem(rows).values()].some((g) => g.length > 1);
 
 /** A folder's path as one word to compare: no capitals, and a space, "-" and "_" are the same. A Mac writes é as two signs. */
-const folderKey = (path: string) => path.normalize("NFC").split(/[\\/]/).map((part) => lower(part).replace(/[\s_-]+/g, " ").trim()).filter((part) => part !== "").join("/");
-const folderOf = (o: ImportObject) => folderKey(o.metadata?.find((m) => m.label === "Folder")?.value ?? "");
+export const folderKey = (path: string) => path.normalize("NFC").split(/[\\/]/).map((part) => lower(part).replace(/[\s_-]+/g, " ").trim()).filter((part) => part !== "").join("/");
+export const folderOf = (o: ImportObject) => folderKey(o.metadata?.find((m) => m.label === "Folder")?.value ?? "");
 
 /**
  * The rows of an exhibit that was made from a folder of folders: camera names come twice in it, but the folder and the file
@@ -671,7 +690,7 @@ function rowsOfExhibit(rows: ListRow[], header: readonly string[], mapping: Colu
  * column plainly names one. Plainly is a column that is called a folder, a folder before the file name, or a column where
  * every cell is another exhibit of this library. A column that only repeats a value is no sign: it can be the photographer.
  */
-function namesElsewhere(all: readonly ListRow[], changing: readonly ListRow[], header: readonly string[], matchColumn: number, others: readonly { title: string; slug: string }[]): string[] {
+export function namesElsewhere(all: readonly ListRow[], changing: readonly ListRow[], header: readonly string[], matchColumn: number, others: readonly { title: string; slug: string }[]): string[] {
   const stem = (part: string) => lower(stripExt(part));
   for (const { i, folder } of foldersFirst(header, matchColumn)) {
     const cellOf = (row: ListRow) => (row.cells[i] ?? "").trim();
@@ -793,21 +812,17 @@ export const METADATA_TEMPLATE_COLUMNS = [
  * which columns are filled, which is precisely the shape institutional data gets mangled in.
  */
 export function buildMetadataCsvTemplate(objects: readonly ImportObject[]): string {
-  const dc = (o: ImportObject, property: string) => joinValues(valuesOf(o.metadata, `dcterms:${property}`));
-  const lines = [METADATA_TEMPLATE_COLUMNS.join(",")];
-  for (const o of objects) {
-    lines.push([
-      o.id,
-      ownFileName(o),
-      o.label,
-      o.summary ?? "",
-      dc(o, "creator"),
-      dc(o, "date"),
-      dc(o, "identifier"),
-      dc(o, "subject"),
-      dc(o, "type"),
-      o.rights ?? "",
-    ].map(csvCell).join(","));
-  }
-  return `${lines.join("\n")}\n`;
+  return csvOf([METADATA_TEMPLATE_COLUMNS, ...objects.map(templateRow)]);
+}
+
+export const csvOf = (rows: readonly (readonly string[])[]) => rows.map((row) => `${row.map(csvCell).join(",")}\n`).join("");
+
+/** One item, in the order of METADATA_TEMPLATE_COLUMNS. */
+export function templateRow(o: ImportObject): string[] {
+  const dc = (property: string) => joinValues(valuesOf(o.metadata, `dcterms:${property}`));
+  return [
+    o.id, ownFileName(o), o.label, o.summary ?? "",
+    dc("creator"), dc("date"), dc("identifier"), dc("subject"), dc("type"),
+    o.rights ?? "",
+  ];
 }
