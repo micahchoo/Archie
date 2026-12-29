@@ -1,4 +1,5 @@
 import { buildLinkIndex, commentTextOf, encodeLinkRef, foldForSearch, searchIn, stripMarkdown, targetSource, type AnnotationLog, type Library, type Search, type TileSourceDescriptor } from "@render/core";
+import { exhibitNames } from "./exhibit-names.js";
 import { mediaWord } from "./media-word.js";
 
 /** What GalleryThumb draws. */
@@ -35,9 +36,10 @@ const linkLabel = (s: string) => {
  */
 export function buildCmdEntries(library: Library, getLog: (exhibitId: string) => AnnotationLog, from: CiteFrom): CmdEntry[] {
   const index = buildLinkIndex(library.exhibits, getLog);
+  const inFull = exhibitNames(library.exhibits);
   const isHere = (e: { slug: string }) => e.slug === from.slug;
   return [...library.exhibits.filter(isHere), ...library.exhibits.filter((e) => !isHere(e))].flatMap(({ slug, title, objects }) => {
-    const at = { exhibitSlug: slug, exhibitTitle: title, here: slug === from.slug };
+    const at = { exhibitSlug: slug, exhibitTitle: inFull({ slug, title }), here: slug === from.slug };
     type Item = (typeof objects)[number];
     const isMap = (o: Item) => o.tileSource?.kind === "xyz";
     const nameOf = (o: Item) => linkLabel(o.label ?? o.id);
@@ -46,7 +48,7 @@ export function buildCmdEntries(library: Library, getLog: (exhibitId: string) =>
     const items = new Map(objects.map((o) => [o.id as string, o]));
     const notes = [...index.get(slug)!.notes.values()].filter((n) => n.logicalId !== from.noteId);
     return [
-      { ...at, id: `ex:${slug}`, kind: "exhibit" as const, what: "Exhibit", label: linkLabel(title), ref: encodeLinkRef({ exhibitSlug: slug }), ...pictureOf(cover) },
+      { ...at, id: `ex:${slug}`, kind: "exhibit" as const, what: at.exhibitTitle.endsWith(` (${slug})`) ? `Exhibit (${slug})` : "Exhibit", label: linkLabel(title), ref: encodeLinkRef({ exhibitSlug: slug }), ...pictureOf(cover) },
       // Whole-Object cites (ADR-0018)
       ...objects.map((o) => ({ ...at, id: `o:${slug}:${o.id}`, kind: "object" as const, what: isMap(o) ? "Map" : mediaWord(o.mediaType) || "Image", label: nameOf(o), ref: encodeLinkRef({ exhibitSlug: slug, objectId: o.id }), ...pictureOf(o) })),
       ...notes.map((n) => {

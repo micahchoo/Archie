@@ -10,6 +10,7 @@
   import { sortExhibits } from "./library-home.js";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { sectionsLosingAcross, type ItemPlace } from "./removal.js";
+  import { exhibitNames } from "./exhibit-names.js";
   import type { ExhibitMeta } from "./store.js";
 
   let { items, exhibits, published, onmove, onclose }: {
@@ -35,7 +36,7 @@
   const stay = $derived(items.length - going.length);
   const warning = $derived(sectionsLosingAcross(going, exhibits));
   const many = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
-  const nameOf = (e: ExhibitMeta) => `${e.title || "Untitled exhibit"}${others.some((o) => o !== e && o.title === e.title) ? ` (${e.slug})` : ""}`;
+  const nameOf = $derived(exhibitNames(exhibits));
   const ready = $derived(to === NEW ? title.trim() !== "" : to !== "");
 
   let moving = $state(false);

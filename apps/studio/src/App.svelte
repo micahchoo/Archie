@@ -100,6 +100,7 @@
   import UndoNote from "./UndoNote.svelte";
   import { createExhibitLine, createUndoLine, undone, type Act } from "./undo-line.svelte.js";
   import { HIDE_TOO, hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden } from "./hidden-items.js";
+  import { exhibitNames } from "./exhibit-names.js";
   import type { ShownToo } from "./same-picture.js";
   import { itemKey, libraryItemDetails } from "./library-items.js";
   import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
@@ -903,6 +904,7 @@
   }
 
   let deletingSlugs = $state<string[]>([]); // the exhibits that the open question is about
+  const nameOf = $derived(exhibitNames(lib.meta.exhibits));
   const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
   /** What was deleted or changed in the library since it was opened. Only in memory, so a reload ends it. */
   const libraryActs = createUndoLine(() => canWriteNow);
@@ -2569,7 +2571,7 @@
 {/if}
 {#if deleting.length > 0 && DeleteExhibitsDialogLazy.current}
   <DeleteExhibitsDialogLazy.current
-    exhibits={deleting}
+    exhibits={deleting.map((e) => ({ ...e, title: nameOf(e) }))}
     all={lib.meta.exhibits.every((e) => isTemplate(e.slug) || deleting.includes(e))}
     folder={bnd.binding.kind === "folder" && bnd.stopped !== "changed" ? bnd.binding.name ?? null : null}
     ondelete={() => { const slugs = deletingSlugs; deletingSlugs = []; unlessReadOnly(deleteExhibits(slugs)); }}
@@ -3042,7 +3044,7 @@
 {/if}
 {#if joining}
   {@const { Dialog, ...of } = joining}
-  <Dialog {...of} titleOf={(slug) => lib.meta.exhibits.find((e) => e.slug === slug)?.title} onclose={() => (joining = null)} />
+  <Dialog {...of} titleOf={(slug) => { const e = lib.meta.exhibits.find((e) => e.slug === slug); return e && nameOf(e); }} onclose={() => (joining = null)} />
 {/if}
 <!-- The Save dialog for zip-sink saves (file binding / no folder picker): name the file, pick the
      exhibits. Folder-bound saves and the automatic safety flushes bypass it entirely. -->

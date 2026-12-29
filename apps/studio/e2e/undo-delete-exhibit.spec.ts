@@ -144,7 +144,8 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await expect(page.getByRole("toolbar", { name: "Exhibit selection" })).toHaveCount(0); // nothing left to select
 
   await createLocalArticle(page); // the same folder, but its pictures are still stored for Undo: it gets another address
-  expect(address(page)).not.toBe(deleted);
+  const second = address(page);
+  expect(second).not.toBe(deleted);
   await expect(page.getByRole("button", { name: /Whole image/ })).toBeVisible();
   await expect(page.getByText("The old note")).toHaveCount(0);
   await page.getByRole("link", { name: /^Items/ }).click();
@@ -153,7 +154,8 @@ test("Undo stays while other exhibits are opened, and ends for an address that i
   await createEmpty(page, "Beta"); // nothing is stored for the deleted one, so this takes its address
   await expect(page.getByText("Deleted “voynich” and its 5 items.")).toBeVisible();
   await undo(page).click();
-  await expect(own(page)).toHaveText(["Beta", "voynich", "voynich"]);
+  // Both are there with one title, so each shows its address too.
+  await expect(own(page)).toHaveText(["Beta", `voynich (${second})`, `voynich (${deleted})`]);
 });
 
 test("a reload after a delete leaves no part of the exhibit behind for the next one with its name", async ({ page }) => {
