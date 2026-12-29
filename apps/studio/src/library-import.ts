@@ -4,6 +4,7 @@
 //
 // It is one plan over all items, and not the plan of one exhibit made many times: a row could then change items in two.
 // Prior art: OpenRefine joins on a key made of several columns. Tropy (commands/item/tags.js) changes many items in one act.
+import { itemKey } from "./library-items.js";
 import { slugify } from "./slug.js";
 import {
   METADATA_TEMPLATE_COLUMNS, applyRows, buildMatchIndex, changingRows, csvOf, folderKey, folderOf, foldersFirst, itemsNamed, namesElsewhere, readList, templateRow, twice,
@@ -22,9 +23,6 @@ export interface LibraryImportPlan extends MetadataImportPlan {
   /** What the column of folders says and no exhibit has. `chosen.others` counts their rows. */
   strange: string[];
 }
-
-/** The key of an item in the whole library: two exhibits of an old library can both have an item "o1". */
-export const itemKey = (slug: string, id: string) => `${slug}/${id}`;
 
 interface Known { all: MatchIndex; folders: ReadonlyMap<string, MatchIndex> }
 /** What a path can stand for: a folder in an exhibit, or without `folder` the exhibit itself. `exact`: the path says that
