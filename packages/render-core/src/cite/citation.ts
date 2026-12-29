@@ -75,15 +75,18 @@ function metaValues(entries: MetadataEntry[] | undefined, property: string): str
   return out;
 }
 
-/** Split a display name into CSL family/given, quire `name.js`'s rule: last token is the family name.
- *  A single-token name, or one with an institutional word ("Beinecke Rare Book & Manuscript
- *  Library"), stays whole as `family`, which is also how CSL represents a literal/institutional name. */
+/** Words of a body, not of a person. */
+const BODY = /\b(library|museum|archives?|collections?|university|college|school|foundation|institute?|institution|group|society|club|association|committee|council|church|parish|press|company|department|office|ministry|agency|trust|project|studio|team|union|bureau|service|administration)\b/i;
+
+/** Split a display name into CSL family/given, only where the author did it: "Moseley, Christopher", the way a library
+ *  catalogue writes a person. Every other name stays whole as `family`, which is also how CSL and CFF represent an
+ *  institution. The last word of a name is not always a family name: "Riverside Study Group" became "Group, R. S.", and
+ *  "Unknown scribe" became "scribe, U.". A name in its natural order is right in every style, if not in the style's order. */
 export function cslName(full: string): CslName {
-  const parts = full.trim().split(/\s+/);
-  if (parts.length < 2 || /library|museum|archive|collection|university|foundation/i.test(full)) {
-    return { family: full.trim() };
-  }
-  return { family: parts[parts.length - 1]!, given: parts.slice(0, -1).join(" ") };
+  const name = full.trim();
+  const [, family, given] = /^([^,]+),\s*([^,]+)$/.exec(name) ?? [];
+  if (!family || !given || BODY.test(name) || /\d/.test(name) || given.trim().split(/\s+/).length > 3) return { family: name };
+  return { family: family.trim(), given: given.trim() };
 }
 
 /** First 4-digit year in a date ("ca. 1404–1438" → 1404). Undefined when there is none —
@@ -114,6 +117,9 @@ export function cslItemFor(input: CitationInput): CslItem {
   };
 }
 
+/** A part of a reference ends with one full stop, also when the text has its own end. */
+const ended = (text: string): string => (/[.?!…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+
 const nameText = (n: CslName): string => (n.given ? `${n.given} ${n.family}` : n.family);
 
 /**
@@ -126,14 +132,14 @@ const nameText = (n: CslName): string => (n.given ? `${n.given} ${n.family}` : n
  */
 export function citationText(item: CslItem): string {
   const parts: string[] = [];
-  if (item.author?.length) parts.push(`${item.author.map(nameText).join(", ")}.`);
-  parts.push(`“${item.title}.”`);
-  if (item["container-title"]) parts.push(`${item["container-title"]}.`);
+  if (item.author?.length) parts.push(ended(item.author.map(nameText).join(", ")));
+  parts.push(`“${ended(item.title)}”`);
+  if (item["container-title"]) parts.push(ended(item["container-title"]));
   const year = item.issued?.["date-parts"]?.[0]?.[0];
   if (item.publisher && year !== undefined) parts.push(`${item.publisher}, ${year}.`);
-  else if (item.publisher) parts.push(`${item.publisher}.`);
+  else if (item.publisher) parts.push(ended(item.publisher));
   else if (year !== undefined) parts.push(`${year}.`);
-  if (item.note) parts.push(`${item.note.replace(/\.\s*$/, "")}.`);
+  if (item.note) parts.push(ended(item.note));
   if (item.rights) parts.push(`${item.rights}.`);
   if (item.URL) parts.push(item.URL);
   return parts.join(" ");
@@ -158,12 +164,12 @@ export function apaText(item: CslItem): string {
   // APA inverts to `Family, G.` — but an institutional name (cslName kept it whole, no `given`) is a
   // group author and stays exactly as written.
   const apaName = (n: CslName): string => (n.given ? `${n.family}, ${n.given.split(/\s+/).map((g) => `${g[0]!.toUpperCase()}.`).join(" ")}` : n.family);
-  if (item.author?.length) parts.push(`${item.author.map(apaName).join(", ")}.`);
+  if (item.author?.length) parts.push(ended(item.author.map(apaName).join(", ")));
   const year = item.issued?.["date-parts"]?.[0]?.[0];
   if (year !== undefined) parts.push(`(${year}).`);
-  parts.push(`${item.title}.`);
-  if (item["container-title"]) parts.push(`${item["container-title"]}.`);
-  if (item.publisher) parts.push(`${item.publisher}.`);
+  parts.push(ended(item.title));
+  if (item["container-title"]) parts.push(ended(item["container-title"]));
+  if (item.publisher) parts.push(ended(item.publisher));
   if (item.URL) parts.push(item.URL);
   return parts.join(" ");
 }

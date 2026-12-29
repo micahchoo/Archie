@@ -514,7 +514,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
   }
 
   it("emits citation_* and DC.* tags on the exhibit page", async () => {
-    const html = await readText(await pub(withCreator("Ada Lovelace")), ["a", "index.html"]);
+    const html = await readText(await pub(withCreator("Lovelace, Ada")), ["a", "index.html"]);
     expect(html).toContain('<meta name="citation_title" content="Exhibit Alpha">');
     expect(html).toContain('<meta name="citation_author" content="Lovelace, Ada">');
     expect(html).toContain('<meta name="DC.creator" content="Lovelace, Ada">');
@@ -544,7 +544,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
   });
 
   it("writes a CITATION.cff when the library records a creator", async () => {
-    const cff = await readText(await pub(withCreator("Ada Lovelace")), ["CITATION.cff"]);
+    const cff = await readText(await pub(withCreator("Lovelace, Ada")), ["CITATION.cff"]);
     expect(cff).toContain("cff-version: 1.2.0");
     expect(cff).toContain('family-names: "Lovelace"');
     expect(cff).toContain('given-names: "Ada"');

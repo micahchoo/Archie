@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { citationFor, cslItemFor, citationText, cslName, yearOf, bibtexText } from "./citation.js";
+import { apaText, citationFor, cslItemFor, citationText, cslName, yearOf, bibtexText } from "./citation.js";
 import type { RightsFields } from "../model/model.js";
 
 // V102 (Archie-3ea1). The CSL item is the part that must be RIGHT — it is the interchange format a
@@ -16,14 +16,20 @@ const voynich: RightsFields = {
   metadata: [
     { property: "dcterms:subject", label: "Subject", value: "Beinecke MS 408 — the Voynich manuscript" },
     { property: "dcterms:date", label: "Date", value: "ca. 1404–1438" },
-    { property: "dcterms:creator", label: "Creator", value: "Christopher Moseley" },
+    { property: "dcterms:creator", label: "Creator", value: "Moseley, Christopher" },
     { property: "dcterms:publisher", label: "Publisher", value: "Beinecke Rare Book & Manuscript Library" },
   ],
 };
 
 describe("cslName", () => {
-  it("splits a personal name family-last (quire name.js's rule)", () => {
-    expect(cslName("Christopher Moseley")).toEqual({ family: "Moseley", given: "Christopher" });
+  it("takes the family name that the author put first, as a catalogue does", () => {
+    expect(cslName("Moseley, Christopher")).toEqual({ family: "Moseley", given: "Christopher" });
+    expect(cslName("van der Berg, Jan P.")).toEqual({ family: "van der Berg", given: "Jan P." });
+  });
+
+  it("leaves every other name as it is: the last word is not always a family name", () => {
+    for (const name of ["Christopher Moseley", "Riverside Study Group", "Unknown scribe", "Inês Duarte"]) expect(cslName(name)).toEqual({ family: name });
+    for (const name of ["Riverside Study Group, Fort Worth", "Smith, Jones, Brown", "Workshop, 1874"]) expect(cslName(name)).toEqual({ family: name });
   });
 
   it("keeps an INSTITUTION whole — CSL's literal-name case", () => {
@@ -38,13 +44,14 @@ describe("cslName", () => {
     expect(cslName("Anonymous")).toEqual({ family: "Anonymous" });
   });
 
-  it("KNOWN LIMIT: a two-word non-personal name still splits", () => {
-    // "Unknown scribe" becomes given "Unknown", family "scribe". The institution guard only catches
-    // names carrying an institutional word; nothing in the string distinguishes a two-token
-    // descriptive attribution from a personal name, and guessing harder would misfile real people.
-    // Pinned rather than papered over — if this ever matters, the fix is an authored `literal` flag
-    // on the metadata entry, not a longer regex.
-    expect(cslName("Unknown scribe")).toEqual({ family: "scribe", given: "Unknown" });
+});
+
+describe("apaText", () => {
+  const apa = (creator: string, title = "The flood") => apaText(cslItemFor({ title, rights: { metadata: [{ property: "dcterms:creator", value: creator }] } }));
+  it("turns only a name that is certainly a person's, and ends each part with one full stop", () => {
+    expect(apa("Riverside Study Group")).toBe("Riverside Study Group. The flood.");
+    expect(apa("Moseley, Christopher")).toBe("Moseley, C. The flood.");
+    expect(apa("Harbour Works Co.", "Who rang the bell?")).toBe("Harbour Works Co. Who rang the bell?");
   });
 });
 
@@ -93,7 +100,7 @@ describe("cslItemFor — quire's field mapping", () => {
 
   it("matches a verbatim entry by LABEL when it carries no property", () => {
     // Imported manifests routinely carry label-only metadata (Archie-c6bf's import mapping).
-    const item = cslItemFor({ title: "x", rights: { metadata: [{ label: "Creator", value: "Ada Lovelace" }] } });
+    const item = cslItemFor({ title: "x", rights: { metadata: [{ label: "Creator", value: "Lovelace, Ada" }] } });
     expect(item.author).toEqual([{ family: "Lovelace", given: "Ada" }]);
   });
 
