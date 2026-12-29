@@ -98,8 +98,14 @@
   // decode fails or the library will not load, the reader still has the recording and its controls.
   let waveformEl = $state<HTMLDivElement | null>(null);
   let waveReady = $state(false);
+  // WaveSurfer decodes the whole file to draw it: 2.6 GB of memory for one hour, before the visitor presses play. Ten
+  // minutes take about 0.3 GB. The player says how long the recording really is; the published length can be absent or
+  // wrong, and counts only while, or when, the player cannot tell.
+  const LONGEST_DRAWN = 600;
+  const tooLong = $derived((mediaReady && Number.isFinite(mediaDuration) ? mediaDuration : object.duration ?? (mediaReady ? Infinity : 0)) > LONGEST_DRAWN);
+  const draws = $derived(mediaReady && !tooLong);
   $effect(() => {
-    if (isVideo || !waveformEl || !mediaEl || mediaError) return;
+    if (isVideo || !draws || !waveformEl || !mediaEl || mediaError) return;
     const container = waveformEl;
     const token = (name: string) => getComputedStyle(container).getPropertyValue(name).trim();
     const media = mediaEl;
@@ -234,7 +240,7 @@
                keyboard and assistive-tech behaviour. Purely additive: if it never loads, the stage is
                exactly what it was. aria-hidden because it duplicates the scrubber's information in a
                form a screen reader cannot use; the <audio> element remains the accessible control. -->
-          <div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>
+          {#if !tooLong}<div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>{/if}
           <audio bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
         </div>
       {/if}
@@ -288,8 +294,8 @@
 
   .audio-stage { width: 100%; max-width: 60rem; }
   .audio-stage audio { width: 100%; margin-top: var(--space-2); }
-  /* Reserved height whether or not the waveform draws, so the stage does not jump when it arrives —
-     and so a failed load leaves a calm gap rather than a collapse. */
+  /* Reserved height from the start, so the stage does not jump when the waveform arrives, and a failed load leaves a
+     calm gap rather than a collapse. A recording that is too long to draw has no such element. */
   .waveform { width: 100%; min-height: 96px; }
   .waveform.pending { opacity: 0; }
   /* V29: a notice, not a failure — the recording still plays, it just has no picture. Sits above the

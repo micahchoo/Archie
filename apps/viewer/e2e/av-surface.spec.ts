@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { goOffline } from "./offline.js";
-import { withRecording } from "./media-fixtures.js";
+import { withPublishedLength, withRecording } from "./media-fixtures.js";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -379,6 +379,39 @@ test.describe("the audio stage draws its recording (V50)", () => {
       return 0;
     });
     await expect.poll(contrast).toBeGreaterThan(3);
+  });
+
+  // The drawing needs the whole file, decoded: 2.6 GB of memory for one hour. The published length can be absent or
+  // wrong, so the length that counts is the one the player finds.
+  for (const [name, real, published, drawn] of [
+    ["over ten minutes", 700, 700, false],
+    ["over ten minutes, of which the exhibit gives no length", 700, undefined, false],
+    ["over ten minutes, of which the exhibit gives a short length", 700, 60, false],
+    ["of an unknown length", "not told", undefined, false],
+    ["whose length only the exhibit knows", "not told", 1, true],
+    ["that is short, of which the exhibit gives a long length", 296, 7000, true],
+  ] as const) test(`a recording ${name} is ${drawn ? "" : "not "}drawn`, async ({ page }) => {
+    const fetched: string[] = []; // the player asks for "media"
+    page.on("request", (r) => { if (r.url().includes("/kryptogramm/") && r.resourceType() === "fetch") fetched.push(r.url()); });
+    await goOffline(page);
+    await withRecording(page, real);
+    await withPublishedLength(page, published);
+    await page.goto("./#/voynich");
+    await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+    const audio = page.locator(".audio-stage audio");
+    await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => String(a.duration))).toBe(real === "not told" ? "Infinity" : String(real));
+    if (drawn) {
+      await expect(page.locator(".audio-stage .waveform:not(.pending) canvas").first()).toBeVisible();
+      expect(fetched).toHaveLength(1);
+      return;
+    }
+    await expect(page.locator(".waveform"), "it leaves a gap above the player").toHaveCount(0);
+    if (real !== "not told") {
+      await cueRow(page, 2).click(); // AV-3, t=120,160
+      await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => !a.paused && a.currentTime)).toBeGreaterThan(120);
+    }
+    await page.waitForTimeout(500); // the drawing would start a few ms after the length is known
+    expect(fetched).toEqual([]);
   });
 });
 
