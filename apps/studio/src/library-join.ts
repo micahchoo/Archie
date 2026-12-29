@@ -3,12 +3,12 @@
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
   asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, sectionKey, stripMarkdown,
-  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type Section, type SectionLog, type SectionRecord, type W3CTarget,
+  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
 import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
 import { UNNAMED_LIBRARY } from "./library-name.js";
-import { reconcileSections, workingStructure } from "./structure-reconcile.js";
+import { catchUp, workingStructure } from "./structure-reconcile.js";
 
 export interface JoinSide {
   meta: WorkingLibraryMeta;
@@ -306,11 +306,9 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
   for (const t of theirs) {
     const slug = targets.get(t.slug)!, e = exhibits.get(slug)!, came = come.some((c) => c.from === t);
     if (!came && !isPartner.has(t.slug)) continue;
-    const id = asExhibitId(e.id), stamp = { lastEditor: asClientId("unknown") };
-    const seeded = (log: SectionLog, sections: readonly Section[], by: typeof stamp): SectionLog =>
-      sections.some((s) => !log.some((v) => localSectionId(v.logicalId) === s.id)) ? reconcileSections(log, id, sections, by).log : log;
-    const own = came ? [] : seeded(here.sections[slug] ?? [], here.meta.exhibits.find((x) => x.slug === slug)!.sections ?? [], { lastEditor: you });
-    const incoming = seeded((there.sections[t.slug] ?? []).map((v) => ({ ...v, logicalId: sectionKey(id, localSectionId(v.logicalId)) })), t.sections ?? [], stamp).map(relink);
+    const id = asExhibitId(e.id);
+    const own = came ? [] : catchUp(here.sections[slug] ?? [], id, here.meta.exhibits.find((x) => x.slug === slug)!.sections ?? [], { lastEditor: you });
+    const incoming = catchUp((there.sections[t.slug] ?? []).map((v) => ({ ...v, logicalId: sectionKey(id, localSectionId(v.logicalId)) })), id, t.sections ?? [], { lastEditor: asClientId("unknown") }).map(relink);
     const next: SectionRecord[] = [], keys = new Set([...own, ...incoming].map((v) => v.logicalId));
     let changed = came && incoming.length > 0;
     for (const key of keys) {
