@@ -22,9 +22,10 @@
 //     single byte is rewritten (kept until the USER deletes it — never by this engine). The copy is made at
 //     the first rewrite, so a library in which nothing is old gets no copy, only the marker. Assets are
 //     excluded (never rewritten). A COMPLETE snapshot (its `snapshot-complete.json` sentinel is present)
-//     is KEPT, never clobbered by a re-run; a partial one is recopied.
+//     is KEPT, never clobbered by a re-run; a partial one is recopied. So a library that has one from an
+//     earlier migration gets no new copy when only its note addresses change.
 //   • REWRITE the five classes in place.
-//   • MARKER LAST: `id-scheme.json` (`{ idScheme: 2 }`) is the sole COMMIT POINT, written last. A torn
+//   • MARKER LAST: `id-scheme.json` (`{ idScheme: 2, notesAt }`) is the sole COMMIT POINT, written last. A torn
 //     migration (crash before the marker) leaves the marker ABSENT, so the library reads as un-migrated
 //     (legacy scheme) and the next run re-does it idempotently — already-rewritten composed ids pass
 //     through, and the preserved snapshot is not re-taken.
@@ -39,7 +40,9 @@
 import { isLegacyObjectId, composeLegacyObjectId } from "../object-id.js";
 import { remapArchieRefs, type LinkTarget } from "../link/link.js";
 import { objIdFromCanvasId } from "../iiif/manifest.js";
-import { WORKING_PROJECT } from "../publish/working.js";
+import { toWorkingAddress } from "./note-addresses.js";
+export { toWorkingAddresses } from "./note-addresses.js"; // here, so that index.ts and with it the bytes of the reader stay the same
+import { WORKING_IRI_BASE, WORKING_PROJECT } from "../publish/working.js";
 import { ID_SCHEME_MARKER_FILE, newerArchie, openLibraryDir } from "../publish/library-dir.js";
 import { writeJson } from "../spine/page-store.js";
 import { mapLimit } from "../concurrency.js";
@@ -123,8 +126,8 @@ export interface RewriteCounts {
 }
 
 export interface MigrateIdsResult {
-  /** True iff this call performed the migration (scheme was legacy and a library existed); false for a
-   *  pass-through (already on `CURRENT_ID_SCHEME`) or a no-store project (nothing to migrate). */
+  /** True iff this call performed the id migration (scheme was legacy and a library existed); false for a store
+   *  already on `CURRENT_ID_SCHEME`, also when its notes got their working addresses now, or a no-store project. */
   migrated: boolean;
   fromScheme: number;
   toScheme: number;
@@ -133,6 +136,9 @@ export interface MigrateIdsResult {
   snapshotCreated: boolean;
   rewrites: RewriteCounts;
   corrupt: CorruptMigrationFile[];
+  /** Why some notes of a store with the present ids could not get their working addresses now, or the marker could not
+   *  be written. The library can be opened, and the next call does the rest. */
+  notesLeft?: unknown;
 }
 
 const zeroCounts = (): RewriteCounts => ({ libraryObjects: 0, librarySectionObjectIds: 0, annotationTargets: 0, bodyLinks: 0, sectionObjectIds: 0, pendingNotes: 0 });
@@ -142,27 +148,31 @@ const zeroCounts = (): RewriteCounts => ({ libraryObjects: 0, librarySectionObje
  *  triggers do not call this (the engine gates itself); tests use it to check the commit point. */
 export async function readIdScheme(fs: Filesystem, opts: MigrateIdsOptions = {}): Promise<number> {
   try {
-    return await readSchemeFrom((await openLibraryDir(await openProjectDir(fs, opts))).dir);
+    return (await readMarker((await openLibraryDir(await openProjectDir(fs, opts))).dir)).idScheme;
   } catch {
     return LEGACY_ID_SCHEME; // no project dir at all
   }
 }
 
-async function readSchemeFrom(projectDir: FsDirectory): Promise<number> {
+/** `notesAt`: the base of the addresses that all notes were brought to. An Archie from before it leaves it out. */
+async function readMarker(projectDir: FsDirectory): Promise<{ idScheme: number; notesAt?: unknown }> {
   try {
-    const data = JSON.parse(decode(await (await projectDir.getFile(ID_SCHEME_MARKER_FILE)).readable())) as { idScheme?: unknown };
-    return typeof data.idScheme === "number" ? data.idScheme : LEGACY_ID_SCHEME;
+    const data = JSON.parse(decode(await (await projectDir.getFile(ID_SCHEME_MARKER_FILE)).readable())) as { idScheme?: unknown; notesAt?: unknown };
+    return { idScheme: typeof data.idScheme === "number" ? data.idScheme : LEGACY_ID_SCHEME, notesAt: data.notesAt };
   } catch {
-    return LEGACY_ID_SCHEME; // absent / unparseable
+    return { idScheme: LEGACY_ID_SCHEME }; // absent / unparseable
   }
 }
 
 /**
  * Migrate a working store's object ids from the legacy exhibit-local scheme to the composed global scheme,
- * IN PLACE across all five id-bearing classes, behind the snapshot-then-marker safety protocol. Idempotent:
- * a store already on `CURRENT_ID_SCHEME` is a pass-through (no snapshot, no rewrites); a torn prior run
+ * IN PLACE across all five id-bearing classes, behind the snapshot-then-marker safety protocol. In the same pass over
+ * the note pages it brings each note to the working address of its item (note-addresses.ts). A store on
+ * `CURRENT_ID_SCHEME` whose notes were not brought there yet gets that part only. Idempotent:
+ * a store whose marker says both is a pass-through (no snapshot, no rewrites); a torn prior run
  * re-completes without clobbering its snapshot. Returns a report of what changed. Never throws for a corrupt
- * page — it is skipped, reported, and left byte-identical. Throws, with a message for the author, for a
+ * page — it is skipped, reported, and left byte-identical. A write that fails throws while ids are old; with the
+ * present ids it is reported as `notesLeft`. Throws, with a message for the author, for a
  * store that a newer Archie wrote.
  */
 export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOptions = {}): Promise<MigrateIdsResult> {
@@ -179,7 +189,7 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   projectDir = (await openLibraryDir(projectDir)).dir; // throws when the library is there and cannot be reached
 
   // Before library.json: a newer Archie may store it in a form that this version cannot read.
-  const fromScheme = await readSchemeFrom(projectDir);
+  const { idScheme: fromScheme, notesAt } = await readMarker(projectDir);
   if (fromScheme > CURRENT_ID_SCHEME) throw newerArchie();
 
   if (opts.checkOnly) return passThrough(fromScheme);
@@ -198,8 +208,9 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   const exhibits = libraryRaw?.exhibits;
   if (!Array.isArray(exhibits)) return passThrough(fromScheme); // damaged too, although it parses
 
-  if (fromScheme === CURRENT_ID_SCHEME) return passThrough(fromScheme);
-  if (await projectDir.getFile(LAST_LIST_FILE).then(() => true, (e: unknown) => { if (isNotFound(e)) return false; throw e; })) await projectDir.remove(LAST_LIST_FILE);
+  const oldIds = fromScheme !== CURRENT_ID_SCHEME;
+  if (!oldIds && notesAt === WORKING_IRI_BASE) return passThrough(fromScheme);
+  if (oldIds && await projectDir.getFile(LAST_LIST_FILE).then(() => true, (e: unknown) => { if (isNotFound(e)) return false; throw e; })) await projectDir.remove(LAST_LIST_FILE);
 
   const exhibitIdBySlug = new Map<string, string>();
   for (const ex of exhibits) {
@@ -213,7 +224,7 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   // by SLUG, so its objectId is composed under THAT exhibit's id (not the enclosing exhibit's). A dangling
   // slug (target exhibit absent from library.json) is left unresolved — we cannot compose without its id.
   const mapCrossLink = (t: LinkTarget): LinkTarget => {
-    if (t.objectId === undefined || !isLegacyObjectId(t.objectId)) return t;
+    if (!oldIds || t.objectId === undefined || !isLegacyObjectId(t.objectId)) return t;
     const exhibitId = exhibitIdBySlug.get(t.exhibitSlug);
     if (exhibitId === undefined) return t;
     counts.bodyLinks++;
@@ -222,7 +233,9 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
 
   // --- SNAPSHOT FIRST (kept if already complete — first snapshot wins) -------------------------------
   // Taken just before the first write, so a library that needs no change is not copied. Every write except the
-  // marker goes through `write`. Pages are rewritten several at a time, so they wait for one shared copy.
+  // marker goes through `write`. A complete copy from an earlier migration is kept and no new one is made, so for the
+  // note addresses it can be older than the notes. What protects those is that each page is replaced as a whole and
+  // each version keeps its id. Pages are rewritten several at a time, so they wait for one shared copy.
   let snapshot: Promise<boolean> | undefined;
   const write: WriteJson = async (dir, name, data) => {
     await (snapshot ??= ensureSnapshot(projectDir));
@@ -234,7 +247,7 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   //        an `objectId` and `prose` (markdown that can embed `archie:` object refs); `start` (a media
   //        fragment) is left alone. -------------------------------------------------------------------
   let libraryChanged = false;
-  for (const ex of exhibits) {
+  for (const ex of oldIds ? exhibits : []) {
     if (!ex || typeof ex.id !== "string") continue;
     if (Array.isArray(ex.objects)) {
       for (const obj of ex.objects) {
@@ -265,22 +278,34 @@ export async function migrateLibraryObjectIds(fs: Filesystem, opts: MigrateIdsOp
   }
   if (libraryChanged) await write(projectDir, LIBRARY_FILE, libraryRaw);
 
-  // --- 2 + 3 (annotations) & 4 (structure), per exhibit ---------------------------------------------
-  for (const [slug, exhibitId] of exhibitIdBySlug) {
-    const mapObjId = (id: string): string => (isLegacyObjectId(id) ? composeLegacyObjectId(exhibitId, id) : id);
-    const annDir = await exhibitSubdir(projectDir, slug, "annotations");
-    if (annDir) await rewriteAnnotationsDir(annDir, `exhibits/${slug}/annotations`, mapObjId, mapCrossLink, counts, corrupt, write);
-    const structDir = await exhibitSubdir(projectDir, slug, "structure");
-    if (structDir) await rewriteStructureDir(structDir, `exhibits/${slug}/structure`, exhibitId, mapCrossLink, counts, corrupt, write);
+  let notesLeft: unknown;
+  try {
+    // --- 2 + 3 (annotations) & 4 (structure), per exhibit ---------------------------------------------
+    for (const [slug, exhibitId] of exhibitIdBySlug) {
+      const mapObjId = (id: string): string => (oldIds && isLegacyObjectId(id) ? composeLegacyObjectId(exhibitId, id) : id);
+      const objects = exhibits.find((ex) => ex?.slug === slug)?.objects; // with the new ids
+      const ids = new Set((Array.isArray(objects) ? objects : []).map((o) => o?.id).filter((id) => typeof id === "string"));
+      const mapIri = (iri: string): string => toWorkingAddress(mapCanvasIri(iri, mapObjId), slug, ids);
+      const annDir = await exhibitSubdir(projectDir, slug, "annotations");
+      if (annDir) await rewriteAnnotationsDir(annDir, `exhibits/${slug}/annotations`, mapIri, mapCrossLink, counts, corrupt, write);
+      if (!oldIds) continue;
+      const structDir = await exhibitSubdir(projectDir, slug, "structure");
+      if (structDir) await rewriteStructureDir(structDir, `exhibits/${slug}/structure`, exhibitId, mapCrossLink, counts, corrupt, write);
+    }
+
+    // --- 5. pending-notes sidecar ---------------------------------------------------------------------
+    if (oldIds) await rewritePendingNotes(projectDir, exhibitIdBySlug, counts, corrupt, write);
+
+    // --- MARKER LAST (the commit point) ---------------------------------------------------------------
+    await writeJson(projectDir, ID_SCHEME_MARKER_FILE, { idScheme: CURRENT_ID_SCHEME, notesAt: WORKING_IRI_BASE });
+  } catch (e) {
+    // Half-changed ids would part notes from their items. An old address does no harm: whoever reads a log brings it to
+    // the working one (toWorkingAddresses). So a full disk must not keep the library closed; the next start tries again.
+    if (oldIds) throw e;
+    notesLeft = e;
   }
 
-  // --- 5. pending-notes sidecar ---------------------------------------------------------------------
-  await rewritePendingNotes(projectDir, exhibitIdBySlug, counts, corrupt, write);
-
-  // --- MARKER LAST (the commit point) ---------------------------------------------------------------
-  await writeJson(projectDir, ID_SCHEME_MARKER_FILE, { idScheme: CURRENT_ID_SCHEME });
-
-  return { migrated: true, fromScheme, toScheme: CURRENT_ID_SCHEME, snapshotCreated: (await snapshot) ?? false, rewrites: counts, corrupt };
+  return { migrated: oldIds, fromScheme, toScheme: CURRENT_ID_SCHEME, snapshotCreated: (await snapshot?.catch(() => false)) ?? false, rewrites: counts, corrupt, ...(notesLeft !== undefined ? { notesLeft } : {}) };
 }
 
 // --- raw JSON shapes (structural — we touch only id fields, preserving every other byte incl. the DAG) --
@@ -361,13 +386,13 @@ async function eachPage(histDir: FsDirectory, job: (name: string) => Promise<voi
 async function rewriteAnnotationsDir(
   annDir: FsDirectory,
   path: string,
-  mapObjId: (id: string) => string,
+  mapIri: (iri: string) => string,
   mapCrossLink: (t: LinkTarget) => LinkTarget,
   counts: RewriteCounts,
   corrupt: CorruptMigrationFile[],
   write: WriteJson,
 ): Promise<void> {
-  const transform = (data: unknown): boolean => transformAnnotationPage(data, mapObjId, mapCrossLink, counts);
+  const transform = (data: unknown): boolean => transformAnnotationPage(data, mapIri, mapCrossLink, counts);
   await rewriteJsonFile(annDir, HEADS_FILE, `${path}/${HEADS_FILE}`, transform, corrupt, write);
   let histDir: FsDirectory;
   try {
@@ -378,11 +403,11 @@ async function rewriteAnnotationsDir(
   await eachPage(histDir, (name) => rewriteJsonFile(histDir, name, `${path}/${HISTORY_DIR}/${name}`, transform, corrupt, write));
 }
 
-/** Rewrite one annotation page's `items[]`: the canvas-IRI tail on every target (class 2) and the
+/** Rewrite one annotation page's `items[]`: the canvas IRI on every target (class 2) and the
  *  `archie:` object refs in every textual body (class 3). Non-page JSON is left unchanged. */
 function transformAnnotationPage(
   data: unknown,
-  mapObjId: (id: string) => string,
+  mapIri: (iri: string) => string,
   mapCrossLink: (t: LinkTarget) => LinkTarget,
   counts: RewriteCounts,
 ): boolean {
@@ -390,19 +415,19 @@ function transformAnnotationPage(
   let changed = false;
   for (const item of data.items) {
     if (!isObject(item)) continue;
-    if (rewriteTarget(item, mapObjId, counts)) changed = true;
+    if (rewriteTarget(item, mapIri, counts)) changed = true;
     if (rewriteBody(item, mapCrossLink, counts)) changed = true;
   }
   return changed;
 }
 
-/** Rewrite the canvas-IRI tail on a target that is a string, a `{ source }` object, or an array of either. */
-function rewriteTarget(rec: Record<string, unknown>, mapObjId: (id: string) => string, counts: RewriteCounts): boolean {
+/** Rewrite the canvas IRI of a target that is a string, a `{ source }` object, or an array of either. */
+function rewriteTarget(rec: Record<string, unknown>, mapIri: (iri: string) => string, counts: RewriteCounts): boolean {
   const t = rec.target;
   if (Array.isArray(t)) {
     let changed = false;
     t.forEach((v, i) => {
-      const [next, hit] = mapTargetValue(v, mapObjId);
+      const [next, hit] = mapTargetValue(v, mapIri);
       if (hit) {
         t[i] = next;
         counts.annotationTargets++;
@@ -411,7 +436,7 @@ function rewriteTarget(rec: Record<string, unknown>, mapObjId: (id: string) => s
     });
     return changed;
   }
-  const [next, hit] = mapTargetValue(t, mapObjId);
+  const [next, hit] = mapTargetValue(t, mapIri);
   if (hit) {
     rec.target = next;
     counts.annotationTargets++;
@@ -420,16 +445,16 @@ function rewriteTarget(rec: Record<string, unknown>, mapObjId: (id: string) => s
   return false;
 }
 
-/** Map one target value's canvas tail. Returns `[nextValue, changed]`. A string target is the bare canvas
+/** Map one target value's canvas IRI. Returns `[nextValue, changed]`. A string target is the bare canvas
  *  IRI; a `W3CSpecificResource` carries it in `.source`. */
-function mapTargetValue(v: unknown, mapObjId: (id: string) => string): [unknown, boolean] {
+function mapTargetValue(v: unknown, mapIri: (iri: string) => string): [unknown, boolean] {
   if (typeof v === "string") {
-    const next = mapCanvasIri(v, mapObjId);
+    const next = mapIri(v);
     return [next, next !== v];
   }
   if (isObject(v) && typeof v.source === "string") {
     const src = v.source;
-    const next = mapCanvasIri(src, mapObjId);
+    const next = mapIri(src);
     if (next !== src) return [{ ...v, source: next }, true];
   }
   return [v, false];
@@ -549,9 +574,15 @@ async function ensureSnapshot(projectDir: FsDirectory): Promise<boolean> {
   } catch {
     // absent, or present-but-partial (no sentinel) — (re)take it below
   }
-  const snapDir = await projectDir.getDirectory(PRE_MIGRATION_DIR, { create: true });
-  await copyDir(projectDir, snapDir, (name) => SNAPSHOT_SKIP.has(name)); // overwrites any partial copy; the full file set is a superset of a partial one
-  await writeJson(snapDir, SNAPSHOT_SENTINEL_FILE, { complete: true }); // COMMIT POINT — written LAST
+  try {
+    const snapDir = await projectDir.getDirectory(PRE_MIGRATION_DIR, { create: true });
+    await copyDir(projectDir, snapDir, (name) => SNAPSHOT_SKIP.has(name)); // overwrites any partial copy; the full file set is a superset of a partial one
+    await writeJson(snapDir, SNAPSHOT_SENTINEL_FILE, { complete: true }); // COMMIT POINT — written LAST
+  } catch (e) {
+    // A part of a copy is of no use, and on a full disk it takes the space that the person's next note needs.
+    if ((e as Error | null)?.name === "QuotaExceededError") await projectDir.remove(PRE_MIGRATION_DIR).catch(() => {});
+    throw e;
+  }
   return true;
 }
 

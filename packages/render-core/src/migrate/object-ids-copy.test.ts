@@ -11,7 +11,7 @@ const NEW = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const library = (objectId: string, prose = "text") =>
   ({ exhibits: [{ id: "ex-voy", slug: "voy", objects: [{ id: objectId }], sections: [{ id: "s1", objectId: NEW, prose }] }, { id: "ex-sample", slug: "sample", objects: [] }] });
 const note = (objectId: string, value = "text") =>
-  ({ items: [{ id: "n", target: { type: "SpecificResource", source: `https://a/voy/canvas/${objectId}` }, body: [{ type: "TextualBody", value }] }] });
+  ({ items: [{ id: "n", target: { type: "SpecificResource", source: `https://archie.demo/voy/canvas/${objectId}` }, body: [{ type: "TextualBody", value }] }] });
 const OLD_LINK = "[x](archie:voy/#/o/o3)";
 const LIBRARY = "library.json", HEADS = "exhibits/voy/annotations/heads.json", PAGE = "exhibits/voy/annotations/history/b.json";
 const SECTIONS = "exhibits/voy/structure/history/s.json", WAITING = "pending-notes.json";
