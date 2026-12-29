@@ -7,6 +7,7 @@ import { adoptOldHome, forgetOtherSites, openLibrarySiteId } from "./deploy/reme
 import { forgetFolderBinding } from "./folder-backend.js";
 import { openLibraryId } from "./open-library.js";
 import { parkedLibrary } from "./parked-library.js";
+import { asNoEdit } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import type { DamagedList } from "./damaged-list.js";
@@ -139,6 +140,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   // including a saved library with zero exhibits.
   deps.install({ ...meta, exhibits: [...examples, ...rest.map(({ seedVersion: _, ...own }) => own)] });
   if ((!stale && !released && !parked && !returned) || !mayPersist()) { typed.stored(); return null; }
-  if ((await deps.persist()) !== false) typed.stored();
+  // New examples are no work of the person, so a linked folder is not behind for them.
+  if ((await (parked || returned ? deps.persist() : asNoEdit(deps.persist))) !== false) typed.stored();
   return null;
 }
