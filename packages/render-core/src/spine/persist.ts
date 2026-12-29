@@ -16,10 +16,12 @@ import type { AnnotationLog, W3CAnnotationPage } from "../wadm/types.js";
  * (in a published tree) the index. Pure idempotent projection of the log (re-writing the same log is a no-op result).
  */
 export async function writeAnnotations(annDir: FsDirectory, store: HistoryStore, log: AnnotationLog, opts: SerializeOptions = {}, only?: ReadonlySet<string>): Promise<void> {
+ const headsPage = toHeadsPage(log, `${opts.baseUrl ?? ""}heads.json`, opts);
  // Only dirty history pages change on incremental saves; an index still names the full log.
  // First, because a start reads only these: a browser that died with only the heads stored had lost the note.
  await writeHistoryPages(annDir, store, toHistory(log, opts), only);
- await writeJson(annDir, "heads.json", toHeadsPage(log, `${opts.baseUrl ?? ""}heads.json`, opts));
+ // Last, because it is made from the others and is the largest: on a full device it must not keep the notes out.
+ await writeJson(annDir, "heads.json", headsPage);
 }
 
 /** A history page that could not be read (unparseable JSON, or missing while an index names it) —
