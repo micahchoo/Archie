@@ -81,7 +81,7 @@ test("the next item opens with no note open", async ({ page }) => {
 test("a step to another item is told in words, from the button and with the arrow key", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/voynich/o/ex-voynich.o1");
-  const told = page.locator(".exhibit > [role=status]"); // it is there before the step
+  const told = page.locator(".exhibit > .told"); // it is there before the step
   await expect(told).toHaveText("");
   await itemNav(page).getByRole("button", { name: /^Next item: / }).press("Enter");
   await expect(told).toHaveText(/^Item 2 of 12: f18v/);

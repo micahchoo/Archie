@@ -489,7 +489,7 @@ test.describe("where a page or a browser is strict", () => {
         await page.goto(pathToFileURL(join(dir, "export.html")).href);
       };
       const whole = await of(libraryBytes);
-      const status = page.locator('p[role="status"]'); // of the file itself, and not of the reader in it
+      const status = page.locator('p[role="status"]:not(.told)'); // of the file itself, and not of the reader in it
       const library = whole.indexOf('type="application/vnd.archie.library+base64"');
       for (const [where, at] of [["the library", library + 1000], ["the reader", whole.lastIndexOf("</script>", whole.lastIndexOf("</script>") - 1) - 1000], ["the last script", whole.lastIndexOf("</script>") - 1]] as const) {
         await open(whole.slice(0, at));

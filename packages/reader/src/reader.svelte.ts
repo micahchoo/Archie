@@ -25,9 +25,6 @@ export interface Reader {
   readonly reload: { label: string; run: () => void };
   /** The element around the reader, once it is on the page. */
   readonly root: HTMLElement | undefined;
-  /** The reader is narrow, where the bar has room for one step up. 768 px is universalviewer's
-   *  break between its phone and desktop layouts (ADR-0019, layout row). */
-  readonly narrow: boolean;
   /** A panel cannot stand beside the picture without starving it: the readers then put it below. A short wide
    *  reader, like a phone on its side, keeps the two columns until 560 px, because there the height is what
    *  is scarce. */
@@ -84,7 +81,6 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     thumbWidths: createThumbWidths((url) => resources.allows(url)),
     reload: { label: "Reload", run: host.restart },
     get root() { return root; },
-    get narrow() { return width < 768; },
     get stacked() { return width < 560 || (width < 768 && height >= width); },
     get wide() { return width >= 1000; },
     measure,
