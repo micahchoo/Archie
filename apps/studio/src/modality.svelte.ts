@@ -115,11 +115,26 @@ export const modality = {
 
 // --- DOM glue (actions + the Tab-trap keydown handler) — not exercised by the headless unit tests. ---
 
-const FOCUSABLE =
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button, a[href], input, select, textarea, summary, audio[controls], video[controls], iframe, [tabindex]';
+/** Their own controls take the Tab key, and nothing tells from outside which of them has it. */
+const HAS_OWN_STOPS = "audio, video, iframe";
 
-function focusablesWithin(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+const canBeSeen = (el: HTMLElement): boolean => el.checkVisibility?.({ visibilityProperty: true }) ?? el.offsetParent !== null;
+
+/** What Tab stops at, in order, also inside a component such as the reader in the preview. `tabbable`, of the library
+ *  focus-trap, does the same with its `getShadowRoot`. */
+function focusablesWithin(container: ParentNode): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>("*")).flatMap((el) => [
+    ...(el.matches(FOCUSABLE) && el.tabIndex >= 0 && !el.matches(":disabled") && canBeSeen(el) ? [el] : []),
+    ...(el.shadowRoot ? focusablesWithin(el.shadowRoot) : []),
+  ]);
+}
+
+/** What has the focus. The page only names the component that it is in. */
+function focusedNow(): Element | null {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return at;
 }
 
 /**
@@ -150,7 +165,7 @@ export function scrimmed(node: HTMLElement, params: { onClose: () => void }) {
  *  Uses `e.currentTarget` as the container so it can be wired declaratively (`onkeydown={trapFocus}`),
  *  which also satisfies svelte-check's a11y click/keyboard pairing on the `role="dialog"` panel. */
 export function trapFocus(e: KeyboardEvent): void {
-  if (e.key !== "Tab") return;
+  if (e.key !== "Tab" || e.defaultPrevented) return; // a window inside the reader keeps the focus itself
   const container = e.currentTarget as HTMLElement | null;
   if (!container) return;
   const focusables = focusablesWithin(container);
@@ -160,8 +175,9 @@ export function trapFocus(e: KeyboardEvent): void {
   }
   const first = focusables[0]!;
   const last = focusables[focusables.length - 1]!;
-  const active = document.activeElement;
-  const inside = container.contains(active);
+  const active = focusedNow();
+  if (active?.matches(HAS_OWN_STOPS)) return;
+  const inside = container.contains(document.activeElement);
   if (e.shiftKey && (active === first || !inside)) {
     e.preventDefault();
     last.focus();

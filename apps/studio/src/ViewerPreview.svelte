@@ -71,10 +71,7 @@
           openLibraryFs(fs: Filesystem): Promise<void>;
         };
         if (target) el.setAttribute("target", target);
-        // The dialogs' Tab-trap lists only light-DOM controls. Without a stop on the host, Tab never
-        // enters the reader's shadow root.
         el.addEventListener("click", besideStudio, true);
-        el.tabIndex = 0;
         el.setAttribute("role", "region");
         el.setAttribute("aria-label", "Preview of the reader");
         // A site cannot carry the title face (reader-fonts.ts of render-core), so its preview does not show it.
