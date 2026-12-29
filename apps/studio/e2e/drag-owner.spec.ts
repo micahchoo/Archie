@@ -5,8 +5,8 @@ import { drawBox, takeBox } from "./draw-box.js";
 import { openLocalArticle } from "./local-article.js";
 import { persistedTargets } from "./persisted-targets.js";
 import { openOwnedMap } from "./owned-map.js";
+import { fingers, type Drag, type Point } from "./fingers.js";
 
-type Point = [number, number];
 const comment = (page: Page) => page.locator(".note-editor-region textarea").first();
 const cards = (page: Page) => page.getByRole("list", { name: "Notes on this item" }).locator("[data-note-id]");
 
@@ -30,7 +30,6 @@ async function tenPlaces(page: Page): Promise<[Point, Point][]> {
     return [[x, y], [x + dx * 0.55, y + dy * 0.5]];
   });
 }
-type Drag = (from: Point, to: Point) => Promise<void>;
 /** Draw and write ten times, without Done, and look at each box that is stored. `at` is the first number. */
 async function drawTen(page: Page, drag: Drag, first = 1) {
   const expected: { words: string; box: number[] }[] = [];
@@ -58,28 +57,6 @@ async function drawTen(page: Page, drag: Drag, first = 1) {
 }
 const mouse = (page: Page): Drag => (from, to) => drawBox(page, from, to);
 
-async function fingers(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  const send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: Point[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
-  const drag: Drag = async (from, to) => {
-    await send("touchStart", from);
-    for (let n = 1; n <= 8; n++) await send("touchMove", [from[0] + (to[0] - from[0]) * n / 8, from[1] + (to[1] - from[1]) * n / 8]);
-    await send("touchEnd");
-    await page.waitForTimeout(400); // a browser takes a touch right after a drag as part of it
-  };
-  /** Two fingers go apart round `at`: the first one is down a moment before. */
-  const spread = async ([x, y]: Point) => {
-    await send("touchStart", [x - 25, y]);
-    await page.waitForTimeout(30);
-    await send("touchStart", [x - 25, y], [x + 25, y]);
-    for (let n = 1; n <= 8; n++) { await send("touchMove", [x - 25 - n * 4, y], [x + 25 + n * 4, y]); await page.waitForTimeout(16); }
-    await send("touchEnd", [x - 57, y]);
-    await page.waitForTimeout(20);
-    await send("touchEnd");
-    await page.waitForTimeout(400);
-  };
-  return { drag, spread };
-}
 const middle = async (page: Page): Promise<Point> => { const b = (await page.locator(".canvas-plate").boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
 
 for (const zoomed of [false, true]) test(`ten boxes in a row without Done are where they were drawn${zoomed ? ", also near" : ""}`, async ({ page }) => {

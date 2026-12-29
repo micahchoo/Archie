@@ -199,27 +199,34 @@
     const next = timedNotes[Math.max(0, Math.min(timedNotes.length - 1, at + dir))];
     if (next) selectNote(next);
   }
-  function overlayDown(e: MouseEvent) {
+  // Pointer events and `touch-action`, as the picture has them: with mouse events alone the browser takes a finger for a
+  // scroll. A second finger drops the box (drawing-gestures.ts of @render/mount).
+  function overlayDown(e: PointerEvent) {
+    if (!e.isPrimary) { dropBox(); return; }
     if (e.button !== 0 || !overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
     if (!mayWrite()) return;
     const r = overlayEl.getBoundingClientRect();
     spatialDrag = { startX: ((e.clientX - r.left) / r.width) * 100, startY: ((e.clientY - r.top) / r.height) * 100, at: playhead() };
     isDragging = true;
+    overlayEl.setPointerCapture(e.pointerId); // the release comes here from anywhere
     e.preventDefault();
   }
-  function overlayMove(e: MouseEvent) {
-    if (!spatialDrag || !overlayEl) return;
+  function overlayMove(e: PointerEvent) {
+    if (!spatialDrag || !overlayEl || !e.isPrimary) return;
     const r = overlayEl.getBoundingClientRect();
     const clamp = (v: number) => Math.max(0, Math.min(100, v));
     const x = clamp(((e.clientX - r.left) / r.width) * 100);
     const y = clamp(((e.clientY - r.top) / r.height) * 100);
     draftBox = { x: Math.min(spatialDrag.startX, x), y: Math.min(spatialDrag.startY, y), w: Math.abs(x - spatialDrag.startX), h: Math.abs(y - spatialDrag.startY) };
   }
-  function onWindowMouseUp() {
-    if (!spatialDrag) return;
-    const box = draftBox, { at } = spatialDrag;
+  function dropBox() {
     spatialDrag = draftBox = null;
     isDragging = false;
+  }
+  function overlayUp(e: PointerEvent) {
+    if (!spatialDrag || !e.isPrimary) return;
+    const box = draftBox, { at } = spatialDrag;
+    dropBox();
     // A plain click leaves no box, or a sliver. A box opens its note at once, as on an image.
     if (box && box.w >= 1 && box.h >= 1) addNote(false, at, box);
   }
@@ -407,7 +414,7 @@
   }
 </script>
 
-<svelte:window onmouseup={onWindowMouseUp} onkeydown={onAvKey} />
+<svelte:window onkeydown={onAvKey} />
 
 {#snippet mediaState()}
   {#if status === "loading"}
@@ -440,7 +447,7 @@
         {/key}
         <!-- Frame-draw overlay: ALWAYS the draw surface (draw-first) — drag draws a box. Boxes are PERCENT of
              the frame; saved boxes show only during their time window (donor). -->
-        <div class="frame-overlay" bind:this={overlayEl} role="presentation" onmousedown={overlayDown} onmousemove={overlayMove}>
+        <div class="frame-overlay" bind:this={overlayEl} role="presentation" class:draws={marking} onpointerdown={overlayDown} onpointermove={overlayMove} onpointerup={overlayUp} onpointercancel={dropBox}>
           {#each frameBoxes as fb}<div class="frame-box" class:sel={fb.sel} style={`left:${fb.box.x}%;top:${fb.box.y}%;width:${fb.box.w}%;height:${fb.box.h}%`}></div>{#if fb.mark?.pin}<BoxNumber box={fb.box} look={{ colour: fb.mark.colour, shape: fb.mark.pin.shape }} text={fb.mark.pin.text} />{/if}{/each}
           {#if draftBox}<div class="frame-box draft" style={`left:${draftBox.x}%;top:${draftBox.y}%;width:${draftBox.w}%;height:${draftBox.h}%`}></div>{/if}
         </div>
@@ -507,6 +514,7 @@
   .frame video { display: block; width: 100%; height: 100%; }
   /* Draw-first: the overlay is always the draw surface (no native controls underneath to protect). */
   .frame-overlay { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
+  .frame-overlay.draws { touch-action: none; }
   .frame-box { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); background: rgba(240, 99, 28, 0.10); border-radius: var(--radius-sm); pointer-events: none; }
   .frame-box.sel { border-color: var(--accent); }
   .frame-box.draft { border-style: dashed; border-color: var(--accent-2); background: rgba(92, 107, 190, 0.08); }
