@@ -35,9 +35,17 @@
   } = $props();
 
   const TOOLS = [["rectangle", "Box", icon.square], ["polygon", "Outline", icon.pentagon]] as const;
+  /** What the tool in the hand needs. `key` is seen only: the picture's own name tells of the key when Tab comes to it. */
+  const need = $derived.by((): { how: string; key: string; end: string } | null => {
+    if (!tool) return null;
+    if (waiting) return { how: `Wait for the ${medium}…`, key: "", end: "" };
+    if (tool === "rectangle") return { how: `Draw a box on the ${medium}`, key: ", or press Enter on it", end: redrawing === null ? ". Esc to stop." : ` for “${redrawing}”.` };
+    return { how: `${outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.`, key: "", end: redrawing === null ? "" : ` For “${redrawing}”.` };
+  });
 </script>
 
 <!-- Always here: a screen reader does not tell a status that comes together with its words. -->
+<div class="heard" role="status">{need ? need.how + need.end : ""}</div>
 <div class="heard" role="status">{told}</div>
 <div class="mark-tools" class:outlining={tool === "polygon" && redrawing === null} class:waiting={tool !== null && waiting}>
   <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
@@ -45,11 +53,7 @@
     <button type="button" class="tool" aria-pressed={tool === id} onclick={() => ontool(tool === id ? null : id)}
       title={tool === id ? "Put it away (Esc)" : id === "rectangle" ? `Draw boxes on the ${medium} (B)` : `Trace outlines on the ${medium} (O)`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
   {/each}
-  {#snippet say()}
-    <span class="say" role="status">{#if waiting}Wait for the {medium}…
-      {:else if tool === "rectangle"}Draw a box on the {medium}<span class="keys">, or press Enter on it</span>{redrawing === null ? ". Esc to stop." : ` for “${redrawing}”.`}
-      {:else if tool}{outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}{" "}<span class="heard">Enter on the {medium} puts one with four corners in the middle.</span>{/if}</span>
-  {/snippet}
+  {#snippet say()}<span class="say" aria-hidden="true">{need?.how}<span class="keys">{need?.key}</span>{need?.end}</span>{/snippet}
   {#if tool && redrawing !== null}
     {@render say()}
     <button type="button" class="cancel" onclick={() => ontool(null)}>Cancel <kbd>Esc</kbd></button>
@@ -92,7 +96,11 @@
   .step { min-width: 32px; padding: 0; font-size: 1.15rem; line-height: 1; }
   .zoom { margin-inline: var(--space-2) var(--space-1); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
   /* The container is the row itself, so its children answer. What gives way first is what the picture shows anyway. */
-  @container mark-tools (max-width: 44rem) { .zoom, .sign { display: none; } .mark-tools:not(.outlining, .waiting) > .say:not(:has(~ .cancel)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
+  @container mark-tools (max-width: 44rem) { .zoom, .sign, .mark-tools:not(.outlining, .waiting) > .say:not(:has(~ .cancel)) { display: none; } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
+  /* With the name of a reading in the row these widths are as narrow. The row must not get higher, or the picture moves. */
+  @container mark-tools (max-width: 64rem) { .mark-tools:has(> :global(.into)) .keys { display: none; } }
+  @container mark-tools (max-width: 58rem) { .mark-tools:has(> :global(.into)) :is(.lead, .zoom, .sign) { display: none; } }
+  @container mark-tools (max-width: 49rem) { .mark-tools:not(.outlining, .waiting):has(> :global(.into)) .say, :is(.outlining, .waiting) > :global(.into) { display: none; } }
   @container mark-tools (max-width: 34rem) {
     .lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .cancel { margin-left: auto; }

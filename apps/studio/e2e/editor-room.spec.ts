@@ -46,6 +46,26 @@ test("the exhibit's pages are in the header of an item, where every page has the
   await expect(page).toHaveURL(/\/notes$/);
 });
 
+test("with a reading in the exhibit, no tool makes the row at the picture higher, in any width", async ({ page }) => {
+  await openLocalArticle(page);
+  await addReading(page, "Families who lived on the quay in winter");
+  const row = page.locator(".mark-tools"), height = () => row.evaluate((el) => el.getBoundingClientRect().height), grew: string[] = [];
+  for (let width = 700; width <= 1560; width += 40) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+    if (await height() > 40) grew.push(`no tool, ${width}`);
+    for (const name of ["Box", "Outline"]) {
+      const tool = row.getByRole("button", { name });
+      await tool.click();
+      await expect(tool).toHaveAttribute("aria-pressed", "true");
+      if (await height() > 40) grew.push(`${name}, ${width}`);
+      await tool.click();
+      await expect(tool).toHaveAttribute("aria-pressed", "false");
+    }
+  }
+  expect(grew).toEqual([]);
+});
+
 /** The picture's part of the window, in percent. */
 const share = async (page: Page) => {
   const window = page.viewportSize()!, picture = (await page.locator(".canvas-plate").boundingBox())!;
