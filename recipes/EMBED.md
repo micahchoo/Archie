@@ -77,7 +77,7 @@ The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has eight 
 `offline`, `show-unlisted` and `whole-page` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
 To disable them, remove the attribute.
-Use `whole-page` for one viewer on a page, and set it before the library opens. Without it, the viewer never changes your page's address or title.
+Use `whole-page` for one viewer on a page, and set it before the library opens. Without it, the viewer never changes your page's address or title. So the browser's Back leaves your page, also from an item: if Back must first go through the exhibit, use an [iframe](#iframe-fallback) with a page that has `whole-page`.
 
 Use `loading="lazy"` for viewers below each other on a long page. Without it, all of them load at once and share the visitor's connection.
 Until the visitor comes near, the viewer shows only an **Open this library** button, which the Tab key and a screen reader can reach.
