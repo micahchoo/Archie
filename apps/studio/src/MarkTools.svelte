@@ -68,7 +68,7 @@
 
 <style>
   .mark-tools {
-    container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
+    user-select: none; container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
     background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-primary);
   }
   .lead { flex: none; margin-right: var(--space-1); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }

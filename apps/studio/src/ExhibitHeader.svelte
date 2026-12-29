@@ -66,7 +66,7 @@
 
 <style>
   /* The title takes the room that the controls leave. When that is less than its basis, the row wraps. */
-  header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-6) 0; border-bottom: 1px solid var(--border-canvas); }
+  header { user-select: none; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-6) 0; border-bottom: 1px solid var(--border-canvas); }
   .back { font-family: var(--font-ui); font-size: var(--text-ui-sm); cursor: pointer; padding: var(--space-2) var(--space-3); background: var(--surface-canvas-raised); color: var(--ink-canvas-secondary); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); white-space: nowrap; transition: color 160ms ease, border-color 160ms ease; }
   .back:hover { color: var(--ink-canvas-primary); border-color: var(--border-canvas-emphasis); }
   .titles { flex: 1 1 24rem; min-width: 0; }

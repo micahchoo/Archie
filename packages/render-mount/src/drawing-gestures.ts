@@ -88,6 +88,8 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
     }
     const second = drag !== null && drag.id !== e.pointerId && !(drag.type === "touch" && e.pointerType === "touch" && drag.by !== "picture");
     if (e.button !== 0 || second) { nobody.add(e.pointerId); e.stopPropagation(); return; }
+    const marked = getSelection();
+    if (marked && !marked.isCollapsed) marked.removeAllRanges(); // or the browser drags the marked text of the page
     if (e.pointerType === "touch" && draws()) {
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.size === 2) { pinching = true; drop(); }

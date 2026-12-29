@@ -275,3 +275,17 @@ test("on a phone, one outline after another", async ({ browser, baseURL }) => {
   await outlinesAre(page, words);
   await page.close();
 });
+
+test("with text of the page selected, a box is drawn all the same", async ({ page }) => {
+  await openLocalArticle(page);
+  await takeBox(page);
+  const [x, y] = await middle(page), selected = () => page.evaluate(() => String(getSelection()));
+  const bar = (await page.locator("header").first().boundingBox())!;
+  await drawBox(page, [bar.x + 5, bar.y + bar.height - 3], [x, y]);
+  expect((await selected()).trim()).toBe(""); // the bars are no text to copy
+  await page.keyboard.press("Control+a");
+  expect(await selected()).not.toBe("");
+  await drawBox(page, [x - 60, y - 60], [x - 10, y - 20]);
+  await expect(cards(page)).toHaveCount(1);
+  expect(await selected()).toBe("");
+});
