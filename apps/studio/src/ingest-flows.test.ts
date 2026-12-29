@@ -5,8 +5,9 @@ import { createIngestFlows } from "./ingest-flows.js";
 import { makeCtx } from "./fake-ingest-context.js";
 import { NotStoredError } from "./library-meta.svelte.js";
 import { createUndoWire } from "./undo-wire.js";
-import { AnnotationSession, asClientId } from "@render/core";
+import { AnnotationSession, MemoryFilesystem, asClientId } from "@render/core";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
+import { stubStore } from "./stub-store.js";
 import { saveAssetFile, saveThumbFile, type ExhibitMeta } from "./store.js";
 import { bakeDisplayMaster, bakeThumbnail, downscaleIfNeeded } from "./bake.js";
 import { count, DRAWN, fixture } from "./location/evidence.js";
@@ -478,20 +479,17 @@ describe("newExhibitsFromCollection — cancellation (PLAN §6)", () => {
 });
 
 describe("an import of exhibits that a closing page stops", () => {
-  // This file runs without a browser's storage. Its entries are its own keys, as in a browser.
-  beforeEach(() => { vi.stubGlobal("localStorage", Object.create({
-    getItem(key: string) { return (this as Record<string, string>)[key] ?? null; },
-    setItem(key: string, value: string) { (this as Record<string, string>)[key] = value; },
-    removeItem(key: string) { delete (this as Record<string, string>)[key]; },
-  })); });
+  let fs: MemoryFilesystem;
+  beforeEach(() => { forgetLibraryForTests(); stubStore(fs = new MemoryFilesystem()); });
   afterEach(() => { vi.unstubAllGlobals(); });
   /** The addresses in the import's own record (stopped-imports.ts), at each moment that an exhibit has just been stored. */
   function recordedAtEachStore(ctx: ReturnType<typeof makeCtx>["ctx"]): string[][] {
     const recorded: string[][] = [], create = ctx.newExhibitInLibrary;
     ctx.newExhibitInLibrary = async (...args) => {
       const slug = await create(...args);
-      const key = Object.keys(localStorage).find((k) => k.startsWith("archie.import."))!;
-      recorded.push(JSON.parse(localStorage.getItem(key)!).slugs);
+      const file = await (await (await fs.root()).getDirectory("archie-demo-project")).getFile("storing.json");
+      const list = JSON.parse(new TextDecoder().decode(await file.readable())) as { import?: { slugs: string[] } }[];
+      recorded.push(list.find((entry) => entry.import)!.import!.slugs);
       return slug;
     };
     return recorded;

@@ -22,7 +22,7 @@
   // Publish (the merged chooser + wizard surface, Archie-1921) is lazy-loaded with the publish flows
   // (ensurePub) — see PublishLazy below.
   import LibraryHome from "./LibraryHome.svelte";
-  import { tellStoppedImports, type Imported } from "./stopped-imports.js";
+  import type { Imported } from "./stopped-imports.js";
   import { rememberImport, stayMessage, undoImport } from "./undo-import.js";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
@@ -643,11 +643,13 @@
     if (!isTauri() && addressed.kind === "library" && savedLastPlace.kind !== "library" && !isTemplate(savedLastPlace.slug)) lastPlace = savedLastPlace;
     try { await applyPlace(isTauri() ? savedLastPlace : addressed, "replace"); }
     finally { started = true; tendStoredLibrary(); }
-    if (writerLock.canWrite) {
-      const stopped = tellStoppedImports(lib.meta.exhibits, (slug, message) => messages.say(slug, { message, ok: false }));
-      if (stopped) rememberImport(lib.meta.exhibits, stopped.slugs);
-      imported = stopped && vs.view !== "library" ? { ...stopped, slugs: [] } : stopped; // no Undo for exhibits that are open to write in
-    }
+    if (writerLock.canWrite) void import("./stopped-imports.js").then(async (m) => {
+      const { exhibits } = lib.meta; // as they were stored
+      const stopped = await m.tellStoppedImports(exhibits, (slug, message) => messages.say(slug, { message, ok: false }));
+      if (!stopped || imported) return;
+      rememberImport(exhibits, stopped.slugs);
+      imported = vs.view !== "library" ? { ...stopped, slugs: [] } : stopped; // no Undo for exhibits that are open to write in
+    }).catch((e: unknown) => console.warn("[store] nobody was told of an import that stopped", e));
     fetchAhead();
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
@@ -1265,7 +1267,7 @@
   // newExhibit (which then opens it) and the collection-import batch (which must NOT open each of N exhibits:
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
-  async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}, before?: (slug: string) => void): Promise<string> {
+  async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}, before?: (slug: string) => unknown): Promise<string> {
     const base = addressOfTitle(title), isTaken = await takenAddresses(base);
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
@@ -1274,7 +1276,7 @@
     while (slug === "sample" || isTaken(slug)) slug = `${base}-${n++}`;
     // No `layout` written (ADR-0016): the leading surface is DERIVED from content by resolveLayout
     // (sections → narrative, >1 object → grid, else single). The field is deprecated; Studio never writes it.
-    before?.(slug);
+    await before?.(slug);
     await lib.addExhibit({ objects: [], ...content, id: `ex-${slug}`, slug, title: title.trim() || "Untitled exhibit" });
     return slug;
   }

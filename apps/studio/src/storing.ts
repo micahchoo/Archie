@@ -3,6 +3,9 @@
 // file that nothing shows and nobody misses. So one small file says which ones come, and the next start removes those that
 // no item got. It removes nothing else: what a person deleted, or put in the folder, is not on the list.
 //
+// It also says which import they are of, and how many are to come: only the page knows that, so the next one could not say
+// that an exhibit is not complete (stopped-imports.ts). In the same file, so it is on the disk before the first of them.
+//
 // Prior art: a join lists its media before it copies them (JOIN_MEDIA_FILE in stopped-join.ts).
 import { isNotFound } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
@@ -18,7 +21,18 @@ import { isInTheMiddle } from "./turns-on-demand.js";
 /** The files of one picture or recording, as its item will name them. */
 export interface Files { source: string; thumbnail?: string | undefined; provenance?: { originalName: string } | undefined }
 interface Coming extends Files { slug: string; id: string }
+export type Import = { total: number } & (
+  /** One exhibit for each folder or manifest. `name`: the folder that the person chose. */
+  | { slugs: string[]; name?: string }
+  /** Items into one exhibit, which had `before` of them. */
+  | { slug: string; before: number });
+interface Running { import: Import }
 const isComing = (v: unknown): v is Coming => ["slug", "id", "source"].every((key) => typeof (v as Record<string, unknown> | null)?.[key] === "string");
+
+const isRunning = (v: unknown): v is Running => {
+  const it = (v as Partial<Running> | null)?.import as { total?: unknown; slugs?: unknown; slug?: unknown } | undefined;
+  return typeof it?.total === "number" && (Array.isArray(it.slugs) || typeof it.slug === "string");
+};
 
 /** Remove the files of `gone` that `meta` and `text` do not name. */
 export async function removeUnnamed(slug: string, id: string, gone: readonly Files[], meta: unknown, text: string): Promise<void> {
@@ -32,12 +46,12 @@ export async function removeUnnamed(slug: string, id: string, gone: readonly Fil
 }
 
 /** Of the open library. `left` is of an earlier page. */
-let list: { library: string | null; left: Promise<Coming[]>; now: Set<Coming> } | null = null;
+let list: { library: string | null; left: Promise<{ files: Coming[]; imports: Running[] }>; now: Set<Coming | Running> } | null = null;
 function listHere() {
   const library = openLibraryId();
   if (list?.library === library) return list;
   const left = residentProjectDir(false).then((project) => project && readRecord<unknown>(project, STORING_FILE), (e: unknown) => { if (isNotFound(e)) return null; throw e; })
-    .then((all) => (Array.isArray(all) ? all.filter(isComing) : [])); // one that is torn was the first one, and no file came after it
+    .then((all) => ({ files: Array.isArray(all) ? all.filter(isComing) : [], imports: Array.isArray(all) ? all.filter(isRunning) : [] })); // one that is torn was the first one, and no file came after it
   left.catch(() => { list = null; });
   return (list = { library, left, now: new Set() });
 }
@@ -46,7 +60,7 @@ function store(): Promise<boolean> {
   if (!mayPersist()) return Promise.resolve(false);
   return waits ??= enqueueSave("storing", "The list of new files", async () => {
     waits = null; // what comes from here on is not in this write
-    const { left, now } = listHere(), all = [...await left, ...now], project = await residentProjectDir();
+    const { left, now } = listHere(), { files, imports } = await left, all = [...imports, ...files, ...now], project = await residentProjectDir();
     if (project) await writeRecord(project, STORING_FILE, all.length > 0 ? all : null);
   }, { told: true });
 }
@@ -60,11 +74,28 @@ export async function willStore(slug: string, id: string, { source, thumbnail, p
   return () => { if (now.delete(coming) && list?.now === now) void store(); };
 }
 
+/** An import begins. Before each exhibit that it makes, `now` stores what it is about by then. Not for one that has ended. */
+export function noteImport(about: Import): { now: (about: Import) => Promise<boolean>; end: () => void } {
+  const { now } = listHere(), running: Running = { import: about };
+  now.add(running);
+  void store();
+  return {
+    now: (is) => { running.import = is; return store(); },
+    end: () => { if (now.delete(running) && list?.now === now) void store(); },
+  };
+}
+/** The imports of an earlier page that did not end, each once. For the tab that may write. */
+export async function takeStoppedImports(): Promise<Import[]> {
+  const { imports } = await listHere().left, taken = imports.splice(0);
+  if (taken.length > 0) void store();
+  return taken.map((it) => it.import);
+}
+
 /** After a start, in the tab that may write: remove what an earlier page stored and no item got. `library` is what is on
  *  the screen, which can be newer than the store. */
 export async function clearStopped(library: () => unknown): Promise<void> {
   if (!mayPersist()) return;
-  const here = listHere(), left = await here.left;
+  const here = listHere(), { files: left } = await here.left;
   if (left.length === 0 || await isInTheMiddle()) return;
   // Another tab can be storing these files now, also after it lost the role. The desktop app has one window.
   const others = await otherTabs();

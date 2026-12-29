@@ -1,45 +1,59 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
-import { importStarts, tellStoppedImports } from "./stopped-imports.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryFilesystem } from "@render/core";
+import { stubStore } from "./stub-store.js";
 
 const exhibits = [{ slug: "box-1", objects: [1, 2] }, { slug: "box-2", objects: [1] }];
 const said: string[] = [];
-const tell = () => tellStoppedImports(exhibits, (slug, message) => said.push(`${slug}: ${message}`));
 const asks = () => !globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-/** What the import has written when its page goes: `end` never runs. */
-function pageGoesIn(start: () => { end: () => void }): void {
-  const run = start(), left = { ...localStorage };
-  run.end();
-  for (const [key, value] of Object.entries(left)) localStorage.setItem(key, value as string);
+let fs: MemoryFilesystem;
+/** A page. The modules are new, as after a reload. The store is what an earlier page left. */
+async function page() {
+  vi.resetModules();
+  stubStore(fs);
+  const { importStarts, tellStoppedImports } = await import("./stopped-imports.js"), { savesEnded } = await import("./save-queue.svelte.js");
+  return { importStarts, ended: savesEnded, tell: () => tellStoppedImports(exhibits, (slug, message) => said.push(`${slug}: ${message}`)) };
 }
 
-beforeEach(() => { localStorage.clear(); said.length = 0; forgetLibraryForTests(); openedLibrary("mine"); });
+beforeEach(() => { localStorage.clear(); said.length = 0; fs = new MemoryFilesystem(); });
 
 describe("an import that a closing page stops", () => {
-  it("makes the browser ask while one runs, and not after the last one", () => {
+  it("makes the browser ask while one runs, and not after the last one", async () => {
+    const p = await page();
     expect(asks()).toBe(false);
-    const a = importStarts({ slugs: [], total: 3 }), b = importStarts({ slug: "box-1", before: 0, total: 9 });
+    const a = p.importStarts({ slugs: [], total: 3 }), b = p.importStarts({ slug: "box-1", before: 0, total: 9 });
     a.end();
     expect(asks()).toBe(true);
-    expect(tell()).toBeNull(); // this page still runs it
+    expect(await p.tell()).toBeNull(); // this page still runs it
     b.end();
     expect(asks()).toBe(false);
+    await p.ended();
+    expect(await (await page()).tell()).toBeNull();
+    expect(said).toEqual([]);
   });
-  it("is told once at the next start, with the exhibits that Undo takes away", () => {
-    pageGoesIn(() => { const run = importStarts({ slugs: [], total: 0, name: "Archive" }); run.now({ slugs: ["box-1", "box-2", "gone"], total: 60, name: "Archive" }); return run; });
-    expect(tell()).toMatchObject({ slugs: ["box-1", "box-2"], message: "The import of “Archive” stopped when the page closed. 2 of 60 exhibits are here, and the last can lack some of its items." });
-    expect(tell()).toBeNull();
+  it("is told once at the next start, with the exhibits that Undo takes away", async () => {
+    const p = await page();
+    await p.importStarts({ slugs: [], total: 0, name: "Archive" }).now({ slugs: ["box-1", "box-2", "gone"], total: 60, name: "Archive" });
+    const next = await page();
+    expect(await next.tell()).toMatchObject({ slugs: ["box-1", "box-2"], message: "The import of “Archive” stopped when the page closed. 2 of 60 exhibits are here, and the last can lack some of its items." });
+    expect(await next.tell()).toBeNull();
+    await next.ended();
+    expect(await (await page()).tell()).toBeNull();
   });
-  it("into one exhibit is told there, and counts what came and not what was there", () => {
-    pageGoesIn(() => importStarts({ slug: "box-1", before: 1, total: 380 }));
-    pageGoesIn(() => importStarts({ slug: "box-2", before: 0, total: 1 })); // all of it came
-    expect(tell()).toBeNull();
+  it("into one exhibit is told there, and counts what came and not what was there", async () => {
+    const p = await page();
+    p.importStarts({ slug: "box-1", before: 1, total: 380 });
+    p.importStarts({ slug: "box-2", before: 0, total: 1 }); // all of it came
+    await p.ended();
+    expect(await (await page()).tell()).toBeNull();
     expect(said).toEqual(["box-1: An import stopped when the page closed. 1 of 380 items is here."]);
   });
-  it("of another library is not told", () => {
-    pageGoesIn(() => importStarts({ slugs: ["box-1"], total: 3 }));
-    openedLibrary("another");
-    expect(tell()).toBeNull();
+  it("is known although the browser lost all that localStorage had: it writes that to the disk late", async () => {
+    const p = await page();
+    p.importStarts({ slug: "box-1", before: 0, total: 55 });
+    await p.ended();
+    localStorage.clear();
+    await (await page()).tell();
+    expect(said).toEqual(["box-1: An import stopped when the page closed. 2 of 55 items are here."]);
   });
 });
