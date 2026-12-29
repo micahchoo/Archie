@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   serializePlace, parsePlace, resolvePlace, librarySnapshot,
-  LIBRARY, type Place, wordsForPlace,
+  LIBRARY, type Place, followAddress, wordsForPlace,
 } from "./place.js";
 
 const overview = (slug: string): Place => ({ kind: "overview", slug });
@@ -126,4 +126,32 @@ it("says a place in words, and nothing for one that is gone", () => {
   expect(wordsForPlace(overview("harvest"), exhibits)).toBe("Harvest, Items");
   expect(wordsForPlace(editor("harvest", "o1"), exhibits)).toBe("Harvest, Barn");
   for (const gone of [LIBRARY, overview("gone"), editor("harvest", "o9")]) expect(wordsForPlace(gone, exhibits)).toBeNull();
+});
+
+describe("following the address at the end of a move", () => {
+  const lib = librarySnapshot([{ slug: "voynich", objects: [{ id: "o1" }], sections: [{ id: "s1" }] }]);
+  /** As applyPlace in App.svelte. `takes`: does the browser take the corrected address? */
+  async function follow(first: string, { takes = true, goes = [] as string[], fails = false } = {}) {
+    let hash = first, shown: string | null = null, rounds = 0;
+    const done = followAddress(() => hash, async (place) => {
+      if (++rounds > 20) throw new Error("it does not end");
+      shown = serializePlace(resolvePlace(place, lib).place);
+      if (takes) hash = shown;
+      await Promise.resolve();
+      if (fails) throw new Error("the exhibit did not load");
+      hash = goes.shift() ?? hash;
+    }, () => shown);
+    return { ended: await done.then(() => true, (e: Error) => e.message), rounds, shown };
+  }
+  const ODD = ["", "#", "#/", "#/gone", "#/gone/o/x", "#/voynich", "#/voynich/", "#//voynich//o//o1/", "#/voynich/o/gone", "#/voynich/o/o1/more", "#/voynich/o", "#/voynich/s/gone", "#/voynich/a/n1", "#/voynich/unknown", "#/%E0%A4%A", "#/voynich?x=1", "#/v%6Fynich"];
+
+  it("reads an address once, whatever is wrong with it, also when the browser refuses the corrected one", async () => {
+    for (const takes of [true, false]) for (const address of ODD) expect(await follow(address, { takes }), `${address} ${takes}`).toMatchObject({ ended: true, rounds: 1 });
+  });
+  it("reads it again for each time that somebody goes elsewhere, and ends on the last page", async () => {
+    for (const takes of [true, false]) expect(await follow("#/gone", { takes, goes: ["#/voynich/about", "#/voynich/o/gone", "#/voynich/notes"] })).toEqual({ ended: true, rounds: 4, shown: "#/voynich/notes" });
+  });
+  it("ends when a page cannot be shown", async () => {
+    expect(await follow("#/voynich", { fails: true })).toMatchObject({ ended: "the exhibit did not load", rounds: 1 });
+  });
 });
