@@ -1,5 +1,5 @@
 import { defineConfig } from "astro/config";
-import svelte from "@astrojs/svelte";
+import svelte, { vitePreprocess } from "@astrojs/svelte";
 import { UNUSED_BY_READER, smallerOpenSeadragon } from "./openseadragon-parts.mjs";
 
 // Viewer = Astro + Svelte islands (ADR-0002 / Q-2). Static output -> GitHub Pages.
@@ -44,10 +44,18 @@ function fileOf(id, build) {
 }
 const file = (name, priority) => ({ name: (id, build) => (fileOf(id, build) === name ? name : null), priority });
 
+/** The style of a lazy component is text inside its script (`injected`, below), where no minifier takes the comments out. The embed
+ *  minifies its styles for the same reason (`shadowCss` in packages/archie-viewer/build.mjs). */
+const styleWithoutComments = {
+  name: "archie:style-without-comments",
+  style: ({ content }) => ({ code: content.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\/\*[^]*?\*\//g, (_, text = "") => text) }),
+};
+
 export default defineConfig({
   output: "static",
   base,
   integrations: [svelte({
+    preprocess: [vitePreprocess(), styleWithoutComments],
     // Astro follows dynamic imports while collecting page CSS, which otherwise makes the gallery
     // fetch every reader/exhibit stylesheet up front. Lazy components inject their scoped styles
     // when their JavaScript chunk mounts; what the page shows before that stays in external CSS.
