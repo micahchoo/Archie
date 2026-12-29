@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import type { JoinPlan } from "./library-join.js";
-import { joinLines, joinedMessage, overMessage } from "./join-question.js";
+import { choicesOf, joinLines, joinedMessage, overMessage } from "./join-question.js";
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
   changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-  review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], turned: [], waits: [], ...more,
+  review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [], ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));
@@ -21,6 +21,27 @@ it("names items that somebody can have removed on purpose: a few in the line, ma
 it("lists each detail that it fills, also of the library", () => {
   const filled = [{ title: "Choir", item: "1", exhibit: "a", fields: ["description", "credit"] }, { title: "Mill", fields: ["license"] }];
   expect(lines({ filled })).toEqual([{ text: "3 empty details are filled in.", list: ["“Choir”: description, credit", "The library: license"] }]);
+});
+const differing = (field: string, mine: string, theirs: string) => ({ title: "Choir", item: "1", exhibit: "a", key: field, field, mine, theirs });
+it("says how many details are not the same, and counts those that were taken", () => {
+  expect(lines({ differs: [differing("title", "A", "B")] })).toEqual([{ text: "1 detail is not the same in the two libraries. Yours stays, unless you take the other one below." }]);
+  expect(lines({ differs: [differing("title", "A", "B"), differing("credit", "A", "B")] })[0]!.text).toBe("2 details are not the same in the two libraries. Yours stay, unless you take the other ones below.");
+  expect(joinedMessage(plan({ taken: [{ title: "Choir", item: "1", fields: ["title", "credit"] }] }), "bo", String)).toBe("Added “bo”: 2 of its details in place of yours.");
+});
+it("shows the two values of a detail as a person reads them", () => {
+  const shown = (field: string, mine: string, theirs: string) => { const { of, mine: a, theirs: b } = choicesOf([differing(field, mine, theirs)])[0]!; return [of, a, b]; };
+  expect(shown("license", "http://creativecommons.org/licenses/by/4.0/", "https://my.example/terms")).toEqual(["“Choir”: license", "CC BY 4.0", "https://my.example/terms"]);
+  expect(shown("description", "**Old** [mill](archie:a/#/o/1)", "New mill")).toEqual(["“Choir”: description", "Old mill", "New mill"]);
+  // Without the marks these would look the same.
+  expect(shown("description", "**Old** mill", "Old mill")).toEqual(["“Choir”: description", "**Old** mill", "Old mill"]);
+  expect(choicesOf([{ title: "Mill", key: "k", field: "title", mine: "Mill", theirs: "Big mill" }])[0]!.of).toBe("The library: title");
+});
+it("a long text is shown from where the two begin to differ", () => {
+  const start = "word ".repeat(100), [choice] = choicesOf([differing("description", `${start}ends here.`, `${start}stops there.`)]);
+  expect(choice!.short!.mine).toMatch(/^…(word )+ends here\.$/);
+  expect(choice!.short!.theirs).toMatch(/^…(word )+stops there\.$/);
+  expect(choice!.mine).toBe(`${start}ends here.`);
+  expect(choicesOf([differing("title", "A", "B")])[0]!.short).toBeUndefined();
 });
 it("says what waits, what does not come, and why", () => {
   expect(lines({ review: { notes: 2, sections: 1, in: ["maps"] } })[0]!.text).toBe("You both changed 2 notes and 1 section. They wait in Review, in the exhibit “MAPS”, where you choose.");

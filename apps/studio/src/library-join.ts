@@ -25,12 +25,16 @@ export interface JoinOptions {
   you: ClientId;
   /** Is nothing else stored at this address? */
   isFree?: (slug: string) => boolean;
+  /** The details that come from there in place of one's own: the keys of `differs`. */
+  take?: ReadonlySet<string>;
 }
 
 /** An item, or an exhibit when `item` is not given, or the library when both are not. */
 export interface Thing { title: string; exhibit?: string; item?: string }
 /** A section, or a note on an item: then `note` is what it says. */
 export type Part = Thing & ({ section: true } | { note: string });
+/** A detail that both have, with something else in it. One's own stays, unless its `key` is in `take`. */
+export type Difference = Thing & { key: string; field: string; mine: string; theirs: string };
 export interface JoinPlan {
   /** False = everything of "there" is here already. */
   changes: boolean;
@@ -57,8 +61,9 @@ export interface JoinPlan {
   /** Items that come without their picture or recording: the other library has it not. `previewJoin` looks for them. */
   lacks: Thing[];
   filled: (Thing & { fields: string[] })[];
-  /** Both have something else there. One's own stays. */
-  differs: (Thing & { fields: string[] })[];
+  differs: Difference[];
+  /** The details that came in place of one's own. */
+  taken: (Thing & { fields: string[] })[];
   /** Items that this join hides from visitors. */
   hidden: Thing[];
   /** Items whose picture is turned another way there. The one here stays as it is. Rule 11. */
@@ -138,12 +143,20 @@ function withNoteIds({ meta, logs, sections }: JoinSide, ids: ReadonlyMap<Logica
 type Details = RightsFields & { label?: string; title?: string; summary?: string };
 const NAMES = { label: "title", title: "title", summary: "description", rights: "license" } as const;
 
-/** One's own details, with the other's where they are empty. Rule 8. */
-function joinDetails<T extends Details>(own: T, other: Details): { next: T; filled: string[]; differs: string[] } {
-  const next: Details = { ...own }, filled: string[] = [], differs: string[] = [];
-  const take = (name: string, mine: unknown, theirs: unknown, fill: () => void) => {
+type Changes = { filled: string[]; taken: string[]; differs: Pick<Difference, "key" | "field" | "mine" | "theirs">[] };
+/** The key of a detail. An item keeps its id, and an exhibit here its address, from the question to the join. */
+const keyOf = (t: Pick<Thing, "exhibit" | "item">, detail: string) => JSON.stringify([t.exhibit, t.item, detail]);
+
+/** One's own details, with the other's where they are empty and where the person takes them. Rule 8. */
+function joinDetails<T extends Details>(own: T, other: Details, of: Pick<Thing, "exhibit" | "item">, chosen: ReadonlySet<string>): { next: T } & Changes {
+  const next: Details = { ...own }, filled: string[] = [], taken: string[] = [], differs: Changes["differs"] = [];
+  const text = (v: unknown) => (Array.isArray(v) ? v.join("; ") : String(v));
+  const take = (field: string, mine: unknown, theirs: unknown, fill: () => void, detail = field) => {
     if (blank(theirs) || same(mine, theirs)) return;
-    if (blank(mine)) { fill(); filled.push(name); } else differs.push(name);
+    const key = keyOf(of, detail);
+    if (blank(mine)) { fill(); filled.push(field); }
+    else if (chosen.has(key)) { fill(); taken.push(field); }
+    else differs.push({ key, field, mine: text(mine), theirs: text(theirs) });
   };
   for (const f of Object.keys(NAMES) as (keyof typeof NAMES)[]) take(NAMES[f], own[f], other[f], () => { next[f] = other[f]!; });
   take("credit", own.requiredStatement?.value, other.requiredStatement?.value, () => { next.requiredStatement = other.requiredStatement!; });
@@ -153,10 +166,11 @@ function joinDetails<T extends Details>(own: T, other: Details): { next: T; fill
     const mine = valuesOf(own, field), theirs = valuesOf(other, field);
     if (theirs.length === 0) continue;
     take(dctermsLabel(field) ?? field, mine.length > 0 ? mine.map((m) => m.value) : "", theirs.map((m) => m.value), () => {
-      next.metadata = [...(next.metadata ?? []).filter((m) => fieldOf(m) !== field), ...theirs];
-    });
+      const all = next.metadata ?? [], at = all.findIndex((m) => fieldOf(m) === field), rest = all.filter((m) => fieldOf(m) !== field);
+      next.metadata = at < 0 ? [...rest, ...theirs] : [...rest.slice(0, at), ...theirs, ...rest.slice(at)];
+    }, `metadata ${field}`);
   }
-  return { next: filled.length > 0 ? next as T : own, filled, differs };
+  return { next: filled.length + taken.length > 0 ? next as T : own, filled, taken, differs };
 }
 
 /** Every text in `value` with its links at the new addresses. */
@@ -169,10 +183,10 @@ function relinked<T>(value: T, change: (md: string) => string): T {
 // --- the plan -----------------------------------------------------------------------------------------------------
 
 export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions): JoinPlan {
-  const { base, you, isFree = () => true } = options;
+  const { base, you, isFree = () => true, take = new Set<string>() } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-    review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], hidden: [], turned: [], waits: [],
+    review: { notes: 0, sections: 0, in: [] }, sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [],
   };
   const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
   const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
@@ -223,9 +237,10 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   };
 
   // The items, with their marks and their details. Rules 2, 8 and 10.
-  const tell = (thing: Thing, { filled, differs }: { filled: string[]; differs: string[] }) => {
+  const tell = (thing: Thing, { filled, taken, differs }: Changes) => {
     if (filled.length > 0) plan.filled.push({ ...thing, fields: filled });
-    if (differs.length > 0) plan.differs.push({ ...thing, fields: differs });
+    if (taken.length > 0) plan.taken.push({ ...thing, fields: taken });
+    plan.differs.push(...differs.map((d) => ({ ...thing, ...d })));
   };
   const exhibits = new Map(here.meta.exhibits.map((e) => [e.slug, e]));
   const patched = new Map<string, Map<string, WorkingObjectMeta>>();
@@ -237,25 +252,25 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   for (const t of theirs) for (const o of t.objects) {
     const at = itemHere.get(o.id);
     if (!at) continue;
-    const thing = { title: at.item.label || o.label, exhibit: at.slug, item: o.id }, details = joinDetails(at.item, relink(o));
+    const thing = { title: at.item.label || o.label, exhibit: at.slug, item: o.id }, details = joinDetails(at.item, relink(o), thing, take);
     tell(thing, details);
     if (quartersOf(o.id) !== 0) plan.turned.push(thing);
     const hides = o.hidden && !at.item.hidden;
     if (hides) plan.hidden.push(thing);
-    if (hides || details.filled.length > 0) patched.set(at.slug, (patched.get(at.slug) ?? new Map()).set(o.id, hides ? { ...details.next, hidden: true } : details.next));
+    if (hides || details.next !== at.item) patched.set(at.slug, (patched.get(at.slug) ?? new Map()).set(o.id, hides ? { ...details.next, hidden: true } : details.next));
   }
   for (const [slug, items] of patched) { const e = exhibits.get(slug)!; exhibits.set(slug, { ...e, objects: e.objects.map((o) => items.get(o.id) ?? o) }); }
   for (const t of theirs) {
     const partner = isPartner.get(t.slug);
     if (!partner) continue;
     let e = exhibits.get(partner.slug)!;
-    const details = joinDetails(e, relink({ title: t.title, summary: t.summary, rights: t.rights, requiredStatement: t.requiredStatement, metadata: t.metadata } as Details));
-    const came = newcomers(t, partner.slug), { list, other } = joinReadings(e.readings ?? [], relink(t.readings ?? []));
-    tell({ title: e.title, exhibit: e.slug }, { ...details, differs: [...details.differs, ...other.map((name) => `reading “${name}”`)] });
+    const details = joinDetails(e, relink({ title: t.title, summary: t.summary, rights: t.rights, requiredStatement: t.requiredStatement, metadata: t.metadata } as Details), { exhibit: e.slug }, take);
+    const came = newcomers(t, partner.slug), readings = joinReadings(e.readings ?? [], relink(t.readings ?? []), e.slug, take);
+    tell({ title: e.title, exhibit: e.slug }, { ...details, taken: [...details.taken, ...readings.taken], differs: [...details.differs, ...readings.differs] });
     plan.items.push(...came.map((o) => ({ title: o.label, exhibit: e.slug, item: o.id })));
     e = details.next;
     if (came.length > 0) e = { ...e, objects: [...e.objects, ...came] };
-    if (list.length > (e.readings?.length ?? 0)) e = { ...e, readings: list };
+    if (readings.taken.length > 0 || readings.list.length > (e.readings?.length ?? 0)) e = { ...e, readings: readings.list };
     if (t.unlisted && !e.unlisted) { // a join makes nothing public
       e = { ...e, unlisted: true };
       plan.unlisted.push({ title: e.title, exhibit: e.slug });
@@ -267,7 +282,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     if (objects.length < from.objects.length) delete linked.cover; // it can be the picture of an item that is in another exhibit here
     exhibits.set(to, { ...linked, slug: to, id: `ex-${to}`, objects });
   }
-  const library = joinDetails(here.meta, relink({ title: there.meta.title === UNNAMED_LIBRARY ? undefined : there.meta.title, summary: there.meta.summary, rights: there.meta.rights, requiredStatement: there.meta.requiredStatement, metadata: there.meta.metadata } as Details));
+  const library = joinDetails(here.meta, relink({ title: there.meta.title === UNNAMED_LIBRARY ? undefined : there.meta.title, summary: there.meta.summary, rights: there.meta.rights, requiredStatement: there.meta.requiredStatement, metadata: there.meta.metadata } as Details), {}, take);
   tell({ title: here.meta.title ?? "" }, library);
 
   // The notes. Rules 4 to 6, 9 and 11.
@@ -396,7 +411,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     exhibits.set(slug, { ...now, sections, sectionsFrom: headsNow(next), ...(latest(incoming) > (now.changedAt ?? "") ? { changedAt: latest(incoming) } : {}) });
   }
 
-  plan.changes ||= plan.exhibits.length + plan.items.length + plan.filled.length + plan.hidden.length > 0 || here.meta.exhibits.some((e) => exhibits.get(e.slug) !== e);
+  plan.changes ||= plan.exhibits.length + plan.items.length + plan.filled.length + plan.taken.length + plan.hidden.length > 0 || here.meta.exhibits.some((e) => exhibits.get(e.slug) !== e);
   if (!plan.changes) return plan;
   plan.joined = {
     meta: { ...library.next, exhibits: [...exhibits.values()] },
@@ -411,15 +426,20 @@ function matching(list: readonly Reading[], there: Reading, sameExhibit: boolean
   const name = (r: Reading) => r.name.trim().toLowerCase(), byId = list.find((r) => r.id === there.id);
   return byId && (sameExhibit || name(byId) === name(there)) ? byId : list.find((r) => name(r) === name(there));
 }
-/** One's own readings, then those that only the other has. `other`: those that both have, with other words. */
-function joinReadings(own: readonly Reading[], theirs: readonly Reading[]): { list: Reading[]; other: string[] } {
-  const list = [...own], other: string[] = [];
+/** One's own readings, then those that only the other has. One that both have is a detail of the exhibit. Rule 8. */
+function joinReadings(own: readonly Reading[], theirs: readonly Reading[], exhibit: string, chosen: ReadonlySet<string>): { list: Reading[] } & Pick<Changes, "taken" | "differs"> {
+  const list = [...own], taken: string[] = [], differs: Changes["differs"] = [];
+  const says = (r: Reading) => [r.name, r.description ?? "", r.prose ?? "", r.colour ?? ""], text = (r: Reading) => says(r).filter((s) => !blank(s)).join("; ");
   for (const r of theirs) {
     const found = matching(own, r, true);
-    if (!found) list.push(r);
-    else if (!same([found.name, found.description ?? "", found.prose ?? "", found.colour ?? ""], [r.name, r.description ?? "", r.prose ?? "", r.colour ?? ""])) other.push(found.name);
+    if (!found) { list.push(r); continue; }
+    if (same(says(found), says(r))) continue;
+    const key = keyOf({ exhibit }, `reading ${found.id}`), field = `reading “${found.name}”`;
+    if (!chosen.has(key)) { differs.push({ key, field, mine: text(found), theirs: text(r) }); continue; }
+    list[list.indexOf(found)] = { ...r, id: found.id }; // notes here have that id
+    taken.push(field);
   }
-  return { list, other };
+  return { list, taken, differs };
 }
 
 /** The versions of one section, or of one note. Without a version that both have, what they say is compared. */

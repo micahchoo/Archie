@@ -69,7 +69,14 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
 8. **Details: one's own stay, and an empty field takes the colleague's.** This is for title, description, credit, date and
    tags of items, exhibits and the library. A field that somebody emptied on purpose can hold something private. So the
    question counts what it fills, and a closed list names each field of each item. The line after the join counts them
-   too, and one Undo takes all back. The question also says how many items have other details.
+   too, and one Undo takes all back.
+   **Where both have something else, one's own is the default, and the person can take the colleague's** (2026-12-29).
+   Details have no date, so Archie cannot know who changed what, but the person can: a spreadsheet of corrected titles is
+   work that must be able to come. The question shows both values beside each other for each such detail, also for a reading that
+   both have. One's own is chosen at first. The person takes the other value for one detail, for each of one kind, or for
+   all, in one act. This is a part of the question before the join, so there is one act and one Undo. A taken detail counts
+   as a change: when nothing else comes, the join is offered only when something is taken. `planJoin` gets the keys of the
+   taken details and stays pure. A list of more than 25 is closed at first, and "Take all" is above it.
 9. **A reading comes along by the rule of ADR-0031.** The same name is the same reading.
 10. **A join makes nothing public.** An item that one side hides from visitors is hidden after the join, and an item that
     comes keeps its mark. An exhibit that one side took out of the gallery stays out. The question counts the items.
@@ -127,6 +134,9 @@ Only the addresses can differ, because each keeps its own.
 - `spine/MERGE-CONTRACT.md` C7 to C12: the union by `rev`, and one person who chooses between two versions.
 - `section-versions.ts` and `review-cases.ts`: the choice for a section, with its Undo, and "Keep both".
 - `session/session.ts` uses `restoreRecord` (`spine/log.ts`) to bring back a deleted note as a new version.
+- `git checkout --ours` and `--theirs` take one side for the paths that a person names, one or all. OpenRefine
+  ("Reconciling" in its manual) puts a choice in each cell, and one act matches all cells that a filter shows. The Review window
+  (`MergeReview.svelte`) puts two versions beside each other. This is the choice in rule 8.
 - Tropy, `src/models/item.js:311-315`, joins items in one database: a field that the first item lacks comes from the others,
   and one that it has stays. This is rule 8. Lines 318-324 keep the photos of all of them. Tropy joins items that a person
   selects. It does not match two libraries, so rules 1 to 3 have no precedent there.
@@ -135,6 +145,8 @@ Only the addresses can differ, because each keeps its own.
 
 - **Match exhibits by address.** A renamed exhibit would come twice, and two strangers called `letters` would become one.
 - **The newest details win.** Details have no date of their own, and clocks differ (ADR-0003).
-- **Ask for each item with other details.** A list of 400 questions is not read. A history for details can come later.
+- **Ask for each item with other details.** A list of 400 questions is not read. So rule 8 asks nothing: without an answer
+  one's own stays. A history for details can come later.
+- **A choice after the join, as in Review.** It needs a place for the other values until then, and a second Undo.
 - **A removed item is removed on both sides.** The file does not say that it was removed. It is only not there.
 - **Join two different exhibits into one, or join while both work.** These are other acts.
