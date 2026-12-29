@@ -2,7 +2,7 @@
 // cannot know: a copy without a history, two versions that say the same, and a note whose item stays.
 //
 // The versions that a join itself makes get an id from their parents, and not a random one (chance-from.ts).
-import { asRevId, headsOf, mergeLogs, mintRevId, restoreRecord, type AnnotationRecord, type RevId, type SectionRecord } from "@render/core";
+import { asRevId, headsOf, mergeLogs, mintRevId, restoreRecord, withoutPixelUnit, type AnnotationRecord, type RevId, type SectionRecord } from "@render/core";
 import { chanceFrom } from "./chance-from.js";
 
 type Version = AnnotationRecord | SectionRecord;
@@ -27,7 +27,7 @@ const listed = (v: unknown) => (v === undefined || Array.isArray(v) ? v : [v]);
 export function saying(version: Version): string {
   if (version.deleted) return "deleted";
   const { logicalId: _i, rev: _r, version: _v, parent: _p, mergeParents: _m, modifiedAt: _t, lastEditor: _e, deleted: _d, ...says } = version as AnnotationRecord;
-  return JSON.stringify(canonical({ ...says, ...("target" in says ? { body: listed(says.body), motivation: listed(says.motivation), wholeObject: says.wholeObject || undefined } : {}) }));
+  return JSON.stringify(canonical({ ...says, ...("target" in says ? { target: withoutPixelUnit(says.target), body: listed(says.body), motivation: listed(says.motivation), wholeObject: says.wholeObject || undefined } : {}) }));
 }
 
 /** An id that depends only on `parents` and on the act. In time it is beside the latest of them. */

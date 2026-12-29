@@ -18,7 +18,7 @@ async function withNotesOnOnePlace(page: Page): Promise<void> {
     const layers: Layer[] = manifest.items.find((c: { id: string }) => c.id.endsWith("/canvas/o3")).annotations;
     const layer = (name: string) => layers.find((l) => l.id.endsWith(`/${name}.json`))!.items;
     const model = layer("annotations-studio").find((n) => JSON.stringify(n).includes("Drag plates"))!;
-    const place = /pixel:([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(model.target.selector.value)!.slice(1).map(Number);
+    const place = /xywh=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(model.target.selector.value)!.slice(1).map(Number);
     const add = (last: string, text: string, reading: string | null, xywh: number[]) => {
       layer(reading ? `annotations-${reading}` : "annotations").push({
         ...model, ...{ "archie:reading": reading ?? undefined },

@@ -321,7 +321,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const fs = await publishedFolder(flows);
     const files = await collectFiles(await fs.root());
     expect(publishedSelectors(files, "o1")).toEqual([
-      "xywh=pixel:480,320,240,160",
+      "xywh=480,320,240,160",
       `<svg><polygon points="480,320 720,320 600,640" /></svg>`,
     ].sort());
     // The manifest's canvas dimensions and the selectors now describe the SAME image — the internal
@@ -351,7 +351,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const [failed, good] = items.map((c) => [c.width, c.height, c.items[0]!.items[0]!.body.format]);
     expect(failed).toEqual([6000, 4000, "image/tiff"]);
     expect(good).toEqual([1200, 900, "image/webp"]);
-    expect(publishedSelectors(files, "o1")).toEqual(["xywh=pixel:1200,800,600,400", `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`].sort());
+    expect(publishedSelectors(files, "o1")).toEqual(["xywh=1200,800,600,400", `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`].sort());
     expect(JSON.parse(textAt(files, "exhibits.json")).exhibits[0].cover).toBe(`${SLUG}/assets-thumb/o1.tif`);
   });
 
@@ -378,7 +378,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     const flows = createPublishFlows(annotatedDeps());
     flows.setTier("web");
     const fs = await publishedFolder(flows);
-    expect(publishedSelectors(await collectFiles(await fs.root()), "o2")).toEqual(["xywh=pixel:100,100,50,50"]);
+    expect(publishedSelectors(await collectFiles(await fs.root()), "o2")).toEqual(["xywh=100,100,50,50"]);
   });
 
   it("an ARCHIVAL publish ships the authored coordinates unchanged — the tier is what decides", async () => {
@@ -386,7 +386,7 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     flows.setTier("archival");
     const fs = await publishedFolder(flows);
     expect(publishedSelectors(await collectFiles(await fs.root()), "o1")).toEqual([
-      "xywh=pixel:1200,800,600,400",
+      "xywh=1200,800,600,400",
       `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`,
     ].sort());
   });
@@ -403,8 +403,8 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
       return (page.items ?? []).map((a) => a.target.selector?.value ?? "");
     });
     expect(values.sort()).toEqual([
-      "xywh=pixel:100,100,50,50",
-      "xywh=pixel:480,320,240,160",
+      "xywh=100,100,50,50",
+      "xywh=480,320,240,160",
       `<svg><polygon points="480,320 720,320 600,640" /></svg>`,
     ].sort());
   });

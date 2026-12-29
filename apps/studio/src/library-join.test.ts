@@ -395,3 +395,23 @@ it("a real file of this library brings nothing, and one of a colleague only thei
   expect(plan.joined.meta.exhibits.map((e) => [e.slug, e.sections])).toEqual([["a", [{ id: "s-1", title: "Named", objectId: "1", prose }]], ["b", undefined], ["c", undefined]]);
   expect(plan).toMatchObject({ review: { notes: 0, sections: 0 }, filled: [], notes: { changed: 1 } });
 });
+
+it("a public copy and the library that it came from say the same, though the copy writes a box without its unit", async () => {
+  const n = add([], "a", "1", "one"), both = add(edit(n.log, n.id, "one, corrected", ada), "a", "1", "two"), here = side([exhibit("a", [item("1")])], { a: both.log });
+  /** With `history` false, a copy that lost its history files: each note has a new version id. */
+  const copy = async (history: boolean): Promise<JoinSide> => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, workingToLibrary(here.meta), () => both.log, { baseUrl: "https://ada.example/lib/", presentOnly: true, getAsset: async () => new Blob(["x"]) });
+    if (!history) await (await (await fs.root()).getDirectory("a")).remove("annotations");
+    const { library, logs } = await loadLibrary(fs);
+    return { meta: libraryToWorking(library), logs: { a: readdressLog(logs.a!, [], BASE, () => undefined).map((v) => ({ ...v, target: { ...(v.target as object), source: `${BASE}a/canvas/1` } as typeof v.target })) }, sections: {} };
+  };
+  const heads = projectHeads(both.log).map((v) => v.rev), site = await copy(true);
+  expect(site.logs.a!.map((v) => [v.rev, (v.target as { selector: { value: string } }).selector.value])).toEqual(heads.map((rev) => [rev, "xywh=1,2,30,40"]));
+  for (const [mine, theirs] of [[here, site], [site, here], [here, await copy(false)], [await copy(false), here]] as const) {
+    const plan = join(mine, theirs);
+    expect(plan).toMatchObject({ notes: { came: 0, changed: 0, back: 0 }, review: { notes: 0, sections: 0 }, gone: [], changed: [], differs: [] });
+    expect(said(plan.joined.logs.a)).toEqual(["one, corrected", "two"]);
+  }
+  expect(join(here, site).changes).toBe(false);
+});

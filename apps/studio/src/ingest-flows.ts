@@ -10,9 +10,9 @@ import { isTauri } from "@render/core/is-tauri";
 import {
   AnnotationSession, toWorkingAddresses, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
   mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
-  readExifCaptureDate, mapLimit, writeStructure,
+  readExifCaptureDate, mapLimit, writeStructure, withoutPixelUnit,
   type Filesystem, type FsDirectory,
-  type ClientId, type XyzTileSource, type W3CTextualBody,
+  type ClientId, type XyzTileSource, type W3CTarget, type W3CTextualBody,
   type WorkingObjectMeta as ObjectMeta,
   NotAnArchieLibraryError,
 } from "@render/core";
@@ -1392,7 +1392,7 @@ export function createIngestFlows(ctx: IngestContext) {
     try { json = JSON.parse(await file.text()); }
     catch { ctx.setImportNote(`Couldn't read “${file.name}” — it isn't a valid notes file.`, "problem"); return; }
     const plan = planWadmImport(json, { objects: ctx.objects() });
-    const keyFor = (target: unknown, body: unknown) => `${JSON.stringify(target)}|${JSON.stringify(body)}`;
+    const keyFor = (target: W3CTarget, body: unknown) => `${JSON.stringify(withoutPixelUnit(target))}|${JSON.stringify(body)}`; // a public copy names no unit
     const existing = new Set(versionsHere(session).map((e) => keyFor(e.target, e.body ?? [])));
     const targetOf = (n: (typeof plan.notes)[number]) => ({ type: "SpecificResource" as const, source: ctx.canvasIdOf(n.objectId), selector: n.selector });
     if (!(await mayStandWhereTheySay(plan.notes.filter((n) => !existing.has(keyFor(targetOf(n), n.body)))))) return ctx.setImportNote(NONE_ADDED);
