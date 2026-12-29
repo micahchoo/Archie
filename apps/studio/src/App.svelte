@@ -95,6 +95,7 @@
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
   import { createExhibitLine, createUndoLine, undone, type Act } from "./undo-line.svelte.js";
+  import { libraryItemDetails } from "./library-items.js";
   import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
@@ -1699,6 +1700,12 @@
       show: (slugs) => focusOn(vs.view === "library" ? slugs.map((s) => `[data-exhibit="${CSS.escape(s)}"]`).join() : "[data-own-details]"),
     };
   }
+  const allItems = libraryItemDetails({
+    exhibits: () => lib.meta.exhibits.filter((e) => !isTemplate(e.slug)),
+    patchObjects: lib.patchObjects,
+    offer: libraryActs.offer,
+    show: (keys) => focusOn(keys.map((key) => { const at = key.indexOf("/"); return `.tile[data-exhibit="${CSS.escape(key.slice(0, at))}"][data-object="${CSS.escape(key.slice(at + 1))}"]`; }).join()),
+  });
   const libraryDetails: DetailsOf = {
     now: () => new Map([["", lib.meta]]),
     put: (patches) => { for (const patch of patches.values()) lib.patchLibrary(patch); },
@@ -2492,6 +2499,7 @@
     ontitle={(title) => editLibrary({ title })}
     onsummary={(summary) => editLibrary({ summary })}
     onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
+    onlibrarydetails={(patches, said) => details.many(allItems, patches, said)}
     ondelete={(slugs) => (deletingSlugs = slugs)}
     loadnotes={(slugs) => loadLogs(false, slugs)}
     undoNote={libraryActs.message ? libraryUndo : undefined}
