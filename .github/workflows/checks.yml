@@ -16,10 +16,10 @@ concurrency:
 env:
   # The Studio browser specs that e2e-viewer runs, by file name. e2e-studio leaves out exactly these, so
   # every spec runs once. See END-TO-END SUITES below.
-  STUDIO_SPECS_IN_VIEWER_JOB: 'loop\.spec|user-stories-|first-author-walk|undo-[a-z-]+\.spec|typed-text-crash'
+  STUDIO_SPECS_IN_VIEWER_JOB: 'loop\.spec|user-stories-narrative|typed-text-crash'
 
 jobs:
-  # FOUR JOBS, NOT ONE PER CHECK. The account runs 20 jobs at a time, shared with other repositories. With
+  # SIX JOBS, NOT ONE PER CHECK. The account runs 20 jobs at a time, shared with other repositories. With
   # 12 jobs a run often waited longer for its last runner than its longest job took, and each small job
   # spent 12-17 s on checkout and install before its few seconds of work.
   #
@@ -243,7 +243,7 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node recipes/smoke.mjs
 
-  # END-TO-END SUITES, one job per app. They were one job that ran the Studio suite and then the Viewer
+  # END-TO-END SUITES. They were one job that ran the Studio suite and then the Viewer
   # suite, so every PR waited for the sum of the two (520s, 2026-12-25). Each suite brings its own
   # server via Playwright's `webServer`, on a dedicated port, so neither collides with a running
   # `pnpm dev`.
@@ -252,13 +252,19 @@ jobs:
   # Studio's loop.spec.ts saved to /tmp, and jobs do not share a /tmp. So e2e-viewer runs that Studio
   # spec before its own suite. The other way round, e2e-studio would build the whole Viewer for one test.
   #
-  # THE VIEWER JOB ALSO TAKES SOME OF STUDIO'S SPECS. The Studio suite is the longer one, and every PR
-  # waits for the longer job. This makes the two about equal without one more job, which could wait for a
-  # machine. When one job grows, move file names in or out of STUDIO_SPECS_IN_VIEWER_JOB.
+  # THE VIEWER JOB ALSO TAKES SOME OF STUDIO'S SPECS, and the rest is cut in three. Every PR waits for the
+  # longest job, and this makes the four about equal (2026-12-28). When e2e-viewer is the longest or the
+  # shortest, move file names in or out of STUDIO_SPECS_IN_VIEWER_JOB.
   #
   #  - Studio (Archie-d80f): back/forward navigation over a REAL history — the popstate/hashchange
   #    re-entrancy class is invisible to the repo's pure-module vitest posture. Vite dev on :5198.
   e2e-studio:
+    # Playwright cuts the files that are left, in name order, into parts of about equal test COUNT. Each
+    # file is in one part, and a new file joins a part by itself. All of a file stays in one job.
+    strategy:
+      fail-fast: false # one red part must not hide the result of the others
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -280,14 +286,14 @@ jobs:
         run: bash scripts/install-ci-chromium.sh
 
       - name: Studio navigation e2e
-        run: pnpm --filter @archie/studio run e2e --grep-invert "$STUDIO_SPECS_IN_VIEWER_JOB"
+        run: pnpm --filter @archie/studio run e2e --grep-invert "$STUDIO_SPECS_IN_VIEWER_JOB" --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           # upload-artifact@v4 rejects a name that another job in the run already used.
-          name: playwright-report-studio
+          name: playwright-report-studio-${{ matrix.shard }}
           path: apps/studio/playwright-report
           retention-days: 7
 
