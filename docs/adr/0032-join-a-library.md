@@ -76,8 +76,8 @@ Only the addresses can differ, because each keeps its own.
   was thrown. The removal said why. `user-stories-conflict.spec.ts` has the removal of one item.
 - **An item that was removed here comes back** when the file still has it. An item has no version, so the join cannot
   know. The question names such items by title when they are few.
-- **A turn is a version of each note on the picture.** So a note that the colleague changed meanwhile has two versions and
-  waits for Review, although the author only turned the picture.
+- **A turn must not make versions.** It changes the place in every version of a note and keeps each `rev`, as ADR-0031 does
+  for an address. Then a note that only the colleague changed meanwhile asks nothing.
 - **An emptied field can fill again** (rule 8), for the same reason.
 - **The media need no new names.** The file name of an imported picture begins with its item id.
 - The write comes later: the joined library is written whole beside the present one, and one change of the marker makes it

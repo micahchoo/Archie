@@ -1,0 +1,309 @@
+import { describe, expect, it } from "vitest";
+import {
+  appendDelete, appendEdit, appendNew, appendEditSection, appendNewSection, asClientId, asExhibitId, headsByLogicalId, libraryToWorking, loadLibrary, MemoryFilesystem, projectHeads, publishLibrary, readdressLog, sectionKey, workingToLibrary, writeStructure,
+  type AnnotationLog, type ClientId, type LogicalId, type SectionLog, type WorkingExhibitMeta, type WorkingObjectMeta,
+} from "@render/core";
+import { readIncomingStructure } from "./structure-import.js";
+import { planJoin, type JoinSide, type Turns } from "./library-join.js";
+
+const BASE = "https://archie.demo/", ada = asClientId("Ada"), bo = asClientId("Bo");
+const item = (id: string, more: object = {}): WorkingObjectMeta => ({ id, source: `/assets/${id}.jpg`, label: `Item ${id}`, width: 400, height: 300, ...more });
+const exhibit = (slug: string, objects: WorkingObjectMeta[], more: Partial<WorkingExhibitMeta> = {}): WorkingExhibitMeta => ({ id: `ex-${slug}`, slug, title: `Exhibit ${slug}`, objects, ...more });
+const side = (exhibits: WorkingExhibitMeta[], logs: Record<string, AnnotationLog> = {}, sections: Record<string, SectionLog> = {}): JoinSide => ({ meta: { title: "L", exhibits }, logs, sections });
+const at = (slug: string, id: string, box = "1,2,30,40") => ({ type: "SpecificResource" as const, source: `${BASE}${slug}/canvas/${id}`, selector: { type: "FragmentSelector" as const, value: `xywh=pixel:${box}` } });
+const text = (value: string) => ({ type: "TextualBody" as const, value });
+const add = (log: AnnotationLog, slug: string, id: string, value: string, by: ClientId = ada, more: object = {}) => {
+  const r = appendNew(log, { target: at(slug, id), body: text(value), lastEditor: by, ...more });
+  return { log: r.log, id: r.record.logicalId };
+};
+const edit = (log: AnnotationLog, id: LogicalId, value: string, by: ClientId) => appendEdit(log, id, { body: text(value), lastEditor: by }).log;
+const remove = (log: AnnotationLog, id: LogicalId, by: ClientId) => appendDelete(log, id, { lastEditor: by }).log;
+const join = (here: JoinSide, there: JoinSide, more: object = {}) => planJoin(here, there, { base: BASE, you: ada, ...more });
+const said = (log: AnnotationLog | undefined) => projectHeads(log ?? []).map((r) => (r.body as { value: string }).value).sort();
+/** What a file does to a library: an exhibit has its address as its id. */
+const asFile = (s: JoinSide): JoinSide => structuredClone({
+  meta: { ...s.meta, exhibits: s.meta.exhibits.map((e) => ({ ...e, id: e.slug })) }, logs: s.logs,
+  sections: Object.fromEntries(Object.entries(s.sections).map(([slug, log]) => [slug, log.map((v) => ({ ...v, logicalId: sectionKey(asExhibitId(slug), v.logicalId.split("/")[1]!) }))])),
+});
+const renamed = (s: JoinSide, from: string, to: string): JoinSide => ({
+  meta: { ...s.meta, exhibits: s.meta.exhibits.map((e) => (e.slug === from ? { ...e, slug: to, title: "Another name" } : e)) },
+  logs: Object.fromEntries(Object.entries(s.logs).map(([slug, log]) => [slug === from ? to : slug, readdressLog(log, [{ from: { slug: from }, to: { slug: to } }], BASE, () => undefined)])),
+  sections: Object.fromEntries(Object.entries(s.sections).map(([slug, log]) => [slug === from ? to : slug, log])),
+});
+const twiceIsOnce = (here: JoinSide, there: JoinSide, more: object = {}) => {
+  const once = join(here, there, more), again = join(once.joined, there, more);
+  expect(again.changes).toBe(false);
+  expect(again.joined).toBe(once.joined);
+  return once;
+};
+
+describe("which exhibit is which", () => {
+  it("one with an item or a version of a note in common is the same, whatever its name", () => {
+    const n = add([], "a", "1", "note"), here = side([exhibit("a", [item("1")])], { a: n.log });
+    const plan = twiceIsOnce(here, asFile(side([exhibit("b", [item("1"), item("2")], { title: "Other" })], { b: readdressLog(n.log, [{ from: { slug: "a" }, to: { slug: "b" } }], BASE, () => undefined) })));
+    expect(plan.joined.meta.exhibits.map((e) => [e.slug, e.title, e.objects.map((o) => o.id)])).toEqual([["a", "Exhibit a", ["1", "2"]]]);
+    expect(plan.items).toEqual([{ title: "Item 2", exhibit: "a", item: "2" }]);
+    expect(plan.media).toEqual([{ item: "2", from: "b", to: "a" }]);
+    expect(plan.exhibits).toEqual([]);
+    const byNote = join(side([exhibit("a", [])], { a: n.log }), asFile(side([exhibit("b", [])], { b: n.log })));
+    expect(byNote.changes).toBe(false);
+  });
+  it("the same address alone is chance: the other one comes at a free address, with its notes and links", () => {
+    const mine = add([], "a", "1", "mine"), theirs = add([], "a", "9", "see [it](archie:a/#/o/9)", bo);
+    const here = side([exhibit("a", [item("1")]), exhibit("c", [item("3")], { id: "ex-a-2" })], { a: mine.log });
+    const plan = twiceIsOnce(here, asFile(side([exhibit("a", [item("9")], { summary: "[all](archie:a/)" })], { a: theirs.log })));
+    expect(plan.joined.meta.exhibits.map((e) => e.slug)).toEqual(["a", "c", "a-3"]); // a-2 was the first address of another one
+    expect(plan.joined.meta.exhibits[2]!.summary).toBe("[all](archie:a-3/)");
+    expect(plan.joined.logs["a-3"]![0]!.target).toMatchObject({ source: `${BASE}a-3/canvas/9` });
+    expect(said(plan.joined.logs["a-3"])).toEqual(["see [it](archie:a-3/#/o/9)"]);
+    expect(plan.joined.logs.a).toBe(here.logs.a);
+  });
+  it("an exhibit that the colleague made from moved items does not become the one that they came from", () => {
+    const here = side([exhibit("a", [item("1"), item("2"), item("3")])]);
+    const plan = twiceIsOnce(here, asFile(side([exhibit("new", [item("2"), item("3"), item("4")]), exhibit("a", [item("1")])])));
+    expect(plan.joined.meta.exhibits.map((e) => [e.slug, e.objects.map((o) => o.id)])).toEqual([["a", ["1", "2", "3"]], ["new", ["4"]]]);
+  });
+  it("one whose items are all here in others does not come, and is named; its story brings it", () => {
+    const here = side([exhibit("a", [item("1"), item("2")])]), there = (more = {}) => asFile(side([exhibit("a", [item("1")]), exhibit("new", [item("2")], more)]));
+    expect(join(here, there())).toMatchObject({ changes: false, leftOut: [{ title: "Exhibit new", why: "items are here" }] });
+    const plan = twiceIsOnce(here, there({ sections: [{ id: "s-1", title: "Told", objectId: "2" }] }));
+    expect(plan.joined.meta.exhibits[1]).toMatchObject({ slug: "new", objects: [], sections: [{ title: "Told" }] });
+  });
+  it("an id from a migration can be equal by chance: then nothing is mixed, and the exhibit is named", () => {
+    const here = side([exhibit("a", [item("a.o1", { source: "/assets/o1-dog.jpg" })])]);
+    expect(join(here, asFile(side([exhibit("a", [item("a.o1", { source: "/assets/o1-cat.jpg" })])])))).toMatchObject({ changes: false, leftOut: [{ why: "ids in use" }] });
+    expect(join(here, asFile(here)).leftOut).toEqual([]);
+  });
+  it("an exhibit with nothing in it comes once", () => {
+    expect(twiceIsOnce(side([exhibit("a", [item("1")])]), asFile(side([exhibit("a", [], { title: "Empty" })]))).joined.meta.exhibits.map((e) => e.slug)).toEqual(["a", "a-2"]);
+  });
+});
+
+describe("notes", () => {
+  const start = () => { const one = add([], "a", "1", "one"), two = add(one.log, "a", "1", "two"); return { log: two.log, one: one.id, two: two.id }; };
+  const lib = (log: AnnotationLog, objects = [item("1")]) => side([exhibit("a", objects)], { a: log });
+  it("a change of one side counts, also a deletion; two changes wait for Review", () => {
+    const { log, one, two } = start();
+    const theirs = asFile(lib(remove(edit(add(log, "a", "1", "three", bo).log, one, "one, Bo", bo), two, bo)));
+    const plan = twiceIsOnce(lib(log), theirs);
+    expect(said(plan.joined.logs.a)).toEqual(["one, Bo", "three"]);
+    expect(plan).toMatchObject({ notes: { came: 1, changed: 1, deleted: 1, back: 0 }, review: { notes: 0 } });
+    const both = twiceIsOnce(lib(edit(edit(log, one, "one, Ada", ada), two, "two, Ada", ada)), theirs);
+    expect(said(both.joined.logs.a)).toEqual(["one, Ada", "one, Bo", "three", "two, Ada"]);
+    expect(both.review.notes).toBe(2); // one of them is a deletion against a change
+  });
+  it("a renamed exhibit with notes that both changed: every version, at the address here", () => {
+    const { log, one } = start(), here = lib(edit(log, one, "Ada", ada));
+    const there = asFile(renamed(lib(edit(log, one, "Bo", bo)), "a", "post"));
+    const plan = twiceIsOnce(here, there);
+    expect(said(plan.joined.logs.a)).toEqual(["Ada", "Bo", "two"]);
+    expect(JSON.stringify(plan.joined)).not.toContain("post/");
+    expect(plan.joined.meta.exhibits).toHaveLength(1);
+    expect(plan.differs).toEqual([{ title: "Exhibit a", exhibit: "a", fields: ["title"] }]);
+  });
+  it("two changes that say the same are settled, and no person is asked", () => {
+    const { log, one } = start(), a = lib(edit(log, one, "better", ada)), b = lib(edit(log, one, "better", bo));
+    const plan = twiceIsOnce(a, asFile(b)), other = twiceIsOnce(b, asFile(a));
+    const [head, ...more] = headsByLogicalId(plan.joined.logs.a!).get(one)!;
+    expect(more).toEqual([]);
+    expect([head!.parent, ...head!.mergeParents!].sort()).toEqual([a.logs.a!.at(-1)!.rev, b.logs.a!.at(-1)!.rev].sort());
+    expect(headsByLogicalId(other.joined.logs.a!).get(one)).toEqual([head]); // both people make the same version
+    expect(plan.review.notes).toBe(0);
+    expect(join(plan.joined, asFile(other.joined)).changes).toBe(false);
+    const gone = join(lib(remove(log, one, ada)), asFile(lib(remove(log, one, bo))));
+    expect([headsByLogicalId(gone.joined.logs.a!).get(one)!.length, said(gone.joined.logs.a)]).toEqual([1, ["two"]]);
+  });
+  it.each([
+    ["words", { body: text("other") }], ["a tag", { body: [text("better"), { ...text("t"), purpose: "tagging" as const }] }], ["the place", { target: at("a", "1", "9,9,9,9") }], ["the reading", { reading: "r" }], ["the emphasis", { emphasis: "strong" as const }],
+  ])("another %s is not the same", (_, more) => {
+    const { log, one } = start();
+    expect(join(lib(edit(log, one, "better", ada)), asFile(lib(appendEdit(log, one, { body: text("better"), ...more, lastEditor: bo }).log))).review.notes).toBe(1);
+  });
+  it("an item keeps its notes when the other side removed it, with their last words", () => {
+    const { log, one, two } = start(), kept = lib(log, [item("1"), item("2")]);
+    const removed = lib(remove(remove(edit(log, one, "one, Bo", bo), one, bo), two, bo), [item("2")]);
+    const here = twiceIsOnce(kept, asFile(removed)), there = twiceIsOnce(removed, asFile(kept));
+    for (const plan of [here, there]) {
+      expect(said(plan.joined.logs.a)).toEqual(["one, Bo", "two"]);
+      expect(plan.notes.back).toBe(2);
+      expect(plan.review.notes).toBe(0);
+    }
+    expect(projectHeads(here.joined.logs.a!)).toEqual(projectHeads(there.joined.logs.a!)); // so a later join asks nothing
+    expect(there.items.map((i) => i.title)).toEqual(["Item 1"]);
+    // A note that is deleted after that stays deleted.
+    const later = { ...here.joined, logs: { a: remove(here.joined.logs.a!, one, ada) } };
+    expect(join(later, asFile(removed)).changes).toBe(false);
+  });
+  it("a copy that was once a website lacks the old versions, and that asks nothing", () => {
+    const { log, one } = start(), whole = lib(edit(edit(log, one, "v2", ada), one, "v3", ada)), site = lib(projectHeads(whole.logs.a!).map((r) => ({ ...r, parent: null }))); // as presentLog makes it
+    for (const plan of [twiceIsOnce(site, asFile(whole)), join(whole, asFile(site))]) {
+      expect(said(plan.joined.logs.a)).toEqual(["two", "v3"]);
+      expect(plan.review.notes).toBe(0);
+    }
+  });
+  it("of an item that the colleague moved go to where the item is here, with their reading", () => {
+    const moved = add([], "b", "2", "on 2", bo, { reading: "r" }), linked = add(moved.log, "b", "3", "[2](archie:b/#/o/2)", bo);
+    const here = side([exhibit("a", [item("1"), item("2")]), exhibit("b", [item("3")])]);
+    const there = asFile(side([exhibit("a", [item("1")]), exhibit("b", [item("3"), item("2")], { readings: [{ id: "r", name: "Cipher" }] })], { b: linked.log }));
+    const plan = twiceIsOnce(here, there);
+    expect(plan.joined.meta.exhibits.map((e) => e.objects.map((o) => o.id))).toEqual([["1", "2"], ["3"]]);
+    expect(plan.joined.logs.a!.map((r) => [r.target, r.reading])).toEqual([[at("a", "2"), "r"]]);
+    expect(said(plan.joined.logs.b)).toEqual(["[2](archie:a/#/o/2)"]);
+    expect(plan.joined.meta.exhibits[0]!.readings).toEqual([{ id: "r", name: "Cipher" }]);
+    const taken = twiceIsOnce({ ...here, meta: { ...here.meta, exhibits: [{ ...here.meta.exhibits[0]!, readings: [{ id: "r", name: "Hoax" }] }, here.meta.exhibits[1]!] } }, there);
+    const [hoax, cipher] = taken.joined.meta.exhibits[0]!.readings!;
+    expect([hoax!.name, cipher!.name, cipher!.id === "r", taken.joined.logs.a![0]!.reading === cipher!.id]).toEqual(["Hoax", "Cipher", false, true]);
+  });
+});
+
+describe("details, marks and pictures", () => {
+  const tags = (...values: string[]) => values.map((value) => ({ property: "dcterms:subject", value }));
+  it("one's own stay, empty ones are filled, and each is named", () => {
+    const here = side([exhibit("a", [item("1", { summary: "Mine", metadata: tags("choir") }), item("2")], { summary: " " })]);
+    const there = asFile(side([exhibit("a", [
+      item("1", { summary: "Theirs", metadata: [...tags("people"), { property: "dcterms:created", value: "1961" }] }),
+      item("2", { summary: "[1](archie:a/#/o/1)", rights: "https://x/by", requiredStatement: { label: "", value: "Bo" } }),
+    ], { summary: "About" })]));
+    const plan = twiceIsOnce(here, there), [one, two] = plan.joined.meta.exhibits[0]!.objects;
+    expect(one).toMatchObject({ summary: "Mine", metadata: [...tags("choir"), { property: "dcterms:created", value: "1961" }] });
+    expect(two).toMatchObject({ summary: "[1](archie:a/#/o/1)", rights: "https://x/by", requiredStatement: { value: "Bo" } });
+    expect(plan.joined.meta.exhibits[0]!.summary).toBe("About");
+    expect(plan.filled).toEqual([
+      { title: "Item 1", exhibit: "a", item: "1", fields: ["Date Created"] }, { title: "Item 2", exhibit: "a", item: "2", fields: ["description", "license", "credit"] },
+      { title: "Exhibit a", exhibit: "a", fields: ["description"] },
+    ]);
+    expect(plan.differs).toEqual([{ title: "Item 1", exhibit: "a", item: "1", fields: ["description", "Subject"] }]);
+  });
+  it("hidden on either side stays hidden, and an item that comes keeps its mark", () => {
+    const here = side([exhibit("a", [item("1"), item("2", { hidden: true })])]);
+    const plan = twiceIsOnce(here, asFile(side([exhibit("a", [item("1", { hidden: true }), item("2"), item("3", { hidden: true }), item("4")], { unlisted: true })])));
+    expect(plan.joined.meta.exhibits[0]!.objects.map((o) => (o as { hidden?: true }).hidden)).toEqual([true, true, true, undefined]);
+    expect(plan.joined.meta.exhibits[0]!.unlisted).toBe(true);
+    expect(plan.hidden.map((h) => h.item).sort()).toEqual(["1", "3"]);
+  });
+  // A stand-in for the function of the turn: it says what it was asked.
+  const turns: Turns = {
+    of: (o) => (o as { quarters?: number }).quarters ?? 0,
+    target: (t, o, q) => (JSON.stringify(t).includes("svg") ? { value: t, unscalable: "a strange shape" } : { value: at("a", o.id, `turned ${q}, ${o.width}x${o.height}`) }),
+    fragment: (v, o, q) => ({ value: `${v} turned ${q}, ${o.width}x${o.height}` }),
+  };
+  it("the colleague's notes and story follow a picture that one side turned", () => {
+    const known = add([], "a", "1", "known"), theirs = add(known.log, "a", "1", "new", bo);
+    const here = side([exhibit("a", [item("1", { quarters: 1, width: 300, height: 400 })])], { a: known.log });
+    const there = asFile(side([exhibit("a", [item("1", { quarters: 2 })], { sections: [{ id: "s", title: "T", objectId: "1", start: "xywh=1,1,1,1" }] })], { a: theirs.log }));
+    const plan = twiceIsOnce(here, there, { turns });
+    expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([at("a", "1"), at("a", "1", "turned 3, 400x300")]);
+    expect(plan.joined.meta.exhibits[0]!.sections![0]!.start).toBe("xywh=1,1,1,1 turned 3, 400x300");
+    expect(plan.joined.meta.exhibits[0]!.objects[0]).toBe(here.meta.exhibits[0]!.objects[0]);
+  });
+  it("a turn is no change of a note: what only the colleague wrote meanwhile asks nothing", () => {
+    const n = add([], "a", "1", "one"), turnedHere = n.log.map((r) => ({ ...r, target: at("a", "1", "turned 1, 400x300") })); // in place, with the same rev
+    const plan = twiceIsOnce(side([exhibit("a", [item("1", { quarters: 1 })])], { a: turnedHere }), asFile(side([exhibit("a", [item("1")])], { a: edit(n.log, n.id, "one, Bo", bo) })), { turns });
+    expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([at("a", "1", "turned 1, 400x300"), at("a", "1", "turned 1, 400x300")]);
+    expect([said(plan.joined.logs.a), plan.review.notes]).toEqual([["one, Bo"], 0]);
+  });
+  it("a place that cannot be turned waits, and is named", () => {
+    const n = appendNew([], { target: { ...at("a", "1"), selector: { type: "SvgSelector", value: "<svg/>" } }, body: text("odd"), lastEditor: bo });
+    const here = side([exhibit("a", [item("1", { quarters: 1 })])]);
+    const plan = join(here, asFile(side([exhibit("a", [item("1")])], { a: n.log })), { turns });
+    expect(plan).toMatchObject({ changes: false, waits: [{ title: "Item 1", item: "1", text: "odd", why: "a strange shape" }] });
+    // One that is here already does not move, so it does not wait.
+    expect(join({ ...here, logs: { a: n.log } }, asFile(side([exhibit("a", [item("1")])], { a: n.log })), { turns })).toMatchObject({ changes: false, waits: [] });
+  });
+  it("an item that comes back has the notes as they are on the picture that comes", () => {
+    const n = add([], "a", "1", "one"), turnedHere = n.log.map((r) => ({ ...r, target: at("a", "1", "9,9,9,9") }));
+    const plan = join(side([exhibit("a", [item("2")])], { a: remove(turnedHere, n.id, ada) }), asFile(side([exhibit("a", [item("1"), item("2")])], { a: n.log })));
+    expect(projectHeads(plan.joined.logs.a!).map((r) => r.target)).toEqual([at("a", "1")]);
+  });
+});
+
+describe("the story", () => {
+  const key = sectionKey(asExhibitId("ex-a"), "s-1");
+  const log = () => appendNewSection([], { key, order: "i", objectId: "1", title: "T", prose: "p", lastEditor: ada }).log;
+  const lib = (l: SectionLog, title = "T"): JoinSide => side([exhibit("a", [item("1")], { sections: [{ id: "s-1", title, objectId: "1", prose: "p" }] })], {}, l.length > 0 ? { a: l } : {});
+  const titled = (l: SectionLog, title: string, by: ClientId) => appendEditSection(l, key, { title, lastEditor: by }).log;
+  const titles = (p: { joined: JoinSide }) => [...headsByLogicalId(p.joined.sections.a ?? []).values()].map((h) => h.map((v) => v.title).sort());
+  it("a change of one side counts, two wait for Review, two that say the same do not", () => {
+    const l = log();
+    const one = twiceIsOnce(lib(l), asFile(lib(titled(l, "Bo", bo), "Bo")));
+    expect([titles(one), one.joined.meta.exhibits[0]!.sections!.map((s) => s.title), one.review.sections]).toEqual([[["Bo"]], ["Bo"], 0]);
+    const two = twiceIsOnce(lib(titled(l, "Ada", ada), "Ada"), asFile(lib(titled(l, "Bo", bo), "Bo")));
+    expect([titles(two), two.review.sections]).toEqual([[["Ada", "Bo"]], 1]);
+    const same = twiceIsOnce(lib(titled(l, "X", ada), "X"), asFile(lib(titled(l, "X", bo), "X")));
+    expect([titles(same), same.review.sections]).toEqual([[["X"]], 0]);
+  });
+  it("without a history the words are compared, and none goes without a question", () => {
+    const l = log();
+    expect(join(lib([]), asFile(lib([]))).changes).toBe(false);
+    expect(join(lib(titled(l, "Ada", ada), "Ada"), asFile(lib([]))).changes).toBe(false); // it has the older words
+    expect(titles(twiceIsOnce(lib([]), asFile(lib(titled(l, "Bo", bo), "Bo"))))).toEqual([["Bo"]]); // and here one's own are the older ones
+    const two = twiceIsOnce(lib([]), asFile(lib([], "Other")));
+    expect([titles(two), two.review.sections]).toEqual([[["Other", "T"]], 1]);
+  });
+  it("a section that only one side has stays", () => {
+    const here = lib(log()), there = asFile(side([exhibit("a", [item("1")], { sections: [{ id: "s-2", title: "New", objectId: "1" }] })]));
+    const plan = twiceIsOnce(here, there);
+    expect([plan.joined.meta.exhibits[0]!.sections!.map((s) => s.title).sort(), plan.sections]).toEqual([["New", "T"], 1]);
+  });
+});
+
+it("two people work for a while, and each joins the other's copy: the same versions of every note, and twice changes nothing", () => {
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let round = 0; round < 25; round++) {
+    let base: AnnotationLog = [];
+    const ids: LogicalId[] = [], where = ["1", "2", "3", "4"];
+    for (let i = 0; i < 12; i++) { const n = add(base, "a", where[random(4)]!, `n${i}`); base = n.log; ids.push(n.id); }
+    const work = (by: ClientId): AnnotationLog => {
+      let log = base;
+      for (let i = 0; i < 15; i++) {
+        const id = ids[random(ids.length)]!, act = random(4);
+        if (act === 0) log = add(log, "a", where[random(4)]!, `new ${by} ${i}`, by).log;
+        else if (headsByLogicalId(log).get(id)![0]!.deleted) continue;
+        else log = act === 1 ? remove(log, id, by) : edit(log, id, act === 2 ? "the same words" : `${by} ${i}`, by);
+      }
+      return log;
+    };
+    const all = where.map((id) => item(id));
+    const a = side([exhibit("a", all)], { a: work(ada) });
+    // Bo removed item 4 with its notes, and gave the exhibit another address.
+    let bos = work(bo);
+    for (const r of projectHeads(bos)) if (JSON.stringify(r.target).includes("canvas/4")) bos = remove(bos, r.logicalId, bo);
+    const b = renamed(side([exhibit("a", all.slice(0, 3))], { a: bos }), "a", "letters");
+    const intoA = twiceIsOnce(a, asFile(b)).joined, intoB = twiceIsOnce(b, asFile(a)).joined;
+    const versions = (log: AnnotationLog) => log.map((r) => r.rev).sort();
+    expect(versions(intoA.logs.a!)).toEqual(versions(intoB.logs.letters!));
+    for (const r of [...a.logs.a!, ...b.logs.letters!]) expect(intoA.logs.a!.some((x) => x.rev === r.rev)).toBe(true);
+    expect(said(intoA.logs.a)).toEqual(said(intoB.logs.letters));
+    expect(join(intoA, asFile(intoB)).changes).toBe(false);
+    expect(JSON.stringify(intoA)).not.toContain("letters/canvas");
+  }
+});
+
+it("a real file of this library brings nothing, and one of a colleague only their work", async () => {
+  const saved = async (s: JoinSide): Promise<JoinSide> => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, workingToLibrary(s.meta), (id) => s.logs[s.meta.exhibits.find((e) => e.id === id)!.slug] ?? [], { baseUrl: "https://ada.example/lib/", getAsset: async () => new Blob(["x"]) });
+    for (const [slug, log] of Object.entries(s.sections)) await writeStructure(await (await (await fs.root()).getDirectory(slug)).getDirectory("structure", { create: true }), "published", log);
+    const { library, logs } = await loadLibrary(fs), root = await fs.root();
+    const sections = await Promise.all(library.exhibits.map(async (e) => [e.slug, (await readIncomingStructure(root, e.slug, e.id)).log] as const));
+    return { meta: libraryToWorking(library), logs, sections: Object.fromEntries(sections.filter(([, log]) => log.length > 0)) };
+  };
+  const key = sectionKey(asExhibitId("ex-a"), "s-1"), prose = "See [it](archie:a/#/o/1).";
+  const story = appendNewSection([], { key, order: "i", objectId: "1", title: "", prose, lastEditor: ada }).log;
+  const n = add([], "a", "1", "note [b](archie:b/)", ada, { reading: "r" });
+  const here = side([
+    exhibit("a", [item("1", { summary: "[b](archie:b/)", rights: "https://creativecommons.org/licenses/by/4.0/", requiredStatement: { label: "", value: "Ada" }, metadata: [{ property: "dcterms:subject", value: "Hession, Tom" }] }), item("2", { label: "" })],
+      { summary: "About **a** [b](archie:b/)", sections: [{ id: "s-1", title: "", objectId: "1", prose }], readings: [{ id: "r", name: "Cipher", prose: "[1](archie:a/#/o/1)" }] }),
+    exhibit("b", [item("3")], { title: "" }), exhibit("c", []),
+  ], { a: n.log }, { a: story });
+  const own = join(here, await saved(here));
+  expect(own).toMatchObject({ filled: [], differs: [], exhibits: [], items: [], waits: [] });
+  expect(own.changes).toBe(false);
+  const theirs = renamed({ ...here, logs: { a: edit(n.log, n.id, "Bo", bo) }, sections: { a: appendEditSection(story, key, { title: "Named", lastEditor: bo }).log } }, "a", "post");
+  theirs.meta.exhibits[0]!.sections = [{ id: "s-1", title: "Named", objectId: "1", prose }];
+  const plan = twiceIsOnce(here, await saved(theirs));
+  expect(said(plan.joined.logs.a)).toEqual(["Bo"]);
+  expect(plan.joined.meta.exhibits.map((e) => [e.slug, e.sections])).toEqual([["a", [{ id: "s-1", title: "Named", objectId: "1", prose }]], ["b", undefined], ["c", undefined]]);
+  expect(plan).toMatchObject({ review: { notes: 0, sections: 0 }, filled: [], notes: { changed: 1 } });
+});
