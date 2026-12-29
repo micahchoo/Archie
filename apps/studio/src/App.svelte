@@ -33,7 +33,7 @@
   import HeaderActions from "./HeaderActions.svelte";
   // For About this app: how many pictures took the slow way in.
   import { bakeFallbackCount } from "./bake-async.js";
-  import { matches, typingInField } from "./shortcuts.js";
+  import { inWord, matches, typingInField, watchWords } from "./shortcuts.js";
   import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
@@ -1729,6 +1729,7 @@
   let firstLetters: ReturnType<typeof import("./first-letters.js").catchFirstLetters> | undefined;
   const editorParts = $derived(vs.view === "library" ? null : EditorParts.current);
   $effect(() => { const caught = firstLetters = editorParts?.catchFirstLetters(window, () => drawArmed); return () => caught?.stop(); });
+  $effect(() => watchWords(window));
   /** Open a note to write in it. The cursor goes into its text, or the letters would be shortcuts. With a finger that
    *  raises a keyboard, which would cover an image; a recording has nothing to cover. */
   async function writeNote(id: string, finger = false) {
@@ -2024,7 +2025,7 @@
     // ? opens the shortcuts cheat-sheet when NOTHING is scrimmed (not while typing). When ShortcutsHelp IS
     // the open scrim, ? also closes it (the sheet's own toggle, handled in the gate); while any OTHER scrim
     // is open, ? is swallowed by the gate below like every shortcut — it never silently replaces that surface.
-    if (matches(e, "?") && !typingInField(e) && !modality.hasScrim) { e.preventDefault(); helpOpen = true; return; }
+    if (matches(e, "?") && !typingInField(e) && !inWord(e) && !modality.hasScrim) { e.preventDefault(); helpOpen = true; return; }
     // A scrimmed surface owns the keyboard while open (single-scrim, focus-trapped, CONTEXT.md → Surfaces):
     // route Esc through the shared ladder and swallow every OTHER global shortcut so none leaks to the page
     // behind the scrim — but let ordinary typing reach the surface's own fields (no preventDefault there).
@@ -2074,7 +2075,7 @@
       return;
     }
     // Image-canvas shortcuts — bare letters, so skip while typing / on AV.
-    if (typingInField(e) || vs.view !== "editor" || isAvCurrent) return;
+    if (typingInField(e) || inWord(e) || vs.view !== "editor" || isAvCurrent) return;
     if (matches(e, "⌫") && vs.editing) { e.preventDefault(); ondelete(vs.editing); }
     else if (matches(e, "[")) { e.preventDefault(); stepObject(-1); }
     else if (matches(e, "]")) { e.preventDefault(); stepObject(1); }

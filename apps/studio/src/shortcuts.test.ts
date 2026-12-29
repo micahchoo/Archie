@@ -3,7 +3,7 @@
 // two can never silently drift. Node env (no DOM): KeyboardEvent/target are fabricated as plain objects,
 // which is all the pure matcher reads.
 import { describe, it, expect } from "vitest";
-import { matches, typingInField, SHORTCUTS, SHORTCUT_GROUPS } from "./shortcuts.js";
+import { inWord, matches, typingInField, watchWords, SHORTCUTS, SHORTCUT_GROUPS } from "./shortcuts.js";
 
 const ev = (key: string, mod: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ key, metaKey: false, ctrlKey: false, altKey: false, ...mod }) as KeyboardEvent;
@@ -79,4 +79,20 @@ describe("typingInField — bare-letter shortcuts must not fire while typing", (
     expect(typingInField(withTarget({ tagName: "DIV", isContentEditable: false }))).toBe(false);
     expect(typingInField(withTarget(null))).toBe(false);
   });
+});
+
+describe("a word that is typed where no field has the focus", () => {
+  /** Types the keys, `gap` ms apart, and gives those that are part of a word. */
+  const typed = (keys: string[], gap: number, target: unknown = null) => {
+    let see: (e: KeyboardEvent) => void = () => {};
+    const stop = watchWords({ addEventListener: (_: string, on: typeof see) => { see = on; }, removeEventListener() {} } as unknown as Window);
+    const found = keys.filter((key, i) => { const e = { ...ev(key), target, repeat: false, timeStamp: 1e6 + i * gap } as KeyboardEvent; see(e); return inWord(e); });
+    stop();
+    return found;
+  };
+  it("is no shortcut after its first letter, and neither is what corrects it", () =>
+    expect(typed(["w", "h", "o", "?", "Backspace"], 150)).toEqual(["h", "o", "?", "Backspace"]));
+  it("ends with a pause", () => expect(typed(["b", "o", "?"], 1500)).toEqual([]));
+  it("is not begun by a sign, so [ and ] step on", () => expect(typed(["]", "]", "[", "?"], 100)).toEqual([]));
+  it("is not begun in a field", () => expect(typed(["w", "h", "?"], 100, { tagName: "TEXTAREA" })).toEqual([]));
 });

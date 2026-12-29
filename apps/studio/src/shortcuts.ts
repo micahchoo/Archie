@@ -57,6 +57,26 @@ export function matches(e: KeyboardEvent, keys: string): boolean {
   }
 }
 
+const WORD_MS = 700; // between two keys of one word, also for a slow hand
+let lastLetter = -Infinity;
+let word = false;
+/** Shows every keydown to `inWord`. */
+export function watchWords(page: Window): () => void {
+  word = false;
+  lastLetter = -Infinity;
+  const see = (e: KeyboardEvent) => {
+    if (typingInField(e)) { word = false; lastLetter = -Infinity; return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    word = e.timeStamp - lastLetter < WORD_MS && !e.repeat;
+    if (/^[\p{L}\p{N}]$/u.test(e.key) || (word && (e.key.length === 1 || e.key === "Backspace"))) lastLetter = e.timeStamp;
+  };
+  page.addEventListener("keydown", see, true);
+  return () => page.removeEventListener("keydown", see, true);
+}
+/** Is this key a part of a word that a person types where no field has the focus? Then it is no shortcut: "?" would open
+ *  a window, and Backspace would delete a note. */
+export const inWord = (e: KeyboardEvent): boolean => word && (e.key.length === 1 || e.key === "Backspace");
+
 /** True when focus is in a text field — bare-letter shortcuts (N/I/B) must NOT fire while typing. */
 export function typingInField(e: { target: EventTarget | null }): boolean {
   const t = e.target as HTMLElement | null;

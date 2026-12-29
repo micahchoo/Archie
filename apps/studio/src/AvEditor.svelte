@@ -15,7 +15,7 @@
   import type { Snippet } from "svelte";
   import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, parseMediaFragment, type Box, type W3CAnnotation, type TimeRange } from "@render/core";
   import AvTimeline from "./AvTimeline.svelte";
-  import { matches, typingInField } from "./shortcuts.js";
+  import { inWord, matches, typingInField } from "./shortcuts.js";
   import { modality } from "./modality.svelte";
   import { isTauri, fetchRemoteAsBlobUrl } from "./tauri-fs.js";
   import { readPeaks, savePeaks } from "./store.js";
@@ -389,7 +389,7 @@
     // A scrimmed surface over the AV editor (ShortcutsHelp / Tutorial / Readings …) owns the keyboard —
     // don't let Space/←/→/I/N play media, step markers, or ADD a note behind the scrim (Archie-5968).
     if (modality.hasScrim) return;
-    if (typingInField(e)) return;
+    if (typingInField(e) || inWord(e)) return;
     // With nothing to play, Space stays with the button that has the focus, such as Try again.
     if (matches(e, "Space")) { if (status === "ready") { e.preventDefault(); togglePlay(); } }
     else if (matches(e, "←")) { e.preventDefault(); stepMarker(-1); }
