@@ -39,7 +39,8 @@ with it. The first form made a new version of each note. Two things were wrong w
 - **There and back is the same log**, byte for byte.
 - **Links to a region** (`#xywh=` in an `archie:` link) keep their numbers. Studio does not make such links.
 - **Notes that come as a file** (a list, or W3C annotations) do not say how the picture stood. They are taken as places on
-  the picture as it is now.
+  the picture as it is now. Only the person knows if the file is from before the turn, so Studio asks first when such
+  notes go on a turned picture.
 
 ## A turn and a move (ADR-0031)
 

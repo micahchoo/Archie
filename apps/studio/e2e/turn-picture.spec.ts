@@ -54,6 +54,27 @@ test("a box on the red corner is on the red corner after a turn, a reload and Un
   expect(turned).toMatchObject({ size: "300 × 400", says: "300 × 400" });
   expect(turned.notes[0]).toMatch(/^red one: 255,0,0 50 × 80$/); // it stands now
 
+  // A list of notes does not say how the picture stood, so the import asks.
+  const list = () => page.getByLabel("Add notes from a CSV file").setInputFiles({ name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("object,comment,x,y,w,h\ncorners,from a list,10,10,20,20\n") });
+  const question = page.getByRole("alertdialog", { name: "Is this note for the turned picture?" });
+  await list();
+  await expect(question).toContainText("“corners” was turned after it was added. Notes from a file made before that would stand in the wrong place.");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  if (process.env.SHOT) for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${process.env.SHOT}/turned-question-${width}.png` });
+  }
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(page.getByText("No notes were added.")).toBeVisible();
+  expect((await stored(page)).notes).toEqual(turned.notes);
+  await list();
+  await question.getByRole("button", { name: "Add the note" }).click();
+  await expect.poll(async () => (await stored(page)).notes.length).toBe(2);
+  await page.getByRole("button", { name: /^Undo/ }).last().click();
+  await expect.poll(async () => (await stored(page)).notes).toEqual(turned.notes);
+
   await page.getByRole("button", { name: "Turn left" }).click();
   await expect(page.getByText("Turned “corners” to the left.")).toBeVisible();
   await page.getByRole("button", { name: /^Undo/ }).last().click();
