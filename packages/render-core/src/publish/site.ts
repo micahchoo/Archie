@@ -930,6 +930,11 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       }
     }
 
+    // The items as the folder has them. One that cannot be read says nothing.
+    let read: Promise<Map<string, AObject>> | undefined;
+    const itemsBefore = () => read ??= src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`)
+      .then((m) => new Map((m ? objectsFromManifest(m) : []).map((o) => [o.id as string, o]))).catch(() => new Map());
+    const looks = opts.leaveSame === true || inc !== undefined;
     // Imported-asset objects (source "/assets/{name}"): write the bytes into the published tree at
     // {slug}/assets/{name} and rewrite the canvas image URL to that published path. The annotation
     // log targets canvas IRIs (by obj.id), NOT the image source, so heads grouping is unaffected.
@@ -942,9 +947,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       const hasThumb = (o: AObject) => o.thumbnail !== undefined || !!stored?.has(o.source.slice(ASSET_PREFIX.length));
       const wantThumbs = !!opts.getThumbnail && exhibit.objects.some(hasThumb);
       const thumbDir = wantThumbs ? await exDir.getDirectory("assets-thumb", { create: true }) : null;
-      let before: Promise<Map<string, TileSourceDescriptor | undefined>> | undefined; // item → its tiles in the folder. One that cannot be read says nothing
-      const tilesBefore = () => before ??= src.getOptional<IIIFManifest>(`${exhibit.slug}/manifest.json`)
-        .then((m) => new Map(m ? objectsFromManifest(m).map((o) => [o.id, o.tileSource]) : [])).catch(() => new Map());
       const objects = await Promise.all(
         exhibit.objects.map(async (o) => {
           if (!o.source.startsWith(ASSET_PREFIX)) return o;
@@ -961,6 +963,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (object !== o) instead.set(o, object);
           const name = object.source.slice(ASSET_PREFIX.length);
           const shown = names.asset(o, object);
+          const before = looks ? (await itemsBefore()).get(o.id) : undefined, isOther = looks && !before?.source.endsWith(`${exhibit.slug}/assets/${shown}`);
+          if (isOther) own.doubts(`${exhibit.slug}/assets/${shown}`);
           await writeFile(assetsDir, shown, bytes);
           const next: AObject = { ...object, source: `${baseUrl}${exhibit.slug}/assets/${shown}` };
           // DZI tiling (Q-9): if the app supplies a slicer and it returns a pyramid for this asset, write
@@ -975,7 +979,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
           if (opts.tileObject && (!object.tileSource || isOwnPyramid(object.tileSource, name))) {
             const filesDirName = `${shown}_files`, at = `${exhibit.slug}/${filesDirName}`;
             // By item and by path: another item can have had this path, and this item another picture.
-            const had = opts.leaveSame || inc ? (await tilesBefore()).get(o.id) : undefined;
+            const had = before?.tileSource;
             const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${shown}`, at, had, object);
             const sliced = stays ? null : await opts.tileObject(exhibit.slug, name, bytes, object);
             if (stays) next.tileSource = { ...had, filesPath: `${baseUrl}${at}` };
@@ -995,6 +999,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
             const tb = await opts.getThumbnail!(exhibit.slug, name);
             if (tb) {
               const file = thumbFileName(shown);
+              if (isOther) own.doubts(`${exhibit.slug}/assets-thumb/${file}`);
               await writeFile(thumbDir, file, tb);
               next.thumbnail = `${baseUrl}${exhibit.slug}/assets-thumb/${file}`;
             }
@@ -1025,6 +1030,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // The untouched files the author imported, for citation and for the author's own copy. The canvas shows the
     // display master, and only names this one.
     if (runAssets && opts.getOriginal) {
+      if (looks) for (const o of exhibit.objects) {
+        const name = o.originalName && names.original(o.originalName);
+        if (name && (await itemsBefore()).get(o.id)?.originalName !== name) own.doubts(`${exhibit.slug}/assets-original/${name}`);
+      }
       const { held, missing } = await writeOriginals(exDir, exhibit, opts.getOriginal, names);
       originals = held;
       for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });

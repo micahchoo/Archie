@@ -140,7 +140,10 @@ to `reassets`/removals), calls the incremental write, clears the set on success 
 > a missing file, a failed encode or tile decode).
 > Since 2026-12-29 such a full write leaves each image that the folder has already, when nobody pressed Save. It knows an
 > image by its size and its last 4 KB, and leaves the tiles with it. So the first autosave after a start repairs an image
-> that is missing, cut short or without its end. Damage in the middle of an image, or in a tile, waits for the next Save.
+> that is missing, cut short or without its end. At a path that the
+> folder's manifest gives to another item, or to none, it compares the whole image. Damage in the middle of an image, or in
+> a tile, is not found. Only a Save writes each file, and while the screen says "Saved" a Save writes nothing, so such
+> damage stays until a person presses Save with a change that is not saved yet.
 
 **Size:** ~1 new param + ~40 LOC of branching in `site.ts` (guard the two byte passes, add a
 recover-objects branch, add removal handling); ~30 LOC dirty-set in `binding-store.svelte.ts`; wire

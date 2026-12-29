@@ -1,5 +1,5 @@
 // An autosave leaves the pictures and the tiles that the linked folder has already. It knows them by their size and their
-// last 4 KB: a short look and not a proof. So each test damages the folder, or puts something else at a path, and compares
+// last 4 KB: a short look and not a proof. At a path that another item can have had, it compares all of the file. So each test damages the folder, or puts something else at a path, and compares
 // the whole tree with the one that a full write gives. A Save looks at nothing and writes everything.
 import { describe, expect, it } from "vitest";
 import { publishLibrary, type PublishOptions } from "./site.js";
@@ -57,7 +57,7 @@ const isPicture = (path: string) => /assets|_files\//.test(path);
 /** The folder, with a list of what is written to it. `fails`: a path that cannot be read. `stopsAt`: from the write of
  *  this path on, nothing comes to the disk. */
 const watched = (inner: Filesystem, { fails, stopsAt }: { fails?: string; stopsAt?: string } = {}) => {
-  const written: string[] = [];
+  const written: string[] = [], read = { pictures: 0 };
   let isGone = false;
   const reach = (path: string) => { if (isGone ||= path === stopsAt) throw new Error("the drive is gone"); };
   const dir = (d: FsDirectory, at: string): FsDirectory => ({
@@ -71,13 +71,15 @@ const watched = (inner: Filesystem, { fails, stopsAt }: { fails?: string; stopsA
         readable: () => file.readable(), size: () => file.size(), writable: async () => { reach(path); written.push(path); return file.writable(); },
         getFile: async () => {
           const there = await file.getFile();
+          const slice = there.slice.bind(there);
+          if (isPicture(path)) Object.defineProperty(there, "slice", { value: (from = 0, to = there.size) => { read.pictures += Math.min(to, there.size) - from; return slice(from, to); } });
           if (path === fails) Object.defineProperty(there, "slice", { value: () => { throw new Error("cannot be read"); } });
           return there;
         },
       };
     },
   });
-  return { written, pictures: () => written.filter(isPicture).sort(), fs: { root: async () => dir(await inner.root(), "") } as Filesystem };
+  return { written, read, pictures: () => written.filter(isPicture).sort(), fs: { root: async () => dir(await inner.root(), "") } as Filesystem };
 };
 /** The folder is what a full write of `lib` gives in an empty one. */
 const expectLikeNew = async (fs: Filesystem, lib: Library, more: PublishOptions = {}, only: (path: string) => boolean = () => true) => {
@@ -310,6 +312,41 @@ describe("something else is at the path of a picture", () => {
     expect(cuts).toEqual(["big.jpg"]);
     await expectLikeNew(disk, lib, {}, isPicture); // the page of the old item is there: nobody said that it is gone
     store.set("assets/big.jpg", was);
+  });
+
+  // Nothing in the last 4 KB tells the two apart, so only the manifest in the folder says that it can be another picture.
+  const sameEnd = (path: string) => { const other = store.get(path)!.slice(); other.fill(9, 0, 300); return other; };
+  const FILES = ["assets/a.jpg", "assets-original/a.jpg", "assets-thumb/a.jpg"], OF_A = FILES.map((path) => `e/${path}`).sort();
+  const withOthers = async (run: () => Promise<void>) => {
+    const was = FILES.map((path) => [path, store.get(path)!] as const);
+    for (const path of FILES) store.set(path, sameEnd(path));
+    try { await run(); } finally { for (const [path, all] of was) store.set(path, all); }
+  };
+  it("the files of another item, with the same size and end, are replaced", async () => {
+    const disk = await saved(library([item("old", "a.jpg"), item("b")]));
+    await withOthers(async () => {
+      const lib = library([item("new", "a.jpg"), item("b")]), { fs, pictures } = watched(disk);
+      await autosave(fs, lib);
+      expect(pictures()).toEqual(OF_A);
+      await expectLikeNew(disk, lib, {}, isPicture);
+    });
+  });
+  for (const [what, manifest] of [["gone", null], ["torn", '{ "items": ['], ["without the item", '{ "items": [] }']] as const) it(`the manifest is ${what}: nobody knows whose the files are, so all of each is compared`, async () => {
+    const disk = await saved(library([item("a"), item("b")]));
+    await (manifest === null ? remove(disk, "e/manifest.json") : put(disk, "e/manifest.json", new TextEncoder().encode(manifest)));
+    await withOthers(async () => {
+      const lib = library([item("a"), item("b")]), { fs, pictures } = watched(disk);
+      await autosave(fs, lib);
+      expect(pictures()).toEqual(OF_A);
+      await expectLikeNew(disk, lib);
+    });
+  });
+  it("an ordinary autosave reads 4 KB of each picture, and all of one only when it can be another item's", async () => {
+    const ids = Array.from({ length: 100 }, (_, i) => `p${i}`), disk = await saved(library(ids.map((id) => item(id))));
+    const readFor = async (objects: AObject[]) => { const { fs, read } = watched(disk); await autosave(fs, library(objects)); return read.pictures; };
+    expect(await readFor(ids.map((id) => item(id)))).toBe(300 * 4096);
+    const [first, ...rest] = ids;
+    expect(await readFor([item("new", `${first}.jpg`), ...rest.map((id) => item(id))])).toBe(300 * 4096 + SMALL + 9_000 + 50_000);
   });
 
   it("the tiles of a removed item never stay for another one, also when the picture cannot be told apart", async () => {

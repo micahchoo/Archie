@@ -171,7 +171,8 @@ export function createBindingStore(deps: BindingDeps) {
 
   interface WriteMode {
     /** Save: write every file. Autosave: leave what the folder has already. Of an image it looks only at the size and
-     *  the end, so damage in the middle waits for the next Save. */
+     *  the end, when the folder's manifest says that the same item was there. So damage in the middle stays, and no Save
+     *  comes to repair it while the screen says "Saved": then ⌘S writes nothing (SafetyState.svelte). */
     by: "save" | "autosave";
     /** Write even over a folder that someone else may have changed. */
     overwrite?: boolean;
