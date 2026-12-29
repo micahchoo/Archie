@@ -15,7 +15,7 @@ import { isNotFound, type Filesystem, type FsDirectory, type FsFile, type FsWrit
 import { listChildren } from "../fs/flat-paths.js";
 import { lastBytes } from "../fs/lazy-file.js";
 import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
-import { dziPyramid, tileExt } from "../geometry/dzi.js";
+import { dziPyramid, DZI_OVERLAP, DZI_TILE_SIZE, tileExt } from "../geometry/dzi.js";
 import type { DziTileSource } from "../iiif/resolve.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
 import type { IIIFManifest } from "../iiif/presentation.js";
@@ -88,8 +88,9 @@ function asTile(path: string): { pyramid: string; grid: Grid } | null {
   const [, dir, level, col, row, ext] = /^(.+_files)\/(\d+)\/(\d+)_(\d+)\.(\w+)$/.exec(path) ?? [];
   return dir === undefined ? null : { pyramid: `${dir}/*.${ext}`, grid: { [level!]: [Number(col), Number(row)] } };
 }
-/** All the tiles of a pyramid. */
-const gridOf = (t: DziTileSource): Grid => Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]]));
+/** All the tiles of a pyramid. Null: no picture has these numbers, which come from a file in the folder. */
+const gridOf = (t: DziTileSource): Grid | null => ([t.width, t.height, t.tileSize].every((n) => Number.isSafeInteger(n) && n > 0)
+  ? Object.fromEntries(dziPyramid(t.width, t.height, t.tileSize, t.overlap).levels.map((l) => [l.level, [l.cols - 1, l.rows - 1]])) : null);
 const inGrid = (tile: Grid, grid: Grid | undefined): boolean => Object.entries(tile).every(([l, [c, r]]) => c <= (grid?.[l]?.[0] ?? -1) && r <= (grid?.[l]?.[1] ?? -1));
 const joined = (a: Grid = {}, b: Grid): Grid => ({ ...a, ...Object.fromEntries(Object.entries(b).map(([l, [c, r]]) => [l, [Math.max(c, a[l]?.[0] ?? 0), Math.max(r, a[l]?.[1] ?? 0)]])) });
 
@@ -172,7 +173,8 @@ export class OwnFiles implements Filesystem {
     if (!file) return "none";
     const text = await textOf(file);
     let list: Partial<OwnList> | null = null;
-    try { list = JSON.parse(text) as Partial<OwnList> | null; } catch { if (text === "" || text.startsWith('{\n "format": "archie-files"')) return "torn"; }
+    // Empty, only zeros, or a part: what a stop or a power cut leaves of ours.
+    try { list = JSON.parse(text) as Partial<OwnList> | null; } catch { if (/^\0*$/.test(text) || text.startsWith('{\n "format": "archie-files"')) return "torn"; }
     if (list?.format !== "archie-files" || list.version !== 1) { // another program's file
       if (name === OWN_LIST_FILE) this.listIsTheirs = true;
       this.journal = false;
@@ -218,8 +220,8 @@ export class OwnFiles implements Filesystem {
         JSON.stringify(manifest, (key, value: unknown) => { if (key === "id" && typeof value === "string" && value.startsWith(base)) names.add(value.slice(base.length)); return value; });
         for (const { originalName, tileSource: t } of objectsFromManifest(manifest)) {
           if (originalName !== undefined) names.add(`assets-original/${originalName}`);
-          if (t?.kind !== "dzi" || !t.filesPath.startsWith(base) || !(t.width > 0 && t.height > 0 && t.tileSize > 0)) continue;
-          this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${tileExt(t.format)}`, gridOf(t));
+          const grid = t?.kind === "dzi" && t.filesPath.startsWith(base) ? gridOf(t) : null;
+          if (grid && t?.kind === "dzi") this.putGrid(this.grids, `${slug}/${t.filesPath.slice(base.length)}/*.${tileExt(t.format)}`, grid);
         }
         // The manifest names the readings only on an item. Each has a page with its own address.
         const readings = await this.json(`${slug}/readings.json`);
@@ -292,17 +294,41 @@ export class OwnFiles implements Filesystem {
     if (news) await this.announce();
   }
   /** Did this run leave the picture at `path` as it was, and may its tiles, in the folder `dir`, stay with it? `tiles`: what
-   *  the manifest in the tree says of them. Nobody reads them, because there can be hundreds: the last write ended well, and
-   *  the list has each one. It looks only if the last one is there, for a person who deleted the folder. */
-  async keepsTiles(path: string, dir: string, tiles: DziTileSource): Promise<boolean> {
-    const key = asDiskCompares(path), pyramid = `${dir}/*.${tileExt(tiles.format)}`;
-    if (this.isToSave || !this.now.has(key) || this.begun.has(key) || !(tiles.width > 0 && tiles.height > 0 && tiles.tileSize > 0)) return false;
-    const grid = gridOf(tiles), last = Math.max(...Object.keys(grid).map(Number));
-    if (!inGrid(grid, this.grids.get(asDiskCompares(pyramid))?.grid)) return false;
-    const size = await this.find(pyramid.replace("*", `${last}/${grid[last]!.join("_")}`)).then((file) => file?.size() ?? 0).catch(() => 0);
-    if (size === 0) return false;
-    this.putGrid(this.gridsNow, pyramid, grid);
-    return true;
+   *  the manifest in the tree says of them. Somebody can have changed that, so the size must be the one that the library has
+   *  for the picture, and the pieces as Archie cuts them. An old item can have no size. Then the manifest is believed, else
+   *  its tiles would be cut again after each start. Nobody reads the tiles, because there can be hundreds: the last write
+   *  ended well, and the list has each one. It looks only at the end of the last one, for a person who deleted the folder
+   *  and for a drive that was pulled out: that one was written last. */
+  async keepsTiles(path: string, dir: string, tiles: DziTileSource, picture: { width?: number | undefined; height?: number | undefined }): Promise<boolean> {
+    const key = asDiskCompares(path), pyramid = `${dir}/*.${tileExt(tiles.format)}`, grid = gridOf(tiles);
+    if (this.isToSave || !this.now.has(key) || this.begun.has(key)) return false;
+    if (tiles.tileSize !== DZI_TILE_SIZE || tiles.overlap !== DZI_OVERLAP || tiles.width !== (picture.width ?? tiles.width) || tiles.height !== (picture.height ?? tiles.height)) return false;
+    if (!grid || !inGrid(grid, this.grids.get(asDiskCompares(pyramid))?.grid)) return false;
+    const last = Math.max(...Object.keys(grid).map(Number));
+    const isThere = await this.find(pyramid.replace("*", `${last}/${grid[last]!.join("_")}`)).then(async (file) => file !== null && hasContent(await lastBytes(await file.getFile(), END))).catch(() => false);
+    if (isThere) this.putGrid(this.gridsNow, pyramid, grid);
+    return isThere;
+  }
+  /** Is a file that Archie did not make at the path of one of these tiles? It is named. Ask before the first tile is
+   *  written: the list knows tiles only by the last column and row, so after that this file counts as one of them. */
+  async areTilesInTheWay(dir: string, tiles: Iterable<string>): Promise<boolean> {
+    const levels = new Map<string, Set<string>>();
+    if (await this.findDir(dir.split("/"))) for (const tile of tiles) {
+      if (this.knows(`${dir}/${tile}`)) continue;
+      const [level, name] = tile.split("/") as [string, string];
+      levels.set(level, (levels.get(level) ?? new Set()).add(asDiskCompares(name)));
+    }
+    let isOne = false;
+    for (const [level, names] of levels) {
+      const there = await this.findDir(`${dir}/${level}`.split("/"));
+      if (there) for await (const { name, kind } of there.entries()) {
+        const at = `${dir}/${level}/${name}`;
+        if (kind !== "file" || !names.has(asDiskCompares(name)) || await (await there.getFile(name)).size() === 0) continue;
+        isOne = true;
+        if (!this.inTheWay.includes(at)) this.inTheWay.push(at);
+      }
+    }
+    return isOne;
   }
   /** May `name`, which people also make or change themselves, be written or deleted? CITATION.cff asks them to take its
    *  first line away when they want to keep it, so while it has that line, Archie writes over it. */
@@ -571,6 +597,7 @@ async function holds(file: FsFile, content: string | Blob): Promise<boolean> {
   } catch { return false; }
 }
 const END = 4096;
+const hasContent = (end: Uint8Array): boolean => end.some((byte) => byte !== 0);
 /** Has a picture, a film or a recording in the folder the size and the last 4 KB of ours? That is a short look and no proof.
  *  It finds another file, one that was cut short, and one whose end never came to the disk: a drive that was pulled out can
  *  leave the right size with zeros. So an end of zeros says nothing, also when ours has one. It does not find damage in the
@@ -578,7 +605,7 @@ const END = 4096;
 async function endsAs(now: Blob, ours: Blob): Promise<boolean> {
   if (now.size !== ours.size) return false;
   const [has, want] = await Promise.all([lastBytes(now, END), lastBytes(ours, END)]);
-  return has.some((byte) => byte !== 0) && has.every((byte, i) => byte === want[i]);
+  return hasContent(has) && has.every((byte, i) => byte === want[i]);
 }
 async function isEmpty(dir: FsDirectory): Promise<boolean> { for await (const _ of dir.entries()) return false; return true; }
 async function hasFiles(dir: FsDirectory): Promise<boolean> {
