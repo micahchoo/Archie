@@ -412,7 +412,7 @@ test('the media come first, and a drag past the last item puts it at the end', a
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2, last.y + last.height + 12, { steps: 6 });
-    await expect(page.getByText(`Place ${before.length}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Position ${before.length}`, { exact: true })).toBeVisible();
     await page.mouse.up();
     await expect.poll(order).toEqual([...before.slice(1), before[0]]);
     await expect(page).toHaveURL(/#\/[^/]+$/); // the end of a drag is not a press on the item

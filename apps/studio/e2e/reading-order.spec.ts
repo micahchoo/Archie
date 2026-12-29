@@ -61,7 +61,7 @@ test.describe("Set the active sort as the reading order (Archie-3b9f)", () => {
     // The pages of the example are in the order of their names (f1r before f18v), so another order comes first.
     await page.getByRole("button", { name: "Select", exact: true }).click();
     await page.locator("button.plate[data-plate-id]").first().click();
-    await page.getByRole("spinbutton", { name: "Move to place" }).fill("3");
+    await page.getByRole("spinbutton", { name: /^Move to position/ }).fill("3");
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect.poll(() => visibleLabels(page)).not.toEqual(first);
