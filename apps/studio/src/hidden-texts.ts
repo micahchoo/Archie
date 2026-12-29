@@ -21,10 +21,19 @@ export function hiddenStayText({ items }: HiddenReport, among = false): string |
   return among ? `${count(items.length, "hidden item")} ${one ? "is" : "are"} not in the copies for visitors.`
     : `${count(items.length, "hidden item")} ${one ? "stays" : "stay"} here: visitors do not get ${one ? "its picture, its" : "their pictures, their"} details or ${one ? "its" : "their"} notes.`;
 }
-export function sectionsStayText({ sections }: HiddenReport): string | null {
+type SectionsAbout = Pick<HiddenReport, "sections">;
+interface TellsOfItems { slug: string; objects: readonly { id: string; hidden?: true | undefined }[]; sections?: readonly { id: string; title: string; objectId: string }[] | undefined }
+/** What `publicLibrary` finds, without a copy of the library: for the moment of hiding. `of`: only about these items. */
+export function sectionsAboutHidden(exhibits: readonly TellsOfItems[], of: (slug: string, id: string) => boolean = () => true): HiddenReport["sections"] {
+  return exhibits.flatMap(({ slug, objects, sections = [] }) => {
+    const away = new Set(objects.flatMap((o) => (o.hidden && of(slug, o.id) ? o.id : [])));
+    return sections.filter((s) => away.has(s.objectId)).map((s) => ({ exhibitSlug: slug, sectionId: s.id, title: s.title }));
+  });
+}
+export function sectionsStayText({ sections }: SectionsAbout): string | null {
   if (sections.length === 0) return null;
   const one = sections.length === 1;
-  return `${count(sections.length, "section")} ${one ? "is" : "are"} about a hidden item. Visitors still read ${one ? "its" : "their"} title and text: ${some(sections.map((s) => `“${s.title}”`))}.`;
+  return `${count(sections.length, "section")} ${one ? "is" : "are"} about a hidden item. Visitors still read ${one ? "its" : "their"} title and text: ${some(sections.map((s) => `“${s.title || "Untitled"}”`))}.`;
 }
 /** One short line, and each link for who opens it. */
 export function lostLinksText({ links }: HiddenReport): { says: string; links: string[] } | null {

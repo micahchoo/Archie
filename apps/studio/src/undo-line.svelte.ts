@@ -8,6 +8,9 @@ import type { UndoWire } from "./undo-wire.js";
 /** `kept`: after its Undo, what stays because somebody changed it since, as one sentence. */
 export type Act = OtherAct & { kept?: () => string | null };
 
+/** One sentence more in the line, with its own act, or with the way to what it speaks of. */
+export type More = { text: string; label: string } & ({ run: () => void; href?: undefined } | { href: string; run?: undefined });
+
 /** One more after each Undo and Redo. A field is made again then ({#key}): the browser's own Undo in it remembers
  *  positions in a text that is no longer there, and would mix the two. `said`: what was taken back, for a screen reader,
  *  because the line only goes. App has the status. */

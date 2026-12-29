@@ -19,13 +19,15 @@
     liftAnnouncement, moveAnnouncement, boundaryAnnouncement, dropAnnouncement, cancelAnnouncement,
   } from "./overview-move-mode.js";
 
-  let { slug, sections, currentId, canReorder, lockedIds, ongo, onreorder }: {
+  let { slug, sections, currentId, canReorder, lockedIds, hiddenIds, ongo, onreorder }: {
     slug: string;
     sections: readonly Section[];
     currentId: string | undefined;
     canReorder: boolean;
     /** Sections that two people changed at once. They do not move. */
     lockedIds: ReadonlySet<string>;
+    /** Sections about an item that visitors do not get. */
+    hiddenIds: ReadonlySet<string>;
     ongo: (sectionId: string) => void;
     onreorder: (ids: string[]) => void;
   } = $props();
@@ -130,7 +132,7 @@
       <!-- A link, so that it can be copied. Followed here it stays on the page and adds no step to Back. -->
       <a href={serializePlace({ kind: "narrative", slug, sectionId: s.id })} aria-current={s.id === currentId ? "true" : undefined} title={name}
         onclick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); ongo(s.id); }}>
-        <span class="n">{i + 1}</span> <span class="t">{name}</span></a>
+        <span class="n">{i + 1}</span> <span class="t">{name}{#if hiddenIds.has(s.id)}{" "}<small>Item hidden</small>{/if}</span></a>
     </li>
   {/each}
 </ol>
@@ -151,5 +153,6 @@
   a[aria-current] { color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border-left-color: var(--accent); }
   .n { flex: none; min-width: 1.2em; font-variant-numeric: tabular-nums; font-size: var(--text-ui-sm); }
   .t { min-width: 0; overflow-wrap: anywhere; } /* whole: the end is often what tells two apart */
+  small { display: block; font-size: var(--text-ui-xs); }
   @media (pointer: coarse) { .grip { width: 44px; min-height: 44px; } a { min-height: 44px; box-sizing: border-box; align-items: center; } }
 </style>
