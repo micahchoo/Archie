@@ -35,6 +35,7 @@
   import { applyClick, pickAcross, selectAcross, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { searchWithDates } from "./found-line.js";
   import { itemKey } from "./library-items.js";
+  import type { ItemPlace } from "./removal.js";
   import { addTags, tagsInUse } from "./item-tags.js";
   import type { DetailsPatches } from "./details-edits.js";
   import type { PlannedUpdate } from "./metadata-import.js";
@@ -95,6 +96,7 @@
     onsummary,
     onbulkrights,
     onlibrarydetails,
+    onmoveitems,
     loadnotes,
     imported = $bindable(null),
     ondelete,
@@ -174,6 +176,8 @@
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => boolean | void;
     /** Change items of many exhibits in one act with one Undo (library-items.ts). By itemKey; `said` is the line with the Undo. */
+    /** Ask where these items go. */
+    onmoveitems?: ((items: ItemPlace[]) => void) | undefined;
     onlibrarydetails?: ((patches: DetailsPatches, said: string) => boolean | void) | undefined;
     /** Exhibits that an import made. App has it, because it can come from the page before this one (stopped-imports.ts). */
     imported?: Imported | null;
@@ -711,6 +715,7 @@
   {:else if choosing}
     <SelectionBar label="Item selection" count={chosen.selection.size} hidden={chosenHidden} all={itemKeys.length} allChosen={itemKeys.every((key) => chosen.selection.has(key))} onall={() => (chosen = selectAcross(chosen, itemKeys))} onclear={clearChosen}>
       <button type="button" onclick={() => (tagsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Add tags…</button>
+      {#if onmoveitems}<button type="button" onclick={() => onmoveitems(ownImages.filter((im) => chosen.selection.has(itemKey(im.exhibitSlug, im.objectId))).map((im) => ({ slug: im.exhibitSlug, objectId: im.objectId })))} disabled={readOnly} title={readOnlyWhy}>Move to another exhibit…</button>{/if}
     </SelectionBar>
   {/if}
   </CollectionBar>
