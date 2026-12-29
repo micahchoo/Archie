@@ -1,8 +1,8 @@
 // Tasks of Studio for a person who has no mouse. The keyboard does each step that is tested, and what a screen reader
 // gets is read by role and name. Only the way to the page can have clicks.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { openExport, openPlaces, toPage } from "./exhibit-pages.js";
+import { libraryButton, libraryMenu, openExport, openPlaces, toPage } from "./exhibit-pages.js";
 import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
 import { listen } from "./listen.js";
@@ -318,6 +318,21 @@ test("in forced colours the tool in the hand looks different from the other", as
   expect(await look("Box")).toBe(await look("Outline"));
   await enterOn(page, page.getByRole("button", { name: "Outline", exact: true }));
   expect(await look("Outline")).not.toBe(await look("Box"));
+});
+
+test("in forced colours a window, a menu and a drawer have an edge", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await openLocalArticle(page);
+  const edge = (box: Locator) => box.evaluate((n) => { const c = getComputedStyle(n); return `${c.borderLeftStyle} ${parseFloat(c.borderLeftWidth) > 0} ${c.borderLeftColor !== c.backgroundColor}`; });
+  await page.getByRole("button", { name: /New reading/i }).click();
+  expect(await edge(page.getByRole("dialog", { name: "Readings" }))).toBe("solid true true");
+  await page.keyboard.press("Escape");
+  await page.goto("/studio/#/");
+  await libraryMenu(page, "Library details…");
+  expect(await edge(page.locator(".drawer"))).toBe("solid true true");
+  await page.keyboard.press("Escape");
+  await libraryButton(page).click();
+  expect(await edge(page.getByRole("menu"))).toBe("solid true true");
 });
 
 test("each window of Export has the name of its heading, and its end is told", async ({ page }) => {
