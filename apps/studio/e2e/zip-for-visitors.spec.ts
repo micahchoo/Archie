@@ -44,6 +44,11 @@ test("the file for visitors leaves the hidden item out, and gives a link and the
   await expect(dialog.locator("pre").first()).toContainText("#/?src=https%3A%2F%2Fmuseum.example%2Fletters.archie.zip");
   await expect(dialog.locator("pre").nth(1)).toContainText('<archie-viewer src="https://museum.example/letters.archie.zip"></archie-viewer>');
 
+  // The help says what the reader says, and gives the lines for a page with a policy.
+  await dialog.getByText("The library or its pictures do not come?").click();
+  await expect(dialog.getByText("“Couldn’t reach the library”")).toBeVisible();
+  await expect(dialog.locator("pre").last()).toContainText("connect-src https://museum.example; img-src blob:");
+
   // The copy to work on is for other people, and says so.
   await page.keyboard.press("Escape");
   await openExport(page);

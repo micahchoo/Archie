@@ -16,7 +16,7 @@ import {
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
   assetUrlAgainst, mapObjectAssets, mimeFromName, canvasIdFor, placeInLibrary,
-  asSearchFile, SEARCH_FILE, type SearchFile,
+  asSearchFile, SEARCH_FILE, type SearchFile, whyNotLoaded,
   type ArchieMarker, type ExhibitsJson, type Filesystem, type MemoryFilesystem, type JsonSource, type PortableExhibit, type PortableLoad, type ImageIndex, type NoteTransform,
 } from "@render/core";
 import { mergeImageIndex } from "./gallery-view.js";
@@ -172,11 +172,36 @@ export function bootErrorMessage(mode: Exclude<ViewerMode, "portable">): string 
   }
 }
 
-/** The same words for a library that a page chose, from the error of opening it, or from that error's cause. A fetch
- *  that got no answer throws a TypeError, or a DOMException when it waited too long. */
-export function libraryFailure(e: unknown): string {
+/** A fetch that got no answer throws a TypeError, or a DOMException when it waited too long. The error of opening a
+ *  library can have it as its cause. */
+export function gotNoAnswer(e: unknown): boolean {
   const cause = e instanceof Error && e.cause !== undefined ? e.cause : e;
-  return bootErrorMessage(cause instanceof TypeError || cause instanceof DOMException ? "offline" : "broken");
+  return cause instanceof TypeError || cause instanceof DOMException;
+}
+
+/**
+ * Why nothing came from `src`, where that can be found out. Null: it cannot, or nobody answers there.
+ *
+ * `fetch` says the same for a host that is gone and for one that lets no other page read its files. A request that does
+ * not ask to read the answer (`no-cors`) tells them apart: it fails only when nobody answers (Fetch, "opaque filtered
+ * response").
+ */
+export async function whyNoAnswer(src: string, ask: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<string | null> {
+  await new Promise((later) => setTimeout(later)); // the browser tells of its policy just after the request has failed
+  const rules = whyNotLoaded("library", src, "connect-src");
+  if (rules) return rules;
+  let file: URL;
+  try { file = new URL(/\.zip(\?|#|$)/i.test(src) ? src : `${src.replace(/\/+$/, "")}/exhibits.json`, location.href); } catch { return null; }
+  if (!/^https?:$/.test(file.protocol) || file.origin === location.origin) return null;
+  const answers = (mode: RequestMode) => ask(file, { method: "HEAD", mode, signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+  const [answered, readable] = await Promise.all([answers("no-cors"), answers("cors")]);
+  return answered && !readable ? `${file.host} does not let other pages read this library. Whoever put it there can allow that. Web hosts call it CORS.` : null;
+}
+
+/** The same words for a library that a page chose, from the error of opening it. */
+export async function libraryFailure(e: unknown, src?: string): Promise<string> {
+  if (!gotNoAnswer(e)) return bootErrorMessage("broken");
+  return (src ? await whyNoAnswer(src) : null) ?? bootErrorMessage("offline");
 }
 
 /**

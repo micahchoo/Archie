@@ -9,7 +9,7 @@
   import { on } from "svelte/events";
   import { parseRoute, breadcrumbFor, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
-  import { bootErrorMessage, libraryFailure, OFFLINE_LIBRARY, type HomeLibrary } from "../published.js";
+  import { bootErrorMessage, gotNoAnswer, libraryFailure, OFFLINE_LIBRARY, whyNoAnswer, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
   import type { ReaderHost } from "../reader-host.js";
   import { createReader, provideReader } from "../reader.svelte.js";
@@ -271,7 +271,8 @@
         const reason = e instanceof Error ? e.message : "";
         if (given.fixed) {
           console.error("archie-viewer: couldn't open the library —", e);
-          errorMsg = reason === OFFLINE_LIBRARY ? reason : libraryFailure(e);
+          errorMsg = reason === OFFLINE_LIBRARY ? reason : await libraryFailure(e, given.src);
+          if (gone) return;
           phase = "unavailable";
         } else {
           openError = reason || "This file isn’t an Archie library.";
@@ -290,9 +291,9 @@
       try {
         await openLibraryFromSrc(route.src);
       } catch (e) {
-        // A browser says "Failed to fetch" or less, and only as a TypeError. The other reasons are Archie's own words.
-        openError = e instanceof Error && !(e instanceof TypeError) ? e.message
-          : "The library in this link couldn’t be reached. Check your connection, or ask for the link again.";
+        // A browser says "Failed to fetch" or less. The other reasons are Archie's own words.
+        openError = e instanceof Error && !gotNoAnswer(e) ? e.message : await whyNoAnswer(route.src)
+          ?? "The library in this link couldn’t be reached. Check your connection, or ask for the link again.";
         phase = "empty";
         return;
       }

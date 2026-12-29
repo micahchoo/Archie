@@ -244,7 +244,15 @@ An HTTPS page cannot load blocked HTTP resources as mixed content.
 Cross-origin library reads require CORS headers from the archive or published-tree server.
 Same-origin reads do not require CORS permission.
 
-Configure the host page's Content Security Policy to permit the runtime and the resources your library needs.
+If the host page has a Content Security Policy, it needs these sources for a library in an `.archie.zip`:
+
+```text
+script-src https://cdn.jsdelivr.net; connect-src https://your-files.example; img-src blob:; media-src blob:
+```
+
+The files inside the zip reach the page as `blob:`. For a published tree, name its site in `img-src` and `media-src` too.
+Also name each server that holds an item outside the library, such as an IIIF server: in `connect-src` and `img-src`.
+When the policy keeps something out, the viewer says which source is missing.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
 
 ## From v1.4 to v1.5

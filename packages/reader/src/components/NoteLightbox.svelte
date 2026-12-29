@@ -7,7 +7,7 @@
   import ProseCites from "./ProseCites.svelte";
   import Status from "@render/svelte/Status.svelte";
   import { dialog } from "../lib/dialog-a11y.js";
-  import type { NoteMediaItem } from "@render/core";
+  import { whyNotLoaded, type NoteMediaItem } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { OFFLINE_ITEM } from "../status-copy.js";
 
@@ -58,7 +58,7 @@
       {#if !reader.resources.allows(cur.url)}
         <p>{OFFLINE_ITEM}</p>
       {:else if failed === cur.url}
-        <div class="failed"><Status error text={`This ${cur.kind === "image" ? "image" : "recording"} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: () => (failed = null) }} /></div>
+        <div class="failed"><Status error text={whyNotLoaded(cur.kind === "image" ? "image" : "recording", cur.url, cur.kind === "image" ? "img-src" : "media-src") ?? `This ${cur.kind === "image" ? "image" : "recording"} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`} action={{ label: "Try again", run: () => (failed = null) }} /></div>
       {:else if cur.kind === "image"}
         <!-- The author's description, on the element it describes. alt="" here would assert "decorative",
              which is false for an image the author chose to embed and then wrote a caption for. -->

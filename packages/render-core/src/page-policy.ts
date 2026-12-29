@@ -1,0 +1,39 @@
+// Why a file of the reader did not load, where the browser knows it. An `<img>`, a player and `fetch` give the same error for
+// a file that is gone and for one that the page keeps out. The page's Content-Security-Policy tells the difference in an
+// event: `securitypolicyviolation` (CSP 3, 5.3), with the directive and what it refused.
+
+export type Directive = "connect-src" | "img-src" | "media-src";
+
+/** `img-src blob:`, `connect-src https://files.example`. By site and not by file: the picture of an item is many files. */
+const refused = new Set<string>();
+
+/** A `blob:` address has the site of the page in it, and a policy names only its scheme. */
+function sourceOf(url: string): string {
+  try {
+    const { protocol, origin } = new URL(url, globalThis.location?.href);
+    return /^https?:$/.test(protocol) ? origin : protocol;
+  } catch {
+    return "";
+  }
+}
+
+const note = (e: Event): void => {
+  const { effectiveDirective, blockedURI, disposition } = e as SecurityPolicyViolationEvent;
+  // The event has the bare scheme for a file without a site: "blob".
+  if (disposition !== "report") refused.add(`${effectiveDirective} ${/^[a-z]+$/.test(blockedURI) ? `${blockedURI}:` : sourceOf(blockedURI)}`);
+};
+
+/** Listen from now on. The event comes to the document, also from a shadow root. A second call changes nothing. */
+export const watchPagePolicy = (page: EventTarget): void => page.addEventListener("securitypolicyviolation", note);
+
+/** What the page's policy lacks for this address, if it has refused one like it. */
+export function refusedByPage(url: string, ...directives: Directive[]): { directive: Directive; source: string } | null {
+  const source = sourceOf(url), directive = directives.find((d) => refused.has(`${d} ${source}`));
+  return directive ? { directive, source } : null;
+}
+
+/** For a visitor, and for whoever made the page. Null: nobody knows, or the file itself is at fault. */
+export function whyNotLoaded(what: string, url: string, ...directives: Directive[]): string | null {
+  const lacks = refusedByPage(url, ...directives);
+  return lacks && `The rules of this page don’t let this ${what} load. Whoever runs the page can allow it: its Content-Security-Policy needs ${lacks.directive} ${lacks.source}`;
+}

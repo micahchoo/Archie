@@ -144,14 +144,15 @@
   // library that was the FIRST card, top-left. Studio has always borrowed the first object's thumbnail
   // (gallery-data.ts `coverOf`); this is the same move off the baked index, which is emitted in
   // library→reading order so "first" is the exhibit's opening object. Tracked under a `fb:` key so a
-  // borrowed cover that 404s falls through to the title rather than re-arming the explicit one.
+  // borrowed cover that 404s falls through to the title rather than re-arming the explicit one. The same address is not
+  // tried again: an <img> whose `src` does not change tells of no second error.
   const covers = $derived(coverFallbacks(imageIndex));
   function coverSrcOf(ex: { slug: string; cover?: string }): { src: string; key: string } | null {
     const declared = publishedAssetUrl(ex.cover); // tree-relative refs need the serving base (V7)
     if (declared && !failed.has(ex.slug)) return { src: declared, key: ex.slug };
     const borrowed = publishedAssetUrl(covers.get(ex.slug));
     const key = `fb:${ex.slug}`;
-    if (borrowed && !failed.has(key)) return { src: borrowed, key };
+    if (borrowed && borrowed !== declared && !failed.has(key)) return { src: borrowed, key };
     return null;
   }
 </script>

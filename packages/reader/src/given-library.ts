@@ -10,6 +10,8 @@ export interface GivenLibrary {
   start(library: OpenLibrary): Promise<ViewerRoute | null>;
   /** The page chose this library, so the visitor is not asked for another one, also when it cannot open. */
   readonly fixed: boolean;
+  /** Where that library is, if it has an address. */
+  readonly src?: string | undefined;
   /** The place that the page's address or `target` names, before the library is open. Only to ask for its code early:
    *  `start` decides. */
   readonly likely?: ViewerRoute | undefined;

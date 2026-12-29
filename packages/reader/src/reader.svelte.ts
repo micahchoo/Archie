@@ -1,6 +1,7 @@
 // What belongs to one reader and not to the page. A page can hold several readers, each with its own library,
 // address and size; every component below ViewerShell takes them from here, never from `window` or a module.
 import { getContext, setContext } from "svelte";
+import { watchPagePolicy } from "@render/core";
 import { createOpenLibrary, type HomeLibrary, type OpenLibrary } from "./published.js";
 import { ResourcePolicy } from "./resource-policy.js";
 import { leavesScroll } from "./page-scroll.js";
@@ -93,6 +94,7 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     keys: (handler) => (e) => { if (here || (host.whole && onPage === 1)) handler(e); },
     frame(element) {
       root = element;
+      watchPagePolicy(document);
       onPage++;
       measure();
       const size = new ResizeObserver(measure);

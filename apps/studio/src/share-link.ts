@@ -32,3 +32,11 @@ export function viewerEmbedSnippet(shareLink: string): string {
   if (shareLink === "") return "";
   return `<iframe src="${shareLink}" width="100%" height="600" style="border:0" allowfullscreen loading="lazy" referrerpolicy="no-referrer" title="Archie exhibit"></iframe>`;
 }
+
+/** What the Content-Security-Policy of a page must have for `<archie-viewer>`. The files of a library reach the page as
+ *  `blob:`. Empty in, empty out. An item that stays on another server needs that server too: Studio cannot name it here. */
+export function embedPolicy(zipUrl: string, runtime: string): string {
+  const u = zipUrl.trim();
+  if (!isHttpUrl(u)) return "";
+  return `script-src ${new URL(runtime).origin}; connect-src ${new URL(u).origin}; img-src blob:; media-src blob:`;
+}
