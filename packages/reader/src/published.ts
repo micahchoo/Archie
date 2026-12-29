@@ -28,6 +28,8 @@ const OLD_COPIES_VIEWER = "https://micahchoo.github.io/Archie/viewer/";
 /** This browser's own Studio library, as an in-memory published tree. */
 export type LiveTree = { fs: MemoryFilesystem; slugs: ReadonlySet<string>; store: string | null };
 
+export type KeptIn = "browser" | "computer";
+
 /** What a site gives the reader that is its own page. A reader in someone else's page gets none of it: without a
  *  `?src=` it has no library, and it looks for none. */
 export interface HomeLibrary {
@@ -35,6 +37,8 @@ export interface HomeLibrary {
   tree: string;
   /** The address that this tree was published for. */
   base: string;
+  /** Where Studio keeps its library: in the browser, or in the desktop app's folder. */
+  readonly keptIn?: KeptIn;
   /** The Studio library of this browser. Null when there is none; throws when it cannot be read, and a
    *  StudioHasToFinishError when Studio must end a change first. */
   readLiveTree(): Promise<LiveTree | null>;
@@ -359,10 +363,10 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   let unfinished: StudioHasToFinishError | null = null; // why the last look at the store gave no library
   let liveSeq = 0; // mirrors portableSeq — guards the live-source revoke handle against the same load race
 
-  /** Is this slug served from the live working store? Drives what the Gallery says is saved only in this
-   *  browser: only you can see it, in this browser; PUBLISH is what puts it on the web (citable). */
+  /** Is this slug served from the live working store? Not when a file is open: it can hold the same exhibit. Drives
+   *  what the Gallery says is saved only here (`keptIn`): only you can see it; PUBLISH is what puts it on the web (citable). */
   function isLiveSlug(slug: string): boolean {
-    return liveSlugs.has(slug);
+    return portableFs === null && liveSlugs.has(slug);
   }
 
   function clearLiveSource(): void {
@@ -749,6 +753,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
   return {
     /** The site's own Studio library can come and change while the reader is open. */
     hasLiveSource: home !== undefined,
+    keptIn: home?.keptIn ?? "browser",
     /** The identifier of an item, for an exhibit that does not say its own. */
     canvasIdFor: (slug: string, objectId: string): string => canvasIdFor(base ?? "", slug, objectId),
     /** `#/{slug}…` for a link in a text that leads to a place in this library, else null. `viewer`: the page of this reader. */

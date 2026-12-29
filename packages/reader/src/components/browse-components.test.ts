@@ -16,10 +16,11 @@ import { flushSync } from "svelte";
 import { all, click, failToLoad, hide, one, show, type } from "./mounted.js";
 
 const live = vi.hoisted(() => new Set<string>());
+const keeps = vi.hoisted(() => ({ in: "browser" }));
 const answers = vi.hoisted(() => ({ words: [] as unknown[], asked: 0 }));
 vi.mock("../published.js", async (actual) => {
   const real = await actual<typeof import("../published.js")>();
-  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug), loadWords: async () => { answers.asked++; return answers.words.shift() ?? { state: "whole", items: [] }; } }) };
+  return { ...real, createOpenLibrary: () => ({ ...real.createOpenLibrary(), isLiveSlug: (slug: string) => live.has(slug), keptIn: keeps.in, loadWords: async () => { answers.asked++; return answers.words.shift() ?? { state: "whole", items: [] }; } }) };
 });
 vi.mock("svelte", () => vi.importActual("../../node_modules/svelte/src/index-client.js"));
 
@@ -72,14 +73,18 @@ describe("All images", () => {
   });
 });
 
-describe("exhibits that are saved only in this browser", () => {
+describe("exhibits that are saved only here", () => {
   // Said once for the gallery. Only the smaller group is marked, and nothing is when all are the same.
   it.each([
     [[], undefined, []],
     [["beta"], "1 of 3 exhibits is saved only in this browser.", ["beta This browser"]],
     [["alpha", "beta"], "2 of 3 exhibits are saved only in this browser.", ["gamma On this site"]],
     [["alpha", "beta", "gamma"], "All 3 exhibits are saved only in this browser.", []],
-  ])("%j", (here, sentence, marked) => {
+    [["beta"], "1 of 3 exhibits is saved only on this computer.", ["beta This computer"], "computer"],
+    [["alpha", "beta"], "2 of 3 exhibits are saved only on this computer.", ["gamma Comes with Archie"], "computer"],
+    [["alpha", "beta", "gamma"], "All 3 exhibits are saved only on this computer.", [], "computer"],
+  ])("%j, %s", (here, sentence, marked, place = "browser") => {
+    keeps.in = place;
     live.clear();
     for (const slug of here) live.add(slug);
     show(Gallery, { gallery: {

@@ -79,7 +79,9 @@ describe("the words of a library", () => {
     expect(await slugs(reader)).toEqual(["whole", SLUG, "maps"]);
     await reader.initLiveSource();
     expect(await slugs(reader)).toEqual(["whole", SLUG, "maps"]);
+    expect(reader.isLiveSlug(SLUG)).toBe(true);
     await reader.openLibraryFromFile(await zipFile());
+    expect(reader.isLiveSlug(SLUG)).toBe(false); // the same exhibit, but from a file
     expect((await reader.loadWords()).items).toMatchObject([{ exhibitSlug: SLUG, words: "folio 1", notes: [{ text: "a head note" }] }]);
   });
   it.each([

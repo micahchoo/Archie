@@ -7,7 +7,7 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { useReader } from "../reader.svelte.js";
   const reader = useReader();
-  const { address, natural, library: { isLiveSlug, publishedAssetUrl, loadWords } } = reader;
+  const { address, natural, library: { isLiveSlug, keptIn, publishedAssetUrl, loadWords } } = reader;
   const summaryId = $props.id();
   // The Library Gallery (UX-Q7) — rendered FROM exhibits.json at runtime, PLUS an
   // all-images wall from the baked image index (ADR-0023 / Phase 3.3). One surface, two views (Exhibit
@@ -47,7 +47,9 @@
   const wall = $derived(hasWall(imageIndex));
   const titles = $derived(new Map(cards.map((ex) => [ex.slug, ex.title])));
   // Said once for the gallery. A card is marked only where it differs from most of the others.
-  const saved = $derived(savedOnlyHere(cards.map((ex) => ex.slug), isLiveSlug));
+  const saved = $derived(savedOnlyHere(cards.map((ex) => ex.slug), isLiveSlug, keptIn));
+  // The desktop app shows its own library and the examples that are inside the app: there is no site.
+  const MARKS = keptIn === "computer" ? { own: "This computer", other: "Comes with Archie" } : { own: "This browser", other: "On this site" };
 
   let summaryElement: HTMLParagraphElement | undefined = $state();
   let summaryOverflows = $state(false);
@@ -253,7 +255,7 @@
           {/if}
           <span class="caption">
             <span class="c-title" dir="auto" title={ex.title}>{ex.title}</span>
-            {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? "This browser" : "On this site"}</span>{/if}
+            {#if saved.marked.has(ex.slug)}<span class="mark">{isLiveSlug(ex.slug) ? MARKS.own : MARKS.other}</span>{/if}
             {#if where ?? ex.description}<span class="desc" dir="auto">{where ?? ex.description}</span>{/if}
           </span>
         </a>

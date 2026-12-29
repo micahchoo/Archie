@@ -2,6 +2,7 @@
 // component (Gallery.svelte) owns chrome; this owns "which views exist". What a search shows is in library-search.ts.
 
 import type { ImageIndex } from "@render/core";
+import type { KeptIn } from "./published.js";
 
 /** The Gallery's two views: exhibit cards (always) and the all-images wall (only when an index loaded). */
 export type GalleryView = "exhibits" | "wall";
@@ -55,18 +56,18 @@ export function unlistedSlugSet(cards: readonly { slug: string; unlisted?: boole
 }
 
 /**
- * Which exhibits are saved only in this browser: one sentence for the gallery, and the slugs whose cards
+ * Which exhibits are saved only here (`keptIn`): one sentence for the gallery, and the slugs whose cards
  * need a mark. When most exhibits have the same place, the mark goes on the others.
  */
-export function savedOnlyHere(slugs: readonly string[], isLive: (slug: string) => boolean): { sentence: string | null; marked: ReadonlySet<string> } {
-  const here = slugs.filter(isLive);
+export function savedOnlyHere(slugs: readonly string[], isLive: (slug: string) => boolean, keptIn: KeptIn): { sentence: string | null; marked: ReadonlySet<string> } {
+  const here = slugs.filter(isLive), place = keptIn === "computer" ? "on this computer" : "in this browser";
   if (here.length === 0) return { sentence: null, marked: new Set() };
   if (here.length === slugs.length) {
-    return { sentence: here.length === 1 ? "This exhibit is saved only in this browser." : `All ${here.length} exhibits are saved only in this browser.`, marked: new Set() };
+    return { sentence: here.length === 1 ? `This exhibit is saved only ${place}.` : `All ${here.length} exhibits are saved only ${place}.`, marked: new Set() };
   }
   const elsewhere = slugs.filter((slug) => !isLive(slug));
   return {
-    sentence: `${here.length} of ${slugs.length} exhibits ${here.length === 1 ? "is" : "are"} saved only in this browser.`,
+    sentence: `${here.length} of ${slugs.length} exhibits ${here.length === 1 ? "is" : "are"} saved only ${place}.`,
     marked: new Set(here.length <= elsewhere.length ? here : elsewhere),
   };
 }
