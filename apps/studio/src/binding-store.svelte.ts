@@ -199,18 +199,20 @@ export function createBindingStore(deps: BindingDeps) {
     // Also with the token of a write that a crash cut off before this browser knew that it was complete.
     const isOurs = onDisk !== null && (onDisk === s.binding.mirrorToken || onDisk === m.next);
     const isTheirs = onDisk !== null && !isOurs;
-    if (isOurs && onDisk === m.next) {
-      // The folder has that save, and another computer may have opened it since. What comes now is new, so it gets a
-      // token of its own: with the same one, that computer would take our work for its copy and write over it.
-      m.next = null;
-      s.binding = { ...s.binding, mirrorToken: onDisk };
-    }
     if (!overwrite) {
       // Issue 25 row (c). An unreadable token says nothing. One that is there while we stored none is not ours.
       if (isTheirs) {
         s.stopped = "changed"; s.error = EXTERNAL_CHANGE_MSG;
         return false;
       }
+    }
+    if (onDisk !== null && onDisk !== s.binding.mirrorToken) {
+      // The folder has the save that was cut off, or one that the person writes over. Until our stamp is there, that
+      // token is the known one, so after a crash the next start goes on and does not ask. Another computer may know the
+      // token too, so what we write now gets one of its own: with the same one, that computer would take our work for
+      // its copy and write over it.
+      if (onDisk === m.next) m.next = null;
+      s.binding = { ...s.binding, mirrorToken: onDisk };
     }
     await deps.flushExhibit(); // it can count as an edit, so read the count after it
     // Somebody else wrote it. What has the name of something deleted here can be theirs, so it stays.
