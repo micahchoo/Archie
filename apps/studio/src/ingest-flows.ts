@@ -30,7 +30,7 @@ import { openLibraryId } from "./open-library.js";
 import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-swap.js";
 import { libraryIsStored, unparkLibrary } from "./parked-library.js";
 import { readIncomingStructure } from "./structure-import.js";
-import { inferredMime, leftOutMessage, leftOutOf, planFolderImportGroups } from "./folder-import.js";
+import { inferredMime, leftOutMessage, leftOutOf, planFolderImportGroups, planOneExhibit } from "./folder-import.js";
 import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
 import { readText } from "./table-source.js";
@@ -609,7 +609,7 @@ export function createIngestFlows(ctx: IngestContext) {
   // callers) → the pre-batch immediate appendObject per file. Media byte-writes are per file either way.
   // `turn` (a multi-file caller, see addInTurn): until it resolves, the file may be read and decoded, but nothing
   // of it may be written.
-  async function addObjectFromFile(file: File, targetSlug: string = ctx.currentSlug(), batch?: AppendBatch, turn?: Promise<void>): Promise<AddFileResult> {
+  async function addObjectFromFile(file: File, targetSlug: string = ctx.currentSlug(), batch?: AppendBatch, turn?: Promise<void>, folder = ""): Promise<AddFileResult> {
     const slug = targetSlug;
     const stays = batch?.stays ?? pinExhibit(slug);
     if (!stays()) return { added: false };
@@ -629,8 +629,10 @@ export function createIngestFlows(ctx: IngestContext) {
     // or release; the id is settled the moment it's minted.
     const id = mintObjectId();
     // Queue onto the batch (durable at the next chunk flush) or append-and-persist now — same object either way.
-    const place = (obj: ObjectMeta, blobUrl?: string): Promise<void> =>
-      batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, slug);
+    const place = (made: ObjectMeta, blobUrl?: string): Promise<void> => {
+      const obj = folder ? { ...made, metadata: [{ property: "dcterms:isPartOf", label: "Folder", value: folder }] } : made;
+      return batch ? (batch.add(obj, blobUrl), Promise.resolve()) : appendObject(obj, blobUrl, slug);
+    };
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
     // AV INGEST (§152 gate lifted 2026-05-26, user): store an audio/video file as an OPFS asset.
@@ -788,13 +790,13 @@ export function createIngestFlows(ctx: IngestContext) {
   /** Add `files` one after the other, each when the caller asks for it by its number, and meanwhile read and decode
    *  the next. Only that overlaps: a file waits for its turn before it writes. So the exhibit keeps the order of the
    *  files, and nothing is written after a file that did not fit. A caller that stops early just asks no more. */
-  function addInTurn(files: readonly File[], slug: string, batch: AppendBatch): (i: number) => Promise<AddFileResult> {
+  function addInTurn(files: readonly File[], slug: string, batch: AppendBatch, folders: readonly string[]): (i: number) => Promise<AddFileResult> {
     const begun: { go: () => void; result: Promise<AddFileResult> }[] = [];
     return (i) => {
       while (begun.length < Math.min(files.length, i + PHOTOS_AT_ONCE)) {
         let go!: () => void;
         const turn = new Promise<void>((resolve) => { go = resolve; });
-        const result = addObjectFromFile(files[begun.length]!, slug, batch, turn);
+        const result = addObjectFromFile(files[begun.length]!, slug, batch, turn, folders[begun.length]);
         result.catch(() => {}); // the caller sees it when it asks for this file
         begun.push({ go, result });
       }
@@ -805,9 +807,9 @@ export function createIngestFlows(ctx: IngestContext) {
   /** Add `files` to one exhibit, and count what came of each. A file that fails does not end the run: a corrupt scan must
    *  not cost the rest of a folder. A full device does (STOPPED_EARLY), and so does another library that was opened.
    *  Every file that landed is stored when this returns. `stop` is asked before each file but the first, so that no
-   *  exhibit stays empty. */
-  async function addAll(files: readonly File[], slug: string, tick: (i: number) => void, stop: () => boolean = () => false): Promise<Tally> {
-    const t = newTally(), batch = beginBatch(slug), sameLibrary = pinLibrary(), addFile = addInTurn(files, slug, batch);
+   *  exhibit stays empty. `folders` has the name of the folder that each file came from, for its details. */
+  async function addAll(files: readonly File[], slug: string, tick: (i: number) => void, stop: () => boolean = () => false, folders: readonly string[] = []): Promise<Tally> {
+    const t = newTally(), batch = beginBatch(slug), sameLibrary = pinLibrary(), addFile = addInTurn(files, slug, batch, folders);
     for (let i = 0; i < files.length && sameLibrary() && (i === 0 || !stop()); i++) {
       const name = files[i]!.name;
       tick(i);
@@ -835,7 +837,7 @@ export function createIngestFlows(ctx: IngestContext) {
   // per-subfolder split, which is a new-exhibit concept). Array.from normalizes both.
   async function addFiles(files: FileList | File[] | null) {
     if (!files) return;
-    const list = Array.from(files);
+    let list = Array.from(files);
     if (list.length === 0) return;
     ctx.setImportNote("");
     // OPFS unavailable (e.g. a private window): warn ONCE up front. Without this the per-file no-op
@@ -858,7 +860,10 @@ export function createIngestFlows(ctx: IngestContext) {
     const sameLibrary = pinLibrary();
     let t: Tally;
     try {
-      t = await addAll(list, targetSlug, (i) => run.tick({ name: list[i]!.name, index: i + 1, total: list.length }));
+      const plan = list.some((f) => f.webkitRelativePath) ? await readFolder(list) : null; // files that were picked one by one keep their order
+      if (plan) list = plan.all;
+      t = await addAll(list, targetSlug, (i) => run.tick({ name: list[i]!.name, index: i + 1, total: list.length }), undefined, plan?.folders);
+      t.refusals.unshift(...plan?.leftOut ?? []);
     } finally {
       run.end();
     }
@@ -873,7 +878,8 @@ export function createIngestFlows(ctx: IngestContext) {
 
   // Folder → exhibit in one gesture (Archie-e1d6): the folder names the exhibit; its media files become objects in
   // reading order. Each file goes through the SAME ingest as a hand-picked one (addAll) — no second path.
-  /** What a picked folder holds: one group of files for each exhibit, ready for addObjectFromFile. */
+  /** What a picked folder holds, ready for addObjectFromFile: one group of files for each exhibit, and `all` of them as
+   *  the items of one exhibit, with the folder of each. */
   async function readFolder(files: readonly File[]) {
     // EXIF pre-pass (⑫): capture date per image so photo folders sort by SHOT time; only the
     // first 128 KB is read (APP1 sits at the front), only for image-MIME files. Chunked at 8 (review r9).
@@ -890,7 +896,10 @@ export function createIngestFlows(ctx: IngestContext) {
     // Re-wrap typeless files (.tiff, .avif on some platforms) with the inferred MIME the
     // plan admitted them under — addObjectFromFile branches on File.type.
     const typed = (p: (typeof picked)[number]) => p.file.type ? p.file : new File([p.file], p.file.name, { type: inferredMime(p) });
+    const one = planOneExhibit(picked);
     return {
+      all: one.map((p) => typed(p.file)),
+      folders: one.map((p) => p.folder),
       groups: planFolderImportGroups(picked).map((g) => ({ name: g.name, files: g.files.map(typed) })),
       leftOut: leftOutOf(picked).map((name) => ({ reason: "unsupported" as const, name })),
     };
@@ -898,12 +907,11 @@ export function createIngestFlows(ctx: IngestContext) {
   /** A folder as ONE exhibit, which opens. A folder of folders is newExhibitsFromFolder. `title` is what the person typed
    *  in the dialog (Archie-46bf); without it the folder gives the name. */
   async function newExhibitFromFolder(files: File[], title?: string) {
-    const { groups, leftOut } = await readFolder(files);
-    if (groups.length === 0) {
+    const { all, folders, groups, leftOut } = await readFolder(files);
+    if (all.length === 0) {
       ctx.alert("No images, audio, or video found in that folder.");
       return;
     }
-    const all = groups.flatMap((g) => g.files);
     const run = importRuns.begin();
     const sameLibrary = pinLibrary();
     let t = newTally();
@@ -915,7 +923,7 @@ export function createIngestFlows(ctx: IngestContext) {
           ctx.alert("Made the exhibit, but this browser can't store files — open a normal window to add them.");
           return;
         }
-        t = await addAll(all, ctx.currentSlug(), (i) => run.tick({ name: all[i]!.name, index: i + 1, total: all.length }));
+        t = await addAll(all, ctx.currentSlug(), (i) => run.tick({ name: all[i]!.name, index: i + 1, total: all.length }), undefined, folders);
       }
     } finally {
       run.end();

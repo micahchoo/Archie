@@ -39,9 +39,8 @@
   import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest, TraverseSkip } from "./collection-import.js";
   import { leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
-  import { summarizeFolderFiles, folderGroupCount, leftOutMessage, leftOutOf, flattenedRelativePaths, type FolderSummary } from "./folder-import.js";
+  import { summarizeFolderFiles, folderGroupCount, leftOutMessage, leftOutOf, planOneExhibit, type FolderSummary } from "./folder-import.js";
   import { receiveFolderDrop } from "./folder-drop.js";
-  import { withRelativePath } from "./webkit-relative-path.js";
   import { isTauri, pickAndReadTauriFolder } from "./tauri-fs.js";
   import DialogHead from "./DialogHead.svelte";
   import Spinner from "./Spinner.svelte";
@@ -150,6 +149,7 @@
   let folderSummary = $state<FolderSummary | null>(null);
   let leftOutNames = $state.raw<string[]>([]);
   let folderGroups = $state(1);
+  let hasFolders = $state(false); // some of the files are in a folder inside the pick
   let grouping = $state<"per-subfolder" | "flatten">("per-subfolder");
   let dropActive = $state(false);
   let dirEl = $state<HTMLInputElement | null>(null);
@@ -503,6 +503,7 @@
     leftOutNames = [...leftOutOf(picked), ...unread];
     folderSummary = summarizeFolderFiles(picked);
     folderGroups = folderGroupCount(picked);
+    hasFolders = planOneExhibit(picked).some((p) => p.folder);
     grouping = "per-subfolder";
     // Archie-46bf: prefill from the pick's name — user edit wins (prefillTitle only overwrites an
     // EMPTY title), so picking again after typing a custom title doesn't clobber it. Several loose files
@@ -581,20 +582,10 @@
     close();
   }
 
-  // The flatten choice returns FRESH File instances (never mutates folderFiles in place) — this
-  // dialog closes right after submit today, but leaving the picked files' original per-subfolder
-  // paths untouched means a future "stay open, try another grouping" tweak can't be bitten by a
-  // stale in-place edit.
-  function applyFlatten(files: File[]): File[] {
-    const paths = flattenedRelativePaths(pickedFromFiles(files));
-    return files.map((f, i) => withRelativePath(new File([f], f.name, { type: f.type, lastModified: f.lastModified }), paths[i] ?? f.name));
-  }
-
   function submitFolder() {
     if (!folderFiles || !folderPathValid(folderSummary, folderTitleApplies, title)) return;
-    const files = grouping === "flatten" && folderGroups > 1 ? applyFlatten(folderFiles) : folderFiles;
-    if (exhibitsToMake > 1 && oncreatefromfolders) { void runFolders(files, oncreatefromfolders); return; }
-    oncreatefromfolder(files, folderTitleApplies ? title.trim() : undefined);
+    if (exhibitsToMake > 1 && oncreatefromfolders) { void runFolders(folderFiles, oncreatefromfolders); return; }
+    oncreatefromfolder(folderFiles, folderTitleApplies ? title.trim() : undefined);
     close();
   }
   async function runFolders(files: File[], run: NonNullable<typeof oncreatefromfolders>) {
@@ -939,7 +930,7 @@
                    planFolderImportGroups().length, which also counts a loose-top-level-files group
                    as one — "N subfolders" over-counts whenever loose media sits alongside a real
                    subfolder. "N exhibits" is unambiguous either way. -->
-              <legend class="field-head">This will create {folderGroups} exhibits</legend>
+              <legend class="field-head">This will create {exhibitsToMake === 1 ? "1 exhibit" : `${exhibitsToMake} exhibits`}</legend>
               <label class="grouping-option">
                 <input type="radio" name="grouping" checked={grouping === "per-subfolder"} onchange={() => (grouping = "per-subfolder")} />
                 One exhibit per subfolder ({folderGroups})
@@ -950,6 +941,7 @@
               </label>
             </fieldset>
           {/if}
+          {#if hasFolders && exhibitsToMake === 1}<p class="collection-note">The items come in folder by folder. Each keeps the name of its folder in its details.</p>{/if}
           {#if folderTitleApplies}
             <!-- Archie-46bf: restores the approved prototype's editable title (prototypes/create-surface/app.js
                  pathFolderHtml) — hidden only in the "one exhibit per subfolder" branch just above, where a

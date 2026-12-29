@@ -138,6 +138,28 @@ test("a folder of folders becomes exhibits while the library stays on screen, an
   expect(told).toEqual([]);
 });
 
+test("one exhibit from a folder of folders keeps the folders together, and their names can be searched", async ({ page }, info) => {
+  const folder = info.outputPath("archive");
+  for (const [box, leaf] of [["Box 10", "1"], ["Box 2", "1"], ["Box 2", "2"]] as const) {
+    mkdirSync(join(folder, box), { recursive: true });
+    cpSync(resolve(process.cwd(), "public/voynich/script.jpg"), join(folder, box, `${leaf}.jpg`));
+  }
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFolder(page, folder);
+  await expect(page.getByText("This will create 2 exhibits")).toBeVisible();
+  await page.getByText("One exhibit from everything").click();
+  await expect(page.getByText("This will create 1 exhibit", { exact: true })).toBeVisible();
+  await expect(page.getByText("Each keeps the name of its folder in its details.")).toBeVisible();
+  await page.getByRole("button", { name: "Create exhibit", exact: true }).click();
+  await expect(page.locator("main [data-plate-id]")).toHaveCount(3);
+  await page.getByRole("button", { name: "Exhibits" }).click();
+  await search(page).fill("box 10");
+  await expect(page.locator(".tile")).toHaveText(["1 archive Folder: Box 10"]);
+  await search(page).fill("box 2");
+  await expect(page.locator(".tile")).toHaveCount(2);
+});
+
 test("a link that is not a picture makes nothing; one that is says so, and leads to its item", async ({ page }) => {
   await page.route("https://fixture.test/**", (route) => route.request().url().endsWith("pier.jpg")
     ? route.fulfill({ path: resolve(process.cwd(), "public/voynich/script.jpg") })

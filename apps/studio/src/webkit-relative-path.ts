@@ -31,9 +31,7 @@
  * Return `file` with `webkitRelativePath` set to `path`, stamped as an own data property.
  *
  * Mutates and returns the same File (callers rely on identity — the ingest carries these straight
- * through to addObjectFromFile). Constructing a fresh File is the caller's business when it wants a
- * copy; see CreateExhibitDialog's flatten path, which deliberately builds new instances so the
- * picked files' original per-subfolder paths are left untouched.
+ * through to addObjectFromFile).
  */
 export function withRelativePath(file: File, path: string): File {
   Object.defineProperty(file, "webkitRelativePath", {

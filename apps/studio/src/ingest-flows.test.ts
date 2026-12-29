@@ -105,6 +105,26 @@ describe("newExhibitFromFolder — mid-flow exhibit switch (NEGSPACE row 4)", ()
   });
 });
 
+describe("a folder of folders as one exhibit", () => {
+  const files = () => ["Box 10/1.mp3", "Box 2/2.mp3", "Box 2/1.mp3", "cover.mp3"].map((path) =>
+    Object.assign(new File([new Uint8Array([0])], path.split("/").pop()!, { type: "audio/mpeg" }), { webkitRelativePath: `Archive/${path}` }));
+  const itemsOf = (exhibit: ExhibitMeta | undefined) => exhibit?.objects.map((o) => [o.label, ...(o.metadata ?? []).map((m) => `${m.label}: ${m.value}`)].join(" · "));
+  const wanted = ["cover", "1 · Folder: Box 2", "2 · Folder: Box 2", "1 · Folder: Box 10"];
+
+  it("comes in folder by folder, and each item keeps the name of its folder", async () => {
+    const { ctx, exhibits } = makeCtx();
+    await createIngestFlows(ctx).newExhibitFromFolder(files(), "Archive");
+    expect(itemsOf(exhibits.find((e) => e.title === "Archive"))).toEqual(wanted);
+  });
+  it("does the same in an exhibit that is there already", async () => {
+    const { ctx, exhibits, switchTo } = makeCtx();
+    exhibits.push({ id: "ex-other", slug: "other", title: "Other", objects: [] } as unknown as ExhibitMeta);
+    switchTo("other");
+    await createIngestFlows(ctx).addFiles(files());
+    expect(itemsOf(exhibits.find((e) => e.slug === "other"))).toEqual(wanted);
+  });
+});
+
 describe("newExhibitFromFolder / newExhibitFromManifest — optional title override (Archie-46bf)", () => {
   const makeFile = (dir: string, name: string) =>
     Object.assign(new File([new Uint8Array([0])], name, { type: "audio/mpeg" }), { webkitRelativePath: `${dir}/${name}` });
