@@ -29,7 +29,7 @@
 
 <style>
   .into, label { display: flex; align-items: center; min-width: 0; }
-  .into { flex: 1 1 10rem; max-width: max-content; border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); }
+  .into { flex: 0 1 auto; margin-right: auto; border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); }
   label { gap: var(--space-1); }
   .in { white-space: nowrap; }
   .into :global(.note-mark) { flex: none; width: 18px; height: 19px; }
@@ -40,13 +40,7 @@
   button { flex: none; min-width: 32px; padding: 0; }
   select:hover, button:hover { background: var(--surface-canvas-overlay); }
   select:focus-visible, button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  @container mark-tools (max-width: 46rem) { .reading .in { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-  @container mark-tools (max-width: 34rem) {
-    .in { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    /* No room for a name that can be read: the shape alone, and the menu lies over it. The panel below says the rest. */
-    .into { position: relative; flex: none; padding: 0; justify-content: center; width: 32px; max-width: none; height: 32px; border-radius: var(--radius); }
-    select { position: absolute; inset: 0; width: 100%; min-width: 0; opacity: 0; }
-    button { display: none; }
-    .into:has(:focus-visible) { outline: 2px solid var(--accent-2); outline-offset: 1px; }
-  }
+  @container mark-tools (max-width: 64rem) { .in { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  /* The name matters more than the way back, which the menu has too. */
+  @container mark-tools (max-width: 46rem) { button { display: none; } }
 </style>

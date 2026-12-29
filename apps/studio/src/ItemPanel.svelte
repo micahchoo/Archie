@@ -289,7 +289,7 @@
 {/if}
 
 <style>
-  /* Where the row of tools has no room for the name (MarkTools). */
+  /* Where the row of tools has no room for the way back to General notes (NotesInto). */
   .narrow { display: none; }
   @media (max-width: 760px) { .narrow { display: block; } }
   /* The sizes and gaps of the visitor's panel (packages/reader: PanelHead, NoteControls, NoteList). */

@@ -1,6 +1,8 @@
 <script lang="ts">
   // The one row at the picture: how a new note gets its place, and what is needed while it is drawn. It stands above
-  // the picture and never over it, and keeps its height, so the picture does not move when a tool is taken.
+  // the picture and never over it, and keeps its height, so the picture does not move when a tool is taken. So nothing in
+  // it wraps, and the words for a tool have their room beside or in place of "Whole image". Where one line cannot hold
+  // the words and the rest together, there are two lines, also with no tool in the hand.
   // On a recording the player has these acts (AvEditor).
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
@@ -61,38 +63,46 @@
 <div class="heard" role="status">{need ? need.how + need.end : ""}</div>
 <div class="heard" role="status">{told}</div>
 <div class="heard" role="status">{zoomTold}</div>
-<div class="mark-tools" class:outlining={tool === "polygon" && redrawing === null} class:waiting={tool !== null && waiting}>
-  <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
-  {#each TOOLS as [id, name, sign] (id)}
-    <button type="button" class="tool" aria-pressed={tool === id} onclick={() => ontool(tool === id ? null : id)}
-      title={tool === id ? "Put it away (Esc)" : id === "rectangle" ? `Draw boxes on the ${medium} (B)` : `Trace outlines on the ${medium} (O)`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
-  {/each}
-  {#snippet say()}<span class="say" aria-hidden="true">{need?.how}<span class="keys">{need?.key}</span>{need?.end}</span>{/snippet}
-  {#if tool && redrawing !== null}
-    {@render say()}
-    <button type="button" class="cancel" onclick={() => ontool(null)}>Cancel <kbd>Esc</kbd></button>
-  {:else}
-    <!-- The tool stays in the hand from note to note, so all that is needed between two notes stays too. -->
-    <button type="button" class="tool whole" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>
-    {#if readings.length > 0}
-      <NotesInto {readings} {into} {oninto} />
+<div class="mark-tools">
+<div class="lines">
+  <div class="line make" class:taken={tool !== null}>
+    <span class="lead">{redrawing === null ? "New note" : "New place"}</span>
+    {#each TOOLS as [id, name, sign] (id)}
+      <button type="button" class="tool" aria-pressed={tool === id} onclick={() => ontool(tool === id ? null : id)}
+        title={tool === id ? "Put it away (Esc)" : id === "rectangle" ? `Draw boxes on the ${medium} (B)` : `Trace outlines on the ${medium} (O)`}><span class="sign" aria-hidden="true"><Icon of={sign} /></span> {name}</button>
+    {/each}
+    {#if redrawing === null}
+      <button type="button" class="tool whole" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>
     {/if}
-    {#if tool}{@render say()}{/if}
-    <span class="rest">
+    {#if need}<span class="say" class:named={redrawing !== null} aria-hidden="true">{need.how}<span class="keys">{need.key}</span>{need.end}</span>{/if}
+  </div>
+  <!-- The tool stays in the hand from note to note, so all that is needed between two notes stays too. -->
+  <div class="line rest">
+    {#if tool && redrawing !== null}
+      <button type="button" class="cancel" onclick={() => ontool(null)}>Cancel <kbd>Esc</kbd></button>
+    {:else}
+      {#if readings.length > 0}
+        <NotesInto {readings} {into} {oninto} />
+      {/if}
       {@render history()}
-      <span class="zoom" id={zoomId} aria-hidden="true">{zoomSaid}</span>
-      <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" aria-describedby={zoomId} title="Zoom out">−</button>
-      <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" aria-describedby={zoomId} title="Zoom in">+</button>
-      <button type="button" onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
-    </span>
-  {/if}
+    {/if}
+    <span class="zoom" id={zoomId} aria-hidden="true">{zoomSaid}</span>
+    <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" aria-describedby={zoomId} title="Zoom out">−</button>
+    <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" aria-describedby={zoomId} title="Zoom in">+</button>
+    <button type="button" onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
+  </div>
+</div>
 </div>
 
 <style>
   .mark-tools {
-    user-select: none; container: mark-tools / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: none; min-height: 40px; box-sizing: border-box; padding: 1px var(--space-3);
+    user-select: none; container: mark-tools / inline-size; flex: none; box-sizing: border-box; padding: 1px var(--space-3);
     background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-primary);
   }
+  .lines { display: flex; }
+  .line { display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: 37px; }
+  .make { flex: 1 0 auto; }
+  .rest { flex: 0 1 auto; justify-content: flex-end; margin-left: var(--space-2); }
   .lead { flex: none; margin-right: var(--space-1); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
   button { flex: none; min-height: 32px; padding: 0 var(--space-2); font: inherit; white-space: nowrap; color: inherit; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; }
   button:hover:not(:disabled) { background: var(--surface-canvas-overlay); }
@@ -104,27 +114,23 @@
     button { border-color: Canvas; }
     .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; outline-color: CanvasText; }
   }
-  .outlining :is(.whole, .zoom) { display: none; } /* how an outline ends takes more words */
-  /* A basis, or a long text would go to a line of its own while there is room beside the tools. */
-  .say { flex: 1 1 8rem; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); font-size: var(--text-ui-sm); line-height: 1.3; } /* two lines have room in the row */
+  /* It takes the room that is left, and asks for no more than two lines need: a long text would push the rest away. */
+  .say { flex: 1 0 0; min-width: 11.5rem; contain: inline-size; margin-left: var(--space-1); font-size: var(--text-ui-sm); line-height: 1.3; color: var(--ink-canvas-secondary); overflow-wrap: anywhere; }
+  /* The words of a note can be many, and stand last. A screen reader gets them all. */
+  .named { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (pointer: coarse) { .keys { display: none; } }
   .cancel { border-color: var(--border-canvas-emphasis); }
   kbd { margin-left: var(--space-1); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-canvas-secondary); }
-  .rest { flex: none; display: flex; align-items: center; margin-left: auto; }
   .step { min-width: 32px; padding: 0; font-size: 1.15rem; line-height: 1; }
   .zoom { margin-inline: var(--space-2) var(--space-1); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--ink-canvas-secondary); white-space: nowrap; }
-  /* The container is the row itself, so its children answer. What gives way first is what the picture shows anyway. */
-  @container mark-tools (max-width: 44rem) { .zoom, .sign, .mark-tools:not(.outlining, .waiting) > .say:not(:has(~ .cancel)) { display: none; } .lead:has(~ :global(.into)) { display: none; } } /* the reading needs that room for its name */
-  /* With the name of a reading in the row these widths are as narrow. The row must not get higher, or the picture moves. */
-  @container mark-tools (max-width: 64rem) { .mark-tools:has(> :global(.into)) .keys { display: none; } }
-  @container mark-tools (max-width: 58rem) { .mark-tools:has(> :global(.into)) :is(.lead, .zoom, .sign) { display: none; } }
-  @container mark-tools (max-width: 49rem) { .mark-tools:not(.outlining, .waiting):has(> :global(.into)) .say, :is(.outlining, .waiting) > :global(.into) { display: none; } }
-  @container mark-tools (max-width: 34rem) {
-    .lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .cancel { margin-left: auto; }
-    :is(.outlining, .waiting) > :is(.whole, .rest, :global(.into)) { display: none; } /* these words matter more */
-    .mark-tools:has(> :global(.into)) .step { display: none; } /* a phone has no room for both, and its fingers zoom */
-    .mark-tools > button { padding-inline: 6px; }
+  /* What gives way first is what the picture shows anyway. The name of a reading is cut before anything goes. */
+  @container mark-tools (max-width: 58rem) { .lead, .zoom, .sign { display: none; } }
+  @container mark-tools (max-width: 48rem) { .taken .whole { display: none; } }
+  @container mark-tools (max-width: 40rem) { .make > button { padding-inline: 6px; } }
+  @container mark-tools (max-width: 35rem) {
+    .lines { flex-direction: column; }
+    .rest { margin-left: 0; }
+    .say { min-width: 0; }
   }
 </style>

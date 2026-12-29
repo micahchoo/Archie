@@ -46,24 +46,79 @@ test("the exhibit's pages are in the header of an item, where every page has the
   await expect(page).toHaveURL(/\/notes$/);
 });
 
-test("with a reading in the exhibit, no tool makes the row at the picture higher, in any width", async ({ page }) => {
-  await openLocalArticle(page);
-  await addReading(page, "Families who lived on the quay in winter");
-  const row = page.locator(".mark-tools"), height = () => row.evaluate((el) => el.getBoundingClientRect().height), grew: string[] = [];
-  for (let width = 700; width <= 1560; width += 40) {
-    await page.setViewportSize({ width, height: 900 });
+/** Where the picture begins with no tool and with each one, and what of the row cannot be pressed, in many windows. */
+async function rowFaults(page: Page, widths: readonly number[], tall: number): Promise<string[]> {
+  const row = page.locator(".mark-tools"), faults: string[] = [];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: tall });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
-    if (await height() > 40) grew.push(`no tool, ${width}`);
-    for (const name of ["Box", "Outline"]) {
-      const tool = row.getByRole("button", { name });
-      await tool.click();
-      await expect(tool).toHaveAttribute("aria-pressed", "true");
-      if (await height() > 40) grew.push(`${name}, ${width}`);
-      await tool.click();
-      await expect(tool).toHaveAttribute("aria-pressed", "false");
+    await page.waitForTimeout(100); // what a page does after a new size, such as a scroll to the open item
+    let rest: number | undefined;
+    for (const name of [null, "Box", "Outline"]) {
+      const tool = row.getByRole("button", { name: name ?? "Box", exact: true });
+      if (name) await tool.click();
+      await expect(tool).toHaveAttribute("aria-pressed", String(name !== null));
+      const now = await page.evaluate(() => {
+        const row = document.querySelector(".mark-tools")!, box = row.getBoundingClientRect(), say = row.querySelector(".say");
+        const all = [...row.querySelectorAll<HTMLElement>("button, select")].filter((b) => b.checkVisibility()).map((b) => ({ b, r: b.getBoundingClientRect(), name: b.getAttribute("aria-label") ?? b.textContent!.trim() }));
+        const lost = ["Undo", "Zoom out", "Zoom in", "Fit"].filter((n) => !all.some((x) => x.name.startsWith(n)));
+        const out = all.filter(({ r }) => r.left < box.left || r.right > box.right + 0.5 || r.bottom > box.bottom).map((x) => x.name);
+        const over = all.filter((x, i) => all.some((y, j) => j > i && x.r.left < y.r.right - 0.5 && y.r.left < x.r.right - 0.5 && x.r.top < y.r.bottom - 0.5 && y.r.top < x.r.bottom - 0.5)).map((x) => x.name);
+        const cut = say && (say.scrollWidth > say.clientWidth + 1 || say.scrollHeight > say.clientHeight + 4) ? ["words"] : [];
+        return { top: document.querySelector(".canvas-plate")!.getBoundingClientRect().top, wrong: [...lost.map((n) => `no ${n}`), ...out.map((n) => `${n} outside`), ...over.map((n) => `${n} covered`), ...cut.map((n) => `${n} cut`)] };
+      });
+      rest ??= now.top;
+      if (now.top !== rest) faults.push(`${width}, ${name}: the picture moves ${now.top - rest}`);
+      faults.push(...now.wrong.map((w) => `${width}, ${name ?? "no tool"}: ${w}`));
+      if (name) await tool.click();
     }
   }
-  expect(grew).toEqual([]);
+  return faults;
+}
+const WIDTHS = [320, 340, 360, 390, 430, 480, 520, 560, 600, 640, 680, 700, 740, 760, 761, 780, 800, 820, 860, 900, 940, 980, 1020, 1060, 1100, 1140, 1180, 1200, 1220, 1280, 1360, 1440, 1500];
+
+test("no tool moves the picture, and Undo, zoom and Fit stay, in any width, with and without a reading", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openLocalArticle(page);
+  expect(await rowFaults(page, WIDTHS, 900)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await addReading(page, "Families who lived on the quay in winter");
+  expect(await rowFaults(page, WIDTHS, 900)).toEqual([]);
+});
+
+test("a note with many words that gets another place does not move the picture either", async ({ page }) => {
+  await openLocalArticle(page);
+  await takeBox(page);
+  const picture = page.locator(".canvas-plate"), at = (await picture.boundingBox())!, top = async () => (await picture.boundingBox())!.y;
+  await drawBox(page, [at.x + at.width * 0.45, at.y + at.height * 0.3], [at.x + at.width * 0.55, at.y + at.height * 0.5]);
+  await page.locator(".note-editor-region").getByRole("textbox").first().fill("Families who lived on the quay in winter, and what the harbour master wrote about each of them in his book");
+  await page.getByRole("button", { name: "Box", exact: true }).click(); // put it away
+  for (const width of [320, 390, 560, 760, 900, 1024, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(100);
+    const was = await top();
+    await page.getByRole("button", { name: "Draw it again" }).click();
+    for (const name of ["Box", "Outline"]) {
+      const tool = page.getByRole("button", { name, exact: true });
+      if (await tool.getAttribute("aria-pressed") !== "true") await tool.click();
+      await expect(page.locator(".say")).toContainText("Families");
+      expect(await top(), `${name}, ${width}`).toBe(was);
+    }
+    await page.getByRole("button", { name: /^Cancel/ }).click();
+  }
+});
+
+test.describe("with a finger", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("no tool moves the picture on a phone, and Undo, zoom and Fit stay", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openLocalArticle(page);
+    expect(await rowFaults(page, [320, 360, 390, 430], 844)).toEqual([]);
+    expect(await rowFaults(page, [740, 844], 390)).toEqual([]);
+    await addReading(page, "Families who lived on the quay in winter");
+    expect(await rowFaults(page, [740, 844], 390)).toEqual([]);
+    expect(await rowFaults(page, [320, 360, 390, 430], 844)).toEqual([]);
+  });
 });
 
 /** The picture's part of the window, in percent. */
