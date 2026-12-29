@@ -10,7 +10,7 @@ These examples put a read-only Archie library on a web page.
 | [try.html](try.html) | Open the current local build against the generated sample library. |
 | [example.html](example.html) | Start from a complete page with an object target. |
 | [01-github-pages.html](01-github-pages.html) | Open a published tree from GitHub Pages. |
-| [02-self-host-zip.html](02-self-host-zip.html) | Open a hosted `.archie.zip`. |
+| [02-self-host-zip.html](02-self-host-zip.html) | Open a hosted `.archie.zip`. Read first [what to upload](EMBED.md#what-to-upload). |
 | [03-local-drop.html](03-local-drop.html) | Let the visitor choose or drop a local `.archie.zip`. |
 | [04-deep-link.html](04-deep-link.html) | Open an object or note through `target`. |
 | [05-offline.html](05-offline.html) | Open a local archive with the `offline` attribute. |

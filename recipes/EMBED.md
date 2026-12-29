@@ -25,6 +25,15 @@ Add the module script once per page:
 
 Replace the sample `src` with your published-tree base URL or hosted `.archie.zip` URL.
 
+### What to upload
+
+For visitors, upload the website that Studio makes: publish to GitHub, or export the website folder and upload that. Set `src` to its address.
+Such a copy holds only what visitors can see.
+
+A `.archie.zip` from Studio is a working copy. It also holds the items that you hide from visitors, the earlier wording of notes, and deleted notes.
+A viewer later than `v1.4` does not show hidden items, but anyone who downloads the file has all of it.
+Upload one only when everything in it may be public. Studio does not make a `.zip` for visitors yet.
+
 The script URL pins the `v1.4` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
