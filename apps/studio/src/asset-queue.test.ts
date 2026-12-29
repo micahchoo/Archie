@@ -46,6 +46,7 @@ describe("asset writes route through the save-queue (Issue 26 / ASSETQ Q1)", () 
     const r = await flows.addObjectFromFile(av());
     expect(r.added).toBe(true);
     expect(exhibits[0]!.objects.length).toBe(1);
+    await tick(); // the list of new files is written once more, without this one (storing.ts)
     expect(saveStatus.health).toBe("saved");
   });
 

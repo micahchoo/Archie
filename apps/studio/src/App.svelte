@@ -551,6 +551,7 @@
   }
   /** What a start leaves for later, so that the first screen does not wait for it or fail with it. */
   function tendStoredLibrary() {
+    if (writerLock.canWrite) void import("./storing.js").then((m) => m.clearStopped(() => lib.meta)).catch((e: unknown) => console.warn("[store] the files of an act that stopped stay for the next start", e));
     if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
     // A reader shows what it read at its own start. When that library is gone, it can only start again.
     const restartIfGone = () => {

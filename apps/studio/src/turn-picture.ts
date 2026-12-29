@@ -2,7 +2,7 @@
 //
 // Three stores change: library.json, the notes of the exhibit, and its section history. A page can go between any two of
 // their writes, and a turned picture under notes that are not turned is worse than either state. So the new files are
-// written first, where nothing names them; then one file, `turning.json`, says all that is to change; then the stores
+// written first, where only a list of new files names them (storing.ts); then one file, `turning.json`, says all that is to change; then the stores
 // follow, library.json as the last one. While it says so, the next start finishes what this page did not (`finishTurns`).
 // Before that file is complete, all is as it was; after it, all is turned.
 //
@@ -33,10 +33,11 @@ import { openLibraryId } from "./open-library.js";
 import { THUMB_DIM, TURNED_QUALITY } from "./picture-canvas.js";
 import { residentProjectDir } from "./resident-store.js";
 import { enqueueSave, failedKeys, forgetFailedSaves, holdSaves, mayPersist } from "./save-queue.svelte.js";
-import { openExhibitAnnotationsDir, readLibraryText, removeOwnMedia, type LibraryMeta, type ObjectMeta } from "./store.js";
+import { openExhibitAnnotationsDir, readLibraryText, type LibraryMeta, type ObjectMeta } from "./store.js";
 import { tellRemovals, type Removal } from "./link-record.js";
 import type { StructureSession } from "./structure-session.svelte.js";
 import { readMoving } from "./stopped-move.js";
+import { removeUnnamed, willStore } from "./storing.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
 import { loadNotes } from "./stored-notes.js";
 import { rememberTurn, type Turn } from "./turned-places.js";
@@ -231,7 +232,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
       deps.fileGone(replaced(slug, id, to.from));
       Object.assign(it, to); // for `settle`
       // It makes the room for the notes that have to be written again.
-      if (await storedSource(slug, id) === to.to.source) await removeFiles(slug, id, [to.from], deps.lib.meta, "");
+      if (await storedSource(slug, id) === to.to.source) await removeUnnamed(slug, id, [to.from], deps.lib.meta, "");
       forgetFailedSaves(slug);
       return { listed };
     });
@@ -302,7 +303,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
   }
 
   /** Draw the turned picture and store it. */
-  async function make(slug: string, object: ObjectMeta, quarter: Quarter): Promise<{ to: Picture; width: number; height: number } | string> {
+  async function make(slug: string, object: ObjectMeta, quarter: Quarter): Promise<{ to: Picture; width: number; height: number; isListed: () => void } | string> {
     const library = openLibraryId(), { id, provenance } = object, was = object.source.slice(ASSET_PREFIX.length);
     const mime = (({ "image/jpeg": "image/jpeg", "image/png": "image/png" }) as Record<string, string>)[mimeFromName(was)] ?? "image/webp"; // what a canvas can write; WebKitGTK writes a PNG for the last
     const draw = deps.draw ?? (await import("./bake-async.js")).bakeDisplayMasterAsync;
@@ -334,13 +335,15 @@ export function createPictureTurns(deps: TurnHereDeps) {
       if (openLibraryId() !== library) throw new Error("another library is open");
       await write();
     }), { told: true });
+    // Until the record of the turn names them, only this does. On a failure the next start looks which of them came.
+    const isListed = await willStore(slug, id, { source: `${ASSET_PREFIX}${name}`, ...(thumb ? { thumbnail: `${THUMB_PREFIX}${name}` } : {}), ...(ours ? { provenance: { originalName } } : {}) });
     if (ours && !(await store(() => saveOriginalFile(slug, originalName, source)))) return NOT_STORED;
     if (!(await store(() => saveAssetFile(slug, name, picture)))) return NOT_STORED;
     const small = !!thumb && await store(() => saveThumbFile(slug, name, thumb)); // the grid shows the picture itself without it
     const degrees = ((ours ? 90 * quarter : provenance!.transform.rotate + 90 * quarter) + 360) % 360 as 0 | 90 | 180 | 270;
     const turned = (((object.turned ?? 0) + quarter + 4) % 4) as 0 | 1 | 2 | 3;
     return {
-      width: height, height: width, // of the picture as it is now: that is what the notes are on
+      isListed, width: height, height: width, // of the picture as it is now: that is what the notes are on
       to: {
         source: `${ASSET_PREFIX}${name}`, width, height, ...(small ? { thumbnail: `${THUMB_PREFIX}${name}` } : {}), ...(object.format !== undefined ? { format: mimeFromName(name) } : {}),
         ...(turned === 0 ? {} : { turned }),
@@ -364,13 +367,15 @@ export function createPictureTurns(deps: TurnHereDeps) {
       if (typeof early === "string") return early;
       const made = await make(slug, object, quarter);
       if (typeof made === "string") return made;
-      const { to, ...size } = made;
+      const { to, isListed, ...size } = made;
       const isHere = () => deps.session.openSlug === slug && openLibraryId() === library && itemOf(slug, id)?.source === from.source;
       const why = isHere() ? await put(slug, id, to, quarter, size) : "The picture was not turned, because you left this item.";
       if (why !== null) {
-        if (openLibraryId() === library) await removeFiles(slug, id, [to], deps.lib.meta, "");
+        if (openLibraryId() === library) await removeUnnamed(slug, id, [to], deps.lib.meta, "");
+        isListed();
         return why;
       }
+      isListed();
       const label = object.label || "Untitled";
       let isOver = false;
       deps.offerUndo({
@@ -398,17 +403,6 @@ const wordsOf = (r: AnnotationRecord): string => {
 const replaced = (slug: string, objId: string, { source, provenance }: Picture): Removal =>
   ({ slug, objId, assetName: source.slice(ASSET_PREFIX.length), ...(provenance ? { originalName: provenance.originalName } : {}), replaced: true });
 
-/** Remove the files of these pictures that `meta` and `text` do not name. */
-async function removeFiles(slug: string, id: string, pictures: readonly Picture[], meta: unknown, text: string): Promise<void> {
-  const all = JSON.stringify(meta) + text, isNamed = (what: string | undefined) => what === undefined || all.includes(what);
-  // By place, because the picture that was turned first and its kept file have the same name.
-  const objects = pictures.map(({ source, thumbnail, provenance }) => ({
-    id, label: "", source: isNamed(source) ? "" : source, ...(isNamed(thumbnail) ? {} : { thumbnail }),
-    ...(isNamed(provenance && `"originalName":${JSON.stringify(provenance.originalName)}`) ? {} : { provenance }),
-  }) as ObjectMeta);
-  await removeOwnMedia([{ id: "", slug, title: "", objects }]);
-}
-
 /** The picture that library.json names for an item, or null. */
 async function storedSource(slug: string, id: string): Promise<string | null> {
   const project = await residentProjectDir(false), text = project && await readLibraryText(project);
@@ -431,7 +425,7 @@ export async function finishTurns(deps: TurnDeps): Promise<{ changed: string[]; 
         gone.push(...[it.from, it.to].map((picture) => replaced(it.slug, it.id, picture)));
       }
       it.done = true;
-      await removeFiles(it.slug, it.id, [it.from, it.to], deps.lib.meta, notes);
+      await removeUnnamed(it.slug, it.id, [it.from, it.to], deps.lib.meta, notes);
     } catch (e) {
       console.error("[turn] a picture is not turned to the end; the next start tries again", e);
       left.push(it);
@@ -462,7 +456,7 @@ async function finish(it: Turning, deps: TurnDeps): Promise<string> {
   // The picture that is not named in library.json makes room for the rest.
   const way = await isStored() ? it : back(it);
   const after = { ...deps.lib.meta, exhibits: deps.lib.meta.exhibits.map((x) => (x.slug === slug ? { ...x, objects: x.objects.map((o) => (o.id === id ? withPicture(o, way.to) : o)) } : x)) };
-  await removeFiles(slug, id, [way.from], after, "");
+  await removeUnnamed(slug, id, [way.from], after, "");
   return bring(way, deps);
 }
 async function notesOf(slug: string, { author, lib }: TurnDeps) {

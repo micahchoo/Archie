@@ -1,0 +1,81 @@
+// The files that Archie is about to store, before the library names them. An import and a turn of a picture store the file
+// first and the item after it, so that no item names a file that is not there. A page that dies between the two leaves a
+// file that nothing shows and nobody misses. So one small file says which ones come, and the next start removes those that
+// no item got. It removes nothing else: what a person deleted, or put in the folder, is not on the list.
+//
+// Prior art: a join lists its media before it copies them (JOIN_MEDIA_FILE in stopped-join.ts).
+import { isNotFound } from "@render/core";
+import { readRecord, writeRecord } from "./act-record.js";
+import { openLibraryId } from "./open-library.js";
+import { otherTabs } from "./open-tabs.js";
+import { residentProjectDir } from "./resident-store.js";
+import { enqueueSave, holdSaves, mayPersist } from "./save-queue.svelte.js";
+import { removeOwnMedia, type ObjectMeta } from "./store.js";
+import { isTauri } from "./tauri-fs.js";
+import { isInTheMiddle } from "./turns-on-demand.js";
+
+export const STORING_FILE = "storing.json";
+/** The files of one picture or recording, as its item will name them. */
+export interface Files { source: string; thumbnail?: string | undefined; provenance?: { originalName: string } | undefined }
+interface Coming extends Files { slug: string; id: string }
+const isComing = (v: unknown): v is Coming => ["slug", "id", "source"].every((key) => typeof (v as Record<string, unknown> | null)?.[key] === "string");
+
+/** Remove the files of `gone` that `meta` and `text` do not name. */
+export async function removeUnnamed(slug: string, id: string, gone: readonly Files[], meta: unknown, text: string): Promise<void> {
+  const all = JSON.stringify(meta) + text, isNamed = (what: string | undefined) => what === undefined || all.includes(what);
+  // By place, because the picture that was turned first and its kept file have the same name.
+  const objects = gone.map(({ source, thumbnail, provenance }) => ({
+    id, label: "", source: isNamed(source) ? "" : source, ...(isNamed(thumbnail) ? {} : { thumbnail }),
+    ...(isNamed(provenance && `"originalName":${JSON.stringify(provenance.originalName)}`) ? {} : { provenance }),
+  }) as ObjectMeta);
+  await removeOwnMedia([{ id: "", slug, title: "", objects }]);
+}
+
+/** Of the open library. `left` is of an earlier page. */
+let list: { library: string | null; left: Promise<Coming[]>; now: Set<Coming> } | null = null;
+function listHere() {
+  const library = openLibraryId();
+  if (list?.library === library) return list;
+  const left = residentProjectDir(false).then((project) => project && readRecord<unknown>(project, STORING_FILE), (e: unknown) => { if (isNotFound(e)) return null; throw e; })
+    .then((all) => (Array.isArray(all) ? all.filter(isComing) : [])); // one that is torn was the first one, and no file came after it
+  left.catch(() => { list = null; });
+  return (list = { library, left, now: new Set() });
+}
+let waits: Promise<boolean> | null = null;
+function store(): Promise<boolean> {
+  if (!mayPersist()) return Promise.resolve(false);
+  return waits ??= enqueueSave("storing", "The list of new files", async () => {
+    waits = null; // what comes from here on is not in this write
+    const { left, now } = listHere(), all = [...await left, ...now], project = await residentProjectDir();
+    if (project) await writeRecord(project, STORING_FILE, all.length > 0 ? all : null);
+  }, { told: true });
+}
+
+/** Call this before the first of these files is stored. When the list cannot be written, the file comes all the same: a
+ *  device that is full takes neither. Call the result when the library is stored with the item, or the files are gone. */
+export async function willStore(slug: string, id: string, { source, thumbnail, provenance }: Files): Promise<() => void> {
+  const { now } = listHere(), coming: Coming = { slug, id, source, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance: { originalName: provenance.originalName } } : {}) };
+  now.add(coming);
+  await store();
+  return () => { if (now.delete(coming) && list?.now === now) void store(); };
+}
+
+/** After a start, in the tab that may write: remove what an earlier page stored and no item got. `library` is what is on
+ *  the screen, which can be newer than the store. */
+export async function clearStopped(library: () => unknown): Promise<void> {
+  if (!mayPersist()) return;
+  const here = listHere(), left = await here.left;
+  if (left.length === 0 || await isInTheMiddle()) return;
+  // Another tab can be storing these files now, also after it lost the role. The desktop app has one window.
+  const others = await otherTabs();
+  if (others === "some" || (others === "unknown" && !isTauri())) return;
+  for (const it of [...left]) {
+    // In the queue of the files of this exhibit: a turn that begins now can need the first file of an earlier one.
+    const isDone = await enqueueSave(`assets:${it.slug}`, "Media", () => holdSaves(["pending-notes"], async () => {
+      if (openLibraryId() !== here.library) throw new Error("another library is open");
+      await removeUnnamed(it.slug, it.id, [it], library(), JSON.stringify([...here.now]));
+    }), { told: true });
+    if (isDone) left.splice(left.indexOf(it), 1);
+  }
+  await store();
+}

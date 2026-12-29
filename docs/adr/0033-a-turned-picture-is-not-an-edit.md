@@ -23,6 +23,8 @@ with it. The first form made a new version of each note. Two things were wrong w
    difference between the two copies and turns the places that come (`pictureTurns` in `geometry/turn.ts`).
 4. **`turning.json` in the library's directory says before the first change what every place will be**, by `rev`. After
    a stop, the next start does it again. Doing it twice gives the same result.
+   The new picture is stored before that. Until then `storing.json` lists its files, as it does for an import, and the
+   next start removes those that no item got (`storing.ts`). While another tab is open it removes nothing.
 
 ## What follows
 
