@@ -11,6 +11,7 @@
   import { SHORTCUTS, SHORTCUT_GROUPS, type Shortcut } from "./shortcut-list.js";
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return. Esc
   // itself arrives through App's global keydown → modality.handleEsc (the ? key also toggles it there).
+  import { TEXT_SIGNS } from "./text-signs.js";
   import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
@@ -41,6 +42,17 @@
         </dl>
       </section>
     {/each}
+    <section>
+      <h3>Signs for a format in a text</h3>
+      <dl>
+        {#each TEXT_SIGNS as { typed, makes } (typed)}
+          <div class="row">
+            <dt class="typed"><code>{typed}</code></dt>
+            <dd>{makes}</dd>
+          </div>
+        {/each}
+      </dl>
+    </section>
   </div>
   <label class="foot"><input type="checkbox" checked={!viewPrefs.characterKeysOff} onchange={(e) => viewPrefs.setCharacterKeysOff(!e.currentTarget.checked)} /> Use the keys of one character: <kbd>?</kbd> <kbd>B</kbd> <kbd>O</kbd> <kbd>[</kbd> <kbd>]</kbd> <kbd>I</kbd> <kbd>N</kbd></label>
   <p class="foot">Press {#if !viewPrefs.characterKeysOff}<kbd>?</kbd> or{" "}{/if}<kbd>Esc</kbd> to close.</p>
@@ -55,6 +67,8 @@
   dl { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .row { display: flex; align-items: baseline; gap: var(--space-4); }
   dt { flex-shrink: 0; min-width: 5.5rem; display: flex; gap: var(--space-1); }
+  .typed { min-width: 11rem; white-space: pre-wrap; }
+  code { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink-paper-primary); }
   dd { margin: 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.6; color: var(--ink-paper-secondary); }
   /* Soft rounded warm key caps — quiet mono on warm paper, no hard edge */
   kbd { font-family: var(--font-mono); font-size: 0.72rem; line-height: 1.4; color: var(--ink-paper-secondary); background: var(--surface-paper-card); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); box-shadow: var(--shadow-lift-low); padding: 1px var(--space-2); }

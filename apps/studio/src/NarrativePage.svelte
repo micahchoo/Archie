@@ -17,6 +17,7 @@
   import type { NarrativeNote } from "./narrative-note.js";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import SectionList from "./SectionList.svelte";
+  import TextSigns from "./TextSigns.svelte";
   import PassageField from "./PassageField.svelte";
   import SectionStage, { type StageMedia } from "./SectionStage.svelte";
   import ItemChooser from "./ItemChooser.svelte";
@@ -311,6 +312,7 @@
           <div class="n">
             <p><span>{i + 1}</span> {item?.label ?? "Item removed"}</p>
             {#if !locked && !none}
+              <TextSigns short />
               <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title={`Link to a note, an item or an exhibit (${shownKeys("⌘K")})`}>Cite <kbd>{shownKeys("⌘K")}</kbd></button>
               <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><Icon of={icon.ellipsis} /></Menu>
             {/if}
@@ -404,8 +406,9 @@
   .cite, .n :global(.section-menu) { flex: none; min-height: 32px; padding: 0 var(--space-2); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--accent-2); background: none; border: none; border-radius: var(--radius-sm); }
   .n :global(.section-menu) { min-width: 32px; margin-right: calc(-1 * var(--space-2)); font-size: 1.25rem; line-height: 1; color: var(--ink-paper-secondary); }
   .cite:hover, .n :global(.section-menu:hover), .n :global(.section-menu[aria-expanded="true"]) { background: var(--surface-paper-hover); color: var(--ink-paper-primary); }
-  .cite { visibility: hidden; }
-  .here .cite { visibility: visible; }
+  .cite, .n :global(.signs > button) { visibility: hidden; }
+  .n :global(.signs b) { text-decoration: none; } /* as Cite beside it */
+  .here .cite, .here .n :global(.signs > button) { visibility: visible; }
   kbd { margin-left: 2px; }
 
   .gap { display: flex; align-items: center; gap: var(--space-2); height: 3.5rem; margin-left: calc(-1 * var(--space-2)); }
@@ -425,6 +428,7 @@
     .page { flex: none; min-height: 100vh; }
     :global(html:has(.open-image)) { scroll-padding: 3rem 0 6rem; } /* here the page scrolls, under the two bars */
     .here .n { top: 0; }
+    .n :global(.signs > button span) { display: none; }
     .status { padding-inline: var(--space-4); }
     .columns, .columns:not(:has(> .list)), .columns.alone { display: block; flex: 1 0 auto; }
     .text { overflow: visible; min-height: 60vh; padding: var(--space-2) var(--space-5) 8rem; }

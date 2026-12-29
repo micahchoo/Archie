@@ -25,6 +25,7 @@
  import { matches } from "./shortcuts.js";
  import { undone } from "./undo-line.svelte.js";
  import { parseClock } from "./typed-time.js";
+ import TextSigns from "./TextSigns.svelte";
  import NoteLinks from "./NoteLinks.svelte";
 
  interface Props {
@@ -215,6 +216,8 @@
   e.preventDefault();
  }}
 >
+ <!-- Above the words: Tab goes from them to the reading. -->
+ {#if !readonly && !sheet.current}<TextSigns />{/if}
  {#key undone.turn}
  <textarea
   bind:this={commentEl}
@@ -295,6 +298,7 @@
  </label>
  {#if !sheet.current}{@render whereItIs()}{/if}
  {#if !readonly}
+ {#if sheet.current}<div class="row"><span>Text</span><span class="place"><TextSigns short /></span></div>{/if}
  <div class="row">
   <span>Link</span>
   <!-- It puts a link in the text where the cursor is. -->
