@@ -8,7 +8,8 @@
 // Layering: model-layer only (dcterms vocabulary + model types). It does NOT import iiif/ — the
 // credit de-duplication compares against the RightsFields the caller already holds.
 
-import { isMarkup, valueText } from "../text/given-value.js";
+import { valueText } from "../text/given-value.js";
+import { isMarkup } from "../text/markup.js";
 import { METADATA_EXCLUDED_PROPERTIES, metadataEntryLabel } from "./dcterms.js";
 import type { MetadataEntry, RightsFields } from "./model.js";
 

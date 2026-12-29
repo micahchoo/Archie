@@ -5,36 +5,18 @@
 // result here is words and addresses, never HTML, so there is nothing for a cleaner to miss, and the static pages and
 // Studio do not have to load one.
 import { isHttpUrl } from "../url/http-url.js";
+import { BLOCK_TAGS, isMarkup, NOT_SHOWN, readEntities, TAGS } from "./markup.js";
 
 export interface ValuePart { text: string; href?: string }
 
-const TAGS = "a|abbr|b|blockquote|br|cite|dd|div|dl|dt|em|h[1-6]|i|img|li|ol|p|q|s|small|span|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul";
-/** The test of the standard: the first character is "<" and the last is ">". A description that an author typed with a
- *  "<b>" in it stays as typed. An element that HTML has must be there too, because a person can write "<unknown>". */
-const AN_ELEMENT = new RegExp(`</?(?:${TAGS})(?=[\\s/>])`, "i");
-const NOT_SHOWN = "script|style|object|form|input|iframe|template|svg|math|textarea|select|button";
 const MARK = new RegExp(`<(?:(!--|!\\[CDATA\\[|\\?)|(/?)(${TAGS}|${NOT_SHOWN})(?=[\\s/>])((?:"[^"]*"|'[^']*'|[^'"<>])*)>)`, "gi");
 const ENDS: Record<string, string> = { "!--": "-->", "![cdata[": "]]>", "?": "?>" };
-const [BLOCK, HIDDEN] = [/^(?:blockquote|d[dlt]|div|h\d|li|ol|p|table|tr|ul)$/, new RegExp(`^(?:${NOT_SHOWN})$`)];
+const [BLOCK, HIDDEN] = [new RegExp(`^(?:${BLOCK_TAGS})$`), new RegExp(`^(?:${NOT_SHOWN})$`)];
 
-const NAMED: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", copy: "©", reg: "®", ndash: "–", mdash: "—", hellip: "…",
-  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", middot: "·", bull: "•", times: "×", deg: "°", pound: "£", sect: "§",
-};
-const readEntities = (text: string): string => text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (whole, ten?: string, hex?: string, name?: string) => {
-  if (name) return NAMED[name] ?? whole;
-  const code = ten ? Number(ten) : parseInt(hex!, 16);
-  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-});
 const attribute = (attributes: string, name: string): string => {
   const [, ...said] = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'/]+))`, "i").exec(attributes) ?? [];
   return readEntities(said.find((v) => v !== undefined) ?? "").trim();
 };
-
-export function isMarkup(value: string): boolean {
-  const text = value.trim();
-  return text.startsWith("<") && text.endsWith(">") && AN_ELEMENT.test(text);
-}
 
 /** The words in their order, and where each link goes. A value without HTML is one part, as it was written. */
 export function valueParts(value: string): ValuePart[] {
@@ -90,12 +72,5 @@ export function valueParts(value: string): ValuePart[] {
   return tidy.filter((part) => part.text);
 }
 
-/** An item as a visitor's search reads it: the words of each value, on one line. Not in `itemWords`, which Studio's first
- *  page loads. */
-export function asRead<T extends { summary?: string | undefined; metadata?: readonly { value: string }[] | undefined }>(item: T): T {
-  const read = (value: string) => (isMarkup(value) ? valueText(value).replace(/\s+/g, " ") : value);
-  return { ...item, ...(item.summary ? { summary: read(item.summary) } : {}), ...(item.metadata ? { metadata: item.metadata.map((m) => ({ ...m, value: read(m.value) })) } : {}) };
-}
-
-/** The words only: for a citation, a search, or what a search engine shows. */
+/** The words only: for a citation, or what a search engine shows. */
 export const valueText = (value: string): string => (isMarkup(value) ? valueParts(value).map((part) => part.text).join("") : value);
