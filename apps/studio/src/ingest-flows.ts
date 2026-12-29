@@ -8,7 +8,7 @@
 // over App's module scope. App constructs the context once and spreads the returned flows.
 import { isTauri } from "@render/core/is-tauri";
 import {
-  AnnotationSession, toWorkingAddresses, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
+  AnnotationSession, toWorkingAddresses, loadLibrary, openArchieLibrary, libraryToWorking, libraryForDisk, nameForDisk, mintObjectId,
   mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
   readExifCaptureDate, mapLimit, writeStructure, withoutPixelUnit,
   type Filesystem, type FsDirectory,
@@ -1441,7 +1441,7 @@ export function createIngestFlows(ctx: IngestContext) {
       staged = await stageLibrary();
       // libraryToWorking is the inverse of workingToLibrary. Provenance does not round-trip: a Library object
       // has no EXIF transform.
-      let meta = libraryToWorking(loaded.library), text: string | null = null;
+      let meta = libraryToWorking(libraryForDisk(loaded.library)), text: string | null = null;
       // A copy does not say when an exhibit changed, but its notes do.
       for (const ex of meta.exhibits) {
         const at = (loaded.logs[ex.slug] ?? []).reduce((max, r) => (r.modifiedAt > max ? r.modifiedAt : max), "");
@@ -1493,7 +1493,7 @@ export function createIngestFlows(ctx: IngestContext) {
       const { log, corrupt } = await readIncomingStructure(source, slug, id);
       if (corrupt.length > 0) console.warn(`[structure] ${slug}: ${corrupt.length} incoming structure page(s) couldn't be read and were skipped`, corrupt);
       if (log.length > 0) await writeStructure(await home.getDirectory("structure", { create: true }), "working", log);
-      missing.push(...await copyMediaFrom(source, dir, slug));
+      missing.push(...await copyMediaFrom(source, dir, slug, { slug, name: (_, own) => nameForDisk(own) }));
     }
     if (missing.length > 0) console.warn("[open] the source could not give these media files", missing);
     await writeLibraryText(dir, JSON.stringify(meta, null, 2));
