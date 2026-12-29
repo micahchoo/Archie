@@ -77,3 +77,14 @@ test("the next item opens with no note open", async ({ page }) => {
   await expect(page.locator(".open-note")).toHaveCount(0);
   await expect(page.locator(".note-row[aria-current]")).toHaveCount(0);
 });
+
+test("a step to another item is told in words, from the button and with the arrow key", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich/o/ex-voynich.o1");
+  const told = page.locator(".exhibit > [role=status]"); // it is there before the step
+  await expect(told).toHaveText("");
+  await itemNav(page).getByRole("button", { name: /^Next item: / }).press("Enter");
+  await expect(told).toHaveText(/^Item 2 of 12: f18v/);
+  await page.locator("h1").first().press("ArrowRight");
+  await expect(told).toHaveText(/^Item 3 of 12: /);
+});

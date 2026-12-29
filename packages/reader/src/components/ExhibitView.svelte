@@ -12,6 +12,7 @@
     type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
+  import { navTold } from "../product-copy.js";
   import { titleOfNote } from "../cited.js";
   import type { Cited } from "../reference.js";
   import { flattenNotes, locate, noteById } from "../note-tree.js";
@@ -396,12 +397,14 @@
   /** The arrow in the panel that was used last. A recording's panel is a new one for each item, and gives the keyboard
    *  back to it. */
   let held = $state<-1 | 1>();
+  let told = $state(""); // for a screen reader: what the last step has led to
   function stepItem(delta: -1 | 1): boolean {
     const next = stepObjectId(walk, itemId, delta);
     if (!next) return false;
     arrivedNote = arrivedRegion = null;
     held = undefined;
     itemId = next;
+    if (steps) told = navTold(steps.index, steps.total, steps.unit, item!.label);
     return true;
   }
   const steps = $derived.by<Steps | null>(() => {
@@ -429,6 +432,7 @@
     arriving = true;
   }
   function openItem(id: string, top?: number) {
+    told = "";
     if (!itemId) leaveForItem(top === undefined ? undefined : { id, top });
     held = undefined;
     itemId = id;
@@ -575,6 +579,7 @@
 
 <!-- What the visitor came for takes all the height but a message's. -->
 <div class="exhibit" onscrollcapture={keepSoon} oninput={keepSoon} onchange={keepSoon}>
+<p class="told" role="status">{itemId ? told : ""}</p>
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
 {:else if status === "failed"}
