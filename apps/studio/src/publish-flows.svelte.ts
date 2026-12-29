@@ -6,7 +6,7 @@
 // primitive + per-host adapters" now has one home. A `.svelte.ts` rune module (cf.
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
-  MemoryFilesystem, ZipFilesystem, addressOf, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
+  MemoryFilesystem, ZipFilesystem, addressOf, publishLibrary, forDisk, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
   preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
   type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type ClientId, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
@@ -878,7 +878,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const logs = await deps.loadAllLogs();
     const shown = forKind(kind, libraryForZip(slugs), logs);
     const run = await tierRun(kind, shown.library);
-    const result = await publishLibrary(fs, run.library, shown.getLog, { ...publishOpts(run), ...extra(run) });
+    const own: PublishOptions = { ...publishOpts(run), ...extra(run) };
+    const [library, opts] = own.presentOnly ? [run.library, own] : forDisk(run.library, own); // a public copy has other names (ADR-0034)
+    const result = await publishLibrary(fs, library, shown.getLog, opts);
     await assertLibraryStays(); // or images, notes and section history may be missing from it
     warnTier(run.rescaled(), result.unscaledSelectors);
     return { ...result, ...reportOf(run) };

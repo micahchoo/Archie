@@ -39,6 +39,7 @@ export * from "./state/index.js";
 export * from "./publish/site.js";
 export * from "./publish/asset-prefix.js";
 export * from "./publish/thumb-name.js";
+export * from "./publish/disk-names.js";
 export * from "./publish/snapshot.js";
 export * from "./publish/ghpages.js";
 export * from "./publish/delta.js";

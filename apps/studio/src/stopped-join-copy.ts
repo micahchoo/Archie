@@ -1,6 +1,6 @@
 // A library as a file, when a start cannot end a join (stopped-join.ts). The stored one can have the half of it, and
 // `joining.json` has the rest, so the file is the joined library, whole. It reads only.
-import { ZipFilesystem, asClientId, asExhibitId, isNotFound, publishLibrary, workingToLibrary, type FsDirectory, type FsFile } from "@render/core";
+import { ZipFilesystem, asClientId, asExhibitId, isNotFound, forDisk, publishLibrary, workingToLibrary, type FsDirectory, type FsFile } from "@render/core";
 import { readRecord } from "./act-record.js";
 import { placeOf } from "./media-files.js";
 import { zipNameFor } from "./binding.js";
@@ -57,12 +57,13 @@ export async function saveStoppedJoin(): Promise<string | null> {
       try { const at = await placeOf(project, `exhibits/${slug}/${dir}/${name}`); return await (await at.dir.getFile(at.name)).getFile(); } catch (e) { if (isNotFound(e)) return null; throw e; }
     };
     const zip = target ? null : new ZipFilesystem();
-    await publishLibrary(target?.fs ?? zip!, workingToLibrary(meta), (id) => logs[slugOf.get(id)!] ?? [], {
+    const [library, opts] = forDisk(workingToLibrary(meta), {
       baseUrl: "", getAsset: file("assets"), getThumbnail: file("assets-thumb"), getOriginal: file("assets-original"), getStructure: async (id, slug) => {
         const e = meta.exhibits.find((x) => x.slug === slug), log = sections[slug];
         return e && log ? catchUp(log, asExhibitId(id), e.sections ?? [], { lastEditor: asClientId("unknown"), from: e.sectionsFrom }) : log ?? null;
       },
     });
+    await publishLibrary(target?.fs ?? zip!, library, (id) => logs[slugOf.get(id)!] ?? [], opts);
     if (zip) return (await saveZipToDisk(zip, name)).name;
     await target!.finish();
     return target!.name;

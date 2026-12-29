@@ -59,7 +59,11 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
   // A folder that an older Archie also wrote can hold a poster twice. The one with a picture's name is good.
   if (sub === "assets-thumb") names = names.filter((name) => thumbFileName(name) === name || !names.includes(thumbFileName(name)));
   const nameThere = (name: string) => at.name(sub, sub === "assets-thumb" ? storedAs.get(name) ?? name : name);
-  names = names.filter((name) => nameThere(name) !== null);
+  // A folder can have a file under a long name and under its shorter one (`nameForDisk`). The item names the shorter one.
+  names = names.filter((name) => {
+   const there = nameThere(name), file = there !== null && sub === "assets-thumb" ? thumbFileName(there) : there;
+   return file !== null && (file === name || !names.includes(file));
+  });
   if (names.length === 0) continue;
   const to = await mediaDirIn(project, at.slug, sub, true);
   const lost = new Set<string>(), large: string[] = [];

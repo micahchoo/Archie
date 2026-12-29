@@ -12,7 +12,8 @@ nowhere. Archie already takes such names out of the data inside a picture, and `
 ## Decision
 
 In each copy for others, a file is called `<id>.<ending>`. That is a website, a zip for visitors, the single HTML page, the
-preview and a deposit. The author's own copies keep the stored names: a save, a linked folder and a working copy.
+preview and a deposit. The author's own copies keep the stored names: a save, a linked folder and a working copy. Only a
+name that could not be written to a disk, of more than 248 bytes (244 for a film), is shorter there (`publish/disk-names.ts`).
 
 `publish/public-names.ts` makes the name, and `publishLibrary` writes under it. The store is still asked by the stored
 name, and messages to the author use it.
