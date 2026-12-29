@@ -1,0 +1,163 @@
+// D1: "Hide from visitors" is a promise about privacy. Each test looks through EVERY file of a copy for the words, the
+// numbers and the bytes of a hidden item, so a kind of file that somebody adds later is looked through as well.
+// The copies that Studio makes from this, one by one: apps/studio/src/hidden-item-copies.test.ts.
+import { beforeEach, describe, expect, it } from "vitest";
+import { publishLibrary, loadLibrary, type LogLookup, type PublishOptions } from "./site.js";
+import { publicLibrary } from "./public-library.js";
+import { writeBag } from "./bag.js";
+import { collectFiles } from "./snapshot.js";
+import { MemoryFilesystem } from "../fs/memory.js";
+import { ZipFilesystem } from "../fs/zip.js";
+import type { Filesystem } from "../fs/seam.js";
+import { appendEdit, appendNew } from "../spine/log.js";
+import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
+import type { AObject, Exhibit, Library } from "../model/model.js";
+import type { AnnotationLog } from "../wadm/types.js";
+
+const BASE = "https://u.gh.io/lib/";
+const ada = asClientId("Ada");
+
+/** Every field of an item. A field that is added to the type has to be added here, with something to look for. */
+const everyField = {
+  id: asObjectId("SECRET-id"), source: "/assets/SECRET-file.jpg", label: "SECRET title", summary: "SECRET description",
+  mediaType: "image", width: 7919, height: 6271, duration: 4273, format: "image/x-SECRET", originalName: "SECRET original.tif",
+  tileSource: { kind: "dzi", width: 7919, height: 6271, tileSize: 254, overlap: 1, format: "jpg", filesPath: "/SECRET-tiles" },
+  bakeTiles: false, thumbnail: "/assets-thumb/SECRET-file.jpg", hidden: true,
+  rights: "https://SECRET.example/licence", requiredStatement: { label: "SECRET label", value: "SECRET credit" },
+  metadata: [{ property: "dcterms:creator", label: "SECRET role", value: "SECRET maker" }],
+} satisfies Required<AObject>;
+const { tileSource: _tiles, ...picture } = everyField; // its tiles are made at the publish
+const map = { kind: "xyz" as const, template: "https://SECRET.example/{z}/{x}/{y}.png", maxZoom: 9, attribution: "SECRET attribution" };
+const secrets: AObject[] = [
+  picture,
+  { ...everyField, id: asObjectId("SECRET-tiled"), source: "/assets/SECRET-tiled.jpg" },
+  { ...picture, id: asObjectId("SECRET-film"), source: "/assets/SECRET-film.mp4", thumbnail: "/assets-thumb/SECRET-film.mp4", mediaType: "video" },
+  { id: asObjectId("SECRET-map"), source: map.template, label: "SECRET map", width: 7919, height: 6271, hidden: true, tileSource: map },
+  { id: asObjectId("SECRET-iiif"), source: "https://SECRET.example/iiif/info.json", label: "SECRET scan", hidden: true },
+];
+const SECRET = /SECRET|(?<![\w.])(?:7919|6271|4273)(?!\w)/i;
+
+let library: Library, logs: Record<string, AnnotationLog>;
+const plain = (id: string, more: Partial<AObject> = {}): AObject => ({ id: asObjectId(id), source: "/assets/one.jpg", thumbnail: "/assets-thumb/one.jpg", originalName: "one original.jpg", label: "Item one", width: 800, height: 600, ...more });
+beforeEach(() => {
+  const at = (id: string, value?: string) => {
+    const source = `https://archie.demo/plates/canvas/${id}`;
+    return value === undefined ? source : { type: "SpecificResource" as const, source, selector: { type: "FragmentSelector" as const, value } };
+  };
+  const words = (value: string) => ({ type: "TextualBody" as const, value });
+  let log: AnnotationLog = [], now = 1;
+  const add = (more: Partial<Parameters<typeof appendNew>[1]> & Pick<Parameters<typeof appendNew>[1], "target">) => {
+    const r = appendNew(log, { lastEditor: ada, now: now++, ...more });
+    log = r.log;
+    return r.record.logicalId;
+  };
+  const note = add({ target: at("SECRET-id", "xywh=pixel:7919,6271,1,1"), body: words("SECRET note"), lastEditor: asClientId("SECRET person"), reading: "r", section: "s1", geo: { type: "bbox", west: 7919, south: 6271, east: 7919, north: 6271 } });
+  add({ target: at("SECRET-id"), body: [{ ...words("SECRET-tag"), purpose: "tagging" as const }] });
+  const moved = add({ target: at("SECRET-id"), body: words("SECRET, before it moved to item one") });
+  log = appendEdit(log, moved, { target: at("o1"), body: words("Shown, moved"), lastEditor: ada }).log;
+  const links = `Shown [linked item](archie:plates/#/o/SECRET-id) and [linked note](archie:plates/#/a/${note}) ![pictured](${BASE}plates/assets/SECRET-file.jpg) ${BASE}#/plates/o/SECRET-film`;
+  add({ target: at("o1"), body: words(links), reading: "r" });
+  const plates: Exhibit = {
+    id: asExhibitId("ex1"), slug: "plates", title: "Plates", summary: links, cover: "https://SECRET.example/iiif/full/480,/0/default.jpg",
+    objects: [secrets[0]!, plain("o1"), ...secrets.slice(1)],
+    sections: [{ id: "s1", title: "Section one", objectId: "SECRET-id", start: "xywh=pixel:7919,6271,1,1", prose: `Words that stay. ${links}` }, { id: "s2", title: "Section two", objectId: "o1", prose: links }],
+    readings: [{ id: "r", name: "A reading", prose: links, description: links }],
+  };
+  library = { id: asLibraryId("lib"), title: "L", summary: links, metadata: [{ property: "dcterms:creator", value: "Riverside Group" }], exhibits: [
+    plates,
+    { id: asExhibitId("ex2"), slug: "other", title: "Other", summary: links, objects: [plain("o9", { summary: links })] },
+    { id: asExhibitId("ex3"), slug: "nothing-left", title: "Nothing left", objects: [{ ...picture, id: asObjectId("SECRET-only") }] },
+  ] };
+  logs = { ex1: log, ex2: appendNew([], { target: "https://archie.demo/other/canvas/o9", body: words(links), lastEditor: ada, now: 99 }).log };
+});
+
+const asked: string[] = [];
+const file = (kind: string) => async (_slug: string, name: string) => { asked.push(name); return new Blob([`${kind} bytes of ${name}`]); };
+/** Everything that a publish can add to a site is on, so that every kind of file is there. */
+const FULL: PublishOptions = {
+  baseUrl: BASE, publishedAt: "2026-12-28T00:00:00Z", notFoundPage: true, fixity: true, renderBody: (md) => md,
+  getAsset: file("master"), getOriginal: file("original"), getThumbnail: file("thumbnail"),
+  tileObject: async (_slug, name) => ({ descriptor: { kind: "dzi", width: 800, height: 600, tileSize: 254, overlap: 1, format: "jpg", filesPath: "" }, tiles: new Map([["0/0_0.jpg", new Blob([`tile of ${name}`])]]) }),
+  getViewerBundle: async () => new Map([["archie-viewer.js", "/* reader */"]]),
+};
+const without = (...keys: (keyof PublishOptions)[]): PublishOptions => Object.fromEntries(Object.entries(FULL).filter(([k]) => !keys.includes(k as keyof PublishOptions)));
+const getLog: LogLookup = (id) => logs[id] ?? [];
+/** A copy for the public. `publishLibrary` is to do the first step itself: see the last test. */
+async function forPublic<F extends Filesystem>(fs: F, opts: PublishOptions = FULL): Promise<F> {
+  const visible = publicLibrary(library, getLog);
+  await publishLibrary(fs, visible.library, visible.getLog, { ...opts, presentOnly: true });
+  return fs;
+}
+/** The path and the content of every file, whatever it is. */
+const filesIn = async (fs: Filesystem) => new Map(Object.entries(await collectFiles(await fs.root())).map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.base64, "base64").toString("latin1")]));
+const withSecret = async (fs: Filesystem) => [...await filesIn(fs)].filter(([path, body]) => SECRET.test(path) || SECRET.test(body)).map(([path]) => path);
+const showAll = () => { library = { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map(({ hidden: _, ...o }) => o) })) }; };
+
+describe("a hidden item", () => {
+  it("would be in every kind of file, so this look can find it", async () => {
+    showAll();
+    const found = (await withSecret(await forPublic(new MemoryFilesystem()))).join("\n");
+    for (const kind of [/^plates\/manifest\.json$/m, /^plates\/index\.html$/m, /^index\.html$/m, /^exhibits\.json$/m, /^images\.json$/m, /^search\.json$/m, /^collection\.json$/m, /^manifest-sha256\.txt$/m, /^archie-files\.json$/m,
+      /\/assets\//, /\/assets-thumb\//, /\/assets-original\//, /_files\/0\//, /\/canvas\//, /\/annotations\/history\//, /\/annotations\/narrative\.json$/m, /\/readings\.json$/m, /\/annotations\/readings\//]) expect(found).toMatch(kind);
+  });
+
+  it("is in no file of a public copy, and its files are not even read", async () => {
+    asked.length = 0;
+    const fs = await forPublic(new MemoryFilesystem());
+    expect(await withSecret(fs)).toEqual([]);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((name) => SECRET.test(name))).toEqual([]);
+    const files = await filesIn(fs);
+    expect(files.get("plates/index.html")).toContain("Words that stay.");
+    expect(files.get("plates/index.html")).toContain("linked item and linked note");
+    expect(JSON.parse(files.get("exhibits.json")!).exhibits[0].cover).toContain("one.jpg");
+    expect(JSON.parse(files.get("images.json")!).images).toHaveLength(2);
+  });
+
+  it.each<[string, PublishOptions]>([
+    ["without an address", { ...FULL, baseUrl: "" }],
+    ["without a reader of its own", { ...without("getViewerBundle"), viewerBase: "https://v/" }],
+    ["without the picture files", without("getAsset", "getThumbnail", "getOriginal", "tileObject")],
+    ["with smaller pictures", { ...FULL, scaleSelectors: () => ({ sx: 0.5, sy: 0.5 }) }],
+    ["without checksums and originals", without("fixity", "getOriginal")],
+  ])("is in no file of a copy %s", async (_, opts) => expect(await withSecret(await forPublic(new MemoryFilesystem(), opts))).toEqual([]));
+
+  it("is in no file of a zip that is opened again", async () => {
+    const fs = ZipFilesystem.fromZip((await forPublic(new ZipFilesystem())).toZip());
+    expect((await filesIn(fs)).size).toBeGreaterThan(20);
+    expect(await withSecret(fs)).toEqual([]);
+  });
+
+  it("goes from the folder where it was public before, with its files", async () => {
+    const before = library;
+    showAll();
+    const fs = await forPublic(new MemoryFilesystem());
+    expect((await withSecret(fs)).length).toBeGreaterThan(20);
+    library = before;
+    await forPublic(fs);
+    expect(await withSecret(fs)).toEqual([]);
+  });
+
+  it("leaves a public copy that opens again, with the words of its section", async () => {
+    const { library: back } = await loadLibrary(await forPublic(new MemoryFilesystem()));
+    expect(back.exhibits.map((e) => e.objects.length)).toEqual([1, 1, 0]);
+    expect(back.exhibits[0]!.sections!.map((s) => [s.title, s.objectId])).toEqual([["Section one", ""], ["Section two", "o1"]]);
+  });
+
+  it("stays in the author's own copies and in a deposit, with its mark", async () => {
+    const own = new MemoryFilesystem(), bag = new MemoryFilesystem();
+    await publishLibrary(own, library, getLog, FULL);
+    const back = (await loadLibrary(own)).library.exhibits[0]!.objects;
+    expect(back.map((o) => [o.id, o.hidden])).toEqual([["SECRET-id", true], ["o1", undefined], ["SECRET-tiled", true], ["SECRET-film", true], ["SECRET-map", true], ["SECRET-iiif", true]]);
+    await writeBag(bag, library, getLog, without("fixity"), { baggingDate: "2026-12-28" });
+    expect(await withSecret(bag)).toContain("data/plates/manifest.json");
+  });
+
+  // Waits for site.ts, which another session has now. When this one is red, the call is there: then take `publicLibrary`
+  // out of `forPublic`, and make this an `it`.
+  it.fails("is taken out by publishLibrary itself, so that no caller can forget it", async () => {
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, library, getLog, { ...FULL, presentOnly: true });
+    expect(await withSecret(fs)).toEqual([]);
+  });
+});
