@@ -245,6 +245,18 @@ test("Fit brings back a picture that was moved and not enlarged", async ({ page 
   await expect.poll(async () => Math.abs(await left() - before)).toBeLessThan(3);
 });
 
+test("on a phone, a box that was drawn roughly can be corrected without a search in the sheet", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(500);
+  await draw(page, [0.45, 0.4, 0.6, 0.5]);
+  await expect(comment(page)).toBeVisible();
+  const move = page.getByRole("button", { name: "Move or resize it" }), box = (await move.boundingBox())!, done = (await page.getByRole("button", { name: "Done", exact: true }).boundingBox())!;
+  expect(box.y + box.height / 2).toBeLessThan(done.y); // the bar with Done stays over the end of the sheet
+  await move.click();
+  await expect(page.getByRole("button", { name: /^Corner 1 of 4/ })).toBeVisible();
+});
+
 test("the keys have the names of this keyboard", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Win32" }));
   await openLocalArticle(page);

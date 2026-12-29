@@ -13,6 +13,7 @@
  // The textarea element is exposed via `bind:commentEl` so App's ⌘K cite-splice (citeIntoComment) and
  // its commit-on-close can read the live value / caret. The reader helpers (commentOf/tagsOf/timeOf)
  // and the mutating actions arrive as props — this component is presentation, the logic stays in App.
+ import { MediaQuery } from "svelte/reactivity";
  import { tick, type ComponentProps } from "svelte";
  import { formatClock, shownKeys } from "@render/core";
  import type {
@@ -163,6 +164,9 @@
  function done() {
   if (takeTime("start", startEl) && takeTime("end", endEl)) closeNote();
  }
+ /** The note is in a sheet under the picture (App's own breakpoint). A box that a finger drew is often rough, and Done covers
+  *  what is further down. With a keyboard, Tab goes from the words to the reading and the tags, so there it stays below. */
+ const sheet = new MediaQuery("(max-width: 559.98px), (max-width: 767.98px) and (orientation: portrait)", false);
  const NEW = "+new"; // no reading has this id: a slug has no plus
  function takeReading(field: HTMLSelectElement) {
   if (field.value !== NEW) return setNoteReading(field.value || null);
@@ -176,6 +180,30 @@
   startEl?.select();
  }
 </script>
+
+<!-- Where the note is (ADR-0018): on a place, or on all of the item. -->
+{#snippet whereItIs()}
+ <div class="row" role="group" aria-label="Place">
+  <span>Place</span>
+  <span class="place">
+   <span title={isRegion && !recording ? "Drag the outline to move it, or a corner to correct it" : undefined}
+    >{isRegion ? (place ?? (recording ? "A part of the recording" : "A part of the " + medium)) : "The whole " + medium}</span
+   >
+   {#if isRegion && !readonly && onreshape}
+    <button type="button" class="text-link" onclick={onreshape} title="Puts the tool away, and shows the corners">Move or resize it</button>
+   {/if}
+   {#if readonly}<!-- nothing to change -->
+   {:else if recording && !isRegion}
+    <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
+   {:else if !recording}
+    <button type="button" class="text-link" onclick={() => setNoteScope("region")} title="Draw it with Box or Outline">{isRegion ? "Draw it again" : "Draw a place"}</button>
+   {/if}
+   {#if isRegion && !readonly}
+    <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>
+   {/if}
+  </span>
+ </div>
+{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (a field that takes nothing says why) -->
 <form
@@ -230,6 +258,7 @@
    {#if timeError}<p id="note-time-error" role="alert">{timeError}</p>{/if}
   </fieldset>
  {/if}
+ {#if sheet.current}{@render whereItIs()}{/if}
  <label class="row"
   ><span>Reading</span>
   <select disabled={readonly} value={sel.reading ?? ""} onchange={(e) => takeReading(e.currentTarget)}>
@@ -263,27 +292,7 @@
    <option value="strong">Strong (stand out)</option>
   </select>
  </label>
- <!-- Where the note is (ADR-0018): on a place, or on all of the item. -->
- <div class="row" role="group" aria-label="Place">
-  <span>Place</span>
-  <span class="place">
-   <span title={isRegion && !recording ? "Drag the outline to move it, or a corner to correct it" : undefined}
-    >{isRegion ? (place ?? (recording ? "A part of the recording" : "A part of the " + medium)) : "The whole " + medium}</span
-   >
-   {#if readonly}<!-- nothing to change -->
-   {:else if recording && !isRegion}
-    <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
-   {:else if !recording}
-    <button type="button" class="text-link" onclick={() => setNoteScope("region")} title="Draw it with Box or Outline">{isRegion ? "Draw it again" : "Draw a place"}</button>
-   {/if}
-   {#if isRegion && !readonly && onreshape}
-    <button type="button" class="text-link" onclick={onreshape} title="Puts the tool away, and shows the corners">Move or resize it</button>
-   {/if}
-   {#if isRegion && !readonly}
-    <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>
-   {/if}
-  </span>
- </div>
+ {#if !sheet.current}{@render whereItIs()}{/if}
  {#if !readonly}
  <div class="row">
   <span>Link</span>
