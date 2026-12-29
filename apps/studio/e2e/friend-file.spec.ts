@@ -378,6 +378,31 @@ test.describe("a name for the friend's notes", () => {
     expect(await by(page, "The next one")).toBe("Cleo");
   });
 
+  test("is asked at the first change of a note that is there, when the change is ready, and that note gets it", async ({ page }) => {
+    await openFriend(page);
+    const editor = page.locator(".note-editor-region"), words = editor.getByRole("textbox").first();
+    const change = async (text: string) => {
+      await page.locator("button[data-note-id]").first().click();
+      await words.fill(text);
+      await editor.getByRole("textbox").last().focus(); // the words are in the note now, and its form is still open
+      await expect(prompt(page)).toHaveCount(0);
+      await editor.getByRole("button", { name: "Done" }).click();
+      await expectStored(page, text);
+    };
+    await page.locator("button[data-note-id]").first().click();
+    await editor.getByRole("button", { name: "Done" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(prompt(page)).toHaveCount(0); // it was only read
+    await change("Cleo knows more");
+    await prompt(page).getByRole("textbox").fill("Cleo");
+    await page.keyboard.press("Enter");
+    await expect(prompt(page)).toHaveCount(0);
+    await expect.poll(() => by(page, "Cleo knows more")).toBe("Cleo");
+    await change("Cleo knows it all");
+    await expect(editor).toHaveCount(0);
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
   test("can be skipped, and is then not asked again for this library", async ({ page }) => {
     await openFriend(page);
     await addNote(page, "No name", async () => { await prompt(page).getByRole("button", { name: "Skip for now" }).click(); });

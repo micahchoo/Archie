@@ -33,9 +33,10 @@ describe("editorLabel — the stamp IS the chosen name", () => {
   it("a chosen name shows verbatim", () => {
     expect(editorLabel("Meera", you)).toBe("Meera");
   });
-  it("anonymous / unset reads 'A collaborator'", () => {
-    expect(editorLabel("anonymous", you)).toBe("A collaborator");
-    expect(editorLabel(undefined, you)).toBe("A collaborator");
+  it("without a name it says so, and never 'You': two people who gave none look the same", () => {
+    expect(editorLabel("anonymous", you)).toBe("No name");
+    expect(editorLabel(undefined, you)).toBe("No name");
+    expect(editorLabel("anonymous", asClientId("anonymous"))).toBe("No name");
   });
   it("a long opaque id falls back to a short prefix", () => {
     expect(editorLabel("01hzzk9q8r7m4v2b3n5x6y7z8w", you)).toBe("01hzzk…");

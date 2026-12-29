@@ -20,14 +20,19 @@ export function hasMultipleEditors(notes: readonly Pick<AnnotationRecord, "lastE
   return distinctEditors(notes).size >= 2;
 }
 
+export const NO_NAME = "No name";
+/** Did a person give this name? */
+export const isName = (editor: string): boolean => editor !== "unknown" && editor !== "anonymous" && editor.trim() !== "";
+
 /** Human label for an editor stamp. The stamp IS the chosen display name (author = asClientId(name), so
- *  a note authored by "Meera" carries lastEditor "Meera") — show it verbatim. Your own edits read "You";
- *  an unset / anonymous stamp reads "A collaborator"; an opaque machine id (long, no spaces) falls back
+ *  a note authored by "Meera" carries lastEditor "Meera") — show it verbatim. Your own edits read "You",
+ *  but only when you gave a name: without one, everybody who gave none has the same stamp. Such a stamp reads "No name",
+ *  for it can be yours from before you gave one; an opaque machine id (long, no spaces) falls back
  *  to a short prefix so a raw ClientId never leaks a wall of characters into a chip. */
 export function editorLabel(editor: string | undefined, you: ClientId): string {
   const e = String(editor ?? "unknown");
+  if (!isName(e)) return NO_NAME;
   if (e === String(you)) return "You";
-  if (e === "unknown" || e === "anonymous") return "A collaborator";
   if (e.length > 16 && !/\s/.test(e)) return `${e.slice(0, 6)}…`;
   return e;
 }

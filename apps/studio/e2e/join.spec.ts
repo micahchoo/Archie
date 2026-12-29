@@ -563,3 +563,38 @@ test("a linked folder does not keep the notes and the sections of a colleague af
   await isSaved();
   await page.context().close();
 });
+
+test("two people without a name changed one note: Review says which version came from the file", async ({ browser, baseURL }) => {
+  const change = async (page: Page, text: string) => {
+    await openExhibit(page);
+    await page.locator("[data-plate-id]").first().click();
+    await page.locator("button[data-note-id]").first().click();
+    const editor = page.locator(".note-editor-region");
+    await editor.getByRole("textbox").first().fill(text);
+    await editor.getByRole("button", { name: "Done" }).click();
+    await expectStored(page, text);
+  };
+  const friend = await pageWith(browser, baseURL!, "", mine);
+  await change(friend, "The mill, says the friend");
+  const sent = await saved(friend);
+  await friend.context().close();
+
+  const page = await pageWith(browser, baseURL!, "", mine);
+  await change(page, "The mill, I think");
+  await toLibrary(page);
+  await askToAdd(page, sent);
+  await add(page).click();
+  await expect(question(page)).toHaveCount(0);
+  await page.reload(); // it is still known the next day
+  await openExhibit(page);
+  await page.getByRole("button", { name: "Review", exact: true }).first().click();
+  const versions = page.getByRole("dialog", { name: "This note has two versions" }).getByRole("region");
+  await expect(versions).toHaveCount(2);
+  await expect(versions.nth(0)).toContainText("Already in your library");
+  await expect(versions.nth(0)).toContainText("The mill, I think");
+  await expect(versions.nth(1)).toContainText(`From the file “${FILE}”`);
+  await expect(versions.nth(1)).toContainText("The mill, says the friend");
+  await versions.nth(1).getByRole("button", { name: "Keep this version" }).click();
+  await expect(page.getByText("Kept the version of the note from the file.")).toBeVisible();
+  await page.context().close();
+});

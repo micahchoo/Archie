@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { MemoryFilesystem, appendDeleteSection, appendEditSection, asClientId, asExhibitId, localSectionId, mergeLogs, readStructureReport, writeStructure, type FsDirectory, type Section, type SectionLog, type SectionStamp } from "@render/core";
 import { createStructureSession } from "./structure-session.svelte.js";
+import { rememberCameFrom, versionKey } from "./came-from-file.js";
 import { reviewCases } from "./review-cases.js";
 import { reviewLine } from "./review-line.js";
 import type { Act } from "./undo-line.svelte.js";
@@ -9,10 +10,10 @@ const asha = asClientId("Asha"), bob = asClientId("bob");
 const by = (lastEditor: SectionStamp["lastEditor"], modifiedAt: string): SectionStamp => ({ lastEditor, modifiedAt });
 
 /** An exhibit of three sections. `yours` and `bobs` are what each person did to the second one, from the same start. */
-async function conflict(yours: (log: SectionLog, key: SectionLog[number]["logicalId"]) => SectionLog, bobs: typeof yours) {
+async function conflict(yours: (log: SectionLog, key: SectionLog[number]["logicalId"]) => SectionLog, bobs: typeof yours, you = asha) {
   const root = await new MemoryFilesystem().root();
   const deps = {
-    author: () => asha, isTemplate: () => false, enabled: () => true,
+    author: () => you, isTemplate: () => false, enabled: () => true,
     openStructDir: async (): Promise<FsDirectory> => root.getDirectory("s", { create: true }),
     enqueue: async (_k: string, _l: string, job: () => Promise<void>) => { await job(); return true; },
   };
@@ -29,7 +30,7 @@ async function conflict(yours: (log: SectionLog, key: SectionLog[number]["logica
   await structure.ensureLoaded("ex", "ex-id", seed);
   const acts: Act[] = [];
   const cases = () => reviewCases({
-    you: () => asha, readings: () => [], structure, slug: () => "ex", itemName: (id) => ({ o1: "herbal", o2: "script" })[id],
+    you: () => you, readings: () => [], structure, slug: () => "ex", itemName: (id) => ({ o1: "herbal", o2: "script" })[id],
     wire: { conflicts: () => [], conflictHeads: () => [], keepVersion: () => { throw new Error("no notes"); }, keepAllVersions: () => { throw new Error("no notes"); } },
     sections: () => ({ write: (next) => { sections = structure.apply("ex", "ex-id", next)!.sections; } }),
     offerUndo: (act) => acts.push(act),
@@ -100,5 +101,38 @@ describe("a section that was changed in two places", () => {
     expect([c!.same, c!.canKeepAll]).toEqual([false, false]);
     c!.keep(c!.versions[0]!.rev);
     expect(x.now().map((s) => s.id)).toEqual(["a", "c", "b"]);
+  });
+});
+
+describe("a version that came in with a file", () => {
+  const nobody = asClientId("anonymous"), HERE = "2026-12-01T10:00:00.000Z", THERE = "2026-12-02T10:00:00.000Z", FILE = "from-hilde.archie.zip";
+  afterEach(() => vi.unstubAllGlobals());
+  /** `mine` and `theirs`: the names on the two versions. The second one came with the file. */
+  async function came(mine: typeof asha, theirs: typeof asha, you: typeof asha) {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    rememberCameFrom([versionKey("b", { modifiedAt: THERE })], FILE);
+    return conflict(edit({ prose: "Twelve boats." }, by(mine, HERE)), edit({ prose: "Ten boats." }, by(theirs, THERE)), you);
+  }
+  const who = (x: Awaited<ReturnType<typeof came>>) => x.cases()[0]!.versions.map((v) => [v.who, v.text]);
+
+  it("is never 'You', also when nobody gave a name", async () => {
+    const x = await came(nobody, nobody, nobody);
+    expect(who(x)).toEqual([["Already in your library", "Twelve boats."], [`From the file “${FILE}”`, "Ten boats."]]);
+    x.cases()[0]!.keep(x.cases()[0]!.versions[1]!.rev);
+    expect(x.acts[0]!.message()).toBe("Kept the version of the section from the file.");
+    void x.acts[0]!.undo();
+    expect(who(x)).toEqual([["Already in your library", "Twelve boats."], [`From the file “${FILE}”`, "Ten boats."]]); // after an Undo it is still known
+    x.cases()[0]!.keep(x.cases()[0]!.versions[0]!.rev);
+    expect(x.acts[1]!.message()).toBe("Kept the version of the section that was already in your library.");
+  });
+  it("has its name too, when there is one, and yours is 'You'", async () => {
+    expect((await came(asha, bob, asha)).cases()[0]!.versions.map((v) => v.who)).toEqual(["You", `bob, from the file “${FILE}”`]);
+    expect((await came(asha, asha, asha)).cases()[0]!.versions.map((v) => v.who)).toEqual(["You", `From the file “${FILE}”`]); // the same name, from another computer
+    expect((await came(bob, nobody, asha)).cases()[0]!.versions.map((v) => v.who)).toEqual(["bob", `From the file “${FILE}”`]);
+  });
+  it("without a file and without names, the versions claim nothing", async () => {
+    const x = await conflict(edit({ prose: "Twelve boats." }, by(nobody, HERE)), edit({ prose: "Ten boats." }, by(nobody, THERE)), nobody);
+    expect(x.cases()[0]!.versions.map((v) => v.who)).toEqual(["No name", "No name"]);
   });
 });

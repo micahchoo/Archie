@@ -440,13 +440,13 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
 // versions to be addressable in the artifact itself, not only in the JSON sidecar beside it.
 describe("version block — the note's biography (Archie-a1d4)", () => {
   /** A library whose single note has been edited twice: v1 → v2 → v3 (the head). */
-  async function publishEditedNote(): Promise<{ fs: MemoryFilesystem; lid: string }> {
+  async function publishEditedNote(who = alice): Promise<{ fs: MemoryFilesystem; lid: string }> {
     let log: AnnotationLog = [];
-    const a = appendNew(log, { target: canvas("a", "o1"), body: { type: "TextualBody", value: "draft" }, lastEditor: alice, modifiedAt: "2026-01-01T00:00:00.000Z", now: 1 });
+    const a = appendNew(log, { target: canvas("a", "o1"), body: { type: "TextualBody", value: "draft" }, lastEditor: who, modifiedAt: "2026-01-01T00:00:00.000Z", now: 1 });
     log = a.log;
     const lid = a.record.logicalId;
-    log = appendEdit(log, lid, { body: { type: "TextualBody", value: "second" }, lastEditor: alice, modifiedAt: "2026-02-02T00:00:00.000Z", now: 2 }).log;
-    log = appendEdit(log, lid, { body: { type: "TextualBody", value: "final reading" }, lastEditor: alice, modifiedAt: "2026-03-03T00:00:00.000Z", now: 3 }).log;
+    log = appendEdit(log, lid, { body: { type: "TextualBody", value: "second" }, lastEditor: who, modifiedAt: "2026-02-02T00:00:00.000Z", now: 2 }).log;
+    log = appendEdit(log, lid, { body: { type: "TextualBody", value: "final reading" }, lastEditor: who, modifiedAt: "2026-03-03T00:00:00.000Z", now: 3 }).log;
 
     const library: Library = {
       id: asLibraryId("lib"), title: "L",
@@ -464,6 +464,14 @@ describe("version block — the note's biography (Archie-a1d4)", () => {
     expect(html).toContain(`<li id="note-${lid}@v2"`);
     expect(html).not.toContain(`<li id="note-${lid}@v3"`); // the head is the article itself
     expect(html).toContain("2 earlier versions");
+  });
+
+  it("names nobody for a version whose author gave no name", async () => {
+    const named = await publishEditedNote(), html = await readText(named.fs, ["a", "index.html"]);
+    expect(html).toContain('<span class="editor">alice</span>');
+    const none = await publishEditedNote(asClientId("anonymous")), other = await readText(none.fs, ["a", "index.html"]);
+    expect(other).toContain("2 earlier versions");
+    expect(other).not.toContain("anonymous");
   });
 
   it("carries each version's date, and NOT its superseded body", async () => {
