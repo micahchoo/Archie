@@ -5,7 +5,8 @@
   // Prior art: WordPress lists its suggestions in the panel that asks "Ready to publish?", above the button
   // (PluginPrePublishPanel), and the button stays on.
   import type { Snippet } from "svelte";
-  import { emptyExhibitsText, HIDE_TOO, hiddenStayText, lostLinksText, namedAfterHiddenText, sectionsStayText } from "./hidden-items.js";
+  import { HIDE_TOO } from "./hidden-items.js";
+  import { emptyExhibitsText, hiddenStayText, lostLinksText, namedAfterHiddenText, sectionsStayText } from "./hidden-texts.js";
   import { sameShownText, type ShownToo } from "./same-picture.js";
   import { serializePlace } from "./place.js";
   import type { ToKnow } from "./publish-flows.svelte.js";

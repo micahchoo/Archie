@@ -15,7 +15,8 @@
   import { placeLabel } from "./geo-notes.js";
   import { serializePlace } from "./place.js";
   import { editorLabel, attributionChip } from "./collab-attribution.js";
-  import { HIDE, IS_HIDDEN, WHAT_HIDE_DOES } from "./hidden-items.js";
+  import { HIDE, IS_HIDDEN } from "./hidden-items.js";
+  import { WHAT_HIDE_DOES } from "./hidden-texts.js";
   import MapAreaForm from "./MapAreaForm.svelte";
   import TurnPicture from "./TurnPicture.svelte";
   import { canTurn, type Quarter } from "./turn-picture.js";

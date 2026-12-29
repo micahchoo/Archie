@@ -1,0 +1,53 @@
+// What Archie says about hidden items beside the button, and before and after a publish. Apart from hidden-items.ts, because
+// the first page needs none of it. The two warnings at the top of that file count here too.
+import type { HiddenReport } from "@render/core";
+import { stillNamed, type NamedAfterHidden } from "./hidden-items.js";
+
+/** Beside the button, before the first press. */
+export const WHAT_HIDE_DOES = "Visitors do not get its picture, its details or its notes. Your words about it in other places stay, such as the title of the exhibit. You keep all of it here, and in a working copy. What you published before has it until you publish there again. GitHub keeps older versions even then.";
+/** Before an update on GitHub, of a library with hidden items. */
+export const GITHUB_KEEPS_HIDDEN = "If a hidden item was on this site before, GitHub keeps it in the repository's history. This publish does not take it out of there.";
+/** After it. */
+export const GITHUB_KEEPS_OLD = "Your hidden items are not on the site. If they were there before, GitHub still has them in the repository's history.";
+
+/** In the publish window. A title can be changed. An address cannot, and what goes to a new exhibit by hand loses its notes. */
+export function namedAfterHiddenText(named: NamedAfterHidden): string {
+  const says = stillNamed(named);
+  return named.byAddress ? `${says}${named.byTitle ? ` The address stays ${named.slug}; Archie` : " Archie"} cannot change it yet.` : says;
+}
+
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+/** Up to three, and how many more. */
+const some = (all: readonly string[]) => (all.length > 3 ? `${all.slice(0, 3).join(", ")} and ${all.length - 3} more` : all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(""));
+
+/** In the publish window. Each of these is null when there is nothing to say. `among`: above a list that has
+ *  copies with everything too. */
+export function hiddenStayText({ items }: HiddenReport, among = false): string | null {
+  if (items.length === 0) return null;
+  const one = items.length === 1;
+  return among ? `${count(items.length, "hidden item")} ${one ? "is" : "are"} not in the copies for visitors.`
+    : `${count(items.length, "hidden item")} ${one ? "stays" : "stay"} here: visitors do not get ${one ? "its picture, its" : "their pictures, their"} details or ${one ? "its" : "their"} notes.`;
+}
+export function sectionsStayText({ sections }: HiddenReport): string | null {
+  if (sections.length === 0) return null;
+  const one = sections.length === 1;
+  return `${count(sections.length, "section")} ${one ? "is" : "are"} about a hidden item. Visitors still read ${one ? "its" : "their"} title and text: ${some(sections.map((s) => `“${s.title}”`))}.`;
+}
+/** One short line, and each link for who opens it. */
+export function lostLinksText({ links }: HiddenReport): { says: string; links: string[] } | null {
+  if (links.length === 0) return null;
+  return { says: `${count(links.length, "link")} to ${links.length === 1 ? "a hidden item becomes" : "hidden items become"} plain text.`, links: links.map((l) => `“${l.text}” in “${l.name}”`) };
+}
+export function emptyExhibitsText({ empty }: HiddenReport): string | null {
+  if (empty.length === 0) return null;
+  const one = empty.length === 1;
+  return `${some(empty.map((e) => `“${e.title}”`))} ${one ? "goes" : "go"} online without any item, because all of ${one ? "its" : "their"} items are hidden.`;
+}
+/** Beside a deposit, before it is made. */
+export function depositLeavesOutText({ items }: HiddenReport): string | null {
+  return items.length === 0 ? null : `Archives show what they get, so your ${count(items.length, "hidden item")} ${items.length === 1 ? "is" : "are"} not in this copy.`;
+}
+/** Beside a working copy, before it is made: it holds everything, and people put such files on the web. */
+export function stillHasThemText({ items }: HiddenReport): string | null {
+  return items.length === 0 ? null : `This copy has your ${count(items.length, "hidden item")} too. Give it only to people who may see ${items.length === 1 ? "it" : "them"}, and do not put it on a website.`;
+}

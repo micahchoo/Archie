@@ -15,7 +15,7 @@
   // writeToFolder / depositBag).
   import DialogHead from "./DialogHead.svelte";
   import { DEPOSIT_HOLDS, FILES_LOSE } from "./export-surface.js";
-  import { depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
+  import { depositLeavesOutText, stillHasThemText } from "./hidden-texts.js";
   import { humanBytes } from "./archive-probe.js";
   import type { ComponentProps } from "svelte";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";

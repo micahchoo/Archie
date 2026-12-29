@@ -4,7 +4,7 @@
 // The same means the same address on the web, or the same bytes: of the picture, or of the file that it was made from. Never
 // the same title. An import gives each copy a name of its own, so the names of the files tell nothing.
 import { ASSET_PREFIX, type AObject } from "@render/core";
-import { readAssetBlob, readOriginalBlob } from "./asset-store.js";
+import { readAssetBlob, readOriginalBlob } from "./media-files.js";
 import { quoted } from "./removal.js";
 
 /** An item of the store has the name of its first file in `provenance`, and one of a `Library` in `originalName`. */

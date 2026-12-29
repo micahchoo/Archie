@@ -45,7 +45,8 @@
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
-  import { LIKE_SITE_STAYS, changedText, inTheWayText, leftExhibitsText, likeSiteText, olderSiteText, takenFoldersText, unprovenText } from "./folder-texts.js";
+  import { changedText, inTheWayText, takenFoldersText } from "./folder-texts.js";
+  import { LIKE_SITE_STAYS, leftExhibitsText, likeSiteText, olderSiteText, unprovenText } from "./site-folder-texts.js";
   import { SINGLE_FILE_MAX_BYTES, SINGLE_FILE_MAX_OPEN_BYTES, type SelfContainedResult } from "./publish-flows.svelte.js";
   import {
     BUCKET_CORS_NOTE, DEPOSIT_HOLDS, singleFileTooLargeText, RCLONE_REMOTE_PLACEHOLDER,
@@ -69,7 +70,7 @@
   import ZipExportFields from "./ZipExportFields.svelte";
   import ZipForVisitors from "./ZipForVisitors.svelte";
   import PublishNotes from "./PublishNotes.svelte";
-  import { GITHUB_KEEPS_HIDDEN, GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
+  import { GITHUB_KEEPS_HIDDEN, GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-texts.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
   import type { LikeSite } from "./folder-place.js";
   import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
