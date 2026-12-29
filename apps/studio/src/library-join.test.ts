@@ -48,6 +48,13 @@ describe("which exhibit is which", () => {
     const byNote = join(side([exhibit("a", [])], { a: n.log }), asFile(side([exhibit("b", [])], { b: n.log })));
     expect(byNote.changes).toBe(false);
   });
+  it("a copy of an example has the item ids of the example: the notes stay with the copy", () => {
+    const n = add([], "a-copy", "1", "mine"), here = side([exhibit("a-copy", [item("1")]), exhibit("a", [item("1")], { seedVersion: 1 })], { "a-copy": n.log });
+    const more = add(n.log, "a-copy", "1", "theirs", bo);
+    const plan = twiceIsOnce(here, asFile(side([exhibit("a-copy", [item("1")])], { "a-copy": edit(more.log, n.id, "mine, by Bo", bo) })));
+    expect(Object.keys(plan.joined.logs)).toEqual(["a-copy"]);
+    expect(said(plan.joined.logs["a-copy"])).toEqual(["mine, by Bo", "theirs"]);
+  });
   it("the same address alone is chance: the other one comes at a free address, with its notes and links", () => {
     const mine = add([], "a", "1", "mine"), theirs = add([], "a", "9", "see [it](archie:a/#/o/9)", bo);
     const here = side([exhibit("a", [item("1")]), exhibit("c", [item("3")], { id: "ex-a-2" })], { a: mine.log });

@@ -226,7 +226,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
   tell({ title: here.meta.title ?? "" }, library);
 
   // The notes. Rules 4 to 6, 9 and 11.
-  const homeOf = new Map([...exhibits].flatMap(([slug, e]) => e.objects.map((o) => [o.id, slug] as const)));
+  const homeOf = new Map([...exhibits].filter(([, e]) => !isBundledExample(e)).flatMap(([slug, e]) => e.objects.map((o) => [o.id, slug] as const)));
   const mine = new Map<LogicalId, { slug: string; versions: AnnotationRecord[] }>();
   for (const [slug, log] of Object.entries(here.logs)) for (const [id, versions] of byNote(log)) mine.set(id, { slug, versions });
   const logs = new Map(Object.entries(here.logs).map(([slug, log]) => [slug, byNote(log)]));
