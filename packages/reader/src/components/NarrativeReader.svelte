@@ -20,6 +20,7 @@
   import type { ReadingSession } from "../reading-session.svelte.js";
   import { isRemoteSource } from "../resource-policy.js";
   import { createScrollIntent } from "../scroll-intent.js";
+  import { onResized, type Resized } from "../lib/resized.js";
   import { OFFLINE_ITEM } from "../status-copy.js";
   import { navTold } from "../product-copy.js";
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
@@ -216,11 +217,29 @@
    *  `onScroll()` (which consults the deadline) is what notices arrival; testing whether the intent
    *  was armed here instead was the structural half of the backstop hole (this path never noticed the
    *  ceiling at all). With no intent live, this is also where the two column ends are resolved. */
+  let size: Resized | undefined;
   function onColumnScroll() {
+    if (size?.look()) return; // the text moved, and nobody scrolled
     if (scrollIntent.onScroll()) return; // a live intent still travelling — the observer stays muted
     if (scrollIntent.holds()) return; // it arrived; the section it was asked for stands, even at an end
     const end = beatAtColumnEnd();
     if (end !== null && end !== activeIndex) goToSection(end, { scroll: false });
+    lineIn = readLine();
+  }
+
+  /** How far down in the open section the column's centre line is, once the visitor has scrolled: 0 is its top, 1 its foot.
+   *  Undefined: the section is where `centreTopFor` puts it. A part and not pixels, because another width gives another height. */
+  let lineIn: number | undefined;
+  function readLine(): number | undefined {
+    const c = asideEl?.getBoundingClientRect(), b = beatEls[activeIndex]?.getBoundingClientRect();
+    return c && b && (c.top + c.height / 2 - b.top) / b.height;
+  }
+  /** Put the open section back: after the column got another size, and when it comes back from under the notes. */
+  function putBack() {
+    const li = beatEls[activeIndex], el = asideEl, line = readLine();
+    if (!li || !el || line === undefined) return;
+    const top = lineIn === undefined ? centreTopFor(el, li) : el.scrollTop + (lineIn - line) * li.getBoundingClientRect().height;
+    scrollIntent.arm(Math.max(0, Math.min(top, el.scrollHeight - el.clientHeight)), "auto");
   }
 
   /** A direct scroll INPUT from the reader abandons the intent — a human who reaches for the column
@@ -238,6 +257,7 @@
     const li = beatEls[i];
     const el = asideEl;
     if (!li || !el) return;
+    lineIn = undefined;
     scrollIntent.arm(centreTopFor(el, li), behavior);
   }
 
@@ -331,7 +351,6 @@
     activeIndex = i;
     stepped = true;
     surface.reset();
-    sectionsTop = undefined;
     told = opts.scroll === false ? "" : navTold(i, sections.length, "section", sections[i]!.title);
     if (opts.scroll !== false) scrollToBeat(i, reducedMotion() ? "auto" : "smooth");
   }
@@ -356,7 +375,7 @@
     if (!root || pane !== "sections" || collapsed || n === 0) return;
 
     const io = new IntersectionObserver((entries) => {
-      if (scrollIntent.active() || scrollIntent.holds()) return; // ← the guard; see the block comment above
+      if (size?.look() || scrollIntent.active() || scrollIntent.holds()) return; // ← the guard; see the block comment above
       // AN END OF THE COLUMN OUTRANKS THE LINE, at both entry points, or the two disagree and the
       // observer wins the argument. Measured (2026-07-26, `voynich-reading`): scrolled hard to the
       // foot, the line sits on beat 4 of 6 while the reader is plainly at beat 5. The scroll handler
@@ -370,7 +389,7 @@
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         const i = beatEls.indexOf(e.target as HTMLElement);
-        if (i >= 0 && i !== activeIndex) goToSection(i, { scroll: false });
+        if (i >= 0 && i !== activeIndex) { goToSection(i, { scroll: false }); lineIn = readLine(); }
       }
     }, { root, rootMargin: "-50% 0px -50% 0px", threshold: 0 });
 
@@ -396,11 +415,12 @@
     };
     root.addEventListener("click", onText);
 
-    if (sectionsTop !== undefined) scrollIntent.arm(sectionsTop, "auto");
-    else scrollToBeat(untrack(() => activeIndex), "auto");
+    untrack(putBack);
+    size = onResized([root, beatEls[0]!.parentElement!], putBack);
 
     return () => {
       io.disconnect();
+      size?.stop();
       resyncObserver = undefined;
       root.removeEventListener("scroll", onColumnScroll);
       for (const ev of INPUTS) root.removeEventListener(ev, onColumnInput);
@@ -420,11 +440,6 @@
   // The visitor's choice of what the panel shows. An open note is read in the notes, whatever the choice is.
   let pane = $state<"sections" | "notes">("sections");
   const shownPane = $derived(surface.current ? "notes" : pane);
-  /** Where the sections were when a note took their place. */
-  let sectionsTop: number | undefined;
-  $effect.pre(() => {
-    if (shownPane === "notes") sectionsTop = untrack(() => asideEl?.scrollTop);
-  });
   function show(next: "sections" | "notes") {
     pane = next;
     if (next === "sections") surface.close();
