@@ -27,12 +27,13 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, searchWithDates, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
   import type { Imported } from "./stopped-imports.js";
   import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
   import { applyClick, pickAcross, selectAcross, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
+  import { searchWithDates } from "./found-line.js";
   import { itemKey } from "./library-items.js";
   import { addTags, tagsInUse } from "./item-tags.js";
   import type { DetailsPatches } from "./details-edits.js";
