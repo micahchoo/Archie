@@ -44,6 +44,9 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   let space = false; // the next drag is for the picture
   const draws = () => tool !== null && !space && (tool === "rectangle" || outlineByDragging());
   const settle = () => { if (tool !== null) viewer.setMouseNavEnabled(!draws()); };
+  // The viewer's switch for the mouse is also the one for its keys, and the name of the picture promises them. So it is on
+  // while a key goes through the picture: from the window, before the viewer has the key, to the element round it.
+  const onPictureKey = (e: KeyboardEvent) => { if (tool !== null && !drag && e.target === viewer.canvas) viewer.setMouseNavEnabled(true); };
   const layer = () => element.querySelector<SVGSVGElement>("svg.a9s-osd-drawinglayer");
   const pointAt = (x: number, y: number) => {
     const box = element.getBoundingClientRect();
@@ -231,13 +234,14 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
   // On the window, before all others: a release can be anywhere, and what must not be drawn must not get to the engine.
   const HEARD: [string, (e: never) => void][] = [
     ["pointerdown", onDown], ["mousedown", onMouse], ["pointermove", onMove], ["pointerup", onUp], ["pointercancel", onLost], ["lostpointercapture", onLost],
-    ["selectstart", whileDrawing], ["contextmenu", whileDrawing], ["keydown", onKey], ["keydown", onSpace], ["keyup", onSpace],
+    ["selectstart", whileDrawing], ["contextmenu", whileDrawing], ["keydown", onPictureKey], ["keydown", onKey], ["keydown", onSpace], ["keyup", onSpace],
   ];
   const hear = (how: "addEventListener" | "removeEventListener") => {
     for (const [type, listener] of HEARD) window[how](type, listener as EventListener, true);
     window[how]("blur", onBlur);
   };
   element.addEventListener("wheel", onWheel, { passive: false });
+  element.addEventListener("keydown", settle);
   hear("addEventListener");
   return {
     setTool(next) {
@@ -248,6 +252,7 @@ export function createDrawingGestures(viewer: OpenSeadragon.Viewer, on: {
     },
     destroy() {
       element.removeEventListener("wheel", onWheel);
+      element.removeEventListener("keydown", settle);
       hear("removeEventListener");
     },
   };

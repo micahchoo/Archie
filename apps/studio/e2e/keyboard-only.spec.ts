@@ -6,6 +6,7 @@ import { openPlaces } from "./exhibit-pages.js";
 import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
+import { toNarrative, writeSection } from "./narrative-page.js";
 import { outputFolder } from "./output-folder.js";
 import { makeWav } from "./wav.js";
 
@@ -101,4 +102,32 @@ test("Tab goes through the reader in the preview of Publish", async ({ page }) =
   await tabTo(page, card);
   await round(page, "Tab", "Back");
   await round(page, "Shift+Tab", "Back");
+});
+
+const picture = (page: Page) => page.locator(".openseadragon-canvas").first();
+
+test("the arrows, + and - move the picture with Box in the hand, and while a section's view is set", async ({ page }) => {
+  await openLocalArticle(page);
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  await tabTo(page, page.getByRole("button", { name: "Box", exact: true }));
+  await page.keyboard.press("Enter");
+  await tabTo(page, picture(page));
+  const zoom = page.locator(".mark-tools .zoom");
+  const before = await zoom.textContent();
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await expect(zoom).not.toHaveText(before!);
+  await page.keyboard.press("0");
+  await expect(zoom).toHaveText(before!);
+
+  await toNarrative(page);
+  await writeSection(page, "One", "The first.");
+  await tabTo(page, page.getByRole("button", { name: "Set the view" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Use the whole image" })).toBeEnabled();
+  await tabTo(page, picture(page));
+  for (let i = 0; i < 6; i++) await page.keyboard.press("+");
+  await tabTo(page, page.getByRole("button", { name: "Use what is on screen" }), "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Part of the image, in the frame")).toBeVisible();
 });
