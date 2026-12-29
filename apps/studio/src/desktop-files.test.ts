@@ -1,0 +1,134 @@
+// The acts of Studio over the files of the desktop. Such a file holds nothing by itself (fs/lazy-file.ts), so what a browser
+// reads without the methods of that file gets an empty one, and no error in a test over another store shows it.
+// Real here: the store on a disk, the acts, and the drawing down to `createImageBitmap`.
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resolveObjectURL } from "node:buffer";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, asClientId, collectFiles, loadLibrary, publishLibrary, workingToLibrary } from "@render/core";
+
+const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem }));
+vi.mock("./tauri-fs.js", async (original) => {
+  const { diskBridge } = await import("./fake-tauri-disk.js");
+  return { ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => true, defaultLibraryRoot: async () => h.root, makeTauriFilesystem: async (root: string) => new TauriFilesystem(diskBridge(), root) };
+});
+vi.mock("./folder-backend.js", async (original) => ({ ...(await original<typeof import("./folder-backend.js")>()), pickFolderBinding: async () => ({ fs: (h.out = new MemoryFilesystem()), name: "site" }) }));
+
+import { createExhibitSession } from "./exhibit-session.svelte.js";
+import { publishDeps } from "./fake-publish-deps.js";
+import { stubPictures } from "./fake-tauri-disk.js";
+import { joinLibrary } from "./join-store.js";
+import { createLibraryStore } from "./library-meta.svelte.js";
+import { moveContent } from "./move-content.js";
+import { createPublishFlows } from "./publish-flows.svelte.js";
+import type { QualityTier } from "./publish-tier.js";
+import { enqueueSave } from "./save-queue.svelte.js";
+import { openExhibitStructureDir, readAssetBlob, saveAssetFile, saveLibraryMeta, saveThumbFile, type LibraryMeta } from "./store.js";
+import { createStructureSession } from "./structure-session.svelte.js";
+import { stubLocalStorage } from "./stub-local-storage.js";
+import { createPictureTurns } from "./turn-picture.js";
+import { createUndoWire } from "./undo-wire.js";
+
+const top = mkdtempSync(join(tmpdir(), "archie-desktop-files-"));
+afterAll(() => rmSync(top, { recursive: true }));
+
+const me = asClientId("me");
+const item = (id: string, more: object = {}) => ({ id, label: id, source: `/assets/${id}.png`, width: 4000, height: 3000, ...more });
+const META = () => ({ title: "L", exhibits: [
+  { id: "ex-a", slug: "a", title: "A", objects: [item("scan"), item("stays")] },
+  { id: "ex-b", slug: "b", title: "B", objects: [item("other")] },
+] }) as LibraryMeta;
+
+let run = 0;
+beforeEach(async () => {
+  mkdirSync(h.root = join(top, String(run++)));
+  stubLocalStorage();
+  stubPictures();
+  for (const level of ["error", "warn"] as const) vi.spyOn(console, level).mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
+  for (const e of META().exhibits) for (const o of e.objects) await saveAssetFile(e.slug, `${o.id}.png`, new Blob([`4000x3000 ${o.id}`]));
+});
+
+async function studio(meta: LibraryMeta = META()) {
+  await saveLibraryMeta(meta);
+  const lib = createLibraryStore(meta), plates: string[] = [], told: string[] = [];
+  const structure = createStructureSession({ author: () => me, openStructDir: openExhibitStructureDir, enqueue: enqueueSave, isTemplate: () => false, enabled: () => true });
+  const session = createExhibitSession({ baseUrl: BASE, author: () => me, isTemplate: () => false, seedFor: () => null, markExhibitDirty: () => {}, autosaveToFolder: () => {}, touchBinding: () => {} });
+  const wire = createUndoWire(() => session.session, () => session.markDirty());
+  const { turn } = createPictureTurns({ baseUrl: BASE, author: () => me, lib, structure, session, wire, offerUndo: () => {}, tell: (text) => told.push(text), setPlate: (_, url) => plates.push(url), fileGone: () => {} });
+  const library = { author: () => me, now: () => lib.meta, show: (m: LibraryMeta) => lib.setMeta(m), close: async () => { session.forgetCurrent(); structure.reset(); return true; } };
+  await session.open("", { slug: "a", objects: lib.meta.exhibits[0]!.objects, resolveAssets: async () => {} } as never);
+  return { lib, turn, plates, told, library };
+}
+const pictureOf = async (lib: { meta: LibraryMeta }, slug: string, label: string) => {
+  const o = lib.meta.exhibits.find((e) => e.slug === slug)!.objects.find((x) => x.label === label)!;
+  return (await readAssetBlob(slug, o.source.slice("/assets/".length)))!.text();
+};
+/** Every file under `dir` of the disk, and what is in it. */
+const onDisk = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(".png")).map((e) => readFileSync(join(e.parentPath, e.name), "utf8")).sort();
+
+it("turns a picture, also from its first file, and shows it", async () => {
+  const p = await studio();
+  expect(await p.turn("scan", 1)).toBeNull();
+  expect(await pictureOf(p.lib, "a", "scan")).toBe("3000x4000 scan turned 90");
+  expect(await p.turn("scan", 1)).toBeNull();
+  expect(await pictureOf(p.lib, "a", "scan")).toBe("4000x3000 scan turned 180");
+  for (let i = 0; i < 2; i++) expect(await p.turn("scan", 1)).toBeNull();
+  expect(await pictureOf(p.lib, "a", "scan")).toBe("4000x3000 scan"); // the first file itself
+  for (const url of p.plates) expect((await resolveObjectURL(url)!.text())).toMatch(/^\d+x\d+ scan/);
+  expect(p.plates).toHaveLength(4);
+});
+
+it("shows a small picture that was turned, which has no thumbnail", async () => {
+  await saveAssetFile("a", "scan.png", new Blob(["40x30 scan"]));
+  const meta = META();
+  Object.assign(meta.exhibits[0]!.objects[0]!, { width: 40, height: 30 });
+  const p = await studio(meta);
+  expect(await p.turn("scan", 1)).toBeNull();
+  expect(await resolveObjectURL(p.plates[0]!)!.text()).toBe("30x40 scan turned 90");
+});
+
+it("moves an item, and an exhibit to a new address, with the content of the files", async () => {
+  const p = await studio(), before = onDisk(h.root);
+  await moveContent([{ from: { slug: "a", objectId: "scan" }, to: { slug: "b" } }], p.library);
+  expect(await pictureOf(p.lib, "b", "scan")).toBe("4000x3000 scan");
+  await moveContent([{ from: { slug: "b" }, to: { slug: "post" } }], p.library);
+  expect([await pictureOf(p.lib, "post", "scan"), await pictureOf(p.lib, "post", "other")]).toEqual(["4000x3000 scan", "4000x3000 other"]);
+  expect(onDisk(h.root)).toEqual(before);
+});
+
+it("joins a library from a folder of the desktop", async () => {
+  const p = await studio();
+  const { diskBridge } = await import("./fake-tauri-disk.js"), at = join(h.root, "..", `theirs-${run}`);
+  mkdirSync(at);
+  const fs = new TauriFilesystem(diskBridge(), at);
+  const theirs = { title: "L", exhibits: [{ id: "ex-c", slug: "c", title: "C", objects: [item("third")] }] } as LibraryMeta;
+  await publishLibrary(fs, workingToLibrary(theirs), () => [], { baseUrl: BASE, getAsset: async (_, name) => new Blob([`4000x3000 ${name}`]) });
+  await joinLibrary({ loaded: await loadLibrary(fs), fs }, p.library, () => false);
+  expect(await pictureOf(p.lib, "c", "third")).toBe("4000x3000 third.png");
+});
+
+/** Publish, and give the media of A. */
+async function publish(tier: QualityTier): Promise<Record<string, string>> {
+  const meta = META();
+  await saveThumbFile("a", "scan.png", new Blob(["640x480 scan"]));
+  Object.assign(meta.exhibits[0]!.objects[0]!, { thumbnail: "/assets-thumb/scan.png" });
+  await saveLibraryMeta(meta);
+  const flows = createPublishFlows(publishDeps(() => workingToLibrary(meta)));
+  flows.setTier(tier);
+  await flows.localPublishFolder();
+  const files = Object.entries(await collectFiles(await h.out!.root())).filter(([path]) => /^a\/assets/.test(path));
+  return Object.fromEntries(files.map(([path, file]) => [path, Buffer.from((file as { bytes: Uint8Array }).bytes).toString()]));
+}
+const AS_STORED = { "a/assets/scan.png": "4000x3000 scan", "a/assets/stays.png": "4000x3000 stays", "a/assets-thumb/scan.png": "640x480 scan" };
+
+it("publishes at full quality", async () => expect(await publish("archival")).toEqual(AS_STORED));
+
+it("publishes at Web quality", async () => {
+  expect(await publish("web")).toEqual({ "a/assets/scan.webp": "2400x1800 scan", "a/assets/stays.webp": "2400x1800 stays", "a/assets-thumb/scan.webp": "640x480 scan" });
+});
+
+it("publishes no PNG under the name of a WebP: a web view that cannot write WebP sends the pictures as they are", async () => {
+  stubPictures(["image/png", "image/jpeg"]);
+  expect(await publish("web")).toEqual(AS_STORED);
+});

@@ -317,11 +317,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     let blob: Blob;
     let mime = "image/jpeg";
     try {
-      // MATERIALIZE before decode (Archie-623e): on desktop `bytes` is the lazy Tauri File whose bytes
-      // live behind an OVERRIDDEN arrayBuffer() — createImageBitmap (like URL.createObjectURL /
-      // createWritable().write) reads the Blob's INTERNAL byte sequence, which is EMPTY on that File, NOT
-      // the override. So copy into a real in-memory Blob first (`src.arrayBuffer()` hits the override →
-      // real bytes on every backend). A tile candidate is decoded whole below anyway (materialize-once,
+      // The bytes are copied into a Blob, because a desktop file has none inside it (`wholeFile` in lazy-file.ts). A tile candidate is decoded whole below anyway (materialize-once,
       // seam.ts). A read/decode failure degrades to null (untiled) — never a failed publish, since the
       // master already shipped via getAsset (site.ts writes it before calling this).
       const src = bytes instanceof Blob ? bytes : new Blob([bytes]);
@@ -516,7 +512,13 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
    *  DOM-canvas fallback and its own `bakeFallbackCount()`, which is the pattern
    *  `.claude/rules/perf-measure-the-flow.md` says a third worker path must NOT duplicate. */
   const tierEncoders: TierEncoders = {
-    encodeImage: async (src, maxDim, quality) => (await bakeDisplayMasterAsync(src, { maxDim, mime: "image/webp", quality })).blob,
+    encodeImage: async (src, maxDim, quality) => {
+      const { blob } = await bakeDisplayMasterAsync(src, { maxDim, mime: "image/webp", quality });
+      // A canvas that cannot write WebP writes PNG (HTML standard, "serialising bitmaps to a file"), as in WebKitGTK. The
+      // file would have the wrong name, and be larger than the photo.
+      if (blob.type === "image/png") throw new Error("this web view cannot write WebP");
+      return blob;
+    },
     // No `encodeAudio`: WebCodecs AudioEncoder is widely available now but emits raw Opus packets with
     // no container, and this repo ships no Ogg/WebM muxer. See publish-tier.ts `TierEncoders.encodeAudio`
     // for the matrix and what closing it needs. Until then audio takes the counted passthrough.

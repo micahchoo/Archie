@@ -13,6 +13,7 @@
 //
 // FALLBACK: where Worker/OffscreenCanvas are unavailable (jsdom test runs, exotic webviews) every
 // function delegates to the DOM implementation in bake.ts, so callers need no capability checks.
+import { wholeFile } from "@render/core";
 import { bakeDisplayMaster, bakeThumbnail, downscaleIfNeeded, type BakedMaster, type BakeOptions } from "./bake.js";
 import { countBakeFallback } from "./bake-fallbacks.js";
 
@@ -91,15 +92,16 @@ function call<T>(msg: Record<string, unknown>): Promise<T> {
 
 let running = 0;
 const line: (() => void)[] = [];
-/** One photo per worker at a time, for all three functions below. A publish asks for every photo at once,
+/** One photo per worker at a time, for all three functions below. `job` gets the photo whole, because a decoder and a
+ *  worker find nothing in a file of the desktop. It is read only when it is its turn. A publish asks for every photo at once,
  *  and each one in progress holds about 65 MB, so a few hundred ran the page out of memory.
  *  The page fallback runs inside the job, because after a broken pool every waiting photo takes it.
  *  Same repair as `withPoolGate` in dzi-slice-pool.ts. There is no timer: a slow computer is not a broken one. */
-async function inTurn<T>(job: () => Promise<T>): Promise<T> {
+async function inTurn<T>(photo: Blob, job: (whole: Blob) => Promise<T>): Promise<T> {
   if (running >= bakePoolSize()) await new Promise<void>((go) => line.push(go));
   else running++;
   try {
-    return await job();
+    return await job(await wholeFile(photo));
   } finally {
     const next = line.shift();
     if (next) next(); // it takes this place, so the count stays
@@ -108,7 +110,7 @@ async function inTurn<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** Worker-backed {@link bakeDisplayMaster}. Falls back to the DOM implementation off-browser. */
-export const bakeDisplayMasterAsync = (file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> => inTurn(async () => {
+export const bakeDisplayMasterAsync = (photo: Blob, opts: BakeOptions = {}): Promise<BakedMaster> => inTurn(photo, async (file) => {
   const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim, rotate } = opts;
   if (!ensurePool()) { countBakeFallback(); return bakeDisplayMaster(file, opts); }
   try {
@@ -122,7 +124,7 @@ export const bakeDisplayMasterAsync = (file: Blob, opts: BakeOptions = {}): Prom
 });
 
 /** Worker-backed {@link bakeThumbnail}. Returns null when the master is already within `dim`. */
-export const bakeThumbnailAsync = (master: Blob, dim: number, mime: string, quality = 0.8): Promise<Blob | null> => inTurn(async () => {
+export const bakeThumbnailAsync = (photo: Blob, dim: number, mime: string, quality = 0.8): Promise<Blob | null> => inTurn(photo, async (master) => {
   if (!ensurePool()) { countBakeFallback(); return bakeThumbnail(master, dim, mime, quality); }
   try {
     const r = await call<{ blob: Blob | null }>({ kind: "thumb", master, dim, mime, quality });
@@ -134,7 +136,7 @@ export const bakeThumbnailAsync = (master: Blob, dim: number, mime: string, qual
 });
 
 /** Worker-backed {@link downscaleIfNeeded}. Returns the untouched bytes when already under the cap. */
-export const downscaleIfNeededAsync = (file: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> => inTurn(async () => {
+export const downscaleIfNeededAsync = (photo: Blob, maxDim: number, mime: string, thumbDim?: number): Promise<BakedMaster> => inTurn(photo, async (file) => {
   if (!ensurePool()) { countBakeFallback(); return downscaleIfNeeded(file, maxDim, mime, thumbDim); }
   try {
     const r = await call<BakedMaster>({ kind: "downscale", file, maxDim, mime, thumbDim });
