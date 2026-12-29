@@ -35,6 +35,8 @@ for (const offer of ["an import", "an import that a closed page stopped"] as con
     await a.getByRole("button", { name: "Create 2 exhibits" }).click();
     await expect(a.getByText("Added 2 files to 2 exhibits.")).toBeVisible();
     if (offer !== "an import") {
+      // Archie clears its list of the files to store just after it says that they are here.
+      await expect.poll(() => a.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project")).getFileHandle("storing.json").then(() => true, () => false))).toBe(false);
       await a.evaluate(async () => { // what a page leaves that closes in the middle
         const library = await (await navigator.storage.getDirectory()).getDirectoryHandle("archie-demo-project");
         const w = await (await library.getFileHandle("storing.json", { create: true })).createWritable();
