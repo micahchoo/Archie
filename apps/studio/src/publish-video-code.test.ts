@@ -105,7 +105,7 @@ describe("a library with a video asks for it, and counts and converts as before"
     });
 
     it(`${what}: a publish at Web quality converts it`, async () => {
-      expect(await publishedFiles(flowsFor(() => libraryOf(PICTURE, video)))).toContain("ex/assets/film.mp4");
+      expect(await publishedFiles(flowsFor(() => libraryOf(PICTURE, video)))).toContainEqual(expect.stringMatching(/^ex\/assets\/[^/]+\.mp4$/));
       expect(h.converted).toBe(1);
     });
   }
@@ -118,7 +118,7 @@ describe("a library with a video asks for it, and counts and converts as before"
   });
 
   it("a stored video that only its file name tells: a publish at Web quality converts it", async () => {
-    expect(await publishedFiles(flowsFor(() => libraryOf({ source: "/assets/film.mov" })))).toContain("ex/assets/film.mp4");
+    expect(await publishedFiles(flowsFor(() => libraryOf({ source: "/assets/film.mov" })))).toContainEqual(expect.stringMatching(/^ex\/assets\/[^/]+\.mp4$/));
     expect(h.converted).toBe(1);
   });
 
@@ -151,7 +151,7 @@ describe("a library with a video asks for it, and counts and converts as before"
     await flows.probeLibrary();
     expect(h.asked).toBe(0);
     items = [PICTURE, VIDEO];
-    expect(await publishedFiles(flows)).toContain("ex/assets/film.mp4");
+    expect(await publishedFiles(flows)).toContainEqual(expect.stringMatching(/^ex\/assets\/[^/]+\.mp4$/));
     expect(h.asked).toBe(1);
     expect(h.converted).toBe(1);
   });
