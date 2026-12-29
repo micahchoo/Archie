@@ -1008,6 +1008,11 @@
     fallbackNotice = null; // any successful (push) navigation clears a stale degrade notice (N2)
   }
   $effect(() => { void vs.currentPlace; syncUrl(); });
+  // The tab says which page is open, as the reader's does.
+  $effect(() => {
+    const page = { editor: opening ? "" : vs.current?.label, notes: "Notes", narrative: "Narrative", about: "About", overview: "", library: "" }[vs.view];
+    document.title = [page, vs.view === "library" ? lib.meta.title || UNNAMED_LIBRARY : vs.currentExhibit?.title, "Archie Studio"].filter(Boolean).join(" — ");
+  });
   // For the next start (ADR-0024 #5). The desktop app opens there. A browser offers it on the library page, so there
   // the library itself is no such place.
   function rememberLastPlace(url: string) {
@@ -2802,7 +2807,7 @@
 {:else if opening}
   <span class="opening" role="status"><span><Spinner size={12} /> Opening “{opening.title}”…</span></span>
 {:else}
-  <ExhibitHeader page={null} up={{ label: itemFrom, go: () => { goOn(); void leaveItem(); } }} slug={vs.currentSlug} title={vs.currentExhibit?.title ?? ""}
+  <ExhibitHeader page={null} item={vs.current?.label} up={{ label: itemFrom, go: () => { goOn(); void leaveItem(); } }} slug={vs.currentSlug} title={vs.currentExhibit?.title ?? ""}
     itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit?.sections?.length ?? 0} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions} />
 
   {#if readingsOpen && ReadingsModalLazy.current}

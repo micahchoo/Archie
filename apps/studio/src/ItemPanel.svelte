@@ -122,9 +122,9 @@
   {@render name()}
   {#if vs.OBJECTS.length > 1}
     <span class="stepper" role="group" aria-label="Step through the items">
-      <button type="button" disabled={at <= 0} onclick={() => onstep(-1)} aria-label="Previous item" title="Previous item ( [ )"><Icon of={icon.chevronLeft} /></button>
+      <button type="button" aria-disabled={at <= 0} onclick={() => { if (at > 0) onstep(-1); }} aria-label="Previous item" title="Previous item ( [ )"><Icon of={icon.chevronLeft} /></button>
       <span class="at" aria-live="polite">Item {at + 1} of {vs.OBJECTS.length}</span>
-      <button type="button" disabled={at >= vs.OBJECTS.length - 1} onclick={() => onstep(1)} aria-label="Next item" title="Next item ( ] )"><Icon of={icon.chevronRight} /></button>
+      <button type="button" aria-disabled={at >= vs.OBJECTS.length - 1} onclick={() => { if (at < vs.OBJECTS.length - 1) onstep(1); }} aria-label="Next item" title="Next item ( ] )"><Icon of={icon.chevronRight} /></button>
     </span>
   {/if}
 </div>
@@ -295,7 +295,8 @@
   .title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); padding: var(--space-2) 0 var(--space-1); }
   .stepper { display: inline-flex; align-items: center; margin-left: calc(-1 * var(--space-2)); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); white-space: nowrap; }
   .stepper button { width: 32px; height: 32px; padding: 0; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; font-size: 1.1rem; color: var(--ink-paper-primary); }
-  .stepper button:hover:not(:disabled) { background: var(--surface-paper-hover); }
+  .stepper button[aria-disabled="true"] { opacity: 0.32; cursor: default; } /* as in the reader; `disabled` would drop the keyboard */
+  .stepper button:hover:not([aria-disabled="true"]) { background: var(--surface-paper-hover); }
   /* Within the row, whose list would cut the ring; and a chip shows the ring of the choice that it holds. */
   .chip:focus-within, .note-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
   h2 { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); font-weight: 600; color: var(--ink-paper-secondary); }
