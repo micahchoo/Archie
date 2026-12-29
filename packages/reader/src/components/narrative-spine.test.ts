@@ -31,6 +31,18 @@ describe("a section's label", () => {
   });
 });
 
+describe("the way from section to section", () => {
+  it("tells which section came, because the button that keeps the focus names the one after it", () => {
+    narrative();
+    const told = one('.told[role="status"]');
+    expect(told.textContent).toBe("");
+    click('[aria-label="Next section: Astronomy"]');
+    expect(told.textContent).toBe("Section 2 of 2: Astronomy");
+    click('[aria-label="Previous section: Herbal"]');
+    expect(told.textContent).toBe("Section 1 of 2: Herbal");
+  });
+});
+
 describe("hiding the panel", () => {
   const KEY = "archie.panelHidden.v1:x";
 

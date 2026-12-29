@@ -21,6 +21,7 @@
   import { isRemoteSource } from "../resource-policy.js";
   import { createScrollIntent } from "../scroll-intent.js";
   import { OFFLINE_ITEM } from "../status-copy.js";
+  import { navTold } from "../product-copy.js";
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
   import Credit from "./Credit.svelte";
   import MarksToggle from "./MarksToggle.svelte";
@@ -311,6 +312,7 @@
     activeFrame ? { colour: activeFrame.colour, note: activeFrame.markId, onActivate: () => (surface.selected = activeFrame.markId) } : null,
   );
   const multiObject = $derived(new Set(sections.map((s) => s.objectId)).size > 1);
+  let told = $state(""); // for a screen reader; a visitor who scrolls reads the words as they come
   // THE one function that owns a section transition — quire's `goToFigureState` shape (canvas-panel.js:68).
   // Every door into a new section goes through here: a spine click, the canvas stepper, the observer.
   // That is the point of the shape: with two entry points each doing half the work, the scroll direction
@@ -329,6 +331,7 @@
     stepped = true;
     surface.reset();
     sectionsTop = undefined;
+    told = opts.scroll === false ? "" : navTold(i, sections.length, "section", sections[i]!.title);
     if (opts.scroll !== false) scrollToBeat(i, reducedMotion() ? "auto" : "smooth");
   }
 
@@ -508,6 +511,7 @@
       {/key}
     {/if}
   </main>
+  <p class="told" role="status">{told}</p>
   <!-- The panel is the element that scrolls, so it is the observer's root. The effect above adds its listeners. -->
   <Panel {slug} label="narrative" note={surface.selected} {steps} bind:el={asideEl} bind:hidden={panelHidden} {onhidden}>
     <h1 dir="auto">{title}</h1>

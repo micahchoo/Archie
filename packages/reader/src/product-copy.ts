@@ -16,6 +16,11 @@ export function navPosition(index: number, total: number, unit: NavUnit): string
   return positionLabel(index, total, NOUN_CAP[unit]);
 }
 
+/** What a step has led to. The button that was pressed keeps the focus, and its name is by then that of the one after. */
+export function navTold(index: number, total: number, unit: NavUnit, label: string): string {
+  return `${navPosition(index, total, unit)}: ${label}`;
+}
+
 const REGION: Record<NavUnit, string> = { item: "Items in this exhibit", result: "Items that your search found", section: "Sections in this narrative", note: "Notes on this item" };
 
 /** The nav landmark's accessible name — "Items in this exhibit" / "Sections in this narrative". */
