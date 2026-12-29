@@ -238,7 +238,7 @@
             <p class="media-notice">This recording has no picture — only sound. The controls below still play it.</p>
           {/if}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
+          <video bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
           <!-- Spatiotemporal note regions (ADR-0006): the box appears on the frame during its time window. -->
           <div class="box-overlay" aria-hidden="true">
             {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{@const mark = marks.get(b.id)}{#if mark?.text}<BoxNumber box={b.box} {...mark} />{/if}{/each}
@@ -252,7 +252,7 @@
                exactly what it was. aria-hidden because it duplicates the scrubber's information in a
                form a screen reader cannot use; the <audio> element remains the accessible control. -->
           {#if !tooLong}<div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>{/if}
-          <audio bind:this={mediaEl} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
+          <audio bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
         </div>
       {/if}
 
