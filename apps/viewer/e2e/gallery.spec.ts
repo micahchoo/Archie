@@ -137,6 +137,7 @@ test.describe("a gallery of many exhibits", () => {
     await page.setViewportSize({ width: 1000, height: 500 });
     await page.goto("./");
     await expect(page.locator("a.card").first()).toBeVisible();
+    await expect(page.locator(".static-body")).toHaveCount(0); // the reader takes the place of the drawn page, and its cards are new
   });
 
   test("the search and view controls stay in reach at the end of the page", async ({ page }) => {
