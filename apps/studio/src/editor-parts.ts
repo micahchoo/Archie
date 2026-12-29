@@ -7,4 +7,5 @@ export { default as NoteEditor } from "./NoteEditor.svelte";
 export { default as UndoControls } from "./UndoControls.svelte";
 export { aboveKeyboard } from "./above-keyboard.js";
 export { catchFirstLetters } from "./first-letters.js";
+export { keepMiddlePressOut } from "./middle-press.js";
 export { withLink } from "./note-links.js";

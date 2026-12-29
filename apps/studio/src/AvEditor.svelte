@@ -195,7 +195,7 @@
     if (next) selectNote(next);
   }
   function overlayDown(e: MouseEvent) {
-    if (!overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
+    if (e.button !== 0 || !overlayEl || !marking) return; // draw-first: the overlay is always armed; a drag draws, a plain click is a no-op
     if (!mayWrite()) return;
     const r = overlayEl.getBoundingClientRect();
     spatialDrag = { startX: ((e.clientX - r.left) / r.width) * 100, startY: ((e.clientY - r.top) / r.height) * 100, at: playhead() };

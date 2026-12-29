@@ -207,4 +207,21 @@ test("a box can begin at a corner of the open note, end outside the picture, and
   await tool(page).click();
   await shown("Box");
 });
+
+test("a middle press on the picture pastes nothing into the open note, and in the text it pastes as usual", async ({ page }) => {
+  test.skip(process.platform !== "linux", "only there a middle press pastes the last selection");
+  await openLocalArticle(page);
+  await takeBox(page);
+  const [x, y] = await middle(page);
+  await drawBox(page, [x - 60, y - 60], [x - 10, y - 20]);
+  await page.keyboard.type("Mary");
+  await page.evaluate(() => { const p = document.body.appendChild(document.createElement("p")); p.id = "known"; p.textContent = "KNOWN"; p.style.cssText = "position:fixed;top:0;left:0;z-index:9999"; });
+  await page.locator("#known").dblclick(); // now it is what a middle press pastes
+  await comment(page).focus();
+  await page.mouse.click(x + 40, y, { button: "middle" });
+  await page.mouse.move(x, y); await page.mouse.down({ button: "middle" }); await page.mouse.move(x + 50, y + 50, { steps: 4 }); await page.mouse.up({ button: "middle" });
+  await comment(page).click({ button: "middle" });
+  await expect(comment(page)).toHaveValue(/KNOWN/);
+  expect((await comment(page).inputValue()).replace("KNOWN", "")).toBe("Mary"); // once
+});
 const tool = (page: Page) => page.getByRole("button", { name: "Box", exact: true });

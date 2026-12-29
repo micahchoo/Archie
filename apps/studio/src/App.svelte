@@ -1729,6 +1729,7 @@
   let firstLetters: ReturnType<typeof import("./first-letters.js").catchFirstLetters> | undefined;
   const editorParts = $derived(vs.view === "library" ? null : EditorParts.current);
   $effect(() => { const caught = firstLetters = editorParts?.catchFirstLetters(window, () => drawArmed); return () => caught?.stop(); });
+  $effect(() => editorParts?.keepMiddlePressOut(window));
   $effect(() => watchWords(window));
   /** Open a note to write in it. The cursor goes into its text, or the letters would be shortcuts. With a finger that
    *  raises a keyboard, which would cover an image; a recording has nothing to cover. */

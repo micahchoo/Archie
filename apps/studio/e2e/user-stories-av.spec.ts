@@ -102,15 +102,18 @@ test('STU-ANN-014A/B/C video plays, seeks on its timeline, and takes an interval
   const overlay = page.locator('.frame-overlay');
   const box = await overlay.boundingBox();
   if (!box) throw new Error('video frame overlay has no geometry');
-  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * .7, box.y + box.height * .7, { steps: 5 });
-  await page.mouse.up();
+  for (const button of ['middle', 'left'] as const) { // only the first button draws
+    await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
+    await page.mouse.down({ button });
+    await page.mouse.move(box.x + box.width * .7, box.y + box.height * .7, { steps: 5 });
+    await page.mouse.up({ button });
+  }
   const editor = page.locator('.note-editor-region'); // it opens by itself, as after a box on an image
   await expect(editor.getByRole('textbox').first()).toBeFocused();
   await editor.getByRole('textbox').first().fill('Video spatiotemporal note');
   await editor.getByRole('button', { name: 'Done' }).click();
   await expectNoteSaved(page, 'Video spatiotemporal note');
+  await expect(page.getByRole('list', { name: 'Notes on this item' }).locator('.note-opt')).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Video spatiotemporal note');
   const notes = await persistedTargets(page);
