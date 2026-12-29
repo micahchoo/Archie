@@ -2,9 +2,13 @@
 // in any order: as a whole word, its start, or a part of it. Capitals and accents do not count. Words in quotation
 // marks are looked for as they stand, next to each other. As in Zotero.
 
-/** NFKD-fold: decompose, strip combining marks, lowercase — so accent/case differences don't block a match. */
+/** The letters that Unicode does not take apart, and what a person types for them. */
+const PLAIN: Record<string, string> = { "ł": "l", "ø": "o", "đ": "d", "ð": "d", "ħ": "h", "ŧ": "t", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th" };
+const NOT_PLAIN = new RegExp(`[${Object.keys(PLAIN).join("")}]`, "g");
+
+/** Take away accents, case and the special forms of letters, so that they do not block a match: "Lodz" finds "Łódź". */
 export function foldForSearch(s: string): string {
-  return s.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return s.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(NOT_PLAIN, (letter) => PLAIN[letter]!);
 }
 
 export interface Search {
