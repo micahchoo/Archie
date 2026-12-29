@@ -1182,6 +1182,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // advisory counts identical to the JSON path (canvas-matched refs already reported above).
     const htmlRecords = heads.map((h) => rewriteHeadBodies(h, exhibit.slug, forTextPage, []));
     const proseOf = new Map((exhibit.sections ?? []).map((s) => [s.id, s.prose]));
+    const htmlReadings = manifestExhibit.readings?.map((r) => (r.prose === undefined ? r : { ...r, prose: rewriteArchieLinks(r.prose, forTextPage).md }));
     const htmlSections = manifestExhibit.sections?.map((s) => (s.prose === undefined ? s : { ...s, prose: rewriteArchieLinks(proseOf.get(s.id) ?? s.prose, forTextPage).md }));
     // `manifestExhibit`, NOT `exhibit` (Archie-5a15). The static page emits schema.org ImageObject
     // `contentUrl` and resolves its og:image from `objects[].source`; the working model still holds
@@ -1196,7 +1197,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const historyByLogical = recordsByLogicalId(log);
     // An exhibit page sits ONE directory below the root, so its link to the tree's own viewer is
     // `../viewer.html` (Archie-e09d). Without a tree viewer this is `opts.viewerBase`, unchanged.
-    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
+    await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}), ...(htmlReadings ? { readings: htmlReadings } : {}) }, htmlRecords, { baseUrl, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   });
   const served: Library = instead.size === 0 ? library
     : { ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map((o) => instead.get(o) ?? o) })) };

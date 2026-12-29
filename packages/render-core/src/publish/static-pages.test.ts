@@ -394,8 +394,8 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     expect(h).not.toContain("<dt>Date</dt>");
   });
 
-  it("stays silent for an object with neither notes nor rights (no empty headings)", () => {
-    expect(html()).not.toContain("BARE-OBJECT-NO-RIGHTS");
+  it("names an object with neither notes nor rights: the page promises the full text", () => {
+    expect(html()).toContain('<h2 id="object-o2">BARE-OBJECT-NO-RIGHTS</h2>');
   });
 
   it("entity-escapes a hostile metadata value (the same XSS floor as note bodies)", () => {
@@ -836,5 +836,50 @@ describe("a site that carries its own reader", () => {
   it("without one, an exhibit's name leads to its text page: another reader may not have this library", () => {
     const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "https://v/" });
     expect(linksOf(front)).toEqual(["https://v/", "tea/index.html"]);
+  });
+});
+
+describe("the text page of an exhibit has all of its public text", () => {
+  const exhibit: Library["exhibits"][number] = {
+    id: asExhibitId("e"), slug: "voices", title: "Voices",
+    objects: [
+      { id: asObjectId("rec"), source: "https://x/a.mp3", label: "The recording", mediaType: "sound", summary: "Said in\none breath." },
+      { id: asObjectId("film"), source: "https://x/a.mp4", label: "The film", mediaType: "video" },
+      { id: asObjectId("pic"), source: "https://x/a.jpg", label: "No notes on this one", summary: "A <b>zephyranthes</b>." },
+    ],
+    readings: [
+      { id: "r1", name: "The engineer", description: "What broke.", prose: "He came in [May](archie:voices/#/o/pic)." },
+      { id: "r2", name: "Only a name" },
+    ],
+  };
+  const page = async () => {
+    let log: AnnotationLog = [];
+    const add = (id: string, value: string, selector: string) => {
+      log = appendNew(log, { target: { type: "SpecificResource", source: `${BASE}voices/canvas/${id}`, selector: { type: "FragmentSelector", value: selector } } as never, body: { type: "TextualBody", value }, lastEditor: alice, modifiedAt: "t", now: log.length + 1 }).log;
+    };
+    add("rec", "the bell", "t=24,31.5"); add("film", "a boat", "t=65"); add("pic", "a leaf", "xywh=1,1,2,2");
+    const fs = new MemoryFilesystem();
+    await publishLibrary(fs, { id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, () => log, { baseUrl: BASE, viewerBase: "https://v/" });
+    return readText(fs, "voices/index.html");
+  };
+
+  it("has the descriptions of items and the introductions of readings", async () => {
+    const html = await page();
+    expect(html).toContain("<p>Said in<br>one breath.</p>");
+    expect(html).toContain("A &lt;b&gt;zephyranthes&lt;/b&gt;.");
+    expect(html).toContain('<h2 id="object-pic">No notes on this one</h2>');
+    expect(html).toContain("<h3>The engineer</h3>\n<p>What broke.</p>");
+    expect(html).toContain("He came in [May](../voices/index.html#object-pic).");
+    expect(html).not.toContain("Only a name");
+  });
+
+  it("gives the time of a note in a recording or a film, and calls each by its name", async () => {
+    const html = await page();
+    const note = (words: string) => html.split("<article").find((part) => part.includes(words))!;
+    expect(note("the bell")).toContain("0:24–0:31");
+    expect(note("the bell")).toContain("Listen to it in the recording");
+    expect(note("a boat")).toContain("1:05");
+    expect(note("a boat")).toContain("Watch it in the film");
+    expect(note("a leaf")).toContain("View on the image");
   });
 });

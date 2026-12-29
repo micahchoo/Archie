@@ -8,13 +8,15 @@
 // invariant); the default renderer ESCAPES everything (the safe floor for non-DOM contexts).
 
 import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
-import type { Library, Exhibit, RightsFields } from "../model/model.js";
+import type { Library, Exhibit, MediaType, RightsFields } from "../model/model.js";
 import type { AnnotationRecord } from "../wadm/types.js";
 import { cslItemFor, citationText, apaText, bibtexText, type CslItem } from "../cite/citation.js";
 import { recordToAnnotation } from "../spine/serialize.js";
 import { targetSource } from "../spine/serialize.js";
 import { isHttpUrl } from "../url/http-url.js";
 import { commentOfAnnotation, tagsOfAnnotation } from "../query/published.js";
+import { formatClock } from "../av/time.js";
+import { mediaFragmentOfAnnotation } from "../geometry/mediafragment.js";
 import { metadataRows } from "../model/metadata-display.js";
 import { canvasIdFor } from "../iiif/canvasid.js";
 import { sectionName } from "../iiif/manifest.js";
@@ -506,6 +508,8 @@ function citeBlock(item: CslItem): string {
     `</details>`,
   ].join("\n");
 }
+const NOTE_IN: Record<MediaType, string> = { image: "View on the image", sound: "Listen to it in the recording", video: "Watch it in the film" };
+
 /**
  * The per-exhibit archival page. `records` = the FULL heads projection (all readings — a
  * reading-scoped citation must resolve), with in-body `archie:` refs already rewritten to display
@@ -556,18 +560,21 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     ].join("\n");
   };
 
-  const noteHtml = (rec: AnnotationRecord): string => {
+  const noteHtml = (rec: AnnotationRecord, media: MediaType = "image"): string => {
     const ann = recordToAnnotation(rec, rec.logicalId);
     const comment = commentOfAnnotation(ann);
     const tags = tagsOfAnnotation(ann);
     const rname = readingName(rec.reading);
     const live = opts.viewerBase ? `${opts.viewerBase}${routeToHash({ view: "exhibit", slug: exhibit.slug, noteId: rec.logicalId })}` : undefined;
+    const { time } = mediaFragmentOfAnnotation(ann);
+    const when = time && media !== "image" ? `${formatClock(time.start)}${time.end !== undefined && time.end > time.start ? `–${formatClock(time.end)}` : ""}` : "";
     return [
       `<article id="note-${rec.logicalId}">`,
+      ...(when ? [`<div class="tags">${when}</div>`] : []),
       ...(rname !== undefined ? [`<div class="reading">${esc(rname)}</div>`] : []),
       render(comment),
       ...(tags.length > 0 ? [`<div class="tags">${tags.map((t) => `#${esc(t)}`).join(" ")}</div>`] : []),
-      ...(live ? [`<div class="tags"><a href="${esc(live)}">View on the image</a></div>`] : []),
+      ...(live ? [`<div class="tags"><a href="${esc(live)}">${NOTE_IN[media]}</a></div>`] : []),
       ...(versionsHtml(rec) ? [versionsHtml(rec)] : []),
       `</article>`,
     ].join("\n");
@@ -606,6 +613,21 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     }
   }
 
+  // What each reading says of itself. The reader shows it when a visitor chooses the reading.
+  const introduced = readings.filter((r) => r.description || r.prose);
+  if (introduced.length > 0) {
+    parts.push(`<h2>Readings</h2>`);
+    for (const r of introduced) {
+      parts.push([
+        `<section id="reading-${esc(r.id)}">`,
+        `<h3>${esc(r.name)}</h3>`,
+        ...(r.description ? [`<p>${lines(r.description)}</p>`] : []),
+        ...(r.prose ? [render(r.prose)] : []),
+        `</section>`,
+      ].join("\n"));
+    }
+  }
+
   const used = new Set<AnnotationRecord>();
   for (const obj of exhibit.objects) {
     const canvasId = canvasIdFor(opts.baseUrl, exhibit.slug, obj.id);
@@ -618,13 +640,13 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     // actually lives in this corpus — every seed folio carries `rights` on the canvas and none of it
     // reached this page before.
     const objRights = rightsHtml(obj);
-    // `object-` is the anchor of a link to the item (resolveViewerLink). An item with nothing to say has no heading, only its place.
-    const id = `object-${esc(obj.id)}`;
-    if (mine.length === 0 && objRights === "") { parts.push(`<div id="${id}"></div>`); continue; }
-    parts.push(`<h2 id="${id}">${esc(obj.label)}</h2>`);
+    // `object-` is the anchor of a link to the item (resolveViewerLink). An item without notes is here too: the page
+    // promises the exhibit's full text, and its name is a part of that.
+    parts.push(`<h2 id="object-${esc(obj.id)}">${esc(obj.label)}</h2>`);
+    if (obj.summary) parts.push(`<p>${lines(obj.summary)}</p>`);
     if (objRights) parts.push(objRights);
     for (const r of mine) {
-      parts.push(noteHtml(r));
+      parts.push(noteHtml(r, obj.mediaType));
       used.add(r);
     }
   }
