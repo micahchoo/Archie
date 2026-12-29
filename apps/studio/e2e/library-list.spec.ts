@@ -120,7 +120,8 @@ test("a tag that was changed by hand stays after Undo, the rest of the item goes
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Exhibits", exact: true }).first().click();
   await page.getByRole("button", { name: /^All items/ }).click();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0); // the change by hand is newer
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByText("“IMG_0001” keeps what you changed later.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
   await shot(page, "undo-kept");

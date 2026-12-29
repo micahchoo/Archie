@@ -1,7 +1,8 @@
 // The line on the screen that says what was just done, with its Undo. App has two: one for the library, and one for the
-// exhibit that is open. The line offers the newest act only, and goes when that is taken back: a second press on Undo,
-// out of habit, must not take back something else that the author has forgotten. The older acts are for ⌘Z, where one
-// more press is known to go one step further, and the library's line says which.
+// exhibit that is open. Its Undo takes back the last thing that the author did, or there is no line: a newer act of any
+// kind ends it, and so does an Undo, because a second press out of habit must not take back something that the author has
+// forgotten. The older acts are for ⌘Z, where one more press is known to go one step further, and the library's line says
+// which. Prior art: a new Snackbar of Android takes the place of the one before it.
 import { shownKeys, type OtherAct } from "@render/core";
 import type { UndoWire } from "./undo-wire.js";
 
@@ -19,12 +20,35 @@ const starts = () => { undone.turn += 1; undone.said = ""; };
 const sentence = (verb: string, what: string) => `${verb}: ${what.replace(/\.?$/, ".")}`;
 const says = (what: string, verb = "Undone") => { undone.said = sentence(verb, what); };
 
+/** What the line is about. With `later`, a promise for the end of a press, it changes only then: the line moves the page,
+ *  and what is pressed would move away. What comes after it in that press counts, and not the earlier change. */
+function createLast<T>() {
+  let last = $state.raw<T | undefined>();
+  let undoing = false, turn = 0;
+  return {
+    get now() { return last; },
+    /** Without a word about a newer act. */
+    set now(it) { last = it; },
+    change(it: T | undefined, later: Promise<void> | undefined, then: () => void) {
+      if (undoing) return; // what an Undo writes is no newer act
+      const mine = ++turn, go = () => { if (mine === turn) { last = it; then(); } };
+      if (later) void later.then(go);
+      else go();
+    },
+    async undo(run: () => void | Promise<unknown>) {
+      undoing = true;
+      try { return await run(); } finally { undoing = false; }
+    },
+  };
+}
+
 /** The library's acts. An Undo by the keys can change exhibits that are not on the screen, so the line stays and says what it
  *  took back. A screen reader reads it there too. */
 export function createUndoLine(canWrite: () => boolean) {
   let acts = $state.raw<Act[]>([]);
-  let quiet = $state(false); // no newer act than the last Undo, or than the press on its cross
-  let told = $state<string | null>(null); // what that Undo took back, and what it left
+  const last = createLast<Act>();
+  let told = $state<string | null>(null); // what the last Undo took back, and what it left
+  const forget = () => { told = null; };
   // Newest first, and stop there: an older act on many items is slow to ask, and this runs at every change.
   const newest = $derived.by(() => {
     if (!canWrite()) return undefined;
@@ -34,84 +58,90 @@ export function createUndoLine(canWrite: () => boolean) {
   return {
     /** For the line on the screen. After an Undo it says what that did, until the next act. */
     get message(): string | null {
-      const next = newest?.message() ?? null;
-      if (!quiet) return next;
-      return told && next ? `${told} ${sentence(`${shownKeys("⌘Z")} again takes back`, next)}` : told;
+      if (last.now) return canWrite() ? last.now.message() : null;
+      const next = told && newest?.message();
+      return next ? `${told} ${sentence(`${shownKeys("⌘Z")} again takes back`, next)}` : told;
     },
     /** The line only tells something: its button would take back an older act. */
-    get tells(): boolean { return quiet && told !== null; },
+    get tells(): boolean { return !last.now && told !== null; },
     /** For ⌘Z. */
     get canUndo(): boolean { return newest !== undefined; },
-    offer(act: Act, later?: Promise<void>) {
-      if (later) return void later.then(() => this.offer(act));
-      acts = [...acts, act];
-      quiet = false;
-    },
+    /** `later`: the act is in its place at once, and the line comes then. */
+    offer(act: Act, later?: Promise<void>) { acts = [...acts, act]; last.change(act, later, forget); },
     async undo() {
       const act = newest;
       if (!act) return;
       acts = acts.filter((a) => a !== act);
-      quiet = true;
+      last.now = undefined;
       told = null;
-      const what = act.message(), wait = act.undo();
+      const what = act.message(), wait = last.undo(() => act.undo() as void | Promise<unknown>);
       starts();
-      if ((await wait) === false) { acts = [...acts, act]; quiet = false; return; }
+      if ((await wait) === false) { acts = [...acts, act]; last.now = act; return; }
       told = [sentence("Undone", what!), act.kept?.()].filter(Boolean).join(" ");
     },
+    /** The author did something else. */
+    passed(later?: Promise<void>) { last.change(undefined, later, forget); },
     /** The line goes. ⌘Z still takes the acts back. */
-    dismiss() { quiet = true; told = null; },
-    clear() { acts = []; told = null; },
+    dismiss() { last.now = undefined; told = null; },
+    clear() { acts = []; last.now = undefined; told = null; },
   };
 }
 
 /** The exhibit's line. Its acts are in one list with the note changes (undo-wire.ts), so ⌘Z takes the newest of all.
- *  The note changes have their own buttons, so the line does not speak of them. `changed` is read to look again. */
+ *  Of the note changes only a deletion has a line: the note itself is not there to show what happened. `changed` is read
+ *  to look again. */
 export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, changed: () => void) {
-  let quiet = $state(false);
+  const last = createLast<Act | { note: string; message: () => string }>();
   let kept = $state<string | null>(null);
-  let waiting = $state.raw<readonly Act[]>([]);
-  const shown = $derived.by(() => {
-    changed();
-    return quiet || !canWrite() ? undefined : [...wire.others()].reverse().find((act) => !waiting.includes(act) && act.message() !== null);
-  });
+  const forget = () => { kept = null; };
+  const shown = $derived.by(() => { changed(); return canWrite() ? last.now?.message() ?? null : null; });
+  const deletedNote = () => (shown !== null && last.now && "note" in last.now ? last.now.note : null);
   async function take(act: Act | undefined, undo: () => void | Promise<void>) {
     const before = wire.others().length, what = act?.message();
-    quiet = true;
+    last.now = undefined;
     kept = null;
-    const wait = undo();
+    let slow = false;
+    const done = last.undo(() => { const wait = undo(); slow = wait !== undefined; return wait; });
     starts();
-    if (wait) await wait;
-    if (wait && wire.others().length === before) quiet = false; // it did not work
+    if (slow) await done;
+    if (slow && wire.others().length === before) last.now = act; // it did not work
     else if (what) says(what);
     kept = act?.kept?.() ?? null;
   }
   return {
-    get message(): string | null { return shown?.message() ?? (quiet ? kept : null); },
-    get tells(): boolean { return quiet && kept !== null; },
-    /** `later`: the act is in its place at once, and the line comes then. */
+    get message(): string | null { return shown ?? kept; },
+    get tells(): boolean { return shown === null && kept !== null; },
+    /** `later`: as above. */
     offer(act: Act, later?: Promise<void>) {
       wire.offer(act);
       undone.said = "";
-      if (!later) { quiet = false; return; }
-      waiting = [...waiting, act];
-      void later.then(() => { waiting = waiting.filter((a) => a !== act); if (wire.others().includes(act)) quiet = false; });
+      last.change(act, later, forget);
     },
+    /** This note was just deleted, by `wire.deleteNote`: its Undo is that of the note changes. */
+    deleted(note: string, message: string) { undone.said = ""; last.change({ note, message: () => message }, undefined, forget); },
+    /** The note that the line is about. */
+    get deletedNote(): string | null { return deletedNote(); },
     /** The act that the line names. */
     async undo() {
-      const act = shown; // `take` empties the line first
-      if (act) await take(act, () => wire.undoOther(act));
+      const act = last.now; // `take` empties the line first
+      if (act && !("note" in act)) await take(act, () => wire.undoOther(act));
     },
     /** The newest act of all. */
     undoNewest() {
       if (wire.newest !== "notes") return canWrite() ? take(wire.newest ?? undefined, () => wire.undo()) : Promise.resolve();
+      const what = deletedNote() ? shown! : "note change";
+      last.now = undefined;
+      kept = null;
       void wire.undo();
       starts();
-      says("note change");
+      says(what);
       return Promise.resolve();
     },
-    redo() { if (!wire.canRedo) return; kept = null; wire.redo(); starts(); says("note change", "Redone"); },
+    redo() { if (!wire.canRedo) return; last.now = undefined; kept = null; wire.redo(); starts(); says("note change", "Redone"); },
+    /** The author did something else. */
+    passed(later?: Promise<void>) { last.change(undefined, later, forget); },
     /** The line goes. ⌘Z still takes the act back, or it would skip it. */
-    dismiss() { quiet = true; kept = null; },
-    clear() { kept = null; wire.forgetOthers(); },
+    dismiss() { last.now = undefined; kept = null; },
+    clear() { last.now = undefined; kept = null; wire.forgetOthers(); },
   };
 }

@@ -133,9 +133,11 @@ export function createDetailsEdits(win: Window) {
     for (const show of waiting.splice(0)) show();
   }), true);
 
+  /** Undefined: nothing is pressed. */
+  const pressEnd = (): Promise<void> | undefined => (pressed ? new Promise((resolve) => waiting.push(resolve)) : undefined);
+
   function offer(of: DetailsOf, act: Act) {
-    if (pressed) of.offer(act, new Promise((resolve) => waiting.push(resolve)));
-    else of.offer(act);
+    of.offer(act, pressEnd());
   }
 
   function finish() {
@@ -149,6 +151,7 @@ export function createDetailsEdits(win: Window) {
   }
 
   return {
+    pressEnd,
     /** Change one thing. */
     one(of: DetailsOf, id: string, patch: DetailsPatch) {
       const field = win.document.activeElement;

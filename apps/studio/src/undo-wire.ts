@@ -84,7 +84,8 @@ export interface UndoWire {
   get entries(): AnnotationLog;
 }
 
-export function createUndoWire(getSession: () => AnnotationSession, notify: () => void, readings?: () => readonly Reading[]): UndoWire {
+/** `acted`: the author changed notes here. Not at an Undo, and not at an act that has its own (`changeNotes`). */
+export function createUndoWire(getSession: () => AnnotationSession, notify: () => void, readings?: () => readonly Reading[], acted?: () => void): UndoWire {
   const isGone = (reading: string | undefined): boolean =>
     reading !== undefined && readings !== undefined && !readings().some((r) => r.id === reading);
   let shown: { from: AnnotationRecord[]; under: readonly Reading[] | undefined; notes: AnnotationRecord[] } | null = null;
@@ -126,7 +127,7 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       typing = textId ? { id: textId, at: now } : null;
     }
     const result = action(mgr);
-    if (depth === 0) notify();
+    if (depth === 0) { notify(); acted?.(); }
     return result;
   }
   /** An act beside the history: it has its own Undo. */
@@ -195,7 +196,7 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
       finally {
         depth -= 1;
         // Partial synchronous work remains one reversible action if an import throws.
-        if (outer) { mgr.mark(); notify(); }
+        if (outer) { mgr.mark(); notify(); acted?.(); }
       }
     },
     startWith(notes) {
