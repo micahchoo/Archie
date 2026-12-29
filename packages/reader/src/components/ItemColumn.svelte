@@ -3,6 +3,7 @@
   // them. The host decides what a click does.
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import type { AObject } from "@render/core";
+  import { shortNames } from "@render/core/short-names";
 
   let { objects, currentId, thumbWidth, waiting = false, onjump }: {
     objects: readonly AObject[];
@@ -13,6 +14,8 @@
     waiting?: boolean;
     onjump: (id: string) => void;
   } = $props();
+
+  const short = $derived(shortNames(objects.map((o) => o.label)));
 
   // V27 — the strip was N consecutive tab stops (measured: twelve), so a keyboard reader crossing an
   // exhibit had to Tab through every thumbnail to reach whatever follows. This repo already RATIFIED the
@@ -56,6 +59,7 @@
 
 <nav class="item-column" bind:this={strip} aria-label="All items"><ul>
   {#each objects as o, i (o.id)}
+    {@const [start, end] = short(o.label)}
     <li>
       <!-- The position is in the name: the pages of a manuscript look and sound alike (V28). -->
       <button class="frame" class:current={o.id === currentId}
@@ -67,7 +71,7 @@
         aria-label={`${o.label} — item ${i + 1} of ${objects.length}`}
         aria-current={o.id === currentId ? "true" : undefined}>
         <span class="plate">{#if waiting}<span class="blank"></span>{:else}<MediaThumbnail object={o} width={thumbWidth} />{/if}</span>
-        <span class="name" dir="auto">{o.label}</span>
+        <span class="name" dir="auto"><span class="start">{start}</span>{#if end}<span class="end">{end}</span>{/if}</span>
       </button>
     </li>
   {/each}
@@ -81,7 +85,9 @@
   .plate { display: block; overflow: hidden; }
   /* The box and ground of MediaThumbnail's `.thumb`, so nothing moves when the thumbnail comes. */
   .blank { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay); }
-  .name { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { display: flex; margin-top: 2px; white-space: pre; }
+  .start { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .end { flex: none; }
   .frame:hover { color: var(--ink-canvas-primary); }
   .frame.current { color: var(--ink-canvas-primary); font-weight: 600; }
   .frame.current .plate { outline: 2px solid var(--accent); outline-offset: 1px; }
