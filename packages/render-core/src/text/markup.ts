@@ -8,6 +8,8 @@ const AN_ELEMENT = new RegExp(`</?(?:${TAGS})(?=[\\s/>])`, "i");
 export const BLOCK_TAGS = "blockquote|d[dlt]|div|h[1-6]|li|ol|p|table|tr|ul";
 /** A client must remove these with what is in them. */
 export const NOT_SHOWN = "script|style|object|form|input|iframe|template|svg|math|textarea|select|button";
+/** Up to the end of its mark. A mark that never ends stops at the next one, so each letter is read once or twice. */
+export const ATTRIBUTES = `(?:"[^"]*"|'[^']*'|[^'"<>])*`;
 
 const NAMED: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", copy: "©", reg: "®", ndash: "–", mdash: "—", hellip: "…",
@@ -26,6 +28,6 @@ export function isMarkup(value: string): boolean {
 
 /** One that never ends takes the rest, so each letter is read once. */
 const GONE = new RegExp(`<!--[^]*?(?:-->|$)|<!\\[CDATA\\[[^]*?(?:\\]\\]>|$)|<(${NOT_SHOWN})\\b[^>]*>[^]*?(?:</\\1\\s*>|$)`, "gi");
-const BREAK = new RegExp(`</?(?:br|${BLOCK_TAGS})(?=[\\s/>])[^>]*>`, "gi"), MARK = new RegExp(`</?(?:${TAGS}|${NOT_SHOWN})(?=[\\s/>])[^>]*>`, "gi");
+const BREAK = new RegExp(`</?(?:br|${BLOCK_TAGS})(?=[\\s/>])${ATTRIBUTES}>`, "gi"), MARK = new RegExp(`</?(?:${TAGS}|${NOT_SHOWN})(?=[\\s/>])${ATTRIBUTES}>`, "gi");
 /** The words of a value on one line, for a search. As it is when it has no HTML. */
 export const valueWords = (value: string): string => (isMarkup(value) ? readEntities(value.replace(GONE, "").replace(BREAK, " ").replace(MARK, "")).replace(/\s+/g, " ").trim() : value);

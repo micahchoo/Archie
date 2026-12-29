@@ -5,11 +5,11 @@
 // result here is words and addresses, never HTML, so there is nothing for a cleaner to miss, and the static pages and
 // Studio do not have to load one.
 import { isHttpUrl } from "../url/http-url.js";
-import { BLOCK_TAGS, isMarkup, NOT_SHOWN, readEntities, TAGS } from "./markup.js";
+import { ATTRIBUTES, BLOCK_TAGS, isMarkup, NOT_SHOWN, readEntities, TAGS } from "./markup.js";
 
 export interface ValuePart { text: string; href?: string }
 
-const MARK = new RegExp(`<(?:(!--|!\\[CDATA\\[|\\?)|(/?)(${TAGS}|${NOT_SHOWN})(?=[\\s/>])((?:"[^"]*"|'[^']*'|[^'"<>])*)>)`, "gi");
+const MARK = new RegExp(`<(?:(!--|!\\[CDATA\\[|\\?)|(/?)(${TAGS}|${NOT_SHOWN})(?=[\\s/>])(${ATTRIBUTES})>)`, "gi");
 const ENDS: Record<string, string> = { "!--": "-->", "![cdata[": "]]>", "?": "?>" };
 const [BLOCK, HIDDEN] = [new RegExp(`^(?:${BLOCK_TAGS})$`), new RegExp(`^(?:${NOT_SHOWN})$`)];
 
