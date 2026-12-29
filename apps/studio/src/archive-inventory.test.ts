@@ -70,6 +70,20 @@ describe("libraryInventory", () => {
     expect(probeArchive(files).folder.images).toBe(1);
   });
 
+  it("counts a stored picture at the size that its kind will have, also when no format was recorded", async () => {
+    // The desktop app keeps a TIFF as a large PNG, and an import records no format for a picture.
+    assetSize.mockResolvedValue(8_000_000);
+    const stored = (id: string, name: string, size: number) => ({ id, source: `/assets/${name}`, label: id, width: size, height: size });
+    const web = async (object: Record<string, unknown>, imageType: "image/webp" | "image/jpeg") =>
+      probeArchive(await libraryInventory([exhibit("scans", [object])]), { imageType }).tiers.web.bytesByMedia.image;
+    expect(await web(stored("a", "a.png", 3000), "image/jpeg")).toBe(8_000_000); // it goes out as it is
+    expect(await web(stored("b", "b.png", 3000), "image/webp")).toBeLessThan(2_000_000);
+    expect(await web(stored("c", "c.jpg", 3000), "image/jpeg")).toBeLessThan(2_000_000);
+    // Larger than an import makes a picture today: what is stored is not made again.
+    const { archival } = probeArchive(await libraryInventory([exhibit("scans", [stored("d", "d.png", 12_000)])]), { tileThresholdPx: 99_999 }).tiers;
+    expect(archival.bytesByMedia.image).toBe(8_000_000);
+  });
+
   it("classifies audio and video by the media type when no format was recorded", async () => {
     const files = await libraryInventory([exhibit("av", [
       { id: "s1", source: "/assets/s1.wav", label: "s1", mediaType: "sound", duration: 60 },
