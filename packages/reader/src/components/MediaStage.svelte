@@ -2,7 +2,7 @@
   // A recording and where its notes fall in it: the picture or the wave, the browser's own controls, and a strip with
   // a mark for each note. The words are beside it, in the host's panel, and the two share one clock. The notes carry
   // `t=start,end`, and a note on a video can carry a box too (ADR-0006).
-  import { whyNotLoaded, mediaFragmentOfAnnotation, parseTimeFragment, activeNoteIndex, clampSeekStart, formatClock, noteRows, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { isCaptionLine, whyNotLoaded, mediaFragmentOfAnnotation, parseTimeFragment, activeNoteIndex, clampSeekStart, formatClock, noteRows, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { recordingFailed } from "../product-copy.js";
@@ -41,7 +41,7 @@
   const dur = $derived(mediaDuration || object.duration || 0);
 
 
-  interface Cue { id: string; preview: string; range: TimeRange; box?: { x: number; y: number; w: number; h: number } }
+  interface Cue { id: string; preview: string; range: TimeRange; until: number | undefined; box?: { x: number; y: number; w: number; h: number } }
   // Notes carrying a temporal selector, sorted by start — the transcript spine. A video note may also carry
   // a spatial box (`t=…&xywh=percent:…`, ADR-0006) read via parseMediaFragment.
   const cues = $derived.by<Cue[]>(() => {
@@ -49,7 +49,7 @@
     for (const a of annotations) {
       const f = mediaFragmentOfAnnotation(a);
       if (f.time) {
-        out.push({ id: a.id, preview: stripMarkdown(surface.textOf(a)), range: f.time, ...(f.box ? { box: f.box } : {}) });
+        out.push({ id: a.id, preview: stripMarkdown(surface.textOf(a)), range: f.time, until: isCaptionLine(a) ? undefined : f.time.end, ...(f.box ? { box: f.box } : {}) });
       }
     }
     return out.sort((x, y) => x.range.start - y.range.start);
@@ -161,7 +161,8 @@
 
 
   // Who goes to a moment hears the moment: the recording pauses at its end, once (W3C Media Fragments, 6.1). Play goes on
-  // from there. Who moves the time is somewhere else, so nothing stops them.
+  // from there. Who moves the time is somewhere else, so nothing stops them. A line of captions is where to listen from, as
+  // in the transcripts of YouTube and Able Player, so it has no `until`.
   let stopAt: number | undefined, sentTo = -1, soon: ReturnType<typeof setTimeout> | undefined;
   function goTo(t: number, end?: number) {
     mediaEl!.currentTime = currentTime = sentTo = t;
@@ -187,12 +188,12 @@
   /** Go to a note's moment, and play. A note about the whole recording has none. */
   export function playNote(id: string) {
     const c = cues.find((x) => x.id === id);
-    if (c) seekTo(c.range.start, c.range.end);
+    if (c) seekTo(c.range.start, c.until);
   }
   const arrival = $derived.by(() => {
     if (initialSeek) return initialSeek;
-    const range = cues.find((c) => c.id === initialSelected)?.range;
-    return range && `t=${range.start},${range.end ?? ""}`;
+    const cue = cues.find((c) => c.id === initialSelected);
+    return cue && `t=${cue.range.start}${cue.until === undefined ? "" : `,${cue.until}`}`;
   });
   let appliedInitialSeek: string | undefined;
   // Deep-link landing (4.7) and later narrative-section starts on the same mounted player: seek once

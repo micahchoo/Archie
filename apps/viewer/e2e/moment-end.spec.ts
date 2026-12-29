@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { cuesToNotes, parseCues } from "@render/core";
+import { openPage, PUBLISHED } from "./element.js";
 import { withRecording } from "./media-fixtures.js";
 import { goOffline } from "./offline.js";
 
@@ -79,4 +81,24 @@ test("a note that is played stops at its end, and the next note at its own", asy
   }
   await play(page);
   await expect.poll(() => now(page)).toBeGreaterThan(121.8);
+});
+
+test("a line of the captions plays on, and a note beside it stops at its end", async ({ page }) => {
+  const lines = parseCues("WEBVTT\n\n00:10.000 --> 00:11.000\nFirst line\n\n00:11.000 --> 00:12.000\nSecond line\n");
+  await page.route("**/published/voynich/manifest.json*", async (route) => {
+    const json = await (await route.fetch()).json(), item = json.items.find((canvas: { duration?: number }) => canvas.duration !== undefined);
+    const note = item.annotations[0].items.find((a: { target: { selector?: { value: string } } }) => a.target.selector?.value === "t=45,80");
+    note.target.selector.value = "t=45,46";
+    item.annotations[0].items = [...cuesToNotes(lines, item.id).map((line, i) => ({ ...line, id: `${item.id}/line/${i}`, type: "Annotation" })), note];
+    await route.fulfill({ json });
+  });
+  await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich" style="display:block;height:700px"></archie-viewer>`);
+  await withRecording(page); // after `openPage`, which lets nothing in from other hosts
+  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await page.locator(".note-row", { hasText: "First line" }).click();
+  await expect.poll(() => now(page)).toBeGreaterThan(12.5);
+  expect(await paused(page)).toBe(false);
+  await page.locator(".note-row", { hasText: "0:45" }).click();
+  await expect.poll(() => paused(page)).toBe(true);
+  expect(await now(page)).toBeLessThan(46.25);
 });
