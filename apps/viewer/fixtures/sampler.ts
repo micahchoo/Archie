@@ -85,7 +85,7 @@ export interface SamplerTimeNote {
    *  `samplerAudioNotes`. CARRY CONTRACT: this field is read in TWO places and a new one must update
    *  both, or the tag silently exists in one seed and not the other —
    *  `apps/viewer/fixtures/sample-data.ts` (the published tree the Viewer reads) and
-   *  `apps/studio/src/seed-data.ts` (the Studio's seeded session). `voynichAvNotes` already carries
+   *  `apps/studio/src/example-notes.ts` (the Studio's seeded session). `voynichAvNotes` already carries
    *  the same field and is the pattern both loops follow. */
   tags?: string[];
 }

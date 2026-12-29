@@ -32,7 +32,7 @@
 import { describe, it, expect } from "vitest";
 import { selectorOf, selectorBBox, shapeLabel, isWholeObjectFor, wholeObjectFlagOf, isV1Shape, parsePolygonPoints, type W3CAnnotation } from "@render/core";
 import { getLog } from "./sample-data.js";
-import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes, voynichReadingNotes } from "./voynich.js";
+import { voynichPolygonNotes, polygonSelectorValue, voynichAvNotes, voynichReadingNotes } from "./voynich-notes.js";
 
 /** o9's native pixel dimensions (voynichObjects, ex-voynich.o9) — the canvas the coverage test measures against. */
 const O9 = { w: 7925, h: 7268 };

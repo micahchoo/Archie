@@ -1,24 +1,23 @@
 // Seed / default-exhibit data (the DOMINO cut out of App.svelte — pure data + constructors). Owns:
-//   - BASE (the demo Library's canonical baseUrl) + the pure region/time selector constructors,
+//   - BASE (the demo Library's canonical baseUrl) + the pixel-region selector constructor,
 //   - the bundled DEFAULT_EXHIBITS (the three-layout Voynich exercise + the atlas + the geo-map),
-//   - the per-slug AnnotationSession seed factories (seededVoynich / seededAtlas / seededGeo).
-// No component scope, no runes — the session factories take the `author` ClientId explicitly so a
-// caller (App.svelte's openExhibit) wires the live identity. The SHARED authored content comes from
-// the Viewer's voynich.ts / atlas.ts / geo.ts (single source of truth, §A) — both apps read it.
+//   - the way to their notes, which load when an example opens (example-notes.ts).
+// The SHARED authored content comes from the Viewer's voynich.ts / atlas.ts / geo.ts (single source of truth, §A)
+// — both apps read it.
 import {
-  AnnotationSession, WORKING_IRI_BASE,
-  type W3CBody, type ClientId,
+  WORKING_IRI_BASE,
+  type AnnotationSession, type ClientId,
   type AObject, type WorkingExhibitMeta,
-  timeFragmentValue, mediaFragmentValue, fragmentSelector, canvasIdFor,
+  mediaFragmentValue, fragmentSelector,
 } from "@render/core";
-import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects, atlasNotes } from "../../viewer/fixtures/atlas.js";
-import { voynichObjects, voynichNotes, voynichReadings, voynichReadingNotes, voynichAvNotes, voynichWholeObjectNotes, voynichPolygonNotes, voynichMediaNotes, polygonSelectorValue, voynichSections } from "../../viewer/fixtures/voynich.js";
+import { atlasTitle, atlasSummary, atlasRights, atlasReadings, atlasObjects } from "../../viewer/fixtures/atlas.js";
+import { voynichObjects, voynichReadings, voynichSections } from "../../viewer/fixtures/voynich.js";
 // The geo-annotation prototype's content lives in the SHARED fixture (single source of truth, §A) — the
 // SAME module the Viewer's published bake reads.
-import { geoRights, geoTitle, geoSummary, geoObjects, geoNotes } from "../../viewer/fixtures/geo.js";
+import { geoRights, geoTitle, geoSummary, geoObjects } from "../../viewer/fixtures/geo.js";
 // The Showroom Sampler — a NEW shared fixture (video + audio + a media-bearing note) consumed by both
 // Studio (here) and the Viewer (sample-data.ts). Additive: it does NOT touch the voynich object set.
-import { samplerTitle, samplerSummary, samplerObjects, samplerVideoNotes, samplerAudioNotes, samplerMediaNotes } from "../../viewer/fixtures/sampler.js";
+import { samplerTitle, samplerSummary, samplerObjects } from "../../viewer/fixtures/sampler.js";
 
 /** The working-store IRI base — every authored/seeded note targets `${BASE}{slug}/canvas/{objId}`.
  *  Sourced from core's WORKING_IRI_BASE (the ONE namespace the Viewer's live source projects with), so
@@ -31,18 +30,6 @@ export const BASE = WORKING_IRI_BASE;
 export const rectSel = (canvas: string, x: number, y: number, w: number, h: number) => ({
   type: "SpecificResource" as const, source: canvas,
   selector: fragmentSelector(mediaFragmentValue({ box: { x, y, w, h }, unit: "pixel" })),
-});
-/** Temporal selector (AV notes) — the time analogue of rectSel; one source of truth for `t=` is core. */
-export const timeSel = (canvas: string, start: number, end: number) => ({
-  type: "SpecificResource" as const, source: canvas,
-  selector: fragmentSelector(timeFragmentValue(start, end)),
-});
-/** Polygon selector (Archie-f4fb) — the non-rectangular analogue of rectSel. Core exports no
- *  SvgSelector constructor to match `fragmentSelector`, so the markup is minted by the SHARED fixture
- *  (`polygonSelectorValue`), which is what keeps this seed and the Viewer's bake byte-identical. */
-export const polySel = (canvas: string, points: string) => ({
-  type: "SpecificResource" as const, source: canvas,
-  selector: { type: "SvgSelector" as const, value: polygonSelectorValue(points) },
 });
 
 // §B object set: 11 IIIF-direct images + 1 sound (o12). Spread width/height/mediaType/duration
@@ -90,129 +77,13 @@ export const DEFAULT_EXHIBITS: WorkingExhibitMeta[] = [
  *  too. A copy that an author makes has another id, and the usual cover. */
 export const EXAMPLE_COVERS: Readonly<Record<string, string>> = { "ex-voynich-reading": "ex-voynich.o8", "ex-sampler": "ex-sampler.sv1" };
 
-// Seed a default exhibit's notes so it isn't empty on first run (pre-OPFS). Per-slug because the
-// three Voynich exhibits share one seed (the Voynich folios) rendered three ways.
-// Seed the Voynich from the SHARED authored content (../../viewer/fixtures/voynich.ts) — the SAME source the
-// Viewer publishes from, so the Studio boots with the full Readings exhibit. Order mirrors sample-data:
-// base notes → the reading notes (xywh + reading + tag bodies) → the AV notes on the o12 sound canvas
-// → whole-object notes → polygons → media notes.
-function seededVoynich(author: ClientId, slug: string, objectIds?: Set<string>): AnnotationSession {
-  const keep = (objectId: string) => !objectIds || objectIds.has(objectId);
-  const s = new AnnotationSession(author);
-  for (const n of voynichNotes) {
-    if (!keep(n.objectId)) continue;
-    const [x, y, w, h] = n.region;
-    s.createNote({ target: rectSel(canvasIdFor(BASE, slug, n.objectId), x, y, w, h), body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }] });
-  }
-  for (const n of voynichReadingNotes) {
-    if (!keep(n.objectId)) continue;
-    const [x, y, w, h] = n.xywh.split(",").map(Number) as [number, number, number, number];
-    const body: W3CBody[] = [
-      { type: "TextualBody", value: n.comment, purpose: "commenting" },
-      ...(n.tags ?? []).map((tg) => ({ type: "TextualBody" as const, value: tg, purpose: "tagging" })),
-    ];
-    s.createNote({ target: rectSel(canvasIdFor(BASE, slug, n.objectId), x, y, w, h), body, ...(n.reading ? { reading: n.reading } : {}) });
-  }
-  if (keep("ex-voynich.o12")) {
-    for (const a of voynichAvNotes) {
-      const [start, end] = a.t.split(",").map(Number) as [number, number];
-      const body: W3CBody[] = [
-        { type: "TextualBody", value: a.comment, purpose: "commenting" },
-        ...(a.tags ?? []).map((tg) => ({ type: "TextualBody" as const, value: tg, purpose: "tagging" })),
-      ];
-      s.createNote({ target: timeSel(canvasIdFor(BASE, slug, "ex-voynich.o12"), start, end), body, ...(a.reading ? { reading: a.reading } : {}) });
-    }
-  }
-  // Whole-object (Object-level) Notes — a BARE canvas IRI target string, no selector (ADR-0018). The Studio
-  // frames the whole object like the published Viewer.
-  for (const n of voynichWholeObjectNotes) {
-    if (!keep(n.objectId)) continue;
-    s.createNote({ target: canvasIdFor(BASE, slug, n.objectId), body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }] });
-  }
-  // POLYGON regions (Archie-f4fb) — the SvgSelector analogue of rectSel above. Seeded after the
-  // whole-object notes, matching sample-data.ts's append order, so the Studio session and the
-  // published bake carry the same notes in the same order. THE CARRY CONTRACT:
-  // `VoynichPolygonNote` is read HERE and in `apps/viewer/fixtures/sample-data.ts` — a field only one
-  // of them carries is a silent seed divergence.
-  for (const n of voynichPolygonNotes) {
-    if (!keep(n.objectId)) continue;
-    s.createNote({
-      target: polySel(canvasIdFor(BASE, slug, n.objectId), n.points),
-      body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }],
-    });
-  }
-  // Media-bearing whole-object notes (Archie-0cc6 review) — LAST, matching sample-data.ts's append order.
-  // CARRY CONTRACT: `VoynichMediaNote` is read HERE and in `apps/viewer/fixtures/sample-data.ts`.
-  for (const n of voynichMediaNotes) {
-    if (!keep(n.objectId)) continue;
-    s.createNote({
-      target: canvasIdFor(BASE, slug, n.objectId),
-      body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }],
-    });
-  }
-  return s;
-}
-function seededAtlas(author: ClientId): AnnotationSession {
-  const s = new AnnotationSession(author);
-  for (const n of atlasNotes) {
-    const [x, y, w, h] = n.region;
-    s.createNote({
-      target: rectSel(canvasIdFor(BASE, "language-atlas", n.objectId), x, y, w, h),
-      body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }],
-      ...(n.reading ? { reading: n.reading } : {}),
-    });
-  }
-  return s;
-}
-// Seed the geo-map prototype with the SHARED city pins (../../viewer/fixtures/geo.ts → geoNotes) so the
-// exhibit isn't empty and the lng/lat readout is immediately visible. The pixel region + geo bbox were
-// computed ONCE in the shared fixture, so this Studio seed and the Viewer's published bake place pin-for-pin
-// identical notes. Each pin is an ordinary pixel-selector note; the map surface keeps it geo-anchored.
-function seededGeo(author: ClientId): AnnotationSession {
-  const s = new AnnotationSession(author);
-  for (const n of geoNotes) {
-    s.createNote({
-      target: rectSel(canvasIdFor(BASE, "geo-map", n.objectId), n.x, n.y, n.w, n.h),
-      body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }],
-      geo: n.geo, // geo-truth (Q4)
-    });
-  }
-  return s;
-}
+/** The notes of the examples. The library page does not show them, so they are no part of the first load. */
+const exampleNotes = () => import("./example-notes.js");
+/** Fetch them ahead, so that an example opens without a wait, and also after the connection goes. */
+export const fetchExampleNotes = (): void => { void exampleNotes().catch(() => {}); };
 
-// Seed the Sampler with its transcript notes (time-ranged, on sv1/sa1) + the media-bearing whole-object
-// note, from the SHARED ../../viewer/fixtures/sampler.ts — so the Studio seed and the Viewer's published
-// bake carry the same notes. The video frame note gives the AvEditor a marker to land on in video mode.
-function seededSampler(author: ClientId): AnnotationSession {
-  const s = new AnnotationSession(author);
-  for (const n of [...samplerVideoNotes, ...samplerAudioNotes]) {
-    const [start, end] = n.t.split(",").map(Number) as [number, number];
-    s.createNote({
-      target: timeSel(canvasIdFor(BASE, "sampler", n.objectId), start, end),
-      // Tags carried here too (V53) — the other reader of `SamplerTimeNote.tags` is
-      // `apps/viewer/fixtures/sample-data.ts`. Same shape as the voynich AV loop above.
-      body: [
-        { type: "TextualBody", value: n.comment, purpose: "commenting" },
-        ...(n.tags ?? []).map((tg) => ({ type: "TextualBody" as const, value: tg, purpose: "tagging" })),
-      ],
-    });
-  }
-  for (const n of samplerMediaNotes) {
-    s.createNote({
-      target: canvasIdFor(BASE, "sampler", n.objectId), // bare canvas IRI — whole-object note
-      body: [{ type: "TextualBody", value: n.comment, purpose: "commenting" }],
-    });
-  }
-  return s;
-}
-
+const SEEDED: ReadonlySet<string> = new Set(DEFAULT_EXHIBITS.map((e) => e.slug));
 /** The per-slug seed factory: returns a thunk that builds the seed session for a default slug, or null
  *  for a user-created exhibit (no seed). The `author` is threaded so seeded notes stamp the live identity. */
-export const seededFor = (author: ClientId, slug: string): (() => AnnotationSession) | null =>
-  slug === "voynich-rosettes" ? () => seededVoynich(author, "voynich-rosettes", new Set(["ex-voynich.o9"]))
-  : slug === "voynich" ? () => seededVoynich(author, "voynich")
-  : slug === "voynich-reading" ? () => seededVoynich(author, "voynich-reading")
-  : slug === "language-atlas" ? () => seededAtlas(author)
-  : slug === "geo-map" ? () => seededGeo(author)
-  : slug === "sampler" ? () => seededSampler(author)
-  : null;
+export const seededFor = (author: ClientId, slug: string): (() => Promise<AnnotationSession>) | null =>
+  SEEDED.has(slug) ? async () => (await exampleNotes()).seeded(author, slug) : null;

@@ -128,11 +128,19 @@ describe("exhibit-session — open() baseline (session/annDir/storeReady land to
 it("an author's exhibit with an example's slug opens with its own notes only", async () => {
   const dir = await makeDir();
   h.openDir = async () => dir;
-  const example = () => { const seeded = new AnnotationSession(alice); seeded.createNote({ target: TARGET }); return seeded; };
+  const example = async () => { const seeded = new AnnotationSession(alice); seeded.createNote({ target: TARGET }); return seeded; };
   const s = createExhibitSession(makeDeps({ seedFor: () => example }));
   await s.open("boot", { slug: "sampler", resolveAssets: async () => {} });
   expect(s.session.notes()).toEqual([]);
   expect((await readAnnotationsReport(dir, "working")).log).toEqual([]);
+});
+
+it("an example whose notes don't load is not opened, and leaves no notes of another exhibit to copy", async () => {
+  const s = createExhibitSession(makeDeps({ isTemplate: (slug) => slug === "sampler", seedFor: () => () => Promise.reject(new Error("gone")) }));
+  await s.open("boot", { slug: "mine", resolveAssets: async () => {} });
+  s.session.createNote({ target: TARGET });
+  expect(await s.open("mine", { slug: "sampler", resolveAssets: async () => {} })).toBe(false);
+  expect(s.session.notes()).toEqual([]);
 });
 
 describe("exhibit-session — open() is atomic: no reader ever observes a mixed triple", () => {

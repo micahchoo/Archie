@@ -87,8 +87,8 @@ describe("copyOfExample", () => {
     expect(keep(example, s).notes.map(targetSource)).toEqual([`${BASE}guide-copy/canvas/ex-guide.o1`, `${BASE}guide-copy/canvas/ex-guide.o1`]);
   });
 
-  it.each(DEFAULT_EXHIBITS.map((e) => [e.slug, e] as const))("keeps no link to %s in a copy of it", (slug, ex) => {
-    const copy = keep(ex, seededFor(alice, slug)!());
+  it.each(DEFAULT_EXHIBITS.map((e) => [e.slug, e] as const))("keeps no link to %s in a copy of it", async (slug, ex) => {
+    const copy = keep(ex, await seededFor(alice, slug)!());
     const all = [...copy.notes.map(words), ...(copy.exhibit.sections ?? []).map((x) => x.prose ?? "")].flatMap(linksIn);
     const targets = all.map((l) => parseLinkRef(l) as LinkTarget);
     expect(targets.filter((t) => t.exhibitSlug === slug)).toEqual([]);
