@@ -45,7 +45,7 @@ async function saved(page: Page): Promise<Buffer> {
   return readFileSync(await down.path());
 }
 async function pick(page: Page, buffer: Buffer): Promise<void> {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, /^Open/)]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library file…")]);
   await chooser.setFiles(file(buffer));
 }
 const question = (page: Page) => page.getByRole("dialog", { name: /^Add “.*” to your library$/ });
@@ -214,4 +214,55 @@ test("a start that cannot end a join opens nothing, and gives the library as a f
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(libraryButton(page)).toBeVisible({ timeout: 20_000 });
   expect(await notes(page)).toEqual(before);
+});
+
+test("a linked folder gets what came, and loses it again with the Undo; a folder can be added too", async ({ browser, baseURL }) => {
+  const page = await (await browser.newContext({ baseURL: baseURL! })).newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem("archie.displayName.v1", "Ada");
+    const dirs = FileSystemDirectoryHandle.prototype as any;
+    dirs.queryPermission = dirs.requestPermission = async () => "granted";
+    (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle((window as any).pick ?? "chosen", { create: true });
+  });
+  /** Every file in the linked folder, with its size. The dates of a save are not looked at. */
+  const inFolder = () => readStored(() => page.evaluate(async () => {
+    const all: string[] = [], walk = async (dir: any, at: string): Promise<void> => {
+      for await (const [name, h] of dir.entries()) if (h.kind === "directory") await walk(h, `${at}${name}/`); else if (/\/assets/.test(at)) all.push(`${at}${name} ${(await h.getFile()).size}`);
+    };
+    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle("chosen"), "");
+    return all.sort();
+  }));
+  await openLocalArticle(page);
+  await addNote(page, "Hers");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
+  await toLibrary(page);
+  const before = await stored(page), folder = await inFolder();
+  await askToAdd(page, theirs);
+  await expect(question(page).getByText("New in your library: 1 exhibit, 5 items and 2 notes.")).toBeVisible();
+  await add(page).click();
+  await expect.poll(async () => (await inFolder()).length, { timeout: 60_000 }).toBe(folder.length * 2);
+  await expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
+  expect(await notes(page)).toEqual(expect.arrayContaining(["Hers", "Bo saw a plant"]));
+  await undo(page).click();
+  await expect.poll(() => stored(page)).toEqual(before);
+  await expect.poll(inFolder, { timeout: 60_000 }).toEqual(folder);
+  await expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
+
+  // Another folder, with a copy of this library.
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory(), copy = async (from: any, to: any): Promise<void> => {
+      for await (const [name, h] of from.entries()) {
+        if (h.kind === "directory") { await copy(h, await to.getDirectoryHandle(name, { create: true })); continue; }
+        const w = await (await to.getFileHandle(name, { create: true })).createWritable();
+        await w.write(await h.getFile()); await w.close();
+      }
+    };
+    await copy(await root.getDirectoryHandle("chosen"), await root.getDirectoryHandle("Bo's copy", { create: true }));
+    (window as any).pick = "Bo's copy";
+  });
+  await libraryMenu(page, "Open a library folder…");
+  await replaceQuestion(page).getByRole("button", { name: "Add it to my library…" }).click();
+  await expect(question(page).getByText("is in your library already")).toBeVisible();
+  await page.context().close();
 });

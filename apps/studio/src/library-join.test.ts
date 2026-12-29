@@ -158,6 +158,12 @@ describe("notes", () => {
 });
 
 describe("details, marks and pictures", () => {
+  it("the name that Archie writes for a library without one is no name", () => {
+    const named = (title = "") => { const s = side([exhibit("a", [item("1")])]); return { ...s, meta: { ...s.meta, title } }; };
+    expect(join(named(), asFile(named("Archie Library")))).toMatchObject({ changes: false, filled: [], differs: [] });
+    expect(join(named("Mill"), asFile(named("Archie Library")))).toMatchObject({ differs: [] });
+    expect(join(named(), asFile(named("Mill"))).joined.meta.title).toBe("Mill");
+  });
   const tags = (...values: string[]) => values.map((value) => ({ property: "dcterms:subject", value }));
   it("one's own stay, empty ones are filled, and each is named", () => {
     const here = side([exhibit("a", [item("1", { summary: "Mine", metadata: tags("choir") }), item("2")], { summary: " " })]);
