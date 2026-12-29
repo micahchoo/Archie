@@ -28,7 +28,7 @@ const stub = (routes: Route[]) =>
     const r = routes.find((x) => u.includes(x.match) && (x.method ?? "GET") === method);
     if (!r) throw new Error(`unmocked ${method} ${u}`);
     const status = r.status ?? 200;
-    return { ok: status >= 200 && status < 300, status, json: async () => r.json ?? {} } as Response;
+    return { ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => r.json ?? {} } as Response;
   }));
 
 describe("collectFiles — flatten the published tree from the seam", () => {
