@@ -9,9 +9,31 @@ describe("withLink", () => {
   it("makes the link a word of its own, and leaves the caret after it", () => {
     expect(withLink("the leaf", 8, 8, LINK)).toEqual({ text: `the leaf ${LINK} `, caret: 10 + LINK.length });
     expect(withLink("see  here", 4, 4, LINK).text).toBe(`see ${LINK} here`);
-    expect(withLink("see this.", 4, 8, LINK).text).toBe(`see ${LINK}.`);
     expect(withLink("(", 1, 1, LINK).text).toBe(`(${LINK} `);
     expect(withLink("", 0, 0, LINK).text).toBe(`${LINK} `);
+  });
+});
+
+describe("withLink over selected words", () => {
+  const over = (text: string, selected: string) => withLink(text, text.indexOf(selected), text.indexOf(selected) + selected.length, LINK);
+  const to = "(archie:a/#/o/o1)";
+  it("makes them the words of the link, and leaves the caret after it", () => {
+    expect(over("see this.", "this")).toEqual({ text: `see [this]${to}.`, caret: 10 + to.length });
+    expect(over("see this leaf", " this ").text).toBe(`see [this]${to} leaf`);
+    expect(over("a rewrite", "write").text).toBe(`a re[write]${to}`);
+  });
+  it("gives an older link the new place, and keeps its words", () => {
+    expect(over("see [the lost one](archie:lost/) here", "lost one").text).toBe(`see [the lost one]${to} here`);
+    expect(over("see [the lost one](archie:lost/) here", "one](archie:lost/) here").text).toBe(`see [the lost one here]${to}`);
+  });
+  it("leaves the sign of a heading, a list or a quotation in front of the link", () => {
+    expect(over("one\n## Two\n", "## Two").text).toBe(`one\n## [Two]${to}\n`);
+    expect(over("- one", "- one").text).toBe(`- [one]${to}`);
+  });
+  it("has no brackets in the words, and never takes words over more lines: the link comes after them", () => {
+    expect(over("a [sic] b", "[sic] b").text).toBe(`a [sic  b]${to}`);
+    expect(over("one\n\ntwo.", "one\n\ntwo").text).toBe(`one\n\ntwo ${LINK}.`);
+    expect(over("a   b", "  ").text).toBe(`a  ${LINK} b`);
   });
 });
 
