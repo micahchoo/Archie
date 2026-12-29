@@ -214,7 +214,7 @@ test("a note opened from the list keeps its surroundings in view, and Fit shows 
   const plate = (await page.locator(".canvas-plate").boundingBox())!;
   await draw(page, [0.47, 0.4, 0.53, 0.46]);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Fit" })).toBeDisabled();
+  await expect.poll(() => zoomOf(page)).toBe(1);
   await cards(page).click();
   await expect.poll(() => zoomOf(page)).toBeGreaterThan(1.5);
   await reshape(page);
@@ -226,6 +226,23 @@ test("a note opened from the list keeps its surroundings in view, and Fit shows 
   await press(page, "Fit");
   await expect.poll(() => zoomOf(page)).toBe(1);
   await expect(comment(page)).toBeVisible(); // the note stays open
+});
+
+test("Fit brings back a picture that was moved and not enlarged", async ({ page }) => {
+  await openLocalArticle(page);
+  await draw(page, [0.47, 0.4, 0.53, 0.46]);
+  await page.keyboard.press("Escape"); // the note closes
+  await page.keyboard.press("Escape"); // and the tool leaves the hand
+  const left = async () => (await page.locator(".marker-pin").boundingBox())!.x;
+  const plate = (await page.locator(".canvas-plate").boundingBox())!, before = await left(), y = plate.y + plate.height * 0.6;
+  await page.mouse.move(plate.x + plate.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(plate.x + plate.width * 0.8, y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(left).toBeGreaterThan(before + 40);
+  expect(await zoomOf(page)).toBe(1);
+  await press(page, "Fit");
+  await expect.poll(async () => Math.abs(await left() - before)).toBeLessThan(3);
 });
 
 test("the keys have the names of this keyboard", async ({ page }) => {

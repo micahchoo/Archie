@@ -61,7 +61,7 @@
       <span class="zoom" aria-live="polite">Zoom {formatZoomRatio(zoom)}</span>
       <button type="button" class="step" onclick={onzoomout} aria-label="Zoom out" title="Zoom out">−</button>
       <button type="button" class="step" onclick={onzoomin} aria-label="Zoom in" title="Zoom in">+</button>
-      <button type="button" disabled={Math.abs(zoom - 1) < 0.05} onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
+      <button type="button" onclick={onfit} title={`Show the whole ${medium} again`}>Fit</button>
     </span>
   {/if}
 </div>
