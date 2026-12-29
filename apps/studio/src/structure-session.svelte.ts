@@ -54,7 +54,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
   // Non-reactive bookkeeping (no template reads these).
   const dirs = new Map<string, FsDirectory | null>();
   const loaded = new Set<string>();
-  const loading = new Map<string, Promise<void>>();
+  const loading = new Map<string, Promise<boolean>>();
   // The latest queued write per slug. Save/export flushes this before reading persisted structure; the
   // generation check in the job also prevents a delete from resurrecting a removed directory.
   const pendingWrites = new Map<string, Promise<boolean>>();
@@ -145,9 +145,10 @@ export function createStructureSession(deps: StructureSessionDeps) {
      * root) and persist, so the projection round-trips the authored structure from the start.
      * `from`: the mark beside `seed`, which tells which of the two is newer.
      * `first`: what an act that stopped still has to change in the log. `seed` is as it is after that.
+     * True: a stored history got versions by it, so a copy can lack them. A first history is no edit.
      */
-    async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[], { from, first }: { from?: readonly string[] | undefined; first?: (log: SectionLog) => SectionLog | null } = {}): Promise<void> {
-      if (!enabled() || loaded.has(slug)) return;
+    async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[], { from, first }: { from?: readonly string[] | undefined; first?: (log: SectionLog) => SectionLog | null } = {}): Promise<boolean> {
+      if (!enabled() || loaded.has(slug)) return false;
       const inflight = loading.get(slug);
       if (inflight) return inflight;
       const gen = gens.get(slug) ?? 0; // captured at start; forget() bumps it (see `gens`)
@@ -163,7 +164,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
             torn = report.corrupt.length;
           }
         }
-        if ((gens.get(slug) ?? 0) !== gen) return; // forgotten (exhibit deleted / project replaced) mid-load — abandon before ANY state lands
+        if ((gens.get(slug) ?? 0) !== gen) return false; // forgotten (exhibit deleted / project replaced) mid-load — abandon before ANY state lands
         if (torn > 0) {
           corrupt.add(slug);
           console.warn(`[structure] ${slug}: structure store is torn (${torn} unreadable page(s)) — keeping what survived; structure writes are paused for this exhibit.`);
@@ -178,11 +179,13 @@ export function createStructureSession(deps: StructureSessionDeps) {
         // Only what was added is new to the disk. Writing back a log that was just read would replace every page,
         // and drop any item or field the reader skipped because a newer version wrote it.
         // The first history of an exhibit is no edit. Words that only the array had are one: a linked folder lacks them here.
-        if (log !== stored) schedulePersist(slug, stored.length === 0); // no-op when dir is null
+        const isEdit = log !== stored && stored.length > 0;
+        if (log !== stored) schedulePersist(slug, !isEdit); // no-op when dir is null
+        return isEdit;
       })();
       loading.set(slug, job);
       try {
-        await job;
+        return await job;
       } finally {
         loading.delete(slug);
       }

@@ -45,6 +45,7 @@ const NOTES_STAMP_MS = 60_000;
 export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist?: () => void; onDirty?: (d: LibraryDirt) => void } = {}) {
   const s = $state<{ meta: LibraryMeta }>({ meta: initial });
   let lastStored = $state.raw(s.meta); // unsaved = `s.meta` is not this one; every change makes a new object
+  let marked = $state.raw<LibraryMeta | null>(null); // `s.meta`, when only a mark of the section history is new in it
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let noteChanges = $state(0);
   /** For "Recently changed" in the library. */
@@ -58,12 +59,12 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
   // lands in saveStatus instead of vanishing into the `void persist()` sites below.
   async function persist(): Promise<boolean> {
     clearTimeout(saveTimer); // an explicit / awaitable persist supersedes any pending debounced write
-    let meta = s.meta;
-    const stored = await enqueueSave("library-meta", "Library details", () => saveLibraryMeta((meta = s.meta)));
+    let meta = s.meta, isEdit = true;
+    const stored = await enqueueSave("library-meta", "Library details", () => { meta = s.meta; isEdit = meta !== marked; return saveLibraryMeta(meta, !isEdit); });
     if (stored) {
       lastStored = meta;
       if (s.meta === meta) unparkLibrary(); // otherwise a newer edit may be parked over this save
-      opts.onAfterPersist?.();
+      if (isEdit) opts.onAfterPersist?.();
     }
     return stored;
   }
@@ -74,13 +75,13 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
   const DEBOUNCE_MS = 500;
   function schedulePersist(): void {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void persist(), DEBOUNCE_MS);
+    saveTimer = setTimeout(() => { if (s.meta !== lastStored) void persist(); }, DEBOUNCE_MS); // another library can be open by then
   }
   return {
     /** Live read path for `$derived`, child props, and the publish builders. */
     get meta(): LibraryMeta { return s.meta; },
-    /** A change is not in the store yet, also while it waits for its turn. */
-    get unsaved(): boolean { return s.meta !== lastStored; },
+    /** An edit is not in the store yet, also while it waits for its turn. */
+    get unsaved(): boolean { return s.meta !== lastStored && s.meta !== marked; },
     /** Explicit persist for the set-only / conditional callers (onMount reconcile, replaceProjectFrom). */
     persist,
 
@@ -88,8 +89,14 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
     // instant); the library.json write coalesces across a burst of keystrokes.
     patchLibrary(fields: Partial<LibraryMeta>) { s.meta = patchLibraryIn(s.meta, fields); opts.onDirty?.({ kind: "library" }); schedulePersist(); },
     patchExhibit(slug: string, fields: Partial<ExhibitMeta>) { s.meta = patchExhibitIn(s.meta, slug, fields); opts.onDirty?.({ kind: "exhibit", slug }); schedulePersist(); },
-    /** From which versions of its history the sections of an exhibit are. The author changed nothing by it. */
-    markSections(slug: string, sectionsFrom: string[]) { s.meta = patchExhibitIn(s.meta, slug, { sectionsFrom }); schedulePersist(); },
+    /** From which versions of its history the sections of an exhibit are. The author changed nothing by it, so no copy is
+     *  behind. `isEdit`: the history got words with it that a copy can lack. */
+    markSections(slug: string, sectionsFrom: string[], isEdit = false) {
+      const hasEdit = isEdit || (s.meta !== lastStored && s.meta !== marked);
+      s.meta = patchExhibitIn(s.meta, slug, { sectionsFrom });
+      if (!hasEdit) marked = s.meta;
+      schedulePersist();
+    },
     /** Many exhibits in one change and one write, each with its own patch, by slug. No signalLibraryChanged: a live
      *  Viewer refreshes when exhibits come or go, not when their details change. */
     patchExhibits(patches: ReadonlyMap<string, ExhibitMetaPatch>) {
@@ -196,7 +203,7 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
     setMeta(next: LibraryMeta) { s.meta = next; lastStored = s.meta; },
     /** Park the library if it holds an edit that is not stored, because the page may be closing. Only for a
      *  tab that may write: the edits of a read-only tab are not wanted. */
-    parkUnsaved() { if (s.meta !== lastStored) parkLibrary(s.meta); },
+    parkUnsaved() { if (s.meta !== lastStored && s.meta !== marked) parkLibrary(s.meta); },
   };
 }
 export type LibraryStore = ReturnType<typeof createLibraryStore>;

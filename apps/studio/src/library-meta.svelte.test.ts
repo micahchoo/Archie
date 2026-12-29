@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // Guard the persist / touchBinding seam (STEP-5 §2) — the part of the manual smoke (item #8, binding
 // chip) that IS automatable: which methods persist, and that onAfterPersist (= App's touchBinding) fires.
 // Mock ./store so saveLibraryMeta is a spy and store.ts's OPFS code never loads.
-const saveLibraryMeta = vi.fn(async () => {});
+const saveLibraryMeta = vi.fn(async (_: LibraryMeta) => {});
 vi.mock("./store.js", () => ({ saveLibraryMeta }));
 
 const { createLibraryStore } = await import("./library-meta.svelte.js");
@@ -38,6 +38,35 @@ describe("library-meta store (rune wrapper)", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(saveLibraryMeta).toHaveBeenCalledTimes(1); // ONE write for the whole burst, not one-per-keystroke
     expect(lib.meta.exhibits[0]!.summary).toBe(full); // the final coalesced state persisted
+  });
+
+  it("the mark of the section history is stored, and is no edit: nothing hears of it, also when another library opens first", async () => {
+    const onAfterPersist = vi.fn(), onDirty = vi.fn();
+    const lib = createLibraryStore(initial(), { onAfterPersist, onDirty });
+    lib.markSections("a", ["v1"]);
+    lib.markSections("a", ["v2"]);
+    expect(lib.unsaved).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveLibraryMeta).toHaveBeenCalledTimes(1);
+    expect(saveLibraryMeta.mock.lastCall).toMatchObject([{ exhibits: [{ sectionsFrom: ["v2"] }] }, true]);
+    lib.markSections("a", ["v3"]);
+    lib.setMeta(initial());
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveLibraryMeta).toHaveBeenCalledTimes(1);
+    expect([onAfterPersist.mock.calls, onDirty.mock.calls]).toEqual([[], []]);
+  });
+
+  it.each([
+    ["an edit before the mark", (lib: ReturnType<typeof createLibraryStore>) => { lib.patchExhibit("a", { title: "x" }); lib.markSections("a", ["v1"]); }],
+    ["an edit after the mark", (lib: ReturnType<typeof createLibraryStore>) => { lib.markSections("a", ["v1"]); lib.patchExhibit("a", { title: "x" }); }],
+    ["a mark for words that only library.json had", (lib: ReturnType<typeof createLibraryStore>) => lib.markSections("a", ["v1"], true)],
+  ])("%s is an edit", async (_, act) => {
+    const onAfterPersist = vi.fn(), lib = createLibraryStore(initial(), { onAfterPersist });
+    act(lib);
+    expect(lib.unsaved).toBe(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(onAfterPersist).toHaveBeenCalledTimes(1);
+    expect(lib.unsaved).toBe(false);
   });
 
   it("every edit of an exhibit dates that exhibit only, and shown or library-wide changes date none", async () => {

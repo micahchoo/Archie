@@ -55,6 +55,11 @@ describe("structure-session — flag OFF is inert (the Archie-42f3 off-path pin)
 });
 
 describe("structure-session — flag ON: load / seed / apply / persist / reload", () => {
+  it("says if a stored history got words that only library.json had; a first history is none, nor is one that has all", async () => {
+    const { deps, flush } = makeDeps(), load = async (prose: string) => { const got = await createStructureSession(deps).ensureLoaded("ex", "ex-id", [sec("a", "A", "o1", { prose })]); await flush(); return got; };
+    expect([await load("p"), await load("p"), await load("p, and more"), await load("p, and more")]).toEqual([false, false, true, false]);
+  });
+
   it("seeds the log from a pre-revlog working array on first load, persists, and reloads it", async () => {
     const { counters, deps, flush } = makeDeps();
     const seed = [sec("a", "Alpha", "o1", { prose: "p" }), sec("b", "Beta", "o2")];

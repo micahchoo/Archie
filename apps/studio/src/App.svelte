@@ -419,14 +419,14 @@
     if (!STRUCTURE_REVLOG || vs.view === "library" || moves.running || joinRuns) return; // during a move the log can still have the old links
     const ex = vs.currentExhibit;
     if (!ex) return;
-    void structure.ensureLoaded(ex.slug, ex.id, ex.sections ?? [], { from: ex.sectionsFrom }).then(() => settleSections(ex.slug, ex.sections ?? []));
+    void structure.ensureLoaded(ex.slug, ex.id, ex.sections ?? [], { from: ex.sectionsFrom }).then((isEdit) => settleSections(ex.slug, ex.sections ?? [], isEdit));
   });
   /** The history is there. When the browser died before library.json had the last edit, the page shows that edit now. `seen`:
-   *  the sections that the history was compared with; an edit since then is newer than both. */
-  function settleSections(slug: string, seen: Section[]) {
+   *  the sections that the history was compared with; an edit since then is newer than both. `isEdit`: the history got words that a saved copy can lack. */
+  function settleSections(slug: string, seen: Section[], isEdit: boolean) {
     const ex = lib.meta.exhibits.find((e) => e.slug === slug), snapshot = structure.snapshot(slug);
     if (!ex || !snapshot || tabReadOnly || moves.running || joinRuns || String(ex.sectionsFrom) === String(snapshot.sectionsFrom) || !sameSections(ex.sections ?? [], seen)) return;
-    if (sameSections(seen, snapshot.sections)) lib.markSections(slug, snapshot.sectionsFrom);
+    if (sameSections(seen, snapshot.sections)) lib.markSections(slug, snapshot.sectionsFrom, isEdit);
     else if (ex.sectionsFrom) lib.patchExhibit(slug, snapshot);
   }
   // Flag-ON commit hook (called from setSections/confirmClear AFTER today's patch): reconcile the
