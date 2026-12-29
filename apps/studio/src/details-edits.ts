@@ -3,7 +3,7 @@
 import type { Act } from "./undo-line.svelte.js";
 import { quoted } from "./removal.js";
 
-const WORDS = { label: "title", title: "title", summary: "description", rights: "license", requiredStatement: "credit", metadata: "metadata", unlisted: "gallery visibility" };
+const WORDS = { label: "title", title: "title", summary: "description", rights: "license", requiredStatement: "credit", metadata: "metadata", unlisted: "gallery visibility", hidden: "visibility to visitors" };
 export type DetailsPatch = { [K in keyof typeof WORDS]?: any };
 /** For each thing that changes, by id, the fields that change. A field that is `undefined` is cleared. */
 export type DetailsPatches = ReadonlyMap<string, DetailsPatch>;
