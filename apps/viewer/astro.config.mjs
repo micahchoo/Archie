@@ -20,6 +20,30 @@ const noDrawingCode = {
   },
 };
 
+/** The files that the gallery and an exhibit come in, which are loaded apart: `cards` is what both need, and `ExhibitView`
+ *  has all else that an exhibit starts with, and the little that an open item shares with its search,
+ *  notes and Share. Left alone, Rolldown makes a small file of each piece that two parts share. Each is one more before the library's list, on a server that sends six files at a time (HTTP/1.1). */
+let gallery, exhibit;
+function fileOf(id, build) {
+  const own = /packages\/(reader|render-svelte)\/src\//; // core is asked for through one list of all that it has
+  const reach = (from, seen = new Set()) => {
+    if (seen.has(from) || !own.test(from)) return seen;
+    seen.add(from);
+    for (const next of build.getModuleInfo(from)?.importedIds ?? []) reach(next, seen);
+    return seen;
+  };
+  if (!own.test(id)) return null;
+  const component = (name) => id.replace(/packages\/(reader|render-svelte)\/src\/.*/, `packages/reader/src/components/${name}.svelte`);
+  gallery ??= reach(component("Gallery"));
+  if (!exhibit) {
+    const item = reach(component("Reader")), others = ["SearchOverlay", "NotesPage", "CitePanel"].map((name) => reach(component(name)));
+    exhibit = reach(component("ExhibitView"));
+    for (const module of item) if (others.some((other) => other.has(module))) exhibit.add(module);
+  }
+  return exhibit.has(id) ? (gallery.has(id) ? "cards" : "ExhibitView") : null;
+}
+const file = (name, priority) => ({ name: (id, build) => (fileOf(id, build) === name ? name : null), priority });
+
 export default defineConfig({
   output: "static",
   base,
@@ -54,7 +78,7 @@ export default defineConfig({
     environments: { client: { build: { rolldownOptions: { output: { codeSplitting: {
       // What every page loads at its start is one file. Without this Rolldown makes 15 small ones of it, and one of them
       // is found only after the others have arrived.
-      groups: [{ name: "start", tags: ["$initial"] }],
+      groups: [{ name: "start", tags: ["$initial"], priority: 3 }, file("cards", 2), file("ExhibitView", 1)],
     } } } } } },
     // The Svelte islands import fflate (zip.ts) / isomorphic-dompurify + snarkdown
     // (sanitize.ts) by bare name through the linked @render/* workspace packages.

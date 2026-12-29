@@ -283,7 +283,7 @@ const FIRST_FONT = "source-sans-3-latin-wght-normal.woff2";
 
 /** The scripts of the reader that a place needs beside the entry. A browser learns of a script only from the one before
  *  it, and each of those steps is one more trip, so the page names them all. */
-export interface ReaderParts { start: string[]; exhibit: string[]; item: string[]; story: string[]; notes: string[] }
+export interface ReaderParts { start: string[]; gallery: string[]; exhibit: string[]; item: string[]; story: string[]; notes: string[] }
 
 /** The list that packages/archie-viewer/build.mjs wrote into the entry, from the bundler's own facts. Undefined when it is
  *  not there, is damaged or names a file that this reader does not have: the page then asks for no script early, and works. */
@@ -291,9 +291,9 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
   const list = /^\/\*parts (.*)\*\/$/m.exec(entry.slice(0, 10_000))?.[1];
   if (!list) return undefined;
   try {
-    const { start, exhibit, item, story, notes } = JSON.parse(list) as ReaderParts;
-    const good = [start, exhibit, item, story, notes].every((names) => Array.isArray(names) && names.every((name) => /^[\w.-]+\.js$/.test(name) && has(name)));
-    return good ? { start, exhibit, item, story, notes } : undefined;
+    const { start, gallery, exhibit, item, story, notes } = JSON.parse(list) as ReaderParts;
+    const good = [start, gallery, exhibit, item, story, notes].every((names) => Array.isArray(names) && names.every((name) => /^[\w.-]+\.js$/.test(name) && has(name)));
+    return good ? { start, gallery, exhibit, item, story, notes } : undefined;
   } catch {
     return undefined;
   }
@@ -320,8 +320,8 @@ export function readerParts(entry: string, has: (name: string) => boolean): Read
  * `fonts` are the declarations (`fontsForPage` of reader-fonts.ts). The page asks at once for the interface's font only: each other one
  * would take the slow line from the scripts, and comes when there is text in it.
  *
- * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of an exhibit, an item, a
- * story and a notes page only when the visitor goes to one. A name that is gone from the server costs nothing but that request.
+ * `parts` are the reader's scripts, asked for at once: those of every place in the head, those of the gallery, an exhibit,
+ * an item, a story and a notes page only when the visitor goes to one. A name that is gone from the server costs nothing but that request.
  *
  * An exhibit with one picture opens it, and a link to a note opens the note's item or the story. On the first page those
  * large scripts are asked for when the entry has run: the screen is empty until then, and they would take the line from it.
@@ -441,7 +441,8 @@ function readerScript(library: Library, { generation, parts }: ReaderPage): stri
   }
   function ask(hash, first) {
     var place = /^#\\/?([a-z0-9-]+)(?![^\\/?])\\/?([^\\/?]*)(\\/[^\\/?])?/.exec(hash);
-    if (!place) return;
+${parts ? `    if (/^#\\/?(\\?|$)/.test(hash)) ${JSON.stringify(parts.gallery)}.forEach(function (f) { add("./${TREE_VIEWER_DIR}/" + f, "modulepreload"); });
+` : ""}    if (!place) return;
     ["manifest.json", "readings.json"].forEach(function (f) { add(place[1] + "/" + f${g ? ` + ${JSON.stringify(g)}` : ""}, "preload"); });${parts ? `
     var page = place[2];
     ${JSON.stringify(parts.exhibit)}.concat(
@@ -456,8 +457,8 @@ function readerScript(library: Library, { generation, parts }: ReaderPage): stri
     var askLate = function () { late.forEach(function (f) { add("./${TREE_VIEWER_DIR}/" + f, "modulepreload"); }); };
     if (first) entry.addEventListener("load", askLate); else askLate();` : ""}
   }
-  function here() { ask(location.hash); }
-  ask(location.hash, true);
+  function here() { ask(location.hash || "#"); }
+  ask(location.hash || "#", true);
   addEventListener("hashchange", here);
   addEventListener("click", here);
   addEventListener("click", function (e) {

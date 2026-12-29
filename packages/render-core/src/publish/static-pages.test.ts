@@ -662,10 +662,10 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     "asks for nothing more when the address is %j", (hash) => { expect(preloadsFor(hash)).toEqual([]); },
   );
 
-  const parts: ReaderParts = { start: ["chunk-S.js"], exhibit: ["ExhibitView-E.js", "chunk-E.js"], item: ["Reader-R.js", "chunk-O.js"], story: ["NarrativeReader-N.js", "chunk-O.js"], notes: ["NotesPage-P.js"] };
+  const parts: ReaderParts = { start: ["chunk-S.js"], gallery: ["Gallery-G.js", "chunk-E.js"], exhibit: ["ExhibitView-E.js", "chunk-E.js"], item: ["Reader-R.js", "chunk-O.js"], story: ["NarrativeReader-N.js", "chunk-O.js"], notes: ["NotesPage-P.js"] };
   const scriptsIn = (links: Record<string, string>[]) => links.filter((l) => l.rel === "modulepreload").map((l) => l.href);
   const scriptsFor = (hash: string, library?: Library) => scriptsIn(linksFor(hash, parts, library));
-  const [exhibit, item, story, notes] = [parts.exhibit, parts.item, parts.story, parts.notes].map((names) => names.map((name) => `./_viewer/${name}`)) as [string[], string[], string[], string[]];
+  const [gallery, exhibit, item, story, notes] = [parts.gallery, parts.exhibit, parts.item, parts.story, parts.notes].map((names) => names.map((name) => `./_viewer/${name}`)) as [string[], string[], string[], string[], string[]];
   const data = (slug: string) => [`${slug}/manifest.json`, `${slug}/readings.json`];
   const told = (slug: string, more: object = {}) => ({ id: asExhibitId(slug), slug, title: slug, objects: [], sections: [{ id: "x", title: "X", objectId: "o" }], ...more });
   const withStories: Library = { ...shellLib, exhibits: [told("told"), told("grid", { sections: [] }), told("secret", { unlisted: true }), told("</script>Odd")] };
@@ -679,7 +679,22 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     expect(viewerShellHtml(shellLib)).not.toContain("modulepreload"); // no list, no guess
   });
 
-  it.each(["", "#/", "#/../x", "#//evil.example/o/x", "#/Voynich/o/x"])("asks for no script of an exhibit when the address is %j", (hash) => { expect(scriptsFor(hash)).toEqual([]); });
+  /** The visitor is at the gallery, which has its scripts. `added` are the links since. */
+  const atGallery = (library: Library) => {
+    const page = openPage("", parts, library);
+    page.load();
+    expect(page.added.splice(0).map((l) => l.href)).toEqual(gallery);
+    return page;
+  };
+
+  it.each(["", "#", "#/", "#/?src=y"])("asks for the gallery's scripts, and no other, when the address is %j", (hash) => { expect(scriptsFor(hash)).toEqual(gallery); });
+  it.each(["#", "#/", "#/?src=y"])("asks for the gallery's scripts at a click on a link to %j, and not before", (href) => {
+    const page = openPage("#/grid", parts, withStories), before = page.added.length;
+    expect(scriptsIn(page.added)).toEqual(exhibit);
+    page.click(href);
+    expect(page.added.slice(before).map((l) => l.href)).toEqual([gallery[0]]); // the other one came with the exhibit
+  });
+  it.each(["#/../x", "#//evil.example/o/x", "#/Voynich/o/x"])("asks for no script of an exhibit when the address is %j", (hash) => { expect(scriptsFor(hash)).toEqual([]); });
   it.each(["#/voynich", "#/voynich/items", "#/voynich/s/o", "#/voynich/a/", "#/voynich/o/", "#/voynich?src=/o/x"])("asks for an exhibit's scripts and not an item's for %s", (hash) => { expect(scriptsFor(hash)).toEqual(exhibit); });
   it.each(["#/voynich/o/x", "#voynich/o/x", "#/voynich/o/x?src=y"])("asks also for an item's scripts for %s", (hash) => { expect(scriptsFor(hash)).toEqual([...exhibit, ...item]); });
 
@@ -710,10 +725,9 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     expect(scriptsIn(page.added)).toEqual([...atOnce, ...later]);
   });
   it.each([["#/one", item], ["#/grid/a/n1", item], ["#/told/a/n1", story], ["#/voices/a/n1", []], ["#/voice", []], ["#/grid", []]])("a click on %s asks for them at once", (href, more) => {
-    const page = openPage("", parts, many);
-    page.load();
+    const page = atGallery(many);
     page.click(href);
-    expect(scriptsIn(page.added)).toEqual([...exhibit, ...more]);
+    expect(scriptsIn(page.added)).toEqual([exhibit[0], ...more]);
   });
 
   it("does not name a hidden exhibit, and no address that can end the script", () => {
@@ -724,13 +738,12 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   });
 
   it("asks at a click for all that the place needs, each file once, and for nothing before", () => {
-    const page = openPage("", parts, withStories);
-    expect(page.added).toEqual([]);
+    const page = atGallery(withStories);
     page.click("#/told");
-    expect(page.added.map((l) => l.href)).toEqual([...data("told"), ...exhibit, ...story]);
+    expect(page.added.map((l) => l.href)).toEqual([...data("told"), exhibit[0], ...story]); // the gallery had the other one
     page.click("#/told");
     page.click("#/told/s/x");
-    expect(page.added).toHaveLength(data("told").length + exhibit.length + story.length);
+    expect(page.added).toHaveLength(data("told").length + 1 + story.length);
     page.click("#/grid/o/x"); // only what is new: another exhibit's data, and the item's script that the story did not have
     expect(page.added.slice(-3).map((l) => l.href)).toEqual([...data("grid"), item[0]]);
   });
@@ -739,13 +752,13 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
     ["Ctrl", { ctrlKey: true }, {}], ["Shift", { shiftKey: true }, {}], ["Alt", { altKey: true }, {}], ["Meta", { metaKey: true }, {}], ["the middle button", { button: 1 }, {}],
     ["another tab as its target", {}, { target: "_blank" }], ["a script that has stopped it", { defaultPrevented: true }, {}],
   ])("asks for nothing at a click with %s: the place does not open here", (_name, how, link) => {
-    const page = openPage("", parts, withStories);
+    const page = atGallery(withStories);
     page.click("#/told", how, link);
     expect(page.added).toEqual([]);
   });
 
   it.each(["", "https://evil.example/#/told", "//evil.example", "javascript:alert(1)", "#//evil.example/x", "#/..%2ftold", "#/%74old", "index.html"])("asks for nothing at a click on a link to %j", (href) => {
-    const page = openPage("", parts, withStories);
+    const page = atGallery(withStories);
     page.click(href);
     expect(page.added).toEqual([]);
   });
@@ -761,9 +774,9 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
 
   it("asks at a click for no item's scripts where the exhibit has a recording: a recording opens without them", () => {
     const voices: Library = { ...shellLib, exhibits: [told("voices", { sections: [], objects: [o("p"), o("r", "sound")] })] };
-    const page = openPage("", parts, voices);
+    const page = atGallery(voices);
     page.click("#/voices/o/r");
-    expect(scriptsIn(page.added)).toEqual(exhibit);
+    expect(scriptsIn(page.added)).toEqual([exhibit[0]]);
     expect(scriptsFor("#/voices/o/p", voices)).toEqual([...exhibit, ...item]); // the first page: the reader itself asks for them there
   });
 
@@ -774,12 +787,12 @@ describe("the tree's own viewer shell (Archie-e09d)", () => {
   });
 
   it("reads the list of scripts from the reader's entry, and takes no list that is damaged", () => {
-    const has = (name: string) => ["chunk-S.js", "ExhibitView-E.js", "chunk-E.js", "Reader-R.js", "chunk-O.js", "NarrativeReader-N.js", "NotesPage-P.js"].includes(name);
+    const has = (name: string) => ["chunk-S.js", "ExhibitView-E.js", "chunk-E.js", "Reader-R.js", "chunk-O.js", "NarrativeReader-N.js", "NotesPage-P.js", "Gallery-G.js"].includes(name);
     const read = (list: string) => readerParts(`/*! Archie reader */\n/*parts ${list}*/\nimport"./chunk-S.js";`, has);
     expect(read(JSON.stringify(parts))).toEqual(parts);
     expect(readerParts('/*! Archie reader */\nimport"./chunk-S.js";', has)).toBeUndefined();
     for (const bad of [
-      JSON.stringify(parts).slice(0, -3), "null", "[]", "{}", JSON.stringify({ ...parts, item: undefined }), JSON.stringify({ ...parts, story: undefined }), JSON.stringify({ ...parts, notes: undefined }), JSON.stringify({ ...parts, item: "Reader-R.js" }), JSON.stringify({ ...parts, item: [1] }),
+      JSON.stringify(parts).slice(0, -3), "null", "[]", "{}", JSON.stringify({ ...parts, gallery: undefined }), JSON.stringify({ ...parts, item: undefined }), JSON.stringify({ ...parts, story: undefined }), JSON.stringify({ ...parts, notes: undefined }), JSON.stringify({ ...parts, item: "Reader-R.js" }), JSON.stringify({ ...parts, item: [1] }),
       JSON.stringify({ ...parts, item: ["Reader-GONE.js"] }), // a name that this reader does not have
     ]) expect(read(bad), bad).toBeUndefined();
     expect(readerParts(`/*parts ${JSON.stringify({ ...parts, start: ['"><script>.js'] })}*/`, () => true)).toBeUndefined();
