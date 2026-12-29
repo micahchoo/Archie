@@ -43,6 +43,16 @@ describe("writer-lock — Web Locks path (real navigator.locks)", () => {
     } finally { a.release(); b.release(); await settle(); }
   });
 
+  it("a tab that is alone with its store writes, whatever other tabs hold", async () => {
+    const id = `lib-${Math.random()}`;
+    const a = createWriterLock(id), b = createWriterLock(id);
+    try {
+      await a.claim();
+      await b.claim({ steal: true, alone: true });
+      expect([a.canWrite, b.canWrite, a.otherTabActive, b.otherTabActive]).toEqual([true, true, false, false]);
+    } finally { a.release(); b.release(); await settle(); }
+  });
+
   it("claiming with steal takes the role, and tells the tab that had it once", async () => {
     const id = `lib-${Math.random()}`;
     let demoted = 0;

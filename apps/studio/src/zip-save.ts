@@ -2,6 +2,7 @@
 // binding.ts, because a start needs the recents and the binding, and none of this.
 import type { Filesystem, ZipFilesystem } from "@render/core";
 import { triggerBlobDownload } from "./blob-download.js";
+import { canStage } from "./resident-store.js";
 import { isTauri, openTauriStreamingZipSave, saveTauriFile } from "./tauri-fs.js";
 
 /**
@@ -66,7 +67,7 @@ export async function saveZipToDisk(fs: ZipFilesystem, filename: string): Promis
  *  download pipeline as a disk-backed File. Guarded per-feature: node/older Safari fail a probe. */
 export function supportsOpfsStagedZipSave(): boolean {
   return (
-    typeof navigator !== "undefined" &&
+    typeof navigator !== "undefined" && canStage() &&
     typeof navigator.storage?.getDirectory === "function" &&
     typeof FileSystemFileHandle !== "undefined" &&
     "createWritable" in FileSystemFileHandle.prototype &&
