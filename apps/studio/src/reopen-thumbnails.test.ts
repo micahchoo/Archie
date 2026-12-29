@@ -4,7 +4,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { MemoryFilesystem, ZipFilesystem, collectFiles, workingToLibrary, type FileContent, type Filesystem } from "@render/core";
 
-const h = vi.hoisted(() => ({ picked: null as unknown, zip: null as unknown }));
+const h = vi.hoisted(() => ({ picked: null as unknown, zip: null as unknown, converts: false }));
+vi.mock("./bake-async.js", async (original) => ({
+  ...(await original<typeof import("./bake-async.js")>()),
+  bakeDisplayMasterAsync: async () => { if (!h.converts) throw new Error("no canvas"); return { blob: new Blob(["webp"], { type: "image/webp" }), width: 4, height: 4 }; },
+}));
 vi.mock("./folder-backend.js", () => ({
   placeIn: async (chosen: unknown) => chosen,
   folderSinkSupported: () => true,
@@ -48,6 +52,7 @@ const newPage = () => { resetSaveQueueForTests(); forgetLibraryForTests(); stubS
 let disk: MemoryFilesystem;
 
 beforeEach(async () => {
+  h.converts = false;
   stubLocalStorage();
   vi.stubGlobal("window", { confirm: () => true, alert: (m: string) => { throw new Error(m); } });
   for (const level of ["warn", "info"] as const) vi.spyOn(console, level).mockImplementation(() => {});
@@ -91,7 +96,7 @@ async function openZip() {
   await ingest.openZip(new File([zip as Uint8Array<ArrayBuffer>], "l.archie.zip"));
 }
 
-it.each<[string, () => Promise<void>]>([
+const WAYS: [string, () => Promise<void>][] = [
   ["nothing is opened", async () => {}],
   ["the page starts again", async () => { newPage(); await bootLibrary({ defaults: [], install: () => {}, persist: async () => {} }); }],
   ["a published folder is opened", async () => { const site = await publish(); newStore(); await openFolder(site); }],
@@ -102,7 +107,8 @@ it.each<[string, () => Promise<void>]>([
   ["the linked folder is opened", async () => { const site = new MemoryFilesystem(); await (await flows()).writeToFolder(site); newStore(); await openFolder(site); }],
   ["a saved zip is opened", async () => { await (await flows()).downloadProjectZip(); await openZip(); }],
   ["a published zip is opened", async () => { await (await flows()).download(); await openZip(); }],
-])("a publish sends the thumbnails and posters after %s", async (_way, bringBack) => {
+];
+it.each(WAYS)("a publish sends the thumbnails and posters after %s", async (_way, bringBack) => {
   await bringBack();
   const site = await publish();
   expect(await text(site)).toEqual(PUBLISHED);
@@ -137,4 +143,24 @@ it("the cover of the exhibit is a file of the new site", async () => {
   const site = await publish();
   const { exhibits } = JSON.parse((await text(site, "exhibits.json"))["exhibits.json"]!) as { exhibits: { cover?: string }[] };
   expect(Object.keys(await text(site))).toContain(exhibits[0]!.cover);
+});
+
+const coverOf = async (site: Filesystem) => (JSON.parse((await text(site, "exhibits.json"))["exhibits.json"]!) as { exhibits: { cover?: string }[] }).exhibits[0]!.cover;
+
+it.each(WAYS)("the cover that Archie made from a linked image goes when that image goes, after %s", async (_way, bringBack) => {
+  const linked = { id: "o0", label: "Linked", source: "https://iiif.example/f1", width: 4, height: 4 };
+  await saveLibraryMeta({ ...META, exhibits: META.exhibits.map((ex) => ({ ...ex, objects: [linked, ...ex.objects] })) });
+  expect(await coverOf(await publish())).toBe("https://iiif.example/f1/full/480,/0/default.jpg");
+  await bringBack();
+  const meta = (await loadLibraryMeta())!;
+  await saveLibraryMeta({ ...meta, exhibits: meta.exhibits.map((ex) => ({ ...ex, objects: ex.objects.slice(1) })) });
+  expect(await coverOf(await publish())).toBe("a/assets-thumb/o1-photo.jpg");
+});
+
+it.each<[QualityTier, QualityTier]>([["archival", "web"], ["web", "archival"]])("the cover is a file of the new site when the quality changes from %s to %s", async (before, after) => {
+  h.converts = true; // so the first image has another file name at Web quality
+  const old = await publish(before); newStore(); await openFolder(old);
+  const site = await publish(after);
+  expect(await coverOf(old)).toMatch(before === "web" ? /\.webp$/ : /\.jpg$/);
+  expect(Object.keys(await text(site, "a/"))).toContain(await coverOf(site));
 });
