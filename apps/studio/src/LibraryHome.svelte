@@ -30,6 +30,7 @@
   import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
+  import type { Imported } from "./stopped-imports.js";
   import { examplesDefaultOpen, partitionExhibits, sortExhibits, type LibraryPlace } from "./library-home.js";
   import { applyClick, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
   import { modality } from "./modality.svelte";
@@ -86,6 +87,7 @@
     onsummary,
     onbulkrights,
     loadnotes,
+    imported = $bindable(null),
     ondelete,
     undoNote,
     onopenobject,
@@ -162,6 +164,8 @@
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
+    /** Exhibits that an import made. App has it, because it can come from the page before this one (stopped-imports.ts). */
+    imported?: Imported | null;
     /** Every exhibit's notes, by the exhibit's id (not its slug). It reads them all from the disk: ask when they are needed, not at the start. */
     loadnotes?: (slugs: ReadonlySet<string>) => Promise<Record<string, AnnotationLog>>;
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
@@ -466,8 +470,8 @@
   }
 
   // Folders that became exhibits, with the way back. A later act on this page has its own line, and takes its place.
-  let imported = $state.raw<{ message: string; slugs: string[]; inOpenLibrary: () => boolean } | null>(null);
   $effect(() => { if (undoNote) imported = null; });
+  $effect(() => () => { imported = null; }); // whoever opens an exhibit can write in it, and this Undo would take that too
   function undoImported() {
     // Another library can have exhibits at the same addresses.
     if (imported?.inOpenLibrary()) onundoimport?.(imported.slugs.filter((slug) => exhibits.some((e) => e.slug === slug)));
@@ -727,7 +731,7 @@
 
   <!-- At the foot of the window, because a delete can start at any depth of a long library. -->
   {#snippet importedNote()}
-    {#if imported}<UndoNote message={imported.message} onundo={undoImported} ondismiss={() => (imported = null)} />{/if}
+    {#if imported}<UndoNote message={imported.message} onundo={imported.slugs.length > 0 ? undoImported : undefined} ondismiss={() => (imported = null)} />{/if}
   {/snippet}
   <UndoLine note={opening ? undefined : undoNote ?? (imported ? importedNote : undefined)} />
   {#if libraryDragOver && !createOpen}

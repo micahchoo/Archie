@@ -30,13 +30,14 @@ import { openLibraryId } from "./open-library.js";
 import { removeOldLibraries, stageLibrary, type StagedLibrary } from "./library-swap.js";
 import { libraryIsStored, unparkLibrary } from "./parked-library.js";
 import { readIncomingStructure } from "./structure-import.js";
-import { inferredMime, leftOutMessage, leftOutOf, planFolderImportGroups, planOneExhibit } from "./folder-import.js";
+import { importStarts } from "./stopped-imports.js";
+import { folderNameFrom, inferredMime, leftOutMessage, leftOutOf, planFolderImportGroups, planOneExhibit } from "./folder-import.js";
 import { manifestToExhibit, ManifestImportError, classifyIiifDocument, labelToString, leftOutNote, type LeftOut, type ManifestPlan } from "./iiif-import.js";
 import { traverseCollection, urlSegment, type DiscoveredManifest, type TraverseResult } from "./collection-import.js";
 import { readText } from "./table-source.js";
 import type { CsvColumnMapping, CsvPendingNote } from "./csv-import.js";
 import { planWadmImport } from "./wadm-import.js";
-import { createImportRunTracker, type ImportTone, type IngestStatus } from "./ingest-activity.js";
+import { createImportRunTracker, type ImportRun, type ImportTone, type IngestStatus } from "./ingest-activity.js";
 import { collabBreakdown, collabSummaryText } from "./collab.js";
 import { someNames } from "./file-names.js";
 import { cannotPlay, didNotPlay, playsNowhere } from "./cannot-play.js";
@@ -329,6 +330,18 @@ export function createIngestFlows(ctx: IngestContext) {
   // slot their ticks alternated in the band and the first `finally` to fire blanked the survivor
   // mid-run. The tracker (ingest-activity.ts) keys each run and lets the oldest reported one lead.
   const importRuns = createImportRunTracker(ctx.setImportStatus);
+  /** An import of items into one exhibit, whose address is asked for at the first tick. */
+  function beginItems(slugOf: () => string): ImportRun {
+    const run = importRuns.begin();
+    let left: ReturnType<typeof importStarts> | undefined;
+    return {
+      tick(s) {
+        if (!left) { const slug = slugOf(); left = importStarts({ slug, before: exhibitBySlug(slug)?.objects.length ?? 0, total: s.total }); }
+        run.tick(s);
+      },
+      end() { left?.end(); run.end(); },
+    };
+  }
   // Best-effort natural dimensions (IIIF wants them); resolves null if the URL can't be loaded. On desktop
   // a CORS-restricted / cross-origin-redirecting host fails the plain <img> probe (onerror → null), so when
   // a native fetcher is injected (ctx.fetchRemoteAsBlobUrl — Tauri only) pull the bytes through native http
@@ -545,7 +558,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const batch = beginBatch(targetSlug);
     let added = 0, sizeless = 0;
     const sameLibrary = pinLibrary();
-    const run = importRuns.begin();
+    const run = beginItems(() => targetSlug);
     try {
       const wanted = links.filter((l) => l.source.trim());
       // Desktop's native fetch holds each whole image in memory, with no size cap, so it stays one at a time.
@@ -856,7 +869,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // same mid-flow-interruption exposure as the folder/manifest loops below — without this, switching
     // exhibits partway through a drop would silently redirect the remaining files.
     const targetSlug = opened.slug;
-    const run = importRuns.begin();
+    const run = beginItems(() => targetSlug);
     const sameLibrary = pinLibrary();
     let t: Tally;
     try {
@@ -912,7 +925,7 @@ export function createIngestFlows(ctx: IngestContext) {
       ctx.alert("No images, audio, or video found in that folder.");
       return;
     }
-    const run = importRuns.begin();
+    const run = beginItems(ctx.currentSlug);
     const sameLibrary = pinLibrary();
     let t = newTally();
     try {
@@ -943,8 +956,11 @@ export function createIngestFlows(ctx: IngestContext) {
     const sameLibrary = pinLibrary(), createdSlugs: string[] = [], sum = newTally();
     let cut: FolderImportOutcome["cut"] = null, fatal: string | null = null, cancelled = false;
     const stopped = () => signal?.aborted === true;
+    const all = { name: folderNameFrom(files.map((f) => ({ name: f.name, relativePath: f.webkitRelativePath || f.name, type: f.type }))), slugs: createdSlugs };
+    const left = importStarts({ ...all, total: 0 });
     try {
       const { groups, leftOut } = await readFolder(files);
+      left.now({ ...all, total: groups.length });
       sum.refusals.push(...leftOut);
       for (let gi = 0; gi < groups.length; gi++) {
         const g = groups[gi]!;
@@ -953,6 +969,7 @@ export function createIngestFlows(ctx: IngestContext) {
         if (stopped()) { cancelled = true; break; }
         const slug = await ctx.newExhibitInLibrary(g.name, {});
         createdSlugs.push(slug);
+        left.now({ ...all, total: groups.length });
         const t = await addAll(g.files, slug, () => {}, stopped);
         sum.added += t.added;
         sum.unexplained += t.unexplained;
@@ -973,7 +990,7 @@ export function createIngestFlows(ctx: IngestContext) {
     } catch (e) {
       console.error("[ingest] a folder of folders stopped", e);
       fatal = e instanceof Error ? e.message : String(e);
-    }
+    } finally { left.end(); }
     return { createdSlugs: sameLibrary() ? createdSlugs : [], files: sum.added, troubles: troublesOf(sum), cut, cancelled, fatal, inOpenLibrary: sameLibrary };
   }
   // Fetch + cap + parse a IIIF manifest into a plan — the SHARED head of both manifest flows (new
@@ -1015,7 +1032,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // (a typical manifest = one persist), not one full-library.json rewrite per canvas. Progress still ticks
     // per object. A flush throwing (storage broken) PROPAGATES — the collection drain catches it as fatal.
     const batch = beginBatch(targetSlug);
-    const run = importRuns.begin();
+    const run = beginItems(() => targetSlug);
     try {
       for (let i = 0; i < plan.objects.length; i++) {
         const o = plan.objects[i]!;
@@ -1158,6 +1175,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const sameLibrary = pinLibrary(); // once, for the whole import
     const total = selected.length;
     const createdSlugs: string[] = [];
+    const left = importStarts({ slugs: createdSlugs, total });
     const skipped: { id: string; label?: string; reason: string }[] = [];
     const incomplete: CollectionImportOutcome["incomplete"] = [];
     // One slot per selected manifest: its resolved plan (null = skip, with the reason) once `settled`.
@@ -1194,6 +1212,7 @@ export function createIngestFlows(ctx: IngestContext) {
               createdSlugs.push(await ctx.newExhibitInLibrary(plan.title, {
                 ...detailsOf(plan), summary: "From: " + ref.trail.join(" › "), objects: plan.objects.map((o) => ({ id: mintObjectId(), ...o })),
               }));
+              left.now({ slugs: createdSlugs, total });
               if (plan.leftOut) incomplete.push({ title: plan.title, leftOut: plan.leftOut });
             } catch (e) {
               // A STORAGE-side failure, not a manifest-side one. The exhibit was not created, so there is nothing
@@ -1239,8 +1258,10 @@ export function createIngestFlows(ctx: IngestContext) {
       }
     };
 
-    await Promise.all(Array.from({ length: Math.min(4, total) }, () => worker()));
-    await drainCommits(); // flush any tail the reentrancy guard deferred (a no-op if the pool already drained)
+    try {
+      await Promise.all(Array.from({ length: Math.min(4, total) }, () => worker()));
+      await drainCommits(); // flush any tail the reentrancy guard deferred (a no-op if the pool already drained)
+    } finally { left.end(); }
     // Asked again here: a save that waited for the change-over stored the other library, and reports success.
     return { createdSlugs: sameLibrary() ? createdSlugs : [], skipped, incomplete, cancelled, fatal, inOpenLibrary: sameLibrary };
   }

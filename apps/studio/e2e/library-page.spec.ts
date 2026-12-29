@@ -224,6 +224,37 @@ test("exhibits that a cut network kept back can be asked for again, and one Undo
   await expect(volumes).toHaveCount(0);
 });
 
+test("a page that closes during an import asks first, and the next one says how far it came, with Undo", async ({ page }) => {
+  let hold = true;
+  const release: (() => void)[] = [];
+  await iiif(page);
+  await page.route("https://iiif.test/v3", async (route) => { if (hold) await new Promise<void>((go) => release.push(go)); await route.fallback().catch(() => {}); });
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a IIIF link", { exact: true }).click();
+  await page.getByLabel("IIIF link").fill("https://iiif.test/set");
+  await page.getByRole("button", { name: "Create 4 exhibits" }).click();
+  const volumes = page.locator("main > ul .card").filter({ hasText: "Volume" });
+  await expect(volumes).toHaveCount(2);
+
+  const asked = page.waitForEvent("dialog");
+  const gone = page.reload();
+  const question = await asked;
+  expect(question.type()).toBe("beforeunload");
+  hold = false;
+  await question.accept();
+  await gone;
+  const said = page.getByText("An import stopped when the page closed. 2 of 4 exhibits are here.");
+  await expect(said).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(volumes).toHaveCount(0);
+  await expect(said).toHaveCount(0);
+  await page.reload(); // no question now
+  await expect(page.getByRole("button", { name: /New exhibit/ }).first()).toBeVisible();
+  await expect(said).toHaveCount(0);
+  for (const go of release) go();
+});
+
 test("a manifest that is added a second time says what is here already, and adds it again only when asked", async ({ page }) => {
   await iiif(page);
   await page.goto("/studio/");

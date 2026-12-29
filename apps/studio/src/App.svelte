@@ -22,6 +22,7 @@
   // Publish (the merged chooser + wizard surface, Archie-1921) is lazy-loaded with the publish flows
   // (ensurePub) — see PublishLazy below.
   import LibraryHome from "./LibraryHome.svelte";
+  import { tellStoppedImports, type Imported } from "./stopped-imports.js";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
@@ -278,6 +279,7 @@
   let ovScrollInitial = $state(0); // the offset handed DOWN to restore on enter (set only by restoreOverviewScroll)
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
+  let imported = $state.raw<Imported | null>(null);
   let libraryPlace = $state.raw<LibraryPlace>(); // where the library page was left, and by which exhibit
   // The overview's search, sort and filter last from the overview to an item and back, no longer: a filter that the
   // author has forgotten makes media look lost. Opening an exhibit and adding media both show all of it.
@@ -588,6 +590,10 @@
     if (!isTauri() && addressed.kind === "library" && savedLastPlace.kind !== "library" && !isTemplate(savedLastPlace.slug)) lastPlace = savedLastPlace;
     try { await applyPlace(isTauri() ? savedLastPlace : addressed, "replace"); }
     finally { started = true; tendStoredLibrary(); }
+    if (writerLock.canWrite) {
+      const stopped = tellStoppedImports(lib.meta.exhibits, (slug, message) => messages.say(slug, { message, ok: false }));
+      imported = stopped && vs.view !== "library" ? { ...stopped, slugs: [] } : stopped; // no Undo for exhibits that are open to write in
+    }
     fetchAhead();
     if (takeOver === "promoted" && writerLock.canWrite) fallbackNotice ??= PROMOTED_NOTICE;
     void bnd.autosaveToFolder(); // edits that the last page stored and did not mirror
@@ -854,16 +860,16 @@
   const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
   /** What was deleted or changed in the library since it was opened. Only in memory, so a reload ends it. */
   const libraryActs = createUndoLine(() => canWriteNow);
+  /** Its Undo is offered only until the author opens an exhibit, so nobody wrote in these, and nothing brings them back. */
+  async function undoImport(slugs: string[]) {
+    await clearExhibitsForGood([...(await removeExhibitsById(slugs)).keys()]);
+  }
   async function deleteExhibits(slugs: string[]) {
     const before = lib.meta.exhibits;
     const putLogsBack = await removeExhibitsById(slugs);
     vs.view = "library";
     const gone = before.filter((e) => putLogsBack.has(e.slug));
     // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
-  /** Its Undo is offered only until the author opens an exhibit, so nobody wrote in these, and nothing brings them back. */
-  async function undoImport(slugs: string[]) {
-    await clearExhibitsForGood([...(await removeExhibitsById(slugs)).keys()]);
-  }
     const undoable = () => gone.filter((e) => !lib.meta.exhibits.some((now) => now.slug === e.slug));
     libraryActs.offer({
       message: () => (undoable().length > 0 ? deletedExhibitsMessage(undoable()) : null),
