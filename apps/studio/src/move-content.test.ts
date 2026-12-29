@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addressesInStore, isInUse } from "./exhibit-addresses.js";
 import { createExhibitSession } from "./exhibit-session.svelte.js";
 import { loadImportFreshness, saveImportFreshness } from "./import-freshness.js";
+import { bootLibrary } from "./library-boot.js";
 import { createLibraryStore } from "./library-meta.svelte.js";
 import { moveBack, moveContent, type OpenLibrary } from "./move-content.js";
 import { forgetLibraryForTests } from "./open-library.js";
 import { parkLibrary, parkedLibrary } from "./parked-library.js";
 import { hasParkedNotes, parkNotes, parkedNotes } from "./parked-notes.js";
-import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
+import { holdSaves, resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { loadLibraryMeta, loadPendingNotes, openExhibitAnnotationsDir, openExhibitStructureDir, saveAssetFile, saveOriginalFile, savePeaks, savePendingNotes, saveThumbFile, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { MOVING_FILE, finishMoves } from "./stopped-move.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
@@ -276,6 +277,36 @@ describe("while a move has not ended", () => {
     const [letters, ...others] = edited.exhibits, [was, ...rest] = stored.exhibits;
     expect(others).toEqual(rest);
     expect(letters).toEqual({ ...was, summary: `New words, [here](archie:${what === "exhibit" ? "post" : "letters-2"}/#/o/page)` });
+  });
+  // Another tab took over in the middle of a long copy, and the browser keeps the film of the first one open for a while.
+  it.each([["exhibit", RENAME, 3], ["item", PAGE, 2]])("a second copy that could not go at the start goes while the page is open, and no save waits for it (%s)", async (_, moves, media) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { lib } = await library(), before = await stored();
+    let isGone = false;
+    on = (change) => { if (isGone ||= change.startsWith("fill") && change.endsWith("library.json")) throw new Error("the page is gone"); };
+    await moveContent(moves, open(lib)).catch(() => {});
+    expect(await stored()).not.toEqual(before);
+    newPage();
+    let isOpen = true;
+    on = (change) => { if (isOpen && /^remove .*exhibits\/(?:post|letters-2)\/assets\/./.test(change)) throw new DOMException("in use", "NoModificationAllowedError"); };
+    vi.useFakeTimers();
+    try {
+      const started = vi.fn();
+      void bootLibrary({ defaults: [], install: () => {}, persist: async () => {} }).then(started);
+      await vi.waitFor(() => expect(started).toHaveBeenCalledWith(null), { timeout: 4_500 }); // it moves the clock on
+      const left = Object.keys((await stored()).files).filter((path) => !(path in before.files));
+      expect(left.map((path) => path.split("/").slice(-2, -1)[0])).toEqual(expect.arrayContaining(["assets", "archie-demo-project"]));
+      expect(left).toHaveLength(media); // no other file, so no note is at two places
+      await vi.advanceTimersByTimeAsync(5_000);
+      let saved = false;
+      void holdSaves(["library-meta"], async () => { saved = true; });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(saved).toBe(true);
+      isOpen = false;
+      await vi.advanceTimersByTimeAsync(20_000);
+    } finally { vi.useRealTimers(); }
+    expect(await stored()).toEqual(before);
   });
   it("a tab that may not write leaves it alone", async () => {
     await stopped();

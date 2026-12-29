@@ -10,7 +10,7 @@ import { parkedLibrary } from "./parked-library.js";
 import { asNoEdit } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
-import { EndingNotHereError, finishMoves, type EndedMove } from "./stopped-move.js";
+import { EndingNotHereError, endLater, finishMoves, type EndedMove } from "./stopped-move.js";
 import { fetchTurnsEnd, isInTheMiddle } from "./turns-on-demand.js";
 import type { DamagedList } from "./damaged-list.js";
 import { DamagedListError, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
@@ -102,6 +102,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   } catch (e) {
     console.error("[store] a move or a turn could not be ended; the next start tries again", e);
     if (e instanceof EndingNotHereError) return e.message;
+    endLater();
   }
   if (move) deps.moved?.(move);
   let opened = await openStored(LOOK_AGAIN_MS);

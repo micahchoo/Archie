@@ -69,3 +69,19 @@ export async function finishMoves(): Promise<EndedMove | null> {
   if (!project || (await readMoving(project) === null && safeKeys("archie.parkedNotes.").length === 0)) return null;
   return (await endingPart(import("./move-content.js"))).endMove(project);
 }
+
+/** The first tab can have a film open still, so its second copy could not go when the move was taken back. Try it again
+ *  while this page is open. Nobody has to know: the library is right, and the record waits for the next start as well. */
+let next: ReturnType<typeof setTimeout> | null = null;
+export function endLater(wait = 5_000): void {
+  next ??= setTimeout(() => {
+    next = null;
+    void (async () => {
+      const project = mayPersist() ? await stored() : null;
+      if (project && await readMoving(project) !== null) await (await import("./move-content.js")).takeBackLate();
+    })().catch((e: unknown) => {
+      console.warn("[store] what a stopped move left is still in use; it is tried again", e);
+      endLater(Math.min(wait * 2, 60_000));
+    });
+  }, wait);
+}
