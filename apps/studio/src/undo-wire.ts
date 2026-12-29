@@ -19,7 +19,7 @@ import {
   type OtherAct,
   recordsToWorking,
 } from "@render/core";
-import { matches, typingInField } from "./shortcuts.js";
+import { matches, undoesItself } from "./shortcuts.js";
 import { placesSince } from "./turned-places.js";
 
 /** What an act did to several notes. */
@@ -273,13 +273,13 @@ export interface UndoKeyHandlers {
 /**
  * Window-level ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts are the cheat-sheet's source of truth).
  * While the focus is in a text field the BROWSER's own text undo must win — the note history is
- * not the text history — so typing targets are skipped entirely. Returns the detach function
+ * not the text history — so fields for text are skipped entirely. Returns the detach function
  * (drop it in a Svelte `$effect` cleanup). Node-env tests exercise `matches` directly; this
  * wrapper is the 6-line DOM mount.
  */
 export function installUndoKeyboard(h: UndoKeyHandlers): () => void {
   const onKeydown = (e: KeyboardEvent): void => {
-    if (typingInField(e)) return;
+    if (undoesItself(e)) return;
     if (h.enabled && !h.enabled()) return;
     if (matches(e, "⌘Z")) {
       e.preventDefault();
