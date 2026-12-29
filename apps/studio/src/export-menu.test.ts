@@ -97,6 +97,14 @@ it("the first way to give a library away is the file to read, and only the worki
   expect(row(menu({}), "zip")).not.toContain("hidden");
 });
 
+it("the names that visitors see under the notes, before each copy for them, with the way to take one off", () => {
+  const said = (names: string[], props = {}) => words(render(PublishNotes, { props: { toKnow: { ...toKnow, hidden: { items: [], links: [], sections: [], empty: [] }, named: [], twoVersions: null, names }, ...props } }).body).trim();
+  expect(said([])).toBe("");
+  expect(said(["Sam"])).toBe("Visitors see the name “Sam” under notes. Your own name comes from “Your name” in Library details. If you empty it, a note keeps the name that it has until you change that note.");
+  expect(said(["Sam", "Robin"], { among: true })).toMatch(/^Visitors see the names “Sam” and “Robin” under notes\./);
+  expect(words(menu({ toKnow: { ...toKnow, names: ["Sam"] } }))).toContain("Visitors see the name “Sam” under notes.");
+});
+
 it("before a copy for visitors: what stays here, what it does to the rest, and what nobody chose yet", () => {
   const said = (props: object) => words(render(PublishNotes, { props: { toKnow: null, ...props } }).body).trim();
   expect(said({ toKnow, onreview: nothing })).toBe("1 hidden item stays here: visitors do not get its picture, its details or its notes. “Maps” goes online without any item, because all of its items are hidden. The title of “maps” is still the name of a hidden file. Visitors see it. Open About 1 link to a hidden item becomes plain text.“the letter” in “Post” 1 note has two versions, in “Post”. Visitors see both until you choose one in Review. Open Review");

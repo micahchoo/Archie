@@ -1169,7 +1169,7 @@
           {#if askName && zipIsFor === "work"}
             <label class="own-name"><span class="field-head">Your name (optional)</span>
               <input bind:value={ownName} placeholder="e.g. Ada Lovelace" autocomplete="off" />
-              <span class="cb-sub">Shown next to the notes you write from now on, so a colleague can tell them from their own. Anyone who gets your work can see it.</span>
+              <span class="cb-sub">Shown under the notes you write from now on, so a colleague can tell them from their own. Visitors see it too, also on a published site.</span>
             </label>
           {/if}
           {#if zipIsFor === "work"}<label class="cb"><input type="checkbox" bind:checked={exportOriginals} /><span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes the private data out of these too, so they are not exact copies. The name in “Creator” stays.</span></span></label>{/if}

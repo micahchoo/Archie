@@ -48,6 +48,7 @@ export * from "./publish/push-delta.js";
 export * from "./publish/preflight.js";
 // The library as visitors get it: without the items that the author hides.
 export * from "./publish/public-library.js";
+export { presentLog } from "./publish/present-log.js";
 export * from "./publish/part-of-library.js";
 // Portable read seam (ADR-0010): read a published tree out of an opened `.archie.zip`, media → blob URLs.
 export * from "./publish/portable.js";

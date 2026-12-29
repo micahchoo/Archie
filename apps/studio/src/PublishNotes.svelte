@@ -7,7 +7,7 @@
   import type { Snippet } from "svelte";
   import { elsewhereText } from "./elsewhere-items.js";
   import { HIDE_TOO, stillNamed } from "./hidden-items.js";
-  import { emptyExhibitsText, emptyGalleryText, hiddenStayText, leftLinksText, lostLinksText, sectionsStayText } from "./hidden-texts.js";
+  import { emptyExhibitsText, emptyGalleryText, hiddenStayText, leftLinksText, lostLinksText, namesText, sectionsStayText } from "./hidden-texts.js";
   import { sameShownText, type ShownToo } from "./same-picture.js";
   import { serializePlace } from "./place.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
@@ -29,10 +29,10 @@
   const lines = $derived(toKnow ? [hiddenStayText(toKnow.hidden, among), sectionsStayText(toKnow.hidden), emptyExhibitsText(toKnow.hidden)].filter((line) => line !== null) : []);
   const lost = $derived(toKnow ? [lostLinksText(toKnow.hidden), leftLinksText(toKnow.left ?? [])].filter((l) => l !== null) : []), same = $derived(toKnow?.same ?? []), alsoShown = $derived(sameShownText(same));
   const named = $derived(toKnow?.named ?? []), SHOWN = 3;
-  const two = $derived(toKnow?.twoVersions), unseen = $derived(toKnow?.unseen ?? []), gallery = $derived(emptyGalleryText(unseen)), away = $derived(among ? elsewhereText(toKnow?.elsewhere ?? []) : null);
+  const two = $derived(toKnow?.twoVersions), unseen = $derived(toKnow?.unseen ?? []), gallery = $derived(emptyGalleryText(unseen)), signed = $derived(namesText(toKnow?.names ?? [])), away = $derived(among ? elsewhereText(toKnow?.elsewhere ?? []) : null);
 </script>
 
-{#if lines.length > 0 || lost.length > 0 || two || gallery || away}
+{#if lines.length > 0 || lost.length > 0 || two || gallery || away || signed}
   <div class="know" role="status" data-to-know>
     {#if away}<p data-elsewhere>{away}</p>{/if}
     {#if gallery}<p>{gallery}{#if unseen.length === 1}{" "}<a class="text-link" href={serializePlace({ kind: "about", slug: unseen[0]!.slug })} onclick={onleave}>Open About</a>{/if}</p>{/if}
@@ -46,6 +46,7 @@
     {/each}
     {#if named.length > SHOWN}<p>{named.length - SHOWN} more {named.length - SHOWN === 1 ? "exhibit has" : "exhibits have"} the name of a hidden file.</p>{/if}
     {#each lost as { says, links } (says)}<details><summary>{says}</summary><ul>{#each links as link}<li>{link}</li>{/each}</ul></details>{/each}
+    {#if signed}<p data-names>{signed}</p>{/if}
     {#if toKnow?.hidden.items.length}{@render children?.()}{/if}
     {#if two}
       {@const slug = two.undecided?.slug}

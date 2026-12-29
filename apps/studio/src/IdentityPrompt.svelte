@@ -35,8 +35,8 @@
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Your display name" tabindex="-1"
     use:scrimmed={{ onClose: onskip }} onkeydown={trapFocus}>
-    <DialogHead title="What name should collaborators see?" onclose={onskip} />
-    <p class="lede">This library came with notes in it. A name shows which ones are yours. It goes on this note, and on the notes and edits you make from now on. Anyone who gets your work can see it, including on a published site. You can change it any time in Library details.</p>
+    <DialogHead title="What name do you want under your notes?" onclose={onskip} />
+    <p class="lede">This library came with notes in it. A name shows which ones are yours. It goes on this note, and on the notes and edits you make from now on. Colleagues and visitors see it there, also on a published site. If you skip this, your notes have no name. You can change it any time in Library details, but a note keeps the name that it has until you change that note.</p>
     <form onsubmit={(e) => { e.preventDefault(); save(); }}>
       <!-- svelte-ignore a11y_autofocus -->
       <input bind:value={name} placeholder="e.g. Ada Lovelace" autocomplete="off" autofocus />
