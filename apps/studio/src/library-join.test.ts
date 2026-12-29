@@ -4,7 +4,7 @@ import {
   type AnnotationLog, type ClientId, type LogicalId, type SectionLog, type WorkingExhibitMeta, type WorkingObjectMeta,
 } from "@render/core";
 import { readIncomingStructure } from "./structure-import.js";
-import { planJoin, type JoinSide, type Turns } from "./library-join.js";
+import { planJoin, type JoinSide } from "./library-join.js";
 
 const BASE = "https://archie.demo/", ada = asClientId("Ada"), bo = asClientId("Bo");
 const item = (id: string, more: object = {}): WorkingObjectMeta => ({ id, source: `/assets/${id}.jpg`, label: `Item ${id}`, width: 400, height: 300, ...more });
@@ -60,8 +60,9 @@ describe("which exhibit is which", () => {
   });
   it("an exhibit that the colleague made from moved items does not become the one that they came from", () => {
     const here = side([exhibit("a", [item("1"), item("2"), item("3")])]);
-    const plan = twiceIsOnce(here, asFile(side([exhibit("new", [item("2"), item("3"), item("4")]), exhibit("a", [item("1")])])));
+    const plan = twiceIsOnce(here, asFile(side([exhibit("new", [item("2"), item("3"), item("4")], { cover: "/assets/2.jpg" }), exhibit("a", [item("1")])])));
     expect(plan.joined.meta.exhibits.map((e) => [e.slug, e.objects.map((o) => o.id)])).toEqual([["a", ["1", "2", "3"]], ["new", ["4"]]]);
+    expect(plan.joined.meta.exhibits[1]!.cover).toBeUndefined();
   });
   it("one whose items are all here in others does not come, and is named; its story brings it", () => {
     const here = side([exhibit("a", [item("1"), item("2")])]), there = (more = {}) => asFile(side([exhibit("a", [item("1")]), exhibit("new", [item("2")], more)]));
@@ -181,34 +182,30 @@ describe("details, marks and pictures", () => {
     expect(plan.joined.meta.exhibits[0]!.unlisted).toBe(true);
     expect(plan.hidden.map((h) => h.item).sort()).toEqual(["1", "3"]);
   });
-  // A stand-in for the function of the turn: it says what it was asked.
-  const turns: Turns = {
-    of: (o) => (o as { quarters?: number }).quarters ?? 0,
-    target: (t, o, q) => (JSON.stringify(t).includes("svg") ? { value: t, unscalable: "a strange shape" } : { value: at("a", o.id, `turned ${q}, ${o.width}x${o.height}`) }),
-    fragment: (v, o, q) => ({ value: `${v} turned ${q}, ${o.width}x${o.height}` }),
-  };
+  const upright = { width: 300, height: 400 }; // the size of an item after one turn
   it("the colleague's notes and story follow a picture that one side turned", () => {
     const known = add([], "a", "1", "known"), theirs = add(known.log, "a", "1", "new", bo);
-    const here = side([exhibit("a", [item("1", { quarters: 1, width: 300, height: 400 })])], { a: known.log });
-    const there = asFile(side([exhibit("a", [item("1", { quarters: 2 })], { sections: [{ id: "s", title: "T", objectId: "1", start: "xywh=1,1,1,1" }] })], { a: theirs.log }));
-    const plan = twiceIsOnce(here, there, { turns });
-    expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([at("a", "1"), at("a", "1", "turned 3, 400x300")]);
-    expect(plan.joined.meta.exhibits[0]!.sections![0]!.start).toBe("xywh=1,1,1,1 turned 3, 400x300");
+    const here = side([exhibit("a", [item("1", { turned: 1, ...upright })])], { a: known.log });
+    const there = asFile(side([exhibit("a", [item("1", { turned: 2 })], { sections: [{ id: "s", title: "T", objectId: "1", start: "xywh=1,2,30,40" }] })], { a: theirs.log }));
+    const plan = twiceIsOnce(here, there);
+    // From two quarters to one is one back.
+    expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([at("a", "1"), at("a", "1", "2,369,40,30")]);
+    expect(plan.joined.meta.exhibits[0]!.sections![0]!.start).toBe("xywh=2,369,40,30");
     expect(plan.joined.meta.exhibits[0]!.objects[0]).toBe(here.meta.exhibits[0]!.objects[0]);
   });
   it("a turn is no change of a note: what only the colleague wrote meanwhile asks nothing", () => {
-    const n = add([], "a", "1", "one"), turnedHere = n.log.map((r) => ({ ...r, target: at("a", "1", "turned 1, 400x300") })); // in place, with the same rev
-    const plan = twiceIsOnce(side([exhibit("a", [item("1", { quarters: 1 })])], { a: turnedHere }), asFile(side([exhibit("a", [item("1")])], { a: edit(n.log, n.id, "one, Bo", bo) })), { turns });
-    expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([at("a", "1", "turned 1, 400x300"), at("a", "1", "turned 1, 400x300")]);
+    const n = add([], "a", "1", "one"), right = at("a", "1", "258,1,40,30"), turnedHere = n.log.map((r) => ({ ...r, target: right })); // in place, with the same rev
+    const plan = twiceIsOnce(side([exhibit("a", [item("1", { turned: 1, ...upright })])], { a: turnedHere }), asFile(side([exhibit("a", [item("1")])], { a: edit(n.log, n.id, "one, Bo", bo) })));
+    expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([right, right]);
     expect([said(plan.joined.logs.a), plan.review.notes]).toEqual([["one, Bo"], 0]);
   });
   it("a place that cannot be turned waits, and is named", () => {
     const n = appendNew([], { target: { ...at("a", "1"), selector: { type: "SvgSelector", value: "<svg/>" } }, body: text("odd"), lastEditor: bo });
-    const here = side([exhibit("a", [item("1", { quarters: 1 })])]);
-    const plan = join(here, asFile(side([exhibit("a", [item("1")])], { a: n.log })), { turns });
-    expect(plan).toMatchObject({ changes: false, waits: [{ title: "Item 1", item: "1", text: "odd", why: "a strange shape" }] });
+    const here = side([exhibit("a", [item("1", { turned: 1, ...upright })])]);
+    const plan = join(here, asFile(side([exhibit("a", [item("1")])], { a: n.log })));
+    expect(plan).toMatchObject({ changes: false, waits: [{ title: "Item 1", item: "1", text: "odd", why: "SVG selector carries no geometry" }] });
     // One that is here already does not move, so it does not wait.
-    expect(join({ ...here, logs: { a: n.log } }, asFile(side([exhibit("a", [item("1")])], { a: n.log })), { turns })).toMatchObject({ changes: false, waits: [] });
+    expect(join({ ...here, logs: { a: n.log } }, asFile(side([exhibit("a", [item("1")])], { a: n.log })))).toMatchObject({ changes: false, waits: [] });
   });
   it("an item that comes back has the notes as they are on the picture that comes", () => {
     const n = add([], "a", "1", "one"), turnedHere = n.log.map((r) => ({ ...r, target: at("a", "1", "9,9,9,9") }));

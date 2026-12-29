@@ -2,7 +2,7 @@
 // The rules are in docs/adr/0032-join-a-library.md; "here" is one's own library, "there" is the other one. Pure: it writes
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
-  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, readdressLog, readdressText, sectionKey, stripMarkdown,
+  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, sectionKey, stripMarkdown,
   type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RightsFields, type Section, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
@@ -16,16 +16,7 @@ export interface JoinSide {
   /** The history of the sections, by address. An exhibit without one has its sections in `meta` only. */
   sections: Readonly<Record<string, SectionLog>>;
 }
-type Item = WorkingObjectMeta & { hidden?: true };
 
-/** Turned pictures: one side can have turned an item, and the places of the other side's notes follow. */
-export interface Turns {
-  /** How many quarters to the right this item was turned, 0 to 3. */
-  of(item: WorkingObjectMeta): number;
-  /** The place after `quarters` more. `unscalable` says why it cannot be turned. */
-  target(target: W3CTarget, item: WorkingObjectMeta, quarters: number): { value: W3CTarget; unscalable?: string };
-  fragment(value: string, item: WorkingObjectMeta, quarters: number): { value: string; unscalable?: string };
-}
 export interface JoinOptions {
   /** What stands before the address in the place of a note. */
   base: string;
@@ -33,7 +24,6 @@ export interface JoinOptions {
   you: ClientId;
   /** Is nothing else stored at this address? */
   isFree?: (slug: string) => boolean;
-  turns?: Turns;
 }
 
 /** An item, or an exhibit when `item` is not given, or the library when both are not. */
@@ -63,7 +53,6 @@ export interface JoinPlan {
   waits: (Thing & { text: string; why: string })[];
 }
 
-const NO_TURNS: Turns = { of: () => 0, target: (value) => ({ value }), fragment: (value) => ({ value }) };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const blank = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 const latest = (versions: readonly { modifiedAt: string }[]) => versions.reduce((max, v) => (v.modifiedAt > max ? v.modifiedAt : max), "");
@@ -139,13 +128,13 @@ function relinked<T>(value: T, change: (md: string) => string): T {
 // --- the plan -----------------------------------------------------------------------------------------------------
 
 export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions): JoinPlan {
-  const { base, you, isFree = () => true, turns = NO_TURNS } = options;
+  const { base, you, isFree = () => true } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, deleted: 0, back: 0 },
     review: { notes: 0, sections: 0 }, sections: 0, filled: [], differs: [], hidden: [], waits: [],
   };
   const isPartner = partners(here, there);
-  const itemHere = new Map<string, { slug: string; item: Item }>(), itemThere = new Map<string, Item>();
+  const itemHere = new Map<string, { slug: string; item: WorkingObjectMeta }>(), itemThere = new Map<string, WorkingObjectMeta>();
   for (const e of here.meta.exhibits) if (!isBundledExample(e)) for (const o of e.objects) itemHere.set(o.id, { slug: e.slug, item: o });
 
   // Where each exhibit and each item of "there" goes. Rules 1 and 2.
@@ -188,7 +177,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
   const relink = <T>(value: T): T => (moves.length === 0 ? value : relinked(value, (md) => readdressText(md, moves, (id) => itemOfNote.get(id))));
   const quartersOf = (item: string | undefined): number => {
     const mine = item === undefined ? undefined : itemHere.get(item)?.item, other = item === undefined ? undefined : itemThere.get(item);
-    return mine && other ? (((turns.of(mine) - turns.of(other)) % 4) + 4) % 4 : 0;
+    return mine && other ? (((pictureTurns.of(mine) - pictureTurns.of(other)) % 4) + 4) % 4 : 0;
   };
 
   // The items, with their marks and their details. Rules 2, 8 and 10.
@@ -197,13 +186,13 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     if (differs.length > 0) plan.differs.push({ ...thing, fields: differs });
   };
   const exhibits = new Map(here.meta.exhibits.map((e) => [e.slug, e]));
-  const patched = new Map<string, Map<string, Item>>();
-  const newcomers = (t: WorkingExhibitMeta, to: string): Item[] => t.objects.filter((o) => !itemHere.has(o.id)).map((o) => {
+  const patched = new Map<string, Map<string, WorkingObjectMeta>>();
+  const newcomers = (t: WorkingExhibitMeta, to: string): WorkingObjectMeta[] => t.objects.filter((o) => !itemHere.has(o.id)).map((o) => {
     plan.media.push({ item: o.id, from: t.slug, to });
-    if ((o as Item).hidden) plan.hidden.push({ title: o.label, exhibit: to, item: o.id });
+    if (o.hidden) plan.hidden.push({ title: o.label, exhibit: to, item: o.id });
     return relink(o);
   });
-  for (const t of theirs) for (const o of t.objects as Item[]) {
+  for (const t of theirs) for (const o of t.objects) {
     const at = itemHere.get(o.id);
     if (!at) continue;
     const thing = { title: at.item.label || o.label, exhibit: at.slug, item: o.id }, details = joinDetails(at.item, relink(o));
@@ -228,8 +217,9 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
     exhibits.set(partner.slug, e);
   }
   for (const { from, to } of come) {
-    const { seedVersion: _, ...rest } = from, linked = relink(rest);
-    exhibits.set(to, { ...linked, slug: to, id: `ex-${to}`, objects: newcomers(from, to) });
+    const { seedVersion: _, ...rest } = from, linked = relink(rest), objects = newcomers(from, to);
+    if (objects.length < from.objects.length) delete linked.cover; // it can be the picture of an item that is in another exhibit here
+    exhibits.set(to, { ...linked, slug: to, id: `ex-${to}`, objects });
   }
   const library = joinDetails(here.meta, relink({ title: there.meta.title, summary: there.meta.summary, rights: there.meta.rights, requiredStatement: there.meta.requiredStatement, metadata: there.meta.metadata } as Details));
   tell({ title: here.meta.title ?? "" }, library);
@@ -267,7 +257,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
       let why: string | undefined, versions = incoming.map((v) => {
         const item = placeOf(v.target, base), quarters = known.has(v.rev) ? 0 : quartersOf(item);
         if (quarters === 0) return v;
-        const turned = turns.target(v.target, itemThere.get(item!)!, quarters);
+        const turned = pictureTurns.target(v.target, itemThere.get(item!)!, quarters);
         if (turned.unscalable === undefined) return { ...v, target: turned.value };
         if (headsIn(incoming).includes(v) && !v.deleted) why = turned.unscalable; // an old version is only read
         return v;
@@ -328,7 +318,7 @@ export function planJoin(here: JoinSide, there: JoinSide, options: JoinOptions):
       const versions = incoming.filter((v) => v.logicalId === key).map((v, _, all): SectionRecord => {
         const quarters = known.has(v.rev) || !v.start ? 0 : quartersOf(v.objectId);
         if (quarters === 0) return v;
-        const turned = turns.fragment(v.start!, itemThere.get(v.objectId)!, quarters);
+        const turned = pictureTurns.fragment(v.start!, itemThere.get(v.objectId)!, quarters);
         if (turned.unscalable !== undefined && headsIn(all).includes(v)) why = turned.unscalable;
         return { ...v, start: turned.value };
       });
