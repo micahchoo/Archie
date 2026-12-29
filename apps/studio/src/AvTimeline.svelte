@@ -37,17 +37,20 @@
     waveform?: Snippet;
   } = $props();
 
+  // A finger hits a bar of 24 px (WCAG 2.5.8), and 44 px, the size of our other buttons, would lie over the next bar and
+  // over Play. So with a finger every bar keeps that size, and many rows scroll in the height that they have.
+  const finger = matchMedia("(pointer: coarse)").matches;
   const LABEL_FITS = 96; // px: below this a label is only its first letters
   const ROWS_HEIGHT = 104; // px: with many overlaps the rows get lower, the recording does not
   let width = $state(0);
 
   const at = (t: number) => Math.max(0, Math.min(100, (t / duration) * 100));
-  const narrowest = $derived(notes.some((n) => n.pin) ? NUMBERED_BAR : PLAIN_BAR);
+  const narrowest = $derived(Math.max(finger ? 24 : 0, notes.some((n) => n.pin) ? NUMBERED_BAR : PLAIN_BAR));
   const px = (n: TimedNote) => ((Math.min(n.end, duration) - n.start) / duration) * width;
   const place = (r: { start: number; end: number }) => `left:${at(r.start)}%;width:${at(r.end) - at(r.start)}%`;
   const rows = $derived(noteRows(notes, width ? (narrowest * duration) / width : 0, duration || undefined));
   const rowCount = $derived(Math.max(1, ...rows.map((r) => r + 1)));
-  const rowHeight = $derived(Math.min(26, ROWS_HEIGHT / rowCount));
+  const rowHeight = $derived(finger ? 26 : Math.min(26, ROWS_HEIGHT / rowCount));
   const times = $derived(scaleTimes(duration, width / 72));
   const selectedNote = $derived(notes.find((n) => n.id === selected));
 
@@ -79,7 +82,7 @@
         <span class="tick" style:left={`${at(t)}%`}>{#if (1 - t / duration) * width > 40}{formatClock(t)}{/if}</span>
       {/each}
     </div>
-    <div role="group" aria-label="Notes timeline">
+    <div role="group" aria-label="Notes timeline" class="all-rows" style:max-height={`${ROWS_HEIGHT}px`}>
       <div class="rows" role="presentation" style:height={`${rowCount * rowHeight}px`} onclick={seekAt}>
       {#if duration}
         {#each notes as n, i (n.id)}
@@ -113,6 +116,7 @@
   .axis { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .scale { flex: none; position: relative; height: 1.375rem; cursor: pointer; }
   .tick { position: absolute; top: 0; bottom: 0; padding-left: var(--space-1); border-left: 1px solid var(--border-canvas-emphasis); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; line-height: 1.375rem; color: var(--ink-canvas-secondary); }
+  .all-rows { overflow: hidden auto; }
   .rows { position: relative; cursor: pointer; }
   .bar { position: absolute; z-index: 1; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1; color: var(--ink-canvas-primary); background: color-mix(in srgb, var(--note) 28%, var(--surface-canvas-raised)); border: 1px solid var(--note); border-radius: var(--radius); cursor: pointer; }
   .bar b { display: inline-block; min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }

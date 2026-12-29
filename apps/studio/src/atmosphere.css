@@ -326,7 +326,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-canvas
 
 /* A finger needs 44 px (WCAG 2.5.5). A link inside a sentence, and what lies on a picture, keep their size. */
 @media (pointer: coarse) {
-  :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .archie-outline-handle, .clear) { min-height: 44px; }
+  :is(button, [role="button"], [role="tab"], select, summary):not(.text-link, .marker-pin, .marker-dot, .archie-outline-handle, .clear, .bar) { min-height: 44px; }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) { min-height: 44px; }
   .head { --head-row: 44px; }
   /* No names of keys where there is no keyboard, and no line that is about keys. The list of shortcuts keeps them: only "?" opens it here. */
