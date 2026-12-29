@@ -83,3 +83,17 @@ export function summarizeLicenses(list: readonly RightsFields[]): RightsSpread {
 export function summarizeCredits(list: readonly RightsFields[]): RightsSpread {
   return spreadOf(list.map((r) => r.requiredStatement?.value));
 }
+
+// The items of the exhibits that get new rights. They have their own, and visitors do not see those of the exhibit there.
+const hasLicense = (r: RightsFields) => !!r.rights?.trim();
+const hasCredit = (r: RightsFields) => !!r.requiredStatement?.value.trim();
+export const countWithout = (items: readonly RightsFields[]) => ({ license: items.filter((r) => !hasLicense(r)).length, credit: items.filter((r) => !hasCredit(r)).length });
+
+/** What of `patch` an item gets when only empty places are filled. Null: nothing. Its own license or credit is never changed. */
+export function patchWhereNone(item: RightsFields, patch: RightsFieldsPatch): RightsFieldsPatch | null {
+  const fill: RightsFieldsPatch = {
+    ...(patch.rights && !hasLicense(item) ? { rights: patch.rights } : {}),
+    ...(patch.requiredStatement && !hasCredit(item) ? { requiredStatement: patch.requiredStatement } : {}),
+  };
+  return Object.keys(fill).length > 0 ? fill : null;
+}

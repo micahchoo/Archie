@@ -8,6 +8,8 @@ import {
   bulkRightsFormDirty,
   summarizeLicenses,
   summarizeCredits,
+  countWithout,
+  patchWhereNone,
   type BulkRightsForm,
 } from "./bulk-rights.js";
 
@@ -45,6 +47,16 @@ describe("bulk-rights", () => {
     expect(bulkRightsFormDirty(EMPTY_BULK_RIGHTS_FORM)).toBe(false);
     expect(bulkRightsFormDirty(form({ changeLicense: true }))).toBe(true);
     expect(bulkRightsFormDirty(form({ changeCredit: true }))).toBe(true);
+  });
+
+  it("an item gets only what it has none of, and a clear never reaches one", () => {
+    const credit = { label: "Attribution", value: "Brandt" }, own = { label: "Source", value: "Own" };
+    const both = { rights: "http://cc/by", requiredStatement: credit };
+    expect([{}, { rights: "http://own" }, { requiredStatement: own }, { rights: "http://own", requiredStatement: own }, { requiredStatement: { label: "Source", value: " " } }].map((r) => patchWhereNone(r, both)))
+      .toEqual([both, { requiredStatement: credit }, { rights: "http://cc/by" }, null, both]);
+    expect(patchWhereNone({}, { rights: undefined, requiredStatement: undefined })).toBeNull();
+    expect(patchWhereNone({ rights: "http://own" }, { rights: undefined })).toBeNull();
+    expect(countWithout([{}, { rights: "http://own" }, { requiredStatement: own }])).toEqual({ license: 2, credit: 2 });
   });
 
   // The full chain, so the ""-sentinel ↔ present-undefined ↔ key-dropped links can't break one side at a

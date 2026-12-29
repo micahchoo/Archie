@@ -18,7 +18,7 @@
   import type { ExhibitMeta } from "./store.js";
   import { type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
   import { lazyComponent } from "./lazy.svelte.js";
-  import type { RightsFieldsPatch } from "./bulk-rights.js";
+  import { patchWhereNone, type RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
   import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
@@ -182,12 +182,13 @@
     ontitle: (v: string) => void;
     onsummary: (v: string) => void;
     /** Bulk rights edit (Phase 2, §9): apply ONE license/credit patch to the selected exhibits at once.
-     *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
-    onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => boolean | void;
+     *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. `items`: items of
+     *  these exhibits that change in the same act, by itemKey, and what the line with the Undo says. */
+    onbulkrights: (slugs: string[], patch: RightsFieldsPatch, items?: { patches: DetailsPatches; said: string }) => boolean | void;
     /** Change items of many exhibits in one act with one Undo (library-items.ts). By itemKey; `said` is the line with the Undo. */
     /** Ask where these items go. */
     onmoveitems?: ((items: ItemPlace[]) => void) | undefined;
-    onlibrarydetails?: ((patches: DetailsPatches, said: string) => boolean | void) | undefined;
+    onlibrarydetails?: ((patches: DetailsPatches, said?: string) => boolean | void) | undefined;
     /** Exhibits that an import made. App has it, because it can come from the page before this one (stopped-imports.ts). */
     imported?: Imported | null;
     /** Every exhibit's notes, by the exhibit's id (not its slug). It reads them all from the disk: ask when they are needed, not at the start. */
@@ -461,9 +462,13 @@
   // (all-agree / mixed / none) and the apply never blanks an untouched field. Transient screen state, like
   // the selection itself. Selection PERSISTS after an apply (the user may run more bulk actions).
   let bulkRightsOpen = $state(false);
-  const selectedRights = $derived(exhibits.filter((e) => selection.has(e.slug)).map(rightsOf));
-  function applyBulkRights(patch: RightsFieldsPatch) {
-    return onbulkrights([...selection], patch);
+  const selectedExhibits = $derived(exhibits.filter((e) => selection.has(e.slug)));
+  function applyBulkRights(patch: RightsFieldsPatch, alsoItems: boolean) {
+    if (choosing) return onlibrarydetails?.(new Map([...chosen.selection].map((key) => [key, patch])));
+    if (!alsoItems) return onbulkrights([...selection], patch);
+    const patches = new Map(selectedExhibits.flatMap((e) => e.objects.flatMap((o) => { const fill = patchWhereNone(o, patch); return fill ? [[itemKey(e.slug, o.id), fill] as const] : []; })));
+    const words = ["rights" in patch ? "license" : "", "requiredStatement" in patch ? "credit" : ""].filter(Boolean).join(" and ");
+    return onbulkrights([...selection], patch, { patches, said: `Changed the ${words} of ${selectedCount} ${selectedCount === 1 ? "exhibit" : "exhibits"}, and of ${patches.size} of ${selectedCount === 1 ? "its" : "their"} items that had none.` });
   }
 
   function applyCardSelect(slug: string, mods: ClickMods) {
@@ -760,6 +765,7 @@
   {:else if choosing}
     <SelectionBar label="Item selection" count={chosen.selection.size} hidden={chosenHidden} all={itemKeys.length} allChosen={itemKeys.every((key) => chosen.selection.has(key))} onall={() => (chosen = selectAcross(chosen, itemKeys))} onclear={clearChosen}>
       <button type="button" onclick={() => (tagsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Add tags…</button>
+      <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Rights…</button>
       {#if onmoveitems}<button type="button" onclick={() => onmoveitems(ownImages.filter((im) => chosen.selection.has(itemKey(im.exhibitSlug, im.objectId))).map((im) => ({ slug: im.exhibitSlug, objectId: im.objectId })))} disabled={readOnly} title={readOnlyWhy}>Move to another exhibit…</button>{/if}
     </SelectionBar>
   {/if}
@@ -776,8 +782,9 @@
        (the modality helper closes/returns focus; onbulkrights → App does the one write and offers its Undo). -->
   {#if bulkRightsOpen && BulkRightsDialogLazy.current}
     <BulkRightsDialogLazy.current
-      selected={selectedRights}
-      noun="exhibit"
+      selected={(choosing ? ownExhibits.flatMap((e) => e.objects.filter((o) => chosen.selection.has(itemKey(e.slug, o.id)))) : selectedExhibits).map(rightsOf)}
+      noun={choosing ? "item" : "exhibit"}
+      items={choosing ? [] : selectedExhibits.flatMap((e) => e.objects)}
       onapply={applyBulkRights}
       onclose={() => (bulkRightsOpen = false)}
     />

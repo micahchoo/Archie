@@ -103,7 +103,7 @@
   import { HIDE_TOO, hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden } from "./hidden-items.js";
   import { exhibitNames } from "./exhibit-names.js";
   import type { ShownToo } from "./same-picture.js";
-  import { itemKey, libraryItemDetails } from "./library-items.js";
+  import { itemKey, libraryItemDetails, together } from "./library-items.js";
   import { createDetailsEdits, type DetailsOf, type DetailsPatch } from "./details-edits.js";
   // Seed / default-exhibit data lives in seed-data.ts (the DOMINO cut): DEFAULT_EXHIBITS, the per-slug
   // session factories (seededFor), and the shared region/time selector constructors + BASE.
@@ -2750,7 +2750,12 @@
     librarySummary={lib.meta.summary}
     ontitle={(title) => editLibrary({ title })}
     onsummary={(summary) => editLibrary({ summary })}
-    onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(lib.meta.exhibits.filter((e) => slugs.includes(e.slug)).map((e) => [e.id, patch])))}
+    onbulkrights={(slugs, patch, items) => {
+      const patches = new Map(lib.meta.exhibits.filter((e) => slugs.includes(e.slug)).map((e) => [e.id, patch]));
+      if (!items) return details.many(exhibitDetails(), patches);
+      const act = together([exhibitDetails(), patches], [allItems, items.patches]);
+      return details.many(act.of, act.patches, items.said);
+    }}
     onmoveitems={(items) => (movingItems = items)}
     onlibrarydetails={(patches, said) => details.many(allItems, patches, said)}
     ondelete={(slugs) => (deletingSlugs = slugs)}
