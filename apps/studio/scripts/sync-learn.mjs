@@ -1,4 +1,4 @@
-// Sync the onboarding tutorial decks into the Studio app's served assets.
+// Sync the tutorial into the Studio app's served assets.
 // Canonical source stays docs/learn (the documentation spine); this copies it to
 // apps/studio/public/learn so Vite serves it at <base>/learn/ for the in-app Help → Tutorial.
 // Runs before `dev` and `build` (see package.json) so the embedded tutorial never goes stale.
@@ -18,4 +18,5 @@ if (!existsSync(src)) {
 rmSync(dest, { recursive: true, force: true });
 mkdirSync(dest, { recursive: true });
 cpSync(src, dest, { recursive: true });
+cpSync(resolve(repo, "packages", "render-core", "src", "tokens.css"), resolve(dest, "assets", "tokens.css")); // Archie's own colours and letters
 console.log(`[sync-learn] copied ${src} -> ${dest}`);

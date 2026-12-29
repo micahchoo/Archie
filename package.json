@@ -16,6 +16,7 @@
     "capabilities:check": "node scripts/check-tauri-capabilities.mjs",
     "sync-dist": "node scripts/sync-dist.mjs",
     "sync-dist:check": "node scripts/sync-dist.mjs --check",
+    "guide:pictures": "node scripts/guide-pictures.mjs",
     "a11y:check": "node scripts/a11y-check.mjs --check",
     "a11y:baseline": "node scripts/a11y-check.mjs --update"
   },
