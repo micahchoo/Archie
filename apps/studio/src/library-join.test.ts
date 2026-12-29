@@ -3,6 +3,7 @@ import {
   appendDelete, appendDeleteSection, appendEdit, appendNew, appendEditSection, appendNewSection, asClientId, asExhibitId, headsByLogicalId, libraryToWorking, loadLibrary, MemoryFilesystem, projectHeads, publishLibrary, readdressLog, sectionKey, workingToLibrary, writeStructure,
   type AnnotationLog, type ClientId, type LogicalId, type SectionLog, type WorkingExhibitMeta, type WorkingObjectMeta,
 } from "@render/core";
+import { copyOfExample } from "./keep-copy.js";
 import { readIncomingStructure } from "./structure-import.js";
 import { planJoin, type JoinSide } from "./library-join.js";
 import { headsNow, workingStructure } from "./structure-reconcile.js";
@@ -162,6 +163,45 @@ describe("notes", () => {
     const taken = twiceIsOnce({ ...here, meta: { ...here.meta, exhibits: [{ ...here.meta.exhibits[0]!, readings: [{ id: "r", name: "Hoax" }] }, here.meta.exhibits[1]!] } }, there);
     const [hoax, cipher] = taken.joined.meta.exhibits[0]!.readings!;
     expect([hoax!.name, cipher!.name, cipher!.id === "r", taken.joined.logs.a![0]!.reading === cipher!.id]).toEqual(["Hoax", "Cipher", false, true]);
+  });
+});
+
+describe("an example that both people kept", () => {
+  // "Keep a copy" gives each note a new id, so no id says that the two are one.
+  const EX = "ex-guide.o1", example = exhibit("guide", [item(EX), item("ex-guide.o2")], { seedVersion: 1, sections: [{ id: "s", title: "One", objectId: EX, prose: "" }] });
+  const shown = (() => {
+    const a = add([], "guide", EX, "Red ink"), b = add(a.log, "guide", EX, `As [there](archie:guide/#/a/${a.id})`), c = add(b.log, "guide", "ex-guide.o2", "Red ink");
+    return { log: c.log, first: a.id };
+  })();
+  const kept = (by: ClientId, taken: string[] = []) => {
+    const { exhibit: copy, notes } = copyOfExample({ ...example, sections: [{ ...example.sections![0]!, prose: `See [it](archie:guide/#/a/${shown.first})` }] }, shown.log, (slug) => taken.includes(slug));
+    const ids: LogicalId[] = [], log = notes.reduce((l, n) => { const r = appendNew(l, { ...n, lastEditor: by }); ids.push(r.record.logicalId); return r.log; }, [] as AnnotationLog);
+    return { lib: (more = log) => side([copy], { [copy.slug]: more }), log, ids, slug: copy.slug };
+  };
+  const mine = kept(ada), theirs = kept(bo, ["guide-copy"]);
+  const notesOf = (plan: ReturnType<typeof join>) => said(plan.joined.logs["guide-copy"]).map((t) => t.replace(/\(.*/, ""));
+
+  it("has each note once, and there is nothing to add", () => {
+    expect(theirs.slug).toBe("guide-copy-2");
+    expect(join(mine.lib(), asFile(theirs.lib()))).toMatchObject({ changes: false, notes: { came: 0 }, review: { notes: 0, sections: 0 } });
+  });
+  it("what only one of them changed, wrote or deleted counts, on either side", () => {
+    const [one, two, three] = theirs.ids as [LogicalId, LogicalId, LogicalId];
+    const work = add(remove(edit(theirs.log, one, "Red ink, faded", bo), three, bo), theirs.slug, EX, `New, see [that](archie:${theirs.slug}/#/a/${two})`, bo).log;
+    const plan = twiceIsOnce(mine.lib(), asFile(theirs.lib(work)));
+    expect(notesOf(plan)).toEqual(["As [there]", "New, see [that]", "Red ink, faded"]);
+    expect(plan).toMatchObject({ notes: { came: 1, changed: 1 }, review: { notes: 0 }, gone: [{ note: "Red ink" }] });
+    expect(said(plan.joined.logs["guide-copy"])[1]).toContain(`archie:guide-copy/#/a/${mine.ids[1]}`); // the link leads to the note as it is here
+    const back = twiceIsOnce(theirs.lib(work), asFile(mine.lib()));
+    expect(back.changes).toBe(false);
+  });
+  it("two changes of one note wait for Review", () => {
+    const plan = twiceIsOnce(mine.lib(edit(mine.log, mine.ids[0]!, "Ada's", ada)), asFile(theirs.lib(edit(theirs.log, theirs.ids[0]!, "Bo's", bo))));
+    expect(plan).toMatchObject({ notes: { came: 0 }, review: { notes: 1, sections: 0 } });
+  });
+  it("the same words on an item of one's own are two notes", () => {
+    const a = add([], "a", "01KX0000000000000000000001", "?"), b = add([], "a", "01KX0000000000000000000001", "?", bo), of = (log: AnnotationLog) => side([exhibit("a", [item("01KX0000000000000000000001")])], { a: log });
+    expect(join(of(a.log), asFile(of(b.log))).notes.came).toBe(1);
   });
 });
 

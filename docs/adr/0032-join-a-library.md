@@ -38,6 +38,10 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
    wrote it, when, and its place in the log: `rev`, `version`, `parent`, `mergeParents`, `logicalId`. So the words, the tags,
    the place, the reading, the section and the emphasis all count, letter for letter. The order of the keys in the file
    does not count, and `pixel:` before a box does not either: a public copy leaves it out. Two deletions are the same. A field that a later Archie adds counts too.
+   Two people can also keep a copy of the same example, and "Keep a copy" gives each note a new id. So a note on an item of
+   an example is the same note when a version there has the same words at the same place as a version here. It gets the id
+   that it has here, and joins as a section without a shared version does (rule 7). On an item of one's own this does not
+   count: there, two people can each write "?".
 5. **An item keeps its notes.** To remove an item also deletes its notes. So when only one side has the item, a note that
    lived on it there and is deleted after the join comes back, as a new version with its old text, author and date
    (`restoreRecord`). Without this rule the item stays and its notes go, and nobody is asked. The text is the last one
