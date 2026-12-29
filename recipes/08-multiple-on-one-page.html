@@ -3,10 +3,11 @@
   Recipe 08 — Two embeds on one page
 
   Load the runtime once, then add an element for each library or target.
+  With loading="lazy", a viewer opens its library when the visitor comes near it.
   The current element owns its library and navigation state per instance.
   Iframes are an alternative for hosts that permit frames but remove custom elements or scripts.
   Replace the sample source URLs, exhibit slugs, and iframe wrapper URLs before reuse.
-  This example uses the pinned v1.4 CDN bundle.
+  This example uses the pinned v1.5 CDN bundle.
   See EMBED.md for the reference and README.md for the current local build.
 -->
 <html lang="en">
@@ -25,7 +26,7 @@
   <!-- Runtime loaded ONCE for the whole page. -->
   <script
     type="module"
-    src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.4/dist/archie-viewer.js"
+    src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.5/dist/archie-viewer.js"
     crossorigin="anonymous"></script>
 </head>
 
@@ -42,13 +43,15 @@
       <h2>Voynich</h2>
       <archie-viewer
         src="https://micahchoo.github.io/Archie/viewer/published/"
-        target="#/voynich"></archie-viewer>
+        target="#/voynich"
+        loading="lazy"></archie-viewer>
     </section>
     <section>
       <h2>Language Atlas</h2>
       <archie-viewer
         src="https://micahchoo.github.io/Archie/viewer/published/"
-        target="#/language-atlas"></archie-viewer>
+        target="#/language-atlas"
+        loading="lazy"></archie-viewer>
     </section>
   </div>
 

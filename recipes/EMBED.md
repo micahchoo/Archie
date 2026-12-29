@@ -4,8 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the last release, `v1.4` (2026-12-28), which the CDN examples name.
-[From v1.3 to v1.4](#from-v13-to-v14) lists what differs.
+This reference describes the last release, `v1.5` (2026-12-28), which the CDN examples name.
+[From v1.4 to v1.5](#from-v14-to-v15) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -15,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.4/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.5/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -34,22 +34,22 @@ To have it in one file, choose **Export…** in Studio, then the `.archie.zip` f
 It holds the same as the website, but no reader: the code on your page brings one. Upload it, and set `src` to its address.
 
 A working copy is also a `.archie.zip`, but do not upload it. It holds the items that you hide from visitors, the earlier wording of notes, and deleted notes.
-A viewer later than `v1.4` does not show hidden items, but anyone who downloads the file has all of it.
+A viewer from `v1.5` on does not show hidden items, but anyone who downloads the file has all of it.
 Original photos, from before Archie turned them upright, are in neither copy for visitors.
 
-The script URL pins the `v1.4` git tag, so your page keeps that version until you change the URL.
+The script URL pins the `v1.5` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-iKecsdT6H3Ocyrko8bY01okkelLQt2DX+ZcqXgA6tBT8/8ufEZWHLx8XvbDu/cu5"
+integrity="sha384-tZnV/xpk3EK+VUiObKYOd0l53nMll7mk8ZNv74NQClA+wNKDlVnAA1Jjz7VvagkX"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the `v1.4` git tag.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.5` git tag.
 On 2026-12-28 every file in `dist/` came from the CDN with the bytes of that tag.
 The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash, so a build of your own needs another one.
@@ -72,7 +72,7 @@ The [element](../packages/reader/src/element/archie-viewer.svelte.ts) has seven 
 | `show-unlisted` | Includes unlisted exhibits in the gallery. Without it, direct targets can still open those exhibits. |
 | `iiif-content` | Accepts an encoded IIIF Content State as an alternative to `target`. |
 | `whole-page` | For a page that holds only the viewer. The page's address, its title and the browser's Back follow the visitor. |
-| `loading` | `lazy` opens the library when the visitor comes near the viewer. Without it, the library opens with the page. From the release after `v1.4`. |
+| `loading` | `lazy` opens the library when the visitor comes near the viewer. Without it, the library opens with the page. From `v1.5` on. |
 
 `offline`, `show-unlisted` and `whole-page` are boolean attributes.
 Their presence enables them, including values such as `offline="false"`.
@@ -244,6 +244,19 @@ Same-origin reads do not require CORS permission.
 
 Configure the host page's Content Security Policy to permit the runtime and the resources your library needs.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
+
+## From v1.4 to v1.5
+
+A page that names `v1.4` stays as it is. When you change the URL to `v1.5`, the attributes, target routes, methods and height messages work as before.
+These things differ:
+
+- `loading="lazy"` is new: the viewer opens its library when the visitor comes near. See [Attributes](#attributes).
+- An item that its author hides from visitors is not shown, also when the library file still has it.
+- The search of a library also reads its stories, readings and the details of its exhibits. A search for "Lodz" finds "Łódź".
+- A link to a moment in a recording opens at that moment.
+- Buttons for closer and farther are beside the zoom.
+- A part of a library that was lost on the way is asked for once more.
+- A zip file that has entries for its folders opens without a false warning.
 
 ## From v1.3 to v1.4
 

@@ -15,9 +15,9 @@
 
   const CANONICAL_VIEWER = `${archieConfig.canonicalOrigin}${archieConfig.viewerPath}`;
   const CANONICAL_HOST = new URL(CANONICAL_VIEWER).host;
-  // @v1.4 is what every recipe pins. A release that is not on the CDN yet must not be named here: the copied
+  // @v1.5 is what every recipe pins. A release that is not on the CDN yet must not be named here: the copied
   // snippet would load nothing.
-  const CDN_RUNTIME = "https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.4/dist/archie-viewer.js";
+  const CDN_RUNTIME = "https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.5/dist/archie-viewer.js";
   let zipUrl = $state("");
   const link = $derived(viewerShareLink(CANONICAL_VIEWER, zipUrl));
   // The closing script tag is split, so that it does not end this block. The text is that of recipes/README.md §1.
