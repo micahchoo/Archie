@@ -6,6 +6,7 @@ import {
   workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading,
 } from "@render/core";
 import { MEDIA_DIRS, copyFiles, eachOf, placeOf } from "./asset-store.js";
+import type { Removal } from "./binding.js";
 import { moveImportFreshness } from "./import-freshness.js";
 import { openLibraryId } from "./open-library.js";
 import { libraryIsStored, parkLibrary } from "./parked-library.js";
@@ -15,7 +16,7 @@ import { putBack } from "./removal.js";
 import { assertLibraryStays, residentProjectAtRoot, residentProjectDir } from "./resident-store.js";
 import { FOLDER_QUEUE, assertMayPersist, holdSaves } from "./save-queue.svelte.js";
 import { openExhibitAnnotationsDir, readLibraryText, removeWhenFree, saveLibraryMeta, storedAddresses, type ExhibitMeta, type LibraryMeta, type ObjectMeta, type PendingNote } from "./store.js";
-import { MOVING_FILE, readMoving, type Moving } from "./stopped-move.js";
+import { MOVING_FILE, readMoving, type EndedMove, type Moving } from "./stopped-move.js";
 import { TYPING_FILE, TYPING_QUEUE } from "./typing-draft.svelte.js";
 
 /** Texts that already had a link to the new place, and that this move changed too. By the place of the text. Without them
@@ -45,11 +46,9 @@ export interface OpenLibrary {
   author: () => ClientId;
 }
 
-export interface Moved {
+export interface Moved extends EndedMove {
   /** For `moveBack`. */
   back: Back;
-  /** The exhibits in which something changed: a linked folder has to write them again. */
-  changed: string[];
 }
 
 const isWhole = (m: Move): boolean => m.from.objectId === undefined;
@@ -375,7 +374,10 @@ async function make(moves: readonly Move[], library: OpenLibrary, back: Back | n
     }
     const todo = await plan(project, moves, library.now(), back), found: Mixed = {}, relink = relinkerOf(todo, found);
     const wayBack = backOf(library.now(), todo, found);
-    const both = (changed: string[]) => [...new Set([...earlier?.changed ?? [], ...changed])];
+    const both = (end: EndedMove): Moved => ({
+      back: wayBack, changed: [...new Set([...earlier?.changed ?? [], ...end.changed])],
+      filled: [...earlier?.filled ?? [], ...end.filled], left: [...earlier?.left ?? [], ...end.left],
+    });
     const { copies, pages, readAs, before, ...record } = todo;
     try {
       await writeText(project, MOVING_FILE, JSON.stringify(record));
@@ -393,22 +395,22 @@ async function make(moves: readonly Move[], library: OpenLibrary, back: Back | n
       const end = await settle(project, relink).catch((again: unknown) => { console.error("[store] a move could not be taken back; the next start does it", again); return null; });
       if (!end?.arrived) throw (e as Error | null)?.name === "QuotaExceededError" ? new NoRoomError(e) : e;
       library.show(moved(library.now(), todo, relink), false);
-      return { back: wayBack, changed: both(end.changed) };
+      return both(end);
     }
     try {
-      return { back: wayBack, changed: both((await settle(project, relink))!.changed) };
+      return both((await settle(project, relink))!);
     } catch (e) {
       console.error("[store] a move is stored, but not all links follow yet; the next start does it", e);
-      return { back: wayBack, changed: library.now().exhibits.map((x) => x.slug) };
+      return both({ ...placesOf(todo), changed: library.now().exhibits.map((x) => x.slug) });
     }
   });
 }
 
 /** `finishMoves` of stopped-move.ts. */
-export async function endMove(project: FsDirectory): Promise<string[] | null> {
+export async function endMove(project: FsDirectory): Promise<EndedMove | null> {
   const end = await settle(project), meta = await listed(project);
   if (meta) followParkedNotes(meta.exhibits);
-  return end?.arrived ? end.changed : null;
+  return end?.arrived ? end : null;
 }
 
 async function listed(project: FsDirectory): Promise<LibraryMeta | null> {
@@ -418,8 +420,21 @@ async function listed(project: FsDirectory): Promise<LibraryMeta | null> {
   } catch (e) { if (e instanceof SyntaxError) return null; throw e; }
 }
 
+/** For a linked folder. It has each file of an item under the same name as the store. */
+function placesOf({ moves, gone }: Moving): Pick<EndedMove, "filled" | "left"> {
+  const left: Removal[] = moves.map(({ from }) => (from.objectId === undefined ? { slug: from.slug } : { slug: from.slug, objId: from.objectId }));
+  const [assets, , originals] = MEDIA_DIRS;
+  for (const { from } of moves.filter((m) => !isWhole(m)).filter((m, i, all) => all.findIndex((o) => o.from.slug === m.from.slug) === i)) {
+    for (const path of gone) for (const [dir, field] of [[assets, "assetName"], [originals, "originalName"]] as const) {
+      const at = `exhibits/${from.slug}/${dir}`;
+      if (within(path, at)) left.push({ slug: from.slug, objId: from.objectId!, [field]: path.slice(at.length + 1) });
+    }
+  }
+  return { filled: [...new Set(moves.map((m) => m.to.slug))], left };
+}
+
 /** Bring a move that began to one of its two ends. Each step can be made again. */
-async function settle(project: FsDirectory, relinker?: Relink): Promise<{ arrived: boolean; changed: string[] } | null> {
+async function settle(project: FsDirectory, relinker?: Relink): Promise<EndedMove & { arrived: boolean } | null> {
   const moving = await readMoving(project);
   if (moving === null) return null;
   if (moving === "torn") { await removePaths(project, [MOVING_FILE]); return null; }
@@ -452,7 +467,7 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<{ arrive
     await changePending(project, (map) => waiting(map, moves, "from", (text) => text));
   }
   await removePaths(project, [MOVING_FILE]);
-  return { arrived, changed: [...changed] };
+  return { arrived, changed: [...changed], ...(arrived ? placesOf(moving) : { filled: [], left: [] }) };
 }
 
 type Waiting = Record<string, PendingNote[]>;

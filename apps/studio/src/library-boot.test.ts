@@ -15,10 +15,12 @@ const OLD: LibraryMeta = { exhibits: [exhibit("example", 1, "o1"), exhibit("mine
 
 let opfs: ReturnType<typeof stubOpfs>;
 let shown: LibraryMeta | undefined;
+const moved = vi.fn();
 const boot = () => bootLibrary({
   defaults: [EXAMPLE],
   install: (meta) => { shown = meta; },
   persist: async () => { await saveLibraryMeta(shown ?? { exhibits: [EXAMPLE] }); },
+  moved,
 });
 
 beforeEach(() => { opfs = stubOpfs(); stubLocalStorage(); shown = undefined; });
@@ -115,4 +117,20 @@ it("a read-only tab shows the same owners and stores nothing", async () => {
   expect(await boot()).toBeNull();
   expect(opfs.dump()).toBe(before);
   expect(shown!.exhibits.map((e) => [e.slug, e.seedVersion])).toEqual([["example", 2], ["retired", undefined]]);
+});
+
+it("a move that an earlier page did not end is ended before the library is read, and told for the linked folder", async () => {
+  const mine = { ...exhibit("mine", null, "ex-mine.o1"), slug: "post" };
+  opfs.put(LIBRARY, JSON.stringify({ exhibits: [mine] }));
+  opfs.put("archie-demo-project/id-scheme.json", '{"idScheme":2}');
+  opfs.put("archie-demo-project/exhibits/mine/assets/m.png", "old");
+  opfs.put("archie-demo-project/exhibits/post/assets/m.png", "old");
+  opfs.put("archie-demo-project/moving.json", JSON.stringify({
+    moves: [{ from: { slug: "mine" }, to: { slug: "post" } }], arrives: [{ slug: "post", exhibit: "ex-mine" }],
+    made: ["exhibits/post/assets/m.png"], gone: ["exhibits/mine/assets/m.png"], notes: {}, items: {}, readings: {}, unread: {}, order: {}, covers: {}, mixed: {},
+  }));
+  expect(await boot()).toBeNull();
+  expect(moved).toHaveBeenCalledWith(expect.objectContaining({ left: [{ slug: "mine" }], filled: ["post"] }));
+  expect(opfs.dump()).not.toContain("moving.json");
+  expect([opfs.text("archie-demo-project/exhibits/mine/assets/m.png"), opfs.text("archie-demo-project/exhibits/post/assets/m.png")]).toEqual([undefined, "old"]);
 });
