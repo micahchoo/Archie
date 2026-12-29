@@ -12,7 +12,7 @@ import { TauriFilesystem, writeAllToHandle } from "@render/core";
 import { isTauri } from "@render/core/is-tauri";
 import { defaultLibraryRoot, openRawHandle, tauriFsBridge } from "@render/core/desktop";
 import { readNativeFolderFiles, type NativeFolderResult } from "./folder-native.js";
-import type { StreamingZipTarget } from "./binding.js"; // type-only — erased, no runtime cycle
+import type { StreamingZipTarget } from "./zip-save.js"; // type-only — erased, no runtime cycle
 
 export { isTauri, defaultLibraryRoot, tauriFsBridge };
 

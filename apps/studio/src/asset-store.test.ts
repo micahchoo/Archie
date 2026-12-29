@@ -1,4 +1,4 @@
-// Direct coverage for asset-store.ts (Archie-cf93 extraction from store.ts). Deliberately does NOT
+// Direct coverage for asset-store.ts and media-files.ts (Archie-cf93 extraction from store.ts). Deliberately does NOT
 // duplicate asset-read-failure.test.ts, which already owns the absent-vs-failed / AssetReadFailedError
 // branches for readThumbBytes/readThumbUrl. This file covers what that one doesn't: the write+read
 // round trips (peaks, master, original) and the two pure helpers (assetSize, isAsset/ASSET_PREFIX).
@@ -8,12 +8,14 @@
 // real save* functions rather than pre-seeding files.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
-  ASSET_PREFIX, isAsset,
+  ASSET_PREFIX, isAsset, readAssetUrl, readThumbUrl,
+} from "./asset-store.js";
+import {
   saveAssetFile, saveOriginalFile, saveThumbFile,
   readAssetBlob, readOriginalBlob,
   readPeaks, savePeaks, type PeakCache,
-  assetSize, readAssetUrl, readThumbUrl,
-} from "./asset-store.js";
+  assetSize,
+} from "./media-files.js";
 import { PROJECT } from "./opfs-project.js";
 
 type FileEntry = { blob: Blob; failWith?: DOMException };

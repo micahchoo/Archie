@@ -40,7 +40,7 @@
 // the whole walk. Callers fold `skipped` into the same "N couldn't be added" surfacing every other
 // batch-import path in Studio uses.
 
-import { isHiddenPath, isImportableMedia } from "./folder-import.js";
+import { isHiddenPath, isImportableMedia } from "./picked-file.js";
 import { withRelativePath } from "./webkit-relative-path.js";
 
 /** The slice of TauriFsBridge this walker needs — narrowed so unit tests need no Tauri runtime. */
