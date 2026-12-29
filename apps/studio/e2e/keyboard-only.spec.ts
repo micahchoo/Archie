@@ -389,3 +389,23 @@ test("after Undo of a hide the focus is at the item, also where the column of it
   await page.keyboard.press("Tab");
   expect((await focused(page)).name).toBe("button Turn left");
 });
+
+test("the keys of one character can be turned off, and stay off", async ({ page }) => {
+  await openLocalArticle(page);
+  const box = page.getByRole("button", { name: "Box", exact: true });
+  await expect(box).toBeVisible();
+  await page.keyboard.press("?");
+  await tabTo(page, page.getByRole("dialog", { name: "Keyboard shortcuts" }).getByRole("checkbox", { name: /one character/ }));
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Escape");
+  const nothing = async () => {
+    for (const key of ["b", "]", "?"]) { await page.waitForTimeout(800); await page.keyboard.press(key); } // a pause, or it is a word
+    await expect(box).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("article");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await nothing();
+  await page.reload();
+  await expect(box).toBeVisible();
+  await nothing();
+});

@@ -34,6 +34,7 @@ const OVERVIEW_DENSITY_KEY = "archie.overviewDensity.v1";
 const GALLERY_VIEW_KEY = "archie.libraryGalleryView.v1";
 const LIBRARY_SORT_KEY = "archie.librarySort.v1";
 const EXAMPLES_HIDDEN_KEY = "archie.examplesHidden.v1";
+const CHARACTER_KEYS_OFF_KEY = "archie.characterKeysOff.v1";
 // The width of the editor's panel (Archie-c7ef) is "how the author likes the editor to look": last-set wins, never
 // part of a place. It has the width of the CSS clamp() until it is dragged (null).
 // "dock" retired as a chrome term (Archie-d48e): the right panel is the INSPECTOR now. The width pref is
@@ -50,6 +51,7 @@ const overviewDensityPref = persistedString<OverviewDensity>(OVERVIEW_DENSITY_KE
 const galleryViewPref = persistedString<GalleryView>(GALLERY_VIEW_KEY, ["wall"], "exhibits");
 const librarySortPref = persistedString<LibrarySort>(LIBRARY_SORT_KEY, ["library", "name", "items"], "recent");
 const examplesHiddenPref = persistedFlag(EXAMPLES_HIDDEN_KEY);
+const characterKeysOffPref = persistedFlag(CHARACTER_KEYS_OFF_KEY);
 
 /** The Items grid's metrics for a density: `minCol` is the least width of a tile, `intrinsic` the estimate of its height
  *  that content-visibility reserves off the screen. They go together: the picture's height follows its width, and a
@@ -64,12 +66,13 @@ function loadInspectorWidth(): number | null {
   return v ? (Number(v) || null) : null;
 }
 
-const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity; galleryView: GalleryView; librarySort: LibrarySort; examplesHidden: boolean; inspectorWidth: number | null }>({
+const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity; galleryView: GalleryView; librarySort: LibrarySort; examplesHidden: boolean; characterKeysOff: boolean; inspectorWidth: number | null }>({
   overviewMode: overviewModePref.get(),
   overviewDensity: overviewDensityPref.get(),
   galleryView: galleryViewPref.get(),
   librarySort: librarySortPref.get(),
   examplesHidden: examplesHiddenPref.get(),
+  characterKeysOff: characterKeysOffPref.get(),
   inspectorWidth: loadInspectorWidth(),
 });
 
@@ -108,6 +111,13 @@ export const viewPrefs = {
     examplesHiddenPref.set(v);
   },
 
+  /** B, O, [, ], I, N and ? do nothing: speech input can send such keys without a wish to (WCAG 2.2, 2.1.4). */
+  get characterKeysOff(): boolean { return s.characterKeysOff; },
+  setCharacterKeysOff(v: boolean) {
+    s.characterKeysOff = v;
+    characterKeysOffPref.set(v);
+  },
+
   get inspectorWidth(): number | null { return s.inspectorWidth; },
   setInspectorWidth(v: number | null) {
     s.inspectorWidth = v;
@@ -130,5 +140,6 @@ export function reloadViewPrefsForTests(): void {
   s.galleryView = galleryViewPref.get();
   s.librarySort = librarySortPref.get();
   s.examplesHidden = examplesHiddenPref.get();
+  s.characterKeysOff = characterKeysOffPref.get();
   s.inspectorWidth = loadInspectorWidth();
 }
