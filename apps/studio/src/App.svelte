@@ -12,6 +12,7 @@
   // tested @render/core AnnotationSession: draw on the canvas → create note → edit body/tags/
   // layers in the WADM form → publish to .archie.zip. Logic lives in core; this is the thin shell.
   import { flushSync, onMount, tick, untrack } from "svelte";
+  import { forgetLostLibrary, lostLibrary, noteLibrary, type LostLibrary } from "./had-library.js";
   import { lazyComponent, lazyPart } from "./lazy.svelte.js";
   import { missingPart, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
@@ -534,6 +535,14 @@
   const StartupFailureLazy = lazyComponent(() => import("./StartupFailure.svelte"));
   // Some private windows have no storage at all. Archie works there, in memory, and keeps nothing.
   let storesHere = $state(true);
+  let lost = $state.raw(null as LostLibrary | null); // the store that had it is empty now
+  const LostLibraryLazy = lazyComponent(() => import("./LostLibrary.svelte"));
+  $effect(() => {
+    if (!started || !writerLock.canWrite) return;
+    const hasOwn = exportableExhibits.length > 0;
+    noteLibrary(hasOwn);
+    if (hasOwn) lost = null;
+  });
   const NothingKeptLazy = lazyComponent(() => import("./NothingKept.svelte"));
   /** The page may be closing: park what is not stored. A closing page does not take the focus from a field, so
    *  ask for its text first. */
@@ -584,6 +593,7 @@
       writerLock.release(); // no session, and no role: nothing writes over a store that could not be read
       return;
     }
+    if (writerLock.canWrite) lost = lostLibrary();
     // Restore recents + the active-binding DESCRIPTOR so the chip shows continuity ("bound to X");
     // the folder handle's permission re-grants lazily on the next write (binding store boot).
     bnd.boot();
@@ -2663,6 +2673,9 @@
   <div class="no-canvas">{part.failed ? "This part of Archie didn't load. Reload to try again." : "Loading…"}</div>
 {/snippet}
 {#if vs.view === "library"}
+  {#if lost && LostLibraryLazy.current}
+    <LostLibraryLazy.current {lost} onopenfile={openLibraryFile} onopenfolder={bnd.canFolder ? openLibraryFolder : undefined} ondismiss={() => { lost = null; forgetLostLibrary(); }} />
+  {/if}
   {#if collabNote}
     <!-- ⑧ collaboration summary (draft copy — human-gated): amber=transient, the playground
          banner's tone family at library scale. -->
