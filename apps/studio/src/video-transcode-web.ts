@@ -94,7 +94,7 @@ export async function probeBrowserVideoCaps(): Promise<VideoCapabilities> {
     return NO_BROWSER_VIDEO_CAPS;
   }
   try {
-    const { canEncodeVideo, canEncodeAudio } = await import("mediabunny");
+    const { canEncodeVideo, canEncodeAudio } = await import("./video-muxer.js");
     const videoOpts = (t: VideoTargetParams) => ({
       width: Math.round((t.maxHeight * 16) / 9),
       height: t.maxHeight,
@@ -156,7 +156,7 @@ export async function transcodeVideoInBrowser(src: Blob, opts: BrowserTranscodeO
     throw new VideoTranscodeError("encoder-missing", unavailableReason(NO_BROWSER_VIDEO_CAPS));
   }
 
-  const mb = await import("mediabunny"); // lazy: a library with no video never downloads the muxer
+  const mb = await import("./video-muxer.js"); // lazy: a library with no video never downloads the muxer
   const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(src) });
   const output = new mb.Output({
     // `fastStart: 'in-memory'` is the browser spelling of the sidecar's `-movflags +faststart`: the
