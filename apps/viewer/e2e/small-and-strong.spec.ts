@@ -1,6 +1,6 @@
 // The reader on a phone, at a high zoom and in strong contrast: each control is there, and what is chosen can be seen.
 import { expect, test } from "@playwright/test";
-import { goOffline } from "./offline.js";
+import { goOffline, openPainted } from "./offline.js";
 
 test("in strong contrast the chosen view of the front page has a line that the other one has not", async ({ page }) => {
   await goOffline(page);
@@ -13,4 +13,23 @@ test("in strong contrast the chosen view of the front page has a line that the o
   await views.nth(1).press("Enter");
   expect(await lines()).toEqual([false, true]);
 });
+
+for (const width of [320, 390, 700])
+  test(`a picture can be made larger and smaller with a button at a width of ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await goOffline(page);
+    await openPainted(page, "screenshots/o/o4");
+    const [nearer, back] = [page.getByRole("button", { name: "Zoom in" }), page.getByRole("button", { name: "Zoom out" })];
+    await expect(back).toHaveAttribute("aria-disabled", "true");
+    await nearer.press("Enter");
+    await expect(back).toHaveAttribute("aria-disabled", "false");
+    await back.press("Enter");
+    await expect(back).toHaveAttribute("aria-disabled", "true");
+    // The bar holds all of its controls: nothing is outside the screen or over another.
+    const boxes = await page.locator(".topbar :is(a, button):visible").evaluateAll((all) => all.map((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+    for (const [i, a] of boxes.entries()) {
+      expect(a.l >= 0 && a.r <= width).toBe(true);
+      for (const b of boxes.slice(i + 1)) expect(a.r <= b.l + 0.5 || b.r <= a.l + 0.5 || a.b <= b.t + 0.5 || b.b <= a.t + 0.5).toBe(true);
+    }
+  });
 

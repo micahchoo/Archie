@@ -455,7 +455,7 @@
           </nav>
         {/if}
         <div class="tools">
-          {#if bar.zoom !== null && !reader.narrow}<ScaleCue {...bar.zoom} />{/if}
+          {#if bar.zoom !== null}<ScaleCue {...bar.zoom} />{/if}
           {#if bar.hiddenPanel}
             {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
@@ -589,7 +589,7 @@
   .tools { flex: none; display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
 
   @container reader (max-height: 480px) { .topbar { min-height: 36px; } }
-  /* A phone (`narrow` in reader.svelte.ts): one step up, and the pages in a row of their own. An open item leaves
+  /* A phone (768 px is universalviewer's break between its phone and desktop layouts, ADR-0019): one step up, and the pages in a row of their own. An open item leaves
      that row to the picture: its way up leads to the pages. */
   @container reader (max-width: 767.98px) {
     .topbar { flex-wrap: wrap; column-gap: var(--space-4); }

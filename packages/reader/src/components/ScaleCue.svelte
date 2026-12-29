@@ -7,19 +7,25 @@
 
   let { ratio, onin, onout }: { ratio: number; onin: () => void; onout: () => void } = $props();
   // `aria-disabled`, not `disabled`: the button that a press has just turned off keeps the keyboard's place (CanvasStepper).
+  const cueId = $props.id();
   const words = $derived(`Zoom ${formatZoomRatio(ratio)}`);
   let told = $state("");
+  let rest: string | undefined; // how a picture opens is no news
   $effect(() => {
-    const now = words, wait = setTimeout(() => { told = now; }, 500);
+    const now = words, wait = setTimeout(() => {
+      if (rest !== undefined && rest !== now) told = now;
+      rest = now;
+    }, 500);
     return () => clearTimeout(wait);
   });
   const whole = $derived(ratio < 1.05);
 </script>
 
+<!-- The number describes both buttons, for who comes to them with the keyboard. -->
 <div class="scale">
-  <button type="button" aria-label="Zoom out" title="Zoom out" aria-disabled={whole} onclick={() => { if (!whole) onout(); }}><Icon of={icon.minus} /></button>
-  <span class="scale-cue">{words}</span>
-  <button type="button" aria-label="Zoom in" title="Zoom in" onclick={onin}><Icon of={icon.plus} /></button>
+  <button type="button" aria-label="Zoom out" aria-describedby={cueId} title="Zoom out" aria-disabled={whole} onclick={() => { if (!whole) onout(); }}><Icon of={icon.minus} /></button>
+  <span class="scale-cue" id={cueId} aria-hidden="true">{words}</span>
+  <button type="button" aria-label="Zoom in" aria-describedby={cueId} title="Zoom in" onclick={onin}><Icon of={icon.plus} /></button>
   <p class="told" role="status">{told}</p>
 </div>
 
@@ -31,4 +37,6 @@
   button:hover:not([aria-disabled="true"]) { color: var(--accent-2); }
   button[aria-disabled="true"] { opacity: 0.32; cursor: default; }
   button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  /* On a phone, and at 200 % zoom, the bar has no room for the number. The two ways stay: one finger cannot pinch (WCAG 2.5.1). */
+  @container reader (max-width: 767.98px) { .scale-cue { display: none; } .scale button { min-width: 40px; min-height: 32px; } }
 </style>

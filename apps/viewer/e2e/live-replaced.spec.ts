@@ -77,7 +77,7 @@ test("an open exhibit opens again at the same image when another library takes i
   await expect(page.getByText("Another library was opened in Studio")).toBeVisible();
   await expect(page.getByText("New image 1").first()).toBeVisible();
   await page.getByRole("button", { name: "Next item: New image 2" }).click();
-  await expect(page.getByText("Item 2 of 3")).toBeVisible();
+  await expect(page.getByText("Item 2 of 3", { exact: true })).toBeVisible();
   await expect.poll(() => canvasInk(page), { message: "the next image is painted" }).toBeGreaterThan(10);
 });
 
