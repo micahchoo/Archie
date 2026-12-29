@@ -42,6 +42,7 @@ import { missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
 // (via the Blob↔file bridge in video-sidecar-bridge.ts), mediabunny/WebCodecs in Chromium. Both are
 // cheap to import — `mediabunny` and every `@tauri-apps/*` sit behind `await import`, so a library
 // with no video never downloads either heavy path.
+import { ask } from "./ask.js";
 import { isTauri } from "./tauri-fs.js";
 import { probeVideoEncoders, videoTierTell, type VideoInventory } from "./video-transcode.js";
 import { transcodeVideoViaTempFile } from "./video-sidecar-bridge.js";
@@ -424,7 +425,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (rest + originals < SRC_MAX_BYTES || rest >= SRC_MAX_BYTES) return true;
     const gb = ((rest + originals) / SRC_MAX_BYTES).toFixed(1);
     const folder = deps.canFolder() ? " To save them too, cancel and save to a folder." : "";
-    return window.confirm(`With your original photos, this file is about ${gb} GB. Archie can't open a file over 1 GB.\n\nSave it without the original photos? They stay in this browser.${folder}`) ? false : null;
+    return await ask(`With your original photos, this file is about ${gb} GB. Archie can't open a file over 1 GB.\n\nSave it without the original photos? They stay ${isTauri() ? "in the library on this computer" : "in this browser"}.${folder}`) ? false : null;
   }
   /** Write a file that Archie may not open again? The size is that of the media, so near the limit nobody knows. */
   async function largeFileOk(slugs: string[] | undefined, originals: boolean): Promise<boolean> {
@@ -434,7 +435,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       ? "This file is close to 1 GB. Archie can't open a file over 1 GB, so it may not open this one again."
       : `This file is about ${share.toFixed(1)} GB. Archie can't open a file over 1 GB.`;
     const [better, where] = deps.canFolder() ? ["save to a folder", ""] : ["save fewer exhibits in one file", " in Chrome or Edge"];
-    return window.confirm(`${size} It is better to cancel and ${better}.\n\nSave this file anyway? If Archie can't open it later, unzip it and open the folder${where}.`);
+    return ask(`${size} It is better to cancel and ${better}.\n\nSave this file anyway? If Archie can't open it later, unzip it and open the folder${where}.`);
   }
   /** True = ok to build the in-memory zip. Over the threshold, confirm + steer (folder / link-by-URL). */
   async function zipSizeOk(slugs?: string[], originals = false): Promise<boolean> {
@@ -444,7 +445,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const steer = deps.canFolder()
       ? "On this browser, “Save to disk” → choose a folder writes straight to disk without holding the whole library in memory — better for a library this size."
       : "Tip: link large media by URL (paste a source URL in “+ Add media”) so your library links the file instead of copying it in.";
-    return window.confirm(`This library is about ${mb} MB, which may be slow to build and download.\n\n${steer}\n\nBuild the zip anyway?`);
+    return ask(`This library is about ${mb} MB, which may be slow to build and download.\n\n${steer}\n\nBuild the zip anyway?`);
   }
   /** Walk the built tree for pre-push findings and fold in the rights-coverage report. One place, so
    *  every destination that projects a site gets the same gate. */
