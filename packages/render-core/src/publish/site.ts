@@ -53,7 +53,7 @@ import { ASSET_PREFIX, THUMB_PREFIX } from "./asset-prefix.js";
 import { logFromPages, presentLog } from "./present-log.js";
 import { thumbFileName } from "./thumb-name.js";
 import { publicNames, STORED_NAMES, type PublicNames } from "./public-names.js";
-import { mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
+import { inLine, mapLimit, PUBLISH_CONCURRENCY } from "../concurrency.js";
 import { HashingFilesystem, type FixityRecord } from "../fs/hashing.js";
 import { OwnFiles, asDiskCompares } from "./own-files.js";
 import { OWN_LIST_FILE } from "./own-list-names.js";
@@ -510,6 +510,14 @@ async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBu
   return page;
 }
 
+/** Large pictures that are read, cut and written as tiles at one time, in the whole publish. Each holds its file, its pixels
+ *  (108 MB for 6000 x 4500) and its tiles, so all at once took 13 GB for 165 photos in the desktop app. Three keep the
+ *  computer as busy as that did: the next one is cut while the tiles of two are written. With one or two it waits. */
+const CUTS_AT_ONCE = 3;
+/** Media files that are copied at one time, and tiles of one picture that are written at one time. The desktop app has each
+ *  file whole in memory. With 6, a library of 300 small pictures took longer than without a limit; with 12 it did not. */
+const FILES_AT_ONCE = 12;
+
 /** Write a DZI tile pyramid into `{slug}/{name}/` through the fs seam. Tile keys are `{level}/{col}_{row}.{ext}`;
  *  each level subdirectory is created once and reused (the pyramid is hundreds–thousands of tiles).
  *  False: a person's file is at the path of one, so none is written. A picture with a hole is worse than one without
@@ -519,17 +527,19 @@ async function writeTilePyramid(own: OwnFiles, exDir: FsDirectory, slug: string,
   await own.willWrite(`${slug}/${name}`, tiles);
   const filesDir = await exDir.getDirectory(name, { create: true });
   const levelDirs = new Map<string, FsDirectory>();
-  for (const [path, blob] of tiles) {
-    const slash = path.indexOf("/");
-    const level = path.slice(0, slash); // "{level}"
-    const fileName = path.slice(slash + 1); // "{col}_{row}.{ext}"
-    let dir = levelDirs.get(level);
-    if (!dir) {
-      dir = await filesDir.getDirectory(level, { create: true });
-      levelDirs.set(level, dir);
-    }
-    await writeFile(dir, fileName, blob);
+  for (const path of tiles.keys()) {
+    const level = path.slice(0, path.indexOf("/"));
+    if (!levelDirs.has(level)) levelDirs.set(level, await filesDir.getDirectory(level, { create: true }));
   }
+  const write = ([path, blob]: [string, Blob]) => {
+    const slash = path.indexOf("/");
+    return writeFile(levelDirs.get(path.slice(0, slash))!, path.slice(slash + 1), blob);
+  };
+  // Several at one time, because only a few pictures are in work, and one tile after the other is slow for each of them.
+  // The last one stays the last: `keepsTiles` looks at that one only.
+  const all = [...tiles], last = all.pop();
+  await mapLimit(all, FILES_AT_ONCE, write);
+  if (last) await write(last);
   return true;
 }
 
@@ -884,6 +894,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // images.json) and the archie.json COMMIT MARKER below — the marker-LAST ordering contract (Issue 25b) is
   // preserved exactly, now "strictly after ALL exhibits" rather than "after the last serial exhibit".
   const writtenAgain: Library["exhibits"] = []; // as the site has them now
+  // Over all exhibits together. A picture that waits for its cut keeps its place among the files, so files do not run ahead.
+  const fileInLine = inLine(FILES_AT_ONCE), cutInLine = inLine(CUTS_AT_ONCE);
   await mapLimit(library.exhibits, PUBLISH_CONCURRENCY, async (exhibit) => {
     if (inc && !inc.exhibits.has(exhibit.slug)) return; // incremental: only dirty exhibits are (re)written
     const exDir = await root.getDirectory(exhibit.slug, { create: true });
@@ -951,8 +963,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       const wantThumbs = !!opts.getThumbnail && exhibit.objects.some(hasThumb);
       const thumbDir = wantThumbs ? await exDir.getDirectory("assets-thumb", { create: true }) : null;
       const objects = await Promise.all(
-        exhibit.objects.map(async (o) => {
-          if (!o.source.startsWith(ASSET_PREFIX)) return o;
+        exhibit.objects.map((o) => (!o.source.startsWith(ASSET_PREFIX) ? o : fileInLine(async () => {
           const wanted = o.source.slice(ASSET_PREFIX.length);
           const got = await opts.getAsset!(exhibit.slug, wanted, o);
           if (!got) {
@@ -984,11 +995,13 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
             // By item and by path: another item can have had this path, and this item another picture.
             const had = before?.tileSource;
             const stays = had?.kind === "dzi" && had.filesPath.endsWith(at) && await own.keepsTiles(`${exhibit.slug}/assets/${shown}`, at, had, object);
-            const sliced = stays ? null : await opts.tileObject(exhibit.slug, name, bytes, object);
+            const cut = stays ? null : await cutInLine(async () => {
+              const sliced = await opts.tileObject!(exhibit.slug, name, bytes, object);
+              return sliced && sliced.tiles.size > 0 && await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles) ? sliced.descriptor : null;
+            });
             if (stays) next.tileSource = { ...had, filesPath: `${baseUrl}${at}` };
-            else if (sliced && sliced.tiles.size > 0 && await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles)) {
-              next.tileSource = { ...sliced.descriptor, filesPath: `${baseUrl}${exhibit.slug}/${filesDirName}` };
-            } else {
+            else if (cut) next.tileSource = { ...cut, filesPath: `${baseUrl}${at}` };
+            else {
               // A preserved pyramid that cannot be carried would name the OLD origin in the new tree —
               // drop it rather than ship the dead ref (the same no-pyramid degraded path as a fresh
               // slice that returned nothing). Also when the tiles could not be written.
@@ -1008,7 +1021,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
             }
           }
           return next;
-        }),
+        }))),
       );
       manifestExhibit = { ...exhibit, objects };
     }
@@ -1019,14 +1032,13 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     // and stamps tileSource. The remote `source` stays as a fallback if the local tiles ever 404.
     if (runAssets && opts.tileRemote && manifestExhibit.objects.some(isRemoteTileable)) {
       const objects = await Promise.all(
-        manifestExhibit.objects.map(async (o) => {
-          if (!isRemoteTileable(o)) return o;
+        manifestExhibit.objects.map((o) => (!isRemoteTileable(o) ? o : cutInLine(async () => {
           const sliced = await opts.tileRemote!(exhibit.slug, o);
           if (!sliced || sliced.tiles.size === 0) return o;
           const filesDirName = `${o.id}_files`;
           if (!await writeTilePyramid(own, exDir, exhibit.slug, filesDirName, sliced.tiles)) return o;
           return { ...o, tileSource: { ...sliced.descriptor, filesPath: `${baseUrl}${exhibit.slug}/${filesDirName}` } };
-        }),
+        }))),
       );
       manifestExhibit = { ...manifestExhibit, objects };
     }

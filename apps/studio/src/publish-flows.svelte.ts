@@ -7,7 +7,7 @@
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
   MemoryFilesystem, ZipFilesystem, addressOf, publishLibrary, forDisk, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
-  preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
+  bytesFrom, preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
   type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type ClientId, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   partOfLibrary, type LeftLink, type PartOfLibrary, resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
@@ -317,6 +317,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // For the same reason, never decide from the stored width/height.
   const isAv = (name: string, o: AObject): boolean => o.mediaType === "sound" || o.mediaType === "video"
     || [assetMime(name, o.format), assetMime(name)].every((mime) => /^(audio|video)\//.test(mime));
+  /** In nearly every photo the size stands in this first part, so a small one is not read whole. */
+  const HEADER_BYTES = 64 * 1024;
   // `onFailed` reports a read or decode that threw, which the null result alone cannot tell from "small".
   const tileObject = async (name: string, bytes: ArrayBuffer | Blob, o: AObject, onFailed: () => void) => {
     if (isAv(name, o)) return null;
@@ -324,15 +326,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     let blob: Blob;
     let mime = "image/jpeg";
     try {
+      const src = bytes instanceof Blob ? bytes : new Blob([bytes]);
+      // Most images are too small to tile, and the header says so without a decode. It may only say "small":
+      // an unknown or larger size is decoded, and the tiles are cut at the decoded size.
+      const isSmall = (start: ArrayBuffer): boolean => { const edge = headerEdge(start); return edge !== null && edge <= TILE_MIN_EDGE; };
+      if (isSmall((await bytesFrom(src, 0, HEADER_BYTES)).buffer as ArrayBuffer)) return null;
       // The bytes are copied into a Blob, because a desktop file has none inside it (`wholeFile` in lazy-file.ts). A tile candidate is decoded whole below anyway (materialize-once,
       // seam.ts). A read/decode failure degrades to null (untiled) — never a failed publish, since the
       // master already shipped via getAsset (site.ts writes it before calling this).
-      const src = bytes instanceof Blob ? bytes : new Blob([bytes]);
       const held = await src.arrayBuffer();
-      // Most images are too small to tile, and the header says so without a decode. It may only say "small":
-      // an unknown or larger size is decoded, and the tiles are cut at the decoded size.
-      const edge = headerEdge(held);
-      if (edge !== null && edge <= TILE_MIN_EDGE) return null;
+      if (isSmall(held)) return null; // a long colour profile or EXIF can stand before the size
       blob = new Blob([held], src.type ? { type: src.type } : {});
       if (blob.type) mime = blob.type;
       bmp = await createImageBitmap(blob);
@@ -734,16 +737,23 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const objectKey = (slug: string, id: string) => `${slug}/${id}`; // an object id is only unique within its exhibit
     const authored = new Map(lib.exhibits.flatMap((e) => e.objects.map((o) => [objectKey(e.slug, o.id), o] as const)));
     const readMaster = read(readAssetBlob, true), readThumb = read(readThumbBytes, false);
-    const reading = new Map<string, Promise<Blob | null>>(); // two objects of one file get one answer
+    // Two objects of one file get one answer. It is kept until the last of them has asked, because only a few files are
+    // copied at one time. An answer that nobody else asks for is not kept: it can be a whole photo in memory.
+    const reading = new Map<string, { job: Promise<Blob | null>; toAsk: number }>(), uses = new Map<string, number>();
+    for (const e of proj.library.exhibits) for (const o of e.objects) {
+      const file = `${e.slug}/${o.source.slice(ASSET_PREFIX.length)}`;
+      if (o.source.startsWith(ASSET_PREFIX)) uses.set(file, (uses.get(file) ?? 0) + 1);
+    }
     /** The file as the tier made it. One that could not be converted is given as the object the author has:
      *  stored name, type and size. So its notes stay where they were drawn. */
     const getAsset: NonNullable<PublishOptions["getAsset"]> = async (slug, published, { id }) => {
       const later = onlyShown ? await fileLater(readAssetBlob, false, slug, published) : null;
       if (later) { itemDone(); return later; }
       const file = `${slug}/${published}`;
-      let job = reading.get(file);
-      if (!job) reading.set(file, job = readMaster(slug, published).finally(() => reading.delete(file)));
-      const bytes = await job;
+      let answer = reading.get(file);
+      if (!answer) reading.set(file, answer = { job: readMaster(slug, published), toAsk: uses.get(file) ?? 1 });
+      if (--answer.toAsk <= 0) reading.delete(file);
+      const bytes = await answer.job;
       itemDone();
       const stored = proj.stored.get(slug)?.get(published) ?? published;
       if (bytes && playsNowhere(unconverted.has(`${slug}/${stored}`) ? stored : published)) {

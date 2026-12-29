@@ -42,10 +42,10 @@ export function poolSizeFor(width: number, height: number, cores = navigator.har
  * ONE image slices at a time, process-wide.
  *
  * `POOL_BYTE_BUDGET` bounds the workers of a SINGLE call, which is the only thing the isolated bench
- * exercised — and it is not the shape the caller has. `publishLibrary` fans out `mapLimit(exhibits, 6)`
- * over an UNCAPPED `Promise.all` across each exhibit's objects, so a 10x7 library reaches ~42
- * simultaneous `tileObject` calls. Per-call pools then meant ~42 x 8 = 336 workers each decoding its
- * own copy of the source (~76 MB for a 5000x3800 source) — ~25 GB asked for at once.
+ * exercised — and it is not the shape the caller had. `publishLibrary` asked for every picture at once,
+ * so a 10x7 library reached ~42 simultaneous `tileObject` calls. Per-call pools then meant ~42 x 8 = 336
+ * workers each decoding its own copy of the source (~76 MB for a 5000x3800 source) — ~25 GB asked for at
+ * once. It now asks for `CUTS_AT_ONCE` pictures (site.ts), so no more than those hold their file while they wait here.
  *
  * Measured end-to-end (scripts/perf/publishbench.ts, 70 objects, OPFS): every pool died with "The
  * source image could not be decoded" / "Readback of the source image has failed" and `sliceToDziAuto`

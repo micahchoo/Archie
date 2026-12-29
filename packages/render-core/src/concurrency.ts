@@ -7,8 +7,8 @@
 /** The publish/read fan-out width. Chosen in the ~6–8 band: enough to hide per-exhibit await latency
  *  across a 100-exhibit library, low enough to cap concurrent fs handles. NOTE the effective ceiling is
  *  MULTIPLIED where pools nest: publish/site.ts runs the inner history/readings `mapLimit` (6) INSIDE the
- *  outer per-exhibit pool (6) → ≈36 concurrent fs ops, ON TOP of the pre-existing uncapped per-object
- *  `Promise.all` inside each exhibit. Bumping this constant scales that product, not a single lane. */
+ *  outer per-exhibit pool (6) → ≈36 concurrent fs ops. Bumping this constant scales that product, not a
+ *  single lane. Media files, and the cuts of large pictures, stand in one line each for all exhibits (`inLine`). */
 export const PUBLISH_CONCURRENCY = 6;
 
 /**
@@ -47,4 +47,30 @@ export async function mapLimit<T, R>(
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return out;
+}
+
+/**
+ * A line for jobs that come from different places, where `mapLimit` cannot count them together: at most `limit` run at
+ * one time, in the order in which they came. After one has failed, no job that still waits starts: each of them fails
+ * with the same error. So nothing can wait for ever, and a write that failed does not go on behind the caller.
+ */
+export function inLine(limit: number): <T>(job: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  let failure: { error: unknown } | undefined;
+  const waiting: (() => void)[] = [];
+  return async (job) => {
+    if (running >= limit) await new Promise<void>((go) => waiting.push(go));
+    else running++;
+    try {
+      if (failure) throw failure.error;
+      return await job();
+    } catch (error) {
+      failure ??= { error };
+      throw error;
+    } finally {
+      const next = waiting.shift();
+      if (next) next(); // it takes this place, so the count stays
+      else running--;
+    }
+  };
 }
