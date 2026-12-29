@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readingLook } from "./reading-look.js";
-import { BASE_MARKER } from "./marker-contrast.js";
+import { BASE_MARKER } from "./marker-style.js";
 import { PIN_PATH } from "./marker-style.js";
 
 const readings = ["a", "b", "c", "d", "e"].map((id) => ({ id, colour: `#${id}${id}${id}` }));

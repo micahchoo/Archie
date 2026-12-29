@@ -2,6 +2,7 @@
 // Each Object becomes a Canvas with a painting AnnotationPage (the image/AV) plus a reference
 // to the Archie heads AnnotationPage where the notes for that canvas load.
 
+import { objIdFromCanvasId } from "./canvas-id.js";
 import type { AObject, Exhibit, MediaType, Section } from "../model/model.js";
 import type { CarryDisposition } from "../model/carry.js";
 import type {
@@ -153,13 +154,6 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   if (obj.hidden) (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] = true;
   if (obj.turned) (canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED] = obj.turned;
   return canvas;
-}
-
-/** objId is the last path segment of a canvas IRI `${base}{slug}/canvas/{objId}` — the one derivation,
- *  shared with the image-index projection so the two can never drift. */
-export function objIdFromCanvasId(canvasId: string): string {
-  const parts = canvasId.split("/");
-  return parts[parts.length - 1] ?? canvasId;
 }
 
 function mediaFromBodyType(t: string | undefined): MediaType {

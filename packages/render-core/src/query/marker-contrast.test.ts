@@ -1,7 +1,8 @@
+import { BASE_MARKER } from "./marker-style.js";
 import { describe, it, expect } from "vitest";
 import {
   contrastRatio, visibleOverAnyImage, deltaE, simulateVision,
-  paletteConfusions, paletteInvisibilities, READING_PALETTE, BASE_MARKER, nextReadingColour,
+  paletteConfusions, paletteInvisibilities, READING_PALETTE, nextReadingColour,
   NON_TEXT_CONTRAST_MIN, MARKER_DISTINCT_MIN_DELTA_E,
 } from "./marker-contrast.js";
 

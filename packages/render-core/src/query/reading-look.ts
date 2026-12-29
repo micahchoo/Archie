@@ -2,7 +2,7 @@
 // The author and the visitor see the same, on the picture and in every list.
 import type { Reading } from "../model/model.js";
 import type { W3CAnnotation } from "../wadm/types.js";
-import { BASE_MARKER } from "./marker-contrast.js";
+import { BASE_MARKER } from "./marker-style.js";
 import type { PinShape } from "./marker-style.js";
 import { readingIdOf } from "./published.js";
 
