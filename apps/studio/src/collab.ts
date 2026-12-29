@@ -1,7 +1,6 @@
-// Who-wrote-what breakdown for an opened .archie.zip (⑧, Archie-59a8). The summary panel this
-// powers is ALSO live co-editing's entire serverless approximation (synthesis: async-zip DAG +
-// Readings-as-isolated-passes + a "N notes since your last import" indicator). Pure + DOM-free.
-import { AnnotationSession, type AnnotationLog, type ClientId } from "@render/core";
+// Who wrote what in a library file: for the message after it was opened, and for "2 new notes" (import-freshness.ts).
+import { AnnotationSession, asClientId, type AnnotationLog, type ClientId } from "@render/core";
+import { editorLabel, isName } from "./collab-attribution.js";
 
 export interface CollabBreakdown {
   /** Live note counts by everyone who isn't `you`, descending. */
@@ -28,11 +27,18 @@ export function collabBreakdown(logs: Record<string, AnnotationLog>, you: Client
   return { others, yours };
 }
 
-/** The banner copy (draft — wording is human-gated, Archie-59a8). Null when there's nothing
- *  collaborative to say (no notes by anyone else). */
-export function collabSummaryText(name: string, b: CollabBreakdown): string | null {
-  if (b.others.length === 0) return null;
-  const who = b.others.map((o) => `${o.count} note${o.count === 1 ? "" : "s"} by ${o.editor === "unknown" ? "a collaborator" : o.editor}`).join(", ");
-  const yours = b.yours > 0 ? ` alongside ${b.yours} of yours` : "";
-  return `Opened “${name}” — it carries ${who}${yours}. Annotate your pass and send the zip back to keep the exchange going.`;
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+const joined = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+const NAMED = 3, NOBODY = asClientId("anonymous");
+
+/** What a library file that was just opened has in it. By whom, only for notes with a name on them: whose the others are,
+ *  nobody can tell. */
+export function openedText(file: string, exhibits: readonly { objects: readonly unknown[] }[], logs: Record<string, AnnotationLog>): string {
+  const { others, yours: unnamed } = collabBreakdown(logs, NOBODY);
+  const total = others.reduce((n, o) => n + o.count, unnamed), named = others.filter((o) => isName(o.editor)), rest = named.slice(NAMED);
+  const by = [...named.slice(0, NAMED).map((o, i) => `${total === named[0]!.count ? "" : i === 0 ? `${o.count.toLocaleString()} of them ` : `${o.count.toLocaleString()} `}by ${editorLabel(o.editor, NOBODY)}`),
+    ...(rest.length > 0 ? [`${rest.reduce((n, o) => n + o.count, 0).toLocaleString()} by ${rest.length === 1 ? "another person" : `${rest.length} other people`}`] : [])];
+  const items = exhibits.reduce((n, e) => n + e.objects.length, 0);
+  const notes = total === 0 ? "no notes" : `${count(total, "note")}${by.length === 0 ? "" : total === named[0]!.count ? ` ${by[0]}` : `, ${joined(by)}`}`;
+  return `Opened “${file}”. It has ${count(items, "item")} and ${notes}.`;
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { AnnotationSession, asClientId } from "@render/core";
-import { collabBreakdown, collabSummaryText } from "./collab.js";
+import { collabBreakdown, openedText } from "./collab.js";
 
 const sel = (x: number) => ({
   type: "SpecificResource" as const,
@@ -31,12 +31,22 @@ describe("collabBreakdown — who wrote what, on live notes", () => {
   });
 });
 
-describe("collabSummaryText — the draft banner copy (human-gated wording)", () => {
-  it("names the others' work and yours, with the send-it-back loop", () => {
-    expect(collabSummaryText("field-notes.archie.zip", { others: [{ editor: "priya", count: 12 }], yours: 3 }))
-      .toBe("Opened “field-notes.archie.zip” — it carries 12 notes by priya alongside 3 of yours. Annotate your pass and send the zip back to keep the exchange going.");
-  });
-  it("stays silent when there's nothing collaborative to say", () => {
-    expect(collabSummaryText("x.zip", { others: [], yours: 5 })).toBeNull();
+describe("openedText — what a library file has that was just opened", () => {
+  const items = (n: number) => [{ objects: Array.from({ length: n }) }];
+  /** `by`: how many notes each person wrote. */
+  const logs = (by: Record<string, number>) => Object.fromEntries(Object.entries(by).map(([who, n]) => {
+    const s = new AnnotationSession(asClientId(who));
+    for (let i = 0; i < n; i++) note(s, i);
+    return [who, s.entries];
+  }));
+  it.each([
+    [{}, "14 items and no notes"],
+    [{ anonymous: 1 }, "14 items and 1 note"],
+    [{ anonymous: 5, Hilde: 1 }, "14 items and 6 notes, 1 of them by Hilde"],
+    [{ Hilde: 2 }, "14 items and 2 notes by Hilde"],
+    [{ anonymous: 1, Hilde: 2, Ada: 3 }, "14 items and 6 notes, 3 of them by Ada and 2 by Hilde"],
+    [{ A: 5, B: 4, C: 3, D: 2, E: 1 }, "14 items and 15 notes, 5 of them by A, 4 by B, 3 by C and 3 by 2 other people"],
+  ])("%j", (by, says) => {
+    expect(openedText("Our village.archie.zip", items(14), logs(by as Record<string, number>))).toBe(`Opened “Our village.archie.zip”. It has ${says}.`);
   });
 });

@@ -117,6 +117,7 @@ test.describe("opening the file", () => {
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), libraryMenu(page, "Open a library file…")]);
     await chooser.setFiles(file());
     await opened(page);
+    await expect(said(page, `Opened “${FILE}”.`)).toContainText(/^\s*Opened “.*”\. It has \d+ items? and 1 note\.\s*$/);
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Open a library folder…" })).toBeVisible();
   });

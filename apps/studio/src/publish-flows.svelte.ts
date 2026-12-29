@@ -466,9 +466,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (bytes < ZIP_WARN_BYTES) return true;
     const mb = Math.round(bytes / (1024 * 1024));
     const steer = deps.canFolder()
-      ? "On this browser, “Save to disk” → choose a folder writes straight to disk without holding the whole library in memory — better for a library this size."
-      : "Tip: link large media by URL (paste a source URL in “+ Add media”) so your library links the file instead of copying it in.";
-    return ask(`This library is about ${mb} MB, which may be slow to build and download.\n\n${steer}\n\nBuild the zip anyway?`);
+      ? "For a library of this size, a folder is better: “Save to disk” writes to a folder of your choice, with no such wait."
+      : "If large media is on the web already, you can add it by its address in “Add media”. Then your library has a link, and not a copy.";
+    return ask(`This library is about ${mb} MB, so the file can take a while to make.\n\n${steer}\n\nMake the file anyway?`);
   }
   /** Walk the built tree for pre-push findings and fold in the rights-coverage report. One place, so
    *  every destination that projects a site gets the same gate. */

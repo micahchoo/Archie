@@ -41,7 +41,7 @@ import { readText } from "./table-source.js";
 import type { CsvColumnMapping, CsvPendingNote } from "./csv-import.js";
 import { planWadmImport } from "./wadm-import.js";
 import { createImportRunTracker, type ImportRun, type ImportTone, type IngestStatus } from "./ingest-activity.js";
-import { collabBreakdown, collabSummaryText } from "./collab.js";
+import { openedText } from "./collab.js";
 import { someNames } from "./file-names.js";
 import { cannotPlay, didNotPlay, playsNowhere } from "./cannot-play.js";
 import { recordImportFreshness } from "./import-freshness.js";
@@ -1539,8 +1539,7 @@ export function createIngestFlows(ctx: IngestContext) {
     const { loaded, fs: srcFs } = await readZip(file);
     if (!(await ctx.confirmReplace(loaded, { name: file.name, fs: srcFs }))) return null;
     const { missing } = await replaceProjectFrom(loaded, srcFs);
-    // ⑧ (Archie-59a8): the summary panel — who wrote what in the copy you just opened.
-    ctx.setCollabNote(collabSummaryText(file.name, collabBreakdown(loaded.logs, ctx.author())));
+    ctx.setCollabNote(openedText(file.name, loaded.library.exhibits, loaded.logs));
     // Freshness watermark (Archie-abf9, decision Archie-d71c part 3c): a merge/import from a colleague
     // just landed — snapshot each imported exhibit's others'-note count so the library card can show
     // "N new notes" next time. App-local localStorage only (import-freshness.ts); never
