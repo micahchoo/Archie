@@ -2,7 +2,7 @@
   // The quality of the pictures and recordings, as one line that states the choice that is made. Archie makes it
   // from the size of the library, so most people only read it. The two choices are behind the line.
   import { humanBytes, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
-  import { TIER_BLURB, TIER_LABEL } from "./export-surface.js";
+  import { TIER_BLURB, TIER_LABEL, webIsSmaller } from "./export-surface.js";
 
   let { probe, tier, unscaledSelectors = [], onselecttier }: {
     probe: ArchiveProbe;
@@ -13,6 +13,9 @@
   } = $props();
 </script>
 
+{#if tier === "archival" && !webIsSmaller(probe)}
+  <p class="quality" data-quality={tier}>{TIER_LABEL[tier]}.</p>
+{:else}
 <details class="quality" data-quality={tier}>
   <summary>{TIER_LABEL[tier]}. <span class="change">Change</span></summary>
   <fieldset>
@@ -28,6 +31,7 @@
     {/each}
   </fieldset>
 </details>
+{/if}
 {#if unscaledSelectors.length > 0 && tier === "web"}
   <!-- Beside the control that causes it, and only while that choice is made (Archie-4b0a). -->
   <div class="misplaced" role="status">

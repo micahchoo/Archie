@@ -183,6 +183,11 @@ export function isPublishable(probe: ArchiveProbe, destination: DestinationId, t
  */
 export const SITE_DESTINATIONS: readonly DestinationId[] = ROW_ORDER.filter((id) => id !== "zip");
 
+/** Is Web quality a choice? Not when it would come to the same size, as people read it. But a large picture is cut into
+ *  hundreds of tiles at Full quality, and GitHub can refuse so many files, so it is also one when it has fewer of them. */
+export const webIsSmaller = ({ tiers: { archival, web } }: ArchiveProbe): boolean =>
+  web.publishedFiles < archival.publishedFiles || (web.publishedBytes < archival.publishedBytes && humanBytes(web.publishedBytes) !== humanBytes(archival.publishedBytes));
+
 // ---------------------------------------------------------------------------------------------
 // Object storage: the hand-off command
 // ---------------------------------------------------------------------------------------------
@@ -199,7 +204,8 @@ export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, a
 export interface TooLarge { mb: number; tier: QualityTier; opened?: true; web?: { mb: number; fits: boolean }; oneFits?: QualityTier; ofExhibit?: true }
 
 /** Why there is no single file, and what to do: only what will work. */
-export function singleFileTooLargeText({ mb, tier, opened, web, oneFits, ofExhibit }: TooLarge, max: { mb: number; openedMb: number }): string {
+export function singleFileTooLargeText({ mb, tier, opened, web: atWeb, oneFits, ofExhibit }: TooLarge, max: { mb: number; openedMb: number }): string {
+  const web = atWeb && atWeb.mb < mb ? atWeb : undefined; // small pictures do not get smaller
   const choices = [
     ...(web && (web.fits || web.mb < max.mb) ? [`Web quality${web.fits ? "" : ", which may be small enough"}`] : []),
     ...(oneFits ? [`one exhibit under “What goes into the copy”${oneFits !== tier ? " and Web quality" : ""}`] : []),

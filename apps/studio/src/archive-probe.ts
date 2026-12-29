@@ -523,18 +523,20 @@ function estimateTier(
     if (kind === "image") {
       const facts = imageFacts(f, sample);
       const webPixels = cappedPixels(facts.pixels, facts.aspect, WEB_TIER.maxDim);
+      const px = cappedPixels(facts.pixels, facts.aspect, MAX_MASTER_DIM);
+      // Pass-through where ingest passes through; modelled only where it re-encodes.
+      const masterBytes = facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes;
       if (tier === "web" && o.imageType === "image/webp") {
-        // Every image is re-encoded to WebP at the pinned cap — measured bpp x capped pixels.
-        addMaster("image", webPixels * WEB_TIER.bytesPerPixel);
+        // Every image is re-encoded to WebP at the pinned cap — measured bpp x capped pixels — and a picture that
+        // keeps its pixels goes out as it is when that is smaller (`orStored` in publish-tier.ts).
+        const web = webPixels * WEB_TIER.bytesPerPixel;
+        addMaster("image", webPixels < facts.pixels ? web : Math.min(masterBytes, web));
         // The web cap sits below every tiling threshold under consideration, so the web tier never
         // tiles. That is `PROBE-tiling-threshold-2026-07-27.md`'s "CONFIRMED" section, and it is
         // ENFORCED here rather than assumed: the threshold test below runs on the archival branch only.
       } else if (tier === "web" && inferredMime(f) === "image/jpeg") {
-        addMaster("image", Math.min(facts.sourceBytes, webPixels * WEB_JPEG_BYTES_PER_PIXEL)); // never a larger one (`applyTier`)
+        addMaster("image", Math.min(facts.sourceBytes, webPixels * WEB_JPEG_BYTES_PER_PIXEL));
       } else { // also at Web quality, for a kind that this web view cannot make smaller
-        const px = cappedPixels(facts.pixels, facts.aspect, MAX_MASTER_DIM);
-        // Pass-through where ingest passes through; modelled only where it re-encodes.
-        const masterBytes = facts.reencodedAtIngest ? px * ARCHIVAL_WEBP_BYTES_PER_PIXEL : facts.sourceBytes;
         addMaster("image", masterBytes);
         const longEdge = longEdgeOf(px, facts.aspect);
         if (longEdge > o.tileThresholdPx) {

@@ -72,6 +72,9 @@ export interface TierDecision {
    *  discovered during the encode) precisely because the decision is what names the file: the
    *  degradation is chosen up front so the name degrades with the bytes. `applyTier` counts it. */
   degraded?: TierFallbackReason;
+  /** A browser shows the file as it is stored, so it stays when the new one is no smaller: a small JPEG or a drawing in few
+   *  colours gets larger as a WebP. */
+  orStored?: true;
 }
 
 const PASS = (mime: string, reason?: string, degraded?: TierFallbackReason): TierDecision =>
@@ -90,6 +93,8 @@ const IMAGE_EXEMPT: Readonly<Record<string, string>> = {
 
 /** The kind of picture that Web quality writes. */
 export type WebImageType = "image/webp" | "image/jpeg";
+
+const SHOWN_AS_STORED = /^image\/(jpeg|png|webp|avif)$/; // not a TIFF
 
 /** What this build can actually re-encode. Part of the DECISION rather than only of the execution,
  *  because the decision is what names the published file: deciding "WebP" with no encoder wired would
@@ -141,8 +146,8 @@ export function tierDecision(mime: string, tier: QualityTier, caps: TierCaps): T
   const exempt = IMAGE_EXEMPT[m];
   if (exempt) return PASS(mime, exempt);
   if (m.startsWith("image/")) {
-    if (caps.image === "image/webp") return { action: "image-webp", mime: "image/webp", ext: "webp" };
-    if (caps.image === "image/jpeg" && m === "image/jpeg") return { action: "image-jpeg", mime, ext: null };
+    if (caps.image === "image/webp") return { action: "image-webp", mime: "image/webp", ext: "webp", ...(SHOWN_AS_STORED.test(m) ? { orStored: true } : {}) };
+    if (caps.image === "image/jpeg" && m === "image/jpeg") return { action: "image-jpeg", mime, ext: null, orStored: true };
     return PASS(mime, "no encoder for this kind of image — shipping the archival bytes under their own name", "no-image-encoder");
   }
   if (m.startsWith("audio/")) {
@@ -421,7 +426,7 @@ export function resetTierFallbacks(): void {
  * `tierFallbacksByReason`.
  *
  * The name and size were planned before any encode (`projectLibraryForTier`), so the caller must publish a file
- * that failed here as the stored object and not as the planned one: `getAsset` in `publish-flows` does.
+ * that failed here, or that stays because it is the smaller one, as the stored object and not as the planned one: `getAsset` in `publish-flows` does.
  */
 export async function applyTier(
   src: Blob, decision: TierDecision, enc: TierEncoders, onFallback?: (reason: TierFallbackReason) => void,
@@ -450,7 +455,7 @@ export async function applyTier(
     if (!enc.encodeImage) return fall("no-image-encoder");
     try {
       const out = await enc.encodeImage(src, WEB_TIER.maxDim, WEB_TIER.quality, decision.action === "image-jpeg" ? "image/jpeg" : "image/webp");
-      return decision.action === "image-jpeg" && out.size >= src.size ? src : out; // a JPEG that was small already
+      return decision.orStored && out.size >= src.size ? src : out;
     } catch {
       return fall("image-encode-failed");
     }

@@ -35,6 +35,8 @@ const h = vi.hoisted(() => ({
   /** The one stored image whose bytes are gone. */
   absent: "",
   picked: null as MemoryFilesystem | null,
+  /** plate.jpg is so small that a WebP of it is larger. */
+  plateIsSmall: false,
 }));
 
 vi.mock("@render/core", async (importOriginal) => {
@@ -61,7 +63,7 @@ vi.mock("./store.js", async (importOriginal) => ({
   readAssetBlob: async (slug: string, name: string) => {
     h.assetReads.push(`${slug}/${name}`);
     if (name === h.absent) return null;
-    return name.endsWith(".tif") || name.endsWith(".jpg") || name.endsWith(".wav") || name.endsWith(".mpg") ? new Blob([`RAW:${name}`], { type: "" }) : null;
+    return name.endsWith(".tif") || name.endsWith(".jpg") || name.endsWith(".wav") || name.endsWith(".mpg") ? new Blob([`RAW:${name}${name === "plate.jpg" && !h.plateIsSmall ? " ".repeat(100) : ""}`], { type: "" }) : null;
   },
   readThumbBytes: async (_slug: string, name: string) => (name.endsWith(".tif") ? new Blob([`THUMB:${name}`], { type: "" }) : null),
 }));
@@ -74,7 +76,7 @@ vi.mock("./bake-async.js", async (importOriginal) => ({
   bakeDisplayMasterAsync: async (src: Blob) => {
     h.encodeCalls++;
     if (h.encodeThrows || (h.unconvertible && (await src.text()).endsWith(h.unconvertible))) throw new Error("no canvas");
-    return { blob: new Blob([`WEBP(${await src.text()})`], { type: "image/webp" }), width: 2400, height: 1600 };
+    return { blob: new Blob([`WEBP(${(await src.text()).trim()})`], { type: "image/webp" }), width: 2400, height: 1600 };
   },
 }));
 
@@ -149,6 +151,7 @@ beforeEach(() => {
   h.assetReads = [];
   h.encodeThrows = false;
   h.unconvertible = "";
+  h.plateIsSmall = false;
   h.encodeCalls = 0;
   h.absent = "";
 });
@@ -353,6 +356,20 @@ describe("the annotation-geometry blocker is CLOSED — the rescale report drive
     expect(good).toEqual([1200, 900, "image/webp"]);
     expect(publishedSelectors(files, "o1")).toEqual(["xywh=1200,800,600,400", `<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`].sort());
     expect(JSON.parse(textAt(files, "exhibits.json")).exhibits[0].cover).toBe(`${SLUG}/assets-thumb/o1.tif`);
+  });
+
+  it("a small photo that would get larger stays as it is, by its own name and type, and nothing is said to have failed", async () => {
+    h.plateIsSmall = true;
+    const flows = createPublishFlows(annotatedDeps());
+    flows.setTier("web");
+    const files = await collectFiles(await (await publishedFolder(flows)).root());
+    expect(citedAssetPaths(files)).toContain(`${SLUG}/assets/o2.jpg`);
+    expect(citedAssetPaths(files).filter((p) => !(p in files))).toEqual([]);
+    expect(textAt(files, `${SLUG}/assets/o2.jpg`)).toBe("RAW:plate.jpg");
+    const { items } = JSON.parse(textAt(files, `${SLUG}/manifest.json`)) as { items: { width: number; items: { items: { body: { format: string } }[] }[] }[] };
+    expect([items[1]!.width, items[1]!.items[0]!.items[0]!.body.format]).toEqual([1200, "image/jpeg"]);
+    expect(publishedSelectors(files, "o2")).toEqual(["xywh=100,100,50,50"]);
+    expect(flows.tierFallbackReasons).toEqual({ "no-audio-encoder": 1 });
   });
 
   it("a photo that could not be converted is reported as kept, and not as smaller", async () => {

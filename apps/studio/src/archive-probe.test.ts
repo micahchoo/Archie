@@ -95,6 +95,12 @@ describe("probedKind — classification delegates to folder-import, so probe and
   });
 });
 
+it("small pictures do not get larger at Web quality, by the numbers of the window either", () => {
+  const files = Array.from({ length: 1200 }, (_, i) => ({ name: `${i}.jpg`, relativePath: `${i}.jpg`, type: "image/jpeg", bytes: 85_000, width: 1600, height: 1200, isStored: true }));
+  const { archival, web } = probeArchive(files).tiers;
+  expect(web.publishedBytes).toBe(archival.publishedBytes);
+});
+
 describe("cappedPixels — the cap is on the LONGER EDGE, applied to a pixel count", () => {
   it("leaves an image already inside the cap untouched", () => {
     expect(cappedPixels(1000 * 800, 1.25, 2400)).toBe(1000 * 800);
