@@ -27,14 +27,15 @@ test.describe("what the page asks for", () => {
       all.defineArchieViewer(); // a second time changes nothing
       el.offline = el.showUnlisted = true;
       el.iiifContent = "abc";
+      el.gestureHandling = "greedy";
       el.target = "#/";
       return {
         same: customElements.get("archie-viewer") === all.ArchieViewerElement, exports: Object.keys(all).sort(),
         markup: el.outerHTML, observed: all.ArchieViewerElement.observedAttributes, open: el.currentContentState(),
       };
     })).toEqual({
-      same: true, open: null, observed: ["src", "target", "iiif-content", "offline", "show-unlisted"],
-      markup: '<archie-viewer show-unlisted="" offline="" iiif-content="abc" target="#/"></archie-viewer>',
+      same: true, open: null, observed: ["src", "target", "iiif-content", "offline", "show-unlisted", "gesture-handling"],
+      markup: '<archie-viewer show-unlisted="" offline="" iiif-content="abc" gesture-handling="greedy" target="#/"></archie-viewer>',
       exports: ["ArchieViewerElement", "defineArchieViewer"],
     });
   });

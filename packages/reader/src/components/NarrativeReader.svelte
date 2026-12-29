@@ -503,6 +503,7 @@
             frame={canvasFrame}
             focus={arrivalRegionActive && arrivalFocus ? arrivalFocus : arrivedAtNote ? null : (activeSection?.start ?? null)}
             locator
+            pageScroll={reader.pageScroll}
             bind:selected={surface.selected}
             onzoom={(r) => { zoomRatio = r; onzoom?.(r); }}
             onsettled={() => (settled = activeObject?.id)}

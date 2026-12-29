@@ -14,6 +14,7 @@ import type { GivenLibrary } from "../given-library.js";
 import { hashHost } from "../hash-host.js";
 import { memoryHost } from "../memory-host.js";
 import type { OpenLibrary } from "../published.js";
+import type { GestureHandling } from "../page-scroll.js";
 import type { ReaderHost } from "../reader-host.js";
 import { adoptStyles, dropStyles, setPageStyles } from "./styles.js";
 
@@ -43,7 +44,7 @@ interface Session {
 }
 
 export class ArchieViewerElement extends HTMLElement {
-  static readonly observedAttributes = ["src", "target", "iiif-content", "offline", "show-unlisted"];
+  static readonly observedAttributes = ["src", "target", "iiif-content", "offline", "show-unlisted", "gesture-handling"];
 
   #root = this.attachShadow({ mode: "open" });
   #states = this.attachInternals().states as CustomStateSet | undefined; // absent in a browser before 2024
@@ -54,6 +55,7 @@ export class ArchieViewerElement extends HTMLElement {
   #asked = 0;
   #offline = $state(false);
   #showUnlisted = $state(false);
+  #gestures = $state<GestureHandling>(null);
 
   /** How tall the view on the screen is by itself. Null for a picture, which fills what it gets. */
   #natural: number | null = null;
@@ -86,6 +88,14 @@ export class ArchieViewerElement extends HTMLElement {
   /** The gallery also shows the exhibits that are not listed. A link opens those in any case. */
   get showUnlisted(): boolean { return this.hasAttribute("show-unlisted"); }
   set showUnlisted(value: boolean) { this.toggleAttribute("show-unlisted", value); }
+
+  /** What the wheel and one finger over a picture move. `cooperative`: the page. `greedy`: the picture. Without it the
+   *  reader asks whether the page around it can scroll. The words are those of Google Maps. */
+  get gestureHandling(): GestureHandling {
+    const asked = this.getAttribute("gesture-handling")?.toLowerCase();
+    return asked === "cooperative" || asked === "greedy" ? asked : null;
+  }
+  set gestureHandling(value: string | null) { this.#reflect("gesture-handling", value); }
 
   /** The page is there for this reader alone, as `viewer.html` of a published site is. So the page's address, its
    *  title and the browser's Back are the reader's. Read when a library opens. */
@@ -160,7 +170,8 @@ export class ArchieViewerElement extends HTMLElement {
 
   attributeChangedCallback(name: string, before: string | null, now: string | null): void {
     if (before === now || !this.#session) return;
-    if (name === "src") void this.#openSrc();
+    if (name === "gesture-handling") this.#gestures = this.gestureHandling;
+    else if (name === "src") void this.#openSrc();
     else if (name === "show-unlisted") this.#showUnlisted = now !== null;
     else if (name === "offline") this.#setOffline(now !== null);
     else void this.#follow();
@@ -207,6 +218,7 @@ export class ArchieViewerElement extends HTMLElement {
     this.#close();
     this.#offline = this.offline;
     this.#showUnlisted = this.showUnlisted;
+    this.#gestures = this.gestureHandling;
     const element = this;
     const places = memoryHost("", () => { void this.#session?.again(); }, link?.viewer ?? "");
     const elsewhere = (hash: string) => link && linkTo(link, hash);
@@ -219,6 +231,7 @@ export class ArchieViewerElement extends HTMLElement {
       ...around,
       get offline() { return element.#offline; },
       get showUnlisted() { return element.#showUnlisted; },
+      get gestureHandling() { return element.#gestures; },
       size: (natural) => this.#setNatural(natural),
     };
     let done!: () => void;
