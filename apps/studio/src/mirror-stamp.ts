@@ -16,7 +16,7 @@
 // untouched (e.g. a git pull with the stamp git-ignored) — a full mtime scan would; that is deliberately
 // out of scope for a "cheap" check. The next full resync (source of truth = the OPFS working copy) still
 // self-heals the tree regardless.
-import { NEW_LIST_FILE, TREE_VIEWER_PAGE, classifyArchieMarker, isNotFound, type ArchieMarker, type Filesystem, type FsFile } from "@render/core";
+import { NEW_LIST_FILE, TREE_VIEWER_PAGE, classifyArchieMarker, isNotFound, saverIn, type ArchieMarker, type Filesystem, type FsFile } from "@render/core";
 
 /** The dotfile that holds the generation token, at the bound folder's root. */
 export const MIRROR_STAMP_FILE = ".archie-mirror.json";
@@ -82,7 +82,7 @@ const EMPTY_LIST_WAIT_MS = 500;
 /** Whose save runs here, or stopped? Its second list has the token of that save, and goes when the save is complete.
  *  Undefined = no save. Null = the list stays empty: it is made so, before the first file, so that save wrote nothing. One
  *  that begins just now has its name there a moment later, so an empty list is read again. "" = it does not say, as an
- *  older Archie's. The token is at the top, so a list that was cut short has it too. */
+ *  older Archie's. */
 export async function whoSaves(fs: Filesystem): Promise<string | null | undefined> {
   const read = async () => new TextDecoder().decode(await (await (await fs.root()).getFile(NEW_LIST_FILE)).readable());
   let text: string;
@@ -92,7 +92,7 @@ export async function whoSaves(fs: Filesystem): Promise<string | null | undefine
   } catch { return undefined; }
   if (text === "") return null;
   try { if (JSON.parse(text)?.format !== "archie-files") return undefined; } catch { /* cut short */ }
-  return /^\s*"by": "([^"]+)"/m.exec(text)?.[1] ?? "";
+  return saverIn(text) ?? "";
 }
 /** Is the folder a website that Archie made? Such a one carries a reader, and a save never does. */
 export const isWebsite = (fs: Filesystem): Promise<boolean> => hasFile(fs, TREE_VIEWER_PAGE);

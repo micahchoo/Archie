@@ -38,6 +38,9 @@ export async function writeAllToHandle(handle: WriteHandle, chunk: Uint8Array): 
 // Monotonic suffix for atomic-write temp files. Unique-per-process is sufficient: writes to any one
 // path are serialized by the app's save-queue, and a temp exists only between writeFile and rename.
 let tmpSeq = 0;
+/** `a.json.tmp-7` → `a.json`: the file that this one was to become. Null for any other name. An app that is killed
+ *  between the write and the rename leaves one. */
+export const tempFileOf = (name: string): string | null => /^(.+)\.tmp-\d+$/.exec(name)?.[1] ?? null;
 
 /**
  * Write a same-directory `{path}.tmp-{seq}`, then rename it over `path` on close(). The same directory
