@@ -3,7 +3,10 @@ import { expect, it } from "vitest";
 import ExportMenu from "./ExportMenu.svelte";
 import { singleFileTooLargeText } from "./export-surface.js";
 import { changedText, inTheWayText, leftExhibitsText, takenFoldersText, unprovenText } from "./folder-texts.js";
+import PublishNotes from "./PublishNotes.svelte";
+import ZipForVisitors from "./ZipForVisitors.svelte";
 import type { ArchiveProbe } from "./archive-probe.js";
+import type { ToKnow } from "./publish-flows.svelte.js";
 
 const MB = 1024 * 1024;
 const probe = { tiers: { archival: { zipBytes: 300 * MB, publishedBytes: 310 * MB }, web: { zipBytes: 20 * MB, publishedBytes: 21 * MB } } } as ArchiveProbe;
@@ -44,4 +47,39 @@ it("a library that is too large for one file: the size at the chosen quality, an
   expect(singleFileTooLargeText({ mb: 99, tier: "archival" }, max)).toMatch(/^At Full quality this library is about 99 MB\. One file can hold about 50 MB, because.*Choose Web quality and try again, or make the folder/);
   expect(singleFileTooLargeText({ mb: 70, tier: "web" }, max)).toMatch(/^At Web quality this library is about 70 MB\..*\. Make the folder/);
   expect(singleFileTooLargeText({ mb: 300, tier: "archival", opened: true }, max)).toMatch(/^At Full quality this library takes about 300 MB once it is open\. One file can hold about 50 MB, and 100 MB once it is open, because/);
+});
+
+const words = (html: string) => html.replaceAll("</p>", " ").replace(/<!--.*?-->|<[^>]+>/g, "").replace(/\s+/g, " ");
+const toKnow: ToKnow = {
+  hidden: { items: [{ exhibitSlug: "a", objectId: "1", label: "Letter" }], links: [{ exhibitSlug: "a", in: "note", name: "Post", text: "the letter" }], sections: [], empty: [{ slug: "b", title: "Maps" }] },
+  twoVersions: { code: "two-versions", severity: "warn", count: 1, examples: ["Post"], undecided: { notes: 1, sections: 0, slug: "a" } },
+};
+const menu = (more: object) => render(ExportMenu, { props: { probe, tier: "web", ondeposit: nothing, onsinglefile: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing, ...more } }).body;
+const row = (body: string, id: string) => words(body.slice(body.indexOf(`data-export="${id}"`)).split("</button>")[0]!);
+
+it("the first way to give a library away is the file to read, and only the working copy asks for care with hidden items", () => {
+  const body = menu({ toKnow, onvisitors: nothing });
+  expect([...body.matchAll(/data-export="([^"]+)"/g)].map((m) => m[1])).toEqual(["single-file", "folder-viewer", "visitors", "zip", "deposit"]);
+  expect(row(body, "single-file")).toContain("Send it to somebody to read");
+  expect(row(body, "visitors")).toContain("It holds only what visitors see.");
+  expect(row(body, "visitors")).toContain("about 20 MB"); // at the quality that is chosen
+  expect(row(body, "zip")).toContain("This copy has your 1 hidden item too.");
+  expect(row(body, "zip")).not.toContain("about"); // its size was measured without the hidden item
+  expect(row(body, "deposit")).toContain("so your 1 hidden item is not in this copy");
+  expect(menu({})).not.toContain('data-export="visitors"');
+  expect(row(menu({}), "zip")).not.toContain("hidden");
+});
+
+it("before a copy for visitors: what stays here, what it does to the rest, and what nobody chose yet", () => {
+  const said = (props: object) => words(render(PublishNotes, { props: { toKnow: null, ...props } }).body).trim();
+  expect(said({ toKnow, onreview: nothing })).toBe("1 hidden item stays here. Visitors get nothing of it. 1 link leads to a hidden item. Visitors see its words without the link: “the letter” in “Post”. “Maps” goes online without any item, because all of its items are hidden. 1 note has two versions, in “Post”. Visitors see both until you choose one in Review. Open Review");
+  expect(said({ toKnow })).not.toContain("Open Review");
+  expect(said({})).toBe("");
+  expect(said({ toKnow: { hidden: { items: [], links: [], sections: [], empty: [] }, twoVersions: null } })).toBe("");
+});
+
+it("the window of the file for visitors gives no link before it has an address", () => {
+  const { body } = render(ZipForVisitors, { props: { onclose: nothing, children: (() => {}) as never } });
+  expect(words(body)).toContain("It is not online yet.");
+  expect(body).not.toContain("archie-viewer.js");
 });

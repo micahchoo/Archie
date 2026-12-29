@@ -32,6 +32,7 @@ import {
 } from "./publish-tier.js";
 import type { TierFallbacks } from "./kept-full-size.js";
 import { playsNowhere } from "./cannot-play.js";
+import { originalsOnline, type Going } from "./originals-online.js";
 import { missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
 // The TWO video encoder paths (Archie-7e6f), resolved per platform: the ffmpeg sidecar on desktop
 // (via the Blob↔file bridge in video-sidecar-bridge.ts), mediabunny/WebCodecs in Chromium. Both are
@@ -1202,7 +1203,11 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       return result;
     }),
     /** What a publish of this library takes away from a place on GitHub. It only reads. */
-    whatGoes: (target: GitHubTarget) => whatPublishRemoves(target, deps.buildFullLibrary().exhibits.map((e) => e.slug)),
+    async whatGoes(target: GitHubTarget): Promise<Going[]> {
+      const library = deps.buildFullLibrary(); // with the hidden items: an earlier version can have their originals too
+      const top = await whatPublishRemoves(target, library.exhibits.map((e) => e.slug));
+      return [...top, ...await originalsOnline(target, library)];
+    },
     /** The projected static-site tree for the desktop one-motion deploy (Task 13). The SAME projection
      *  (media tiling / baked thumbnails) every other sink uses — deploy-flows flattens it into one git
      *  pack, so it never has to duplicate the browser-only tiling closures. Flushes the current exhibit

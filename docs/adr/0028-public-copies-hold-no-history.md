@@ -57,6 +57,8 @@ every public copy for its words and its picture.
   gives the cover.
 - A save and a working copy (`.archie.zip`) keep the item, with its mark. They are the author's, or a colleague's who
   works on the library.
+- The `.archie.zip` for visitors is a public copy in one file. Its window gives the link and the embed code; the window
+  of a working copy gives neither, and says that it is not for visitors.
 - A deposit leaves it out, also from the history that a deposit has. Archives such as Zenodo show what they get. It is
   the rule that already holds for original photographs with place and camera data. `writeBag` applies it.
 - No reader shows a hidden item, whatever it opens: a site, a zip, a file, or the library of the author's own browser

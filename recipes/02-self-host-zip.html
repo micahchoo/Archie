@@ -2,18 +2,16 @@
 <!--
   Recipe 02 — Embed a hosted .archie.zip
 
-  A working copy (.archie.zip) is not made for visitors. It holds the items that you hide from visitors,
-  the earlier wording of notes, and deleted notes. The viewer does not show hidden items, but anyone who
-  downloads the file has all of it. Studio does not make a .zip for visitors yet.
-  For visitors, export the website folder from Studio, upload it, and set src to its address (see recipe 01).
-  Use this recipe only when everything in the file may be public.
+  In Studio, choose Export…, then the .archie.zip file for visitors. Its name ends in -for-visitors.
+  It holds only what visitors see. Upload it to static hosting.
+  Do not upload a working copy, which has the same ending. It also holds hidden items, the earlier wording
+  of notes, and deleted notes, and anyone who downloads the file has all of it.
 
-  In Studio, save a working copy, and upload it to static hosting.
   Set src to its URL. The loader checks the Archie format marker.
   External media references still need their origin unless the archive includes those assets.
   For a cross-origin read, the archive server must permit the page origin through CORS.
   Use HTTPS for public deployment. An HTTPS page can block HTTP resources as mixed content.
-  Replace yourmuseum.org and codex.archie.zip with your hosting and archive name.
+  Replace yourmuseum.org and codex-for-visitors.archie.zip with your hosting and archive name.
   This example uses the pinned v1.4 CDN bundle.
   See EMBED.md for the reference and README.md for the current local build.
 -->
@@ -42,6 +40,6 @@
     `Access-Control-Allow-Origin: *` (or your page's origin) for this cross-origin fetch.
   -->
   <archie-viewer
-    src="https://yourmuseum.org/libraries/codex.archie.zip"></archie-viewer>
+    src="https://yourmuseum.org/libraries/codex-for-visitors.archie.zip"></archie-viewer>
 </body>
 </html>

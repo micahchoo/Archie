@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { twoVersionsText } from "./two-versions-text.js";
 
-const said = (notes: number, sections: number, examples = ["Letters"]) => twoVersionsText({ code: "two-versions", severity: "warn", count: notes + sections, examples, undecided: { notes, sections } });
+const said = (notes: number, sections: number, examples = ["Letters"]) => twoVersionsText({ code: "two-versions", severity: "warn", count: notes + sections, examples, undecided: { notes, sections, slug: "letters" } });
 it("says what has two versions, where, and what visitors get", () => {
   expect(said(3, 0)).toBe("3 notes have two versions, in “Letters”. Visitors see both until you choose one in Review.");
   expect(said(1, 0)).toBe("1 note has two versions, in “Letters”. Visitors see both until you choose one in Review.");

@@ -4,7 +4,7 @@
   //
   // Prior art: Google Sites asks for the web address and who can see the site in its Publish box, before the
   // button (support.google.com/sites/answer/6372880).
-  import type { RemovedEntry } from "@render/core";
+  import type { Going } from "./originals-online.js";
   import { humanBytes, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
   import { FILES_LOSE } from "./export-surface.js";
   import QualityChoice from "./QualityChoice.svelte";
@@ -19,7 +19,7 @@
     /** Archie makes the place at this publish, so nothing can be there. */
     isNew?: boolean;
     /** What the publish takes away. Null: not known (yet), so the general warning stands. */
-    going: RemovedEntry[] | null;
+    going: Going[] | null;
     unscaledSelectors?: { exhibitSlug: string; reason: string }[];
     onselecttier: (t: QualityTier) => void;
   } = $props();
@@ -55,7 +55,7 @@
       {:else}
         The version of your site that is online. These are not in the new version, so they <strong>go away</strong>:
         <ul>
-          {#each going.slice(0, SHOWN) as g (g.name)}<li><code>{g.name}</code>{#if g.folder}{" "}(a folder){/if}</li>{/each}
+          {#each going.slice(0, SHOWN) as g (g.name)}<li>{#if g.originalsOf !== undefined}The original photos of “{g.originalsOf}”. An earlier Archie put them there, and no page showed them. Your library keeps them.{:else}<code>{g.name}</code>{#if g.folder}{" "}(a folder){/if}{/if}</li>{/each}
           {#if going.length > SHOWN}<li>…and {going.length - SHOWN} more</li>{/if}
         </ul>
         An exhibit that you deleted or renamed is in this list. If you put something there yourself, copy it to another place first. A web address of your own stays.

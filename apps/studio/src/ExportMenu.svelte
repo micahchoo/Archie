@@ -15,9 +15,11 @@
   // writeToFolder / depositBag).
   import DialogHead from "./DialogHead.svelte";
   import { DEPOSIT_HOLDS, FILES_LOSE } from "./export-surface.js";
+  import { depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
   import { humanBytes } from "./archive-probe.js";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
-  import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
+  import { SINGLE_FILE_MAX_BYTES, type ToKnow } from "./publish-flows.svelte.js";
+  import PublishNotes from "./PublishNotes.svelte";
   import QualityChoice from "./QualityChoice.svelte";
 
   /** Stated in the row rather than discovered on refusal — the cap is a fact about the format, and
@@ -31,7 +33,10 @@
     onselecttier,
     canFolder = false,
     depositing = false,
+    toKnow = null,
+    onreview,
     onzip,
+    onvisitors,
     onsinglefile,
     onfolderviewer,
     ondeposit,
@@ -51,7 +56,12 @@
     canFolder?: boolean;
     /** True while the deposit bag is being built (the only row with a long in-place action). */
     depositing?: boolean;
+    /** What hidden items and undecided versions do to a copy. Null until it is known. */
+    toKnow?: ToKnow | null;
+    onreview?: ((slug: string) => void) | undefined;
     onzip: () => void;
+    /** The zip that holds only what visitors see. Absent ⇒ no row, as for the single file. */
+    onvisitors?: (() => void) | undefined;
     /** Absent ⇒ the host cannot build one, so the row is not offered at all (never a broken button). */
     onsinglefile?: () => void;
     onfolderviewer: () => void;
@@ -75,7 +85,10 @@
    * (`folderSinkSupported()`), not an estimate. It cannot be wrong about itself.
    */
   /** The working copy, at full quality: `zipBytes`, because a zip has no tiles and a website does. */
-  const totalBytes = $derived(probe?.tiers?.archival?.zipBytes ?? null);
+  const workingBytes = $derived(toKnow?.hidden.items.length ? null : probe?.tiers?.archival?.zipBytes ?? null); // the probe leaves hidden items out
+  const visitorsBytes = $derived(probe?.tiers?.[tier]?.zipBytes ?? null);
+  const stillHasThem = $derived(toKnow && stillHasThemText(toKnow.hidden));
+  const leftOut = $derived(toKnow && depositLeavesOutText(toKnow.hidden));
 </script>
 
 <DialogHead title={purpose === "give" ? "Give it to somebody" : purpose === "keep" ? "Keep a copy" : "Export a copy"} {onback} {onclose} />
@@ -85,25 +98,33 @@
 {#if purpose !== "keep"}
   <div class="rows" data-purpose="give">
     {#if !purpose}<h3>To give to somebody</h3>{/if}
+    <PublishNotes {toKnow} {onreview} />
     {#if onsinglefile}
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
-        <span class="x-title">To read: one <code>.html</code> file</span>
+        <span class="x-title">Send it to somebody to read: one <code>.html</code> file</span>
         <span class="x-desc">They double-click it, and it opens in their browser. They need no internet, no account and no Archie, and they can't change your library. Search finds the notes of one exhibit at a time. For a library of up to about {SINGLE_FILE_CAP_MB} MB.</span>
       </button>
     {/if}
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
       data-available={canFolder} disabled={!canFolder} onclick={onfolderviewer}>
-      <span class="x-title">To put online themselves: a folder with the reader built in</span>
-      <span class="x-desc">The finished website as files, with no size limit. For a person who has a web host: it can't be opened with a double-click.</span>
+      <span class="x-title">Make it a website: a folder with the reader built in</span>
+      <span class="x-desc">The finished website as files, with no size limit. For a person who has a web host: it does not open with a double-click.</span>
       {#if !canFolder}
         <span class="x-reason">Not available in this browser: writing to a folder needs the desktop app or Chrome.</span>
       {/if}
     </button>
+    {#if onvisitors}
+      <button type="button" class="x-btn" data-export="visitors" onclick={onvisitors}>
+        <span class="x-title">Put it in a web page you already have: one <code>.archie.zip</code> file for visitors</span>
+        <span class="x-desc">For a blog, a course page or a website. You upload the file, and the next screens give you the code for the page, and a link. It holds only what visitors see.</span>
+        {#if visitorsBytes !== null}<span class="x-facts">about {humanBytes(visitorsBytes)}</span>{/if}
+      </button>
+    {/if}
     {#if probe && onselecttier}<QualityChoice {probe} {tier} {onselecttier} />{/if}
     <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
-      <span class="x-title">To work on with you: a working copy, one <code>.archie.zip</code> file</span>
-      <span class="x-desc">They open it in Archie, add notes, and send it back. Their copy then takes the place of your library, so do not change yours in the meantime. It is at full quality, and it holds earlier versions and deleted notes too.</span>
-      {#if totalBytes !== null}<span class="x-facts">about {humanBytes(totalBytes)}</span>{/if}
+      <span class="x-title">Work on it together: a working copy, one <code>.archie.zip</code> file</span>
+      <span class="x-desc">They open it in Archie, add notes, and send it back. Their copy then takes the place of your library, so do not change yours in the meantime. It is at full quality, and it holds earlier versions and deleted notes too, so it is not for visitors.{#if stillHasThem}{" "}{stillHasThem}{/if}</span>
+      {#if workingBytes !== null}<span class="x-facts">about {humanBytes(workingBytes)}</span>{/if}
     </button>
   </div>
 {/if}
@@ -120,7 +141,7 @@
     {#if ondeposit}
       <button type="button" class="x-btn" data-export="deposit" disabled={depositing} onclick={ondeposit}>
         <span class="x-title">{depositing ? "Building the deposit copy…" : "A deposit copy for an archive"}</span>
-        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for. {DEPOSIT_HOLDS}</span>
+        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for. {DEPOSIT_HOLDS}{#if leftOut}{" "}{leftOut}{/if}</span>
       </button>
     {/if}
   </div>

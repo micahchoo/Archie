@@ -20,7 +20,7 @@
   </button>
   <button type="button" data-way="give" onclick={ongive}>
     <span class="name">Give it to somebody</span>
-    <span class="blurb">A file that you send or put on a USB stick. They read it, or work on it with you.</span>
+    <span class="blurb">A file that you send or put on a USB stick. They read it, show it on a website, or work on it with you.</span>
   </button>
   <button type="button" data-way="keep" onclick={onkeep}>
     <span class="name">Keep a copy</span>
