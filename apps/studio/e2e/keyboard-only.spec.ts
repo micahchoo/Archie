@@ -204,3 +204,22 @@ test("Draw a place, and Place on image, put the place in the view", async ({ pag
   await page.keyboard.press("Control+z");
   await expect(page.getByRole("button", { name: "Place on image" })).toBeVisible();
 });
+
+/** The spacing that a reader may ask for (WCAG 2.2, 1.4.12). */
+const WIDE_TEXT = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }";
+test("the words for the tool in the hand are never cut", async ({ page }) => {
+  await openLocalArticle(page);
+  const say = page.locator(".mark-tools .say"), row = page.locator(".mark-tools");
+  const cut = () => say.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+    || el.getBoundingClientRect().bottom > el.parentElement!.getBoundingClientRect().bottom);
+  const free = (await row.boundingBox())!.height;
+  for (const text of ["as it comes", "wide"]) {
+    if (text === "wide") await page.addStyleTag({ content: WIDE_TEXT });
+    for (const [tool, words] of [["Box", "Esc to stop."], ["Outline", "press the first one or Enter. Enter on the image"]] as const) {
+      await enterOn(page, page.getByRole("button", { name: tool, exact: true }), tool === "Box" ? "Shift+Tab" : "Tab");
+      await expect(say).toContainText(words);
+      expect(await cut(), `${tool}, text ${text}`).toBe(false);
+      if (text !== "wide") expect((await row.boundingBox())!.height, "the picture stays where it is").toBe(free);
+    }
+  }
+});
