@@ -23,6 +23,7 @@
   // (ensurePub) — see PublishLazy below.
   import LibraryHome from "./LibraryHome.svelte";
   import { tellStoppedImports, type Imported } from "./stopped-imports.js";
+  import { rememberImport, stayMessage, undoImport } from "./undo-import.js";
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import { buildCmdEntries, type CmdEntry } from "./cmdk-entry.js";
@@ -53,7 +54,7 @@
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
-  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitsForGood, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
+  import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
   import { createLibraryStore, NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
   import { ReadOnlyTabError, enqueueSave, forgetFailedSaves, holdSaves, retryFailedSaves, saveStatus, setWriterGate, setWriterOtherName } from "./save-queue.svelte.js";
   import SaveProblem from "./SaveProblem.svelte";
@@ -592,6 +593,7 @@
     finally { started = true; tendStoredLibrary(); }
     if (writerLock.canWrite) {
       const stopped = tellStoppedImports(lib.meta.exhibits, (slug, message) => messages.say(slug, { message, ok: false }));
+      if (stopped) rememberImport(lib.meta.exhibits, stopped.slugs);
       imported = stopped && vs.view !== "library" ? { ...stopped, slugs: [] } : stopped; // no Undo for exhibits that are open to write in
     }
     fetchAhead();
@@ -830,6 +832,7 @@
   // content-first / meta-last) lives with the sequence in exhibit-teardown.ts.
   // It refuses, with nothing torn down, in a read-only tab: call it through unlessReadOnly.
   async function removeExhibitsById(slugs: string[]) {
+    let listStored = false;
     const putLogsBack = await teardownAndRemoveExhibits(
       {
         keepLogs: async (slug) => {
@@ -847,26 +850,36 @@
         forgetStructure: (slug) => { structure.forget(slug); forgetFailedSaves(slug); },
         clearStructure: clearExhibitStructure,
         clearAnnotations: async (slug) => { await clearExhibitAnnotations(slug); await persistPending(slug, []); },
-        removeMeta: (ss) => lib.removeExhibits(ss),
+        removeMeta: async (ss) => { listStored = await lib.removeExhibits(ss); },
         revokeAssets: () => assets.revokeAll(),
       },
       slugs,
     );
     for (const slug of slugs) messages.forget(slug); // or a new exhibit of the same name inherits them
-    return putLogsBack;
+    return { putLogsBack, listStored };
   }
 
   let deletingSlugs = $state<string[]>([]); // the exhibits that the open question is about
   const deleting = $derived(lib.meta.exhibits.filter((e) => deletingSlugs.includes(e.slug)));
   /** What was deleted or changed in the library since it was opened. Only in memory, so a reload ends it. */
   const libraryActs = createUndoLine(() => canWriteNow);
-  /** Its Undo is offered only until the author opens an exhibit, so nobody wrote in these, and nothing brings them back. */
-  async function undoImport(slugs: string[]) {
-    await clearExhibitsForGood([...(await removeExhibitsById(slugs)).keys()]);
+  async function takeImportBack(slugs: string[]) {
+    const stay = await undoImport(slugs, {
+      exhibits: () => lib.meta.exhibits,
+      openExhibit: () => sess.openSlug ?? null,
+      remove: async (gone) => (await removeExhibitsById(gone)).listStored,
+    });
+    if (stay.length > 0) messages.say(LIBRARY, { message: stayMessage(stay), ok: false });
+  }
+  /** What the import made is what an Undo may take. */
+  async function remembered<T extends { createdSlugs: string[] }>(run: Promise<T>): Promise<T> {
+    const outcome = await run;
+    rememberImport(lib.meta.exhibits, outcome.createdSlugs);
+    return outcome;
   }
   async function deleteExhibits(slugs: string[]) {
     const before = lib.meta.exhibits;
-    const putLogsBack = await removeExhibitsById(slugs);
+    const { putLogsBack } = await removeExhibitsById(slugs);
     vs.view = "library";
     const gone = before.filter((e) => putLogsBack.has(e.slug));
     // An exhibit made since then can have the address of a deleted one. That one has no way back any more.
@@ -2434,10 +2447,10 @@
       // Library — LibraryHome (and this dialog hosting the progress/summary) stays mounted, and the new
       // exhibits appear behind the scrim reactively (lib.addExhibit). No backToLibrary needed. Returns the
       // outcome to the dialog, which owns the progress/summary/undo UI (Archie-cbf6).
-      libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache })}
-    oncreatefromfolders={(files, hooks) => libraryFlows.newExhibitsFromFolder(files, hooks)}
+      remembered(libraryFlows.newExhibitsFromCollection(selected, { signal: hooks.signal, onProgress: hooks.onProgress, planCache }))}
+    oncreatefromfolders={(files, hooks) => remembered(libraryFlows.newExhibitsFromFolder(files, hooks))}
     bind:imported
-    onundoimport={(slugs) => unlessReadOnly(undoImport(slugs))}
+    onundoimport={(slugs) => unlessReadOnly(takeImportBack(slugs))}
     {isTemplate}
     readOnly={tabReadOnly}
     binding={bnd.binding}
