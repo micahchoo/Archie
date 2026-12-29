@@ -1,7 +1,7 @@
 import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 import AboutPage from "./AboutPage.svelte";
-import { addressRefusal, isFromTitle, slugify, typedAddress } from "./slug.js";
+import { addressOfTitle, addressRefusal, isFromTitle, slugify, typedAddress } from "./slug.js";
 
 it("a typed address keeps the letter under a mark; the address of a title stays as it always was", () => {
   expect(typedAddress(" Café & Bärte ")).toBe("cafe-barte");
@@ -15,6 +15,23 @@ it("an address follows the title only when the title made it", () => {
   expect(isFromTitle("letters-home", "Letters")).toBe(false);
   expect(isFromTitle("post", "Letters")).toBe(false);
   expect(isFromTitle("exhibit", "Письма")).toBe(true);
+});
+
+describe("a very long title or address", () => {
+  const words = "a view of the harbour from the east ".repeat(9);
+  it("a new exhibit gets the first words of its title, whole, and no more than a disk takes", () => {
+    expect(addressOfTitle(words)).toBe("a-view-of-the-harbour-from-the-east-a-view-of-the-harbour-from-the-east-a-view");
+    expect(addressOfTitle("x".repeat(300))).toBe("x".repeat(80));
+    expect(addressOfTitle("Old mill")).toBe("old-mill");
+    expect(addressOfTitle("")).toBe("exhibit");
+    // Also one that an Archie before the limit made.
+    for (const slug of [addressOfTitle(words), `${addressOfTitle(words)}-12`, slugify(words, "")]) expect(isFromTitle(slug, words)).toBe(true);
+  });
+  it("is refused as an address, with its length and the limit; one that is there already can stay", () => {
+    expect(addressRefusal("x".repeat(80), "post", [])).toBeNull();
+    expect(addressRefusal("x".repeat(300), "post", [])).toBe("This address has 300 characters. Use 80 at most.");
+    expect(addressRefusal("x".repeat(300), "x".repeat(300), [])).toBeNull();
+  });
 });
 
 describe("an address that is not free", () => {
@@ -44,4 +61,5 @@ it("About has the address with the whole web address and what a change does, and
   expect(known).not.toContain("Use the title");
   expect(about({ onaddress })).toContain("The web address will end with");
   expect(about({ onaddress, title: "Post" })).toContain("Use the title: post");
+  expect(about({ onaddress, title: "x".repeat(300) })).toContain(`Use the title: ${"x".repeat(80)}<`);
 });

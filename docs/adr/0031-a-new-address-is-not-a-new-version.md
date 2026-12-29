@@ -27,7 +27,11 @@ edited one of those notes meanwhile, that note would have a conflict that nobody
    then the links of other exhibits change and the old place goes. A file in the library's own directory says before the
    first write what will move (`moving.json`: each path that will be made and each that will go). After a stop, the next
    start reads `library.json`: with the new address there, it finishes the move; without it, it removes the new place.
-   While that file is there, no new exhibit gets the old address or the new one.
+   While that file is there, no new exhibit gets the old address or the new one. A file that another tab still has open
+   cannot go at the start. A move that is taken back then tries again while the page is open; one that is finished waits for
+   the next start, because its links are in what the page has read.
+6. **An address has 80 characters at most.** It is the name of a folder too, and a disk takes 255 bytes for a name. A new
+   exhibit with a long title gets the first words of it. An address from before the limit stays.
 
 ## What follows
 

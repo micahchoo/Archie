@@ -5,7 +5,7 @@
  * @variants as it is; changed, with what the change does to links and the button for it; readonly (the form around it is off)
  * @constraint nothing changes before the button or Enter: all files and notes of the exhibit move, and links on other sites break
  */
-  import { addressRefusal, isFromTitle, typedAddress } from "./slug.js";
+  import { LONGEST_ADDRESS, addressRefusal, isFromTitle, offeredAddress, typedAddress } from "./slug.js";
 
   let { slug, title, base, onaddress }: {
     slug: string;
@@ -23,8 +23,10 @@
   let moving = $state(false);
   const next = $derived(typed === null ? slug : typedAddress(typed));
   const changed = $derived(typed !== null && next !== slug);
+  /** Said while the person types: after the button it would be late. */
+  const wrong = $derived(refused ?? (changed && next.length > LONGEST_ADDRESS ? addressRefusal(next, slug, []) : null));
   /** What a new exhibit with this title would get. */
-  const ofTitle = $derived(typedAddress(title));
+  const ofTitle = $derived(offeredAddress(title));
   const offersTitle = $derived(typed === null && ofTitle !== "" && !isFromTitle(slug, title) && slug !== ofTitle);
 
   function write(address: string | null) { typed = address; refused = null; input?.focus(); }
@@ -51,7 +53,7 @@
 <div class="field">
   <label class="field-head" for={id}>Address</label>
   <input {id} bind:this={input} data-address value={typed ?? slug} readonly={moving} spellcheck="false" autocapitalize="off" autocomplete="off"
-    aria-invalid={refused !== null} aria-describedby="{id}-where {id}-links {id}-refused"
+    aria-invalid={wrong !== null} aria-describedby="{id}-where {id}-links {id}-refused"
     oninput={(e) => { typed = e.currentTarget.value; refused = null; }} {onkeydown} />
   <p id="{id}-where">{#if base}{base}<wbr /><b>{next}</b>/{:else}The web address will end with <b>/{next}/</b>{/if}</p>
   <div id="{id}-links">
@@ -59,7 +61,7 @@
       <p>{#if base}The next publish removes {base}<wbr />{slug}/ from your website, and links to it stop working.{:else}If this exhibit is on a website, the next publish there removes the old address, and links to it stop working.{/if} Links inside this library still work.</p>
     {/if}
   </div>
-  <p class="refused" id="{id}-refused" role="alert">{refused ?? ""}</p>
+  <p class="refused" id="{id}-refused" role="alert">{wrong ?? ""}</p>
   {#if changed}
     <div class="acts">
       <button type="button" class="btn btn-primary" disabled={moving} onclick={change}>{moving ? "Changing…" : "Change address"}</button>

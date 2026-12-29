@@ -70,7 +70,7 @@
   import { canStore } from "./resident-store.js";
   import { libraryIsGone, removeOldLibraries } from "./library-swap.js";
   import { hasParkedNotes, restoreParkedNotes } from "./parked-notes.js";
-  import { slugify } from "./slug.js";
+  import { addressOfTitle } from "./slug.js";
   import { captionFile, hasCaptions, saveCaptionFile, type CaptionFormat } from "./caption-export.js";
   import { rightsOf } from "./rights-of.js";
   import { createBindingStore, type LoadedLibrary } from "./binding-store.svelte.js";
@@ -1222,7 +1222,7 @@
   // opening 520 editors would thrash sess.open/thumb resolution AND unmount the create dialog that hosts the
   // import's progress/summary, since LibraryHome only renders at `view === "library"`). Archie-cbf6.
   async function createExhibitInLibrary(title: string, content: Partial<ExhibitMeta> = {}): Promise<string> {
-    const base = slugify(title, "exhibit"), isTaken = await takenAddresses(base);
+    const base = addressOfTitle(title), isTaken = await takenAddresses(base);
     // "sample" is RESERVED (Issue 19e): openExhibitAnnotationsDir special-cases that slug to the LEGACY
     // top-level {project}/annotations/ dir (the pre-multi-exhibit SAMPLE_SLUG path), so a user exhibit
     // slugged "sample" would silently alias any legacy data there. Skip it like a taken slug → "sample-2".
