@@ -292,6 +292,7 @@
   let ovScrollInitial = $state(0); // the offset handed DOWN to restore on enter (set only by restoreOverviewScroll)
   let ovScrollSlug = ""; // the exhibit the CURRENT overview grid belongs to — the map key for its scroll writes
   let gallerySearch = $state("");
+  let libraryLack = $state<Lack | "all">("all");
   let imported = $state.raw<Imported | null>(null);
   let libraryPlace = $state.raw<LibraryPlace>(); // where the library page was left, and by which exhibit
   // The overview's search, sort and filter last from the overview to an item and back, no longer: a filter that the
@@ -2759,6 +2760,7 @@
     identity={identity ?? ""}
     onidentity={setIdentity}
     bind:gallerySearch
+    bind:lack={libraryLack}
     cameFrom={libraryPlace}
   />
 {:else if vs.view === "overview" && vs.currentExhibit}

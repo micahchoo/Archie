@@ -9,7 +9,7 @@
   let { label, count, hidden = 0, all, allChosen, onall, onclear, warning = null, children }: {
     label: string;
     count: number;
-    /** How many of them are not on the screen, because the search changed since. */
+    /** How many of them are not on the screen, because the search or the menu changed since. */
     hidden?: number;
     /** How many "Select all" takes: what is on the screen, which a search makes fewer. */
     all: number;
@@ -23,7 +23,7 @@
 
 <div class="selection" role="toolbar" aria-label={label}>
   {#if warning}<p role="alert">{warning}</p>{/if}
-  <span class="n" aria-live="polite">{count} selected{#if hidden > 0}<span class="hidden">, {hidden} not in this search</span>{/if}</span>
+  <span class="n" aria-live="polite">{count} selected{#if hidden > 0}<span class="hidden">, {hidden} not shown</span>{/if}</span>
   <button type="button" onclick={onall} disabled={allChosen}>Select all ({all})</button>
   {#if count > 0}
     <button type="button" onclick={onclear}>Clear</button>

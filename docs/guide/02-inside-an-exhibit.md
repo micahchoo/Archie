@@ -3,7 +3,8 @@
 Every exhibit opens on its **Items** page, including empty exhibits and exhibits with
 one object. The page shows the objects as a grid or a list. Each one shows how
 many notes it has, and **Cover** marks the picture that your library shows for the exhibit. To see only
-the objects that have no notes, no name, or a picture that does not load, use the menu that says **All items**.
+the objects that have no notes, no name, no licence, or a picture that does not load, or those that are hidden, use
+the menu that says **All items**.
 
 The search finds an object by its title, its description, and its details, such as a date or a tag. The first menu
 puts the objects in order by name, by date, or by their newest notes. Dates can be free text: Archie reads the year

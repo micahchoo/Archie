@@ -33,6 +33,8 @@ export interface GalleryImage {
   summary?: string;
   /** Visitors do not see it. */
   hidden?: boolean;
+  /** Its own license. */
+  rights?: string;
   metadata?: readonly MetadataEntry[];
   /** The object's source (`/assets/{name}` OPFS import, or a remote/IIIF URL) — drives thumb resolution. */
   source: string;
@@ -77,6 +79,7 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
         placeKey,
         ...(o.summary ? { summary: o.summary } : {}),
         ...(o.hidden ? { hidden: true } : {}),
+        ...(o.rights ? { rights: o.rights } : {}),
         ...(o.metadata?.length ? { metadata: o.metadata } : {}),
         source: o.source,
         ...(o.mediaType ? { mediaType: o.mediaType } : {}),

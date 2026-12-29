@@ -89,7 +89,7 @@ test("items of two searches get one tag, and one Undo takes it back", async ({ p
   await search.fill("communion");
   await expect(tiles(page)).toHaveText([/Communion/]);
   await tiles(page).first().click();
-  await expect(bar.getByText("2 selected, 1 not in this search")).toBeVisible();
+  await expect(bar.getByText("2 selected, 1 not shown")).toBeVisible();
   await shot(page, "library-select-1440");
   await bar.getByRole("button", { name: "Add tags…" }).click();
   const tags = page.getByRole("dialog", { name: "Add tags to 2 items" });
