@@ -462,7 +462,7 @@
   <main bind:this={mainEl} tabindex="-1">
     {#if activeSection && !activeObject}
       <!-- Not another item in its place: that would put the wrong picture beside these words. -->
-      <p class="missing">This section points to an item that’s no longer in the exhibit.</p>
+      <p class="missing">{activeSection.objectId ? "This section points to an item that’s no longer in the exhibit." : "This section has no picture."}</p>
     {:else if activeObject}
       <!-- The viewer opens its picture once, so another item needs a new one. -->
       {#key activeObject.id}

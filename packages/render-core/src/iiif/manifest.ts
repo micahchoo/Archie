@@ -22,6 +22,9 @@ const ARCHIE_TILE_SOURCE = "archie:tileSource" as const;
 /** Canvas extension key that names the object's file in `{slug}/assets-original/`. Absent unless that file is in the tree. */
 const ARCHIE_ORIGINAL = "archie:originalName" as const;
 
+/** Canvas extension key of an item that is hidden from visitors. Only the author's own copies have such a canvas. */
+const ARCHIE_HIDDEN = "archie:hidden" as const;
+
 /** A name read from a tree of unknown origin: only a plain file name, never a path. */
 const asFileName = (v: unknown): string | undefined =>
   typeof v === "string" && v !== "" && v !== "." && v !== ".." && !/[\\/]/.test(v) ? v : undefined;
@@ -140,6 +143,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   // Map descriptor (geo-annotation, ADR-0015) — emit only when present, byte-stable when absent.
   if (obj.tileSource) (canvas as unknown as Record<string, unknown>)[ARCHIE_TILE_SOURCE] = obj.tileSource;
   if (obj.originalName) (canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL] = obj.originalName;
+  if (obj.hidden) (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] = true;
   return canvas;
 }
 
@@ -177,6 +181,7 @@ const _manifestObjectRecover = {
   thumbnail: "carry", rights: "carry", requiredStatement: "carry",
   metadata: "carry", // recovered from the canvas's archieMetadata extension via rightsFromIIIF (iiif/metadata.ts)
   originalName: "carry",
+  hidden: "carry",
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -204,6 +209,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(tileSource !== undefined ? { tileSource } : {}), // Map descriptor round-trip (ADR-0015)
       ...(thumbnail !== undefined ? { thumbnail } : {}), // baked-thumbnail round-trip (grid overview perf)
       ...(originalName !== undefined ? { originalName } : {}),
+      ...((canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] === true ? { hidden: true as const } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };
     return obj;
@@ -307,8 +313,9 @@ export function toRanges(exhibit: Exhibit, opts: ManifestOptions = {}): IIIFRang
       ...(section.title.trim() ? {} : { "archie:untitled": true }),
       ...(section.prose !== undefined ? { summary: langMap(section.prose) } : {}),
       ...(authored !== undefined ? { "archie:prose": authored } : {}),
-      items: [{ id: canvasId, type: "Canvas" }],
-      start: { id: startId, type: "Canvas" },
+      // A section without an item names no canvas: one that is not in the manifest would tell that something was there.
+      items: section.objectId ? [{ id: canvasId, type: "Canvas" as const }] : [],
+      ...(section.objectId ? { start: { id: startId, type: "Canvas" as const } } : {}),
       supplementary,
     };
   });
@@ -330,8 +337,8 @@ function narrativeCollectionId(manifestBase: string): string {
  */
 export function sectionToAnnotation(section: Section, index: number, manifestBase: string): SectionAnnotation {
   const canvasId = `${manifestBase}/canvas/${section.objectId}`;
-  const target: W3CTarget =
-    section.start !== undefined
+  const target: W3CTarget = !section.objectId ? `${manifestBase}/manifest.json` // words about the exhibit
+    : section.start !== undefined
       ? {
           type: "SpecificResource",
           source: canvasId,
