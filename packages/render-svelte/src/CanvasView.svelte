@@ -122,6 +122,18 @@
     if (surface) surface.setNavigatorDots(dots && locator ? dots.map((d) => ({ id: d.id, colour: d.colour })) : []);
   }
 
+  let sheet: HTMLDivElement;
+  /** The browser lays the page out again for paper. The camera and the marks were counted for the size on the screen, so
+   *  on paper all of it is that size still, drawn smaller. */
+  function holdSize() {
+    // `@property` below is for a page. In <archie-viewer> the browser reads it nowhere, so it is said here.
+    for (const name of ["--paper-w", "--paper-h"]) try { CSS.registerProperty({ name, syntax: "<length>", inherits: false, initialValue: "1px" }); } catch { /* it is there already */ }
+    const { width, height } = sheet.getBoundingClientRect();
+    if (!width || !height) return;
+    sheet.parentElement!.style.setProperty("--screen-w", String(width));
+    sheet.parentElement!.style.setProperty("--screen-h", String(height));
+  }
+
   let el: HTMLDivElement;
   let surface: ReadSurface | undefined;
   /** What is on screen now, as an `xywh=...` for `focus`. Null when that is the whole media. */
@@ -228,7 +240,10 @@
   onDestroy(() => { destroyed = true; close(); });
 </script>
 
+<svelte:window onbeforeprint={holdSize} />
+
 <div class="archie-canvas-wrap">
+<div class="sheet" bind:this={sheet}>
   <div bind:this={el} class="archie-canvas"></div>
   <!-- LOD far-band dots (Archie-c1d9): a location dot per note at fit-width, hidden in mid/near.
        Each dot is placed by itself at the marker's centre (from
@@ -272,9 +287,11 @@
     <div class="above"><Status error strip text={failure} action={{ label: "Try again", run: open }} /></div>
   {/if}
 </div>
+</div>
 
 <style>
   .archie-canvas-wrap { position: relative; width: 100%; height: 100%; }
+  .sheet { width: 100%; height: 100%; }
   .archie-canvas { width: 100%; height: 100%; }
   /* LOD far-band dot (Archie-c1d9): a small, quiet location mark — filled with the note's Reading hue,
      a hairline ring for contrast on any tile, centred on its marker. Positioned in the canvas and not
@@ -310,4 +327,17 @@
   .quiet :global(.status) { height: auto; padding: var(--space-1) var(--space-3); border-radius: 999px; font-size: var(--text-note); }
   @keyframes appear { from { opacity: 0; } }
   .above { position: absolute; inset: 0 0 auto; }
+  @media print {
+    .archie-canvas-wrap { container-type: size; overflow: hidden; }
+    /* As `object-fit: contain`. The tangent of an arctangent is how CSS divides a length by a length. */
+    .sheet {
+      --paper-w: 100cqw; --paper-h: 100cqh; --w: calc(var(--screen-w) * 1px); --h: calc(var(--screen-h) * 1px);
+      --smaller: min(tan(atan2(var(--paper-w), var(--w, var(--paper-w)))), tan(atan2(var(--paper-h), var(--h, var(--paper-h)))));
+      position: absolute; left: 0; top: 0; width: var(--w, 100%); height: var(--h, 100%); transform-origin: 0 0;
+      transform: translateX(calc((100cqw - var(--w, 100cqw) * var(--smaller)) / 2)) scale(var(--smaller));
+    }
+  }
+  /* Firefox divides only lengths that are counted in one unit, and a property with a type is counted in px. */
+  @property --paper-w { syntax: "<length>"; inherits: false; initial-value: 1px; }
+  @property --paper-h { syntax: "<length>"; inherits: false; initial-value: 1px; }
 </style>

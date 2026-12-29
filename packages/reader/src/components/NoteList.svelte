@@ -91,4 +91,9 @@
   .shut { margin-left: auto; color: var(--accent-2-paper); }
   /* The line that is heard now. */
   li.now { box-shadow: inset 3px 0 0 var(--accent); }
+  /* Paper opens no note. */
+  @media print {
+    .words { display: block; overflow: visible; }
+    li { break-inside: avoid; }
+  }
 </style>

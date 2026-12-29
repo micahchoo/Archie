@@ -603,10 +603,7 @@
   }
   /* The open picture, then all the words under it. */
   @media print {
-    :global(.whole) .narrative { display: block; height: auto; }
-    :global(.whole) main { height: 45vh; overflow: hidden; break-inside: avoid; }
-    :global(.whole) .narrative :global(.panel) { width: auto; overflow: visible; border: 0; }
-    :global(.whole) .panes, :global(.whole) .narrative :global(.resize-divider) { display: none; }
+    :global(.whole) .panes { display: none; }
     :global(.whole) h2 { break-after: avoid; }
   }
 </style>

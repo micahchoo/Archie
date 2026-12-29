@@ -12,3 +12,12 @@
 :is(.reader, .narrative, .player).stacked > main { flex: 0 0 45cqh; }
 .player.stacked > main:not(:has(video)) { flex: 0 1 auto; }
 .stacked .panel.panel { flex: 1 1 0; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border-canvas); }
+
+/* On paper (ViewerShell.svelte) a reader that is the whole page: the picture in its own shape, then all the words. */
+@media print {
+  .whole.whole :is(.reader, .narrative, .player) { display: block; height: auto; }
+  .whole.whole :is(.reader, .narrative) > main { break-inside: avoid; }
+  .whole.whole .archie-canvas-wrap.archie-canvas-wrap { height: auto; aspect-ratio: var(--screen-w, 4) / var(--screen-h, 3); max-height: 60vh; }
+  .whole.whole .panel.panel:not(.collapsed) { width: auto; overflow: visible; border: 0; }
+  .whole.whole .resize-divider { display: none; }
+}
