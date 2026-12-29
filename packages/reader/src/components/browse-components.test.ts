@@ -208,6 +208,31 @@ describe("the choice of a reading", () => {
     expect(session.chosen).toEqual(["r1"]);
   });
 
+  it("is moved with the arrow keys, from one Tab stop, and the page does not act on them too", () => {
+    const { session } = controls();
+    const page: string[] = [];
+    const heard = (e: KeyboardEvent) => { if (!e.defaultPrevented) page.push(e.key); };
+    window.addEventListener("keydown", heard);
+    const radios = () => all('[role="radio"]'), press = (key: string, more = {}) => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })); flushSync(); };
+    const stops = () => radios().map((r) => r.tabIndex);
+    expect(stops()).toEqual([0, -1, -1]);
+    radios()[0]!.focus();
+    press("ArrowRight");
+    expect([session.activeReading, document.activeElement === radios()[1], stops()]).toEqual(["r1", true, [-1, 0, -1]]);
+    press("ArrowDown");
+    expect(session.activeReading).toBe("r2");
+    press("ArrowDown"); // from the last to the first
+    expect([session.activeReading, document.activeElement === radios()[0]]).toEqual([null, true]);
+    press("ArrowUp");
+    press("ArrowLeft");
+    expect(session.activeReading).toBe("r1");
+    expect(page).toEqual([]);
+    press("ArrowLeft", { altKey: true }); // the browser's own way back
+    press("j");
+    expect([session.activeReading, page]).toEqual(["r1", ["ArrowLeft", "j"]]);
+    window.removeEventListener("keydown", heard);
+  });
+
   it("offers no comparison where only one reading has notes, and says when two share no place", () => {
     controls([own("a", "r1")]);
     expect(document.querySelector(".compare")).toBeNull();

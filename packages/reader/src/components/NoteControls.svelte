@@ -22,6 +22,7 @@
   const here = $derived(readings.filter((r) => count(r.id) > 0 || session.chosen.includes(r.id)));
   const chosen = $derived(readings.filter((r) => session.chosen.includes(r.id)));
   const comparing = $derived(session.comparedReading !== null);
+  const radios: HTMLElement[] = $state([]);
   const pair = $derived(groups.find((g) => g.pairs));
 
   function choose(id: string | null) {
@@ -37,6 +38,16 @@
     // Stay at a place that both speak about. Else go to the first one, so that one press always shows both texts.
     if (pair && !pair.notes.some((n) => n.id === surface.selected)) surface.open(opensTogether([pair])[0]![0]!.id);
   }
+  /** The arrows choose (ARIA Authoring Practices, Radio Group). The event ends here: on the page they step to another item. */
+  function onArrow(e: KeyboardEvent) {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!by || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const options = [null, ...here.map((r) => r.id)];
+    const next = (options.indexOf(session.activeReading) + by + options.length) % options.length;
+    choose(options[next]!);
+    radios[next]?.focus();
+  }
   function toggle() {
     if (comparing) return choose(session.activeReading);
     const first = here.find((r) => r.id === session.activeReading && count(r.id) > 0) ?? here[0]!;
@@ -44,8 +55,8 @@
   }
 </script>
 
-{#snippet option(id: string | null, name: string)}
-  <button type="button" role="radio" aria-checked={session.activeReading === id} class="opt" onclick={() => choose(id)}>
+{#snippet option(id: string | null, name: string, i: number)}
+  <button type="button" role="radio" aria-checked={session.activeReading === id} tabindex={session.activeReading === id ? 0 : -1} bind:this={radios[i]} class="opt" onclick={() => choose(id)}>
     <NoteMark look={readingLook(id, readings)} /><bdi>{name}</bdi><span class="count">{count(id)}</span>
   </button>
 {/snippet}
@@ -65,9 +76,9 @@
         {@render side(session.comparedReading, session.activeReading, "Second reading", (id) => compare(session.activeReading!, id))}
       </div>
     {:else}
-      <div class="legend" role="radiogroup" aria-label="Readings of this source">
-        {@render option(null, "General notes")}
-        {#each here as r (r.id)}{@render option(r.id, r.name)}{/each}
+      <div class="legend" role="radiogroup" aria-label="Readings of this source" tabindex="-1" onkeydown={onArrow}>
+        {@render option(null, "General notes", 0)}
+        {#each here as r, i (r.id)}{@render option(r.id, r.name, i + 1)}{/each}
       </div>
     {/if}
     {#if here.length > 1}<button type="button" class="text-link compare" onclick={toggle}>{comparing ? "Stop comparing" : "Compare two readings"}</button>{/if}

@@ -36,6 +36,20 @@ test("a visit prefers no reading, and two can be compared by colour, by shape an
   await expect(page.locator(".note-row")).toHaveCount(0);
 });
 
+test("an arrow key on the readings chooses a reading, and the picture stays", async ({ page }) => {
+  await goOffline(page);
+  await openPainted(page, "screenshots/o/o4");
+  const readings = page.getByRole("radiogroup", { name: "Readings of this source" }).getByRole("radio");
+  for (let i = 0; i < 40 && !(await readings.first().evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(readings.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(readings.nth(1)).toBeFocused();
+  await expect(readings.nth(1)).toBeChecked();
+  await expect(page).toHaveURL(/#\/screenshots\/o\/o4$/);
+  await page.keyboard.press("Tab"); // one stop for all of them
+  await expect(page.getByRole("button", { name: "Compare two readings" })).toBeFocused();
+});
+
 test("a link that is copied from a comparison opens the same comparison", async ({ page, context }) => {
   await goOffline(page);
   await openPainted(page, "screenshots/o/o4");
