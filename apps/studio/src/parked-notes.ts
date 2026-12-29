@@ -6,7 +6,7 @@
 // Each revision has its own key, so a second parking, or one by another tab, adds and never replaces. The key
 // names the library too: the notes of a library that was replaced must not go into an exhibit of the same
 // address in the new one.
-import { AnnotationSession, toWorkingAddresses, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory } from "@render/core";
+import { AnnotationSession, WORKING_IRI_BASE as BASE, objIdFromCanvasId, readdressLog, targetSource, toWorkingAddresses, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory } from "@render/core";
 import { openLibraryId } from "./open-library.js";
 import { readJson, safeGet, safeKeys, safeRemove, safeSet } from "./persisted.js";
 
@@ -59,6 +59,20 @@ export function parkedNotes(slug: string, objects: readonly { id: string }[] = [
   const parked = safeKeys(prefixFor(slug)).sort() // a revision id starts with its time
     .map((key) => readJson(key, isRecord)).filter((r): r is AnnotationRecord => r !== null);
   return toWorkingAddresses([...(readJson(oldKeyFor(slug), isLog) ?? []), ...parked], slug, objects.map((o) => o.id));
+}
+
+/** Another tab can park a note under an address that its exhibit, or its item, has left since. Park it where the item
+ *  is now, or nothing would ever take it back. */
+export function followParkedNotes(exhibits: readonly { slug: string; objects: readonly { id: string }[] }[]): void {
+  const all = `archie.parkedNotes.${libraryPrefix()}`;
+  for (const key of safeKeys(all)) {
+    const [slug, rev, more] = key.slice(all.length).split("."), record = rev && more === undefined ? readJson(key, isRecord) : null;
+    if (!slug || !record) continue;
+    const item = objIdFromCanvasId(targetSource(record));
+    const home = exhibits.find((e) => e.objects.some((o) => o.id === item));
+    if (!home || home.slug === slug) continue;
+    if (parkNotes(home.slug, readdressLog([record], [{ from: { slug }, to: { slug: home.slug } }], BASE, () => undefined))) safeRemove(key);
+  }
 }
 
 /** Merge the parked records into the stored log. The merge skips every revision that did reach storage.

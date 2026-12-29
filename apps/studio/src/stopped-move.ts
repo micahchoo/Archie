@@ -1,0 +1,45 @@
+// The record of a move that has not ended (move-content.ts, ADR-0031). This part is in the startup bundle, so it is only
+// what a start needs: the move itself comes when there is something to end.
+import { isNotFound, type FsDirectory, type Move } from "@render/core";
+import { safeKeys } from "./persisted.js";
+import { residentProjectDir } from "./resident-store.js";
+import { mayPersist } from "./save-queue.svelte.js";
+
+export const MOVING_FILE = "moving.json";
+export interface Moving {
+  moves: Move[];
+  /** The ids of what moves. With all of them at the new address in library.json, the move counts. */
+  arrives: { slug: string; exhibit?: string; object?: string }[];
+  /** Paths that are not there before the move, and paths that are not there after it. */
+  made: string[];
+  gone: string[];
+  /** The item of each note that goes with an item. */
+  notes: Record<string, string>;
+  /** Of the move that this one takes back (`Mixed` in move-content.ts). */
+  mixed: Record<string, string>;
+}
+
+/** Null: there is none. "torn": the page stopped while it wrote this file, so before all else. */
+export async function readMoving(project: FsDirectory): Promise<Moving | "torn" | null> {
+  let bytes: ArrayBuffer;
+  try { bytes = await (await project.getFile(MOVING_FILE)).readable(); } catch (e) { if (isNotFound(e)) return null; throw e; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)) as Moving; } catch { return "torn"; }
+}
+const stored = (): Promise<FsDirectory | null> => residentProjectDir(false).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
+
+/** The addresses that a move which has not ended still needs. */
+export async function movingAddresses(): Promise<Set<string>> {
+  const project = await stored(), moving = project && await readMoving(project);
+  return new Set(moving && moving !== "torn" ? moving.moves.flatMap((m) => [m.from.slug, m.to.slug]) : []);
+}
+
+/**
+ * At a start, before anything reads the library: end the move that a page did not. Resolves to the exhibits that changed,
+ * for a linked folder. Null: there was no move, or it was taken back. A tab that may not write leaves it to the one that may.
+ */
+export async function finishMoves(): Promise<string[] | null> {
+  if (!mayPersist()) return null;
+  const project = await stored();
+  if (!project || (await readMoving(project) === null && safeKeys("archie.parkedNotes.").length === 0)) return null;
+  return (await import("./move-content.js")).endMove(project);
+}
