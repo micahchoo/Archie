@@ -34,8 +34,9 @@ const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Publish" });
 /** Each site in the folder that the person chose, and the labels that are in it. */
 const sites = (page: Page) => page.evaluate(async () => {
   const found: Record<string, boolean> = {}, root = await (await navigator.storage.getDirectory()).getDirectoryHandle("Documents", { create: true });
+  // By its title: a website has no file name of it (ADR-0034), and the embed has the word "script" in its code.
   const holds = async (dir: any): Promise<boolean> => {
-    for await (const [name, h] of dir.entries()) if (name.includes("script") || (h.kind === "directory" ? await holds(h) : /\.(json|html)$/.test(name) && (await (await h.getFile()).text()).includes("script.jpg"))) return true;
+    for await (const [name, h] of dir.entries()) if (h.kind === "directory" ? await holds(h) : name === "manifest.json" && /"script"/.test(await (await h.getFile()).text())) return true;
     return false;
   };
   for await (const [name, h] of (root as any).entries()) if (h.kind === "directory") found[name] = await holds(h);
