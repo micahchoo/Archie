@@ -32,8 +32,21 @@ export function refusedByPage(url: string, ...directives: Directive[]): { direct
   return directive ? { directive, source } : null;
 }
 
+/** This address comes over a network, and the browser is sure that there is none. That it believes in one says little:
+ *  `onLine` is true on a network that leads nowhere (HTML, 8.9.1.4). */
+function withoutNetwork(url: string): boolean {
+  if (globalThis.navigator?.onLine !== false) return false;
+  try {
+    const { protocol, hostname } = new URL(url, globalThis.location?.href);
+    return /^https?:$/.test(protocol) && !/^(127\.|\[::1\]$)|(^|\.)localhost$/.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** For a visitor, and for whoever made the page. Null: nobody knows, or the file itself is at fault. */
 export function whyNotLoaded(what: string, url: string, ...directives: Directive[]): string | null {
+  if (withoutNetwork(url)) return `You are not connected to the internet, so this ${what} can’t be loaded. Connect, and try again.`;
   const lacks = refusedByPage(url, ...directives);
   return lacks && `The rules of this page don’t let this ${what} load. Whoever runs the page can allow it: its Content-Security-Policy needs ${lacks.directive} ${lacks.source}`;
 }

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { refusedByPage, watchPagePolicy, whyNotLoaded } from "./page-policy.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { refusedByPage, watchPagePolicy, whyNotLoaded } from "./load-failure.js";
 
 const page = new EventTarget();
 watchPagePolicy(page);
@@ -23,5 +23,21 @@ describe("what the page's own policy keeps out", () => {
   it("is said with the line that allows it", () => {
     expect(whyNotLoaded("image", "blob:https://page.test/1-2", "img-src")).toMatch(/^The rules of this page don’t let this image load\..*Content-Security-Policy needs img-src blob:/);
     expect(whyNotLoaded("image", "https://other.test/a.jpg", "img-src")).toBeNull();
+  });
+});
+
+describe("no network", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const network = (onLine: boolean) => vi.stubGlobal("navigator", { onLine });
+  it("is said for what comes over it, before any other reason", () => {
+    network(false);
+    expect(whyNotLoaded("map", "https://tiles.test/1/2/3.png", "img-src")).toBe("You are not connected to the internet, so this map can’t be loaded. Connect, and try again.");
+    expect(whyNotLoaded("image", "blob:https://page.test/1-2", "media-src")).toBeNull();
+    expect(whyNotLoaded("image", "data:image/png;base64,AA")).toBeNull();
+    for (const here of ["http://localhost:5173/a.png", "http://127.0.0.1/a.png", "http://tauri.localhost/a.png"]) expect(whyNotLoaded("image", here)).toBeNull();
+  });
+  it("is no reason when the browser believes that there is one: it knows only of the cable", () => {
+    network(true);
+    expect(whyNotLoaded("map", "https://tiles.test/1/2/3.png", "img-src")).toBeNull();
   });
 });

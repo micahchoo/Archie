@@ -7,7 +7,7 @@
   // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
   import { flushSync, onMount, setContext } from "svelte";
   import { on } from "svelte/events";
-  import { parseRoute, breadcrumbFor, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { parseRoute, breadcrumbFor, shownKeys, whyNotLoaded, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import { bootErrorMessage, gotNoAnswer, libraryFailure, OFFLINE_LIBRARY, whyNoAnswer, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
@@ -307,7 +307,7 @@
     const mode = await probeViewerMode();
     if (mode === "portable") phase = "empty";
     else {
-      errorMsg = bootErrorMessage(mode);
+      errorMsg = whyNotLoaded("library", location.href) ?? bootErrorMessage(mode);
       phase = "error";
     }
   }
