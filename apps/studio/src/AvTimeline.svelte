@@ -56,12 +56,25 @@
     const r = e.currentTarget.getBoundingClientRect();
     onseek(Math.max(0, Math.min(duration, ((e.clientX - r.left) / r.width) * duration)));
   }
+
+  // Seconds for each key, as APG's media seek slider has them, with its steps made five seconds: the step of the players
+  // that browsers and YouTube have. The other arrow keys of a recording go from note to note, so these stop here.
+  const STEPS: Record<string, number> = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 60, PageDown: -60, Home: -Infinity, End: Infinity };
+  function onScaleKey(e: KeyboardEvent) {
+    const by = STEPS[e.key];
+    if (by === undefined || !duration || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onseek(Math.max(0, Math.min(duration, currentTime + by)));
+  }
 </script>
 
 <div class="timeline" class:fill={waveform}>
   <div class="axis" bind:clientWidth={width}>
     {@render waveform?.()}
-    <div class="scale" role="presentation" onclick={seekAt}>
+    <div class="scale" role="slider" aria-label="Place in the recording" tabindex={duration ? 0 : -1} aria-disabled={!duration}
+      aria-valuemin="0" aria-valuemax={Math.floor(duration)} aria-valuenow={Math.floor(currentTime)} aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
+      title="Go to a time. The arrow keys go five seconds, Page Up and Page Down one minute" onclick={seekAt} onkeydown={onScaleKey}>
       {#each times as t (t)}
         <span class="tick" style:left={`${at(t)}%`}>{#if (1 - t / duration) * width > 40}{formatClock(t)}{/if}</span>
       {/each}
