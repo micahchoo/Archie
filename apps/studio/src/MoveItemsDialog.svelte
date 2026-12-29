@@ -58,7 +58,7 @@
 </script>
 
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="move-items-title" aria-busy={moving} tabindex="-1" use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
+<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="move-items-title" aria-describedby="move-items-links move-items-section" aria-busy={moving} tabindex="-1" use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
   <DialogHead id="move-items-title" title={`Move ${many(items.length)}`} onclose={close} />
   <form onsubmit={(e) => { e.preventDefault(); void move(); }}>
     {#if others.length > 0}
@@ -82,12 +82,13 @@
     {#if stay > 0}<p>{stay === 1 ? "1 item is" : `${stay} items are`} in this exhibit already.</p>{/if}
     <p>Notes, tags and history go with the items. Links inside this library still work.</p>
     <!-- The web address of an item has the one of its exhibit in it. -->
-    <p>{published ? "The next publish removes the old web addresses of these items from your website, and links to them stop working." : "If these items are on a website, the next publish there removes their old web addresses, and links to them stop working."}</p>
-    {#if warning}<p class="warning">{warning}</p>{/if}
+    <p id="move-items-links">{published ? "The next publish removes the old web addresses of these items from your website, and links to them stop working." : "If these items are on a website, the next publish there removes their old web addresses, and links to them stop working."}</p>
+    {#if warning}<p class="warning" id="move-items-section">{warning}</p>{/if}
     {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
     <div class="actions">
       <button type="button" class="btn btn-ghost" disabled={moving} onclick={close}>Cancel</button>
-      <button type="submit" class="btn btn-primary" disabled={!ready || moving}>{moving ? "Moving…" : `Move ${many(going.length)}`}</button>
+      <!-- What it warns of can change with the exhibit that is chosen. -->
+      <button type="submit" class="btn btn-primary" aria-describedby="move-items-section" disabled={!ready || moving}>{moving ? "Moving…" : `Move ${many(going.length)}`}</button>
     </div>
   </form>
 </div>

@@ -51,10 +51,10 @@
 </script>
 
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
-<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Save your library" tabindex="-1"
+<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Save your library" aria-describedby="save-zip-what" tabindex="-1"
   use:scrimmed={{ onClose: oncancel }} onkeydown={trapFocus}>
   <DialogHead title="Save your library" onclose={oncancel} />
-  <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use {exportPlace} instead: it leaves that out.</p>
+  <p class="lede" id="save-zip-what">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use {exportPlace} instead: it leaves that out.</p>
   <ZipExportFields {exhibits} bind:name bind:selected
     subsetWarning={`This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use ${exportPlace} instead.`}>
     {#snippet actions()}

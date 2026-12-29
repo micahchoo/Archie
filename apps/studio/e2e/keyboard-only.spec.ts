@@ -2,9 +2,10 @@
 // gets is read by role and name. Only the way to the page can have clicks.
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { openPlaces } from "./exhibit-pages.js";
+import { openPlaces, toPage } from "./exhibit-pages.js";
 import { forkExample } from "./fork-example.js";
 import { chooseFolder } from "./from-computer.js";
+import { listen } from "./listen.js";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative, writeSection } from "./narrative-page.js";
 import { openOwnedMap } from "./owned-map.js";
@@ -246,19 +247,6 @@ for (const [name, open] of [["one group of notes", openLocalArticle], ["readings
   });
 }
 
-/** All that a screen reader is told by a live region, from now on. */
-async function listen(page: Page): Promise<() => Promise<string[]>> {
-  await page.evaluate(() => {
-    const told: string[] = [], LIVE = "[role=status], [role=alert], [aria-live]", was = new WeakMap<Element, string>();
-    const words = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
-    const look = (tell: boolean) => { for (const el of document.querySelectorAll(LIVE)) { const now = words(el); if (tell && now && now !== (was.get(el) ?? "")) told.push(now); was.set(el, now); } };
-    look(false);
-    new MutationObserver(() => look(true)).observe(document, { subtree: true, childList: true, characterData: true });
-    (window as unknown as { told: string[] }).told = told;
-  });
-  return () => page.evaluate(() => (window as unknown as { told: string[] }).told.splice(0));
-}
-
 test("what a tool needs is told once", async ({ page }) => {
   await openLocalArticle(page);
   await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
@@ -330,4 +318,23 @@ test("in forced colours the tool in the hand looks different from the other", as
   expect(await look("Box")).toBe(await look("Outline"));
   await enterOn(page, page.getByRole("button", { name: "Outline", exact: true }));
   expect(await look("Outline")).not.toBe(await look("Box"));
+});
+
+test("the windows Save and Move say what they warn of when they open", async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
+  await openLocalArticle(page);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByRole("dialog", { name: "Save your library" })).toHaveAccessibleDescription(/can show where they were taken/);
+  await page.keyboard.press("Escape");
+
+  await toNarrative(page);
+  await writeSection(page, "One", "The first.");
+  await toPage(page, "Items");
+  await enterOn(page, page.getByRole("button", { name: "Select", exact: true }));
+  await enterOn(page, page.locator("[data-plate-id]").first());
+  await enterOn(page, page.getByRole("button", { name: "More for the selected items" }));
+  await enterOn(page, page.getByRole("menuitem", { name: "Move to another exhibit…" }), "ArrowDown");
+  const dialog = page.getByRole("dialog", { name: "Move 1 item" });
+  await expect(dialog).toHaveAccessibleDescription(/old web addresses, and links to them stop working/);
+  await expect(dialog.getByRole("button", { name: "Move 1 item" })).toHaveAccessibleDescription(/section/);
 });
