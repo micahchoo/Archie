@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pageHeading } from "./page-heading.js";
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
@@ -603,7 +604,7 @@
   <header>
     <div class="titles">
       <p class="eyebrow">Archie Studio</p>
-      <h1>{libTitle && libTitle.trim() ? libTitle : "Library"}</h1>
+      <h1 use:pageHeading={""}>{libTitle && libTitle.trim() ? libTitle : "Library"}</h1>
     </div>
     <div class="safety">{@render safety()}</div>
     <HeaderActions>{@render actions(libraryActs)}</HeaderActions>

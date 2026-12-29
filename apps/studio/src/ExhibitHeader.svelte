@@ -11,13 +11,16 @@
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import HeaderActions from "./HeaderActions.svelte";
+  import { pageHeading } from "./page-heading.js";
   import { serializePlace } from "./place.js";
 
-  let { page, up, slug, title, itemCount, noteCount, sectionCount, onback, children, safety, actions }: {
+  let { page, up, item, slug, title, itemCount, noteCount, sectionCount, onback, children, safety, actions }: {
     /** Null: below them, on one item. */
     page: "items" | "notes" | "narrative" | "about" | null;
     /** On one item: the page that led to it. A phone has room for one way out, so there it is this one. */
     up?: { label: string; go: () => void };
+    /** The name of that item. */
+    item?: string | undefined;
     slug: string;
     title: string;
     itemCount: number;
@@ -53,7 +56,8 @@
 <header class:row={!!up}>
   <button class="back" onclick={back.go}><Icon of={icon.arrowLeft} /> <span class="to">{back.label}</span></button>
   <div class="titles">
-    <h1 {title}>{title}</h1>
+    <h1 {title} use:pageHeading={slug} aria-describedby="which-page">{title}</h1>
+    <span id="which-page" hidden>{item ?? pages.find((p) => p.id === page)?.label}</span>
   </div>
   {#if up && !phone.current}{@render links()}{/if}
   <HeaderActions narrowAt={up ? 1240 : 600}>
