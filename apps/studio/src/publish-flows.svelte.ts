@@ -449,8 +449,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const titleOf = (path: string): string => {
       const [slug, file = ""] = [path.split("/")[0], path.split("/").at(-1)];
       const exhibit = library.exhibits.find((e) => e.slug === slug);
-      const stem = (name: string) => name.replace(/\.[^.]+$/, ""); // Web quality changes the ending
-      const object = exhibit?.objects.find((o) => stem(o.source).endsWith(`/${stem(file)}`));
+      const object = exhibit?.objects.find((o) => file.startsWith(`${o.id}.`)); // ADR-0034
       return exhibit && object ? `${exhibit.title} · ${object.label}` : path;
     };
     const findings = (await preflightTree(await fs.root())).map((f) => ({ ...f, examples: f.examples.map(titleOf) }));

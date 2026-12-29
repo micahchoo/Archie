@@ -34,8 +34,9 @@ test("the file for visitors leaves the hidden item out, and gives a link and the
   await expect(dialog.getByRole("textbox", { name: /^File name/ })).toHaveValue("family-letters-for-visitors");
   const [saved] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save file" }).click()]);
   const files = execFileSync("unzip", ["-Z1", (await saved.path())!], { encoding: "utf8" });
-  expect(files).toMatch(/family-letters\/assets\/.*article/);
-  expect(files).not.toContain("script");
+  expect(files).toMatch(/family-letters\/assets\/\w{26}\.png\n/);
+  expect(files.match(/\/assets\//g)).toHaveLength(1);
+  expect(files).not.toMatch(/article|script/); // nor the name that a file had on the disk (ADR-0034)
 
   await expect(dialog.getByRole("heading", { name: "Your file for visitors is saved." })).toBeVisible();
   await expect(dialog.locator("pre")).toHaveCount(0);
