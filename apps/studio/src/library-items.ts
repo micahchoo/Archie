@@ -6,10 +6,10 @@ import type { ExhibitMeta } from "./store.js";
 /** The key of an item in the whole library: two exhibits of an old library can both have an item "o1". */
 export const itemKey = (slug: string, id: string): string => `${slug}/${id}`;
 
-export function libraryItemDetails({ exhibits, patchObjects, offer, show }: {
+export function libraryItemDetails({ exhibits, patchItems, offer, show }: {
   /** The author's own, as they are now: an example is never changed from here. */
   exhibits: () => readonly ExhibitMeta[];
-  patchObjects: (slug: string, patches: ReadonlyMap<string, ObjectMetaPatch>) => void;
+  patchItems: (bySlug: ReadonlyMap<string, ReadonlyMap<string, ObjectMetaPatch>>) => void;
   offer: DetailsOf["offer"];
   /** After an Undo: bring these items into view, by key. */
   show: DetailsOf["show"];
@@ -23,7 +23,7 @@ export function libraryItemDetails({ exhibits, patchObjects, offer, show }: {
         const at = key.indexOf("/"), slug = key.slice(0, at); // an address has no stroke in it
         bySlug.set(slug, (bySlug.get(slug) ?? new Map()).set(key.slice(at + 1), patch));
       }
-      for (const [slug, some] of bySlug) patchObjects(slug, some);
+      patchItems(bySlug);
     },
     offer,
     show: (keys) => show(keys.slice(0, 20)), // the page goes to the first one it finds

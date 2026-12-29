@@ -5,7 +5,8 @@
  * picture or a recording runs nothing.
  */
 export function isHttpUrl(value: unknown): boolean {
-  if (typeof value !== "string") return false;
+  // An import asks this for each cell and each item, and the parser is slow: 2 s for 5,000 rows. No scheme is without ":".
+  if (typeof value !== "string" || !value.includes(":")) return false;
   try {
     return /^https?:$/.test(new URL(value.trim()).protocol);
   } catch {

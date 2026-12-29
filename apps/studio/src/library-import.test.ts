@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseCsv } from "./csv-import.js";
 import { planLibraryImport, buildLibraryTemplate, type ImportExhibit } from "./library-import.js";
 import { suggestMapping, suggestMatchColumn, type ImportObject, type MatchKey } from "./metadata-import.js";
@@ -113,6 +113,15 @@ describe("one list for all exhibits, which all have an IMG_0001", () => {
     expect(p.unproven).toMatchObject([{ row: 2, slug: "fair", objectId: "a", label: "The wedding", name: "Свадьба 1.jpg" }]);
     expect(p.skipped.map((s) => s.why)).toEqual(["unproven", "none"]);
     expect(plan("File name,Title\nСвадьба 1.jpg,A\n", all).updates.map((u) => u.slug)).toEqual(["choir"]);
+  });
+
+  it("asks the parser of web addresses nothing about names that are none: for 5,000 rows it took 2 s in Chrome", () => {
+    const parser = vi.spyOn(globalThis, "URL");
+    const objects = Array.from({ length: 300 }, (_, i) => photo(i, ""));
+    const p = plan(`Folder,File name,Title\n${objects.map((_, i) => `Fair,IMG_000${i}.jpg,Photo ${i}`).join("\n")}\n`, [exhibit("Fair", objects)]);
+    expect(p.updates).toHaveLength(300);
+    expect(parser).not.toHaveBeenCalled();
+    parser.mockRestore();
   });
 
   it("rows that say different things about one item are left out", () => {

@@ -1709,7 +1709,7 @@
   }
   const allItems = libraryItemDetails({
     exhibits: () => lib.meta.exhibits.filter((e) => !isTemplate(e.slug)),
-    patchObjects: lib.patchObjects,
+    patchItems: lib.patchItems,
     offer: libraryActs.offer,
     show: (keys) => focusOn(keys.map((key) => { const at = key.indexOf("/"); return `.tile[data-exhibit="${CSS.escape(key.slice(0, at))}"][data-object="${CSS.escape(key.slice(at + 1))}"]`; }).join()),
   });

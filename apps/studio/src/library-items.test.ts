@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { itemKey, libraryItemDetails } from "./library-items.js";
 import { createDetailsEdits, type DetailsPatches } from "./details-edits.js";
-import { patchObjectsIn } from "./library-meta-reducers.js";
+import { patchItemsIn, patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta } from "./store.js";
 import type { Act } from "./undo-line.svelte.js";
 
@@ -15,7 +15,7 @@ const library = () => {
   const acts: Act[] = [], shown: string[][] = [], writes: string[] = [];
   const of = libraryItemDetails({
     exhibits: () => meta.exhibits.filter((e) => e.slug !== "example"),
-    patchObjects: (slug, patches) => { writes.push(slug); meta = patchObjectsIn(meta, slug, patches); },
+    patchItems: (bySlug) => { writes.push([...bySlug.keys()].join()); meta = patchItemsIn(meta, bySlug, "now"); },
     offer: (act) => void acts.push(act),
     show: (keys) => void shown.push([...keys]),
   });
@@ -28,7 +28,7 @@ describe("one act on items of many exhibits", () => {
     const lib = library();
     const act = lib.act(new Map([[itemKey("one", "o1"), { label: "A" }], [itemKey("one", "o2"), { label: "B" }], [itemKey("two", "o1"), { label: "C" }]]), "Updated 3 items in 2 exhibits.")!;
     expect(lib.labels()).toEqual([["A", "B"], ["C"], ["IMG_1"]]);
-    expect(lib.writes).toEqual(["one", "two"]); // each exhibit once
+    expect(lib.writes).toEqual(["one,two"]); // all in one write, however many exhibits
     expect(act.message()).toBe("Updated 3 items in 2 exhibits.");
     void act.undo();
     expect(lib.labels()).toEqual([["IMG_1", "IMG_2"], ["IMG_1"], ["IMG_1"]]);
