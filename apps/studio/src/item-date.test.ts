@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byDate, dateKey, dateOf, isoDates } from "./item-date.js";
+import { byDate, dateKey, dateOf, isoDates, undated } from "./item-date.js";
 
 const item = (id: string, date?: string, property = "dcterms:date") => ({ id, ...(date === undefined ? {} : { metadata: [{ property, value: date }] }) });
 
@@ -19,6 +19,15 @@ describe("dateKey", () => {
     ["Sept. 1887", 1887_09_00],
     ["15th century", 1400_00_00],
     ["450 BC", -450_00_00],
+    ["1923", 1923_00_00],
+    ["1920s", 1920_00_00],
+    ["May 1923", 1923_05_00],
+    ["1923-05-04", 1923_05_04],
+    ["[192-?]", 1920_00_00], // how a library writes a decade, and a century
+    ["192-", 1920_00_00],
+    ["18--?", 1800_00_00],
+    ["192X", 1920_00_00], // EDTF
+    ["19XX", 1900_00_00],
     ["14.4.1961", 1961_04_14], // there is no month 14
     ["14/04/1961", 1961_04_14],
     ["4/14/1961", 1961_04_14],
@@ -35,7 +44,7 @@ describe("dateKey", () => {
     ["marked 1887", 1887_00_00],
   ])("takes the year alone when the rest of %s is not clear", (text, key) => expect(dateKey(text)).toBe(key));
 
-  it.each(["undated", "", "spring", "no. 12"])("finds none in “%s”", (text) => expect(dateKey(text)).toBeUndefined());
+  it.each(["undated", "", "spring", "no. 12", "192-55", "folio 192", "plates 18--20", "MS 192x240"])("finds none in “%s”", (text) => expect(dateKey(text)).toBeUndefined());
 });
 
 describe("isoDates", () => {
@@ -62,5 +71,16 @@ describe("byDate", () => {
     const all = [item("a", "undated"), item("b", "3 May 1887"), item("c", "1880s"), item("d"), item("e", "1887"), item("f", "1887-05-03"), item("g", "450 BC")];
     expect(byDate(all).map((o) => o.id)).toEqual(["g", "c", "e", "b", "f", "a", "d"]);
     expect(all[0]!.id).toBe("a"); // the reading order itself stays
+  });
+});
+
+describe("undated", () => {
+  it("counts what has no date that gives a place in the order", () => {
+    expect(undated([item("a", "1923"), item("b"), item("c", "undated"), item("d", "192-?")])).toBe(2);
+  });
+  it("sorts dates of an archive as they are written, with the undated ones last and as they were", () => {
+    const at = (date?: string) => item(date ?? "none", date);
+    expect(byDate([at("n.d."), at("1923-05-04"), at(), at("May 1923"), at("1920s"), at("c. 1923"), at("1922")]).map((o) => o.id))
+      .toEqual(["1920s", "1922", "c. 1923", "May 1923", "1923-05-04", "n.d.", "none"]);
   });
 });
