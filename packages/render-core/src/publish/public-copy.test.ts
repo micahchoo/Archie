@@ -167,7 +167,7 @@ describe("a copy for the public", () => {
   it("opens again with each mark on the same place of the images that it carries", async () => {
     const whole = await loadLibrary(await publish(new MemoryFilesystem(), { presentOnly: true }));
     expect(targets(whole.logs.plates!)).toEqual(expect.arrayContaining([
-      ["Shown note go", "xywh=pixel:1200,800,600,400", undefined],
+      ["Shown note go", "xywh=1200,800,600,400", undefined],
       ["Shown time", "t=12.5,30", undefined],
     ]));
     expect((projectHeads(whole.logs.plates!)[0]!.body as { value: string }).value).toBe("Shown note gone [here](archie:plates/#/o/o1)");
@@ -175,10 +175,23 @@ describe("a copy for the public", () => {
 
     const small = await loadLibrary(await publish(new MemoryFilesystem(), { presentOnly: true, scaleSelectors }));
     expect(targets(small.logs.plates!).map((t) => t[1])).toEqual([
-      "xywh=pixel:480,320,240,160", `<svg><polygon points="480,320 720,320 600,640" /></svg>`, "xywh=pixel:10,10,5,5", "t=12.5,30",
+      "xywh=480,320,240,160", `<svg><polygon points="480,320 720,320 600,640" /></svg>`, "xywh=10,10,5,5", "t=12.5,30",
     ]);
     expect(targets(small.logs.plates!)[2]![2]).toEqual({ type: "bbox", west: -0.1, south: 51.4, east: 0.1, north: 51.6 });
     expect(small.library.exhibits[0]!.sections![0]!.start).toBe("xywh=pixel:480,320,240,160");
+  });
+
+  it("writes a box in pixels without the unit, which other viewers read; every other place, and a copy to work on, as it is", async () => {
+    for (const target of [on("o1", "xywh=percent:10,10,20,20"), on("av", "t=1,2&xywh=percent:10,10,20,20")]) log = appendNew(log, { target, body: text("Shown"), lastEditor: ada }).log;
+    const valuesIn = async (opts: PublishOptions) => (await readAll(await publish(new MemoryFilesystem(), opts))).filter(([path]) => /annotations\/history\/0|\/canvas\/|manifest\.json/.test(path)).flatMap(([, body]) => {
+      const found: string[] = [];
+      JSON.parse(body, (key, value) => { if (key === "target") for (const s of [value.selector ?? []].flat()) found.push(s.value); return value; });
+      return found;
+    });
+    const site = await valuesIn({ presentOnly: true }), work = await valuesIn({});
+    const others = [`<svg><polygon points="1200,800 1800,800 1500,1600" /></svg>`, "t=1,2&xywh=percent:10,10,20,20", "t=12.5,30", "xywh=percent:10,10,20,20"];
+    expect([...new Set(site)].sort()).toEqual([...others, "xywh=10,10,5,5", "xywh=1200,800,600,400"].sort());
+    expect([...new Set(work)].sort()).toEqual([...others, "xywh=pixel:10,10,5,5", "xywh=pixel:1200,800,600,400"].sort());
   });
 
   it("opens with its notes when it has no history files at all", async () => {

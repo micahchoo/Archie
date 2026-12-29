@@ -284,9 +284,9 @@ describe("no-byte-cap fixes (NEGSPACE rows 5-7)", () => {
 
 describe("the same notes from a file again", () => {
   const csv = () => new File(["object,comment,x,y,w,h\n,one,1,10,20,20\n,two,2,10,20,20\n,three,3,10,20,20\n"], "n.csv");
-  const page = (canvas: string) => new File([JSON.stringify({ type: "AnnotationPage", items: ["one", "two", "three"].map((value, i) => ({
+  const page = (canvas: string, unit = "pixel:") => new File([JSON.stringify({ type: "AnnotationPage", items: ["one", "two", "three"].map((value, i) => ({
     type: "Annotation", body: [{ type: "TextualBody", value, purpose: "commenting" }],
-    target: { type: "SpecificResource", source: canvas, selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=pixel:${i},10,20,20` } },
+    target: { type: "SpecificResource", source: canvas, selector: { type: "FragmentSelector", conformsTo: "http://www.w3.org/TR/media-frags/", value: `xywh=${unit}${i},10,20,20` } },
   })) })], "n.json");
   it.each(["csv", "wadm"] as const)("%s: a note that is gone is added again, and one that is here is not, also when its text was changed", async (kind) => {
     const { ctx, notes, exhibits, switchTo } = makeCtx();
@@ -301,6 +301,10 @@ describe("the same notes from a file again", () => {
     wire.undo();
     expect(await put()).toEqual([3, `Added 3 notes${from}.`]);
     expect(await put()).toEqual([3, "No notes were added. 3 are already here."]);
+    if (kind === "wadm") { // the page of a public copy has the same boxes without the unit
+      await flows.importNotesWadm(page(ctx.canvasIdOf("o1"), ""));
+      expect([wire.notes().length, notes.at(-1)]).toEqual([3, "No notes were added. 3 are already here."]);
+    }
     const [first, second] = wire.notes();
     wire.editNote(first!.logicalId, { body: [{ type: "TextualBody", value: "One, corrected", purpose: "commenting" }] });
     wire.deleteNote(second!.logicalId); // on purpose: the file asks for it again, and one Undo takes that back

@@ -49,7 +49,7 @@ const want = Math.min(N, pool.length);
 while (sample.length < want) sample.push(...pool.splice(Math.floor(r() * pool.length), 1));
 
 const parseXywh = (v) => {
-  const m = /^xywh=pixel:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(v ?? "");
+  const m = /^xywh=(?:pixel:)?(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(v ?? "");
   return m ? m.slice(1).map(Number) : null;
 };
 

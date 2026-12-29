@@ -101,6 +101,18 @@ export function scaleMediaFragmentValue(value: string, s: SelectorScale): ScaleO
   return { value: next.join("&") };
 }
 
+/**
+ * The same target, with a box in pixels as `xywh=x,y,w,h`. Pixels are the unit of a box that names none (Media Fragments
+ * URI 1.0, 4.2.2), so it is the same place, and it is the form that other IIIF viewers read: Mirador 4.3 draws no box with
+ * `pixel:`. So a public copy has it, and two places are compared in it. Any other place comes back as it is.
+ */
+export function withoutPixelUnit(target: W3CTarget): W3CTarget {
+  if (typeof target === "string" || target.selector === undefined) return target;
+  const plain = (s: W3CSelector): W3CSelector =>
+    s.type === "FragmentSelector" && XYWH_UNIT_RE.exec(s.value)?.[1] === "pixel" ? { ...s, value: s.value.replace("pixel:", "") } : s;
+  return { ...target, selector: Array.isArray(target.selector) ? target.selector.map(plain) : plain(target.selector) };
+}
+
 // ---------------------------------------------------------------------------------------------
 // SVG selectors
 // ---------------------------------------------------------------------------------------------

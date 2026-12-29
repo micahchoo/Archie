@@ -37,7 +37,7 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
    makes the usual version with two parents. "The same" means that everything in the two versions is equal except who
    wrote it, when, and its place in the log: `rev`, `version`, `parent`, `mergeParents`, `logicalId`. So the words, the tags,
    the place, the reading, the section and the emphasis all count, letter for letter. The order of the keys in the file
-   does not count. Two deletions are the same. A field that a later Archie adds counts too.
+   does not count, and `pixel:` before a box does not either: a public copy leaves it out. Two deletions are the same. A field that a later Archie adds counts too.
 5. **An item keeps its notes.** To remove an item also deletes its notes. So when only one side has the item, a note that
    lived on it there and is deleted after the join comes back, as a new version with its old text, author and date
    (`restoreRecord`). Without this rule the item stays and its notes go, and nobody is asked. The text is the last one

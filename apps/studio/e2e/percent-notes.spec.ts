@@ -202,7 +202,7 @@ test("notes in percent stay with the others through a move, an address, each cop
     await dialog.getByRole("button", { name: "Done" }).click();
     // What another viewer reads: a place that Media Fragments allows, on the canvas of the item.
     const pages = [...files].filter(([name]) => /annotations\.json$/.test(name)).flatMap(([, text]) => JSON.parse(text.toString()).items ?? []);
-    expect(pages.map((n: any) => n.target.selector.value).sort()).toEqual([PERCENT, PERCENT, PIXELS]);
+    expect(pages.map((n: any) => n.target.selector.value).sort()).toEqual([PIXELS.replace("pixel:", ""), PERCENT, PERCENT]);
     for (const n of pages) expect(n.target.selector.type).toBe("FragmentSelector");
 
     const site = await page.context().newPage();

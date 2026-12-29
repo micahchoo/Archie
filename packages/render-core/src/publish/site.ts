@@ -28,7 +28,7 @@ import { rightsFromIIIF } from "../iiif/rights.js";
 import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
 import type { AnnotationLike } from "../geometry/selector.js";
 import { readyForShapes } from "../geometry/shapes-on-demand.js";
-import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, type SelectorScale } from "../geometry/rescale.js";
+import { isIdentityScale, scaleMediaFragmentValue, scaleTarget, withoutPixelUnit, type SelectorScale } from "../geometry/rescale.js";
 import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.js";
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
@@ -264,7 +264,7 @@ export interface PublishOptions {
    * A COPY FOR THE PUBLIC (ADR-0028): it holds what a visitor can see now, and nothing that the author took away or
    * hides (`publicLibrary`). It never has an original, also when {@link PublishOptions.getOriginal} is given.
    * One version of each living note, no deleted note, no earlier wording, no section history, and no name of a person
-   * who only wrote an earlier version. What an earlier publish left in this tree goes as well: those files, the pages
+   * who only wrote an earlier version. A note's box in pixels has no `pixel:`, which other viewers need. What an earlier publish left in this tree goes as well: those files, the pages
    * and the media of items that are gone, and the histories of exhibits that are gone.
    *
    * ABSENT = the whole history is in the tree. Give that to the author, or to a person who works on the library.
@@ -1111,6 +1111,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     const itemOf = new Map(exhibit.objects.map((o) => [canvasIdFor(baseUrl, exhibit.slug, o.id), o.id as string]));
     /** A version as a public copy holds it, on the images of that copy. What cannot be scaled is reported below, with the pages. */
     const asPublished = (note: AnnotationRecord): AnnotationRecord => {
+      note = { ...note, target: withoutPixelUnit(note.target) };
       const item = itemOf.get(rebaseCanvasId(targetSource(note), baseUrl, exhibit.slug, isObjectId));
       const words = rewriteHeadBodies(inListedReading(note, readings), exhibit.slug, forAuthor, []);
       return item === undefined ? words : scaleHeadTarget(words, opts.scaleSelectors?.(exhibit.slug, item) ?? null, exhibit.slug, item, []);
@@ -1200,7 +1201,8 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
         .filter((h) => targetSource(h) === canvasId)
         // Resolve in-body `archie:` links on the consumer projection only (history stays canonical).
         .map((h) => rewriteHeadBodies(h, exhibit.slug, rw, brokenLinks))
-        .map((h) => scaleHeadTarget(h, scale, exhibit.slug, obj.id, unscaledSelectors));
+        .map((h) => scaleHeadTarget(h, scale, exhibit.slug, obj.id, unscaledSelectors))
+        .map((h) => (opts.presentOnly ? { ...h, target: withoutPixelUnit(h.target) } : h));
       const fileFor = (r: string | undefined) => (r === undefined ? "annotations.json" : `annotations-${r}.json`);
       const pageId = (r: string | undefined) => `${canvasId}/${fileFor(r)}`;
       // NB: `pageOpts`, not `opts` — this block reads the OUTER `opts` (PublishOptions.scaleSelectors
