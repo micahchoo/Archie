@@ -31,7 +31,9 @@ import { createBindingStore, type BindingDeps } from "./binding-store.svelte.js"
 import { computeSafetyState } from "./safety-state.svelte.js";
 import { readMirrorToken } from "./mirror-stamp.js";
 import { LINK_FILE, forgetLinkForTests, storedLink } from "./link-record.js";
+import { tellFolder } from "./moves.svelte.js";
 import { forgetLibraryForTests, openedLibrary } from "./open-library.js";
+import type { FolderWritePlan } from "./publish-flows.svelte.js";
 import { resetSaveQueueForTests, saveStatus, setWriterGate } from "./save-queue.svelte.js";
 
 const storage = stubLocalStorage();
@@ -541,4 +543,39 @@ it("Cancel while Save first still writes leaves Save and autosave usable afterwa
   pc.edit("3");
   await pc.store.autosaveToFolder();
   expect(await inFolder()).toBe("3");
+});
+
+it("a move or a turn that a start ends is an edit: it does not go over what another computer saved, and an overwrite deletes nothing", async () => {
+  const plans: FolderWritePlan[] = [];
+  const pc = computer({ writeToFolder: async (fs, plan) => {
+    plans.push(plan!);
+    const w = await (await (await fs.root()).getFile("text", { create: true })).writable();
+    await w.write("mine");
+    await w.close();
+    return { receipt: null };
+  } });
+  pc.edit("mine");
+  await pc.store.saveProject();
+  pc.leave();
+  const other = computer();
+  other.edit("theirs");
+  await other.store.saveProject();
+  pc.use();
+  const remembered = storage.get("archie.activeBinding.v1");
+  expect(remembered).toBeDefined();
+  pc.restart();
+  tellFolder(pc.store, { changed: ["post"], filled: ["post"], left: [{ slug: "letters" }] }); // the move
+  pc.store.markExhibitDirty("post"); // the turn
+  await settled();
+  expect(await inFolder()).toBe("theirs"); // to mark is not to write
+  await pc.store.autosaveToFolder();
+  expect(await inFolder()).toBe("theirs");
+  expect(pc.store.stopped).toBe("changed");
+  expect(plans).toHaveLength(1);
+  const token = (text: string | undefined) => (JSON.parse(text!) as { mirrorToken?: string }).mirrorToken;
+  expect(token(storage.get("archie.activeBinding.v1"))).toBe(token(remembered));
+
+  await pc.store.saveProject(); // the person was told
+  expect(await inFolder()).toBe("mine");
+  expect(plans[1]!.removedExhibits).toEqual([]);
 });
