@@ -101,3 +101,10 @@ it("a move that cannot be made leaves no new exhibit, says why, and gives the pa
   expect(now()).toEqual(before);
   expect([acts.length, body.inert, moves.running]).toEqual([0, false, false]);
 });
+
+it("says so when the part that moves did not load, and moves nothing", async () => {
+  const { moves, lib } = await page();
+  vi.doMock("./move-acts.js", () => { throw new Error("offline"); });
+  try { expect(await moves.rename("a", "c")).toContain("did not load"); } finally { vi.doUnmock("./move-acts.js"); }
+  expect(lib.meta.exhibits.map((e) => e.slug)).toEqual(["a", "b"]);
+});
