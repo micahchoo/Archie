@@ -74,6 +74,8 @@
   import { GITHUB_KEEPS_HIDDEN, GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-texts.js";
   import type { ToKnow } from "./publish-flows.svelte.js";
   import type { LikeSite } from "./folder-place.js";
+  import { zipNameFor } from "./binding.js";
+  import { exhibitNames } from "./exhibit-names.js";
   import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
   // rows so two verbs never share one column.
@@ -99,6 +101,9 @@
     ondownload,
     ondownloadvisitors,
     toKnow = null,
+    only = null,
+    about = null,
+    onchoosepart,
     onreview,
     onhidetoo,
     onenterweb,
@@ -148,7 +153,7 @@
     open?: boolean;
     onclose: () => void;
     /** `leavingHome`: the folder takes the place of the site that the library has. */
-    onfolder: (opts: { leavingHome: boolean; onlike: (sites: readonly LikeSite[], chosen: string) => Promise<LikeSite | "new" | null> }) => Promise<string | null>;
+    onfolder: (opts: { slugs?: string[] | undefined; leavingHome: boolean; onlike: (sites: readonly LikeSite[], chosen: string) => Promise<LikeSite | "new" | null> }) => Promise<string | null>;
     /** Save the library as a portable .archie.zip — a copy to keep, re-open, or hand to someone.
      *  `opts` from the working-copy chooser: a custom file name and/or the exhibit subset to include.
      *  Resolves true only if a save actually happened (false = size-guard declined / picker cancelled). */
@@ -157,6 +162,12 @@
     ondownloadvisitors?: (opts?: { name?: string; slugs?: string[] }) => Promise<boolean>;
     /** What hidden items and undecided versions do to a copy (publish-flows' `toKnow`). Null until it is known. */
     toKnow?: ToKnow | null;
+    /** Of what Export makes a copy: one exhibit, or null for the whole library. A website always has the whole library. */
+    only?: string | null;
+    /** The exhibit that this window was opened from. */
+    about?: string | null;
+    /** Choose it. Gives what that copy weighs. */
+    onchoosepart?: (slug: string | null) => Promise<ArchiveProbe | null>;
     /** Close this window and open Review for an exhibit. */
     onreview?: (slug: string) => void;
     onhidetoo?: ComponentProps<typeof PublishNotes>["onhidetoo"];
@@ -169,10 +180,10 @@
     /** Write the self-contained single-file export (publish-flows' exportSelfContained). Optional for
      *  the same reason previewtree is: a host that can't build one offers no card, never a broken one.
      *  The surface chooses `name`, so the name on the result screen is the name of the file. */
-    onexportselfcontained?: (name: string) => Promise<SelfContainedResult>;
+    onexportselfcontained?: (opts: { name: string; slugs?: string[] }) => Promise<SelfContainedResult>;
     /** Write the library as a BagIt deposit bag (publish-flows' `depositBag`, Archie-039e). Optional
      *  for the same reason the two above are: a host that cannot build one offers no action. */
-    ondeposit?: () => Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }>;
+    ondeposit?: (opts: { name?: string; slugs?: string[] }) => Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }>;
     /** The archive probe (Archie-7280) — what the library weighs, which destinations it fits, and the
      *  (destination, tier) pair to pre-select. Null until the first probe lands. */
     probe?: ArchiveProbe | null;
@@ -374,8 +385,25 @@
     } else {
       destination = initial.destination;
     }
-    if (initial.tier !== tier) ontier?.(initial.tier);
+    if (initial.tier !== tier && !tierIsChosen) ontier?.(initial.tier);
   }
+  /** The person chose the quality in Export. Another choice of what goes does not undo that. */
+  let tierIsChosen = false;
+  async function choosePart(slug: string | null) {
+    const weighed = await onchoosepart?.(slug);
+    if (weighed) applyRecommendation(weighed);
+  }
+  /** From the copies to the ways to publish, which are for the whole library. */
+  function leaveCopies() {
+    menuPhase = "start";
+    tierIsChosen = false;
+    if (only !== null) void choosePart(null);
+  }
+  const chosenExhibit = $derived(only === null ? undefined : exhibits.find((e) => e.slug === only));
+  const chosenName = $derived(chosenExhibit && exhibitNames(exhibits)(chosenExhibit));
+  const part = $derived(only === null ? {} : { slugs: [only] });
+  /** The name to begin with, for a file of what is chosen. */
+  const copyName = $derived(baseNameOf(chosenExhibit ? zipNameFor(chosenExhibit.title) : suggestedZipName));
   function selectDestination(id: DestinationId): void {
     destination = id;
     destErrorMsg = "";
@@ -436,8 +464,9 @@
       if (again) machine.openAdvanced();
       placeIsKnown = again;
       checking = again;
-      copies = undefined;
+      copies = undefined; tierIsChosen = false;
       menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : home || last ? "choose" : "start";
+      if (menuPhase !== "export" && only !== null) void onchoosepart?.(null);
       // Probe the library on every open (Archie-c367). Not once-ever: the author edits between opens,
       // and a recommendation computed against a library three imports ago is worse than none. The pass
       // is chunked and yields (archive-inventory.ts), so this cannot wedge the surface while it opens.
@@ -518,7 +547,7 @@
     working("choose", "Writing your website…"); if (!to) workingFrom = "export";
     const libraryId = library.id;
     try {
-      const name = await onfolder({ leavingHome: !!to && changingHome, onlike: askLike });
+      const name = await onfolder({ ...(to ? {} : part), leavingHome: !!to && changingHome, onlike: askLike });
       if (name === null) { menuPhase = workingFrom; return; } // cancelled the picker
       folderName = name;
       if (to) publishedTo(to, libraryId);
@@ -549,7 +578,7 @@
     if (!ondeposit) return;
     depositing = true; destErrorMsg = "";
     try {
-      const r = await ondeposit();
+      const r = await ondeposit({ name: copyName, ...part });
       if (!r.saved) return; // guard declined / picker cancelled — say nothing, they already know
       depositName = r.name ?? "";
       depositFiles = r.payloadFiles ?? 0;
@@ -605,7 +634,7 @@
     if (name) onnamelibrary?.(name);
     afterName();
   }
-  function openCopies(purpose: "give" | "keep") { destErrorMsg = ""; copies = purpose; menuPhase = "export"; }
+  function openCopies(purpose: "give" | "keep") { destErrorMsg = ""; copies = purpose; menuPhase = "export"; if (about !== only) void choosePart(about); }
   /** What is being made, and the screen to go back to when it fails or is cancelled. */
   let workingOn = $state("");
   let workingFrom = $state<"choose" | "export">("choose");
@@ -641,8 +670,8 @@
     if (!onexportselfcontained) return;
     working("export", "Making your file…");
     try {
-      htmlName = `${baseNameOf(suggestedZipName)}.html`;
-      const r = await onexportselfcontained(htmlName);
+      htmlName = `${copyName}.html`;
+      const r = await onexportselfcontained({ name: htmlName, ...part });
       if (r.ok) { htmlAt = r.at ?? null; menuPhase = "done-html"; return; }
       if (r.reason === "dismissed") { menuPhase = workingFrom; return; }
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
@@ -664,8 +693,8 @@
   let zipIsFor = $state<"work" | "visitors">("work");
   function openZipOptions(to: "work" | "visitors") {
     zipIsFor = to;
-    exportBase = baseNameOf(suggestedZipName) + (to === "visitors" ? "-for-visitors" : "");
-    exportSel = allSelected(exhibits);
+    exportBase = copyName + (to === "visitors" ? "-for-visitors" : "");
+    exportSel = allSelected(chosenExhibit ? [chosenExhibit] : exhibits);
     exportOriginals = false;
     destErrorMsg = "";
     menuPhase = "zip-options";
@@ -1045,7 +1074,9 @@
         {probe}
         {tier}
         purpose={copies}
-        onselecttier={selectTier}
+        {exhibits} {only} {about}
+        onchoose={onchoosepart ? (slug) => void choosePart(slug) : undefined}
+        onselecttier={(t) => { tierIsChosen = true; selectTier(t); }}
         canFolder={folderSupported}
         {depositing}
         {toKnow}
@@ -1057,7 +1088,7 @@
         onfolderviewer={() => void chooseFolder("done-folder")}
         ondeposit={ondeposit ? deposit : undefined}
         onsave={onsave ? () => { close(); onsave(); } : undefined}
-        onback={() => (menuPhase = "start")}
+        onback={leaveCopies}
         onclose={close}
       />
 
@@ -1067,11 +1098,11 @@
     {:else if menuPhase === "zip-options"}
       {#if zipIsFor === "visitors"}
         <DialogHead title="Make a file for visitors" onback={() => (menuPhase = "export")} onclose={close} />
-        <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe}: about {humanBytes(probe.tiers[tier].zipBytes)} for the whole library{/if}.</p>
+        <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe}: about {humanBytes(probe.tiers[tier].zipBytes)} for {chosenName ? `“${chosenName}”` : "the whole library"}{/if}.</p>
         <PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close} />
       {:else}
         <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
-        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
+        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem}: about {humanBytes(probe.tiers.archival.zipBytes)} for {chosenName ? `“${chosenName}”` : "the whole library"}, without your original photos{/if}.</p>
         {#if stillHasThem}<div class="broken before-fields" data-still-has-hidden><p class="b-sub">{stillHasThem}</p></div>{/if}
       {/if}
       <div class="body">
@@ -1128,7 +1159,7 @@
         {#if htmlAt}
           <p class="line">The file is <strong>{htmlAt.name}</strong>{#if htmlAt.folder}, in the folder <strong>{htmlAt.folder}</strong>{/if}.</p>
         {:else}{@render savedAs(htmlName)}{/if}
-        <p class="line">It holds your library and a reader together, and opens by double-click.</p>
+        <p class="line">It holds {chosenName ? `the exhibit “${chosenName}”` : "your library"} and a reader together, and opens by double-click.</p>
         {@render keptNotice()}
         {@render placeNotice()}
         {@render missingNotice("the saved file", "Their files weren't in this library's storage, so anyone opening the file will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then export again.")}
@@ -1160,7 +1191,7 @@
         {@render placeNotice()}
         <p class="line"><strong>It is not online yet.</strong> To put it online, upload the whole folder to a web host: a company or a person that keeps websites. If somebody helps you with a website, give them this folder.</p>
         <p class="line">Is an older version of this site on the web host? Delete it there first. An upload over it leaves old files online, also of what you hid or deleted since.</p>
-        <p class="line">To update it, publish again and choose the same folder.</p>
+        <p class="line">{#if chosenName}It holds only “{chosenName}”, and not your other exhibits. To update it, export this exhibit again and choose the same folder.{:else}To update it, publish again and choose the same folder.{/if}</p>
         <details class="tip">
           <summary>Look at the folder on this computer first</summary>
           <p>Preview shows the same site without this. To open the folder itself, serve it with any static file server. For example, from inside the folder:</p>
@@ -1208,7 +1239,7 @@
 
     {:else if menuPhase === "done-deposit"}
       <DialogHead title="Your deposit copy is saved." onclose={close} />
-      <p class="lede">Your library, with a checksum recorded for every file in the copy.</p>
+      <p class="lede">{chosenName ? `The exhibit “${chosenName}”` : "Your library"}, with a checksum recorded for every file in the copy.</p>
       <div class="result">
         {#if depositName}{@render savedAs(depositName)}{/if}
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}

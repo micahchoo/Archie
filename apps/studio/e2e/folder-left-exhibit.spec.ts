@@ -11,8 +11,10 @@ test("the finished screen names an exhibit that is deleted and still in the fold
     (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("site-out", { create: true });
   });
   const dialog = page.getByRole("dialog"), left = dialog.locator("[data-left]");
-  const writeSite = async () => {
+  /** `all`: from the page of an exhibit, Export stands on that one. */
+  const writeSite = async ({ all = false } = {}) => {
     await openExport(page);
+    if (all) await dialog.getByRole("radio", { name: /^The whole library/ }).check();
     await dialog.locator('[data-export="folder-viewer"]').click();
     await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 30_000 });
   };
@@ -20,7 +22,7 @@ test("the finished screen names an exhibit that is deleted and still in the fold
   await createLocalArticle(page, "Old mill");
   await page.goto("/studio/");
   await createLocalArticle(page, "Bridge");
-  await writeSite();
+  await writeSite({ all: true });
   await expect(left).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
 

@@ -53,6 +53,9 @@ test("the same picture in another exhibit is named after the hide and before a p
   await expect(line).toBeVisible();
   await shot(page, "same-line");
   await openExport(page);
+  await expect(dialogOf(page).locator("[data-to-know]")).toContainText("1 hidden item is not in the copies for visitors.");
+  await expect(dialogOf(page).locator("[data-same-picture]")).toHaveCount(0); // the copy is of "Letters", without "Box one"
+  await dialogOf(page).getByRole("radio", { name: /^The whole library/ }).check();
   await expect(dialogOf(page).locator("[data-same-picture]")).toContainText("“script” is also in “Box one”, and visitors see it there.");
   await shot(page, "same-export");
   await dialogOf(page).getByRole("button", { name: "Hide there too" }).click();

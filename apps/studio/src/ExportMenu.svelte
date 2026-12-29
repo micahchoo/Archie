@@ -21,6 +21,8 @@
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES, type ToKnow } from "./publish-flows.svelte.js";
   import PublishNotes from "./PublishNotes.svelte";
+  import ExportPart from "./ExportPart.svelte";
+  import type { ExportExhibit } from "./zip-export-opts.js";
   import QualityChoice from "./QualityChoice.svelte";
 
   /** Stated in the row rather than discovered on refusal — the cap is a fact about the format, and
@@ -29,6 +31,10 @@
 
   let {
     purpose,
+    exhibits = [],
+    only = null,
+    about = null,
+    onchoose,
     probe = null,
     tier = "archival",
     onselecttier,
@@ -48,8 +54,14 @@
   }: {
     /** The one group to show. Absent: both. */
     purpose?: "give" | "keep" | undefined;
+    /** The exhibits of the library, the one that the copy is of (null: all), and the one that the window was opened from. */
+    exhibits?: readonly ExportExhibit[];
+    only?: string | null;
+    about?: string | null;
+    /** Absent: everything goes, and there is no choice. */
+    onchoose?: ((slug: string | null) => void) | undefined;
     onselecttier?: (t: QualityTier) => void;
-    /** What the library weighs, for the facts on each row. Null ⇒ facts are simply not shown; a row
+    /** What the copy weighs, for the facts on each row. Null ⇒ facts are simply not shown; a row
      *  never invents a number. */
     probe?: ArchiveProbe | null;
     /** The quality of the copies to read. The working copy has no choice: it is always full quality. */
@@ -98,6 +110,7 @@
 <p class="lede">Archie makes the copy on this computer and sends it nowhere. None of these changes your website.</p>
   <p class="lede">{FILES_LOSE}{#if purpose !== "give" && onsave}{" "}A backup keeps everything.{/if}</p>
 
+{#if onchoose && exhibits.length > 1}<ExportPart {exhibits} {only} {about} {onchoose} />{/if}
 {#if purpose !== "keep"}
   <div class="rows" data-purpose="give">
     {#if !purpose}<h3>To give to somebody</h3>{/if}
@@ -105,7 +118,7 @@
     {#if onsinglefile}
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
         <span class="x-title">Send it to somebody to read: one <code>.html</code> file</span>
-        <span class="x-desc">They double-click it, and it opens in their browser. They need no internet, no account and no Archie, and they can't change your library. Search finds the notes of one exhibit at a time. For a library of up to about {SINGLE_FILE_CAP_MB} MB.</span>
+        <span class="x-desc">They double-click it, and it opens in their browser. They need no internet, no account and no Archie, and they can't change your library. Search finds the notes of one exhibit at a time. It can be up to about {SINGLE_FILE_CAP_MB} MB.</span>
       </button>
     {/if}
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"

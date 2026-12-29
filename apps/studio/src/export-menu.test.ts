@@ -101,3 +101,22 @@ it("the window of the file for visitors gives no link before it has an address",
   expect(words(body)).toContain("It is not online yet.");
   expect(body).not.toContain("archie-viewer.js");
 });
+
+it("asks what goes into the copy, and stands on the exhibit that the window was opened from", () => {
+  const exhibits = [{ slug: "letters", title: "Letters" }, { slug: "maps", title: "Maps" }];
+  const part = (props: object) => { const body = menu({ exhibits, onchoose: nothing, ...props }); return body.slice(body.indexOf("<fieldset"), body.indexOf("</fieldset>")); };
+  const chosen = (html: string) => html.split("<label").slice(1).filter((l) => /type="radio"[^>]*checked/.test(l)).map((l) => words(`<label${l.split("</label>")[0]}`).trim());
+  const one = part({ only: "letters", about: "letters" });
+  expect(chosen(one)).toEqual(["This exhibit: Letters"]);
+  expect(words(one)).toContain("The whole library: 2 exhibits");
+  expect(one).not.toContain("<select");
+  expect(chosen(part({}))).toEqual(["The whole library: 2 exhibits"]);
+  expect(part({})).toContain("<select"); // from the library, the exhibit is chosen here
+  expect(menu({ exhibits: exhibits.slice(0, 1), onchoose: nothing })).not.toContain("What goes into the copy");
+});
+
+it("says which links lose their place in a copy of one exhibit", () => {
+  const nothingHidden = { hidden: { items: [], links: [], sections: [], empty: [] }, named: [], same: [], twoVersions: null };
+  const { body } = render(PublishNotes, { props: { toKnow: { ...nothingHidden, left: [{ text: "the mill", name: "Letters" }] } } });
+  expect(words(body).trim()).toBe("1 link to an exhibit that is not in the copy becomes plain text.“the mill” in “Letters”");
+});

@@ -46,8 +46,10 @@ test("a website that is written again", async ({ page }) => {
   test.setTimeout(120_000);
   await choose(page, "site-out");
   const dialog = page.getByRole("dialog");
-  const writeSite = async () => {
+  /** `all`: from the page of an exhibit, Export stands on that one. */
+  const writeSite = async ({ all = false } = {}) => {
     await openExport(page);
+    if (all) await dialog.getByRole("radio", { name: /^The whole library/ }).check();
     await dialog.locator('[data-export="folder-viewer"]').click();
     await expect(dialog.getByRole("heading", { name: /Your site is in/ })).toBeVisible({ timeout: 30_000 });
   };
@@ -66,7 +68,7 @@ test("a website that is written again", async ({ page }) => {
   await put(page, "site-out", [...mine, "old-mill/index.html"]); // the last one is Archie's, and they changed it
   await page.goto("/studio/");
   await createLocalArticle(page, "Letters");
-  await writeSite();
+  await writeSite({ all: true });
   await expectMine(page, "site-out", mine);
   await expect(dialog.locator("[data-taken]")).toHaveText("“Letters” is not there, because the folder letters already has files that Archie did not make. Rename that folder, then make the site again.");
   await expect(dialog.locator("[data-unproven] .b-sub")).toHaveText("These files stay in the folder, because Archie can't tell if it made them: old-mill/annotations/history/old.json, old-mill/annotations/notes.txt, old-mill/annotations/readings/mine.json and 7 more. Delete what nobody should see before you put the site online.");

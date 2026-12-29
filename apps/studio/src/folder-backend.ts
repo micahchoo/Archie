@@ -70,8 +70,8 @@ export async function placeIn(chosen: FolderBinding, library: Library, as: Place
     const { likeSitesIn, olderSiteIn, placeInside } = await import("./folder-place.js"), mark = libraryMark();
     name = await placeInside(chosen.fs, library, as, chosen.name, mark);
     if (name === null) return chosen;
-    const older = as === "site" ? await olderSiteIn(chosen.fs, library, mark) : null;
-    let like = as === "site" ? await likeSitesIn(chosen.fs, library, mark) : [];
+    const older = as === "library" ? null : await olderSiteIn(chosen.fs, library, mark);
+    let like = as === "library" ? [] : await likeSitesIn(chosen.fs, library, mark, as === "part");
     if (ask && like.some((s) => s.canReplace) && !(await (await chosen.fs.root()).getDirectory(name).then(() => true, () => false))) {
       const answer = await ask(like);
       if (answer === null) { void forgetFolderBinding(chosen.key); return null; }

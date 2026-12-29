@@ -275,6 +275,7 @@ test("in a large library, Export and Save keep their button in view, and one exh
 
   await page.getByRole("button", { name: "More", exact: true }).click(); // a phone
   await openExport(page);
+  await page.getByRole("radio", { name: "The whole library: 12 exhibits" }).check();
   await page.locator('[data-export="zip"]').click();
   const dialog = page.getByRole("dialog");
   const saveCopy = dialog.getByRole("button", { name: "Save copy" });

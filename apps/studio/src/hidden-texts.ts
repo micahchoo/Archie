@@ -1,6 +1,6 @@
 // What Archie says about hidden items beside the button, and before and after a publish. Apart from hidden-items.ts, because
 // the first page needs none of it. The two warnings at the top of that file count here too.
-import type { HiddenReport } from "@render/core";
+import type { HiddenReport, LeftLink } from "@render/core";
 
 /** Beside the button, before the first press. */
 export const WHAT_HIDE_DOES = "Visitors do not get its picture, its details or its notes. Your words about it in other places stay, such as the title of the exhibit. You keep all of it here, and in a working copy. What you published before has it until you publish there again. GitHub keeps older versions even then.";
@@ -30,6 +30,11 @@ export function sectionsStayText({ sections }: HiddenReport): string | null {
 export function lostLinksText({ links }: HiddenReport): { says: string; links: string[] } | null {
   if (links.length === 0) return null;
   return { says: `${count(links.length, "link")} to ${links.length === 1 ? "a hidden item becomes" : "hidden items become"} plain text.`, links: links.map((l) => `“${l.text}” in “${l.name}”`) };
+}
+/** The same for the links to exhibits that are not in the copy. */
+export function leftLinksText(links: readonly LeftLink[]): { says: string; links: string[] } | null {
+  if (links.length === 0) return null;
+  return { says: `${count(links.length, "link")} to ${links.length === 1 ? "an exhibit that is" : "exhibits that are"} not in the copy ${links.length === 1 ? "becomes" : "become"} plain text.`, links: links.map((l) => `“${l.text}” in “${l.name}”`) };
 }
 export function emptyExhibitsText({ empty }: HiddenReport): string | null {
   if (empty.length === 0) return null;

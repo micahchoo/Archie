@@ -76,14 +76,20 @@ export function mapTexts<T>(value: T, change: (text: string) => string): T {
   return Object.entries(value).some(([k, v]) => next[k] !== v) ? next as T : value;
 }
 
+/** Gives a change of a text by its links and pictures, and its bare addresses. `words` gets what is in the brackets and the
+ *  address. It gives what stays in the text, or null: all of it. */
+export const mapLinks = (words: (label: string, url: string, isBare: boolean) => string | null) => (text: string): string => {
+  if (!text.includes("/")) return text;
+  const one = (whole: string, label: string, url: string) => words(label, url, false) ?? whole;
+  return text.replace(IMAGE, one).replace(LINK, one).replace(BARE, (word) => (word.includes("/") ? words("", word, true) ?? word : word));
+};
+
 /** Gives a change of a text: links and pictures that lead to a hidden item become their words, and `tell` hears of each.
  *  `slug`: a text in an exhibit can name its files without it. */
 export function withoutHiddenLinks({ names, remote }: HiddenNames): (slug: string | undefined, tell?: (words: string) => void) => (text: string) => string {
   const gone = new Map(Object.entries(names).map(([slug, all]) => [slug, new Set(all)]));
   return (slug, tell = () => {}) => (text) => {
     const isGone = (url: string) => leadsToHidden(url, gone, remote) || (slug !== undefined && /^\/?assets/.test(url) && leadsToHidden(`${slug}/${url}`, gone, remote));
-    const words = (whole: string, label: string, url: string) => { if (!isGone(url)) return whole; tell(label || url); return label; };
-    if (!text.includes("/")) return text;
-    return text.replace(IMAGE, words).replace(LINK, words).replace(BARE, (word) => { if (!word.includes("/") || !isGone(word)) return word; tell(word); return ""; });
+    return mapLinks((label, url) => { if (!isGone(url)) return null; tell(label || url); return label; })(text);
   };
 }

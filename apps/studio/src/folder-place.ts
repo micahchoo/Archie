@@ -5,8 +5,8 @@
 import { classifyArchieMarker, isNotFound, type ArchieMarker, type Filesystem, type FsDirectory, type Library } from "@render/core";
 import { holdsSavedLibrary, isWebsite } from "./mirror-stamp.js";
 
-/** What the writer needs a place for: the working library, or a site made from it. */
-export type PlaceFor = "library" | "site";
+/** What the writer needs a place for: the working library, a site made from it, or a site of one exhibit (`part`). */
+export type PlaceFor = "library" | "site" | "part";
 
 const UNSEEN = /^(\..*|thumbs\.db|desktop\.ini)$/i; // the system's own files, and .git: Archie writes over none of them
 const same = (name: string): string => name.normalize("NFC").toLowerCase(); // as most disks compare names
@@ -30,6 +30,11 @@ async function isCopyOf(dir: FsDirectory, library: Library, mark: string | undef
   if (!(await isLibrary(dir))) return false;
   const isMarked = mark !== undefined && (await json<ArchieMarker>(dir, "archie.json"))?.library === mark;
   return sharesItem(dir, library, (id) => isMarked || OF_ONE_LIBRARY.test(id));
+}
+/** Would a site of one exhibit take others away here? It then never goes over this tree, whoever made it. */
+async function holdsMore(dir: FsDirectory, { exhibits }: Library): Promise<boolean> {
+  const there = (await json<{ exhibits?: unknown[] }>(dir, "exhibits.json"))?.exhibits;
+  return Array.isArray(there) && there.length > exhibits.length;
 }
 /** An item's id is the name of a directory here. */
 async function sharesItem(dir: FsDirectory, library: Library, counts: (id: string) => boolean): Promise<boolean> {
@@ -78,6 +83,9 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
   if (as === "library" && await isWebsite(fs) && await isLibrary(root)) {
     throw new WrongFolderError(`Nothing was saved. “${folder}” is a website that Archie made, and a saved library holds earlier versions and deleted notes too. Choose another folder for your library.`);
   }
+  if (as === "part" && await isLibrary(root) && await holdsMore(root, library)) {
+    throw new WrongFolderError(`Nothing was written. “${folder}” is a website with more exhibits, and this one exhibit would take their place. Choose another folder.`);
+  }
   const taken = new Set<string>();
   for await (const { name } of root.entries()) if (!UNSEEN.test(name)) taken.add(same(name));
   if (taken.size === 0) return null;
@@ -89,10 +97,11 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
       : `Nothing was written. “${folder}” has a website from an older Archie, and it may hold your saved library too, with its earlier versions. Choose an empty folder for the website.`);
   }
   if (await versionOf(root) === "newer") return null; // the writer refuses it, and says to update Archie
-  const base = folderNameFor(library.title ?? "") + (as === "site" ? " website" : "");
+  const base = folderNameFor(library.title ?? "") + (as === "library" ? "" : " website");
   // A site is made again and again, and each time replaces the last one. The working library has this name too when its
   // title ends so, and an older website can lie over a save. In doubt the site gets another folder.
-  if (as === "site") for (const { name, dir } of await numbered(root, base)) {
+  if (as !== "library") for (const { name, dir } of await numbered(root, base)) {
+    if (as === "part" && await holdsMore(dir, library)) continue;
     if (await isCopyOf(dir, library, mark) && await holdsSavedLibrary({ root: async () => dir }) === "no") return name;
   }
   for (let n = 1; ; n++) {
@@ -119,11 +128,12 @@ export interface LikeSite {
   canReplace: boolean;
 }
 /** Such websites in the chosen folder: that folder itself, and those that `placeInside` would name. One can be the person's own,
- *  from an Archie that wrote no mark or from a browser that forgot it, and then it still shows what they hid or deleted since. */
-export async function likeSitesIn(fs: Filesystem, library: Library, mark?: string): Promise<LikeSite[]> {
+ *  from an Archie that wrote no mark or from a browser that forgot it, and then it still shows what they hid or deleted since. `isPart`: for a site of one exhibit. */
+export async function likeSitesIn(fs: Filesystem, library: Library, mark?: string, isPart = false): Promise<LikeSite[]> {
   const root = await fs.root(), found: LikeSite[] = [];
   for (const { name, dir } of [{ name: null, dir: root }, ...await numbered(root, `${folderNameFor(library.title ?? "")} website`)]) {
     const there: Filesystem = { root: async () => dir };
+    if (isPart && await holdsMore(dir, library)) continue;
     if (!(await isWebsite(there)) || !(await isLibrary(dir)) || await isCopyOf(dir, library, mark) || !(await sharesItem(dir, library, () => true))) continue;
     const hidden: string[] = [];
     for (const { slug, objects } of library.exhibits) for (const { id, label, hidden: isHidden } of objects) {
