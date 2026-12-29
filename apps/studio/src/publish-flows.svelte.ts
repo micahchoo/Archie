@@ -6,7 +6,7 @@
 // primitive + per-host adapters" now has one home. A `.svelte.ts` rune module (cf.
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
-  MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
+  MemoryFilesystem, ZipFilesystem, addressOf, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
   preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
   type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type ClientId, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
@@ -625,7 +625,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     say();
     return () => { done++; say(); };
   }
-  async function tierRun({ history, tier, forOthers }: CopyKind, lib: Library) {
+  /** `onlyShown`: for the preview, which sends nothing. A film of the desktop then stays the file on the disk, and is not
+   *  read: what a copy for others leaves out of it cannot be seen. What a conversion makes is cleaned as always, because the
+   *  publish after this takes it over. */
+  async function tierRun({ history, tier, forOthers }: CopyKind, lib: Library, onlyShown = false) {
     resetTierFallbacks();
     const itemDone = forOthers ? countItems(lib) : () => {};
     const doubts = new Map<string, PlaceDoubt>(); // one entry per file, however often it is read
@@ -669,7 +672,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // name it would go to the video converter.
       const poster = !report && thumbFileName(stored) !== stored;
       // Only the full picture gets its credits back. Thumbnails and tiles lie beside it, are many, and would each grow by 2 to 4 KB.
-      const asStored = async () => outgoing(report ? await credited(src, slug, stored) : src, slug, stored);
+      const isFilmOnDisk = onlyShown && report && addressOf(src) !== undefined && /^(audio|video)\//.test(assetMime(stored));
+      const asStored = async () => isFilmOnDisk ? src : outgoing(report ? await credited(src, slug, stored) : src, slug, stored);
       if (tier === "archival" || poster || (!report && unconverted.has(`${slug}/${stored}`))) return asStored();
       // The stored name is the honest MIME source: `Blob.type` is "" for an OPFS read on some
       // backends, and the extension is what ingest itself agreed the file was (`assetMime`).
@@ -698,7 +702,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       const isAsItWas = out === given;
       if (report && isAsItWas && decision.action !== "passthrough") unconverted.add(`${slug}/${stored}`);
       else if (report && drawn) reencoded.add(`${slug}/${published}`);
-      return drawn && isAsItWas ? asStored() : out;
+      return (drawn || isFilmOnDisk) && isAsItWas ? asStored() : out;
     };
     const objectKey = (slug: string, id: string) => `${slug}/${id}`; // an object id is only unique within its exhibit
     const authored = new Map(lib.exhibits.flatMap((e) => e.objects.map((o) => [objectKey(e.slug, o.id), o] as const)));
@@ -761,9 +765,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const library = openLibraryId();
     const logs = await deps.loadAllLogs();
     const annotationCorruption = deps.annotationCorruption?.() ?? [];
-    const fs = new MemoryFilesystem();
+    // What only the preview reads can stay on the disk: a film goes into memory twice otherwise, and is often larger than that.
+    const fs = new MemoryFilesystem({ keepBlobs: !asSite });
     const shown = forKind({ history: "present", tier, forOthers: true }, deps.buildFullLibrary(), logs);
-    const run = await tierRun({ history: "present", tier, forOthers: true }, shown.library);
+    const run = await tierRun({ history: "present", tier, forOthers: true }, shown.library, !asSite);
     const { brokenLinks, incompleteCanvases, missingAssets, unscaledSelectors, danglingRefs } = await publishLibrary(fs, run.library, shown.getLog, { baseUrl: baseFor(baseOverride), getAsset: run.getAsset, getThumbnail: run.getThumbnail, thumbnailNames: run.thumbnailNames, scaleSelectors: run.scaleSelectors, ...presentOnly(run), ...(asSite ? siteTiles(run) : {}), tileRemote, getStructure: makeGetStructure((f) => structureCorruption.push(f)), ...STATIC_PAGE_OPTS, ...(asSite ? { ...siteOpts, publishedAt: new Date().toISOString() } : {}) });
     await assertLibraryStays(); // before anything is sent
     assertStillOpen(library);
@@ -1167,7 +1172,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
 
     /**
      * The published tree, in memory, for an in-Studio preview (archie-ux Q-6) — handed straight to
-     * `<archie-viewer>`'s `openLibraryFs`, never serialized. It has no tiles: see `siteTiles`.
+     * `<archie-viewer>`'s `openLibraryFs`, never serialized. Files that stay as they are, stay on the disk. It has no tiles: see `siteTiles`.
      *
      * Reuses `projectSite` rather than `buildZipFs` for three reasons: it is the SAME
      * projection the GH-Pages deploy pushes (so a preview is evidence about what readers actually

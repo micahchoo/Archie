@@ -3,9 +3,12 @@
 // (ephemeral OPFS-equivalent — UX-Q1). Donor pattern: anvil storage/backends/test.ts.
 
 import { bufferedWritable } from "./buffered-writable.js";
+import { addressOf, wholeFile } from "./lazy-file.js";
 import type { Filesystem, FsDirectory, FsFile, FsWritable } from "./seam.js";
 
 class MemFile implements FsFile {
+  /** Only while this is still a file on the disk: callers look if it is there. */
+  resolveUrl?: () => Promise<string>;
   constructor(
     public readonly name: string,
     private readonly keepBlobs: boolean,
@@ -28,12 +31,17 @@ class MemFile implements FsFile {
         if (whole) { await bytes.write(whole); whole = null; }
         await bytes.write(data);
       },
-      close: async () => { if (whole) this.content = whole; else await bytes.close(); },
+      close: async () => {
+        if (whole) this.content = whole; else await bytes.close();
+        const address = whole && addressOf(whole);
+        if (address) this.resolveUrl = async () => address; else delete this.resolveUrl;
+      },
     };
   }
   async getFile(): Promise<File> {
-    if (this.content instanceof File && this.content.name === this.name) return this.content;
-    return new File([this.content instanceof Blob ? this.content : this.content.slice()], this.name);
+    // A file of the desktop has no bytes inside it, so it is read here. Who wants the address of a film asks `resolveUrl`.
+    const kept = this.content instanceof Blob ? await wholeFile(this.content) : this.content.slice();
+    return kept instanceof File && kept.name === this.name ? kept : new File([kept], this.name);
   }
   async size(): Promise<number> {
     return this.content instanceof Blob ? this.content.size : this.content.byteLength;

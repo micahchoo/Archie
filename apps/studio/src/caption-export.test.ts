@@ -7,7 +7,9 @@ const native = vi.hoisted(() => ({ on: false, path: null as string | null, asked
 vi.mock("./tauri-fs.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("./tauri-fs.js")>()), isTauri: () => native.on }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: async (o: unknown) => { native.asked = o; return native.path; } }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
-  writeFile: async (path: string, bytes: Uint8Array) => { native.wrote = { path, text: new TextDecoder().decode(bytes) }; },
+  writeFile: async (path: string, bytes: Uint8Array, { append = false } = {}) => { native.wrote = { path, text: (append ? native.wrote!.text : "") + new TextDecoder().decode(bytes) }; },
+  stat: async () => ({ size: new TextEncoder().encode(native.wrote!.text).byteLength }),
+  rename: async (from: string, to: string) => { if (native.wrote?.path === from) native.wrote.path = to; },
 }));
 
 const SOURCE = "https://ex.org/canvas/o1";

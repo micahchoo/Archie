@@ -95,7 +95,7 @@ class TauriFile implements FsFile {
     // LAZY (Archie-623e seam contract): stat for the size, defer the byte read. NEVER readFile() here —
     // the no-materialize proof (tauri.test.ts) spies that getFile() triggers zero content reads.
     const { size, mtimeMs } = await this.bridge.stat(this.path);
-    return lazyFile(this.name, size, async () => (await this.bridge.readFile(this.path)).slice(), (from, length) => this.bridge.readPart(this.path, from, length), mtimeMs);
+    return lazyFile(this.name, size, async () => (await this.bridge.readFile(this.path)).slice(), (from, length) => this.bridge.readPart(this.path, from, length), mtimeMs, this.bridge.resolveUrl(this.path));
   }
 
   async size(): Promise<number> {

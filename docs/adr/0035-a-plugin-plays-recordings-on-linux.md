@@ -53,8 +53,12 @@ drawing of the whole app. On macOS and Windows the canvas stays.
 
 ## Limits
 
-The publish preview holds the finished site in memory and plays it from `blob:` addresses. On Linux that is not reliable: a film
-of 121 MB opened most times, but now and then it did not load. A larger one can fail each time.
+The publish preview played each film from a copy in memory. On Linux a film of 121 MB then did not load now and then. Now a
+stored film plays there from its `asset:` address too, when the publish sends it as it is. The site that is sent never has such
+an address. A film that Web quality converts is still a `blob:` in memory. It is much smaller, at about 2 Mbit/s, and the publish
+takes it over.
+
+An app without the plugin does not play a stored film in the preview, as in the editor.
 
 ## When it can go
 
