@@ -45,6 +45,8 @@
       untrack(() => { selected[slug] = true; });
     }
   });
+  // On the library page, and in a narrow window, the button is a row of a menu.
+  const exportPlace = document.querySelector<HTMLElement>('[data-action="export-a-copy"]')?.offsetParent ? "“Export…” at the top of the page" : "“Export…” in the menu at the top of the page";
   const canSave = $derived(canExport(selected, exhibits));
 </script>
 
@@ -52,9 +54,9 @@
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="Save your library" tabindex="-1"
   use:scrimmed={{ onClose: oncancel }} onkeydown={trapFocus}>
   <DialogHead title="Save your library" onclose={oncancel} />
-  <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use “Export…” at the top of the page instead: it leaves that out.</p>
+  <p class="lede">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use {exportPlace} instead: it leaves that out.</p>
   <ZipExportFields {exhibits} bind:name bind:selected
-    subsetWarning="This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use “Export…” at the top of the page instead.">
+    subsetWarning={`This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use ${exportPlace} instead.`}>
     {#snippet actions()}
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
