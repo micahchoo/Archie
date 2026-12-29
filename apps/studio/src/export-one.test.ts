@@ -157,6 +157,30 @@ describe("the window of Export", () => {
     expect(flows.probe!.tiers.archival.zipBytes).toBe(one);
   });
 
+  it("measures again what an import still added while it was measured, and only the exhibit that goes", async () => {
+    h.size = 1000;
+    const small = (await opened("letters")).probe!.tiers.archival.zipBytes, flows = flowsFor();
+    h.size = 0; // not stored yet
+    flows.openMenu("export", "letters");
+    const first = flows.probeLibrary();
+    h.size = 1000; // the import ends
+    await flows.probeLibrary();
+    await first;
+    expect(flows.probe!.tiers.archival.zipBytes).toBe(small);
+    await flows.choosePart(null);
+    expect(flows.probe!.tiers.archival.zipBytes).toBeGreaterThan(small);
+  });
+
+  it("measures the exhibit that is chosen while the library is still measured", async () => {
+    h.size = 1000;
+    const one = (await opened("letters")).probe!.tiers.archival.zipBytes, flows = flowsFor();
+    flows.openMenu("export");
+    const walk = flows.probeLibrary(), chosen = flows.choosePart("letters"), again = flows.probeLibrary();
+    await chosen;
+    for (const answer of await Promise.all([walk, again])) expect(answer!.tiers.archival.zipBytes).toBe(one);
+    expect(flows.probe!.tiers.archival.zipBytes).toBe(one);
+  });
+
   it("warns of the sections about hidden items only in the exhibit that goes", async () => {
     const all = library(), hides = (which: number, title: string) => { const e = all.exhibits[which]!; e.objects[0]!.hidden = true; e.sections = [{ id: `s${which}`, title, objectId: e.objects[0]!.id, prose: "" }]; };
     hides(0, "The letter"); hides(1, "The mill");
