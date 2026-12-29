@@ -1,10 +1,11 @@
 // Gives the words that typing-draft.svelte.ts kept back to the note, section, reading or item that they were typed in.
 // Only over a text that they were typed over: when it is another one now, that one is newer and stays, and the person
 // is told and gets the words to copy. Apart from the rest, because hardly any start needs it.
-import { AnnotationSession, asClientId, commentTextOf, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
+import { AnnotationSession, asClientId, asExhibitId, commentTextOf, localSectionId, readStructureReport, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
 import { hasParkedNotes, parkedNotes, parkNotes } from "./parked-notes.js";
 import { readJson, safeGet } from "./persisted.js";
-import { openExhibitAnnotationsDir, type ExhibitMeta, type LibraryMeta } from "./store.js";
+import { openExhibitAnnotationsDir, openExhibitStructureDirIfExists, type ExhibitMeta, type LibraryMeta } from "./store.js";
+import { headsOfId } from "./section-versions.js";
 import type { Draft } from "./typing-draft.svelte.js";
 import { LEFT_KEY, noteLeft } from "./typing-keep.js";
 
@@ -48,6 +49,20 @@ async function toNote(d: Draft, id: LogicalId, part: string): Promise<boolean> {
   return made.every((r) => parkedNotes(d.slug).some((p) => p.rev === r.rev)); // this browser may refuse to park
 }
 
+/** A section's words go to its history first and to `library.json` after that. So a page that died just after the field was left
+ *  has all of them in the history, and here only what was typed up to the last look. Then the history's words count. */
+async function asLeft(ex: ExhibitMeta, d: Draft, [kind, id, part]: string[]): Promise<Draft> {
+  const dir = kind === "section" && ex.id ? await openExhibitStructureDirIfExists(d.slug) : null;
+  if (!dir) return d;
+  const { log, corrupt } = await readStructureReport(dir, "working", asExhibitId(ex.id));
+  const all = log.filter((v) => localSectionId(v.logicalId) === id);
+  const text = (v: (typeof all)[number]) => lines((part === "title" ? v.title : v.prose) ?? "");
+  // One that still has the text from before the words is another edit, for example of the order.
+  const wasLeft = all.some((v) => !isOver(text(v), d) && Date.parse(v.modifiedAt) >= d.at! - SAME_ACT_MS);
+  const heads = headsOfId(log, id!);
+  return wasLeft && corrupt.length === 0 && heads.length === 1 ? { ...d, text: text(heads[0]!) } : d; // two wait for Review
+}
+
 /** The exhibit with the words in it, or the same one when it had them. Null: they have no place. */
 function toExhibit(ex: ExhibitMeta, d: Draft, [kind, id, part, objectId]: string[]): ExhibitMeta | null {
   const list = ({ section: "sections", reading: "readings", item: "objects" } as const)[kind as "section"];
@@ -78,7 +93,7 @@ export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): 
     // The page can have closed before the file had the last text of the field. The same page wrote both.
     // With no time in one of them, the file counts: the worst is then a message that was not needed.
     const last = kept.lost ? undefined : left.find((l) => l.slug === kept.slug && l.item === kept.item && l.field === kept.field && l.at! >= kept.at!);
-    const d = last ? { ...kept, text: last.text } : kept;
+    const d = last ? { ...kept, text: last.text, at: last.at! } : kept;
     const ex = meta.exhibits.find((e) => e.slug === d.slug && e.objects.some((o) => o.id === d.item));
     const field = String(d.field).split(" ");
     let done = false;
@@ -86,7 +101,7 @@ export async function giveBack(drafts: readonly Draft[], library: LibraryMeta): 
       if (d.lost) done = false;
       else if (ex && field[0] === "note") done = await toNote(d, field[1] as LogicalId, field[2]!);
       else if (ex) {
-        const next = toExhibit(ex, d, field);
+        const next = toExhibit(ex, await asLeft(ex, d, field), field);
         done = next !== null;
         if (next && next !== ex) meta = { ...meta, exhibits: meta.exhibits.map((e) => (e === ex ? next : e)) };
       }
