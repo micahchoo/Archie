@@ -74,6 +74,16 @@ it("each kind of field gets its words back as one edit, and the file goes", asyn
   expect(opfs.dump()).toBe(before); // once
 });
 
+it("a line of the captions is still one with the words that were typed in it", async () => {
+  await store();
+  const session = await notes(), line = { type: "TextualBody" as const, value: "Helo", format: "text/plain", purpose: "supplementing" };
+  const id = session.createNote({ target: "https://example.org/canvas/1", body: line, motivation: "supplementing" });
+  await session.save((await openExhibitAnnotationsDir("a"))!);
+  keep(draft(`note ${id} comment`, "Helo", "Hello"), draft(`note ${id} tags`, "", "red"));
+  await start();
+  expect((await notes()).conflictHeads(id)[0]!.body).toEqual([{ ...line, value: "Hello" }, { type: "TextualBody", value: "red", purpose: "tagging" }]);
+});
+
 it("a first section is made from the words in it, and not when the narrative was emptied since", async () => {
   await store({ ...EXHIBIT, sections: [] });
   keep(draft("section s-new prose o1", "", "First words"));

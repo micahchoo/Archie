@@ -140,7 +140,7 @@ function textOf(body: W3CBody | W3CBody[] | undefined): string | null {
 }
 
 /** Is this note a line of a caption file, as it came in? Its words then have the purpose that `cuesToNotes` gives them.
- *  Words that somebody wrote in Studio are `commenting`, and so are those of a line that was corrected there. */
+ *  Words that somebody wrote in Studio are `commenting`. A line that is corrected there stays a line (`commentAs`). */
 export function isCaptionLine({ motivation, body }: Pick<TranscriptNoteLike, "motivation" | "body">): boolean {
   return isSupplementing(motivation) && [body ?? []].flat().some((b) => b.purpose === "supplementing" && "value" in b && b.value !== "");
 }

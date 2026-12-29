@@ -5,7 +5,7 @@
 // must be read without filter.ts's record type. Body traversal is SHARED via query/body.ts — these
 // accessors earn their keep on the reading-key read + commentOf, not by re-typing the body list.
 
-import { ARCHIE_READING, ARCHIE_EMPHASIS, ARCHIE_WHOLE_OBJECT, ARCHIE_GEO, type Emphasis, type GeoAnchor, type W3CAnnotation, type W3CBody } from "../wadm/types.js";
+import { ARCHIE_READING, ARCHIE_EMPHASIS, ARCHIE_WHOLE_OBJECT, ARCHIE_GEO, type Emphasis, type GeoAnchor, type W3CAnnotation, type W3CBody, type W3CTextualBody } from "../wadm/types.js";
 import { bodyList } from "./body.js";
 
 const purposeOf = (b: W3CBody): string | undefined => (b as { purpose?: string }).purpose;
@@ -23,6 +23,15 @@ export function commentTextOf(x: { body?: W3CBody | W3CBody[] }): string | undef
   const b = bodies.find((y) => { const p = purposeOf(y); return p === undefined || p === "commenting"; })
     ?? bodies.find((y) => purposeOf(y) === "supplementing");
   return b !== undefined ? valueOf(b) : undefined;
+}
+
+/** The body for a note's words after somebody changed them. A line of the captions stays one when its spelling is
+ *  corrected: it keeps its purpose, and the format by which it is known also while it is empty. A moment that was marked
+ *  by hand has no format, and its first words are a comment. */
+export function commentAs(note: { body?: W3CBody | W3CBody[] }, value: string): W3CTextualBody {
+  const own = bodyList(note).filter((b) => purposeOf(b) !== "tagging");
+  const line = own.find((b) => (b as { format?: string }).format !== undefined || valueOf(b)) as W3CTextualBody | undefined;
+  return line && own.every((b) => purposeOf(b) === "supplementing") ? { ...line, value } : { type: "TextualBody", value, purpose: "commenting" };
 }
 
 /** The comment text of a published annotation, `"(untitled)"` when absent. */

@@ -50,7 +50,7 @@
   import {
     asClientId, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, smallPicture, thumbnailUrl,
-    tagsOf, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
+    tagsOf, commentAs, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
     shownKeys,
     type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
@@ -2128,7 +2128,7 @@
 
   function applyForm(comment: string, tagsCsv: string) {
     if (!vs.editing) return;
-    const body: W3CBody[] = [{ type: "TextualBody", value: comment, purpose: "commenting" }];
+    const body: W3CBody[] = [commentAs(model.sel ?? {}, comment)];
     for (const t of tagsCsv.split(",").map((s) => s.trim()).filter(Boolean)) body.push({ type: "TextualBody", value: t, purpose: "tagging" });
     undoWire.editNote(vs.editing as LogicalId, { body }); // reading carries forward; change it via setNoteReading
   }
