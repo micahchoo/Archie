@@ -3,9 +3,10 @@
  * @surface dialog
  * @composes DialogHead, canvas-dialog (atmosphere.css), modality
  * @variants items of one exhibit; items of many (All items); the only exhibit, so the new one is the only choice
- * @constraint while the items move, nothing closes it: the store is in between
+ * @constraint while the items move, nothing closes it: the store is in between. While it waits for a copy that is being made, Cancel stops it
  */
   // Where the chosen items go: to an exhibit that is there, or to a new one.
+  import type { Wait } from "./copy-wait.js";
   import DialogHead from "./DialogHead.svelte";
   import { sortExhibits } from "./library-home.js";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
@@ -22,7 +23,7 @@
     published: boolean;
     /** Resolves to null when the items are there, or to why they are not, for the person. `going` is without those that are
      *  in that exhibit already. */
-    onmove: (to: { slug: string } | { title: string }, going: ItemPlace[]) => Promise<string | null>;
+    onmove: (to: { slug: string } | { title: string }, going: ItemPlace[], wait: Wait) => Promise<string | null>;
     onclose: () => void;
   } = $props();
 
@@ -41,18 +42,22 @@
 
   let moving = $state(false);
   let refused = $state<string | null>(null);
-  const close = () => { if (!moving) onclose(); };
+  const stop = new AbortController();
+  /** What it waits for, before it goes on by itself. */
+  let waits = $state<string | null>(null);
+  const close = () => { if (moving && waits === null) return; stop.abort(); onclose(); };
   async function move() {
     if (!ready || moving) return;
     moving = true;
     refused = null;
     try {
-      refused = await onmove(to === NEW ? { title: title.trim() } : { slug: to }, going);
+      refused = await onmove(to === NEW ? { title: title.trim() } : { slug: to }, going, { signal: stop.signal, tell: (why) => { waits = why; } });
     } catch (e) {
       console.error("[move] the items did not move", e);
       refused = "The items were not moved. Try again.";
     }
     moving = false;
+    if (stop.signal.aborted) return;
     if (refused === null) onclose();
   }
 </script>
@@ -85,10 +90,11 @@
     <p id="move-items-links">{published ? "The next publish removes the old web addresses of these items from your website, and links to them stop working." : "If these items are on a website, the next publish there removes their old web addresses, and links to them stop working."}</p>
     {#if warning}<p class="warning" id="move-items-section">{warning}</p>{/if}
     {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
+    <p role="status" class:none={waits === null}>{waits}</p>
     <div class="actions">
-      <button type="button" class="btn btn-ghost" disabled={moving} onclick={close}>Cancel</button>
+      <button type="button" class="btn btn-ghost" disabled={moving && waits === null} onclick={close}>Cancel</button>
       <!-- What it warns of can change with the exhibit that is chosen. -->
-      <button type="submit" class="btn btn-primary" aria-describedby="move-items-section" disabled={!ready || moving}>{moving ? "Moving…" : `Move ${many(going.length)}`}</button>
+      <button type="submit" class="btn btn-primary" aria-describedby="move-items-section" disabled={!ready || moving}>{waits !== null ? "Waiting…" : moving ? "Moving…" : `Move ${many(going.length)}`}</button>
     </div>
   </form>
 </div>
@@ -99,5 +105,6 @@
   form { display: flex; flex-direction: column; gap: var(--space-4); }
   label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   p:not(.refusal) { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-secondary); overflow-wrap: anywhere; }
+  .none { position: absolute; }
   p.warning { color: var(--ink-canvas-primary); }
 </style>

@@ -1,5 +1,6 @@
 // How the open page moves an exhibit or items. It loads at the first move (moves.svelte.ts), and the store's part of it,
 // move-content.ts, only when nothing is in the way. The Undo of a move is made of the same two parts, so it needs no network.
+import { copyEnds, shortWait, stillCopying, type Wait } from "./copy-wait.js";
 import { addressesInStore } from "./exhibit-addresses.js";
 import { hiddenFileNames, namedAfterHidden, stillNamed } from "./hidden-items.js";
 import { NotStoredError, signalLibraryChanged } from "./library-meta.svelte.js";
@@ -24,12 +25,15 @@ export function moveActs(deps: MovesDeps, page: MovesOfPage) {
   const exhibitAt = (slug: string) => exhibits().find((e) => e.slug === slug);
 
   function whyNot(): string | null {
-    const { readOnly, importing, copying, busy } = deps.state();
+    const state = deps.state(), { readOnly, importing } = state;
     if (page.running) return "Archie is still moving something. Wait until it is finished, then try again.";
     if (readOnly) return "This tab is read-only, so it can't move anything.";
     if (importing) return "An import is not finished yet. Wait until it ends, then try again.";
-    if (copying) return "Archie is still making a copy of your library. Wait until it is finished, then try again.";
-    return busy ? "Archie is still reading or writing your folder or file. Wait a moment, then try again." : null;
+    return stillCopying(state);
+  }
+  /** `whyNot`, after the wait for a copy that is being made. */
+  async function whyNotAfter(wait: Wait): Promise<string | null> {
+    return await copyEnds(deps.state, wait) ? whyNot() : stillCopying(deps.state()) ?? "You stopped it, so nothing was moved.";
   }
 
   /** The page takes nothing while its parts are at two places. A shortcut listens on the window, so `inert` is not enough. */
@@ -41,8 +45,8 @@ export function moveActs(deps: MovesDeps, page: MovesOfPage) {
   }
 
   /** Resolves to why nothing moved, for the person, or to what did. */
-  async function run(move: (parts: typeof import("./move-content.js"), library: OpenLibrary) => Promise<Moved>): Promise<Moved | string> {
-    const why = whyNot();
+  async function run(move: (parts: typeof import("./move-content.js"), library: OpenLibrary) => Promise<Moved>, wait: Wait): Promise<Moved | string> {
+    const why = await whyNotAfter(wait);
     if (why !== null) return why;
     page.running = true;
     const release = hold(), resume = deps.pause();
@@ -101,8 +105,9 @@ export function moveActs(deps: MovesDeps, page: MovesOfPage) {
     const act: Act = {
       message: () => (isThere() ? message : null),
       undo: async () => {
-        deps.tell("Archie is moving everything back…", true);
-        const back = await run((parts, library) => parts.moveBack(moved, library));
+        const moving = "Archie is moving everything back…";
+        deps.tell(moving, true);
+        const back = await run((parts, library) => parts.moveBack(moved, library), shortWait((why) => deps.tell(why ?? moving, true)));
         if (typeof back === "string") {
           deps.tell(back, false);
           deps.offer(act, true);
@@ -119,20 +124,22 @@ export function moveActs(deps: MovesDeps, page: MovesOfPage) {
 
   return {
     /** Give an exhibit another address. Resolves to null, or to why it has the old one still. */
-    async rename(slug: string, to: string): Promise<string | null> {
+    async rename(slug: string, to: string, wait: Wait): Promise<string | null> {
+      const why = await whyNotAfter(wait);
+      if (why !== null) return why;
       const [isStored, isInFolder] = await Promise.all([addressesInStore(to).catch(() => null), deps.folder().namesInFolder()]);
       if (!isStored) return "The address was not changed, because Archie couldn't read what is stored here. Reload the page, then try again.";
       const refused = addressRefusal(to, slug, exhibits(), (s) => isStored(s) || isInFolder(s));
       if (refused !== null || to === slug) return refused;
-      const moved = await run((parts, library) => parts.moveContent([{ from: { slug }, to: { slug: to } }], library));
+      const moved = await run((parts, library) => parts.moveContent([{ from: { slug }, to: { slug: to } }], library), wait);
       if (typeof moved === "string") return moved;
       offer(moved, `Changed the address of “${exhibitAt(to)!.title}” from “${slug}” to “${to}”.`, []);
       return null;
     },
 
     /** Move items to an exhibit that is there, or to a new one. Resolves to null, or to why they are where they were. */
-    async moveItems(places: readonly ItemPlace[], to: { slug: string } | { title: string }): Promise<string | null> {
-      const why = whyNot();
+    async moveItems(places: readonly ItemPlace[], to: { slug: string } | { title: string }, wait: Wait): Promise<string | null> {
+      const why = await whyNotAfter(wait);
       if (why !== null) return why;
       // In the order of the library, whatever the order in which they were chosen.
       const chosen = exhibits().map((e) => ({ slug: e.slug, objects: e.objects.filter((o) => places.some((p) => p.slug === e.slug && p.objectId === o.id)) })).filter((e) => e.objects.length > 0);
@@ -151,7 +158,7 @@ export function moveActs(deps: MovesDeps, page: MovesOfPage) {
         const e = made === null ? undefined : exhibitAt(slug);
         if (e && contentOf(e) === made) await deps.remove(slug);
       };
-      const moved = await run((parts, library) => parts.moveContent(items.map(({ slug: from, objectId }) => ({ from: { slug: from, objectId }, to: { slug } })), library));
+      const moved = await run((parts, library) => parts.moveContent(items.map(({ slug: from, objectId }) => ({ from: { slug: from, objectId }, to: { slug } })), library), wait);
       if (typeof moved === "string") { await takeAway(); return moved; }
       const names = hiddenFileNames(chosen), named = chosen.flatMap((e) => namedAfterHidden(exhibitAt(e.slug)!, names) ?? [])[0];
       offer(moved, `${movedItemsMessage(items.map((o) => o.label), exhibitAt(slug)!.title)}${named ? ` ${stillNamed(named)}` : ""}`, items, takeAway);

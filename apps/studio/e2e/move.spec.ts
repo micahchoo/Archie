@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { chooseFiles } from "./from-computer.js";
 import { openOwnedOverview } from "./owned-overview.js";
+import { folderOnSlowDisk, folderWaits, slow } from "./slow-folder.js";
 import { readStored } from "./stored-text.js";
 
 const shot = async (page: Page, name: string) => {
@@ -125,6 +126,46 @@ test("one item goes to a new exhibit with its notes, and Undo takes the new exhi
   await expect(page.locator(`[data-plate-id="${id}"]`)).toBeVisible();
   await expect.poll(() => notesShown(page)).toBe(count);
   expect(await stored(page)).toEqual(before);
+});
+
+test("while the linked folder still gets a change, a move and a new address wait and go on by themselves; Cancel stops them", async ({ page }) => {
+  await page.evaluate(folderOnSlowDisk);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved · folder “chosen”")).toBeVisible({ timeout: 60_000 });
+  const before = await stored(page), { items } = before[COPY]!, id = items[0]!;
+  await page.goto(`/studio/#/${COPY}/about`);
+  await page.getByRole("textbox", { name: "Title" }).fill("Rosettes, again");
+  await slow(page, true);
+  await page.getByRole("textbox", { name: "Title" }).blur();
+  await folderWaits(page);
+
+  const address = page.getByRole("textbox", { name: "Address" }), waits = page.getByText("This goes on by itself");
+  await address.fill("post");
+  await page.getByRole("button", { name: "Change address" }).click();
+  await expect(waits).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(waits).toHaveCount(0);
+  await expect(address).toHaveValue("post");
+  await expect(address).toBeFocused();
+  await page.goto(`/studio/#/${COPY}`);
+  await choose(page, 0);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Loose pages");
+  await dialog.getByRole("button", { name: "Move 1 item" }).click();
+  await expect(waits).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "More for the selected items" }).click(); // the item is still chosen
+  await page.getByRole("menuitem", { name: "Move to another exhibit…" }).click();
+  await dialog.getByRole("textbox").fill("Loose pages");
+  await dialog.getByRole("button", { name: "Move 1 item" }).click();
+  await expect(waits).toBeVisible();
+  expect(await stored(page)).toEqual(before);
+  await slow(page, false);
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  expect((await stored(page))["loose-pages"]!.items).toEqual([id]);
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click(); // at once: the folder still gets the move
+  await expect.poll(() => stored(page), { timeout: 60_000 }).toEqual(before);
 });
 
 const picture = readFileSync(resolve(process.cwd(), "public/voynich/script.jpg"));

@@ -7,6 +7,7 @@
  */
   import { untrack, type Snippet } from "svelte";
   import type { RightsFields } from "@render/core";
+  import type { Wait } from "./copy-wait.js";
   import type { DetailsPatch } from "./details-edits.js";
   import ExhibitHeader from "./ExhibitHeader.svelte";
   import AddressField from "./AddressField.svelte";
@@ -34,7 +35,7 @@
     status?: Snippet | undefined;
     /** Where the library is on the web, and the act of the field "Address": see AddressField. Without `onaddress` there is no field. */
     base?: string;
-    onaddress?: ((slug: string) => Promise<string | null>) | undefined;
+    onaddress?: ((slug: string, wait: Wait) => Promise<string | null>) | undefined;
   } = $props();
 
   // The one of this exhibit: when another is opened, the props are of that one before the fields here are gone.
