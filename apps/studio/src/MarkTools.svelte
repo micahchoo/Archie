@@ -48,7 +48,7 @@
   {#snippet say()}
     <span class="say" role="status">{#if waiting}Wait for the {medium}…
       {:else if tool === "rectangle"}Draw a box on the {medium}<span class="keys">, or press Enter on it</span>{redrawing === null ? ". Esc to stop." : ` for “${redrawing}”.`}
-      {:else if tool}{outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}<span class="heard"> Enter on the {medium} puts one with four corners in the middle.</span>{/if}</span>
+      {:else if tool}{outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.{redrawing === null ? "" : ` For “${redrawing}”.`}{" "}<span class="heard">Enter on the {medium} puts one with four corners in the middle.</span>{/if}</span>
   {/snippet}
   {#if tool && redrawing !== null}
     {@render say()}
@@ -72,7 +72,7 @@
 
 <style>
   .mark-tools {
-    user-select: none; container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
+    user-select: none; container: mark-tools / inline-size; display: flex; align-items: center; gap: var(--space-1); flex: none; min-height: 40px; box-sizing: border-box; padding: 0 var(--space-3);
     background: var(--surface-canvas-raised); border-bottom: 1px solid var(--border-canvas); font-family: var(--font-ui); font-size: var(--text-ui-md); color: var(--ink-canvas-primary);
   }
   .lead { flex: none; margin-right: var(--space-1); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
@@ -82,7 +82,7 @@
   /* In the hand. The darker amber carries the light text at AA. */
   .tool[aria-pressed="true"], .tool[aria-pressed="true"]:hover { background: var(--accent-2-paper-hover); color: var(--ink-on-accent); }
   .outlining :is(.whole, .zoom) { display: none; } /* how an outline ends takes more words */
-  .say { flex: 0 1 auto; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .say { flex: 0 1 auto; color: var(--ink-canvas-secondary); min-width: 0; margin-left: var(--space-2); font-size: var(--text-ui-sm); line-height: 1.3; } /* two lines have room in the row */
   .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (pointer: coarse) { .keys { display: none; } }
   .cancel { border-color: var(--border-canvas-emphasis); }
@@ -98,6 +98,5 @@
     :is(.outlining, .waiting) > :is(.whole, .rest, :global(.into)) { display: none; } /* these words matter more */
     .mark-tools:has(> :global(.into)) .step { display: none; } /* a phone has no room for both, and its fingers zoom */
     .mark-tools > button { padding-inline: 6px; }
-    .say { font-size: var(--text-ui-sm); }
   }
 </style>
