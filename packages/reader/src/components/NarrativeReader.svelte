@@ -8,8 +8,9 @@
   import Canvas from "@render/svelte/ReadCanvas.svelte";
   import Status from "@render/svelte/Status.svelte";
   import type { MarkerStyle, FrameOverlay } from "@render/svelte";
-  import { untrack } from "svelte";
-  import { transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
+  import { onDestroy, untrack } from "svelte";
+  import { resolveTileSource, transcriptTextOf, withXywhHead, withZoomBand, zoomBand, type MarkerStyleSpec, type AObject, type Reading, type RightsFields, type W3CAnnotation, type Section } from "@render/core";
+  import { createFetchAhead } from "../fetch-ahead.js";
   import { focusedIn, originOf } from "../lib/focus.js";
   import { noteGroups, opensTogether, recordingGroups } from "../note-list.js";
   import { ownerObjectOf, arrivalSectionIndex } from "../narrative-landing.js";
@@ -325,6 +326,7 @@
     if (i < 0 || i >= sections.length) return;
     arrivalRegionActive = arrivedAtNote = false;
     activeIndex = i;
+    stepped = true;
     surface.reset();
     sectionsTop = undefined;
     if (opts.scroll !== false) scrollToBeat(i, reducedMotion() ? "auto" : "smooth");
@@ -448,6 +450,23 @@
     if (onup) { onup(); e.preventDefault(); }
   }
 
+  // The picture of the next section comes while the visitor reads this one, once this one's is sharp. Only a single picture
+  // from the library's own address: another website can count its visitors. In a page that holds more, a visitor who only
+  // scrolls past pays for nothing.
+  const fetchAhead = createFetchAhead();
+  let settled = $state<string>(), stepped = $state(false);
+  const nextPicture = $derived.by(() => {
+    const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const next = objects.find((o) => o.id === sections[activeIndex + 1]?.objectId);
+    if (!next || settled !== activeObject?.id || !(reader.host.whole || stepped) || line?.saveData || line?.effectiveType?.includes("2g")) return;
+    if (next.source === activeObject?.source || !reader.resources.allows(next.source)) return;
+    const { protocol, origin } = new URL(next.source, location.href); // a `blob:` has the origin of its page
+    if (/^http/.test(protocol) && origin === new URL(reader.source ?? "", location.href).origin && resolveTileSource(next.tileSource ?? next.source).kind === "image") return next.source;
+  });
+  // The stop is not this effect's clean-up: that would also stop the picture that the visitor steps to.
+  $effect(() => fetchAhead(nextPicture, activeObject?.source));
+  onDestroy(() => fetchAhead(undefined, undefined));
+
   let mainEl = $state<HTMLElement | undefined>(undefined);
   let canvas = $state<Canvas>();
   /** For the − and + in the bar above. */
@@ -483,6 +502,7 @@
             locator
             bind:selected={surface.selected}
             onzoom={(r) => { zoomRatio = r; onzoom?.(r); }}
+            onsettled={() => (settled = activeObject?.id)}
           />
         {/if}
       {/key}
