@@ -92,3 +92,19 @@ test("the film has a useful size on a phone, and the notes keep room", async ({ 
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/film-side.png` });
   await page.close();
 });
+
+test("a quick drag on the sound makes a note, without a hold", async ({ browser, baseURL }) => {
+  const page = await openOn(browser, baseURL, UPRIGHT, "sound"), cdp = await page.context().newCDPSession(page);
+  await expect(page.getByText("Drag on the waveform")).toBeVisible();
+  const wave = await boxOf(page, ".wave"), y = wave.y + wave.height / 2;
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x: wave.x + wave.width * x, y }] });
+  await send("touchStart", 0.5);
+  for (let i = 1; i <= 10; i++) { await send("touchMove", 0.5 + 0.03 * i); await page.waitForTimeout(25); }
+  await send("touchEnd");
+  await expect(page.locator(".note-editor-region")).toBeVisible();
+  await expect.poll(() => places(page)).toEqual([expect.stringMatching(/^t=/)]);
+  const [start, end] = (await places(page))[0]!.replace("t=", "").split(",").map(Number) as [number, number];
+  expect(Math.abs(start - 10)).toBeLessThan(0.6);
+  expect(Math.abs(end - 16)).toBeLessThan(0.8);
+  await page.close();
+});
