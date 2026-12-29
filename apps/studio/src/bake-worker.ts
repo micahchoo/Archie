@@ -7,6 +7,7 @@
 // text/sanitize.ts and dies on import in a worker (no DOM for DOMPurify to attach to).
 // See packages/render-core/src/worker.ts for the measurement and the failing line.
 import { fitWithin, exceedsCap } from "@render/core/worker";
+import { colorSpaceOf, pictureContext, type ColorSpace } from "./picture-canvas.js";
 
 interface MasterMsg { kind: "master"; id: number; file: Blob; maxDim: number; mime: string; quality: number; thumbDim?: number }
 interface ThumbMsg { kind: "thumb"; id: number; master: Blob; dim: number; mime: string; quality: number }
@@ -18,15 +19,14 @@ const THUMB_QUALITY = 0.8;
 /** Shared encode tail: draw `source` into a target-sized OffscreenCanvas and encode. With `thumbDim`, also
  *  make the thumbnail, from the master's own pixels. The canvas is emptied at the end, because its pixels
  *  (about 17 MB) otherwise stay until garbage collection, and a publish makes hundreds before that. */
-async function encode(source: ImageBitmap | OffscreenCanvas, width: number, height: number, mime: string, quality: number, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
+async function encode(source: ImageBitmap | OffscreenCanvas, width: number, height: number, mime: string, quality: number, colors: ColorSpace, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
   const canvas = new OffscreenCanvas(width, height);
   try {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("bake-worker: 2D canvas context unavailable");
+    const ctx = pictureContext(canvas, colors, "a bake");
     ctx.drawImage(source, 0, 0, width, height);
     const lossy = mime === "image/jpeg" || mime === "image/webp";
     const blob = await canvas.convertToBlob(lossy ? { type: mime, quality } : { type: mime });
-    return { blob, thumb: await thumbFrom(canvas, thumbDim, mime) };
+    return { blob, thumb: await thumbFrom(canvas, thumbDim, mime, colors) };
   } finally {
     canvas.width = canvas.height = 0;
   }
@@ -34,12 +34,12 @@ async function encode(source: ImageBitmap | OffscreenCanvas, width: number, heig
 
 /** bake.ts's `thumbFrom`: `source` holds the master's pixels; null = already small; undefined = not asked
  *  for, or failed. Never throws, because an error reply would refuse a good master. */
-async function thumbFrom(source: ImageBitmap | OffscreenCanvas, dim: number | undefined, mime: string): Promise<Blob | null | undefined> {
+async function thumbFrom(source: ImageBitmap | OffscreenCanvas, dim: number | undefined, mime: string, colors: ColorSpace): Promise<Blob | null | undefined> {
   if (dim === undefined) return undefined;
   if (!exceedsCap(source.width, source.height, dim)) return null;
   try {
     const t = fitWithin(source.width, source.height, dim);
-    return (await encode(source, t.width, t.height, mime, THUMB_QUALITY)).blob;
+    return (await encode(source, t.width, t.height, mime, THUMB_QUALITY, colors)).blob;
   } catch (e) {
     console.warn("bake-worker: no thumbnail with the master", e);
     return undefined;
@@ -58,7 +58,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
       const bmp = await createImageBitmap(msg.file, { imageOrientation: "from-image" });
       try {
         const t = msg.maxDim > 0 ? fitWithin(bmp.width, bmp.height, msg.maxDim) : { width: bmp.width, height: bmp.height };
-        const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, msg.thumbDim);
+        const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, await colorSpaceOf(msg.file), msg.thumbDim);
         post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
       } finally { bmp.close(); }
       return;
@@ -68,7 +68,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
       try {
         if (!exceedsCap(bmp.width, bmp.height, msg.dim)) { post({ kind: "done", id: msg.id, blob: null }); return; }
         const t = fitWithin(bmp.width, bmp.height, msg.dim);
-        const { blob } = await encode(bmp, t.width, t.height, msg.mime, msg.quality);
+        const { blob } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, await colorSpaceOf(msg.master));
         post({ kind: "done", id: msg.id, blob, width: t.width, height: t.height });
       } finally { bmp.close(); }
       return;
@@ -77,12 +77,12 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
     const bmp = await createImageBitmap(msg.file);
     try {
       if (!exceedsCap(bmp.width, bmp.height, msg.maxDim)) {
-        const thumb = await thumbFrom(bmp, msg.thumbDim, msg.mime);
+        const thumb = await thumbFrom(bmp, msg.thumbDim, msg.mime, await colorSpaceOf(msg.file));
         post({ kind: "done", id: msg.id, blob: msg.file, thumb, width: bmp.width, height: bmp.height });
         return;
       }
       const t = fitWithin(bmp.width, bmp.height, msg.maxDim);
-      const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, 0.92, msg.thumbDim);
+      const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, 0.92, await colorSpaceOf(msg.file), msg.thumbDim);
       post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
     } finally { bmp.close(); }
   } catch (err) {

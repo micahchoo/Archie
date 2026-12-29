@@ -12,6 +12,7 @@ import {
   DZI_TILE_SIZE, DZI_OVERLAP, mapLimit,
   type DziTileSource,
 } from "@render/core";
+import { pictureContext, type ColorSpace } from "./picture-canvas.js";
 
 /** How many tile encodes may be in flight at once (see sliceToDzi's ENCODE SCHEDULING note).
  *  48 measured as the plateau — see the sweep in scripts/perf/bench.ts. */
@@ -49,6 +50,7 @@ export async function sliceToDzi(
   overlap = DZI_OVERLAP,
   quality = 0.82,
   encodeConcurrency = DZI_ENCODE_CONCURRENCY,
+  colors: ColorSpace = "srgb",
 ): Promise<SlicedDzi> {
   const { width, height } = bitmap;
   const descriptor = dziTileSource({ width, height, tileSize, overlap }, format, filesPath);
@@ -57,8 +59,7 @@ export async function sliceToDzi(
   for (const lvl of pyr.levels) {
     // Render the full source scaled to this level ONCE, then crop tiles out of it (bounds the peak memory).
     const levelCanvas = new OffscreenCanvas(lvl.scaledW, lvl.scaledH);
-    const lctx = levelCanvas.getContext("2d");
-    if (!lctx) throw new Error("dzi-slicer: no 2d context for the level canvas");
+    const lctx = pictureContext(levelCanvas, colors, "a level of tiles");
     lctx.drawImage(bitmap, 0, 0, lvl.scaledW, lvl.scaledH);
 
     const coords: { col: number; row: number }[] = [];
@@ -68,8 +69,7 @@ export async function sliceToDzi(
     const encoded = await mapLimit(coords, encodeConcurrency, async ({ col, row }) => {
       const r = tileRect(lvl, col, row, tileSize, overlap);
       const tileCanvas = new OffscreenCanvas(r.sw, r.sh);
-      const tctx = tileCanvas.getContext("2d");
-      if (!tctx) throw new Error("dzi-slicer: no 2d context for the tile canvas");
+      const tctx = pictureContext(tileCanvas, colors, "a tile");
       tctx.drawImage(levelCanvas, r.sx, r.sy, r.sw, r.sh, 0, 0, r.sw, r.sh);
       const blob = await tileCanvas.convertToBlob({ type: format, quality });
       return [tilePath(lvl.level, col, row, format), blob] as const;
