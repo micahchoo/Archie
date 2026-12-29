@@ -84,6 +84,9 @@ function readOnlyMessage(): string {
     : "This tab is read-only — another tab is editing this library. Choose “Take over editing” to make changes here.";
 }
 
+/** For a window that was open while another tab took over, and whose act was refused. */
+export const refusedLine = (): string => `Nothing is changed. ${writerOtherName?.() ?? "Someone"} is editing this library in another tab. To make changes here, close this window and choose “Take over editing”.`;
+
 /**
  * Serialize `job` after all prior jobs for `key`, recording health. `label` is the human name used
  * in the error surface ("Notes", "Library details"). Resolves `true` on success, `false` on failure.

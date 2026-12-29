@@ -70,3 +70,18 @@ it("the exhibit's line: an act has its place at once and its line later; the act
   await line.undoNewest();
   expect([done, wire.newest]).toEqual([["second", "first"], null]);
 });
+
+it("after an Undo that left something, both lines say so until the next act, and have no Undo for it", async () => {
+  const wire = createUndoWire(() => new AnnotationSession(asClientId("alice")), () => {});
+  for (const line of [createUndoLine(() => true), createExhibitLine(wire, () => true, () => {})]) {
+    line.offer({ message: () => "first", undo: () => {} });
+    line.offer({ message: () => "second", undo: () => {}, kept: () => "“Quay” keeps something." });
+    expect(line.tells).toBe(false);
+    await line.undo();
+    expect([line.message, line.tells]).toEqual(["“Quay” keeps something.", true]);
+    line.offer({ message: () => "third", undo: () => {}, kept: () => null });
+    expect([line.message, line.tells]).toEqual(["third", false]);
+    await line.undo();
+    expect([line.message, line.tells]).toEqual([null, false]);
+  }
+});
