@@ -98,7 +98,7 @@
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
-  import { createExhibitLine, createUndoLine, undone, type Act } from "./undo-line.svelte.js";
+  import { createExhibitLine, createUndoLine, undone, type Act, type More } from "./undo-line.svelte.js";
   import { HIDE_TOO, hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden } from "./hidden-items.js";
   import { exhibitNames } from "./exhibit-names.js";
   import type { ShownToo } from "./same-picture.js";
@@ -1802,20 +1802,39 @@
     offer: libraryActs.offer,
     show: (keys) => focusOn(keys.map((key) => { const at = key.indexOf("/"); return `.tile[data-exhibit="${CSS.escape(key.slice(0, at))}"][data-object="${CSS.escape(key.slice(at + 1))}"]`; }).join()),
   });
-  /** After the message of a hide: the same picture is still shown somewhere else. */
-  let stillShown = $state.raw<{ said: string; text: string; label: string; run: () => void } | null>(null);
+  /** The last hide, by its message. What visitors still get comes after that message: the words of a section about one of
+   *  its items, and the same picture somewhere else. */
+  let lastHide = $state.raw<{ said: string; is: (slug: string, id: string) => boolean; same: readonly ShownToo[]; sameText: string | null } | null>(null);
+  let hiddenTexts = $state.raw<typeof import("./hidden-texts.js")>();
+  function moreOfHide(message: string): More[] {
+    if (!lastHide || lastHide.said !== message || !canWriteNow) return [];
+    const { is, same, sameText } = lastHide;
+    const sections = hiddenTexts?.sectionsAboutHidden(ownExhibits(), is) ?? [], [first] = sections;
+    return [
+      ...(first ? [{ text: hiddenTexts!.sectionsStayText({ sections })!, label: sections.length === 1 ? "Open the section" : "Open the first one", href: serializePlace({ kind: "narrative", slug: first.exhibitSlug, sectionId: first.sectionId }) }] : []),
+      ...(sameText ? [{ text: sameText, label: HIDE_TOO, run: () => hideThereToo(same) }] : []),
+    ];
+  }
+  const ownExhibits = () => lib.meta.exhibits.filter((e) => !isTemplate(e.slug));
+  function hidNow(said: string, is: (slug: string, id: string) => boolean) {
+    lastHide = { said, is, same: [], sameText: null };
+    void import("./hidden-texts.js").then((texts) => { hiddenTexts = texts; }).catch((e: unknown) => console.warn("[hide] the sections about it could not be named", e));
+  }
   function hideItems(ids: readonly string[], hide: boolean) {
     const slug = vs.currentSlug, exhibit = vs.currentExhibit!, said = hiddenAct(exhibit.objects.filter((o) => ids.includes(o.id)).map((o) => o.label), hide, hide ? namedAfterHidden(exhibit, hiddenFileNames(lib.meta.exhibits, ids)) : null);
-    stillShown = null;
+    lastHide = null;
     if (!details.many(mediaDetails(), hidePatches(ids, hide), said) || !hide) return;
+    const isOne = (at: string, id: string) => at === slug && ids.includes(id);
+    hidNow(said, isOne);
     void import("./same-picture.js").then(async ({ shownToo, sameShownText }) => {
-      const same = await shownToo(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)), (at, id) => at === slug && ids.includes(id)), text = sameShownText(same);
-      if (text) stillShown = { said, text, label: HIDE_TOO, run: () => hideThereToo(same) };
+      const same = await shownToo(ownExhibits(), isOne);
+      if (lastHide?.is === isOne) lastHide = { ...lastHide, same, sameText: sameShownText(same) };
     }).catch((e: unknown) => console.warn("[hide] the same picture could not be looked for", e));
   }
   function hideThereToo(same: readonly ShownToo[]) {
-    stillShown = null;
-    details.many({ ...allItems, offer: offerUndoInBoth() }, hidePatches(same.map((s) => itemKey(s.slug, s.objectId)), true), hiddenAct([...new Map(same.map((s) => [itemKey(s.slug, s.objectId), s.label])).values()], true));
+    lastHide = null;
+    const keys = new Set(same.map((s) => itemKey(s.slug, s.objectId))), said = hiddenAct([...new Map(same.map((s) => [itemKey(s.slug, s.objectId), s.label])).values()], true);
+    if (details.many({ ...allItems, offer: offerUndoInBoth() }, hidePatches([...keys], true), said)) hidNow(said, (slug, id) => keys.has(itemKey(slug, id)));
   }
   const libraryDetails: DetailsOf = {
     now: () => new Map([["", lib.meta]]),
@@ -2582,10 +2601,10 @@
 <div class="sr-only" role="status">{#key undone.turn}<span>{undone.said}</span>{/key}</div>
 <!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
 {#snippet exhibitUndo()}
-  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={stillShown?.said === exhibitActs.message && canWriteNow ? stillShown : undefined} />{/if}
+  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={moreOfHide(exhibitActs.message)} />{/if}
 {/snippet}
 {#snippet libraryUndo()}
-  {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.clear} />{/if}
+  {#if libraryActs.message}<UndoNote message={libraryActs.message} onundo={libraryActs.tells ? undefined : () => void libraryActs.undo()} ondismiss={libraryActs.clear} more={moreOfHide(libraryActs.message)} />{/if}
 {/snippet}
 {#if movingItems.length > 0 && MoveItemsDialogLazy.current}
   <MoveItemsDialogLazy.current items={movingItems} exhibits={lib.meta.exhibits.filter((e) => !isTemplate(e.slug))} published={publishBaseFor(openLibrarySiteId()) !== ""}
@@ -3054,7 +3073,7 @@
   />
 {/if}
 {#if previewing && PreviewDialogLazy.current}
-  <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} building={pub?.building} onclose={() => (previewing = null)} />
+  <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} exhibits={ownExhibits()} building={pub?.building} onclose={() => (previewing = null)} />
 {/if}
 {#if askingTurned}<askingTurned.Dialog labels={askingTurned.labels} notes={askingTurned.notes} onanswer={askingTurned.answer} />{/if}
 {#if replacing}

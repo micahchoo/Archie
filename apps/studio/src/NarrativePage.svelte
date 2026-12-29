@@ -225,6 +225,7 @@
   let stage = $state<{ stopSetting: () => boolean }>();
   async function closeImage() { imageOpen = false; await tick(); bar?.focus(); }
   const itemOf = (s: Section | undefined) => objects.find((o) => o.id === s?.objectId);
+  const hiddenIds = $derived(new Set(shown.flatMap((s) => (itemOf(s)?.hidden ? s.id : []))));
 
   const passages: Record<string, PassageField | undefined> = $state({});
   function onKey(e: KeyboardEvent) {
@@ -271,7 +272,7 @@
   <div class="columns" class:alone={shown.length === 0}>
     {#if shown.length > 0 && !listFolds.current}
       <nav class="list" aria-label="Sections">
-        <SectionList {slug} sections={shown} currentId={current?.id} canReorder={canWrite} lockedIds={conflictedIds} ongo={(id) => void goTo(id)} onreorder={edits.reorder} />
+        <SectionList {slug} sections={shown} currentId={current?.id} canReorder={canWrite} lockedIds={conflictedIds} {hiddenIds} ongo={(id) => void goTo(id)} onreorder={edits.reorder} />
       </nav>
     {/if}
 
@@ -284,7 +285,7 @@
         <details class="contents">
           <summary>{sections.length} sections</summary>
           <nav aria-label="Sections">
-            <SectionList {slug} {sections} currentId={current?.id} canReorder={canWrite} lockedIds={conflictedIds} ongo={(id) => void goTo(id)} onreorder={edits.reorder} />
+            <SectionList {slug} {sections} currentId={current?.id} canReorder={canWrite} lockedIds={conflictedIds} {hiddenIds} ongo={(id) => void goTo(id)} onreorder={edits.reorder} />
           </nav>
         </details>
       {/if}
@@ -314,6 +315,7 @@
               <Menu label={`Section ${i + 1}: move or remove`} class="section-menu" acts={actsOn(s, i)}><Icon of={icon.ellipsis} /></Menu>
             {/if}
           </div>
+          {#if hiddenIds.has(s.id)}<p class="hidden">This item is hidden from visitors. They still read this title and text.</p>{/if}
           {#if conflicted}<p class="conflict"><span>This section was changed in two places at once. {canWrite ? "Choose which version to keep, then you can write in it again." : "It has more than one version."}</span> <button type="button" class="btn btn-ghost" onclick={() => onreview(s.id)}>Review</button></p>{/if}
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
@@ -395,6 +397,7 @@
   .title textarea:disabled { opacity: 1; }
   .title::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; }
   .title { margin-bottom: var(--space-2); }
+  .hidden { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); }
   .conflict > span { flex: 1 1 14rem; }
   .conflict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-paper-secondary); background: var(--surface-paper-hover); border-radius: var(--radius-sm); }
 

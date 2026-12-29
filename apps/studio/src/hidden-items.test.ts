@@ -4,7 +4,7 @@ import { detailsAct, type DetailsOf, type DetailsPatches } from "./details-edits
 import { patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta, ObjectMeta } from "./store.js";
 import { hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden, stillNamed } from "./hidden-items.js";
-import { depositLeavesOutText, emptyExhibitsText, hiddenStayText, lostLinksText, sectionsStayText, stillHasThemText } from "./hidden-texts.js";
+import { depositLeavesOutText, emptyExhibitsText, sectionsAboutHidden, hiddenStayText, lostLinksText, sectionsStayText, stillHasThemText } from "./hidden-texts.js";
 
 /** The items of one exhibit, changed by the store's own reducer. */
 function itemsOf(objects: Pick<ObjectMeta, "id" | "label" | "hidden">[]) {
@@ -53,6 +53,14 @@ describe("what a publish says of hidden items", () => {
   it("which sections about one keep their words", () => {
     expect(sectionsStayText({ ...hidden, sections: [{ exhibitSlug: "b", sectionId: "s", title: "The night" }] })).toBe("1 section is about a hidden item. Visitors still read its title and text: “The night”.");
     expect(sectionsStayText(hidden)).toBeNull();
+  });
+  it("the same before a publish, from the library as Studio has it: of all hidden items, or only of these", () => {
+    const told: Library = { ...library, exhibits: library.exhibits.map((e) => ({ ...e, sections: e.objects.map((item) => ({ id: `s-${item.id}`, title: item.label, objectId: item.id })) })) };
+    const all = sectionsAboutHidden(told.exhibits);
+    expect(all).toEqual(publicLibrary(told, () => []).hidden.sections);
+    expect(all.map((s) => s.title)).toEqual(["Letter", "Map"]);
+    expect(sectionsAboutHidden(told.exhibits, (slug, id) => slug === "b" && id === "2").map((s) => s.title)).toEqual(["Map"]);
+    expect(sectionsStayText({ sections: [{ exhibitSlug: "b", sectionId: "s", title: "" }] })).toBe("1 section is about a hidden item. Visitors still read its title and text: “Untitled”.");
   });
   it("which links lose their place", () => {
     expect(lostLinksText(hidden)).toEqual({ says: "1 link to a hidden item becomes plain text.", links: ["“the letter” in “Letters”"] });
