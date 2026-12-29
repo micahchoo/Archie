@@ -34,6 +34,13 @@ export function eagerOutputs(metafile, entryName) {
   return [...reached];
 }
 
+/** The code for .archie.zip files that is in the first download, where it must not be: only a visitor who opens such a
+ *  file needs it. */
+export function zipInFirstLoad(metafile, entryName) {
+  const inputs = eagerOutputs(metafile, entryName).flatMap((path) => Object.keys(metafile.outputs[path].inputs));
+  return inputs.filter((input) => /\/fs\/zip\.ts$|node_modules\/fflate\//.test(input));
+}
+
 /** The parts that each kind of place needs beside the entry, for the page of a published site to ask for at once. Found by
  *  source file and not by output name, so a component that moved stops the build and does not only make the page slow. */
 export function partsByPlace(metafile) {

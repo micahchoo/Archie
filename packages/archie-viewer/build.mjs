@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { drawingInputs, eagerOutputs, partsByPlace } from "./bundle-facts.mjs";
+import { drawingInputs, eagerOutputs, partsByPlace, zipInFirstLoad } from "./bundle-facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const READER = join(HERE, "../reader");
@@ -67,13 +67,28 @@ const svelte = {
   },
 };
 
+/** The code that packs and unpacks .archie.zip files is for a visitor who opens one, and publish/open.ts loads it then.
+ *  esbuild puts a file that the barrel of core exports in the first download all the same, used or not, so the barrel
+ *  that the reader gets does not have it. Studio's build is Rollup, which has no such need. */
+const ZIP = 'export * from "./fs/zip.js";';
+const withoutZip = {
+  name: "archie-without-zip",
+  setup(build) {
+    build.onLoad({ filter: /render-core[\\/]src[\\/]index\.ts$/ }, (a) => {
+      const barrel = readFileSync(a.path, "utf8");
+      if (!barrel.includes(ZIP)) throw new Error(`the barrel of core has no line ${ZIP}`);
+      return { contents: barrel.replace(ZIP, ""), loader: "ts" };
+    });
+  },
+};
+
 async function bundle(entry, options) {
   const { metafile, outputFiles } = await esbuild.build({
     entryPoints: [join(HERE, "src", entry)],
     absWorkingDir: REPO, bundle: true, minify: true, metafile: true, write: false, platform: "browser", logLevel: "warning",
     banner: { js: MARK },
     conditions: ["svelte", "browser", "production"],
-    plugins: [svelte],
+    plugins: [svelte, withoutZip],
     define: {
       "import.meta.env": "{}", "import.meta.env.BASE_URL": '"/"', "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.SSR": "false",
       "process.env.NODE_ENV": '"production"',
@@ -100,6 +115,7 @@ const sizes = {
   singleFileGzKB: gz([...one.files.values()]),
 };
 const drawing = [...new Set([...drawingInputs(site.metafile), ...drawingInputs(one.metafile)])];
+const early = zipInFirstLoad(site.metafile, "archie-viewer.js");
 if (process.env.METAFILE) writeFileSync(process.env.METAFILE, JSON.stringify(site.metafile));
 
 const stale = [];
@@ -122,7 +138,8 @@ if (CHECK) {
   const over = Object.keys(limits).filter((name) => sizes[name] > limits[name] + Math.max(limits[name] * 0.1, 10));
   for (const name of over) console.log(`FAIL ${name}: ${limits[name]} → ${sizes[name]} KB gzip`);
   if (drawing.length) console.log(`FAIL it carries drawing code: ${drawing.join(", ")} — is "sideEffects": false still in packages/render-mount/package.json?`);
+  if (early.length) console.log(`FAIL the first download carries what only a library file needs: ${early.join(", ")} — see withoutZip in build.mjs`);
   for (const dir of stale) console.log(`FAIL ${dir}/ is not what this source builds — run \`pnpm --filter @render/archie-viewer build && pnpm sync-dist\`, and commit dist/, packages/archie-viewer/dist/ and packages/archie-viewer/dist-single/`);
-  if (over.length || drawing.length || stale.length) process.exit(1);
+  if (over.length || drawing.length || early.length || stale.length) process.exit(1);
   console.log("ok   sizes within bundle-size.json, no drawing code, and the committed files are what this source builds");
 }
