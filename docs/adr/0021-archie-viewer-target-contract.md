@@ -43,7 +43,8 @@ Back follow the visitor. `viewer.html` of a published site has it, and so does t
 **Amendment (2026-12-29): a comparison has an address.** `?compare=<readingId>,<readingId>` after an object, a note or a
 section opens the two readings side by side (ADR-0007). It is a parameter beside `xywh` and `t`, as Media Fragments URI 1.0
 (6.2.1) tells a reader to ignore a name that it does not know: an older reader opens the same place without the
-comparison. When one of the two readings is not in the exhibit, this one does the same.
+comparison. When one of the two readings is not in the exhibit, this one does the same. `?reading=<readingId>` does the
+same for the one reading that is chosen. It is not written beside a comparison, or for a note of that reading.
 
 **Amendment (2026-12-28): `loading="lazy"`.** The library opens when the visitor comes near. The word and the default are
 those of `<img>` and `<iframe>`: without it nothing changes. `<model-viewer>` waits by default, but a gallery has words to
