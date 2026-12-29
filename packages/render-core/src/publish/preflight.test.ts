@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import { MemoryFilesystem } from "../fs/memory.js";
 import { seedWritableFs, type SeedFiles } from "../fs/conformance.js";
 import {
-  preflightTree, rightsCoverage, rightsCoverageFinding, blocksPublish, looksLikeLfsPointer,
+  preflightTree, rightsCoverage, rightsCoverageFinding, undecidedFinding, blocksPublish, looksLikeLfsPointer,
   REPO_SIZE_SOFT_LIMIT_BYTES,
 } from "./preflight.js";
-import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
+import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
+import { appendEdit, appendNew } from "../spine/log.js";
+import { appendEditSection, appendNewSection, orderKeyBetween, sectionKey } from "../spine/structure.js";
 import type { Library } from "../model/model.js";
 
 const LFS_POINTER = `version https://git-lfs.github.com/spec/v1
@@ -156,5 +158,27 @@ describe("the severity model itself", () => {
     expect(findings.map((f) => f.code).sort()).toEqual(["lfs-pointer", "no-404", "tree-size"]);
     expect(findings.filter((f) => f.severity === "block").map((f) => f.code)).toEqual(["lfs-pointer"]);
     expect(blocksPublish(findings)).toBe(true);
+  });
+});
+
+describe("undecidedFinding", () => {
+  const me = asClientId("me"), you = asClientId("you"), at = "https://archie.demo/a/canvas/o";
+  const exhibit = (id: string, title: string) => ({ id: asExhibitId(id), slug: id, title, objects: [{ id: asObjectId("o"), source: "s", label: "O" }] });
+  const library: Library = { id: asLibraryId("l"), title: "L", exhibits: [exhibit("a", "Letters"), exhibit("b", "Maps")] };
+  const first = appendNew([], { target: at, lastEditor: me, now: 1 }), id = first.record.logicalId;
+  const mine = appendEdit(first.log, id, { lastEditor: me, now: 2 }), yours = appendEdit(first.log, id, { lastEditor: you, now: 3 });
+  const both = [...mine.log, yours.record];
+  const key = sectionKey(asExhibitId("b"), "s");
+  const one = appendNewSection([], { key, order: orderKeyBetween(null, null), objectId: "o", title: "S", lastEditor: me, now: 1 }).log;
+  const sections = [...appendEditSection(one, key, { title: "S1", lastEditor: me, now: 2 }).log, appendEditSection(one, key, { title: "S2", lastEditor: you, now: 3 }).record];
+
+  it("counts notes and sections that have two versions, warns, and names their exhibits", () => {
+    const finding = undecidedFinding(library, (e) => (e === "a" ? both : []), (e) => (e === "b" ? sections : []))!;
+    expect(finding).toEqual({ code: "two-versions", severity: "warn", count: 2, examples: ["Letters", "Maps"], undecided: { notes: 1, sections: 1 } });
+    expect(blocksPublish([finding])).toBe(false);
+  });
+  it("says nothing when each has one version, or is not in what is published", () => {
+    expect(undecidedFinding(library, () => mine.log)).toBeNull();
+    expect(undecidedFinding({ ...library, exhibits: [library.exhibits[1]!] }, (e) => (e === "a" ? both : []))).toBeNull();
   });
 });

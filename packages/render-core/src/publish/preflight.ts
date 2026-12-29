@@ -22,12 +22,15 @@
 
 import type { FsDirectory } from "../fs/seam.js";
 import type { Library } from "../model/model.js";
+import type { AnnotationLog } from "../wadm/types.js";
+import type { SectionLog } from "../spine/structure.js";
+import { headsByLogicalId } from "../spine/heads.js";
 
 /** What the author can do about a finding, and when. See the severity model above. */
 export type PreflightSeverity = "block" | "warn" | "report";
 
 export interface PreflightFinding {
-  code: "lfs-pointer" | "tree-size" | "no-404" | "rights-gap";
+  code: "lfs-pointer" | "tree-size" | "no-404" | "rights-gap" | "two-versions";
   severity: PreflightSeverity;
   /** How many things this finding covers (files, exhibits, objects). */
   count: number;
@@ -37,6 +40,8 @@ export interface PreflightFinding {
   bytes?: number;
   /** `count` by level, for `rights-gap` only: a library, an exhibit and an object are not one kind of thing. */
   levels?: Record<RightsGap["kind"], number>;
+  /** `count` by kind, for `two-versions` only. */
+  undecided?: { notes: number; sections: number };
 }
 
 /**
@@ -155,6 +160,21 @@ export function rightsCoverageFinding(library: Library): PreflightFinding | null
     examples: gaps.slice(0, MAX_EXAMPLES).map((g) => g.where),
     levels: gaps.reduce((n, { kind }) => ({ ...n, [kind]: n[kind] + 1 }), { library: 0, exhibit: 0, object: 0 }),
   };
+}
+
+/**
+ * Notes and sections with two versions, because two people changed them and nobody has chosen yet: the same that the
+ * Review window asks about. A site shows both versions of a note, and one of a section, so this warns, and the author can publish. Give it what is
+ * published: `publicLibrary` first, or it counts the notes of a hidden item.
+ */
+export function undecidedFinding(library: Library, getLog: (exhibitId: string) => AnnotationLog, sectionsOf: (exhibitId: string) => SectionLog = () => []): PreflightFinding | null {
+  const several = (heads: ReadonlyMap<unknown, readonly unknown[]>) => [...heads.values()].filter((h) => h.length > 1).length;
+  const found = library.exhibits
+    .map(({ id, title }) => ({ title, notes: several(headsByLogicalId(getLog(id))), sections: several(headsByLogicalId(sectionsOf(id))) }))
+    .filter((e) => e.notes + e.sections > 0);
+  if (found.length === 0) return null;
+  const undecided = { notes: found.reduce((n, e) => n + e.notes, 0), sections: found.reduce((n, e) => n + e.sections, 0) };
+  return { code: "two-versions", severity: "warn", count: undecided.notes + undecided.sections, examples: found.slice(0, MAX_EXAMPLES).map((e) => e.title), undecided };
 }
 
 /** Does anything in this set refuse the publish? The dialog's gate, in one place. */
