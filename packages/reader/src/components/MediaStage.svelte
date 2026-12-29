@@ -5,6 +5,7 @@
   import { mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
+  import { recordingFailed } from "../product-copy.js";
   import { OFFLINE_ITEM } from "../status-copy.js";
   import type { NoteMarks } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
@@ -228,7 +229,7 @@
       {#if blocked}
         <Status text={OFFLINE_ITEM} />
       {:else if mediaError}
-        <Status error text="This recording couldn’t be loaded. The file may be missing, or this browser can’t play its format." action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
+        <Status error text={recordingFailed(object.source)} action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}
         <div class="video-wrap" class:film style:--film-width={film?.width} style:--film-height={film?.height}>
           <!-- V29: the recording plays but has no picture — say so, instead of leaving a black plate

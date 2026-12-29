@@ -50,3 +50,13 @@ export function wordsAround(text: string, name: string): [before: string, name: 
   if (/[\p{L}\p{N}/-]$/u.test(before) || /^(?:[\p{L}\p{N}-]|\.\d| [A-Z]{2}\b)/u.test(after)) return null;
   return [before, text.slice(at, at + name.length), after];
 }
+
+/** An address of the disk. Only the desktop app has these (Tauri's `convertFileSrc`; the second form is that of Windows),
+ *  and it asks for one only when the file is there (desktop-library.ts). */
+const ON_THIS_COMPUTER = /^(?:asset:|https?:\/\/asset\.localhost\/)/;
+
+/** What the player says about a recording that did not load. It gets one error for a file that is gone and for one that it
+ *  cannot play. Some copies of the app for Linux play nothing from the disk (ADR-0035). Studio says the same there. */
+export const recordingFailed = (source: string): string => ON_THIS_COMPUTER.test(source)
+  ? "This app can’t play this recording. The file is still in your library, and Archie did not change it. Archie in a web browser may play it. On Linux, so may the Flatpak of Archie."
+  : "This recording couldn’t be loaded. The file may be missing or damaged, or its format can’t be played here. Another browser may play it.";
