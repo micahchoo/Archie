@@ -134,3 +134,24 @@ it("a move that an earlier page did not end is ended before the library is read,
   expect(opfs.dump()).not.toContain("moving.json");
   expect([opfs.text("archie-demo-project/exhibits/mine/assets/m.png"), opfs.text("archie-demo-project/exhibits/post/assets/m.png")]).toEqual([undefined, "old"]);
 });
+
+/** Only the import fails, as after a lost connection. */
+it.each([
+  ["a move", "moving.json", '{"moves":[', "./move-content.js"],
+  ["a turn", "turning.json", "[]", "./turn-picture.js"],
+])("a library in the middle of %s does not open when the part that ends it cannot load", async (_, file, record, part) => {
+  await storedAfterStart([EXAMPLE]);
+  opfs.put(`archie-demo-project/${file}`, record);
+  shown = undefined;
+  const before = opfs.dump();
+  vi.resetModules();
+  vi.doMock(part, () => { throw new Error("Failed to fetch dynamically imported module"); });
+  try {
+    expect(await boot()).toMatch(/didn't load, so your library was not opened\. Nothing is lost\./);
+    expect(shown).toBeUndefined();
+    expect(opfs.dump()).toBe(before);
+    // A tab that only reads ends nothing, so it needs no such part.
+    setWriterGate(() => false);
+    expect(await boot()).toBeNull();
+  } finally { vi.doUnmock(part); }
+});

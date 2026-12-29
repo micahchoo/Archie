@@ -39,6 +39,16 @@ export interface EndedMove {
   left: Removal[];
 }
 
+/** What ends a stopped move or turn could not be fetched. The library can be half at another place then, so it must not
+ *  open: nothing is wrong with it, and the next start, with a connection, ends the act. */
+export class EndingNotHereError extends Error {
+  constructor(cause: unknown) {
+    super("Archie was closed while it moved or turned something, and it must finish that first. The part of Archie that does it didn't load, so your library was not opened. Nothing is lost. Check your connection, then reload to try again.", { cause });
+  }
+}
+/** Fetch the part that ends an act. */
+export const endingPart = <T>(loading: Promise<T>): Promise<T> => loading.catch((cause: unknown) => { throw new EndingNotHereError(cause); });
+
 export const readMoving = (project: FsDirectory): Promise<Moving | "torn" | null> => readRecord<Moving>(project, MOVING_FILE);
 /** The library that is stored, or null. */
 export const stored = (): Promise<FsDirectory | null> => residentProjectDir(false).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
@@ -57,5 +67,5 @@ export async function finishMoves(): Promise<EndedMove | null> {
   if (!mayPersist()) return null;
   const project = await stored();
   if (!project || (await readMoving(project) === null && safeKeys("archie.parkedNotes.").length === 0)) return null;
-  return (await import("./move-content.js")).endMove(project);
+  return (await endingPart(import("./move-content.js"))).endMove(project);
 }
