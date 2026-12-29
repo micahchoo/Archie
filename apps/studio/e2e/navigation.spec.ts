@@ -169,7 +169,7 @@ test.describe("Studio place navigation (Archie-d80f)", () => {
 
   // The overview GRID's scroll offset is per-slug transient screen state (ADR-0024 #6) — replaces the
   // retired canvas's tx/ty/z restore. Browser scroll can only be exercised end-to-end (jsdom/vitest can't),
-  // so this lives here. Uses the 12-object "The Whole Manuscript" (slug `voynich`) so the grid overflows;
+  // so this lives here. Uses the 12-object "Pages of the Voynich Manuscript" (slug `voynich`) so the grid overflows;
   // "The Rosettes" (the other scenarios' fixture) is single-object and never scrolls.
   test("6. grid scroll offset restores per-exhibit across an object open → back (ADR-0024 #6)", async ({ page }) => {
     const errs = trackErrors(page);

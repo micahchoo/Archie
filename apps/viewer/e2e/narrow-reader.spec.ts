@@ -98,7 +98,7 @@ test.describe("the readers on a phone", () => {
     }));
     letters.slice(1).forEach((word, i) => expect(word.left).toBeGreaterThanOrEqual(letters[i]!.right));
     expect(letters.at(-1)!.right).toBeLessThanOrEqual(390);
-    await expect(crumbs.locator("[aria-current=page]")).toHaveText(/^World map/);
+    await expect(crumbs.locator("[aria-current=page]")).toHaveText(/^Four Cities/);
     await expect(crumbs.getByRole("link")).toHaveCount(1);
     expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     expect((await crumbs.boundingBox())!.height, "one line").toBeLessThan(40);

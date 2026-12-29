@@ -28,15 +28,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 test("the bar names the library and the exhibit, and leads to the other exhibits", async ({ page }) => {
   await page.goto("./voynich/");
   const path = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(path).toContainText("The Whole Manuscript");
-  await expect(page).toHaveTitle("The Whole Manuscript — Archie Library");
+  await expect(path).toContainText("Pages of the Voynich Manuscript");
+  await expect(page).toHaveTitle("Pages of the Voynich Manuscript — Archie Library");
 
   await path.getByRole("link", { name: "Archie Library" }).click();
   await expect(page.getByRole("heading", { name: "Archie Library", exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Archie Library");
 
   await page.goBack();
-  await expect(path).toContainText("The Whole Manuscript");
+  await expect(path).toContainText("Pages of the Voynich Manuscript");
 });
 
 test("the exhibit has one address to cite, and a place in it opens from its page", async ({ page, baseURL }) => {

@@ -1,4 +1,4 @@
-// "World map (geo-annotation prototype)" — the geo-annotation Playground template (DESIGN.md / ADR-0015).
+// "Four Cities on One Map" — the geo-annotation Playground template (DESIGN.md / ADR-0015).
 // A single slippy-map basemap as a first-class Archie surface: OSM raster XYZ tiles fetched live (Phase 1),
 // mounted as a BOUNDED OSD pixel raster (render-mount/xyz — NO MapLibre). Hand-seeded city pins demonstrate
 // geo-anchoring: each note is an ordinary pixel-selector annotation placed at lngLatToPixel(city), carrying
@@ -20,11 +20,11 @@ export const geoBasemap: XyzTileSource = { kind: "xyz", template: GEO_TEMPLATE, 
 /** The OSM tile usage policy REQUIRES attribution — surfaced as a credit on the Map canvas. */
 export const geoRights: RightsFields = { rights: "https://opendatacommons.org/licenses/odbl/", requiredStatement: { label: "Basemap", value: "© OpenStreetMap contributors, ODbL." } };
 
-export const geoTitle = "World map (geo-annotation prototype)";
-export const geoSummary = "Drop pins on a live map — each one stays on its place as you zoom and pan, anchored to a longitude and latitude. An early look at annotating maps in Archie.";
+export const geoTitle = "Four Cities on One Map";
+export const geoSummary = "A map of the world with a note at London, New York, Tokyo and Nairobi. Zoom in as far as you like: each note stays at its city and says its longitude and latitude.";
 
 /** The one Map object (the basemap canvas). Rights are spread by each consumer (mirrors atlasObjects). */
-export const geoObjects: AObject[] = [{ id: asObjectId("ex-geo.m1"), source: GEO_TEMPLATE, label: "World basemap", tileSource: geoBasemap }];
+export const geoObjects: AObject[] = [{ id: asObjectId("ex-geo.m1"), source: GEO_TEMPLATE, label: "World map", tileSource: geoBasemap }];
 
 /** A RENDERABLE gallery cover — the shallowest single world tile (z=minZoom, 0, 0); one fetch, a real image
  *  (the bare `{z}/{x}/{y}` template is not itself an image). thumbnailUrl owns the xyz→tile-URL derivation. */

@@ -120,3 +120,20 @@ export const voynichSections: Section[] = [
   { id: "s5", title: "Pharmaceutical", objectId: "ex-voynich.o10", start: "xywh=pixel:200,400,2300,3000", prose: "Rows of labelled containers sit beside isolated roots and leaves — many of them tidier copies of plants from the opening herbal, as if assembled into a working reference." },
   { id: "s6", title: "Recipes", objectId: "ex-voynich.o11", start: "xywh=pixel:200,160,2300,420", prose: "The book closes on short starred paragraphs and, on its very last page, a few lines in ordinary Latin script — a later hand reaching in from outside the manuscript's silence." },
 ];
+
+/** The titles and descriptions of the three examples. A person can see them before any page of the book, so each says
+ *  what the book is and what there is to do. */
+export const voynichExamples = {
+  rosettes: {
+    title: "The Rosettes",
+    summary: "One large fold-out page of the Voynich manuscript, a book from the 1400s that nobody can read. Zoom in on its nine circles, and compare what three groups of researchers say about them.",
+  },
+  manuscript: {
+    title: "Pages of the Voynich Manuscript",
+    summary: "Eleven pages from a book of the 1400s that nobody can read, with plants, stars, bathers and recipes. Open a page to read its notes. The last item is a recording: one page turned into sound.",
+  },
+  reading: {
+    title: "Reading the Unreadable",
+    summary: "A walk in six steps through the Voynich manuscript, a book from the 1400s that nobody can read. Each step shows one page and says what people have seen in it.",
+  },
+} as const;

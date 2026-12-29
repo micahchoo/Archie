@@ -86,7 +86,7 @@ test("what the page changes while it waits counts, and it opens when it need not
   await viewer(page).evaluate((el) => { el.setAttribute("target", "#/voynich"); el.setAttribute("offline", ""); el.removeAttribute("offline"); });
   await waits(page, asked);
   await viewer(page).evaluate((el) => el.removeAttribute("loading"));
-  await expect(viewer(page).getByRole("heading", { level: 1, name: "The Whole Manuscript" })).toBeAttached();
+  await expect(viewer(page).getByRole("heading", { level: 1, name: "Pages of the Voynich Manuscript" })).toBeAttached();
 });
 
 test("one that left the page while it waited asks for nothing, and waits again when it comes back", async ({ page }) => {

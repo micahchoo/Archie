@@ -30,7 +30,7 @@ async function openBoth(page: Page, baseURL: string, places: Record<Side, string
       if (!path.endsWith(".json")) return route.fulfill({ body: bytes });
       return route.fulfill({ contentType: "application/json", body: bytes.toString()
         .replaceAll("Archie Library", WORDS[side].library)
-        .replaceAll("The Whole Manuscript", WORDS[side].exhibit)
+        .replaceAll("Pages of the Voynich Manuscript", WORDS[side].exhibit)
         .replaceAll("Archie, Annotated", WORDS[side].story) });
     });
   }

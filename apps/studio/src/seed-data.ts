@@ -23,12 +23,12 @@ export const rectSel = (canvas: string, x: number, y: number, w: number, h: numb
  *  to the examples themselves. */
 export interface ExampleMark { slug: string; seedVersion: number; items: number; first: string | undefined }
 export const EXAMPLE_MARKS: readonly ExampleMark[] = [
-  { slug: "voynich-rosettes", seedVersion: 1, items: 1, first: "https://collections.library.yale.edu/iiif/2/1006231" },
-  { slug: "voynich", seedVersion: 2, items: 12, first: "https://collections.library.yale.edu/iiif/2/1006076" },
-  { slug: "voynich-reading", seedVersion: 1, items: 12, first: "https://collections.library.yale.edu/iiif/2/1006076" },
+  { slug: "voynich-rosettes", seedVersion: 2, items: 1, first: "https://collections.library.yale.edu/iiif/2/1006231" },
+  { slug: "voynich", seedVersion: 3, items: 12, first: "https://collections.library.yale.edu/iiif/2/1006076" },
+  { slug: "voynich-reading", seedVersion: 2, items: 12, first: "https://collections.library.yale.edu/iiif/2/1006076" },
   { slug: "language-atlas", seedVersion: 1, items: 8, first: "https://iiif.archive.org/image/iiif/3/atlas-of-the-worlds-languages-in-danger%2FAtlas%20of%20the%20world%27s%20languages%20in%20danger_jp2.zip%2FAtlas%20of%20the%20world%27s%20languages%20in%20danger_jp2%2FAtlas%20of%20the%20world%27s%20languages%20in%20danger_0166.jp2" },
-  { slug: "geo-map", seedVersion: 1, items: 1, first: "https://tile.openstreetmap.org/{z}/{x}/{y}.png" },
-  { slug: "sampler", seedVersion: 1, items: 3, first: "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4" },
+  { slug: "geo-map", seedVersion: 2, items: 1, first: "https://tile.openstreetmap.org/{z}/{x}/{y}.png" },
+  { slug: "sampler", seedVersion: 2, items: 3, first: "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4" },
 ];
 export interface Examples { marks: readonly ExampleMark[]; load: () => Promise<readonly WorkingExhibitMeta[]> }
 export const EXAMPLES: Examples = { marks: EXAMPLE_MARKS, load: () => import("./example-exhibits.js").then((m) => m.DEFAULT_EXHIBITS) };
