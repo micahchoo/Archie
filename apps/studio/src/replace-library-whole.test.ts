@@ -182,13 +182,14 @@ describe.each([
     expect(seen).toEqual(new Set(["Old library", "New library"]));
   }, 60_000);
 
-  it("one write fails: the old library stays, on screen too, and what was written is removed", async () => {
+  it("one file does not fit: the old library stays, on screen too, and what was written is removed", async () => {
     const commit = changes.lastIndexOf(`fill ${PROJECT}/id-scheme.json`);
     expect(commit).toBeGreaterThan(50);
     for (let at = 0; at <= commit; at++) {
       await again();
       let n = 0;
-      on = () => { if (n++ === at) throw new DOMException("full", "QuotaExceededError"); };
+      let refused: string | null = null; // that file fits at no time: a page of notes is tried once more by itself
+      on = (c) => { if (n++ === at) refused = c; if (c === refused) throw new DOMException("full", "QuotaExceededError"); };
       const { done, setMeta, finish } = openLibrary(source);
       await expect(done, `failed at ${at}: ${changes[at]}`).rejects.toThrow(/not enough space/);
       expect([setMeta.mock.calls.length, finish.mock.calls.length]).toEqual([0, 0]);
