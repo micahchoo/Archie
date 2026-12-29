@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Archie-3b9f — "Set as reading order": turn the active sort INTO the exhibit's canonical order.
+// Archie-3b9f — "Keep this order": turn the active sort INTO the exhibit's canonical order.
 //
 // Why this needs a driven browser and not svelte-check: the control is behind `{#if sortMode !== …}`
 // and its handler writes through `onreorder`, and BOTH of those are invisible to every static gate.
@@ -13,7 +13,7 @@ import { test, expect, type Page } from "@playwright/test";
 // alphabetically-first plate" is exactly the property under test, and it cannot be satisfied by the
 // sort alone — a sorted view leaves the numbers scrambled, which is the pre-fix state.
 
-const commit = (page: Page) => page.getByRole("button", { name: "Set as reading order" });
+const commit = (page: Page) => page.getByRole("button", { name: "Keep this order" });
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
 const sort = (page: Page) => page.getByLabel("Sort items");
 

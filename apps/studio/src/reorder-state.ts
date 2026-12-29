@@ -21,7 +21,7 @@ export function reorderBlockedMessage(sortMode: OverviewSortMode, search: string
   const sortActive = sortMode !== "reading";
   if (searchActive && sortActive) return "Reordering is off while search and sort are active — clear the search and switch back to reading order to turn it back on.";
   if (searchActive) return "Reordering is off while search is active — clear the search to turn it back on.";
-  if (sortActive) return "Reordering is off while sort is active — switch back to reading order to turn it back on.";
+  if (sortActive) return "You see the items sorted. Visitors still get the reading order.";
   return "";
 }
 

@@ -88,7 +88,7 @@
     background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); border-radius: var(--radius-sm);
     transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
   }
-  .tools :global(button:hover:not([aria-disabled])) { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
+  .tools :global(button:hover:not([aria-disabled], :disabled)) { border-color: var(--border-canvas-emphasis); background: var(--surface-canvas-overlay); }
   .tools :global(:is(button.on, button[aria-pressed="true"])) { background: var(--accent-muted); border-color: var(--accent); }
   .tools :global(select.on) { border-color: var(--accent); }
   /* One ring, round the whole field: the one of the input alone lay inside it like a second box. */
@@ -108,6 +108,15 @@
     .tools { order: -1; }
     .search-field { flex: 1 1 calc(100% - 10rem); }
     .search-field, .main { margin-block: var(--space-1); }
+  }
+  /* "Keep this order" (.keep) stands beside a sort. With the views in the row too, the row is full sooner. */
+  @media (max-width: 78rem) {
+    .has-views:has(:global(.keep)) {
+      .views { order: -2; }
+      .tools { order: -1; }
+      .search-field { flex: 1 1 calc(100% - 10rem); }
+      .search-field, .main { margin-block: var(--space-1); }
+    }
   }
   /* A phone, or a narrow window: the views, the arrangement and the search each have a row. The first two scroll away
      and the search stays, with the main button. Keyboard focus in them, or a selection, brings them back. */
