@@ -46,3 +46,19 @@ gate is satisfied by reuse — static and live policy are one function and canno
 - On-demand prerender via the canonical instance (requires a server; the no-server lock kills it).
 - Escape-only bodies (recommended, overridden by user): rejected in favour of pipeline-reuse
   rendering, which carries no new sanitization surface.
+
+## Amendment, 2026-12-28: the front page opens the reader
+
+People share the address of `index.html`, and it showed them a list of links. Now, on a site that carries its own
+reader, a browser with scripts shows the reader at that address. The plain page is in the same document and complete: it
+shows without scripts, from a disk, at `index.html?text`, and when a script of the reader does not arrive. `viewer.html`
+stays, for the links that are out.
+
+- **Not a redirect to `viewer.html`.** A search engine follows one and then lists the other page, which has no text and
+  no citation tags. It also costs a trip, and a reader that fails there would send the visitor in a circle.
+- **Not only a better plain page.** It is better now (covers, summaries), but the visitor would still be one click from
+  the site.
+- Prior art: Archie's own Viewer (`apps/viewer` `index.astro`, `ViewerApp.astro`) and Quire's `no-js` class.
+
+An exhibit's page keeps its job and has no script. It now also has the descriptions of items, the introductions of
+readings, items without notes, and the times of notes on recordings, because the reader calls it the full text.

@@ -797,10 +797,25 @@ describe("the page-not-found page", () => {
     for (const asked of ["x", "a/x", "a/b/c/x/"]) expect(new URL(links[0]!, `${BASE}${asked}`).href).toBe(`${BASE}index.html`);
   });
 
-  it("has no link when the site's address is not known: a relative one would break below the root", async () => {
+  it("has no link in its text when the site's address is not known: a relative one would break below the root", async () => {
     const html = await notFound({ baseUrl: "" });
     expect(html).toContain("Page not found");
     expect(targets(html)).toEqual([]);
+  });
+
+  it("then finds the library above the address that was asked for, and shows no link when there is none", async () => {
+    const script = /<script>\n([\s\S]*?)<\/script>/.exec(await notFound({ baseUrl: "" }))![1]!;
+    const open = async (pathname: string, files: Record<string, string>) => {
+      const home = { hidden: true, firstChild: { href: "" } };
+      const fetch = async (path: string) => new Response(files[path] ?? "<h1>Not here</h1>", { status: files[path] === undefined ? 404 : 200 });
+      new Function("location", "document", "fetch", script)({ pathname }, { getElementById: () => home }, fetch);
+      await new Promise((r) => setTimeout(r, 20));
+      return home.hidden ? null : home.firstChild.href;
+    };
+    for (const asked of ["/county/x", "/county/flood/a/b/", "/county/flood/x.html"]) expect(await open(asked, { "/county/archie.json": "{}" })).toBe("/county/index.html");
+    expect(await open("/x", { "/archie.json": "{}" })).toBe("/index.html");
+    expect(await open("/a/b", {})).toBeNull();
+    expect(await open("/a/b", { "/a/archie.json": "<h1>every address gives this page</h1>" })).toBeNull();
   });
 
   it("is written only when asked for", async () => {
@@ -825,12 +840,11 @@ describe("a site that carries its own reader", () => {
   const exhibit = { id: asExhibitId("e"), slug: "tea", title: "Tea & cups", objects: [] };
   const linksOf = (html: string) => [...html.slice(html.indexOf("<body>")).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 
-  it("leads to the reader first, from the front page, from each exhibit's name and from each text page", () => {
-    const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "viewer.html", ownReader: true });
-    expect(linksOf(front)).toEqual(["viewer.html", "viewer.html#/tea", "tea/index.html"]);
+  it("is the reader on its front page, and the text pages lead to each other and to it", () => {
+    const front = libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [exhibit] }, { baseUrl: "", viewerBase: "viewer.html", ownReader: true, reader: {} });
+    expect(linksOf(front.slice(front.indexOf("<main>")).replace(/^/, "<body>"))).toEqual(["index.html", "tea/index.html"]);
     expect(front).not.toContain("archival text");
-    expect(front).not.toContain("<script src");
-    expect(linksOf(exhibitPageHtml(exhibit, [], { baseUrl: "", viewerBase: "../viewer.html", ownReader: true }))).toEqual(["../viewer.html#/tea", "../index.html"]);
+    expect(linksOf(exhibitPageHtml(exhibit, [], { baseUrl: "", viewerBase: "../viewer.html", ownReader: true }))).toEqual(["../viewer.html#/tea", "../index.html?text"]);
   });
 
   it("without one, an exhibit's name leads to its text page: another reader may not have this library", () => {
@@ -881,5 +895,23 @@ describe("the text page of an exhibit has all of its public text", () => {
     expect(note("a boat")).toContain("1:05");
     expect(note("a boat")).toContain("Watch it in the film");
     expect(note("a leaf")).toContain("View on the image");
+  });
+});
+
+describe("what a page says of itself is true", () => {
+  const html = (objects: object[], baseUrl = BASE) => exhibitPageHtml({ id: asExhibitId("e"), slug: "flood", title: "The flood", objects } as never, [], { baseUrl });
+  const pictureOf = (objects: object[]) => /property="og:image" content="([^"]*)"/.exec(html(objects))?.[1];
+
+  it("a site without a known address gives none, in the citation or anywhere", () => {
+    const own = html([], "") + libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [] }, { baseUrl: "" });
+    expect(own).not.toMatch(/(?:rel="canonical"|og:url|citation_public_url|DC\.identifier|url = \{|"url":)/);
+    expect(own).toContain("<dt>APA</dt><dd>The flood.</dd>");
+  });
+
+  it("the picture for a shared link is a picture: no map, no recording, no description of an image", () => {
+    const map = { id: "m", label: "M", source: "https://t/{z}/{x}/{y}.png" }, sound = { id: "s", label: "S", source: "https://x/a.mp3", mediaType: "sound" };
+    expect(pictureOf([map, { ...map, source: "https://t/", tileSource: { kind: "xyz", url: "https://t/{z}/{x}/{y}.png" } }, sound])).toBeUndefined();
+    expect(pictureOf([map, sound, { id: "p", label: "P", source: "https://x/p.jpg" }])).toBe("https://x/p.jpg");
+    expect(pictureOf([{ id: "i", label: "I", source: "https://iiif.x/one/info.json" }])).toBe("https://iiif.x/one/full/1200,/0/default.jpg");
   });
 });

@@ -29,7 +29,7 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, type StaticPageOptions } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, type ReaderPage, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, type StaticPageOptions } from "./static-pages.js";
 import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 import { fontsForPage, READER_FONTS_CSS } from "./reader-fonts.js";
 import { citationCff } from "../cite/citation.js";
@@ -463,7 +463,7 @@ async function writeFile(dir: FsDirectory, name: string, content: string | Blob 
  *
  * What an earlier publish wrote and this reader does not have goes last: until then the page that is there works.
  */
-async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<void> {
+async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBundleFiles, library: Library, generation: string): Promise<ReaderPage> {
   const dir = await root.getDirectory(TREE_VIEWER_DIR, { create: true });
   const text = async (name: string) => { const file = files.get(name); return typeof file === "string" || !file ? file ?? "" : new Blob([file]).text(); };
   for (const [name, content] of files) if (name !== TREE_VIEWER_ENTRY) await writeFile(dir, name, content);
@@ -471,11 +471,13 @@ async function writeTreeViewer(own: OwnFiles, root: FsDirectory, files: ViewerBu
   await writeFile(dir, TREE_VIEWER_ENTRY, entry); // after the parts it asks for
   const code = await text(TREE_VIEWER_ENTRY);
   const version = generationHash([code]);
-  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, { version, generation, fonts: fontsForPage(await text(READER_FONTS_CSS)), parts: readerParts(code, (name) => files.has(name)) }));
+  const page: ReaderPage = { version, generation, fonts: fontsForPage(await text(READER_FONTS_CSS)), parts: readerParts(code, (name) => files.has(name)) };
+  await writeFile(root, TREE_VIEWER_PAGE, viewerShellHtml(library, page));
   // Jekyll off. Empty file; its NAME is the whole signal.
   await writeFile(root, ".nojekyll", "");
 
   await own.sweep(TREE_VIEWER_DIR, () => false);
+  return page;
 }
 
 /** Write a DZI tile pyramid into `{slug}/{name}/` through the fs seam. Tile keys are `{level}/{col}_{row}.{ext}`;
@@ -1230,9 +1232,9 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
 
   // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
   // cannot exist without it, and well before the archie.json commit marker.
-  if (viewerFiles) await writeTreeViewer(own, root, viewerFiles, library, generation);
+  const reader = viewerFiles && await writeTreeViewer(own, root, viewerFiles, library, generation);
   // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
-  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
+  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(reader ? { reader } : {}), covers: new Map(exhibitsJson.exhibits.flatMap(({ slug, cover }) => (cover ? [[slug, cover] as const] : []))), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
   // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
   // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
