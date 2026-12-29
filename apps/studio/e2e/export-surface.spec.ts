@@ -193,7 +193,8 @@ test("the link and the code wait for an address, and a deposit copy is a real Ba
   await expect(code).toHaveCount(0);
   await address.fill("https://example.org/my-library.archie.zip");
   await expect(code.filter({ hasText: "<archie-viewer" })).toHaveCount(1);
-  await expect(code).toHaveCount(3); // the link, the code, and the code for a page that takes no script
+  await expect(code).toHaveCount(4); // the link, the code, the code for a page that takes no script, and the lines for a page with a policy
+  await expect(code.filter({ hasText: "connect-src https://example.org" })).toHaveCount(1);
   // The link, and the frame around it, carry the address percent-encoded. The component takes it as it is.
   await expect(code.filter({ hasText: "example.org%2Fmy-library" })).toHaveCount(2);
 
