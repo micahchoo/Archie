@@ -218,7 +218,7 @@ test("the words for the tool in the hand are never cut", async ({ page }) => {
   for (const text of ["as it comes", "wide"]) {
     if (text === "wide") await page.addStyleTag({ content: WIDE_TEXT });
     for (const [tool, words] of [["Box", "Esc to stop."], ["Outline", "press the first one or Enter."]] as const) {
-      await enterOn(page, page.getByRole("button", { name: tool, exact: true }), tool === "Box" ? "Shift+Tab" : "Tab");
+      await enterOn(page, page.getByRole("button", { name: tool, exact: true }), tool === "Box" && text === "wide" ? "Shift+Tab" : "Tab"); // back only from a tool: at the start of the page Firefox leaves it, and Chromium goes round
       await expect(say).toContainText(words);
       expect(await cut(), `${tool}, text ${text}`).toBe(false);
       if (text !== "wide") expect((await row.boundingBox())!.height, "the picture stays where it is").toBe(free);
