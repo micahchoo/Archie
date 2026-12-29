@@ -5,7 +5,7 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
-  import { foldForSearch, readingLook, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading, type XyzTileSource } from "@render/core";
+  import { foldForSearch, isLostOnMap, readingLook, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading, type XyzTileSource } from "@render/core";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { tick, type Snippet } from "svelte";
   import type { EditorModel } from "./editor-model.svelte.js";
@@ -225,7 +225,7 @@
           {#if (!open && (place || reading || tagsOf(r).length > 0)) || model.showAttribution || conflicted}
             <span class="meta">
               {#if !open}
-                {#if place}<span class="place" title={medium === "map" ? "Longitude and latitude of the centre of this place" : undefined}>{place}</span>{/if}
+                {#if place}<span class="place" title={medium === "map" && !isLostOnMap(r, item) ? "Longitude and latitude of the centre of this place" : undefined}>{place}</span>{/if}
                 {#if reading}<bdi>{reading}</bdi>{/if}
                 {#each tagsOf(r) as t}<span class="tag">#{t}</span>{/each}
               {/if}

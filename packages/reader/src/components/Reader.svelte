@@ -230,7 +230,7 @@
     <PanelHead title={object.label} {items} {surface} notes={annotations.length} {arriving} marks={annotations.length > 0 ? marks : undefined}>
       {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
-    <NoteList {groups} {surface} {readings} pins onnotehover={(id) => (session.hoverNote = id)} />
+    <NoteList {groups} {surface} {readings} item={object} pins onnotehover={(id) => (session.hoverNote = id)} />
     <!-- Keyed as the canvas is: a long value opened on one item must not be open on the next. -->
     {#key canvasId}
       <ItemFacts what={object.tileSource?.kind === "xyz" ? "map" : "image"} summary={object.summary} {rights} bind:open={factsOpen} />

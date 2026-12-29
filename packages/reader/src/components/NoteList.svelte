@@ -1,7 +1,7 @@
 <script lang="ts">
   // The notes of one item, for a picture, a recording and a narrative. A note opens in its own row, at full length,
   // so its words never take height from the picture.
-  import { formatClock, hasNumber, mediaFragmentOfAnnotation, noteLook, readingIdOf, stripMarkdown, type Reading, type W3CAnnotation } from "@render/core";
+  import { formatClock, hasNumber, isLostOnMap, mediaFragmentOfAnnotation, NO_MARK_ON_MAP, noteLook, readingIdOf, stripMarkdown, type AObject, type Reading, type W3CAnnotation } from "@render/core";
   import { opensTogether, type NoteGroup } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import { bringIntoPane } from "../lib/bring-into-pane.js";
@@ -10,10 +10,12 @@
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import OpenNote from "./OpenNote.svelte";
 
-  let { groups, surface, readings, pins = false, now = null, onnotehover }: {
+  let { groups, surface, readings, item, pins = false, now = null, onnotehover }: {
     groups: NoteGroup[];
     surface: NoteSurface;
     readings: Reading[];
+    /** What the notes are on. */
+    item: AObject;
     /** The picture has a mark for each note, with its number. A recording has none. */
     pins?: boolean;
     /** The note that the recording is at. */
@@ -61,6 +63,7 @@
             <span class="words" dir="auto">{#if who}<span class="time">{who}</span>{" "}{/if}{#if time}<span class="time">{time}</span>{" "}{/if}{stripMarkdown(surface.textOf(note)) || "A note without text"}</span>
           {/if}
         </button>
+        {#if isLostOnMap(note, item)}<p class="lost">{NO_MARK_ON_MAP}.</p>{/if}
         {#if open}<OpenNote {note} {surface} name={who ? `${who} · ${surface.eyebrow}` : surface.eyebrow} />{/if}
       </li>
     {/each}
@@ -85,6 +88,7 @@
   .words { min-width: 0; padding-top: 3px; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .place, .shut, .time { font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
   .place, .shut { padding-top: 5px; }
+  .lost { margin: 0; padding: 0 var(--space-2) var(--space-2) calc(28px + var(--space-3) + var(--space-2)); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .shut { margin-left: auto; color: var(--accent-2-paper); }
   /* The line that is heard now. */
   li.now { box-shadow: inset 3px 0 0 var(--accent); }

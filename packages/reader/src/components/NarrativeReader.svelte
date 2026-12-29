@@ -541,7 +541,7 @@
       </div>
       <NoteControls {session} {surface} {readings} {groups} objectId={activeObject.id} />
       {#if activeNotes.length === 0}<p class="none">No notes on this item.</p>{/if}
-      <NoteList {groups} {surface} {readings} pins={!isAV} {now} onnotehover={(id) => (session.hoverNote = id)} />
+      <NoteList {groups} {surface} {readings} item={activeObject} pins={!isAV} {now} onnotehover={(id) => (session.hoverNote = id)} />
     {/if}
     <section class="facts-row">
       <!-- The other facts are on the About page. -->

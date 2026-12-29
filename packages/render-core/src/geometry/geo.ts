@@ -9,9 +9,22 @@
 // FOR FREE (annotorious already re-anchors pixel coords on every OSD viewport event — that IS the
 // coordinate-sync atlasdraw needed MapLibre for, already shipped here in pixel space).
 
-import type { XyzTileSource } from "../iiif/resolve.js";
-import type { GeoAnchor } from "../wadm/types.js";
-import type { Box, Point } from "./selector.js";
+import type { TileSourceDescriptor, XyzTileSource } from "../iiif/resolve.js";
+import { wholeObjectFlagOf } from "../query/published.js";
+import type { GeoAnchor, W3CAnnotation } from "../wadm/types.js";
+import { isWholeObjectFor } from "./coverage.js";
+import { parseMediaFragment } from "./mediafragment.js";
+import { selectorOf, type AnnotationLike, type Box, type Point } from "./selector.js";
+
+/** What a list says of a note that `isLostOnMap`. */
+export const NO_MARK_ON_MAP = "No mark on the map: its place is in percent, which only fits a picture";
+
+/** A note whose place is in percent counts from the edges of a picture (Media Fragments URI 1.0, 4.2.2). A map is a cut of
+ *  the world, and nothing in the note says which one was meant. A note on all of it needs no place. */
+export function isLostOnMap(note: AnnotationLike & { wholeObject?: boolean }, item: { tileSource?: TileSourceDescriptor } | undefined): boolean {
+  const selector = selectorOf(note);
+  return item?.tileSource?.kind === "xyz" && selector?.type === "FragmentSelector" && parseMediaFragment(selector.value).unit === "percent" && !isWholeObjectFor(selector, 0, 0, note.wholeObject ?? wholeObjectFlagOf(note as W3CAnnotation));
+}
 
 export interface LngLat {
   lng: number;

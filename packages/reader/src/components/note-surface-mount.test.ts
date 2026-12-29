@@ -4,7 +4,7 @@
 // and where a cite is a link. Nothing here needs layout. Focus, hit-testing and the
 // real finder stay in e2e/note.spec.ts, e2e/note-surface.spec.ts and e2e/av-surface.spec.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asObjectId, type Reading, type W3CAnnotation } from "@render/core";
+import { asObjectId, type AObject, type Reading, type W3CAnnotation } from "@render/core";
 import MediaPlayer from "./MediaPlayer.svelte";
 import NarrativeReader from "./NarrativeReader.svelte";
 import Reader from "./Reader.svelte";
@@ -51,6 +51,21 @@ describe("the note list, while a note is open", () => {
     click(open!);
     expect(entries()).toEqual(["1 The first note", "2 The second note"]);
     expect(document.querySelector(".open-note")).toBeNull();
+  });
+});
+
+describe("the note list of a map", () => {
+  it("says why a note has no mark when its place is in percent", async () => {
+    const notes = [note("n1", "At a place"), note("n2", "In percent", [], "xywh=percent:10,10,20,20"), note("n3", "On all of it", [], "xywh=percent:0,0,100,100")];
+    const on = (tileSource: Pick<AObject, "tileSource">) => show(Reader, {
+      slug: "an-exhibit", object: { id: asObjectId("o1"), source: "tiles", label: "An item", ...tileSource }, canvasId: "c1", annotations: notes, session: sessionFor({ o1: notes }),
+    });
+    const lost = () => all(".notes-list li").map((li) => /No mark on the map/.test(li.textContent!));
+    on({ tileSource: { kind: "xyz", template: "https://tiles.example/{z}/{x}/{y}.png", maxZoom: 6 } });
+    expect(lost()).toEqual([false, true, false]);
+    await hide();
+    on({});
+    expect(lost()).toEqual([false, false, false]);
   });
 });
 
