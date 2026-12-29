@@ -125,6 +125,8 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 archie /app/bin/archie
+      - install -Dm755 libgsttauriasset.so /app/lib/archie/gstreamer-1.0/libgsttauriasset.so
+      - install -Dm644 LICENSE-MIT /app/share/licenses/digital.compost.archie/tauri-gstreamer-plugin/LICENSE-MIT
       - install -Dm644 digital.compost.archie.desktop /app/share/applications/digital.compost.archie.desktop
       - install -Dm644 digital.compost.archie.metainfo.xml /app/share/metainfo/digital.compost.archie.metainfo.xml
       - install -Dm644 128x128.png /app/share/icons/hicolor/128x128/apps/digital.compost.archie.png
@@ -132,6 +134,22 @@ modules:
     sources:
       - type: file
         path: ../target/release/archie
+      # The part that plays asset: addresses (ADR-0035, src/media_plugin.rs): the file that Tauri's own bundler takes, with
+      # the checksum that it pins. Not built here: this manifest compiles nothing, and the SDK has no Rust. The name has to be
+      # exact, because GStreamer finds the plugin's first function by it.
+      - type: file
+        only-arches: [x86_64]
+        url: https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-x86_64.so
+        sha256: 7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8
+        dest-filename: libgsttauriasset.so
+      - type: file
+        only-arches: [aarch64]
+        url: https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-aarch64.so
+        sha256: 7b80b57e5bcb8b806fd620ca879d52ccdd9a4d65a196918ad9b0ea8feffb8e5a
+        dest-filename: libgsttauriasset.so
+      - type: file
+        path: licenses/tauri-gstreamer-plugin-MIT.txt
+        dest-filename: LICENSE-MIT
       - type: file
         path: digital.compost.archie.desktop
       - type: file

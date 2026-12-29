@@ -59,6 +59,13 @@ The CSP is compiled into the binary by `tauri::generate_context!`, so any change
 `tauri build` + Flatpak rebuild to take effect. Don't tighten `script-src` without testing the
 annotation canvas in the packaged app.
 
+## `asset:` in `media-src` is not enough on Linux
+
+The CSP lets a player load an `asset:` address, and `fetch` reads one, with ranges. But WebKitGTK gives a recording to
+GStreamer, which does not ask Tauri. It plays the address only with a plugin and with `WEBKIT_GST_ALLOWED_URI_PROTOCOLS`
+(`src-tauri/src/media_plugin.rs`, `docs/adr/0035-a-plugin-plays-recordings-on-linux.md`). So a film that fails with error 4
+while `fetch` of its address gives 200 is no fault of the CSP. Do not add `blob:` or a local port to mend it.
+
 ## `https:` is the FALLBACK; the native-http bridge is the escape hatch (Archie-fada)
 
 Webview `fetch`/`<img>`/XHR under this CSP still enforce **CORS** and the webview's redirect rules, so

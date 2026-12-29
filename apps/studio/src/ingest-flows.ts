@@ -6,6 +6,7 @@
 // publish-flows.svelte.ts / binding-store.svelte.ts): every component-scope dependency arrives through
 // an explicit IngestContext — store handles, reactive getters, and state setters — so nothing closes
 // over App's module scope. App constructs the context once and spreads the returned flows.
+import { isTauri } from "@render/core/is-tauri";
 import {
   AnnotationSession, toWorkingAddresses, loadLibrary, openArchieLibrary, libraryToWorking, mintObjectId,
   mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
@@ -686,7 +687,8 @@ export function createIngestFlows(ctx: IngestContext) {
         ...(probe.duration !== undefined ? { duration: probe.duration } : {}),
         ...(probe.width !== undefined && probe.height !== undefined ? { width: probe.width, height: probe.height } : {}),
         ...(avThumb ? { thumbnail: avThumb } : {}),
-      }, URL.createObjectURL(file));
+        // The desktop plays the stored file, as after a restart: WebKitGTK holds a blob: in memory, and one of 2.5 GB fails (ADR-0035).
+      }, isTauri() ? undefined : URL.createObjectURL(file));
       return {
         added: true,
         ...(probe.refused ? { mute: true } : {}),

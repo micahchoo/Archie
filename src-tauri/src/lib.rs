@@ -17,7 +17,12 @@ mod github;
 // See video.rs for the measured GNOME 49 codec findings (H.264 needs the codecs-extra extension).
 mod video;
 
+#[cfg(target_os = "linux")]
+mod media_plugin;
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    media_plugin::announce();
     tauri::Builder::default()
         // Single-instance FIRST (the plugin requires it): a second launch of the app fires this
         // callback in the ALREADY-RUNNING process instead of standing up a second webview. We focus
