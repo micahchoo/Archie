@@ -5,7 +5,7 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
-  import { foldForSearch, readingLook, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading } from "@render/core";
+  import { foldForSearch, readingLook, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading, type XyzTileSource } from "@render/core";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { tick, type Snippet } from "svelte";
   import type { EditorModel } from "./editor-model.svelte.js";
@@ -15,9 +15,10 @@
   import { placeLabel } from "./geo-notes.js";
   import { serializePlace } from "./place.js";
   import { editorLabel, attributionChip } from "./collab-attribution.js";
+  import MapAreaForm from "./MapAreaForm.svelte";
 
   let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, mayWrite }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -51,6 +52,8 @@
     oncsvtemplate: () => void;
     onannotations: (file: File) => void;
     onreview: () => void;
+    /** This map gets another area. Not given: it cannot. */
+    onmaparea?: ((map: XyzTileSource) => void) | undefined;
     /** False: this tab can only read, and has said so. */
     mayWrite: () => boolean;
   } = $props();
@@ -257,6 +260,9 @@
       <p class="shown-in">Shown in the narrative:
         {#each shownIn as s, i (s.id)}{i > 0 ? ", " : ""}<a class="text-link" href={serializePlace({ kind: "narrative", slug: vs.currentSlug, sectionId: s.id })} title={s.title}>Section {s.number}</a>{/each}
       </p>
+    {/if}
+    {#if onmaparea && item.tileSource?.kind === "xyz"}
+      {#key item.id}<MapAreaForm map={item.tileSource} notes={model.objNotes} nameOf={(r) => stripMarkdown(commentOf(r)) || "No text yet"} {mayWrite} onsave={onmaparea} />{/key}
     {/if}
     {@render details()}
   </section>
