@@ -15,7 +15,8 @@
 // preview, or persisted target.
 
 import { formatClock, pagesUrlFor } from "@render/core";
-import type { GitHubTarget, GitHubPublishResult, PublishProgress, RemovedEntry } from "@render/core";
+import type { Going } from "./originals-online.js";
+import type { GitHubTarget, GitHubPublishResult, PublishProgress } from "@render/core";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError } from "./deploy/types.js";
 import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
 import { slugify } from "./slug.js";
@@ -108,7 +109,7 @@ export interface PublishMachineDeps {
   /** The repository and branch that this library was last published to with a token, to fill the token form. */
   tokenRepo?: { owner: string; repo: string; branch?: string } | null;
   /** What a publish to this place takes away from it (render-core's `whatPublishRemoves`). It only reads. */
-  whatGoes?: ((target: GitHubTarget) => Promise<RemovedEntry[]>) | undefined;
+  whatGoes?: ((target: GitHubTarget) => Promise<Going[]>) | undefined;
   /** Live gate wired by the view: true when a `block` preflight finding refuses the publish (render-core's
    *  blocksPublish is the single definition — this is its wiring, not a second predicate written here).
    *  Optional: unwired, no preflight gate. `| undefined` explicit for the same live-getter reason. */
@@ -241,7 +242,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     persistFailed: boolean; // "couldn't stay signed in" — surfaced on success, non-fatal
     recheckPending: boolean; // manual-pages: a [recheck] round-trip is in flight
     recheckSaysOff: boolean; // manual-pages: the last recheck came back "still not on" (honest, non-fatal)
-    going: RemovedEntry[] | null; // what the next publish takes away; null = not looked at, or could not
+    going: Going[] | null; // what the next publish takes away; null = not looked at, or could not
     openUrlFailed: boolean; // the last "open in browser" was rejected (Archie-2139) — honest, non-fatal
     // --- advanced (token) form state (the pre-Task-10 flow, folded into the machine) ---
     // `token` here is THE SECRET: held only for the duration of ONE publish and dropped on success,
@@ -756,7 +757,7 @@ export function createPublishMachine(deps: PublishMachineDeps) {
     },
 
     /** What the next publish takes away from the place on the screen; null when that is not known. */
-    get going(): RemovedEntry[] | null { return s.going; },
+    get going(): Going[] | null { return s.going; },
     /** Changes when the screen names another place. Not the token: this is safe to show. */
     get place(): string {
       const p = placeOnScreen();

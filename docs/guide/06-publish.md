@@ -68,12 +68,16 @@ When the address and the token are there, Archie asks GitHub what is at the top 
 branch, and names what is not in the new version and goes away. If GitHub gives no
 answer, you see the general warning, and you can still publish.
 
+A website never has your original photos, the files from before Archie turned them
+upright. An earlier Archie could add them. If your site has some, the list names their
+exhibits, and the next publish takes them off. Your library keeps them.
+
 A new site is not there at once. GitHub can need 10 minutes. The result screen says
 what to check after that.
 
 The site goes to the `gh-pages` branch, and replaces everything there but a
 domain of your own, if you set one on GitHub. To use another branch, open
-**Branch and original photos**. If something must be repaired before you can publish,
+**Branch**. If something must be repaired before you can publish,
 the reason is at the **Publish** button.
 
 ## Export a copy
@@ -84,15 +88,20 @@ the reason is at the **Publish** button.
 To give to somebody:
 
 - **One `.html` file** is for reading. It opens with a double-click, subject to the size limit in the dialog.
+  To send your library to a friend or a relative, take this one.
+- **A folder with the reader built in** is the finished website, for a person who has a web host.
+- **A `.archie.zip` file for visitors** is for a web page you already have: a blog, a course page or a website.
+  Upload the file, and paste its address in the next screen. Archie gives you a link, and the code for the page.
+  It holds only what visitors see.
 - **A working copy** produces a `.archie.zip` for exchange, or for later editing in Studio.
   If Archie does not know your name yet, it asks here. The name is optional. It goes on the notes that you write from then on.
   The copy holds every exhibit. To send only some of a large library, select **Choose exhibits**, then **Select none**, and tick the ones to send.
-- **A folder with the reader built in** is the finished website, for a person who has a web host.
+  It also holds hidden items, earlier versions and deleted notes. Do not put it on a website.
 
 To keep:
 
 - **A backup of everything** is the same as **Save**. It holds your original photos and all the private data in them.
-- **A deposit copy** is for an archive. It includes checksums in a BagIt archive layout.
+- **A deposit copy** is for an archive. It includes checksums in a BagIt archive layout. Hidden items and original photos are not in it.
 
 Export keeps the remembered publish destination. Local assets travel with the
 appropriate copy. Remote media still depends on its source. The Viewer can open

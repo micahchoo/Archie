@@ -13,8 +13,8 @@ export const SHOW = "Show to visitors";
 export const IS_HIDDEN = "Hidden from visitors";
 /** Beside the button, before the first press. */
 export const WHAT_HIDE_DOES = "Visitors get nothing of a hidden item: not its picture, its details or its notes. You keep all of it here, and in a working copy. A site or a file from before keeps it, until you make that one again.";
-/** After a publish to GitHub that took an item away. */
-export const GITHUB_KEEPS_OLD = "Hidden items are gone from the site. GitHub keeps the older version in the repository's history.";
+/** After an update on GitHub, of a library with hidden items. */
+export const GITHUB_KEEPS_OLD = "Your hidden items are not on the site. If they were there before, GitHub still has them in the repository's history.";
 
 /** For `details.many`, which makes one Undo of it. */
 export const hidePatches = (ids: readonly string[], hide: boolean): DetailsPatches => new Map(ids.map((id) => [id, { hidden: hide || undefined }]));

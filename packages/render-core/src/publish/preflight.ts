@@ -40,8 +40,8 @@ export interface PreflightFinding {
   bytes?: number;
   /** `count` by level, for `rights-gap` only: a library, an exhibit and an object are not one kind of thing. */
   levels?: Record<RightsGap["kind"], number>;
-  /** `count` by kind, for `two-versions` only. */
-  undecided?: { notes: number; sections: number };
+  /** `count` by kind, for `two-versions` only, and the first exhibit that has one. */
+  undecided?: { notes: number; sections: number; slug: string };
 }
 
 /**
@@ -170,10 +170,10 @@ export function rightsCoverageFinding(library: Library): PreflightFinding | null
 export function undecidedFinding(library: Library, getLog: (exhibitId: string) => AnnotationLog, sectionsOf: (exhibitId: string) => SectionLog = () => []): PreflightFinding | null {
   const several = (heads: ReadonlyMap<unknown, readonly unknown[]>) => [...heads.values()].filter((h) => h.length > 1).length;
   const found = library.exhibits
-    .map(({ id, title }) => ({ title, notes: several(headsByLogicalId(getLog(id))), sections: several(headsByLogicalId(sectionsOf(id))) }))
+    .map(({ id, slug, title }) => ({ slug, title, notes: several(headsByLogicalId(getLog(id))), sections: several(headsByLogicalId(sectionsOf(id))) }))
     .filter((e) => e.notes + e.sections > 0);
   if (found.length === 0) return null;
-  const undecided = { notes: found.reduce((n, e) => n + e.notes, 0), sections: found.reduce((n, e) => n + e.sections, 0) };
+  const undecided = { notes: found.reduce((n, e) => n + e.notes, 0), sections: found.reduce((n, e) => n + e.sections, 0), slug: found[0]!.slug };
   return { code: "two-versions", severity: "warn", count: undecided.notes + undecided.sections, examples: found.slice(0, MAX_EXAMPLES).map((e) => e.title), undecided };
 }
 

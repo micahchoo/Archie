@@ -38,8 +38,9 @@
   // cancellation wired to component lifecycle, so they keep running in the background across a close — a
   // publish that finishes while the surface is closed lands on success/manual-pages/error and is reflected
   // the moment the surface reopens (requirement 3).
-  import { viewerShareLink, viewerEmbedSnippet } from "./share-link.js";
-  import type { GitHubTarget, BrokenLink, IncompleteCanvas, LeftExhibit, MissingAsset, GitHubPublishResult, PublishProgress, RemovedEntry, UnscaledSelector } from "@render/core";
+  import { viewerEmbedSnippet } from "./share-link.js";
+  import type { Going } from "./originals-online.js";
+  import type { GitHubTarget, BrokenLink, IncompleteCanvas, LeftExhibit, MissingAsset, GitHubPublishResult, PublishProgress, UnscaledSelector } from "@render/core";
   // The export surface's option set (Archie-c367): ONE FLOW with the probe's recommendation
   // pre-selected, and an unavailable destination GREYED WITH ITS REASON rather than silently swapped.
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
@@ -64,12 +65,12 @@
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return, single-scrim
   // invariant.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
-  // ?src= share path (contributor-broadening ④, Archie-fd32): the zero-GitHub publish — host the .archie.zip
-  // anywhere public, share one link into the canonical Viewer instance (ADR-0009). ONE config source
-  // (ADR-0013 amendment): archie.config.json — build-gh-pages.sh reads the same file via node -p.
-  import archieConfig from "../../../archie.config.json";
   import DialogHead from "./DialogHead.svelte";
   import ZipExportFields from "./ZipExportFields.svelte";
+  import ZipForVisitors from "./ZipForVisitors.svelte";
+  import PublishNotes from "./PublishNotes.svelte";
+  import { GITHUB_KEEPS_OLD, depositLeavesOutText, stillHasThemText } from "./hidden-items.js";
+  import type { ToKnow } from "./publish-flows.svelte.js";
   import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
   // rows so two verbs never share one column.
@@ -93,6 +94,9 @@
     onclose,
     onfolder,
     ondownload,
+    ondownloadvisitors,
+    toKnow = null,
+    onreview,
     onenterweb,
     previewtree,
     onexportselfcontained,
@@ -145,6 +149,12 @@
      *  `opts` from the working-copy chooser: a custom file name and/or the exhibit subset to include.
      *  Resolves true only if a save actually happened (false = size-guard declined / picker cancelled). */
     ondownload: (opts?: { name?: string; slugs?: string[]; originals?: boolean }) => Promise<boolean>;
+    /** Save the zip for visitors (publish-flows' `downloadForVisitors`). Resolves as `ondownload` does. Absent: no row. */
+    ondownloadvisitors?: (opts?: { name?: string; slugs?: string[] }) => Promise<boolean>;
+    /** What hidden items and undecided versions do to a copy (publish-flows' `toKnow`). Null until it is known. */
+    toKnow?: ToKnow | null;
+    /** Close this window and open Review for an exhibit. */
+    onreview?: (slug: string) => void;
     /** Entering the GitHub wizard step: starts the site projection (publish-flows' openPublish). */
     onenterweb: () => void;
     /** Build the published tree in memory for the "as a reader sees it" preview (publish-flows'
@@ -210,7 +220,7 @@
     recheckPages?: (session: DeploySession, target: DeployTarget) => Promise<boolean>;
     onpublish: (target: GitHubTarget, onProgress: (p: PublishProgress) => void) => Promise<GitHubPublishResult>;
     /** What a publish to this place takes away from it. It only reads. Absent: the general warning. */
-    whatgoes?: (target: GitHubTarget) => Promise<RemovedEntry[]>;
+    whatgoes?: (target: GitHubTarget) => Promise<Going[]>;
     /** Studio's Save, for a backup that holds everything. */
     onsave?: () => void;
     /** Intra-Library links that won't resolve in the published site — they degrade to plain text. */
@@ -317,7 +327,7 @@
   // rule (see this file's header): opening one surface from inside another replaces it, with an
   // in-surface back affordance. A preview overlay on top of the dialog would break the single-scrim
   // invariant.
-  type MenuPhase = "start" | "name" | "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
+  type MenuPhase = "start" | "name" | "choose" | "export" | "zip-options" | "working" | "done-folder" | "done-object" | "done-download" | "done-visitors" | "done-html" | "done-deposit" | "error" | "wizard" | "preview";
   let menuPhase = $state<MenuPhase>("start");
   let folderName = $state("");
   let destErrorMsg = $state("");
@@ -382,25 +392,7 @@
 
   const rcloneLines = $derived(rcloneCommands(folderName || "./my-library", rcloneRemote));
 
-  const CANONICAL_VIEWER = `${archieConfig.canonicalOrigin}${archieConfig.viewerPath}`;
-  const CANONICAL_HOST = new URL(CANONICAL_VIEWER).host;
-  let zipUrl = $state("");
-  // Archie-4f7c: the grammar is `#/?src=` (INSIDE the hash), not `?src=`. Minted by share-link.ts so
-  // it can be round-tripped against the viewer's own parseRoute in a test — a real query param is
-  // invisible to the viewer, which reads only location.hash, so every link this emitted was dead.
-  const shareLink = $derived(viewerShareLink(CANONICAL_VIEWER, zipUrl));
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard;
-  // Embed snippet (contributor-broadening ⑩ slice A): TWO ways to embed, per the locked v1 contract
-  // (ADR-0021) and the iframe floor (anvil ADR-0006).
-  // @v1.4 is what every recipe pins. A release that is not on the CDN yet must not be named here: the copied
-  // snippet would load nothing.
-  const CDN_RUNTIME = "https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.4/dist/archie-viewer.js";
-  // The closing script tag is split (`</scr" + "ipt>`) so the literal doesn't terminate THIS Svelte
-  // <script> block — the snippet text is identical to recipes/README.md §1.
-  const wcSnippet = $derived(zipUrl.trim() === "" ? "" :
-`<script type="module" src="${CDN_RUNTIME}" crossorigin="anonymous"></scr` + `ipt>
-<archie-viewer src="${zipUrl.trim()}"></archie-viewer>`);
-  const embedSnippet = $derived(viewerEmbedSnippet(shareLink));
 
   // Whenever the surface (re)opens: reset the chooser's transient bits, then resume the wizard exactly
   // where it was left (a pending device code, an in-flight/finished publish) — or land fresh on step 1.
@@ -419,7 +411,7 @@
   $effect(() => {
     if (!open) return;
     untrack(() => {
-      destErrorMsg = ""; zipUrl = ""; copiedKey = null;
+      destErrorMsg = ""; copiedKey = null;
       // Re-read the home on every open: a deploy that landed since the last open wrote one.
       homeNonce += 1;
       stepLeft = library.id ? pagesStep(library.id) : null;
@@ -654,8 +646,11 @@
   let ownName = $state("");
   let exporting = $state(false);
   const canExportNow = $derived(canExport(exportSel, exhibits));
-  function openZipOptions() {
-    exportBase = baseNameOf(suggestedZipName);
+  /** Two files with the same ending and two very different contents, so the name says which one it is as well. */
+  let zipIsFor = $state<"work" | "visitors">("work");
+  function openZipOptions(to: "work" | "visitors") {
+    zipIsFor = to;
+    exportBase = baseNameOf(suggestedZipName) + (to === "visitors" ? "-for-visitors" : "");
     exportSel = allSelected(exhibits);
     exportOriginals = false;
     destErrorMsg = "";
@@ -663,9 +658,13 @@
   }
   /** Save via the OS picker. Stay on the panel when nothing was saved (guard declined / picker
    *  cancelled) — done-download must never claim a save that didn't happen. */
-  async function saveWorkingCopy() {
+  async function saveZip() {
     exporting = true; destErrorMsg = "";
     try {
+      if (zipIsFor === "visitors") {
+        if (await ondownloadvisitors?.(exportOpts(exportBase, exportSel, exhibits))) menuPhase = "done-visitors";
+        return;
+      }
       if (!(await ondownload({ ...exportOpts(exportBase, exportSel, exhibits), originals: exportOriginals }))) return;
       menuPhase = "done-download";
       if (askName && ownName.trim()) onname?.(ownName.trim());
@@ -677,7 +676,7 @@
   function close() {
     menuPhase = "start";
     destErrorMsg = "";
-    zipUrl = ""; copiedKey = null;
+    copiedKey = null;
     onclose();
   }
   /** Dismiss a FINISHED wizard attempt (Done on success / Cancel on error) — unlike `close()`, this
@@ -701,13 +700,10 @@
   let showEmbed = $state(false);
   const sitEmbedSnippet = $derived(viewerEmbedSnippet(machine.result?.url ?? ""));
   // ONE clipboard seam for every "Copy …" affordance on the surface.
-  // The five destinations differ only in WHAT they copy, so the payloads are data keyed by destination
+  // The places differ only in WHAT they copy, so the payloads are data keyed by destination
   // and the write + flash is a single function. The flash is per-key so two "Copied" labels can't light
   // at once; a clipboard denial is silent, because every payload stays selectable above its button.
   const copyPayloads = {
-    shareLink: () => shareLink,
-    wc: () => wcSnippet,
-    embed: () => embedSnippet,
     rclone: () => rcloneLines.join("\n"),
     siteEmbed: () => sitEmbedSnippet,
     site: () => machine.advPagesUrl,
@@ -741,6 +737,8 @@
   // its readable pages. Reader-facing family words.
   const lostLogs = $derived(corruptLogs.filter((c) => c.allCorrupt));
   const partialLogs = $derived(corruptLogs.filter((c) => !c.allCorrupt));
+  const stillHasThem = $derived(toKnow && stillHasThemText(toKnow.hidden));
+  const leftOut = $derived(toKnow && depositLeavesOutText(toKnow.hidden));
   const titleOf = (slug: string) => exhibits.find((e) => e.slug === slug)?.title ?? slug;
   const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
   /** "380 items, 60 exhibits and the library". */
@@ -817,15 +815,11 @@
 {#snippet historyNotice()}
   {#if machine.historyGone}
     <div class="broken" role="status" data-history-gone>
-      <p class="b-sub">Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public. <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove them</a></p>
+      <p class="b-sub">Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public. {#if toKnow?.hidden.items.length}{GITHUB_KEEPS_OLD}{" "}{/if}<a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove them</a></p>
     </div>
   {:else if machine.olderFiles}
-    <p class="line muted" data-older-files>GitHub keeps the older version of what you changed in the repository's history. <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove it</a></p>
+    <p class="line muted" data-older-files>{toKnow?.hidden.items.length ? GITHUB_KEEPS_OLD : "GitHub keeps the older version of what you changed in the repository's history."} <a href={REMOVE_FROM_HISTORY_DOCS} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, REMOVE_FROM_HISTORY_DOCS)}>How to remove it</a></p>
   {/if}
-{/snippet}
-<!-- One text for both places that offer the originals. -->
-{#snippet originalsText()}
-  <span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes the private data out of these too, so they are not exact copies. The name in “Creator” stays.</span></span>
 {/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
 {#snippet placeDoubtRow(d: PlaceDoubt)}{titleOf(d.exhibitSlug)} · {fileName(d.name)}{/snippet}
@@ -947,10 +941,12 @@
 {#snippet pagesOffStep(settings: string, branch: string, url: string)}
   Open <a href={settings} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, settings)}>Settings, then Pages</a>, choose <em>Deploy from a branch</em>, pick the <code>{branch}</code> branch and <code>/ (root)</code>, then <strong>Save</strong>. In a few minutes your site is at <a href={url} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, url)}>{url}</a>.
 {/snippet}
+{#snippet visitorNotes()}<PublishNotes {toKnow} {onreview} />{/snippet}
 {#snippet aboutToken()}
   <p class="line">An <strong>access token</strong> is a long code that GitHub makes for you. It works like the key to one room: with it Archie can put your site in this repository, and you never give Archie your GitHub password.</p>
 {/snippet}
 {#snippet beforePublish(url: string, isNew: boolean, branch = "gh-pages")}
+  <PublishNotes {toKnow} {onreview} />
   <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
 {/snippet}
 
@@ -1016,6 +1012,7 @@
         onselectdestination={selectDestination}
         onselecttier={selectTier}
         onconfirm={publishChosen}
+        notes={visitorNotes}
         onpreview={previewtree ? () => (menuPhase = "preview") : undefined}
         onback={leavePlaces}
         onclose={close}
@@ -1032,7 +1029,10 @@
         onselecttier={selectTier}
         canFolder={folderSupported}
         {depositing}
-        onzip={openZipOptions}
+        {toKnow}
+        {onreview}
+        onzip={() => openZipOptions("work")}
+        onvisitors={ondownloadvisitors ? () => openZipOptions("visitors") : undefined}
         onsinglefile={onexportselfcontained ? exportSelfContained : undefined}
         onfolderviewer={() => void chooseFolder("done-folder")}
         ondeposit={ondeposit ? deposit : undefined}
@@ -1045,24 +1045,31 @@
       <ViewerPreview {previewtree} onback={backToChooser} />
 
     {:else if menuPhase === "zip-options"}
-      <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
-      <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
+      {#if zipIsFor === "visitors"}
+        <DialogHead title="Make a file for visitors" onback={() => (menuPhase = "export")} onclose={close} />
+        <p class="lede">Name the file and choose what goes in it. It holds only what visitors see{#if probe}: about {humanBytes(probe.tiers[tier].zipBytes)} for the whole library{/if}.</p>
+        <PublishNotes {toKnow} {onreview} />
+      {:else}
+        <DialogHead title="Share a working copy" onback={() => (menuPhase = "export")} onclose={close} />
+        <p class="lede">Name the file and choose what goes in it. The copy is at full quality{#if probe && !stillHasThem}: about {humanBytes(probe.tiers.archival.zipBytes)} for the whole library, without your original photos{/if}.</p>
+        {#if stillHasThem}<div class="broken before-fields" data-still-has-hidden><p class="b-sub">{stillHasThem}</p></div>{/if}
+      {/if}
       <div class="body">
         <ZipExportFields {exhibits} bind:name={exportBase} bind:selected={exportSel}
           subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
-          {#if askName}
+          {#if askName && zipIsFor === "work"}
             <label class="own-name"><span class="field-head">Your name (optional)</span>
               <input bind:value={ownName} placeholder="e.g. Ada Lovelace" autocomplete="off" />
               <span class="cb-sub">Shown next to the notes you write from now on, so a colleague can tell them from their own. Anyone who gets your work can see it.</span>
             </label>
           {/if}
-          <label class="cb"><input type="checkbox" bind:checked={exportOriginals} />{@render originalsText()}</label>
+          {#if zipIsFor === "work"}<label class="cb"><input type="checkbox" bind:checked={exportOriginals} /><span class="cb-text">Include your original photos <span class="cb-sub">— the files from before Archie turned them upright. Archie takes the private data out of these too, so they are not exact copies. The name in “Creator” stays.</span></span></label>{/if}
           {#snippet actions()}
             {#if destErrorMsg}<p class="err"><Icon of={icon.alert} /> {destErrorMsg}</p>{/if}
             <div class="actions">
               <!-- Stay here until the save actually happens (the OS picker is modal anyway) — done-download
                    must never claim a save the user cancelled. -->
-              <button class="btn btn-primary" disabled={exporting || !canExportNow} onclick={saveWorkingCopy}>{exporting ? "Saving…" : "Save copy"}</button>
+              <button class="btn btn-primary" disabled={exporting || !canExportNow} onclick={saveZip}>{exporting ? "Saving…" : zipIsFor === "visitors" ? "Save file" : "Save copy"}</button>
             </div>
           {/snippet}
         </ZipExportFields>
@@ -1082,28 +1089,18 @@
         {:else}
           <p class="line">For your own backup, use Save. It also holds your original photos, with the private data that this copy leaves out.</p>
         {/if}
-        <p class="line"><strong>Share it as a link (no install for the reader):</strong> upload the zip anywhere public — your site, a GitHub release, the Internet Archive — then paste its URL below. Anyone with the link can also get the earlier versions and deleted notes in the file.</p>
-        <input type="url" placeholder="https://…/my-library.archie.zip" bind:value={zipUrl} aria-label="Public URL of the uploaded .archie.zip" />
-        {#if shareLink}
-          <pre class="cmd"><code>{shareLink}</code></pre>
-          <p class="line">Or embed the exhibit in a blog, LMS page, or site. Two ways:</p>
-          <p class="line"><strong>Web Component</strong> <span class="muted">— the recommended embed: a one-time script tag plus an <code>&lt;archie-viewer&gt;</code> element. Paste both into an HTML/code block.</span></p>
-          <pre class="cmd"><code>{wcSnippet}</code></pre>
-          <p class="line"><strong>iframe</strong> <span class="muted">— the fallback for hosts that strip scripts / custom elements (Notion, Substack, Squarespace, locked-down WordPress).</span></p>
-          <pre class="cmd"><code>{embedSnippet}</code></pre>
-          {#if canCopy}
-            <div class="share-actions">
-              <button type="button" class="btn btn-ghost" onclick={() => copyText("shareLink")}>{copiedKey === "shareLink" ? "Copied" : "Copy link"}</button>
-              <button type="button" class="btn btn-ghost" onclick={() => copyText("wc")}>{copiedKey === "wc" ? "Copied" : "Copy Web Component"}</button>
-              <button type="button" class="btn btn-ghost" onclick={() => copyText("embed")}>{copiedKey === "embed" ? "Copied" : "Copy iframe"}</button>
-            </div>
-          {:else}
-            <p class="line muted">Select the link or embed code above to copy it.</p>
-          {/if}
-        {/if}
-        <p class="line muted">This link depends on two things staying online: the place you uploaded the zip, and the Archie viewer at <code>{CANONICAL_HOST}</code>. If either moves or goes away, the link stops working — so it's best for sharing a draft, not for a permanent citation. To publish something that stands on its own, use “Put it on the web” in Publish.</p>
+        <p class="line">This copy is not for visitors: it holds earlier versions and deleted notes too. {#if ondownloadvisitors}For a link or a web page, <button type="button" class="text-link linkish inline" onclick={() => openZipOptions("visitors")}>make a file for visitors</button>.{/if}</p>
         <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
       </div>
+
+    {:else if menuPhase === "done-visitors"}
+      <ZipForVisitors onclose={close}>
+        {@render savedAs(`${exportBase.trim()}.archie.zip`)}
+        {@render keptNotice()}
+        {@render placeNotice()}
+        {@render missingNotice("the saved file", "Their files weren't in this library's storage, so visitors will see broken images there. This usually means the library was opened from a copy that didn't carry its image files — re-add the originals, then make the file again.")}
+        {@render linksNotice()}
+      </ZipForVisitors>
 
     {:else if menuPhase === "done-html"}
       <DialogHead title="Your file to read is saved." onclose={close} />
@@ -1182,7 +1179,7 @@
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
         {@render placeNotice()}
-        <p class="line">{DEPOSIT_HOLDS}</p>
+        <p class="line">{DEPOSIT_HOLDS}{#if leftOut}{" "}{leftOut}{/if}</p>
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
         <p class="line muted">Your files are under <code>data/</code>. <code>manifest-sha256.txt</code> holds the checksums and <code>bag-info.txt</code> says where it came from.</p>
@@ -1589,6 +1586,7 @@
      a report drops it to a neutral rule since nothing is wrong. */
   .broken.blocker { border-left-color: var(--semantic-error); }
   .broken.blocker .b-head { font-size: var(--text-note); color: var(--ink-paper-primary); }
+  .before-fields { margin-bottom: var(--space-3); }
   .broken.report { border-left-color: var(--ink-paper-muted); }
 
   .muted { color: var(--ink-paper-muted); }

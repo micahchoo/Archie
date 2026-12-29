@@ -196,7 +196,7 @@ export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, a
 /** Why there is no single file, and what to do. `mb`: the size at the quality that the author chose, or with `opened`,
  *  what the library takes when a reader has unpacked it. */
 export const singleFileTooLargeText = ({ mb, tier, opened }: { mb: number; tier: QualityTier; opened?: true }, max: { mb: number; openedMb: number }): string =>
-  `At ${tier === "web" ? "Web" : "Full"} quality this library ${opened ? `takes about ${mb} MB once it is open` : `is about ${mb} MB`}. One file can hold about ${max.mb} MB${opened ? `, and ${max.openedMb} MB once it is open` : ""}, because a phone may not open a larger one. ${tier === "web" ? "Make" : "Choose Web quality and try again, or make"} the folder with the reader built in: it has no size limit, and it goes on any web host. To hand the library over without a web host, make a working copy.`;
+  `At ${tier === "web" ? "Web" : "Full"} quality this library ${opened ? `takes about ${mb} MB once it is open` : `is about ${mb} MB`}. One file can hold about ${max.mb} MB${opened ? `, and ${max.openedMb} MB once it is open` : ""}, because a phone may not open a larger one. ${tier === "web" ? "Make" : "Choose Web quality and try again, or make"} the folder with the reader built in: it has no size limit, and it goes on any web host. If you have no web host, choose “Put it on the web” in Publish, and send the address.`;
 
 /** Where Archie writes the tree before rclone sends it. A placeholder in the copy — the real path comes
  *  from the folder the author picks. */

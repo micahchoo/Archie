@@ -50,10 +50,10 @@ If your site removes scripts or custom elements but permits iframes, use a hoste
 <script type="module"
   src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.4/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
-<archie-viewer src="https://yourmuseum.org/libraries/codex.archie.zip"></archie-viewer>
+<archie-viewer src="https://yourmuseum.org/libraries/codex-for-visitors.archie.zip"></archie-viewer>
 ```
 
-2. Replace the archive URL with your library URL. For visitors, use the address of a published website. A `.archie.zip` holds more than visitors see: [What to upload](EMBED.md#what-to-upload).
+2. Replace the archive URL with your library URL. For visitors, use the address of a published website, or of the `.archie.zip` file for visitors. A working copy holds more than visitors see: [What to upload](EMBED.md#what-to-upload).
 3. Add this iframe to the Custom HTML block:
 
 ```html

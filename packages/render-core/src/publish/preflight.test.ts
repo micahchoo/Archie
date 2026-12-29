@@ -174,7 +174,7 @@ describe("undecidedFinding", () => {
 
   it("counts notes and sections that have two versions, warns, and names their exhibits", () => {
     const finding = undecidedFinding(library, (e) => (e === "a" ? both : []), (e) => (e === "b" ? sections : []))!;
-    expect(finding).toEqual({ code: "two-versions", severity: "warn", count: 2, examples: ["Letters", "Maps"], undecided: { notes: 1, sections: 1 } });
+    expect(finding).toEqual({ code: "two-versions", severity: "warn", count: 2, examples: ["Letters", "Maps"], undecided: { notes: 1, sections: 1, slug: "a" } });
     expect(blocksPublish([finding])).toBe(false);
   });
   it("says nothing when each has one version, or is not in what is published", () => {

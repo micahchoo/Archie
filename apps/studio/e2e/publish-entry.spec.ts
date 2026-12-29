@@ -35,7 +35,7 @@ test("the two entries are independent — each visit honours the button that ope
 
   // Grouped by what a copy is for. The two readers are in one group, so an author whose library is too big for
   // one file sees the route that works.
-  await expect(dialog.locator('[data-purpose="give"] [data-export]')).toHaveCount(3);
+  await expect(dialog.locator('[data-purpose="give"] [data-export]')).toHaveCount(4);
   await expect(dialog.locator('[data-purpose="keep"] [data-export]')).toHaveCount(2);
   // The single-file row is never pre-greyed: a probe estimates the published tree and the export's guard
   // measures the packed copy, so only the guard can refuse. The row states the cap up front.

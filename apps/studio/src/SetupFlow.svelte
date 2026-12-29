@@ -6,6 +6,7 @@
   // rather than dropped or swapped (`export-surface.ts`'s header records the defect that decided it). The refusal
   // is quiet and muted, never red caps.
   import DialogHead from "./DialogHead.svelte";
+  import type { Snippet } from "svelte";
   import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
   import { humanBytes } from "./archive-probe.js";
   import { FILES_LOSE, SITE_DESTINATIONS } from "./export-surface.js";
@@ -25,6 +26,7 @@
     tier = "archival",
     canPublishHere = false,
     unscaledSelectors = [],
+    notes,
     onselectdestination,
     onselecttier,
     onconfirm,
@@ -49,6 +51,8 @@
     tier?: QualityTier;
     canPublishHere?: boolean;
     unscaledSelectors?: { exhibitSlug: string; reason: string }[];
+    /** What to know before the site is made. GitHub has a screen of its own for it, so it is not here then. */
+    notes?: Snippet;
     onselectdestination: (id: DestinationId) => void;
     onselecttier: (t: QualityTier) => void;
     /** Commit: go to the chosen destination's own flow (GitHub wizard / folder picker / …). */
@@ -124,6 +128,7 @@
   <button type="button" class="x-link" onclick={onpreview}>Preview as reader: see the site first, without sending it</button>
 {/if}
 
+{#if destination && destination !== "github-pages"}{@render notes?.()}{/if}
 <div class="actions">
   {#if (probe || probing) && !deadEnd}
     <button class="btn btn-primary" disabled={!canPublishHere} onclick={onconfirm}>{primaryLabel}</button>
