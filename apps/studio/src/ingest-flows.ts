@@ -426,6 +426,10 @@ export function createIngestFlows(ctx: IngestContext) {
   // WHOLE import; chunking bounds crash-loss to <25 objects (roughly the per-object durability granularity
   // the old code paid O(N²) for) while cutting rewrites 25×. A manifest has no steps: importManifestObjects says why.
   const IMPORT_PERSIST_CHUNK = 25;
+  // Large files are slow, and 25 of them can be a minute of work. So a chunk also ends at the first item that is done
+  // when this time has passed since the last write. It is longer when the write itself is slow, or the writes would
+  // take more than a small part of the import (Redis writes its snapshots by the same two limits, changes and seconds).
+  const IMPORT_PERSIST_MS = 2000, IMPORT_PERSIST_REST = 50;
 
   // Object ids are library-global ULIDs (mintObjectId, object-id.ts / Archie-9ea8). A ULID is unique the
   // instant it's minted — it never reads live meta — so the old cross-flow collision risk is gone at the
@@ -464,6 +468,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // went false, and the canvas tore down + re-minted per ingested file. Since Archie-4855 steers once
     // at flush, only the steered-to object's seed is ever consumed — so the seed moves to the steer.
     let lastSeed: { id: string; url: string } | null = null;
+    let dueAt = performance.now() + IMPORT_PERSIST_MS;
     const dropSeed = () => { if (lastSeed) { URL.revokeObjectURL(lastSeed.url); lastSeed = null; } };
     const persistChunk = async (): Promise<void> => {
       if (pending.length === 0) return;
@@ -485,10 +490,17 @@ export function createIngestFlows(ctx: IngestContext) {
         if (isListed) listed.push(isListed);
         lastId = obj.id;
       },
-      flushIfFull(): Promise<void> { return pending.length >= IMPORT_PERSIST_CHUNK ? persistChunk() : Promise.resolve(); },
+      /** Ask it after each item. */
+      async flushIfDue(): Promise<void> {
+        const from = performance.now();
+        if (pending.length === 0 || (pending.length < IMPORT_PERSIST_CHUNK && from < dueAt)) return;
+        await persistChunk();
+        const to = performance.now();
+        dueAt = to + Math.max(IMPORT_PERSIST_MS, (to - from) * IMPORT_PERSIST_REST);
+      },
       /** Persist the tail, THEN steer — once. The steer is deliberately NOT inside persistChunk: at a
        *  file count that is an exact multiple of IMPORT_PERSIST_CHUNK the tail was already drained by
-       *  flushIfFull, so a steer guarded by `pending.length` would never fire at all (measured while
+       *  flushIfDue, so a steer guarded by `pending.length` would never fire at all (measured while
        *  building this: a 100-file drop steered 0 times, not 1). Awaiting persistChunk first keeps the
        *  "persist THEN setCurrentObjectId" ordering, so `current` is never ahead of the reactive meta. */
       async flush(): Promise<void> {
@@ -598,7 +610,7 @@ export function createIngestFlows(ctx: IngestContext) {
           });
           added++;
         }
-        await batch.flushIfFull();
+        await batch.flushIfDue();
       }
       await batch.flush(); // durable-before-return, same tail contract as addFiles
     } finally {
@@ -868,7 +880,7 @@ export function createIngestFlows(ctx: IngestContext) {
         console.error(`[ingest] unclassified failure adding ${name}`, e);
         t.unexplained++;
       }
-      await batch.flushIfFull();
+      await batch.flushIfDue();
     }
     await batch.flush();
     return t;
