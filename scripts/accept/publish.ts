@@ -19,7 +19,8 @@ import { publishLibrary } from "../../packages/render-core/src/publish/site.ts";
 import { MemoryFilesystem } from "../../packages/render-core/src/fs/memory.ts";
 import { TILE_MIN_EDGE } from "../../apps/studio/src/archive-probe.ts";
 import { sliceToDziAuto } from "../../apps/studio/src/dzi-slice-pool.ts";
-import { bakeDisplayMasterAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
+import { bakeDisplayMasterAsync } from "../../apps/studio/src/bake-async.ts";
+import { bakeFallbackCount } from "../../apps/studio/src/bake-fallbacks.ts";
 import {
   projectLibraryForTier, capsFor, applyTier, tierDecision, assetMime, selectorScaleOf,
   resetTierFallbacks, tierFallbackCount, tierFallbacksByReason,

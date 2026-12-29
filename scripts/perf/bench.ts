@@ -13,7 +13,8 @@ import { dziPyramid } from "@render/core";
 import { sliceToDzi } from "../../apps/studio/src/dzi-slicer.ts";
 import { bakeDisplayMaster, bakeThumbnail } from "../../apps/studio/src/bake.ts";
 import { sliceToDziPooled, poolAvailable } from "../../apps/studio/src/dzi-slice-pool.ts";
-import { bakeDisplayMasterAsync, bakeThumbnailAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
+import { bakeDisplayMasterAsync, bakeThumbnailAsync } from "../../apps/studio/src/bake-async.ts";
+import { bakeFallbackCount } from "../../apps/studio/src/bake-fallbacks.ts";
 
 const FORMAT = "image/jpeg";
 const QUALITY = 0.82;

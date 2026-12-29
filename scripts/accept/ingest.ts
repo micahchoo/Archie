@@ -24,7 +24,8 @@
 // writes are the shipped ones; the `<input webkitdirectory>` pick, `createImportRunTracker`'s
 // progress arbitration, and the Svelte re-render storm that a 1,000-object `library.json` provokes
 // are NOT exercised here.
-import { downscaleIfNeededAsync, bakeThumbnailAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
+import { downscaleIfNeededAsync, bakeThumbnailAsync } from "../../apps/studio/src/bake-async.ts";
+import { bakeFallbackCount } from "../../apps/studio/src/bake-fallbacks.ts";
 import { transcodeTiff, isTiffMime } from "../../apps/studio/src/tiff-transcode.ts";
 import { inferredMime, isImportableMedia } from "../../apps/studio/src/folder-import.ts";
 import { AnnotationSession } from "../../packages/render-core/src/session/session.ts";

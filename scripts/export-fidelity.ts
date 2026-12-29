@@ -32,7 +32,8 @@ import { appendNew } from "../packages/render-core/src/spine/log.ts";
 import { asClientId, asExhibitId, asLibraryId, asObjectId } from "../packages/render-core/src/wadm/brand.ts";
 import type { AnnotationLog } from "../packages/render-core/src/wadm/types.ts";
 import { sliceToDziAuto } from "../apps/studio/src/dzi-slice-pool.ts";
-import { bakeThumbnailAsync, bakeFallbackCount } from "../apps/studio/src/bake-async.ts";
+import { bakeThumbnailAsync } from "../apps/studio/src/bake-async.ts";
+import { bakeFallbackCount } from "../apps/studio/src/bake-fallbacks.ts";
 import { freshOpfs } from "./lib/fresh-opfs.ts";
 
 // ── worker evidence ──────────────────────────────────────────────────────────────────────────────

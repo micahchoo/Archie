@@ -5,7 +5,8 @@
 // file), and it is serial on purpose — a terminal storage-refusal `break` assumes every later write
 // is doomed, and `run.tick({index, total})` reports sequential progress. So this measures the shape
 // the caller has, and the shape it COULD have, side by side.
-import { bakeDisplayMasterAsync, bakeThumbnailAsync, downscaleIfNeededAsync, bakeFallbackCount } from "../../apps/studio/src/bake-async.ts";
+import { bakeDisplayMasterAsync, bakeThumbnailAsync, downscaleIfNeededAsync } from "../../apps/studio/src/bake-async.ts";
+import { bakeFallbackCount } from "../../apps/studio/src/bake-fallbacks.ts";
 import { bakeDisplayMaster, bakeThumbnail } from "../../apps/studio/src/bake.ts";
 import { mapLimit } from "../../packages/render-core/src/concurrency.ts";
 
