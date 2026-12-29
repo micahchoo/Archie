@@ -5,6 +5,7 @@
   // Prior art: WordPress lists its suggestions in the panel that asks "Ready to publish?", above the button
   // (PluginPrePublishPanel), and the button stays on.
   import type { Snippet } from "svelte";
+  import { elsewhereText } from "./elsewhere-items.js";
   import { HIDE_TOO, stillNamed } from "./hidden-items.js";
   import { emptyExhibitsText, emptyGalleryText, hiddenStayText, leftLinksText, lostLinksText, sectionsStayText } from "./hidden-texts.js";
   import { sameShownText, type ShownToo } from "./same-picture.js";
@@ -28,11 +29,12 @@
   const lines = $derived(toKnow ? [hiddenStayText(toKnow.hidden, among), sectionsStayText(toKnow.hidden), emptyExhibitsText(toKnow.hidden)].filter((line) => line !== null) : []);
   const lost = $derived(toKnow ? [lostLinksText(toKnow.hidden), leftLinksText(toKnow.left ?? [])].filter((l) => l !== null) : []), same = $derived(toKnow?.same ?? []), alsoShown = $derived(sameShownText(same));
   const named = $derived(toKnow?.named ?? []), SHOWN = 3;
-  const two = $derived(toKnow?.twoVersions), unseen = $derived(toKnow?.unseen ?? []), gallery = $derived(emptyGalleryText(unseen));
+  const two = $derived(toKnow?.twoVersions), unseen = $derived(toKnow?.unseen ?? []), gallery = $derived(emptyGalleryText(unseen)), away = $derived(among ? elsewhereText(toKnow?.elsewhere ?? []) : null);
 </script>
 
-{#if lines.length > 0 || lost.length > 0 || two || gallery}
+{#if lines.length > 0 || lost.length > 0 || two || gallery || away}
   <div class="know" role="status" data-to-know>
+    {#if away}<p data-elsewhere>{away}</p>{/if}
     {#if gallery}<p>{gallery}{#if unseen.length === 1}{" "}<a class="text-link" href={serializePlace({ kind: "about", slug: unseen[0]!.slug })} onclick={onleave}>Open About</a>{/if}</p>{/if}
     {#each lines as line, i}
       <p>{line}</p>

@@ -20,6 +20,7 @@
   import type { ComponentProps } from "svelte";
   import type { ArchiveProbe, QualityTier } from "./archive-probe.js";
   import { SINGLE_FILE_MAX_BYTES, type ToKnow } from "./publish-flows.svelte.js";
+  import { elsewhereText } from "./elsewhere-items.js";
   import PublishNotes from "./PublishNotes.svelte";
   import ExportPart from "./ExportPart.svelte";
   import type { ExportExhibit } from "./zip-export-opts.js";
@@ -103,6 +104,7 @@
   const workingBytes = $derived(toKnow?.hidden.items.length ? null : probe?.tiers?.archival?.zipBytes ?? null); // the probe leaves hidden items out
   const visitorsBytes = $derived(probe?.tiers?.[tier]?.zipBytes ?? null);
   const stillHasThem = $derived(toKnow && stillHasThemText(toKnow.hidden));
+  const elsewhere = $derived(toKnow?.elsewhere ?? []);
   const leftOut = $derived(toKnow && depositLeavesOutText(toKnow.hidden));
 </script>
 
@@ -119,6 +121,7 @@
       <button type="button" class="x-btn" data-export="single-file" data-available="true" onclick={onsinglefile}>
         <span class="x-title">Send it to somebody to read: one <code>.html</code> file</span>
         <span class="x-desc">They double-click it, and it opens in their browser. They need no internet, no account and no Archie, and they can't change your library. Search finds the notes of one exhibit at a time. It can be up to about {SINGLE_FILE_CAP_MB} MB.</span>
+        {#if elsewhere.length > 0}<span class="x-reason">{elsewhere.length === 1 ? "1 item does" : `${elsewhere.length} items do`} not show in it, because Archie has no file of {elsewhere.length === 1 ? "it" : "them"}.</span>{/if}
       </button>
     {/if}
     <button type="button" class="x-btn" class:unavailable={!canFolder} data-export="folder-viewer"
@@ -147,7 +150,7 @@
 
 {#if purpose !== "give" && (onsave || ondeposit)}
   <div class="rows" data-purpose="keep">
-    {#if !purpose}<h3>To keep</h3>{/if}
+    {#if !purpose}<h3>To keep</h3>{:else if elsewhere.length > 0}<p class="lede" data-elsewhere>{elsewhereText(elsewhere)}</p>{/if}
     {#if onsave}
       <button type="button" class="x-btn" data-export="save" onclick={onsave}>
         <span class="x-title">A backup of everything: save the library</span>

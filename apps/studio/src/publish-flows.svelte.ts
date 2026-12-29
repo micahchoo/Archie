@@ -39,6 +39,7 @@ import {
   type QualityTier, type TierEncoders, type TierFallbackReason, type TierRescale, type WebImageType,
 } from "./publish-tier.js";
 import type { TierFallbacks } from "./kept-full-size.js";
+import { elsewhereIn, type Elsewhere } from "./elsewhere-items.js";
 import { playsNowhere } from "./cannot-play.js";
 import { missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
 // The TWO video encoder paths (Archie-7e6f), resolved per platform: the ffmpeg sidecar on desktop
@@ -180,7 +181,7 @@ const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
 /** Before a copy for visitors: what stays here because it is hidden, what still has the name of its file, and what two people changed and nobody chose. */
-export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null; /** Links to exhibits that the copy does not have. */ left?: LeftLink[]; /** All exhibits, when each is hidden from the public gallery: the first page is then empty. */ unseen?: { slug: string; title: string }[] }
+export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null; /** Links to exhibits that the copy does not have. */ left?: LeftLink[]; /** All exhibits, when each is hidden from the public gallery: the first page is then empty. */ unseen?: { slug: string; title: string }[]; /** Items that no copy holds. */ elsewhere?: Elsewhere[] }
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -1091,7 +1092,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const { library, getLog, sectionsOf, links } = partOf(deps.buildFullLibrary(), logs, partSlugs()), shown = publicLibrary(library, getLog), names = hiddenFileNames(library.exhibits);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, sectionsOf(await getStructure(id, slug) ?? []));
-    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, unseen: s.only === null && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [] };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, unseen: s.only === null && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [], elsewhere: elsewhereIn(shown.library.exhibits) };
   }
 
   function look(): void {
