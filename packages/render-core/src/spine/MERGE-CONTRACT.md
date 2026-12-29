@@ -92,7 +92,9 @@ the same set.
 order, then each incoming record whose `rev` was not seen. Shared history appears once. A `rev`
 collision with DIFFERENT content keeps the LOCAL record and silently drops the incoming one — revs
 are unique by construction (ADR-0003) so a content-differing collision is corrupt/forged input
-(pinned; see OQ-2). Output is frozen.
+(pinned; see OQ-2). One difference is no corruption: the address of the exhibit, which changes in
+place (ADR-0031). A caller brings the incoming log to the local addresses with `readdressLog` first.
+Output is frozen.
 
 ### C8 — mergeLogs algebra: set-commutative, idempotent, associative — NOT sequence-commutative
 `mergeLogs(a, b)` and `mergeLogs(b, a)` contain the same SET of records but in different array
