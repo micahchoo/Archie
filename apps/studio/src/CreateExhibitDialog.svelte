@@ -431,6 +431,9 @@
     void focusFirst();
   }
 
+  /** In a field of one line, as a form does it. Each act looks first whether its button is on. */
+  const onEnter = (act: () => void) => (e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); act(); } };
+
   function submitEmpty() {
     if (!emptyPathValid(title)) return;
     oncreate(title.trim());
@@ -471,7 +474,7 @@
   }
 
   function submitLink() {
-    if (!linkPathValid(linkUrl)) return;
+    if (!linkPathValid(linkUrl) || linkStatus === "checking") return;
     // A trailing-slash URL is a FOLDER: the primary action becomes "find its images" (one listing
     // fetch → picker), not an immediate add — submitLinkFolder does the adding once rows are chosen.
     if (linkIsFolder) {
@@ -750,7 +753,7 @@
     {#if activePath === "empty"}
       <div class="field">
         <label class="field-head" for="createTitle">Exhibit title</label>
-        <input id="createTitle" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+        <input id="createTitle" type="text" onkeydown={onEnter(submitEmpty)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
       </div>
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
@@ -803,7 +806,7 @@
                  single title is semantically inapplicable (folderTitleFieldApplies). -->
             <div class="field">
               <label class="field-head" for="titleFolder">Exhibit title</label>
-              <input id="titleFolder" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+              <input id="titleFolder" type="text" onkeydown={onEnter(submitFolder)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
               {#if folderSummary.name}
                 <span class="f-hint">We used the {folderSummary.fromFolder ? "folder" : "file"}'s name — change it if you like.</span>
               {/if}
@@ -922,7 +925,7 @@
                pathIiifHtml), prefilled from the validated manifest's label once a check succeeds. -->
           <div class="field">
             <label class="field-head" for="titleIiif">Exhibit title</label>
-            <input id="titleIiif" type="text" bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+            <input id="titleIiif" type="text" onkeydown={onEnter(submitIiif)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
             <span class="f-hint">We used the manifest's label — change it if you like.</span>
           </div>
         {/if}
@@ -978,7 +981,7 @@
         {#if !linkIsFolder}
           <div class="field">
             <label class="field-head" for="linkLabel">Label (optional)</label>
-            <input id="linkLabel" type="text" bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
+            <input id="linkLabel" type="text" onkeydown={onEnter(submitLink)} bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
           </div>
         {/if}
         {#if linkStatus === "checking"}
@@ -994,7 +997,7 @@
     {:else}
       <div class="field">
         <label class="field-head" for="mapName">Name</label>
-        <input id="mapName" type="text" bind:value={mapLabel} placeholder={`${BASEMAP.name} map`} autocomplete="off" />
+        <input id="mapName" type="text" onkeydown={onEnter(submitMap)} bind:value={mapLabel} placeholder={`${BASEMAP.name} map`} autocomplete="off" />
       </div>
       <MapArea bind:source={mapSource} />
       <div class="actions">
