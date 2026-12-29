@@ -27,7 +27,7 @@
   import { defineReader } from "./reader-files.js";
 
   interface Props {
-    /** Build the published tree in memory — publish-flows' previewTree. */
+    /** Build the published tree — publish-flows' previewTree. */
     previewtree: () => Promise<{ fs: Filesystem }>;
     /** To the question before it, where there is one. */
     onback?: () => void;

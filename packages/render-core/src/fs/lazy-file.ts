@@ -17,7 +17,7 @@
  * path is unaffected: the zip sink materializes each entry whole regardless, and true chunk-streaming
  * only occurs OPFS-source→folder-target (the web / migration leg), never Tauri-source.
  */
-export function lazyFile(name: string, size: number, read: () => Promise<Uint8Array>, readPart: ReadPart, mtimeMs?: number): File {
+export function lazyFile(name: string, size: number, read: () => Promise<Uint8Array>, readPart: ReadPart, mtimeMs?: number, address?: string): File {
   const file = new File([], name, mtimeMs === undefined ? {} : { lastModified: mtimeMs });
   const def = (key: string, value: unknown): void => {
     Object.defineProperty(file, key, { value, configurable: true });
@@ -39,12 +39,18 @@ export function lazyFile(name: string, size: number, read: () => Promise<Uint8Ar
     );
   });
   parts.set(file, readPart);
+  if (address !== undefined) addresses.set(file, address);
   return file;
 }
 
 /** `length` bytes of a file from `from` on, without a read of the rest. */
 export type ReadPart = (from: number, length: number) => Promise<Uint8Array>;
 const parts = new WeakMap<Blob, ReadPart>();
+
+const addresses = new WeakMap<Blob, string>();
+/** Where the page can load this very file from the disk (FsFile.resolveUrl), on a backend that has such addresses. A file
+ *  that was made from this one has none. */
+export const addressOf = (file: Blob): string | undefined => addresses.get(file);
 
 /** `file` with its bytes inside it, for all that takes them out by itself: a decoder, a worker, an address. A file whose
  *  `arrayBuffer` is a method of its own has none inside, and is read into memory. Any other comes back as it is. */

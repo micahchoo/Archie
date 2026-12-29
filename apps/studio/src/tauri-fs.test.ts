@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ZipFilesystem, writeAllToHandle, type TauriWriteHandle } from "@render/core";
+import { saveCaptionFile } from "./caption-export.js";
+import { downloadHtml } from "./zip-save.js";
 import { openTauriStreamingZipSave, saveTauriFile, fetchRemoteAsBlobUrl, fetchRemoteJson, makeTauriFilesystem, tauriFsBridge } from "./tauri-fs.js";
 
 // The desktop write paths. The @tauri-apps plugins only exist inside the webview, so they're mocked at
@@ -318,6 +320,28 @@ describe("tauri streaming zip — openTauriStreamingZipSave", () => {
     h.keep = fullAfter(20);
     await expect(saveTauriFile("bag.zip", patterned(30))).rejects.toThrow("No space left on device");
     expect([...h.files]).toEqual([[h.savePath, old]]);
+  });
+
+  it.each([
+    ["the file to read", "/home/u/exports/lib.html", () => downloadHtml("<p>A long page</p>", "lib")],
+    ["captions", "/home/u/exports/talk.vtt", () => saveCaptionFile({ name: "talk.vtt", text: "WEBVTT\n\nA long text" })],
+  ])("%s: a Cancel and a full disk leave the old file", async (_, path, save) => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    try {
+      const old = patterned(10);
+      h.files.set(path, old);
+      h.savePath = null;
+      await save();
+      expect([...h.files]).toEqual([[path, old]]);
+      h.savePath = path;
+      h.keep = fullAfter(4);
+      await expect(save()).rejects.toThrow("No space left on device");
+      expect([...h.files]).toEqual([[path, old]]);
+      h.keep = (body) => body;
+      await save();
+      expect([...h.files.keys()]).toEqual([path]);
+      expect(h.files.get(path)).not.toEqual(old);
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 

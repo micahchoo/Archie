@@ -1,5 +1,6 @@
 // What `keepBlobs` adds to MemoryFilesystem, and what the default must go on doing.
 import { describe, it, expect } from "vitest";
+import { lazyFile } from "./lazy-file.js";
 import { MemoryFilesystem } from "./memory.js";
 import type { FsFile } from "./seam.js";
 
@@ -52,5 +53,16 @@ describe("MemoryFilesystem and the Blobs written to it", () => {
     await w.close();
     expect(source.reads).toBe(0);
     expect(await text(await written(fs, new Blob(["one "]), "two"))).toBe("one two");
+  });
+
+  it("with keepBlobs says where a file of the desktop is on the disk, until other bytes replace it, and reads it whole when asked", async () => {
+    const bytes = new TextEncoder().encode("film"), kept = new MemoryFilesystem({ keepBlobs: true });
+    const film = lazyFile("film.mp4", 4, async () => bytes, async () => bytes, 1, "asset://film.mp4");
+    const file = await written(kept, film);
+    expect(await file.resolveUrl?.()).toBe("asset://film.mp4");
+    expect(await (await file.getFile()).slice(1).text()).toBe("ilm");
+    expect((await file.getFile()).name).toBe("a.jpg");
+    expect((await written(new MemoryFilesystem(), film)).resolveUrl).toBeUndefined();
+    expect((await written(kept, "new")).resolveUrl).toBeUndefined();
   });
 });

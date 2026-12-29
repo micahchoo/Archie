@@ -51,13 +51,16 @@ type AssetDir = "assets" | "assets-thumb";
  *
  * A full-size file is not copied: over a tree that keeps the Files of a disk (MemoryFilesystem `keepBlobs`)
  * a video of gigabytes then opens at once. A thumbnail is copied, so that a grid on the screen stays whole
- * when those files go. No caller has the desktop's backend, whose File cannot be sliced.
+ * when those files go. A recording that is still a file of the desktop plays from its own address: a copy in memory
+ * is slow there, and a large one fails (ADR-0035). That address is not in `sink`, because nothing has to free it.
  */
 async function mintAssetBlob(fs: Filesystem, slug: string, dir: AssetDir, name: string, mime: string, sink: string[]): Promise<string | null> {
   const file = await tryResolveFile(fs, [slug, dir, name]);
   if (file === null) return null; // absent — leave the source as-is, like publishLibrary's "bytes unavailable" branch (site.ts)
   let blob: Blob;
   if (dir === "assets") {
+    const address = /^(audio|video)\//.test(mime) ? await file.resolveUrl?.() : undefined;
+    if (address !== undefined) return address.replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`); // these end an address in the text of a note
     const onDisk = await file.getFile();
     // To make a URL never fails. This read does, when the file changed, and the caller must hear of it.
     await onDisk.slice(0, 1).arrayBuffer();
@@ -135,14 +138,14 @@ export async function loadPortableExhibit(fs: Filesystem, slug: string): Promise
       // image (heavier but correct) rather than nothing. `thumb === o.thumbnail` + THUMB_SEG means
       // "embedded thumb that failed to mint" (an external thumbnail has no THUMB_SEG and keeps the
       // pass-through contract); both-absent keeps the existing leave-as-is behavior.
-      if (thumb !== undefined && thumb === o.thumbnail && thumb.includes(THUMB_SEG) && src.startsWith("blob:")) {
+      if (thumb !== undefined && thumb === o.thumbnail && thumb.includes(THUMB_SEG) && src !== o.source) {
         thumb = src;
       }
       if (src === o.source && (thumb === undefined || thumb === o.thumbnail)) return o;
       const next = { ...o, source: src, ...(thumb !== undefined ? { thumbnail: thumb } : {}) };
       // Tiles are asked for by address, and nothing answers at a zip's address. The whole photo is in hand,
       // so it shows from that. A map's tiles (`xyz`) are on the network, and stay.
-      if (src.startsWith("blob:") && next.tileSource?.kind === "dzi") delete next.tileSource;
+      if (src !== o.source && next.tileSource?.kind === "dzi") delete next.tileSource;
       return next;
     },
     note: (n) => rewriteNoteBodyMedia(fs, slug, n, blobUrls),

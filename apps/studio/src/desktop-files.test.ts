@@ -1,19 +1,23 @@
 // The acts of Studio over the files of the desktop. Such a file holds nothing by itself (fs/lazy-file.ts), so what a browser
 // reads without the methods of that file gets an empty one, and no error in a test over another store shows it.
 // Real here: the store on a disk, the acts, and the drawing down to `createImageBitmap`.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveObjectURL } from "node:buffer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, ZipFilesystem, asClientId, collectFiles, loadLibrary, openArchieLibrary, publishLibrary, workingToLibrary, type Filesystem } from "@render/core";
+import { MemoryFilesystem, TauriFilesystem, WORKING_IRI_BASE as BASE, ZipFilesystem, asClientId, collectFiles, loadLibrary, loadPortableExhibit, openArchieLibrary, publishLibrary, workingToLibrary, type Filesystem } from "@render/core";
 
-const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem, chosen: null as string | null, asked: null as unknown }));
+const h = vi.hoisted(() => ({ root: "", out: null as null | MemoryFilesystem, chosen: null as string | null, asked: null as unknown, reads: [] as string[] }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: async (options: unknown) => { h.asked = options; return h.chosen; } }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: async (path: string, bytes: Uint8Array) => writeFileSync(path, bytes) }));
+vi.mock("@tauri-apps/plugin-fs", () => ({
+  writeFile: async (path: string, bytes: Uint8Array, { append = false } = {}) => writeFileSync(path, bytes, { flag: append ? "a" : "w" }),
+  stat: async (path: string) => statSync(path),
+  rename: async (from: string, to: string) => renameSync(from, to),
+}));
 vi.mock("./tauri-fs.js", async (original) => {
   const { diskBridge } = await import("./fake-tauri-disk.js");
-  return { ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => true, defaultLibraryRoot: async () => h.root, makeTauriFilesystem: async (root: string) => new TauriFilesystem(diskBridge(), root) };
+  return { ...(await original<typeof import("./tauri-fs.js")>()), isTauri: () => true, defaultLibraryRoot: async () => h.root, makeTauriFilesystem: async (root: string) => new TauriFilesystem(diskBridge(h.reads), root) };
 });
 vi.mock("./folder-backend.js", async (original) => ({ ...(await original<typeof import("./folder-backend.js")>()), pickFolderBinding: async () => ({ fs: (h.out = new MemoryFilesystem()), name: "site" }) }));
 
@@ -249,4 +253,24 @@ it("opens an .archie.zip that lies in a folder", async () => {
   const { diskBridge } = await import("./fake-tauri-disk.js");
   const file = await (await (await new TauriFilesystem(diskBridge(), theirFolder).root()).getFile("x.archie.zip")).getFile();
   expect((await loadLibrary(await openArchieLibrary(file))).library.exhibits.map((e) => e.slug)).toEqual(["a", "b"]);
+});
+
+it("a preview plays a film from the disk and reads none of it, and a site has no trace of that address", async () => {
+  const meta = META(), film = `/assets/it's (new).mp4`;
+  meta.exhibits[0]!.objects.push({ id: "film", label: "Film", source: film, mediaType: "video", duration: 5 } as never);
+  await saveAssetFile("a", "it's (new).mp4", new Blob(["the film"]));
+  const flows = createPublishFlows(publishDeps(() => workingToLibrary(meta)));
+  h.reads.length = 0;
+  const { fs } = await flows.previewTree(), { exhibit, revoke } = await loadPortableExhibit(fs, "a");
+  const sourceOf = (label: string) => exhibit.objects.find((o) => o.label === label)!.source;
+  expect(sourceOf("Film")).toBe(`asset://localhost/${encodeURIComponent(join(h.root, "exhibits/a/assets/"))}it%27s%20%28new%29.mp4`);
+  expect(await (resolveObjectURL(sourceOf("scan")) as Blob).text()).toBe("4000x3000 scan");
+  expect(h.reads.filter((path) => path.endsWith(".mp4"))).toEqual([]);
+  revoke();
+  await flows.localPublishFolder();
+  for (const tree of [fs, h.out!]) {
+    const files = await collectFiles(await tree.root());
+    expect(Object.entries(files).filter(([path, f]) => !path.startsWith("_viewer") && /asset:\/\/|asset\.localhost|blob:/.test("text" in f ? f.text : Buffer.from(f.bytes).toString())).map(([path]) => path)).toEqual([]);
+    expect(Object.keys(files).filter((path) => path.endsWith(".mp4"))).toHaveLength(1);
+  }
 });
