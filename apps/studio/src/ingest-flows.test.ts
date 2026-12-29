@@ -473,6 +473,39 @@ describe("newExhibitsFromCollection — cancellation (PLAN §6)", () => {
   });
 });
 
+describe("an import of exhibits that a closing page stops", () => {
+  // This file runs without a browser's storage. Its entries are its own keys, as in a browser.
+  beforeEach(() => { vi.stubGlobal("localStorage", Object.create({
+    getItem(key: string) { return (this as Record<string, string>)[key] ?? null; },
+    setItem(key: string, value: string) { (this as Record<string, string>)[key] = value; },
+    removeItem(key: string) { delete (this as Record<string, string>)[key]; },
+  })); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+  /** The addresses in the import's own record (stopped-imports.ts), at each moment that an exhibit has just been stored. */
+  function recordedAtEachStore(ctx: ReturnType<typeof makeCtx>["ctx"]): string[][] {
+    const recorded: string[][] = [], create = ctx.newExhibitInLibrary;
+    ctx.newExhibitInLibrary = async (...args) => {
+      const slug = await create(...args);
+      const key = Object.keys(localStorage).find((k) => k.startsWith("archie.import."))!;
+      recorded.push(JSON.parse(localStorage.getItem(key)!).slugs);
+      return slug;
+    };
+    return recorded;
+  }
+  it("has each exhibit in its record as soon as it is stored, or the next page would count one too few and Undo leave it", async () => {
+    const { ctx } = makeCtx(), recorded = recordedAtEachStore(ctx);
+    stubManifestPool({ "https://x/m1": { label: "M1", delay: 1 }, "https://x/m2": { label: "M2", delay: 1 } });
+    await createIngestFlows(ctx).newExhibitsFromCollection([ref("https://x/m1", ["Root"]), ref("https://x/m2", ["Root"])], {});
+    expect(recorded).toEqual([["m1"], ["m1", "m2"]]);
+  });
+  it("also from a folder of folders", async () => {
+    const { ctx } = makeCtx(), recorded = recordedAtEachStore(ctx);
+    const of = (path: string) => Object.defineProperty(new File([new Uint8Array(4)], path.split("/").at(-1)!, { type: "image/jpeg" }), "webkitRelativePath", { value: path });
+    await createIngestFlows(ctx).newExhibitsFromFolder([of("top/box-1/a.jpg"), of("top/box-2/b.jpg")]);
+    expect(recorded).toEqual([["box-1"], ["box-1", "box-2"]]);
+  });
+});
+
 describe("newExhibitsFromCollection — commit failure is fatal but non-throwing (Archie-656a review)", () => {
   it("stops the batch, keeps the committed prefix, records the poisoned slot, and never retries it", async () => {
     const { ctx, exhibits } = makeCtx();

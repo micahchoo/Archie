@@ -312,8 +312,9 @@ export interface IngestContext {
    *  collection batch uses this instead of `newExhibit`: opening each of N imported exhibits would thrash the
    *  session/thumb machinery AND unmount the create dialog that hosts the import's progress/summary (it only
    *  renders at the Library view). `newExhibit` = this + openExhibit. The exhibit is created whole, in one save:
-   *  when that save fails, nothing of it stays, and this throws. */
-  newExhibitInLibrary: (title: string, content: Partial<ExhibitMeta>) => Promise<string>;
+   *  when that save fails, nothing of it stays, and this throws.
+   *  `before` hears the address just before the exhibit is stored under it. */
+  newExhibitInLibrary: (title: string, content: Partial<ExhibitMeta>, before?: (slug: string) => void) => Promise<string>;
   openExhibit: (slug: string) => Promise<unknown>;
   /** rev++ / dirty / scheduleSave — fired after a bulk note import. */
   bump: () => void;
@@ -994,9 +995,8 @@ export function createIngestFlows(ctx: IngestContext) {
         onProgress?.(gi, groups.length);
         if (!sameLibrary()) break;
         if (stopped()) { cancelled = true; break; }
-        const slug = await ctx.newExhibitInLibrary(g.name, {});
+        const slug = await ctx.newExhibitInLibrary(g.name, {}, (next) => left.now({ ...all, slugs: [...createdSlugs, next], total: groups.length }));
         createdSlugs.push(slug);
-        left.now({ ...all, total: groups.length });
         const t = await addAll(g.files, slug, () => {}, stopped);
         sum.added += t.added;
         sum.unexplained += t.unexplained;
@@ -1243,8 +1243,7 @@ export function createIngestFlows(ctx: IngestContext) {
               // The trail of the collection wins over the manifest's own summary (PLAN §6).
               createdSlugs.push(await ctx.newExhibitInLibrary(plan.title, {
                 ...detailsOf(plan), summary: "From: " + ref.trail.join(" › "), objects: plan.objects.map((o) => ({ id: mintObjectId(), ...o })),
-              }));
-              left.now({ slugs: createdSlugs, total });
+              }, (next) => left.now({ slugs: [...createdSlugs, next], total })));
               if (plan.leftOut) incomplete.push({ title: plan.title, leftOut: plan.leftOut });
             } catch (e) {
               // A STORAGE-side failure, not a manifest-side one. The exhibit was not created, so there is nothing
