@@ -2909,7 +2909,7 @@
     oncreate={() => {}}
     takelibrary={takeLibrary}
     oncreatefromfolder={addFiles}
-    oncreatefrommanifest={(url, _title, plan) => addMedia((flows) => flows.addManifestToExhibit(url, plan), "Couldn't finish adding from that IIIF link — the import stopped part-way. Anything already added is in the grid; try again.")}
+    oncreatefrommanifest={(url, _title, plan) => addMedia((flows) => flows.addManifestToExhibit(url, plan), "Couldn't add from that IIIF link. Nothing was added; try again.")}
     onaddmap={(m) => addMedia((flows) => flows.addMapObject(m), "Couldn't add that map — nothing was added. Try again.")}
     onaddlink={(source, label) => addMedia((flows) => flows.addObject(source, label), "Couldn't add that link — nothing was added. Check the address, and try again.")}
     onaddlinks={(links) => addMedia((flows) => flows.addUrlObjects(links), "Couldn't finish adding those linked images — the import stopped part-way. Anything already added is in the grid; try the rest again.")}

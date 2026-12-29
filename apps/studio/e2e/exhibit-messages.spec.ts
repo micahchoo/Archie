@@ -156,6 +156,41 @@ test("a collection that the device has no room for does not say that it was impo
   await expect(page.getByRole("button", { name: /^Book / })).toHaveCount(0);
 });
 
+test("a manifest that the device has no room for says what is stored, and Try again stores all of its pages", async ({ page }) => {
+  const told: string[] = [], pages = 60;
+  page.on("dialog", (d) => { told.push(d.message()); void d.accept(); });
+  await page.route(`${HOST}/**`, (route) => route.request().url().endsWith(".json")
+    ? route.fulfill({ json: {
+      "@context": "https://iiif.io/api/presentation/3/context.json", id: `${HOST}/register.json`, type: "Manifest", label: { none: ["Register"] },
+      items: Array.from({ length: pages }, (_, i) => ({ type: "Canvas", label: { none: [`f. ${i}`] }, width: 800, height: 600, items: [{ type: "AnnotationPage", items: [
+        { type: "Annotation", motivation: "painting", body: { type: "Image", id: `${HOST}/${i}.jpg` } }] }] })),
+    } })
+    : route.fulfill({ status: 404, body: "not found" }));
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await page.getByText("From a IIIF link", { exact: true }).click();
+  await page.getByLabel("IIIF link").fill(`${HOST}/register.json`);
+  await expect(page.getByText("Register", { exact: true })).toBeVisible();
+  // The exhibit still fits. Its pages do not, until there is room again.
+  await page.evaluate(() => {
+    const open = FileSystemFileHandle.prototype.createWritable;
+    let writes = 0;
+    Object.assign(window, { full: true });
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      if (this.name === "library.json" && (window as any).full && writes++ > 0) throw new DOMException("no space left", "QuotaExceededError");
+      return open.apply(this, args);
+    };
+  });
+  await dialog(page).getByRole("button", { name: "Create exhibit", exact: true }).click();
+  await expect.poll(() => told).toEqual([expect.stringMatching(/^“Register” is stored, but its 60 items are not\. .*no space left/)]);
+  await expect(page.locator("[data-plate-id]")).toHaveCount(pages);
+
+  await page.evaluate(() => Object.assign(window, { full: false }));
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("[data-plate-id]")).toHaveCount(pages);
+});
+
 test("a collection of which nothing came in says so, and leads back to the list", async ({ page }) => {
   await chooseCollection(page, true);
   await dialog(page).getByRole("button", { name: "Create 2 exhibits" }).click();
