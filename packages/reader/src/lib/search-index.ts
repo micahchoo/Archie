@@ -9,6 +9,7 @@
 // snippets) so there's one source of truth, not a viewer-local reinvention.
 
 import {
+  bestFirst,
   commentOfAnnotation,
   foldForSearch,
   searchIn,
@@ -25,13 +26,15 @@ export type SearchDoc = {
   tags: string[];
   /** Body and tags, folded. */
   find: string;
+  /** The names of its item and its exhibit, folded (Search.findsAt). */
+  place: string;
 };
 
-/** One searchable document for each annotation, in their order. */
-export function buildSearchIndex(annotations: W3CAnnotation[]): SearchDoc[] {
+/** One searchable document for each annotation, in their order. `placeOf`: the names of what the note is in. */
+export function buildSearchIndex(annotations: W3CAnnotation[], placeOf: (id: string) => string = () => ""): SearchDoc[] {
   return annotations.map((a) => {
     const body = stripMarkdown(commentOfAnnotation(a)), tags = tagsOfAnnotation(a);
-    return { id: a.id, body, tags, find: foldForSearch([body, ...tags.map((t) => `#${t}`)].join(" ")) };
+    return { id: a.id, body, tags, find: foldForSearch([body, ...tags.map((t) => `#${t}`)].join(" ")), place: foldForSearch(placeOf(a.id)) };
   });
 }
 
@@ -110,16 +113,16 @@ export function locateNotes(
 }
 
 /** The search for all notes of the exhibit, whichever tags are on. */
-export const searchNotes = (index: readonly SearchDoc[], query: string) => searchIn(index.map((d) => d.find), query);
+export const searchNotes = (index: readonly SearchDoc[], query: string) => searchIn(index.map((d) => d.find), query, index.map((d) => d.place));
 
 /** PURE finder (Q-4): tags OR each other (union of any note carrying ≥1 active tag); a text query
  *  ANDs that union (narrows it to notes also matching the prose/tag search). Notes with the words as they were
- *  typed come first, and else the order of the exhibit stays. No active tags + no
+ *  typed come first, last those that have only some of them, and their item or exhibit the others, and else the order of the exhibit stays. No active tags + no
  *  query ⇒ everything (the open-overlay browse state). Extracted out of the overlay component so the
  *  filter semantics are unit-tested in isolation, never re-derived from the rendered DOM. */
 export function filterResults(index: readonly SearchDoc[], query: string, activeTags: string[], search = searchNotes(index, query)): SearchDoc[] {
   // Case-insensitive: tags are authored free-form.
   const tagSet = new Set(activeTags.map((t) => t.toLowerCase()));
-  const found = index.filter((d) => (tagSet.size === 0 || d.tags.some((t) => tagSet.has(t.toLowerCase()))) && search.finds(d.find));
-  return [...found.filter((d) => search.findsPhrase(d.find)), ...found.filter((d) => !search.findsPhrase(d.find))];
+  const tagged = index.filter((d) => tagSet.size === 0 || d.tags.some((t) => tagSet.has(t.toLowerCase())));
+  return bestFirst(tagged, (d) => search.finds(d.find) && search.findsPhrase(d.find), (d) => search.finds(d.find), (d) => search.findsAt(d.find, d.place));
 }

@@ -156,3 +156,12 @@ describe("locateNotes (V106 — where a hit lives)", () => {
     expect(at.get("dup")?.objectLabel).toBe("f1r — Herbal");
   });
 });
+
+it("finds a note by its own words with those of its item and its exhibit, after the notes that have all of them", () => {
+  const note = (id: string, value: string) => ({ id, type: "Annotation", body: { type: "TextualBody", value }, target: "x" }) as unknown as W3CAnnotation;
+  const index = buildSearchIndex([note("n1", "The harbour"), note("n2", "Harbour, as on scan0007"), note("n3", "An oven")], () => "scan0007 Box 050");
+  const ids = (query: string) => filterResults(index, query, []).map((d) => d.id);
+  expect(ids("scan0007 harbour")).toEqual(["n2", "n1"]);
+  expect(ids("Box 050 harbour")).toEqual(["n1", "n2"]);
+  expect(ids("Box 050 scan0007")).toEqual([]);
+});

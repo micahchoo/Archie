@@ -83,3 +83,25 @@ describe("searchIn, when nothing in the list has what was typed", () => {
     expect(found("")).toEqual({ close: false, at: [0, 1, 2, 3] });
   });
 });
+
+describe("words of a thing and of the place that it is in, typed together", () => {
+  const place = foldForSearch("Letters to the baker, Box 050"), text = foldForSearch("scan0007, the oven");
+  const at = (query: string) => searchFor(query).findsAt(text, place);
+  it("are found when each is in one of the two", () => {
+    expect([at("Box 050 scan0007"), at("scan0007 bäker"), at("box 50 oven 8")]).toEqual([true, true, false]);
+    expect([at("Box 050 scan0008"), at("Box 051 scan0007"), at("scan0007")]).toEqual([false, false, true]);
+  });
+  it("say nothing of the thing when the place has them all, or each thing in a box would be found by the box", () => {
+    expect([at("Box 050"), at("letters to the baker")]).toEqual([false, false]); // "the" is in the text too
+    expect(searchFor("the").findsAt(text, place)).toBe(true); // it is in the text itself
+  });
+  it("a phrase must be in one of them as it stands", () => {
+    expect([at('"Box 050" oven'), at('"050 scan0007"')]).toEqual([true, false]);
+  });
+  it("one that is there is found before a slip is forgiven, and a slip is forgiven in both", () => {
+    const list = (query: string) => { const s = searchIn([place, text, foldForSearch("Bakery scan0007")], query, ["", place, ""]); return [s.close, s.findsAt(text, place)]; };
+    expect(list("baker oven")).toEqual([false, true]);
+    expect(list("lettres scan0007")).toEqual([true, true]);
+    expect(list("lettres baker")).toEqual([true, false]); // the place itself
+  });
+});

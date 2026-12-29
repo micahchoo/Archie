@@ -16,13 +16,13 @@ export function searchWithDates(query: string): Search {
   const search = searchFor(query), iso = isoDates(query);
   if (iso === query) return search;
   const dated = searchFor(iso);
-  return { ...search, finds: (text) => search.finds(text) || dated.finds(text) };
+  return { ...search, finds: (text) => search.finds(text) || dated.finds(text), findsAt: (text, place) => search.findsAt(text, place) || dated.findsAt(text, place) };
 }
 
 /** searchIn, with dates. */
-export function searchItems(texts: readonly string[], query: string): Search {
+export function searchItems(texts: readonly string[], query: string, places: readonly string[] = []): Search {
   const dated = searchWithDates(query);
-  return texts.some(dated.finds) ? dated : searchIn(texts, query);
+  return texts.some((text, i) => dated.findsAt(text, places[i] ?? "")) ? dated : searchIn(texts, query, places);
 }
 
 export function foundLine(o: Item, query: string, search: Search): string {

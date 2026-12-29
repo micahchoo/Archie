@@ -7,7 +7,7 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { dctermsLabel, foldForSearch, searchFor, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { bestFirst, dctermsLabel, foldForSearch, searchFor, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
 import { exhibitNames } from "./exhibit-names.js";
 import { searchItems, wordsToFind } from "./found-line.js";
 import { dateOf, isoDates } from "./item-date.js";
@@ -28,6 +28,8 @@ export interface GalleryImage {
   titleKey: string;
   /** All words of the item (itemWords), folded, so that a key in the search field folds nothing. */
   searchKey: string;
+  /** The title of its exhibit, folded (Search.findsAt). */
+  placeKey: string;
   summary?: string;
   /** Visitors do not see it. */
   hidden?: boolean;
@@ -63,7 +65,7 @@ function mapTiles(o: ObjectMeta): { tileSource?: XyzTileSource } {
 export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): GalleryImage[] {
   const out: GalleryImage[] = [], nameOf = exhibitNames(exhibits);
   for (const e of exhibits) {
-    const exhibitTitle = nameOf(e);
+    const exhibitTitle = nameOf(e), placeKey = foldForSearch(e.title);
     for (const o of e.objects) {
       out.push({
         objectId: o.id,
@@ -72,6 +74,7 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
         title: o.label,
         titleKey: foldForSearch(o.label),
         searchKey: wordsToFind(o),
+        placeKey,
         ...(o.summary ? { summary: o.summary } : {}),
         ...(o.hidden ? { hidden: true } : {}),
         ...(o.metadata?.length ? { metadata: o.metadata } : {}),
@@ -105,8 +108,8 @@ export function coverOf(exhibit: ExhibitMeta): Cover | null {
 const ownWords = (e: ExhibitMeta): string => foldForSearch([e.title, e.summary ?? "", ...(e.metadata ?? []).map((m) => m.value)].join("\n"));
 
 /** The search for all that the library page shows: it forgives a typing mistake only when no exhibit, item or note has it. */
-export const searchLibrary = (exhibits: ReadonlyArray<ExhibitMeta>, images: ReadonlyArray<GalleryImage>, query: string, notes: ReadonlyArray<{ find: string }> = []): Search =>
-  searchItems(query.trim() ? [...exhibits.map(ownWords), ...images.map((im) => im.searchKey), ...notes.map((n) => n.find)] : [], query);
+export const searchLibrary = (exhibits: ReadonlyArray<ExhibitMeta>, images: ReadonlyArray<GalleryImage>, query: string, notes: ReadonlyArray<{ find: string; place: string }> = []): Search =>
+  (query.trim() ? searchItems([...exhibits.map(ownWords), ...images.map((im) => im.searchKey), ...notes.map((n) => n.find)], query, [...exhibits.map(() => ""), ...images.map((im) => im.placeKey), ...notes.map((n) => n.place)]) : searchItems([], query));
 
 /** The exhibits that a search finds, each group in the order it came in: first by their own words, then by their
  *  items. `mediaHits` has the number of those for each slug (countByExhibit). An empty or
@@ -141,11 +144,12 @@ export function whyItemFound(im: GalleryImage, query: string, search = searchFor
   if (!query.trim() || search.finds(im.titleKey)) return null;
   const details = [{ name: "Description", value: im.summary ?? "" }, ...(im.metadata ?? []).map((m) => ({ name: m.label ?? dctermsLabel(m.property ?? "") ?? "Details", value: m.value }))];
   // The words can be in different places, and one of them is enough to show. Not one that the title has already.
-  const single = query.split(/\s+/).filter(Boolean).map((w) => searchFor(w)).filter((s) => !s.finds(im.titleKey));
+  const isAllItsOwn = search.finds(im.searchKey); // else the tile shows the other words too: it has the name of its exhibit
+  const single = query.split(/\s+/).filter(Boolean).map((w) => searchFor(w)).filter((s) => !s.finds(im.titleKey) && (isAllItsOwn || !s.finds(im.placeKey)));
   const has = (s: Search) => details.find((d) => d.value && s.finds(foldForSearch(d.value)));
   const day = isoDates(dateOf(im)), date = day && search.finds(foldForSearch(day)) ? details.find((d) => d.value.trim() === dateOf(im)) : undefined;
   const hit = has(search) ?? date ?? single.map(has).find(Boolean);
-  if (!hit && search.finds(foldForSearch(im.exhibitTitle))) return null; // the tile has the name of its exhibit already
+  if (!hit && (!isAllItsOwn || search.finds(foldForSearch(im.exhibitTitle)))) return null; // the tile has the name of its exhibit already
   return hit ? `${hit.name}: ${excerpt(hit.value, query, 16)}` : "found in its details"; // two lines of about 28 letters each
 }
 
@@ -163,12 +167,14 @@ export function countByExhibit(images: ReadonlyArray<GalleryImage>): Map<string,
   return n;
 }
 
-/** The items that a search finds: first those with all of it in the title, then the others, each group in the order it
- *  came in. An empty query returns the input array itself, so nothing is drawn again. */
+/** Those of `images` whose title says why they were found, for the number on the card of their exhibit. */
+export const itemsNamed = (images: readonly GalleryImage[], search: Search): GalleryImage[] => images.filter((im) => search.findsAt(im.titleKey, im.placeKey));
+
+/** The items that a search finds: first those with all of it in the title, then those with all of it in their words, then
+ *  those that have a part of it, and the title of their exhibit the rest. Each group is in the order it came in. An empty query returns the input array itself, so nothing is drawn again. */
 export function filterImages(images: ReadonlyArray<GalleryImage>, query: string, search = searchFor(query)): ReadonlyArray<GalleryImage> {
   if (!query.trim()) return images;
-  const found = images.filter((im) => search.finds(im.searchKey));
-  return [...found.filter((im) => search.finds(im.titleKey)), ...found.filter((im) => !search.finds(im.titleKey))];
+  return bestFirst(images, (im) => search.finds(im.titleKey), (im) => search.finds(im.searchKey), (im) => search.findsAt(im.searchKey, im.placeKey));
 }
 
 const SEARCH_DEBOUNCE_MS = 130;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AnnotationSession, asClientId, canvasIdFor } from "@render/core";
-import { flattenLibraryImages, searchLibrary } from "./gallery-data.js";
+import { countByExhibit, filterExhibits, filterImages, flattenLibraryImages, itemsNamed, searchLibrary, whyFound, whyItemFound } from "./gallery-data.js";
 import { findNotes, notesOfLibrary } from "./library-notes.js";
 import { BASE } from "./seed-data.js";
 import type { ExhibitMeta } from "./store.js";
@@ -48,5 +48,36 @@ describe("the notes of the whole library in a search", () => {
     const titled: ExhibitMeta[] = [...exhibits, { id: "ex-3", slug: "x", title: "Harbuor", objects: [] }];
     const notes = notesOfLibrary(titled, library());
     expect(findNotes(notes, "harbuor", searchLibrary(titled, images, "harbuor", notes))).toEqual([]);
+  });
+});
+
+describe("words of an exhibit, of an item and of a note, typed together", () => {
+  const boxes: ExhibitMeta[] = ["049", "050"].map((n) => ({ id: `ex-${n}`, slug: `box-${n}`, title: `Box ${n}`, objects: [
+    { id: `${n}-7`, source: "/a", label: "scan0007", summary: "The oven" }, { id: `${n}-8`, source: "/b", label: "scan0008", metadata: [{ property: "dcterms:date", value: "14.4.1961" }] },
+    { id: `${n}-9`, source: "/c", label: `Box ${n}, lid` },
+  ] }));
+  const session = new AnnotationSession(asClientId("ada"));
+  session.createNote({ target: canvasIdFor(BASE, "box-050", "050-7"), body: body("A stamp of the harbour") });
+  const images = flattenLibraryImages(boxes), notes = notesOfLibrary(boxes, { "ex-050": session.entries });
+  const all = (q: string) => {
+    const search = searchLibrary(boxes, images, q, notes), items = filterImages(images, q, search), hits = countByExhibit(itemsNamed(items, search));
+    return { exhibits: filterExhibits(boxes, q, hits, search).map((e) => [e.slug, whyFound(e, q, hits, search)]), items: items.map((im) => [im.objectId, whyItemFound(im, q, search)]), notes: findNotes(notes, q, search).length };
+  };
+  it("find the one item, and its exhibit", () => {
+    expect(all("Box 050 scan0007")).toEqual({ exhibits: [["box-050", "1 item found"]], items: [["050-7", null]], notes: 0 });
+    expect(all("oven box 050").items).toEqual([["050-7", "Description: The oven"]]);
+    expect(all("box 050 april 1961").items).toEqual([["050-8", "Date: 14.4.1961"]]);
+    expect(all("Box 051 scan0007")).toEqual({ exhibits: [], items: [], notes: 0 });
+  });
+  it("find the note", () => {
+    expect(all("scan0007 stamp")).toEqual({ exhibits: [], items: [], notes: 1 });
+    expect(all("box 050 harbour oven").notes).toBe(1);
+  });
+  it("the name of the exhibit alone finds that, and not all that is in it", () => {
+    expect(all("Box 050")).toEqual({ exhibits: [["box-050", null]], items: [["050-9", null]], notes: 0 });
+  });
+  it("an item that has all the words itself comes first", () => {
+    const shelf = [{ ...boxes[1]!, objects: [boxes[1]!.objects[0]!, { id: "own", source: "/d", label: "Lid", summary: "Box 050, scan0007" }] }], images = flattenLibraryImages(shelf), q = "box 050 scan0007";
+    expect(filterImages(images, q, searchLibrary(shelf, images, q)).map((im) => im.objectId)).toEqual(["own", "050-7"]);
   });
 });

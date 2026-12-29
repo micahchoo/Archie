@@ -29,6 +29,11 @@ note is on no page, and is not in the file.
   the library does not have the words: a credit, for one, is not searched.
 - **A site of an older Archie says what cannot be searched there**, also when a title matches. Without the file that is all
   but titles. A file without `exhibits` has no narratives and readings.
+- **A thing is found by its place too.** "Box 050 scan0007" is the item scan0007 in the exhibit Box 050. Each word can be in
+  the item or in the title of its exhibit; for a note, also in its item. When the place has all the words, only the place is
+  found: "Box 050" gives the exhibit, and not its 98 scans. What has all the words itself comes first. The file does not
+  grow, because the titles are in `exhibits.json`. ArchivesSpace gives each box one text with its
+  collection, its series and its number (`long_display_string` in `backend/app/model/top_container.rb`).
 - **Save-Data does not stop it.** The visitor asked for it by typing.
 - **It is on the list of Archie's own files** ([ADR-0029](0029-archie-deletes-only-its-own-files.md)). A site of an older
   Archie gets it at the next publish. Where the person has a `search.json` of their own, that one stays, and Archie says so.

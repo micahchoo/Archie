@@ -17,12 +17,14 @@
 
   const reader = useReader();
 
-  let { data, objects = [], sections = null, readings = [], initialTag = null, onselect, onclose }: {
+  let { data, exhibitTitle = "", objects = [], sections = null, readings = [], initialTag = null, onselect, onclose }: {
     /** The published exhibit's note tree — base notes + per-reading overlays, flattened into the index. */
     data: {
       annotationsByObject: Record<string, W3CAnnotation[]>;
       readingAnnotationsByObject: Record<string, Record<string, W3CAnnotation[]>>;
     };
+    /** For a search that names the exhibit too. */
+    exhibitTitle?: string;
     /** The exhibit's objects, for NAMING a hit's place (V106). The note maps above are keyed by object
      *  id, so which object is already known here — what is missing without this is what it is CALLED.
      *  Optional and defaulting to `[]`: absent, every result simply renders with no locus line, which
@@ -46,7 +48,10 @@
   // svelte-ignore state_referenced_locally -- ONCE-per-open is the design (comment above): the note
   // tree is stable for a loaded exhibit, and the overlay remounts per open.
   const flat = flattenNotes(data);
-  const index = buildSearchIndex(flat);
+  // svelte-ignore state_referenced_locally -- as above
+  const itemOf = locateNotes(data, objects);
+  // svelte-ignore state_referenced_locally -- as above
+  const index = buildSearchIndex(flat, (id) => `${itemOf.get(id)?.objectLabel ?? ""}\n${exhibitTitle}`);
 
   // The full tag vocabulary across the exhibit — the facet chips the finder offers (sorted, de-duped).
   const allTags = $derived.by(() => {

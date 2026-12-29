@@ -28,7 +28,7 @@
   import GalleryThumb from "./GalleryThumb.svelte";
   import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsNamed, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
   import { exhibitNames } from "./exhibit-names.js";
   import type { LibraryNote } from "./library-notes.js";
   import { openLibraryId } from "./open-library.js";
@@ -386,7 +386,7 @@
   const foundImages = $derived(allFoundFor === filterQuery ? itemsFound : itemsFound.slice(0, FIRST_FOUND));
   // An exhibit is also found by the titles of its items. Not by their details: one creator can be in all exhibits, and
   // all of these would stand before the items.
-  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? shownImages.filter((im) => found.finds(im.titleKey)) : []));
+  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? itemsNamed(shownImages, found) : []));
   const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits, found)));
   // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (the now-moot lens
   // becomes the way to each group of results) and the body (renders both result groups) into "search results" mode, regardless of the persisted
