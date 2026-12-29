@@ -9,6 +9,7 @@ import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { saveLibraryMeta, type ExhibitMeta, type LibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
+import { examplesOf } from "./stub-examples.js";
 
 const LIBRARY = "archie-demo-project/library.json";
 const exhibit = (slug: string, seedVersion: number | null, objectId: string) =>
@@ -21,7 +22,7 @@ let opfs: ReturnType<typeof stubOpfs>;
 let shown: LibraryMeta | undefined;
 const moved = vi.fn();
 const boot = () => bootLibrary({
-  defaults: [EXAMPLE],
+  examples: examplesOf(EXAMPLE),
   install: (meta) => { shown = meta; },
   persist: async () => { await saveLibraryMeta(shown ?? { exhibits: [EXAMPLE] }); },
   moved,
@@ -213,4 +214,22 @@ it.each([
     setWriterGate(() => false);
     expect(await boot()).toBeNull();
   } finally { vi.doUnmock(part); }
+});
+
+it("asks for the examples themselves only when it stores them, and starts with the old ones when they do not load", async () => {
+  const load = vi.fn(async (): Promise<ExhibitMeta[]> => [EXAMPLE]), start = () => bootLibrary({
+    examples: { ...examplesOf(EXAMPLE), load }, install: (meta) => { shown = meta; }, persist: async () => { await saveLibraryMeta(shown!); },
+  });
+  expect(await start()).toBeNull(); // the first start
+  expect(shown!.exhibits).toEqual([EXAMPLE]);
+  expect(await start()).toBeNull();
+  expect(load).toHaveBeenCalledTimes(1);
+
+  await saveLibraryMeta({ exhibits: [exhibit("example", 1, "ex-example.o1"), exhibit("mine", null, "ex-mine.o1")] });
+  load.mockRejectedValueOnce(new Error("offline"));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await start()).toBeNull();
+  expect(shown!.exhibits.map((e) => [e.slug, e.seedVersion])).toEqual([["example", 1], ["mine", undefined]]);
+  expect(await start()).toBeNull();
+  expect(shown!.exhibits.map((e) => [e.slug, e.seedVersion])).toEqual([["example", 2], ["mine", undefined]]);
 });

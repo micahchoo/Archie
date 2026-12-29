@@ -17,9 +17,11 @@ import { MEDIA_DIRS, type MediaDir } from "./asset-store.js";
 import {
   ASSET_PREFIX, THUMB_PREFIX, mapLimit,
   ID_SCHEME_MARKER_FILE,
+  WORKING_IRI_BASE,
   assertNoLibraryYet,
+  holdsLibrary,
   isNotFound,
-  migrateLibraryObjectIds,
+  openLibraryDir,
   type Filesystem,
   type FsDirectory,
   type MigrateIdsResult,
@@ -40,6 +42,8 @@ import { assertMayPersist } from "./save-queue.svelte.js";
 import { noEditDir, residentRootFs, residentProjectDir, residentStoreRoot, residentProjectAtRoot, residentExternallyChanged, restampResident } from "./resident-store.js";
 
 const SAMPLE_SLUG = "sample";
+/** CURRENT_ID_SCHEME of the engine, whose module stays out of the first load. object-id-migration.test.ts compares them. */
+export const PRESENT_IDS = 2;
 
 /** The stable identity of Studio's single OPFS working library — the fixed path all tabs of this origin
  *  share. Used as the cross-tab single-writer lock name (ISSUES.md Issue 22 / docs/state/TABS.md). */
@@ -48,11 +52,11 @@ export { assertLibraryStays } from "./resident-store.js";
 
 /**
  * ADR-0026 object-id migration at the resident-store boundary (Archie-8439 — trigger 1 studio-open,
- * `migrateLibraryDir` is trigger 2, archive adoption). Runs the render-core engine over the OPFS working store: a
+ * `migrateLibraryDir` in migrate-ids.ts is trigger 2, archive adoption). Runs the render-core engine over the OPFS working store: a
  * legacy (scheme-1) store is rewritten IN PLACE to the composed global scheme behind its
  * snapshot-then-marker protocol; a store already on the current scheme is a no-op pass-through.
  *
- * Returns the engine's report, or null iff there is no OPFS at all (nothing to migrate). The engine
+ * Returns the engine's report, or null when there is nothing to migrate. The engine
  * NEVER throws for a corrupt page (it skips-and-reports); a thrown error here is a genuine fs failure
  * and is left to PROPAGATE — a half-migrated store must not boot a session, and a torn run leaves the
  * marker absent (reads as legacy) so the next boot re-runs it idempotently.
@@ -67,29 +71,22 @@ export { assertLibraryStays } from "./resident-store.js";
 export async function migrateResidentStoreIds(fs?: Filesystem, checkOnly = false): Promise<MigrateIdsResult | null> {
   const rootFs = fs ?? (await residentRootFs());
   if (!rootFs) return null;
-  return report(await migrateLibraryObjectIds(rootFs, { checkOnly, projectAtRoot: !fs && residentProjectAtRoot() }));
+  const projectAtRoot = !fs && residentProjectAtRoot();
+  if (await hasPresentIds(rootFs, projectAtRoot)) return null;
+  const { migrateIds } = await import("./migrate-ids.js");
+  return migrateIds(rootFs, { checkOnly, projectAtRoot });
 }
-function report(result: MigrateIdsResult): MigrateIdsResult {
-  if (result.migrated) {
-    const r = result.rewrites;
-    console.info(
-      `[migrate] object-ids scheme ${result.fromScheme}→${result.toScheme}: ` +
-        `${r.libraryObjects} objects, ${r.annotationTargets} targets, ${r.bodyLinks} links, ` +
-        `${r.librarySectionObjectIds + r.sectionObjectIds} sections, ${r.pendingNotes} pending` +
-        `${result.snapshotCreated ? " (pre-migration/ snapshot written)" : ""}.`,
-    );
-  }
-  if (result.notesLeft !== undefined) console.warn("[migrate] the stored notes could not all get their present addresses; they show, and the next start tries again", result.notesLeft);
-  if (result.corrupt.length > 0) {
-    console.warn(`[migrate] object-ids: ${result.corrupt.length} unreadable page(s) skipped + left intact:`, result.corrupt);
-  }
-  return result;
-}
-
-/** Bring a library that nothing has open yet to the present id scheme: one that is written beside the stored
- *  one, whose `dir` has no marker and so reads as legacy. */
-export async function migrateLibraryDir(dir: FsDirectory): Promise<MigrateIdsResult> {
-  return report(await migrateLibraryObjectIds({ root: async () => dir }, { projectAtRoot: true }));
+/** The answer of nearly every start, without the engine, which is no part of the first load: no library yet, or one whose
+ *  marker says that all of it is done (`migrateLibraryObjectIds` writes it last, and says the same of it). */
+async function hasPresentIds(fs: Filesystem, projectAtRoot: boolean): Promise<boolean> {
+  const root = await fs.root();
+  let project: FsDirectory;
+  try { project = projectAtRoot ? root : await root.getDirectory(PROJECT); } catch { return true; } // no store at all
+  const { dir } = await openLibraryDir(project); // it says so when a library is there and cannot be reached
+  let marker: { idScheme?: unknown; notesAt?: unknown } | null;
+  try { marker = JSON.parse(new TextDecoder().decode(await (await dir.getFile(ID_SCHEME_MARKER_FILE)).readable())) as typeof marker; }
+  catch { return !(await holdsLibrary(dir)); } // none, or a damaged one
+  return marker?.idScheme === PRESENT_IDS && marker.notesAt === WORKING_IRI_BASE;
 }
 
 /**

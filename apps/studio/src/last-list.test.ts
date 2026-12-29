@@ -13,6 +13,7 @@ import { saveLibraryMeta, type ExhibitMeta, type LibraryMeta } from "./store.js"
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
 import { findUnusedMedia } from "./unused-media.js";
+import { examplesOf } from "./stub-examples.js";
 
 const PROJECT = "archie-demo-project", MARKER = '{"idScheme":2}', PARKED = "archie.parkedLibrary";
 const item = (id: string, source = `/assets/${id}.png`) => ({ id, source, label: id, width: 4, height: 4 });
@@ -31,7 +32,7 @@ const boot = async () => {
   forgetLibraryForTests();
   shown = undefined;
   saves = 0;
-  return bootLibrary({ defaults: [EXAMPLE], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown ?? { exhibits: [EXAMPLE] }); } });
+  return bootLibrary({ examples: examplesOf(EXAMPLE), install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown ?? { exhibits: [EXAMPLE] }); } });
 };
 const start = async () => { expect(await boot()).toBeNull(); await keepLastList(); };
 const refused = async () => { const said = await boot(); expect(said).toBeTypeOf("object"); expect(said).not.toBeNull(); return said as DamagedList; };
@@ -228,7 +229,7 @@ describe.each([["empty", ""], ["torn", text(MINE).slice(0, 90)], ["gone", null]]
     setWriterGate(() => false);
     startWith("last");
     const before = opfs.dump();
-    expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => {} })).toMatchObject({ best: null, mayStartNew: false });
+    expect(await bootLibrary({ examples: examplesOf(), install: () => {}, persist: async () => {} })).toMatchObject({ best: null, mayStartNew: false });
     expect(opfs.dump()).toBe(before);
   });
 });

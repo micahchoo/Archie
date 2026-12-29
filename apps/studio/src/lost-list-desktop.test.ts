@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { TauriFilesystem } from "@render/core";
 import { diskBridge } from "./fake-tauri-disk.js";
+import { examplesOf } from "./stub-examples.js";
 
 // Each start loads the store's modules again, and in a full run these wait behind the modules of all other tests.
 vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 });
@@ -30,7 +31,7 @@ async function start() {
   vi.resetModules();
   const boot = await import("./library-boot.js"), { saveLibraryMeta } = await import("./store.js");
   let shown: { title?: string; exhibits: { slug: string }[] } = { exhibits: [EXAMPLE] }, saves = 0;
-  const said = await boot.bootLibrary({ defaults: [EXAMPLE], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown as never); } });
+  const said = await boot.bootLibrary({ examples: examplesOf(EXAMPLE), install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown as never); } });
   return { said, shown, saves, startWith: boot.startWith };
 }
 

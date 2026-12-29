@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bootLibrary } from "./library-boot.js";
 import { findStore, residentProjectDir, residentRootFs, STORE_REFUSED } from "./resident-store.js";
+import { examplesOf } from "./stub-examples.js";
 
 const FIREFOX = new DOMException("Security error when calling GetDirectory", "SecurityError");
 const WEBKIT = new DOMException("The operation failed for an unknown transient reason (e.g. out of memory).", "UnknownError");
@@ -68,6 +69,6 @@ it("a browser that blocks all storage can hide a library, so Archie does not ope
   window_(refuses(FIREFOX));
   expect(await findStore()).toBe(true);
   const install = vi.fn(), persist = vi.fn();
-  expect(await bootLibrary({ defaults: [], install, persist })).toBe(STORE_REFUSED);
+  expect(await bootLibrary({ examples: examplesOf(), install, persist })).toBe(STORE_REFUSED);
   expect(persist).not.toHaveBeenCalled();
 });

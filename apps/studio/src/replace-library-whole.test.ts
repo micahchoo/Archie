@@ -22,6 +22,7 @@ import {
   clearExhibitAnnotations, clearExhibitStructure, loadLibraryMeta, loadPendingNotes, openExhibitAnnotationsDir, openExhibitStructureDir, readAssetBlob, readOriginalBlob, readThumbBytes,
   saveAssetFile, saveLibraryMeta, saveOriginalFile, savePendingNotes, saveThumbFile, type LibraryMeta,
 } from "./store.js";
+import { examplesOf } from "./stub-examples.js";
 
 const PROJECT = "archie-demo-project";
 const alice = asClientId("alice");
@@ -94,7 +95,7 @@ async function contents() {
 async function restart() {
   newPage();
   let shown: LibraryMeta | undefined;
-  expect(await bootLibrary({ defaults: [], install: (meta) => { shown = meta; }, persist: async () => { throw new Error("the start found no library"); } })).toBeNull();
+  expect(await bootLibrary({ examples: examplesOf(), install: (meta) => { shown = meta; }, persist: async () => { throw new Error("the start found no library"); } })).toBeNull();
   await removeOldLibraries();
   const found = await contents();
   expect(shown!.title).toBe(found.title);
@@ -206,7 +207,7 @@ it("a start puts nothing over a library whose directory is missing or whose mark
   await settled();
   const project = await (await disk.root()).getDirectory(PROJECT);
   const [store] = await libraries();
-  const start = async () => { newPage(); const persist = vi.fn(); const said = await bootLibrary({ defaults: [], install: () => {}, persist }); expect(persist).not.toHaveBeenCalled(); return said; };
+  const start = async () => { newPage(); const persist = vi.fn(); const said = await bootLibrary({ examples: examplesOf(), install: () => {}, persist }); expect(persist).not.toHaveBeenCalled(); return said; };
   const marker = await project.getFile("id-scheme.json"), good = await marker.readable();
   const fill = async (data: string | ArrayBuffer) => { const w = await marker.writable(); await w.write(data); await w.close(); };
   await fill("{ damaged");
@@ -224,7 +225,7 @@ describe("the file that names the library is lost after a change", () => {
   const start = async () => {
     newPage();
     const persist = vi.fn(async () => { await saveLibraryMeta(OLD); });
-    const said = await bootLibrary({ defaults: [], install: () => {}, persist });
+    const said = await bootLibrary({ examples: examplesOf(), install: () => {}, persist });
     await removeOldLibraries().catch(() => {}); // App does not come here after a refusal; it must be safe alone too
     return { said, stored: persist.mock.calls.length };
   };
@@ -494,7 +495,7 @@ it("a library.json that lost all its text costs no picture and no note, and none
     stubLocalStorage();
     Object.assign(navigator, { locks: { query: async () => ({ held: [{ name: "archie.open-tab" }] }) } });
     let shown = DEFAULTS, saves = 0;
-    const said = await bootLibrary({ defaults: [], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown); } });
+    const said = await bootLibrary({ examples: examplesOf(), install: (meta) => { shown = { ...DEFAULTS, ...meta }; }, persist: async () => { saves++; await saveLibraryMeta(shown); } });
     if (said === null) await removeOldLibraries();
     else expect(said).toMatchObject({ message: expect.stringMatching(/still stored/), mayStartNew: true });
     return said === null ? { shown, saves } : { saves };
@@ -535,6 +536,6 @@ it("a library that was opened over another one, and whose library.json lost all 
   await emptied(await project.getDirectory(name));
   const before = await collectFiles(project);
   newPage();
-  expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => { throw new Error("nothing may be stored"); } })).toMatchObject({ message: expect.stringMatching(/Nothing was changed.*still stored/) });
+  expect(await bootLibrary({ examples: examplesOf(), install: () => {}, persist: async () => { throw new Error("nothing may be stored"); } })).toMatchObject({ message: expect.stringMatching(/Nothing was changed.*still stored/) });
   expect(await collectFiles(project)).toEqual(before);
 });

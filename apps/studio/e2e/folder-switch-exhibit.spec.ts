@@ -306,7 +306,7 @@ test("a Save before any exhibit was opened keeps the notes of the one Studio sta
   const slug = await page.evaluate(async ({ coreUrl, note }) => {
     const store = await import("/studio/src/store.ts" as string);
     const core = await import(/* @vite-ignore */ coreUrl);
-    const { DEFAULT_EXHIBITS } = await import("/studio/src/seed-data.ts" as string);
+    const { DEFAULT_EXHIBITS } = await import("/studio/src/example-exhibits.ts" as string);
     const { slug, id } = DEFAULT_EXHIBITS[0];
     const canvas = new OffscreenCanvas(40, 30);
     canvas.getContext("2d");

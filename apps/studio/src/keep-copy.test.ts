@@ -6,7 +6,8 @@ import {
 import { copyOfExample, storeCopy } from "./keep-copy.js";
 import { NotStoredError } from "./library-meta.svelte.js";
 import { resetSaveQueueForTests, saveStatus } from "./save-queue.svelte.js";
-import { BASE, DEFAULT_EXHIBITS, rectSel, seededFor } from "./seed-data.js";
+import { DEFAULT_EXHIBITS } from "./example-exhibits.js";
+import { BASE, rectSel, seededFor } from "./seed-data.js";
 import { openExhibitAnnotationsDir, type ExhibitMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";

@@ -6,7 +6,7 @@
 // OPFS root — the headless test env has no OPFS).
 import { describe, it, expect } from "vitest";
 import { MemoryFilesystem, readIdScheme, CURRENT_ID_SCHEME, type Filesystem, type FsDirectory } from "@render/core";
-import { migrateResidentStoreIds } from "./store.js";
+import { PRESENT_IDS, migrateResidentStoreIds } from "./store.js";
 
 const PROJECT = "archie-demo-project"; // WORKING_PROJECT — the fixed resident-store root the engine opens
 const dec = (b: ArrayBuffer): string => new TextDecoder().decode(b);
@@ -47,16 +47,14 @@ describe("migrateResidentStoreIds — studio-open trigger (ADR-0026 trigger 1)",
     // The snapshot escape-hatch was written.
     expect(first?.snapshotCreated).toBe(true);
 
-    // Second boot: already on the current scheme — pass-through, no snapshot, no rewrites.
-    const second = await migrateResidentStoreIds(fs);
-    expect(second?.migrated).toBe(false);
-    expect(second?.snapshotCreated).toBe(false);
+    // Second boot: already on the current scheme — nothing to do, and the engine is not asked.
+    expect(PRESENT_IDS).toBe(CURRENT_ID_SCHEME);
+    expect(await migrateResidentStoreIds(fs)).toBeNull();
     expect((await readJson(fs, "library.json")).exhibits[0].objects[0].id).toBe("ex-voynich.o1"); // unchanged (no double-compose)
   });
 
   it("an empty store (no working library) is a no-op, never throws", async () => {
-    const result = await migrateResidentStoreIds(new MemoryFilesystem());
-    expect(result?.migrated).toBe(false);
+    expect(await migrateResidentStoreIds(new MemoryFilesystem())).toBeNull();
   });
 
   it("returns null where there is no OPFS at all (nothing to migrate)", async () => {

@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { MemoryFilesystem, copyTree, loadLibrary, publishLibrary, type Filesystem, type Library } from "@render/core";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
+import { examplesOf } from "./stub-examples.js";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 20_000 });
 let local = new Map<string, string>();
@@ -261,7 +262,7 @@ it("what Studio stores of itself at a start is no edit: the folder stays as it i
   const { saveLibraryMeta, openExhibitStructureDir } = await import("./store.js");
   let shown = page.meta as unknown;
   const example = { id: "ex-new", slug: "new", title: "A new example", objects: [item("N")], seedVersion: "2" };
-  expect(await bootLibrary({ defaults: [example as never], install: (m) => { shown = m; }, persist: async () => { await saveLibraryMeta(shown as never); return true; } })).toBeNull();
+  expect(await bootLibrary({ examples: examplesOf(example as never), install: (m) => { shown = m; }, persist: async () => { await saveLibraryMeta(shown as never); return true; } })).toBeNull();
   expect(changes).toContain("fill archie-demo-project/library.json");
   const { createStructureSession } = await import("./structure-session.svelte.js");
   const { enqueueSave } = await import("./save-queue.svelte.js");

@@ -12,6 +12,7 @@ import { saveLibraryMeta, type ExhibitMeta, type LibraryMeta } from "./store.js"
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
 import { findUnusedMedia, removeUnusedMedia } from "./unused-media.js";
+import { examplesOf } from "./stub-examples.js";
 
 const PROJECT = "archie-demo-project";
 const exhibit = (slug: string, seedVersion?: number): ExhibitMeta =>
@@ -32,7 +33,7 @@ const newPage = () => {
 };
 const boot = () => {
   newPage();
-  return bootLibrary({ defaults: [EXAMPLE], install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown ?? { exhibits: [EXAMPLE] }); } });
+  return bootLibrary({ examples: examplesOf(EXAMPLE), install: (meta) => { shown = meta; }, persist: async () => { saves++; await saveLibraryMeta(shown ?? { exhibits: [EXAMPLE] }); } });
 };
 const refused = async (): Promise<DamagedList> => {
   const said = await boot();
@@ -82,7 +83,7 @@ describe.each([["the first layout", null], ["a library that was opened over anot
     for (const writer of [true, false]) {
       newPage();
       setWriterGate(() => writer);
-      const said = await bootLibrary({ defaults: [EXAMPLE], install: (m) => { shown = m; }, persist: async () => { saves++; } }) as DamagedList;
+      const said = await bootLibrary({ examples: examplesOf(EXAMPLE), install: (m) => { shown = m; }, persist: async () => { saves++; } }) as DamagedList;
       expect(said).toMatchObject({ mayStartNew: writer });
       expect(said.message).toMatch(/still stored/);
       expect(said.bytes === null ? null : new TextDecoder().decode(said.bytes)).toBe(list);
@@ -196,7 +197,7 @@ describe("a library that is also saved in a folder", () => {
     expect(JSON.stringify([...local])).toBe(kept);
     startWith("new");
     newPage();
-    expect(await bootLibrary({ defaults: [EXAMPLE], install: () => {}, persist: async () => { expect(local.has(LINK)).toBe(false); saves++; } })).toBeNull();
+    expect(await bootLibrary({ examples: examplesOf(EXAMPLE), install: () => {}, persist: async () => { expect(local.has(LINK)).toBe(false); saves++; } })).toBeNull();
     expect(saves).toBe(1);
     expect(local.get("archie.recentProjects.v1")).toContain("picked"); // it still opens from there
   });
@@ -224,7 +225,7 @@ it("the answer of a person counts for one start, and only in the tab that may wr
   startWith("new");
   newPage();
   setWriterGate(() => false);
-  expect(await bootLibrary({ defaults: [], install: () => {}, persist: async () => { saves++; } })).toMatchObject({ mayStartNew: false });
+  expect(await bootLibrary({ examples: examplesOf(), install: () => {}, persist: async () => { saves++; } })).toMatchObject({ mayStartNew: false });
   await refused(); // the answer is used up
   expect(opfs.dump()).toBe(before);
 });

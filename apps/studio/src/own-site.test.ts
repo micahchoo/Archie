@@ -27,6 +27,7 @@ import { createPublishMachine } from "./publish-machine.svelte.js";
 import { resetSaveQueueForTests, setWriterGate } from "./save-queue.svelte.js";
 import { saveLibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
+import { examplesOf } from "./stub-examples.js";
 
 const OLD_KEY = "archie:deploy:archie-studio-library";
 const SITE_A = "https://alice.github.io/site-a/";
@@ -48,7 +49,7 @@ async function start(writer = true): Promise<void> {
   forgetLibraryForTests();
   resetSaveQueueForTests();
   setWriterGate(() => writer);
-  expect(await bootLibrary({ defaults: [], install: () => {}, persist: () => saveLibraryMeta({ title: "A", exhibits }) })).toBeNull();
+  expect(await bootLibrary({ examples: examplesOf(), install: () => {}, persist: () => saveLibraryMeta({ title: "A", exhibits }) })).toBeNull();
 }
 /** Open another library over the stored one, as a file from a folder or a zip. */
 const openAnother = () => createIngestFlows(replaceCtx()).replaceProjectFrom({ library: { id: asLibraryId("b"), title: "B", exhibits: [{ id: asExhibitId("x"), slug: "x", title: "X", objects: [] }] }, logs: {} } as never);

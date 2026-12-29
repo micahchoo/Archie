@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LibraryMeta } from "./store.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubOpfs } from "./stub-opfs.js";
+import { examplesOf } from "./stub-examples.js";
 
 vi.setConfig({ testTimeout: 30_000 }); // every page loads the modules again
 const LIBRARY = "archie-demo-project/library.json";
@@ -29,7 +30,7 @@ async function page({ writes = true } = {}) {
   setWriterGate(() => writes);
   const lib = createLibraryStore({ exhibits: [] });
   const install = vi.fn((meta: LibraryMeta) => lib.setMeta(meta));
-  expect(await bootLibrary({ defaults: [], install, persist: () => lib.persist() })).toBeNull();
+  expect(await bootLibrary({ examples: examplesOf(), install, persist: () => lib.persist() })).toBeNull();
   expect(install).toHaveBeenCalledTimes(1); // the person never sees the library without the edit
   return { lib, store, type: (title: string) => lib.patchLibrary({ title }), title: () => lib.meta.title };
 }
