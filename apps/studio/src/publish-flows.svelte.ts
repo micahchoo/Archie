@@ -8,9 +8,9 @@
 import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asExhibitId, thumbFileName,
   preflightTree, rightsCoverageFinding, blocksPublish, writeBag, type PreflightFinding,
-  type Filesystem, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
+  type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult,
   type SelectorScale, type UnscaledSelector, type PublishOptions,
-  resolveTileSource, iiifServiceBase, SRC_MAX_BYTES, type AObject,
+  resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
 } from "@render/core";
 import { probeArchive, TILE_MIN_EDGE, type ArchiveProbe } from "./archive-probe.js";
 import { headerEdge } from "./image-size.js";
@@ -144,14 +144,20 @@ const EAGER_ZIP_CEILING_BYTES = 1024 * 1024 * 1024; // 1 GiB
 /** Exported so the export MENU can grey the single-file row before the author enters a flow that
  *  cannot finish (Q-15). One definition — a UI copy of this literal is exactly the drift that makes
  *  a greyed row disagree with the guard behind it. */
-export const SINGLE_FILE_MAX_BYTES = 50 * 1024 * 1024; // ~50 MB in, ~68 MB out, under a second to open
+export const SINGLE_FILE_MAX_BYTES = 50 * 1024 * 1024; // the packed library: ~50 MB in, ~68 MB out, under a second to open
+/** The reader unpacks the library in memory. Photos and films have the same size then, but a WAV, an SVG or a BMP is larger. */
+export const SINGLE_FILE_MAX_OPEN_BYTES = 2 * SINGLE_FILE_MAX_BYTES;
 
 /** Which half of the publish surface the author asked for (Q-15): a SITE (a place that stays
  *  updated) or a FILE (an artifact you carry away). One entry point, two verbs. */
 export type PublishIntent = "publish" | "export";
 
-/** What the single-file export reports back. `too-large` carries the size and the quality that it has at. */
-export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier };
+/** What the single-file export reports back. `too-large` carries the size and the quality that it has at. With `opened`,
+ *  the size is that of the unpacked library: that is what is too large, or the packed size is not known. */
+export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier; opened?: true };
+/** Whole MB, but with a decimal just over `max`, so that a refusal never says that 50 MB is over 50 MB. */
+const mbOver = (bytes: number, max: number): number =>
+  bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -356,16 +362,31 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     return await sliceToDziAuto(blob, width, height, `${obj.id}_files`, blob.type || "image/jpeg");
   };
 
+  /** The exhibits with one object for each file in the store: a copy holds a file once, however many objects show it,
+   *  and nothing of a linked image. */
+  const storedOnly = (slugs?: string[]) => libraryForZip(slugs).exhibits.map((ex) => ({
+    slug: ex.slug, objects: [...new Map(ex.objects.filter((o) => isAsset(o.source)).map((o) => [o.source, o])).values()],
+  }));
   // Metadata-only imported-asset byte estimate (File.size — never reads bytes). `slugs` = only these
   // exhibits count (a partial working-copy export); absent = the whole library.
   async function estimateLibraryBytes(slugs?: string[], originals = false): Promise<number> {
     let total = 0;
-    for (const ex of libraryForZip(slugs).exhibits) {
-      for (const o of ex.objects) {
-        if (isAsset(o.source)) total += await assetSize(ex.slug, o.source.slice(ASSET_PREFIX.length));
-      }
+    for (const { slug, objects } of storedOnly(slugs)) {
+      for (const o of objects) total += await assetSize(slug, o.source.slice(ASSET_PREFIX.length));
     }
     return total + (originals ? await estimateOriginalBytes(slugs) : 0);
+  }
+  /** What the stored files come to at Web quality, by their sizes in pixels and seconds. Nothing converts sound yet. */
+  async function webBytes(slugs?: string[]): Promise<number> {
+    const videoTarget = pickTarget((await resolveVideoCapabilities()).caps);
+    const { web, archival } = probeArchive(await libraryInventory(storedOnly(slugs)), { videoTarget }).tiers;
+    return web.zipBytes - web.bytesByMedia.audio + archival.bytesByMedia.audio;
+  }
+  /** What a tree in memory holds. */
+  async function bytesUnder(dir: FsDirectory): Promise<number> {
+    let total = 0;
+    for await (const { name, kind } of dir.entries()) total += kind === "directory" ? await bytesUnder(await dir.getDirectory(name)) : await (await dir.getFile(name)).size();
+    return total;
   }
   async function estimateOriginalBytes(slugs?: string[]): Promise<number> {
     let total = 0;
@@ -1073,17 +1094,24 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
      * Studio's startup chunk — Vite splits it into its own chunk, loaded the first time an author
      * exports. `?raw` because the text is data here, not code this app runs.
      *
-     * Returns `too-large` with the size when the library is at or over SINGLE_FILE_MAX_BYTES; the
-     * caller must tell the author. The size is that of this copy: at Web quality only the copy itself tells it.
+     * Returns `too-large` with the size when this copy is at or over SINGLE_FILE_MAX_BYTES, or at or over
+     * SINGLE_FILE_MAX_OPEN_BYTES when it is unpacked; the caller must tell the author.
      */
     exportSelfContained: countsAsReader(async (opts?: ZipExportOpts): Promise<SelfContainedResult> => {
       // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES.
       const kind = publicCopy(), tier = chosenTier();
-      const tooLarge = (bytes: number): SelfContainedResult => ({ ok: false, reason: "too-large", mb: Math.round(bytes / (1024 * 1024)), tier });
-      // Without a build when the answer is certain: full quality is what is stored. The estimate for Web quality can be
-      // wrong, but not by half, and a conversion of a very large library takes minutes.
-      const known = tier === "archival" ? await estimateLibraryBytes(opts?.slugs) : opts?.slugs ? 0 : (s.probe?.tiers.web.zipBytes ?? 0) / 2;
-      if (known >= SINGLE_FILE_MAX_BYTES) return tooLarge(tier === "archival" ? known : known * 2);
+      const tooLarge = (bytes: number, opened = false): SelfContainedResult =>
+        ({ ok: false, reason: "too-large", mb: mbOver(bytes, opened ? SINGLE_FILE_MAX_OPEN_BYTES : SINGLE_FILE_MAX_BYTES), tier, ...(opened ? { opened: true as const } : {}) });
+      const stored = await estimateLibraryBytes(opts?.slugs);
+      // Without a build when the answer is certain, because a conversion of a very large library takes minutes. Below
+      // that only the copy itself tells its size: a WAV gets smaller in it, and a file can lose its private data.
+      if (stored >= SINGLE_FILE_MAX_OPEN_BYTES) {
+        const packs = storedOnly(opts?.slugs).some((ex) => ex.objects.some((o) => !isPrecompressed(o.source)));
+        if (tier === "archival") return tooLarge(stored, packs);
+        // This estimate can be wrong, but not by half.
+        const web = await webBytes(opts?.slugs);
+        if (web >= 2 * SINGLE_FILE_MAX_BYTES) return tooLarge(web, packs);
+      }
       const [{ buildSingleFileHtml }, bundleMod, fonts, { fs, result }] = await Promise.all([
         neededPart(import("./single-file-export.js")),
         neededPart(import("@render/archie-viewer/single?raw")),
@@ -1092,6 +1120,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       ]);
       const libraryBytes = fs.toZip();
       if (libraryBytes.byteLength >= SINGLE_FILE_MAX_BYTES) return tooLarge(libraryBytes.byteLength);
+      const opened = await bytesUnder(await fs.root());
+      if (opened >= SINGLE_FILE_MAX_OPEN_BYTES) return tooLarge(opened, true);
       const html = buildSingleFileHtml({
         bundle: (bundleMod as { default: string }).default,
         fonts,

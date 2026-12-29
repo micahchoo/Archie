@@ -64,18 +64,12 @@
 
   /* WHY THE SINGLE-FILE ROW IS NEVER PRE-GREYED.
    *
-   * The obvious move is to grey it once the library is past the export's cap. It was written that
-   * way and the drive caught it: the only size a probe has is the PUBLISHED tree's
-   * (`tiers.archival.publishedBytes`, which includes tiles and derivatives), while the guard measures
-   * RAW ASSET BYTES on disk (`publish-flows` estimateLibraryBytes). The published figure is the
-   * larger one, so the row greyed for a fixture the guard would have accepted — a refusal the author
-   * could not act on and could not appeal.
+   * The export's guard measures the copy that goes out, packed, and only the copy itself tells that size. The probe has
+   * an estimate for the published tree, with tiles and linked images that this file does not hold. A row that is greyed
+   * by the one would refuse what the other accepts, and the author could not appeal.
    *
-   * `probe.folder.mediaBytes` is closer but still not the same set (it counts media the guard skips).
-   * Two measures that disagree is exactly how a greyed row comes to contradict the guard behind it,
-   * so this row stays ENABLED and the export's own guard answers with its own number. Its refusal
-   * names this row's sibling — "export the folder with the reader built in" — so the author lands on
-   * the route that works rather than on a dead end (R6).
+   * So this row stays ENABLED and the guard answers with its own number. Its refusal names this row's sibling, "the
+   * folder with the reader built in", so the author lands on the route that works rather than on a dead end (R6).
    *
    * The folder row IS greyed, and that is not the same call: `canFolder` is a capability
    * (`folderSinkSupported()`), not an estimate. It cannot be wrong about itself.

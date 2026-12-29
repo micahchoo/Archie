@@ -193,9 +193,10 @@ export const FILES_LOSE = "Archie takes private data out of your files: where th
 /** Before a deposit and after it: many archives make a deposit public. */
 export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, and an archive may make them public.";
 
-/** Why there is no single file, and what to do. `mb`: the size at the quality that the author chose. */
-export const singleFileTooLargeText = (mb: number, tier: QualityTier, maxMb: number): string =>
-  `At ${tier === "web" ? "Web" : "Full"} quality this library is about ${mb} MB. One file can hold about ${maxMb} MB, because a phone may not open a larger one. ${tier === "web" ? "Make" : "Choose Web quality and try again, or make"} the folder with the reader built in: it has no size limit, and it goes on any web host. To hand the library over without a web host, make a working copy.`;
+/** Why there is no single file, and what to do. `mb`: the size at the quality that the author chose, or with `opened`,
+ *  what the library takes when a reader has unpacked it. */
+export const singleFileTooLargeText = ({ mb, tier, opened }: { mb: number; tier: QualityTier; opened?: true }, max: { mb: number; openedMb: number }): string =>
+  `At ${tier === "web" ? "Web" : "Full"} quality this library ${opened ? `takes about ${mb} MB once it is open` : `is about ${mb} MB`}. One file can hold about ${max.mb} MB${opened ? `, and ${max.openedMb} MB once it is open` : ""}, because a phone may not open a larger one. ${tier === "web" ? "Make" : "Choose Web quality and try again, or make"} the folder with the reader built in: it has no size limit, and it goes on any web host. To hand the library over without a web host, make a working copy.`;
 
 /** Where Archie writes the tree before rclone sends it. A placeholder in the copy — the real path comes
  *  from the folder the author picks. */

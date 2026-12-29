@@ -84,6 +84,26 @@ test("a working copy says its size at full quality, whatever quality is chosen",
   await expect(dialog.locator('[data-export="zip"] .x-facts')).toHaveText(/^about (\d{3} MB|\d+(\.\d+)? GB)$/);
 });
 
+test("one file that would be too large says its size and what to do, and Web quality then makes it", async ({ page }) => {
+  await openLocalArticle(page); // five images
+  await page.evaluate(() => { Object.defineProperty(File.prototype, "size", { configurable: true, get: () => 150 * 1024 * 1024 }); });
+  const dialog = await openPlaces(page);
+  await toCopies(dialog);
+  const single = dialog.locator('[data-export="single-file"]');
+  const choose = async (value: string) => {
+    await dialog.locator("summary", { hasText: "Change" }).click();
+    await dialog.locator(`input[name="quality"][value="${value}"]`).check();
+  };
+  await choose("archival");
+  await single.click();
+  await expect(dialog.getByText(/At Full quality this library is about 750 MB\. One file can hold about 50 MB, .*Choose Web quality/)).toBeVisible();
+  await dialog.getByRole("button", { name: /Back/ }).first().click();
+  await choose("web");
+  await page.evaluate(() => { delete (File.prototype as any).size; }); // a file that is read must say its own size
+  const [saved] = await Promise.all([page.waitForEvent("download"), single.click()]);
+  expect(saved.suggestedFilename()).toMatch(/\.html$/);
+});
+
 test("a preview converts a video once for the publish after it, and its poster goes out as a picture", async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as any, encode = VideoEncoder.prototype.encode;

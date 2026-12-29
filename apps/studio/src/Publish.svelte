@@ -45,7 +45,7 @@
   // The decision layer is `export-surface.ts` so it can be driven headlessly; this file draws it.
   import { humanBytes, type ArchiveProbe, type DestinationId, type QualityTier } from "./archive-probe.js";
   import { changedText, inTheWayText, leftExhibitsText, olderSiteText, takenFoldersText, unprovenText } from "./folder-texts.js";
-  import { SINGLE_FILE_MAX_BYTES } from "./publish-flows.svelte.js";
+  import { SINGLE_FILE_MAX_BYTES, SINGLE_FILE_MAX_OPEN_BYTES, type SelfContainedResult } from "./publish-flows.svelte.js";
   import {
     BUCKET_CORS_NOTE, DEPOSIT_HOLDS, singleFileTooLargeText, RCLONE_REMOTE_PLACEHOLDER,
     chooseInitial, isPublishable, rcloneCommands, rowsFor, SITE_DESTINATIONS,
@@ -154,7 +154,7 @@
     /** Write the self-contained single-file export (publish-flows' exportSelfContained). Optional for
      *  the same reason previewtree is: a host that can't build one offers no card, never a broken one.
      *  The surface chooses `name`, so the name on the result screen is the name of the file. */
-    onexportselfcontained?: (name: string) => Promise<{ ok: true } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier }>;
+    onexportselfcontained?: (name: string) => Promise<SelfContainedResult>;
     /** Write the library as a BagIt deposit bag (publish-flows' `depositBag`, Archie-039e). Optional
      *  for the same reason the two above are: a host that cannot build one offers no action. */
     ondeposit?: () => Promise<{ saved: boolean; name?: string; oxum?: string; payloadFiles?: number }>;
@@ -642,7 +642,7 @@
       // A refusal, not a failure. The error phase is the honest home for it (it has the Back
       // affordance), but the copy must STEER rather than apologise — the author has a working
       // route, it just isn't this one.
-      destErrorMsg = singleFileTooLargeText(r.mb, r.tier, Math.round(SINGLE_FILE_MAX_BYTES / (1024 * 1024)));
+      destErrorMsg = singleFileTooLargeText(r, { mb: SINGLE_FILE_MAX_BYTES / (1024 * 1024), openedMb: SINGLE_FILE_MAX_OPEN_BYTES / (1024 * 1024) });
       menuPhase = "error";
     } catch (e) { destErrorMsg = e instanceof Error ? e.message : "Couldn't build the single-file export."; menuPhase = "error"; }
   }

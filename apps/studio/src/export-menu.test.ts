@@ -40,6 +40,8 @@ it("names what is not in the folder, and what stays there because nobody knows w
 });
 
 it("a library that is too large for one file: the size at the chosen quality, and what to do", () => {
-  expect(singleFileTooLargeText(99, "archival", 50)).toMatch(/^At Full quality this library is about 99 MB\. One file can hold about 50 MB.*Choose Web quality and try again, or make the folder/);
-  expect(singleFileTooLargeText(70, "web", 50)).toMatch(/^At Web quality this library is about 70 MB\..*\. Make the folder/);
+  const max = { mb: 50, openedMb: 100 };
+  expect(singleFileTooLargeText({ mb: 99, tier: "archival" }, max)).toMatch(/^At Full quality this library is about 99 MB\. One file can hold about 50 MB, because.*Choose Web quality and try again, or make the folder/);
+  expect(singleFileTooLargeText({ mb: 70, tier: "web" }, max)).toMatch(/^At Web quality this library is about 70 MB\..*\. Make the folder/);
+  expect(singleFileTooLargeText({ mb: 300, tier: "archival", opened: true }, max)).toMatch(/^At Full quality this library takes about 300 MB once it is open\. One file can hold about 50 MB, and 100 MB once it is open, because/);
 });
