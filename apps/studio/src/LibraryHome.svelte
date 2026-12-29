@@ -661,7 +661,7 @@
         <span class="field-head">Your name</span>
         <input data-scratch value={identity} placeholder="e.g. Ada Lovelace" autocomplete="off"
           oninput={(e) => onidentity((e.currentTarget as HTMLInputElement).value)} aria-label="Your name" />
-        <p class="field-hint">Shown to collaborators next to notes you write. Leave blank to stay anonymous.</p>
+        <p class="field-hint">Colleagues and visitors see it under the notes that you write or change, also on a published site and in the files that you give away. Leave it empty to write without a name. A note that has your name keeps it until you change that note.</p>
       </div>
     </PropsDrawerLazy.current>
     {/if}

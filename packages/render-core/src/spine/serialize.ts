@@ -98,9 +98,13 @@ const SYNTHETIC_EDITORS: ReadonlySet<string> = new Set(["anonymous", "working-re
 
 /** The WADM Agent for a head record's `lastEditor`, or undefined when the stamp is synthetic/blank. */
 function creatorOf(lastEditor: string): W3CAgent | undefined {
-  if (lastEditor.trim() === "" || SYNTHETIC_EDITORS.has(lastEditor)) return undefined;
-  return { type: "Person", name: lastEditor };
+  const name = signerOf({ lastEditor });
+  return name === undefined ? undefined : { type: "Person", name };
 }
+
+/** The name that visitors see under this version of a note. Undefined: nobody gave one. */
+export const signerOf = ({ lastEditor }: { lastEditor: string }): string | undefined =>
+  lastEditor.trim() === "" || SYNTHETIC_EDITORS.has(lastEditor) ? undefined : lastEditor;
 
 /**
  * Citation context for heads-page emission — built from the FULL log (Q-6 ids need every record;

@@ -7,7 +7,7 @@
 // library-meta.svelte.ts): the $state container is never reassigned, getters stay live.
 import {
   MemoryFilesystem, ZipFilesystem, addressOf, publishLibrary, forDisk, collectFiles, publishToGitHub, whatPublishRemoves, pagesUrlFor, renderMarkdown, readStructureReport, asClientId, asExhibitId, thumbFileName,
-  bytesFrom, preflightTree, publicLibrary, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
+  bytesFrom, preflightTree, presentLog, publicLibrary, signerOf, rightsCoverageFinding, undecidedFinding, blocksPublish, writeBag, type HiddenReport, type PreflightFinding,
   type Filesystem, type FsDirectory, type Library, type AnnotationLog, type BrokenLink, type ClientId, type IncompleteCanvas, type LeftExhibit, type MissingAsset, type GitHubTarget, type PublishProgress, type SectionLog, type PublishResult, type RemovedEntry, type RemovedFromSite,
   type SelectorScale, type UnscaledSelector, type PublishOptions, type LogLookup,
   partOfLibrary, type LeftLink, type PartOfLibrary, resolveTileSource, iiifServiceBase, isPrecompressed, SRC_MAX_BYTES, type AObject,
@@ -181,7 +181,7 @@ const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
 /** Before a copy for visitors: what stays here because it is hidden, what still has the name of its file, and what two people changed and nobody chose. */
-export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null; /** Links to exhibits that the copy does not have. */ left?: LeftLink[]; /** All exhibits, when each is hidden from the public gallery: the first page is then empty. */ unseen?: { slug: string; title: string }[]; /** Items that no copy holds. */ elsewhere?: Elsewhere[] }
+export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same: ShownToo[]; twoVersions: PreflightFinding | null; /** Links to exhibits that the copy does not have. */ left?: LeftLink[]; /** Those that visitors see under the notes. */ names?: string[]; /** All exhibits, when each is hidden from the public gallery: the first page is then empty. */ unseen?: { slug: string; title: string }[]; /** Items that no copy holds. */ elsewhere?: Elsewhere[] }
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -1098,7 +1098,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const { library, getLog, sectionsOf, links } = partOf(deps.buildFullLibrary(), logs, partSlugs()), shown = publicLibrary(library, getLog), names = hiddenFileNames(library.exhibits);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, sectionsOf(await getStructure(id, slug) ?? []));
-    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, unseen: s.only === null && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [], elsewhere: elsewhereIn(shown.library.exhibits) };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e, names) ?? []), same: [], twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []), left: links, names: [...new Set(shown.library.exhibits.flatMap(({ id }) => presentLog(shown.getLog(id), sections.get(id) ?? null, () => true).flatMap((note) => signerOf(note) ?? [])))], unseen: s.only === null && library.exhibits.every((e) => e.unlisted) ? library.exhibits.map(({ slug, title }) => ({ slug, title })) : [], elsewhere: elsewhereIn(shown.library.exhibits) };
   }
 
   function look(): void {

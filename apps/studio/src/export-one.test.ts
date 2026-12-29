@@ -145,6 +145,13 @@ describe("the window of Export", () => {
     expect([one.only, one.about]).toEqual([null, null]);
     expect((await opened("voynich")).about).toBeNull();
   });
+  it("tells the names under the notes that go, and none of those that stay or that nobody signed", async () => {
+    expect((await opened("letters")).toKnow!.names).toEqual(["Ada"]);
+    const signed = (who: string) => appendEdit(log, old.record.logicalId, { body: text("New"), lastEditor: asClientId(who), now: 9 }).log;
+    const names = async (notes: typeof log) => { const flows = createPublishFlows(publishDeps(library, { loadAllLogs: async () => ({ "ex-l": notes, "ex-c": [] }) })); flows.openMenu("publish"); await vi.waitFor(() => expect(flows.toKnow).not.toBeNull()); return flows.toKnow!.names; };
+    expect(await names(signed("Sam"))).toEqual(["Sam"]); // Ada wrote the version before
+    expect(await names(signed("anonymous"))).toEqual([]); // no name was given
+  });
   it("measures and warns for what goes: also after another choice, without a new look into the files", async () => {
     const flows = await opened("letters");
     const one = flows.probe!.tiers.archival.zipBytes;

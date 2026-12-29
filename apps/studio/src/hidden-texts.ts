@@ -56,6 +56,11 @@ export function emptyGalleryText(unseen: readonly { title: string }[]): string |
   const why = unseen.length === 1 ? `“${unseen[0]!.title}” is hidden from the public gallery. Visitors need the direct link to it.` : `all ${unseen.length} are hidden from the public gallery. Visitors need the direct links to them. You can change this on the About page of each exhibit.`;
   return `The first page shows no exhibit, because ${why}`;
 }
+/** The author's name is on the notes, and an author who gave it for colleagues does not know that visitors see it. */
+export function namesText(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  return `Visitors see the ${names.length === 1 ? "name" : "names"} ${some(names.map((n) => `“${n}”`))} under notes. Your own name comes from “Your name” in Library details. If you empty it, a note keeps the name that it has until you change that note.`;
+}
 /** Beside a deposit, before it is made. */
 export function depositLeavesOutText({ items }: HiddenReport): string | null {
   return items.length === 0 ? null : `Archives show what they get, so your ${count(items.length, "hidden item")} ${items.length === 1 ? "is" : "are"} not in this copy.`;
