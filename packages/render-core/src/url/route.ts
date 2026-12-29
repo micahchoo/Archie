@@ -8,6 +8,8 @@
 //   `#/<slug>/o/<objectId>`       → an Exhibit, landing on a whole Object (cite ladder, ADR-0018)
 //   `#/<slug>/s/<sectionId>`      → an Exhibit, landing on a Section (cite ladder, ADR-0021)
 //   `#/<slug>/a/<noteId>[?xywh=]` → an Exhibit, landing on a note (cold-arrival)
+//   `?compare=<id>,<id>`        → with an item, a note or a section: two readings side by side (ADR-0007). A reader that does
+//                                   not know it opens the same place without the comparison.
 //   `?src=<zip-url>`              → a hosted-zip pointer (ADR-0009) that COMPOSES with any of the
 //                                   above: open that `.archie.zip` first, then apply the rest of the
 //                                   hash. A query param, NOT a path segment — so it can't collide
@@ -20,7 +22,7 @@ const PAGES: readonly string[] = ["items", "notes", "narrative", "about"] satisf
 
 export type ViewerRoute =
   | { view: "gallery"; src?: string }
-  | { view: "exhibit"; slug: string; page?: ExhibitPage; noteId?: string; objectId?: string; sectionId?: string; xywh?: string; t?: string; src?: string };
+  | { view: "exhibit"; slug: string; page?: ExhibitPage; noteId?: string; objectId?: string; sectionId?: string; xywh?: string; t?: string; compare?: [string, string]; src?: string };
 
 /**
  * Parse a location hash into a ViewerRoute. Structural only — an empty/garbage path falls back to
@@ -60,6 +62,8 @@ export function parseRoute(hash: string): ViewerRoute {
   } else if (parts.length === 2 && PAGES.includes(parts[1]!)) {
     route.page = parts[1] as ExhibitPage;
   }
+  const [first, second, ...more] = params?.get("compare")?.split(",") ?? [];
+  if ((route.noteId || route.objectId || route.sectionId) && first && second && first !== second && more.length === 0) route.compare = [first, second];
   if (src) route.src = src;
   return route;
 }
@@ -86,6 +90,8 @@ export function routeToHash(route: ViewerRoute): string {
       h += `/${route.page}`;
     }
   }
+  if (route.view === "exhibit" && route.compare && (route.noteId || route.objectId || route.sectionId))
+    h += `${h.includes("?") ? "&" : "?"}compare=${route.compare.map(encodeURIComponent).join(",")}`;
   // ?src= is appended last and percent-encoded (its :/?& would otherwise break the outer hash).
   if (route.src) h += `${h.includes("?") ? "&" : "?"}src=${encodeURIComponent(route.src)}`;
   return h;

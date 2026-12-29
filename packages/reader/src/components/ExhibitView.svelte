@@ -44,7 +44,7 @@
 
   const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, notesHere, pageBehind } = exhibitPlace(host);
 
-  let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, ondegrade }: {
+  let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, compare, ondegrade }: {
     slug: string;
     page?: ExhibitPage;
     noteId?: string;
@@ -58,6 +58,8 @@
     /** Temporal offset off a note deep-link (#/<slug>/a/<id>?t=…) — seeks a recording to that moment,
      *  PAUSED (section-142), on landing (Phase 3 / 4.2 + 4.7). */
     t?: string;
+    /** The two readings that the link compares. */
+    compare?: [string, string];
     /** Slug-level degrade-upward (Phase 3 / 4.3): a load failure (slug absent from the library) calls this
      *  so the shell falls back to the Gallery / the single exhibit. */
     ondegrade: (slug: string) => boolean;
@@ -157,6 +159,9 @@
         }
       }
 
+      // Before the note: one of a reading that is already chosen leaves the choice as it is.
+      if (compare?.every((id) => d.readings.some((r) => r.id === id))) [reading.activeReading, reading.comparedReading] = compare;
+
       // Section-cite arrival (#/<slug>/s/<id>, ADR-0021 / 4.6): floor an out-of-range target to the
       // nearest valid section; an unknown id is said. Only meaningful for a spine.
       if (sectionId && secs.length) {
@@ -233,6 +238,7 @@
       // xywh/t ride a note only — that is the grammar route.ts reads, and routeToHash enforces it.
       ...(noteId && locusRegion ? { xywh: locusRegion } : {}),
       ...(noteId && locusTime ? { t: locusTime } : {}),
+      ...(reading.activeReading && reading.comparedReading ? { compare: [reading.activeReading, reading.comparedReading] } : {}),
     };
     return address(route);
   });

@@ -36,6 +36,39 @@ test("a visit prefers no reading, and two can be compared by colour, by shape an
   await expect(page.locator(".note-row")).toHaveCount(0);
 });
 
+test("a link that is copied from a comparison opens the same comparison", async ({ page, context }) => {
+  await goOffline(page);
+  await openPainted(page, "screenshots/o/o4");
+  await page.getByRole("button", { name: "Compare two readings" }).click();
+  await page.getByLabel("First reading").selectOption({ label: "Studio" });
+  await page.getByLabel("Second reading").selectOption({ label: "Power" });
+  const sides = (p: typeof page) => p.getByRole("group", { name: "Readings to compare" }).locator("select").evaluateAll((all) => all.map((s) => (s as HTMLSelectElement).selectedOptions[0]!.text));
+  const groups = await page.locator(".notes-list").allTextContents();
+  await page.getByRole("button", { name: "Share" }).click();
+  const link = await page.getByRole("textbox", { name: "Link" }).inputValue();
+
+  const other = await context.newPage();
+  await goOffline(other);
+  await other.goto(link);
+  await expect(other.getByRole("button", { name: "Stop comparing" })).toBeVisible();
+  expect(await sides(other)).toEqual(["Studio", "Power"]);
+  await expect(other.locator(".notes-list")).toHaveText(groups);
+  // A note that is open keeps it too, and the address says when it ends.
+  await other.locator(".note-row").first().click();
+  await expect(other).toHaveURL(/\/a\/.*compare=/);
+  await other.reload();
+  await expect(other.locator(".note-row[aria-expanded=true]")).toHaveCount(1);
+  expect(await sides(other)).toEqual(["Studio", "Power"]);
+  await other.getByRole("button", { name: "Stop comparing" }).click();
+  await expect(other).not.toHaveURL(/compare=/);
+
+  // A reading that is not here any more: the item opens as for each visitor.
+  await other.goto(link.replace(/compare=[^&]*/, "compare=gone,also-gone"));
+  await other.reload();
+  await expect(other.getByRole("radio", { checked: true })).toHaveText(/^General notes/);
+  await expect(other).not.toHaveURL(/compare=/);
+});
+
 test("a click on a number opens its note, and the words come to the keyboard", async ({ page }) => {
   await goOffline(page);
   await openPainted(page, "screenshots/o/o4");

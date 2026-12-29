@@ -78,6 +78,21 @@ describe("parseRoute", () => {
   });
 });
 
+describe("two readings side by side", () => {
+  const at = { view: "exhibit" as const, slug: "voynich", compare: ["cipher", "a & b"] as [string, string] };
+  it("ride along with an item, a note or a section, there and back", () => {
+    for (const route of [{ ...at, objectId: "o1" }, { ...at, noteId: "n7", xywh: "1,2,3,4", t: "5" }, { ...at, sectionId: "s1", src: "https://h/x.zip?a=1&b=2" }])
+      expect(parseRoute(routeToHash(route))).toEqual(route);
+    expect(routeToHash({ ...at, compare: ["cipher", "hoax"], objectId: "o1" })).toBe("#/voynich/o/o1?compare=cipher,hoax");
+  });
+  it("are two different ones, and stand on no page of lists", () => {
+    for (const bad of ["cipher", "cipher,", ",hoax", "cipher,cipher", "a,b,c"])
+      expect(parseRoute(`#/voynich/o/o1?compare=${bad}`)).toEqual({ view: "exhibit", slug: "voynich", objectId: "o1" });
+    expect(parseRoute("#/voynich/items?compare=cipher,hoax")).toEqual({ view: "exhibit", slug: "voynich", page: "items" });
+    expect(routeToHash({ ...at, page: "notes" })).toBe("#/voynich/notes");
+  });
+});
+
 describe("routeToHash (inverse)", () => {
   const cases: ViewerRoute[] = [
     { view: "gallery" },

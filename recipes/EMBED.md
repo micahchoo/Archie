@@ -102,6 +102,7 @@ Use the hash beginning with `#/`, not the full page URL.
 | Note | `#/{slug}/a/<logicalId>` |
 | Note with an explicit image region | `#/{slug}/a/<logicalId>?xywh=x,y,w,h` |
 | Note with an audio or video time | `#/{slug}/a/<logicalId>?t=12.5` |
+| Two readings side by side | `?compare=<readingId>,<readingId>` after an object, note or section |
 | Narrative section | `#/{slug}/s/<sectionId>` |
 | A page of an exhibit | `#/{slug}/items`, `#/{slug}/notes` or `#/{slug}/about` |
 
