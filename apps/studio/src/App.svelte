@@ -776,8 +776,11 @@
     if (!item) return;
     openObject(item.id);
     itemFrom = "Notes";
+    showNote(note);
+  }
+  function showNote(note: AnnotationRecord) {
     unhide(note);
-    void writeNote(id);
+    void writeNote(note.logicalId);
   }
   function unhide(note: AnnotationRecord) {
     if (!rdg.noteVisible(note)) rdg.toggle(note.reading ?? "base");
@@ -788,11 +791,13 @@
   // backToLibrary (assets.revokeAll emptied the thumbs) or at boot/post-replace, currentSlug can name a
   // slug whose SESSION isn't installed, so a same-slug shortcut would open an editor with blank rails.
   // The card path already re-opens same-slug via openExhibit — pay the same (cheap) cost.
-  async function openObjectInExhibit(slug: string, objId: string) {
+  async function openObjectInExhibit(slug: string, objId: string, noteId?: string) {
     await openExhibit(slug, () => { // straight to the item: Back takes one step to the wall
       if (libraryPlace) libraryPlace = { ...libraryPlace, objectId: objId };
       openObject(objId);
       itemFrom = "Exhibits";
+      const note = noteId && model.exhibitNotes.find((r) => r.logicalId === noteId);
+      if (note) showNote(note);
     });
   }
   async function backToOverview() { editingObjectId = null; await save(); enterOverview(vs.currentSlug); }
@@ -2775,7 +2780,7 @@
     exhibits={lib.meta.exhibits}
     freshness={exhibitFreshness}
     onopen={(slug) => { goOn(); void openExhibit(slug); }}
-    onopenobject={(slug, objId) => { goOn(); void openObjectInExhibit(slug, objId); }}
+    onopenobject={(slug, objId, noteId) => { goOn(); void openObjectInExhibit(slug, objId, noteId); }}
     oncreate={newExhibit}
     oncreatefromfolder={(files, title) => void newExhibitFromFolder(files, title)}
     oncreatefrommanifest={(url, title, plan) => { goOn(); void ingest(null, (flows) => flows.newExhibitFromManifest(url, title, plan), "Couldn't load that IIIF link."); }}
