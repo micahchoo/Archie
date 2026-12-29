@@ -39,6 +39,13 @@ test.describe("the gallery", () => {
     ), { message: `${local} did not decode` }).toBe(true);
   });
 
+  test("a long title in the place of a cover that did not load does not move the cards below", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const title = page.locator(".cover-fallback").first(); // no remote cover loads here
+    await title.evaluate((n) => { n.textContent = "The Rosettes, with all that was written about it by the people who kept it. ".repeat(8); });
+    for (const size of await page.locator(".cover").evaluateAll((all) => all.map((n) => n.clientWidth / n.clientHeight))) expect(size).toBeCloseTo(4 / 3, 1);
+  });
+
   test("search reaches items as well as exhibits (V6)", async ({ page }) => {
     // Before the fix the lens was an either/or toggle, so a title search could not see images at all.
     // Searching shows BOTH groups, each with its own count, and hides the lens while it does.
