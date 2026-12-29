@@ -3,6 +3,7 @@
 import { getContext, setContext } from "svelte";
 import { createOpenLibrary, type HomeLibrary, type OpenLibrary } from "./published.js";
 import { ResourcePolicy } from "./resource-policy.js";
+import { leavesScroll } from "./page-scroll.js";
 import { createThumbWidths } from "./thumb-widths.js";
 import { watchHeight } from "./view-height.js";
 import type { ReaderHost } from "./reader-host.js";
@@ -31,6 +32,8 @@ export interface Reader {
   readonly stacked: boolean;
   /** There is room for a column of items beside the picture and its panel. */
   readonly wide: boolean;
+  /** Over a picture, the wheel and one finger move the page around the reader. */
+  readonly pageScroll: boolean;
   /** Measure now. A reader that was hidden has no size until the next frame tells it. */
   measure(): void;
   /** For `<svelte:window onkeydown>`: the handler, called only for the keys that are meant for this reader. */
@@ -53,6 +56,7 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
   let root = $state<HTMLElement | undefined>();
   let width = $state(Infinity);
   let height = $state(0);
+  let pageScroll = $state(false);
   // The visitor's last click or focus was in this reader. Kept, and not read from `document.activeElement`,
   // because the focus falls to the page when a button that was used goes away.
   let here = false;
@@ -64,6 +68,7 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     if (!box?.width) return; // hidden: it keeps the size that it had
     width = box.width;
     height = box.height;
+    pageScroll = leavesScroll(root!, host.whole, host.gestureHandling);
   }
 
   const library = createOpenLibrary(home, (url) => resources.allows(url));
@@ -83,6 +88,7 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     get root() { return root; },
     get stacked() { return width < 560 || (width < 768 && height >= width); },
     get wide() { return width >= 1000; },
+    get pageScroll() { return pageScroll; },
     measure,
     keys: (handler) => (e) => { if (here || (host.whole && onPage === 1)) handler(e); },
     frame(element) {
@@ -91,6 +97,10 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
       measure();
       const size = new ResizeObserver(measure);
       size.observe(element);
+      size.observe(document.body); // words that come later make a page scroll
+      document.addEventListener("fullscreenchange", measure);
+      element.addEventListener("pointerenter", measure);
+      const asked = $effect.root(() => { $effect(() => { void host.gestureHandling; measure(); }); });
       const arrive = (e: Event) => { here = e.composedPath().includes(element); };
       document.addEventListener("focusin", arrive, true);
       document.addEventListener("pointerdown", arrive, true);
@@ -99,6 +109,9 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
           root = undefined;
           onPage--;
           size.disconnect();
+          asked();
+          document.removeEventListener("fullscreenchange", measure);
+          element.removeEventListener("pointerenter", measure);
           document.removeEventListener("focusin", arrive, true);
           document.removeEventListener("pointerdown", arrive, true);
         },

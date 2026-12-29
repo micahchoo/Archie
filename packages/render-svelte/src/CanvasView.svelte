@@ -7,8 +7,8 @@
   // the surface to $state and lifecycle callbacks.
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
-  import { rectCenter, type FrameOverlay, type MarkerStyle, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
-  import { dotsVisibleForBand, PIN_RADIUS, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
+  import { rectCenter, type FrameOverlay, type MarkerStyle, type HeldBack, type PageGestures, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
+  import { dotsVisibleForBand, PIN_RADIUS, shownKeys, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
   import NoteMark from "./NoteMark.svelte";
   import { mapCredit } from "./map-credit.js";
@@ -33,9 +33,10 @@
     onsettled,
     onpicture,
     dots,
+    pageScroll = false,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
-    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void; onLost: () => void; numberAt: (x: number, y: number) => string | null }) => Promise<ReadSurface>;
+    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; page: PageGestures; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void; onLost: () => void; numberAt: (x: number, y: number) => string | null }) => Promise<ReadSurface>;
     /** True while a change of `selected` must not move the view. */
     keepView?: () => boolean;
     /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
@@ -83,7 +84,20 @@
      *  (the note's prose snippet). Undefined/empty = no dot layer. Clicking a dot selects (bind:selected).
      *  With a `pin`, the note has its number at its mark instead, at every zoom. */
     dots?: { id: string; colour: string; label: string; pin?: MarkerPin | undefined }[];
+    /** The wheel and one finger move the page around the picture, and a line says how to move the picture. Only the
+     *  read-only mount knows this. */
+    pageScroll?: boolean;
   } = $props();
+
+  let heldBack = $state<HeldBack>("wheel");
+  let hinting = $state(false);
+  let hintEnds: ReturnType<typeof setTimeout> | undefined;
+  function hint(by: HeldBack) {
+    heldBack = by;
+    hinting = true;
+    clearTimeout(hintEnds);
+    hintEnds = setTimeout(() => { hinting = false; }, 1500);
+  }
 
   // Batched stream for the marginalia column (worklist 2.1) — rAF-throttled so a pan emits at most
   // one batched read per frame regardless of how often OSD fires update-viewport.
@@ -121,6 +135,8 @@
   function syncNavDots() {
     if (surface) surface.setNavigatorDots(dots && locator ? dots.map((d) => ({ id: d.id, colour: d.colour })) : []);
   }
+
+  const ZOOM_KEY = shownKeys("⌘") === "⌘" ? "press ⌘" : "hold Ctrl";
 
   let sheet: HTMLDivElement;
   /** The browser lays the page out again for paper. The camera and the marks were counted for the size on the screen, so
@@ -167,6 +183,7 @@
     smallHere = false;
     try {
       surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), ...(small ? { small } : {}),
+        page: { shared: () => pageScroll, onHeldBack: hint },
         onPicture: (arrived) => { picture = arrived ? "here" : "failed"; onsettled?.(); },
         onSmall: (here) => { smallHere = here; if (!here) place(); },
         numberAt: (x, y) => [...pinAt].findLast(([, at]) => Math.hypot(at.x - (x - dotOrigin.left), at.y - (y - dotOrigin.top)) <= PIN_RADIUS)?.[0] ?? null,
@@ -237,14 +254,14 @@
     offDots?.(); dotLayer?.destroy(); offViewport?.(); controller?.destroy();
     offDots = dotLayer = offViewport = controller = surface = undefined;
   }
-  onDestroy(() => { destroyed = true; close(); });
+  onDestroy(() => { destroyed = true; clearTimeout(hintEnds); close(); });
 </script>
 
 <svelte:window onbeforeprint={holdSize} />
 
 <div class="archie-canvas-wrap">
 <div class="sheet" bind:this={sheet}>
-  <div bind:this={el} class="archie-canvas"></div>
+  <div bind:this={el} class="archie-canvas" class:page-scroll={pageScroll}></div>
   <!-- LOD far-band dots (Archie-c1d9): a location dot per note at fit-width, hidden in mid/near.
        Each dot is placed by itself at the marker's centre (from
        markerScreenRects), so there is NO covering layer to intercept
@@ -271,6 +288,10 @@
       {/if}
     {/each}
   {/if}
+  {#if pageScroll}
+    <!-- Not for a screen reader: whoever does not see the picture does not move it with a wheel or a finger. -->
+    <div class="gesture-hint" class:shown={hinting} aria-hidden="true"><p>{heldBack === "touch" ? `Use two fingers to move the ${tileSource ? "map" : "picture"}` : `To zoom, ${ZOOM_KEY} and scroll`}</p></div>
+  {/if}
   {#if credit.length > 0 && status !== "error"}
     <!-- Every map of every page is drawn here, and its licence asks for this on it, always and without a click. At the
          left: the small map has the right corner. -->
@@ -293,6 +314,20 @@
   .archie-canvas-wrap { position: relative; width: 100%; height: 100%; }
   .sheet { width: 100%; height: 100%; }
   .archie-canvas { width: 100%; height: 100%; }
+  /* OpenSeadragon writes `none` on both, and the browser takes what all of them allow. */
+  .archie-canvas.page-scroll :global(:is(.openseadragon-container, .openseadragon-canvas)) { touch-action: pan-x pan-y !important; }
+  .archie-canvas.page-scroll :global(.navigator *) { touch-action: none !important; }
+  .gesture-hint {
+    position: absolute; inset: 0; z-index: 36; display: grid; place-items: center; padding: var(--space-4); pointer-events: none;
+    opacity: 0; transition: opacity 400ms ease; background: color-mix(in srgb, var(--surface-canvas) 45%, transparent);
+  }
+  .gesture-hint.shown { opacity: 1; transition-duration: 120ms; }
+  .gesture-hint p {
+    margin: 0; padding: var(--space-2) var(--space-4); border-radius: var(--radius); text-align: center;
+    font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-canvas-primary); background: var(--surface-canvas-raised);
+  }
+  @media (prefers-reduced-motion: reduce) { .gesture-hint { transition: none; } }
+  @media print { .gesture-hint { display: none; } }
   /* LOD far-band dot (Archie-c1d9): a small, quiet location mark — filled with the note's Reading hue,
      a hairline ring for contrast on any tile, centred on its marker. Positioned in the canvas and not
      `fixed`, which would count from any parent that is a container; only the dot itself is a pointer target (no covering layer). No label. */

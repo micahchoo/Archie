@@ -18,6 +18,7 @@ import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import { createNavigatorDots } from "./navigator-dots.js";
 import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
+import { sharePageGestures, type PageGestures } from "./page-gestures.js";
 import { createView } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
 import type { OverlayViewerLike } from "./overlay-core.js";
@@ -43,6 +44,8 @@ export interface ReadOnlyMountOptions {
  /** The small copy can be seen (true), or was taken away because the picture has another size (false): then draw
   *  the notes and move the camera again. */
  onSmall?: (here: boolean) => void;
+ /** For a page that scrolls around the picture. Without it every gesture is the picture's. */
+ page?: PageGestures;
 }
 
 /** The parts the wiring drives — minimal, so the seam is unit-tested with fakes, never a live OSD. */
@@ -183,6 +186,7 @@ export async function createReadOnlyMount(
  } else if (opts.onPicture) watchPicture(viewer, opts.onPicture);
 
  const view = createView(viewer, container, ts);
+ const unshare = opts.page && sharePageGestures(viewer, opts.page);
  const overlay = createReadOnlyOverlay(
   {
    element: viewer.canvas as HTMLElement,
@@ -278,6 +282,7 @@ export async function createReadOnlyMount(
   destroy(): void {
    if (disposed) return;
    disposed = true;
+   unshare?.();
    surface.destroy();
    frame.clear();
    navigatorDots.clear();

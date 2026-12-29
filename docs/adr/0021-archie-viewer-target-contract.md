@@ -50,6 +50,13 @@ same for the one reading that is chosen. It is not written beside a comparison, 
 those of `<img>` and `<iframe>`: without it nothing changes. `<model-viewer>` waits by default, but a gallery has words to
 read, print and reach with the keyboard, so a page must ask for the wait.
 
+**Amendment (2026-12-29): `gesture-handling`.** In a page that scrolls, the wheel and one finger over a picture move the
+page. With Ctrl or ⌘ the wheel moves the picture, and so do two fingers. This is Google Maps' `gestureHandling:
+"cooperative"`, and the name and the words are Google's. `cooperative` and `greedy` say it outright. Without the
+attribute the reader finds it out, as `"auto"` does: in an `<iframe>`, and where the page around it has more to scroll to
+than its margins, the page has the gestures. In full screen, in a layer over the page and in the reader's own window the
+picture has them. An `<iframe>` cannot see the page around it, so there it is always the page.
+
 ## Consequences
 
 - The attribute names + route grammar are a frozen public API once embedders use them (the

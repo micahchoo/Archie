@@ -74,6 +74,7 @@
           openLibraryFs(fs: Filesystem): Promise<void>;
         };
         if (target) el.setAttribute("target", target);
+        el.setAttribute("gesture-handling", "greedy"); // the window is the reader's, as it is on the site
         el.addEventListener("click", besideStudio, true);
         el.setAttribute("role", "region");
         el.setAttribute("aria-label", "Preview of the reader");

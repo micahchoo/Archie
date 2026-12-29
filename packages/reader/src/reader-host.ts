@@ -1,6 +1,8 @@
 // The page around a reader. The reader itself never touches the browser's address, history or title: in
 // Archie's own app it owns all three, and in someone else's page it may own none of them.
 
+import type { GestureHandling } from "./page-scroll.js";
+
 /** One place the visitor was: an address in the grammar of route.ts, and what the reader keeps with it. */
 export interface Place {
   /** `#/{slug}…`, or empty for the gallery. */
@@ -17,6 +19,8 @@ export interface ReaderHost {
   readonly offline?: boolean;
   /** The page shows the exhibits that are not listed, too. */
   readonly showUnlisted?: boolean;
+  /** What the page asks of the wheel and one finger over a picture. */
+  readonly gestureHandling?: GestureHandling;
   /** The place the visitor is at now. */
   read(): Place;
   /** One place further: Back returns from it. */
