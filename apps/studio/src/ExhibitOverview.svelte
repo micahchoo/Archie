@@ -376,7 +376,9 @@
       const same = cameFrom !== undefined && before ? itemEl(before.id) : null;
       if (same) scrollBy(0, same.getBoundingClientRect().top - before!.top);
       const target = (cameFrom === undefined ? null : itemEl(cameFrom)) ?? same;
-      if (pass === 0) target?.focus({ preventScroll: true });
+      // Not in the first pass: a tile that gets the focus before it was drawn stays blank in WebKit when it loses the focus,
+      // because WebKit then does not note that the tile is on the screen (content-visibility, seen in WebKitGTK 2.52.6).
+      if (pass === 1) target?.focus({ preventScroll: true });
       if (target !== same) target?.scrollIntoView({ block: "nearest" });
       still = Math.abs(scrollY - was) < 1 ? still + 1 : 0;
       await new Promise(requestAnimationFrame);
