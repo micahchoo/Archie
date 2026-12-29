@@ -46,6 +46,10 @@ export function dateKey(text: string): number | undefined {
   if (bc) return -Number(bc[1]) * 10000;
   const date = readDate(t);
   if (date) return date.year * 10000 + date.month * 100 + date.day;
+  // "192-?" and "18--", as library catalogues write a decade and a century, and "192X" and "19XX" of EDTF
+  // (https://www.loc.gov/standards/datetime/, "Unspecified digit(s) from the right").
+  const open = /(?<![\da-z])([12]\d)(?:(\d)[-–x]|--|––|xx)(?![\da-z])/.exec(t);
+  if (open) return Number(`${open[1]}${open[2] ?? 0}0`) * 10000;
   const century = /\b(\d{1,2})(?:st|nd|rd|th)\s+(?:century|c\.)/.exec(t);
   return century ? (Number(century[1]) - 1) * 1_000_000 : undefined;
 }
@@ -66,6 +70,9 @@ export function dateOf({ metadata = [] }: Dated): string {
     ?? metadata.find((m) => m.property === "dcterms:created");
   return valueWords(entry?.value ?? "").trim();
 }
+
+/** How many have no date that gives them a place among the others. */
+export const undated = (items: readonly Dated[]): number => items.filter((o) => dateKey(dateOf(o)) === undefined).length;
 
 /** Oldest first. What has no date that can be read comes last, and what is equal keeps the order it came in. */
 export function byDate<T extends Dated>(items: readonly T[]): T[] {
