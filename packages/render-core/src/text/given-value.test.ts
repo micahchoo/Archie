@@ -41,9 +41,12 @@ describe("a value that a museum gave, with HTML in it", () => {
     expect(isMarkup(HOME)).toBe(true);
   });
   it("needs no element that ends", () => expect(valueText(`<img src="a.png" alt="Logo"/>`)).toBe("Logo"));
+  it("reads the same words for a search when an attribute has a mark in it", () => {
+    for (const read of [valueText, valueWords]) expect(read('<p>See <a title="a > b" href="https://a.org/">the mill</a></p>')).toBe("See the mill");
+  });
   it("is quick with a text that never ends its marks", () => {
     const start = performance.now();
-    for (const bad of ["<!--", "<", "<x ", "<a href=\"", "<script>", "<p "]) for (const read of [valueText, valueWords]) read(`<p>${bad.repeat(20_000)}</p>`);
+    for (const bad of ["<!--", "<", "<x ", "<a href=\"", "<script>", "<p ", "<a b", "<a \"' "]) for (const end of ["</p>", "<!-- >"]) for (const read of [valueText, valueWords]) read(`<p>${bad.repeat(80_000)}${end}`);
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
