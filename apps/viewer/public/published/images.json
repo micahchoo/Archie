@@ -4,7 +4,7 @@
       "objectId": "o1",
       "exhibitSlug": "screenshots",
       "title": "e1-embed",
-      "thumbnail": "screenshots/assets-thumb/o1-e1-embed.png",
+      "thumbnail": "screenshots/assets-thumb/o1.png",
       "width": 1440,
       "height": 900
     },
@@ -12,7 +12,7 @@
       "objectId": "o2",
       "exhibitSlug": "screenshots",
       "title": "s1-library",
-      "thumbnail": "screenshots/assets-thumb/o2-s1-library.png",
+      "thumbnail": "screenshots/assets-thumb/o2.png",
       "width": 1440,
       "height": 900
     },
@@ -20,7 +20,7 @@
       "objectId": "o3",
       "exhibitSlug": "screenshots",
       "title": "s2-overview",
-      "thumbnail": "screenshots/assets-thumb/o3-s2-overview.png",
+      "thumbnail": "screenshots/assets-thumb/o3.png",
       "width": 1440,
       "height": 900
     },
@@ -28,7 +28,7 @@
       "objectId": "o4",
       "exhibitSlug": "screenshots",
       "title": "s3-canvas",
-      "thumbnail": "screenshots/assets-thumb/o4-s3-canvas.png",
+      "thumbnail": "screenshots/assets-thumb/o4.png",
       "width": 1440,
       "height": 900
     },
@@ -36,7 +36,7 @@
       "objectId": "o5",
       "exhibitSlug": "screenshots",
       "title": "s4-readings",
-      "thumbnail": "screenshots/assets-thumb/o5-s4-readings.png",
+      "thumbnail": "screenshots/assets-thumb/o5.png",
       "width": 1440,
       "height": 900
     },
@@ -44,7 +44,7 @@
       "objectId": "o6",
       "exhibitSlug": "screenshots",
       "title": "s5-narrative",
-      "thumbnail": "screenshots/assets-thumb/o6-s5-narrative.png",
+      "thumbnail": "screenshots/assets-thumb/o6.png",
       "width": 1440,
       "height": 900
     },
@@ -52,7 +52,7 @@
       "objectId": "o7",
       "exhibitSlug": "screenshots",
       "title": "s6a-audio",
-      "thumbnail": "screenshots/assets-thumb/o7-s6a-audio.png",
+      "thumbnail": "screenshots/assets-thumb/o7.png",
       "width": 1440,
       "height": 900
     },
@@ -60,7 +60,7 @@
       "objectId": "o8",
       "exhibitSlug": "screenshots",
       "title": "s6b-video",
-      "thumbnail": "screenshots/assets-thumb/o8-s6b-video.png",
+      "thumbnail": "screenshots/assets-thumb/o8.png",
       "width": 1440,
       "height": 900
     },
@@ -68,7 +68,7 @@
       "objectId": "o9",
       "exhibitSlug": "screenshots",
       "title": "s7-map",
-      "thumbnail": "screenshots/assets-thumb/o9-s7-map.png",
+      "thumbnail": "screenshots/assets-thumb/o9.png",
       "width": 1440,
       "height": 900
     },
@@ -76,7 +76,7 @@
       "objectId": "o10",
       "exhibitSlug": "screenshots",
       "title": "s8-cite",
-      "thumbnail": "screenshots/assets-thumb/o10-s8-cite.png",
+      "thumbnail": "screenshots/assets-thumb/o10.png",
       "width": 1440,
       "height": 900
     },
@@ -84,7 +84,7 @@
       "objectId": "o11",
       "exhibitSlug": "screenshots",
       "title": "s9-meta",
-      "thumbnail": "screenshots/assets-thumb/o11-s9-meta.png",
+      "thumbnail": "screenshots/assets-thumb/o11.png",
       "width": 1440,
       "height": 900
     },
@@ -92,7 +92,7 @@
       "objectId": "o12",
       "exhibitSlug": "screenshots",
       "title": "s10-ingest",
-      "thumbnail": "screenshots/assets-thumb/o12-s10-ingest.png",
+      "thumbnail": "screenshots/assets-thumb/o12.png",
       "width": 1440,
       "height": 900
     },
@@ -100,7 +100,7 @@
       "objectId": "o13",
       "exhibitSlug": "screenshots",
       "title": "s11-publish",
-      "thumbnail": "screenshots/assets-thumb/o13-s11-publish.png",
+      "thumbnail": "screenshots/assets-thumb/o13.png",
       "width": 1440,
       "height": 900
     },
@@ -108,7 +108,7 @@
       "objectId": "o14",
       "exhibitSlug": "screenshots",
       "title": "s12-shortcuts",
-      "thumbnail": "screenshots/assets-thumb/o14-s12-shortcuts.png",
+      "thumbnail": "screenshots/assets-thumb/o14.png",
       "width": 1440,
       "height": 900
     },
@@ -116,7 +116,7 @@
       "objectId": "o15",
       "exhibitSlug": "screenshots",
       "title": "v1-gallery",
-      "thumbnail": "screenshots/assets-thumb/o15-v1-gallery.png",
+      "thumbnail": "screenshots/assets-thumb/o15.png",
       "width": 1440,
       "height": 900
     },
@@ -124,7 +124,7 @@
       "objectId": "o16",
       "exhibitSlug": "screenshots",
       "title": "v2-reader",
-      "thumbnail": "screenshots/assets-thumb/o16-v2-reader.png",
+      "thumbnail": "screenshots/assets-thumb/o16.png",
       "width": 1440,
       "height": 900
     },
@@ -132,7 +132,7 @@
       "objectId": "o18",
       "exhibitSlug": "screenshots",
       "title": "v4-av",
-      "thumbnail": "screenshots/assets-thumb/o18-v4-av.png",
+      "thumbnail": "screenshots/assets-thumb/o18.png",
       "width": 1440,
       "height": 900
     },
@@ -140,7 +140,7 @@
       "objectId": "o19",
       "exhibitSlug": "screenshots",
       "title": "v5-search",
-      "thumbnail": "screenshots/assets-thumb/o19-v5-search.png",
+      "thumbnail": "screenshots/assets-thumb/o19.png",
       "width": 1440,
       "height": 900
     },
@@ -148,7 +148,7 @@
       "objectId": "o20",
       "exhibitSlug": "screenshots",
       "title": "v6-lightbox",
-      "thumbnail": "screenshots/assets-thumb/o20-v6-lightbox.png",
+      "thumbnail": "screenshots/assets-thumb/o20.png",
       "width": 1440,
       "height": 900
     },
@@ -156,7 +156,7 @@
       "objectId": "o21",
       "exhibitSlug": "screenshots",
       "title": "v7-sheet",
-      "thumbnail": "screenshots/assets-thumb/o21-v7-sheet.png",
+      "thumbnail": "screenshots/assets-thumb/o21.png",
       "width": 1440,
       "height": 900
     },
@@ -164,7 +164,7 @@
       "objectId": "o17",
       "exhibitSlug": "screenshots",
       "title": "v3-narrative",
-      "thumbnail": "screenshots/assets-thumb/o17-v3-narrative.png",
+      "thumbnail": "screenshots/assets-thumb/o17.png",
       "width": 1440,
       "height": 900
     },
