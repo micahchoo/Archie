@@ -820,9 +820,9 @@
     return (act, later) => { if (vs.currentSlug === slug && libraryTurn === turn) offerUndo(act, later); };
   }
   const undoAct = () => void exhibitActs.undo().then(followHistory);
-  /** Move the keyboard, once the screen shows the change. */
+  /** Move the keyboard, once the screen shows the change: to the first of these that can be seen. */
   function focusOn(selector: string) {
-    void tick().then(() => document.querySelector<HTMLElement>(selector)?.focus());
+    void tick().then(() => [...document.querySelectorAll<HTMLElement>(selector)].find((el) => el.checkVisibility())?.focus());
   }
   /** The button that removed the thing is often gone with it. Here, and not where the line is drawn: the next
    *  view draws the line again, and must not take the keyboard. */
@@ -1775,7 +1775,9 @@
       offer,
       show: (ids) => {
         if (vs.view === "editor" && !ids.includes(vs.currentObjectId)) vs.switchObject(ids[0]!);
-        focusOn(vs.view === "library" ? `[data-exhibit="${CSS.escape(exhibit()?.slug ?? "")}"]` : ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`).join());
+        focusOn(vs.view === "library" ? `[data-exhibit="${CSS.escape(exhibit()?.slug ?? "")}"]`
+          // The heading over what an item holds: a narrow window has no column of items.
+          : [...ids.map((id) => `[data-plate-id="${CSS.escape(id)}"], [data-obj-id="${CSS.escape(id)}"]`), "#about-item"].join());
       },
     };
   }
@@ -2577,6 +2579,7 @@
     <button type="button" class="cn-x" onclick={() => (fallbackNotice = null)} aria-label="Dismiss"><Icon of={icon.close} /></button>
   </div>
 {/if}
+<div class="sr-only" role="status">{#key undone.turn}<span>{undone.said}</span>{/key}</div>
 <!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
 {#snippet exhibitUndo()}
   {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={stillShown?.said === exhibitActs.message && canWriteNow ? stillShown : undefined} />{/if}

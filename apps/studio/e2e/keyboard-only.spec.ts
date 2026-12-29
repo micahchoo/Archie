@@ -356,3 +356,36 @@ test("the windows Save and Move say what they warn of when they open", async ({ 
   await expect(dialog).toHaveAccessibleDescription(/old web addresses, and links to them stop working/);
   await expect(dialog.getByRole("button", { name: "Move 1 item" })).toHaveAccessibleDescription(/section/);
 });
+
+test("Undo is told, and the focus stays on something", async ({ page }) => {
+  await openLocalArticle(page);
+  const news = await listen(page), undo = page.locator("[data-undo]"), told: string[] = [];
+  const undone = async () => { told.push(...(await news()).filter((t) => t.startsWith("Undone"))); return told; };
+  await enterOn(page, page.getByRole("button", { name: "Turn right" }));
+  await expect(undo).toBeVisible();
+  await enterOn(page, undo);
+  await expect.poll(undone).toEqual([expect.stringMatching(/^Undone: Turned “article” to the right/)]);
+  await expect(page.getByRole("button", { name: "Turn right" })).toBeFocused();
+  await tabTo(page, page.getByRole("checkbox", { name: /Hide/ }));
+  await page.keyboard.press("Space");
+  await expect(undo).toBeVisible();
+  await enterOn(page, undo);
+  await expect.poll(undone).toHaveLength(2);
+  expect((await focused(page)).name).not.toMatch(/^body/);
+});
+
+test("after Undo of a hide the focus is at the item, also where the column of items has no room", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLocalArticle(page);
+  const hide = page.getByRole("checkbox", { name: /Hide/ });
+  await tabTo(page, hide, "Tab", 200);
+  await page.keyboard.press("Space");
+  const undo = page.locator("[data-undo]");
+  await expect(undo).toBeVisible();
+  await tabTo(page, undo, "Tab", 200);
+  await page.keyboard.press("Enter");
+  await expect(hide).not.toBeChecked();
+  await expect(page.getByRole("heading", { name: "About this image" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect((await focused(page)).name).toBe("button Turn left");
+});
