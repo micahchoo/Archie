@@ -190,6 +190,7 @@
     transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
   }
   .facet:hover { color: var(--ink-paper-primary); border-color: var(--border-canvas-emphasis); }
+  @media (forced-colors: active) { .facet.on { outline: 2px solid Highlight; } }
   .facet.on { color: var(--ink-on-accent, var(--ink)); background: var(--accent-2); border-color: var(--accent-2); }
 
   /* Takes the height that the head, the field and the tags leave, and scrolls. */

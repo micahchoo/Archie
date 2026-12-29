@@ -91,6 +91,8 @@
   }
   .toolbar :global(.switch button:is(:hover, .on):enabled) { color: var(--ink-paper-primary); }
   .toolbar :global(.switch button.on) { border-bottom-color: var(--accent); }
+  /* The system's colours make a clear line visible (ViewerShell has the same for the pages). */
+  @media (forced-colors: active) { .toolbar :global(.switch button) { border-color: Canvas; } .toolbar :global(.switch button.on) { border-bottom-color: Highlight; } }
   /* On a touch screen a control is 44 px high (atmosphere.css). The menu is there first, so it makes the row as high as the tabs do. */
   .density { display: inline-flex; align-items: center; min-height: 40px; }
   .density select {
