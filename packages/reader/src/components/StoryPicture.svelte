@@ -4,15 +4,15 @@
   // such images when they print, and wait for them, Chromium for two seconds. Safari does not ask (WebKit bug 224547), so
   // `printing` does.
   // A picture that did not come takes no room: the height is that of the images, and not of a frame.
-  import { formatClock, parseMediaFragment, placeIn, type AObject } from "@render/core";
+  import { formatMoment, parseMediaFragment, placeIn, type AObject } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { storyPicture, type Placed } from "../story-picture.js";
   let { slug, object, start, printing }: { slug: string; object: AObject; start: string | null | undefined; printing: boolean } = $props();
   const reader = useReader();
   const picture = $derived(storyPicture(object, start, reader.thumbWidths.width(slug), (url) => reader.resources.allows(url)));
-  const at = $derived(parseMediaFragment(start ?? "").time?.start);
+  const time = $derived(parseMediaFragment(start ?? "").time);
   const kind = $derived(object.mediaType === "sound" ? "Audio" : object.mediaType === "video" ? "Video" : object.tileSource?.kind === "xyz" ? "Map" : "");
-  const name = $derived([kind, object.label, at === undefined ? "" : formatClock(at)].filter(Boolean).join(" · "));
+  const name = $derived([kind, object.label, time ? formatMoment(time) : ""].filter(Boolean).join(" · "));
 
   /** The place in the frame, as margins: they count from its width, so the height of the image makes the height of the frame. */
   function cut({ x, y, w, h }: Placed["at"], shape: number): string {

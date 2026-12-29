@@ -1,7 +1,7 @@
 <script lang="ts">
   // The notes of one item, for a picture, a recording and a narrative. A note opens in its own row, at full length,
   // so its words never take height from the picture.
-  import { formatClock, isLostOnMap, mediaFragmentOfAnnotation, NO_MARK_ON_MAP, readingIdOf, stripMarkdown, type AObject, type Reading, type W3CAnnotation } from "@render/core";
+  import { formatMoment, isLostOnMap, mediaFragmentOfAnnotation, NO_MARK_ON_MAP, readingIdOf, stripMarkdown, type AObject, type Reading, type W3CAnnotation } from "@render/core";
   import { noteMarks, opensTogether, type NoteGroup } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import { bringIntoPane } from "../lib/bring-into-pane.js";
@@ -37,9 +37,10 @@
     bringIntoPane(row);
     said = focusedIn(row)?.closest(".open-note") ? "" : opened.map((n) => `${opened.length > 1 ? `${nameOf(n)}: ` : ""}${stripMarkdown(surface.wordsOf(n).text)}`).join(" ");
   });
+  /** The open note has its end too. */
   const timeOf = (note: W3CAnnotation) => {
     const time = mediaFragmentOfAnnotation(note).time;
-    return time && formatClock(time.start);
+    return time && formatMoment(opened.includes(note) ? time : { start: time.start });
   };
 </script>
 

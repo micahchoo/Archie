@@ -2,7 +2,7 @@
   // A recording and where its notes fall in it: the picture or the wave, the browser's own controls, and a strip with
   // a mark for each note. The words are beside it, in the host's panel, and the two share one clock. The notes carry
   // `t=start,end`, and a note on a video can carry a box too (ADR-0006).
-  import { whyNotLoaded, mediaFragmentOfAnnotation, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { whyNotLoaded, mediaFragmentOfAnnotation, parseTimeFragment, activeNoteIndex, clampSeekStart, formatClock, noteRows, NUMBERED_BAR, PLAIN_BAR, stripMarkdown, type W3CAnnotation, type TimeRange } from "@render/core";
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { recordingFailed } from "../product-copy.js";
@@ -162,33 +162,48 @@
   });
 
 
+  // Who goes to a moment hears the moment: the recording pauses at its end, once (W3C Media Fragments, 6.1). Play goes on
+  // from there. Who moves the time is somewhere else, so nothing stops them.
+  let stopAt: number | undefined, sentTo = -1, soon: ReturnType<typeof setTimeout> | undefined;
+  function goTo(t: number, end?: number) {
+    mediaEl!.currentTime = currentTime = sentTo = t;
+    stopAt = end !== undefined && end > t ? end : undefined;
+  }
+  function onTime() {
+    if (!mediaEl) return;
+    currentTime = mediaEl.currentTime;
+    clearTimeout(soon);
+    if (stopAt === undefined || mediaEl.paused) return;
+    const left = stopAt - currentTime;
+    if (left <= 0) { stopAt = undefined; mediaEl.pause(); }
+    else if (left < 0.5) soon = setTimeout(onTime, (left * 1000) / mediaEl.playbackRate); // the player tells the time 4 times in a second
+  }
+  function onSeeking() { if (Math.abs(mediaEl!.currentTime - sentTo) > 0.05) stopAt = undefined; }
   // Travel the recording to a moment and play from there — the one motion both read surfaces share
   // (a transcript line, or a mark on the strip). Clamped so a stray click on the track can't overrun.
-  function seekTo(t: number) {
+  function seekTo(t: number, end?: number) {
     if (!mediaEl) return;
-    mediaEl.currentTime = Math.max(0, dur ? Math.min(dur, t) : t);
+    goTo(Math.max(0, dur ? Math.min(dur, t) : t), end);
     void mediaEl.play();
   }
   /** Go to a note's moment, and play. A note about the whole recording has none. */
   export function playNote(id: string) {
     const c = cues.find((x) => x.id === id);
-    if (c) seekTo(c.range.start);
+    if (c) seekTo(c.range.start, c.range.end);
   }
   const arrival = $derived.by(() => {
     if (initialSeek) return initialSeek;
     const range = cues.find((c) => c.id === initialSelected)?.range;
-    return range && `t=${range.start}`;
+    return range && `t=${range.start},${range.end ?? ""}`;
   });
   let appliedInitialSeek: string | undefined;
   // Deep-link landing (4.7) and later narrative-section starts on the same mounted player: seek once
   // metadata is in, clamped to the real duration, and LEAVE IT PAUSED. Do not call `seekTo`, which
   // auto-plays.
   $effect(() => {
-    if (!arrival) appliedInitialSeek = undefined;
+    if (!arrival && appliedInitialSeek) appliedInitialSeek = stopAt = undefined;
     if (!mediaEl || !mediaReady || !arrival || arrival === appliedInitialSeek) return;
-    const at = clampSeekStart(arrival, mediaDuration);
-    mediaEl.currentTime = at;
-    currentTime = at;
+    goTo(clampSeekStart(arrival, mediaDuration), parseTimeFragment(arrival)?.end);
     appliedInitialSeek = arrival;
   });
   // V29 — a video that loads fine and shows nothing.
@@ -242,7 +257,7 @@
             <p class="media-notice">This recording has no picture — only sound. The controls below still play it.</p>
           {/if}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></video>
+          <video bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={onTime} onseeking={onSeeking}></video>
           <!-- Spatiotemporal note regions (ADR-0006): the box appears on the frame during its time window. -->
           <div class="box-overlay" aria-hidden="true">
             {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{@const mark = marks.get(b.id)}{#if mark?.text}<BoxNumber box={b.box} {...mark} />{/if}{/each}
@@ -256,7 +271,7 @@
                exactly what it was. aria-hidden because it duplicates the scrubber's information in a
                form a screen reader cannot use; the <audio> element remains the accessible control. -->
           {#if !tooLong}<div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>{/if}
-          <audio bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={() => (currentTime = mediaEl?.currentTime ?? 0)}></audio>
+          <audio bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={onTime} onseeking={onSeeking}></audio>
         </div>
       {/if}
 

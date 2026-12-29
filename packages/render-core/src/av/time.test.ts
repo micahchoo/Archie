@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseTimeFragment, clampSeekStart, activeNoteIndex, timeFragmentValue, formatClock, type TimeRange } from "./time.js";
+import { parseTimeFragment, clampSeekStart, activeNoteIndex, timeFragmentValue, formatClock, formatMoment, type TimeRange } from "./time.js";
 
 // Reads back what transcript.ts writes (`t=start,end`) for the player's seek + highlight, plus the
 // bare media-fragments forms a Studio author / import may supply.
@@ -99,6 +99,14 @@ describe("activeNoteIndex — the cue active at time t (half-open [start,end))",
     expect(activeNoteIndex([{ start: 0, end: 10 }, { start: 3, end: 6 }], 4)).toBe(1);
     // outside the inner range, the outer one is active again.
     expect(activeNoteIndex([{ start: 0, end: 10 }, { start: 3, end: 6 }], 8)).toBe(0);
+  });
+});
+
+describe("formatMoment", () => {
+  it("has the end where there is one", () => {
+    expect(formatMoment({ start: 18, end: 24.5 })).toBe("0:18–0:24");
+    expect(formatMoment({ start: 18 })).toBe("0:18");
+    expect(formatMoment({ start: 18, end: 18 })).toBe("0:18");
   });
 });
 
