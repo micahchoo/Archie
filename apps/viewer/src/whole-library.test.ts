@@ -1,7 +1,8 @@
 // The reader must not show a half move or a half turn (whole-library.ts), beside a running Studio and after a crash.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryFilesystem, WORKING_PROJECT, type FsDirectory } from "@render/core";
-import { UnfinishedActError, readWhole } from "./whole-library.js";
+import { StudioHasToFinishError } from "@render/reader/library";
+import { readWhole } from "./whole-library.js";
 
 let fs: MemoryFilesystem, project: FsDirectory;
 async function put(name: string, data: unknown) {
@@ -34,7 +35,7 @@ it("a library at rest is read once", async () => {
 it.each(["moving.json", "turning.json"])("a page that stopped in the middle leaves %s, and the reader says to open Studio", async (record) => {
   await put(record, {});
   const look = vi.fn();
-  expect(await read(look)).toBeInstanceOf(UnfinishedActError);
+  expect(await read(look)).toBeInstanceOf(StudioHasToFinishError);
   expect(look).not.toHaveBeenCalled();
 });
 

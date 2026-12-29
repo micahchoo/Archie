@@ -3,7 +3,7 @@
 // resolved to blob URLs, and that the open/close/isPortable state machine behaves.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { FailedReadError, MemoryFilesystem, ZipFilesystem, publishLibrary, tryResolveFile, appendEdit, appendNew, publicLibrary, asClientId, asExhibitId, asLibraryId, asObjectId, type Library, type AnnotationLog, type ExhibitsJson } from "@render/core";
-import { createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, mergeGalleries, type HomeLibrary } from "./published.js";
+import { StudioHasToFinishError, createOpenLibrary, modeFromProbe, bootErrorMessage, libraryFailure, mergeGalleries, type HomeLibrary } from "./published.js";
 
 /** What Archie's own site gives its reader; this browser has no Studio library. */
 const CANONICAL_BASE = "https://archie.example/viewer/published/";
@@ -521,4 +521,25 @@ describe("?src= opens a published TREE, not only a zip (Archie-6d85)", () => {
     expect(isPortable()).toBe(true);
     expect((await loadGallery()).exhibits.map((e) => e.slug)).toContain(SLUG);
   });
+});
+
+it("says why this browser's own library is not in the gallery while Studio has a change to finish, and stops when it is", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  let end: "waits" | "broken" | "done" = "waits";
+  const reader = createOpenLibrary({ ...HOME, readLiveTree: async () => {
+    if (end === "waits") throw new StudioHasToFinishError("/studio/");
+    if (end === "broken") throw new Error("not readable");
+    return null;
+  } });
+  expect(reader.studioHasToFinish()).toBeNull();
+  await reader.initLiveSource();
+  expect(reader.studioHasToFinish()?.studio).toBe("/studio/");
+  end = "broken";
+  await reader.initLiveSource();
+  expect(reader.studioHasToFinish()).toBeNull();
+  end = "waits";
+  await reader.initLiveSource();
+  end = "done";
+  await reader.initLiveSource();
+  expect(reader.studioHasToFinish()).toBeNull();
 });
