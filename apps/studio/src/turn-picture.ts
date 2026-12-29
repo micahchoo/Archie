@@ -56,7 +56,7 @@ export interface TurnDeps {
 }
 export interface TurnHereDeps extends TurnDeps {
   /** The exhibit that is open, with its notes. */
-  session: Pick<ReturnType<typeof createExhibitSession>, "openSlug" | "save" | "dirty" | "session">;
+  session: Pick<ReturnType<typeof createExhibitSession>, "openSlug" | "save" | "isStoredAnyway" | "dirty" | "session">;
   wire: Pick<UndoWire, "relocate">;
   offerUndo: (act: Act) => void;
   /** Tell the person why something did not work. */
@@ -234,7 +234,9 @@ export function createPictureTurns(deps: TurnHereDeps) {
       forgetFailedSaves(slug);
       return { listed };
     });
-    await storePlaces(slug); // when also this fails, the save status says it, and the next start does it
+    // Only the page of current notes, which Archie does not read here, can be missing then. Anything else is told by the
+    // save status, and the next start does it.
+    if (!(await storePlaces(slug)) && await deps.session.isStoredAnyway(slug).catch(() => false)) forgetFailedSaves(slug, "ann");
     return did;
   }
 
@@ -465,7 +467,11 @@ async function bring(it: Turning, deps: TurnDeps): Promise<string> {
   const { slug, id, to } = it, { baseUrl, lib, structure } = deps, exhibitNow = () => lib.meta.exhibits.find((e) => e.slug === slug)!;
   const { dir, session } = await notesOf(slug, deps);
   session.relocate(placeIn(it));
-  if (!(await enqueueSave(`ann:${slug}`, "Notes", () => session.save(dir, { baseUrl }), { told: true }))) throw new Error("the notes could not be stored");
+  if (!(await enqueueSave(`ann:${slug}`, "Notes", () => session.save(dir, { baseUrl }), { told: true }))) {
+    const { entries } = (await notesOf(slug, deps)).session;
+    if (entries.some((r) => it.places[r.rev] && JSON.stringify(r.target) !== JSON.stringify(it.places[r.rev]))) throw new Error("the notes could not be stored");
+    forgetFailedSaves(slug, "ann"); // only the page of current notes is missing, which Archie does not read here
+  }
   const sections = turnedSections(exhibitNow().sections, id, it.sections);
   if (Object.keys(it.starts).length > 0) {
     await structure.ensureLoaded(slug, exhibitNow().id, sections);

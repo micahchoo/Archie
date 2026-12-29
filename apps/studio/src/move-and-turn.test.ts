@@ -350,7 +350,7 @@ describe("a full device", () => {
     }
   }, 120_000);
 
-  it("a picture that is too small to make room by its removal: one state, or a library that is not opened", async () => {
+  it("a picture that is too small to make room by its removal: what did not change needs no room", async () => {
     const first = await begin(false);
     for (let room = 0; room < 9_000; room += 150) {
       fs = await copyOf(first); stubLocalStorage(); space = Infinity;
@@ -362,9 +362,8 @@ describe("a full device", () => {
       expect(await seen(p), `room ${room}`).toEqual(now);
       leave(p);
       for (let starts = 0; starts < 2; starts++) {
-        const refused = await (p = await page()).start();
-        if (refused === null) expect(await seen(p), `room ${room}, a start`).toEqual(now);
-        else expect(refused).toBe("closed");
+        expect(await (p = await page()).start(), `room ${room}`).toBeNull();
+        expect(await seen(p), `room ${room}, a start`).toEqual(now);
         leave(p);
       }
       space = Infinity;
