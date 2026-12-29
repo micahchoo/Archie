@@ -125,10 +125,16 @@ export async function previewJoin(incoming: Incoming, meta: LibraryMeta, you: Op
 /** The items that come and whose picture or recording is not in the other library. It says so to nobody by itself. */
 async function lacking({ media }: JoinPlan, there: JoinSide, fs: Filesystem): Promise<(Thing & { path: string })[]> {
   const root = await fs.root(), found: (Thing & { path: string })[] = [];
+  // Where the file says its own pictures are. The reader of a library leaves that address on an item whose picture is not there.
+  const places = new Map(await Promise.all([...new Set(media.map((m) => m.from))].map(async (slug) => {
+    const id = await root.getDirectory(slug).then((d) => d.getFile("manifest.json")).then((f) => f.readable()).then((b) => (JSON.parse(new TextDecoder().decode(b)) as { id?: string }).id).catch(() => undefined);
+    return [slug, id?.endsWith("/manifest.json") ? `${id.slice(0, -"manifest.json".length)}${MEDIA_DIRS[0]}/` : ASSET_PREFIX] as const;
+  })));
   await eachOf(media, async ({ item, from, to }) => {
     const { source, label } = there.meta.exhibits.find((e) => e.slug === from)!.objects.find((o) => o.id === item)!;
-    if (!source.startsWith(ASSET_PREFIX)) return;
-    const path = `${from}/${MEDIA_DIRS[0]}/${source.slice(ASSET_PREFIX.length)}`, [slug, dir, name] = path.split("/") as [string, string, string];
+    const place = [ASSET_PREFIX, places.get(from)!].find((p) => source.startsWith(p));
+    if (place === undefined) return;
+    const path = `${from}/${MEDIA_DIRS[0]}/${source.slice(place.length)}`, [slug, dir, name] = path.split("/") as [string, string, string];
     const size = await root.getDirectory(slug).then((d) => d.getDirectory(dir)).then((d) => d.getFile(name)).then((f) => f.size()).catch(() => 0);
     if (size === 0) found.push({ title: label, exhibit: to, item, path });
   });
@@ -193,12 +199,14 @@ async function logsAt(project: FsDirectory, meta: LibraryMeta, slugs: readonly s
   return JSON.stringify(all);
 }
 /** Is this library what the join made? A new note changes the date of its exhibit, so most of those show here too. */
+/** Without the mark of the section history: to open an exhibit can write that, and it is no change. */
+const contentOf = (e: LibraryMeta["exhibits"][number]): string => JSON.stringify({ ...e, sectionsFrom: undefined });
 export function isAsJoined(meta: LibraryMeta, { after }: Joined): boolean {
   if (meta === after.library) return true;
   // An exhibit that nobody touched is the same object, and this is asked at every change.
   const { exhibits, ...own } = meta, { exhibits: made, ...first } = after.library;
   return exhibits.length === made.length && JSON.stringify(own) === JSON.stringify(first)
-    && exhibits.every((e, i) => e === made[i] || JSON.stringify(e) === JSON.stringify(made[i]));
+    && exhibits.every((e, i) => e === made[i] || contentOf(e) === contentOf(made[i]!));
 }
 
 // --- the act ------------------------------------------------------------------------------------------------------

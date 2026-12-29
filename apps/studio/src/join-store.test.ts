@@ -244,6 +244,15 @@ describe("the joined library", () => {
     expect((await joinLibrary(file, open(lib), free)).missing).toEqual(["maps/assets/plan-scan.jpg"]);
   });
 
+  it.each(["", "https://ada.example/lib/"])("the same for a library that was read from a file without the picture, made for the address “%s”", async (baseUrl) => {
+    const { lib, file } = await both(), fs = new MemoryFilesystem();
+    await publishLibrary(fs, file.loaded.library, () => [], { baseUrl, getAsset: async (_, name) => new Blob([name]) });
+    await (await (await (await fs.root()).getDirectory("maps")).getDirectory("assets")).remove("plan-scan.jpg");
+    const again = { loaded: await loadLibrary(fs), fs };
+    expect((await previewJoin(again, lib.meta, () => ada, free)).lacks).toEqual([{ title: "Item plan", exhibit: "maps", item: "plan" }]);
+    expect((await joinLibrary(again, open(lib), free)).missing).toEqual(["maps/assets/plan-scan.jpg"]);
+  });
+
   it("a hidden item stays hidden, and a library with ids of an older Archie comes with new ones", async () => {
     const { lib, file } = await both({ id: "o3", hidden: true });
     await joinLibrary(file, open(lib), free);
