@@ -1,6 +1,10 @@
 <script lang="ts">
   // The area of a map, in the dialog that makes one and in “About this map”. A small map to drag on, over number fields
   // that the keyboard uses: the svg is decoration, and its presses are taken by the box around it.
+  //
+  // The last act wins. Who moves or zooms the small map gets what it shows. A corner, a region or a typed edge sets another
+  // area. Before, only “Use view” took the view: a person zoomed to their region, pressed “Add to exhibit”, and got the world.
+  // Prior art: uMap has a button for this (“Save this center and zoom”), but its map works without that act.
   import { fillXyzTemplate, lngLatToPixel, pixelToLngLat, type XyzTileSource } from "@render/core";
   import { untrack } from "svelte";
   import Icon from "@render/svelte/Icon.svelte";
@@ -62,7 +66,7 @@
   });
   const boxPx = $derived.by(() => { const nw = llToScreen(west, north); const se = llToScreen(east, south); return { x: nw.x, y: nw.y, w: se.x - nw.x, h: se.y - nw.y }; });
 
-  type DragMode = "move" | "pan" | "nw" | "ne" | "sw" | "se";
+  type DragMode = "pan" | "nw" | "ne" | "sw" | "se";
   const HANDLES: Array<{ m: DragMode; fx: (b: { x: number; y: number; w: number; h: number }) => number; fy: (b: { x: number; y: number; w: number; h: number }) => number }> = [
     { m: "nw", fx: (b) => b.x, fy: (b) => b.y },
     { m: "ne", fx: (b) => b.x + b.w, fy: (b) => b.y },
@@ -76,19 +80,17 @@
   function ptr(e: MouseEvent): { x: number; y: number } { const r = locatorEl!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function order(): void { if (west > east) [west, east] = [east, west]; if (south > north) [south, north] = [north, south]; }
   function dragDown(mode: DragMode, e: PointerEvent): void { if (!locatorEl) return; e.preventDefault(); locatorEl.setPointerCapture(e.pointerId); const p = ptr(e); drag = { mode, ox: p.x, oy: p.y }; }
-  // Shared hit-test (which drag mode a press/hover at p resolves to: handle / box move / pan) — used by
+  // Shared hit-test (which drag mode a press/hover at p resolves to: handle / pan) — used by
   // both locatorDown (press) and dragMove's hover branch (cursor feedback) so they can never disagree.
   function hitTest(p: { x: number; y: number }): DragMode {
     const b = boxPx;
-    if (b.x < 0 && b.y < 0 && b.x + b.w > S && b.y + b.h > S) return "pan"; // the area is larger than what is seen
     for (const h of HANDLES) {
-      if (Math.abs(p.x - h.fx(b)) <= 6 && Math.abs(p.y - h.fy(b)) <= 6) return h.m;
+      if (Math.abs(p.x - h.fx(b)) <= 8 && Math.abs(p.y - h.fy(b)) <= 8) return h.m;
     }
-    const inBox = p.x >= Math.min(b.x, b.x + b.w) && p.x <= Math.max(b.x, b.x + b.w) && p.y >= Math.min(b.y, b.y + b.h) && p.y <= Math.max(b.y, b.y + b.h);
-    return inBox ? "move" : "pan";
+    return "pan";
   }
-  // The ONE pointerdown for the whole locator: hit-test which drag mode the press starts (handle / box
-  // move / pan), so the svg + rects stay handler-free decoration (their a11y warnings die). The zoom
+  // The ONE pointerdown for the whole locator: hit-test which drag mode the press starts (handle /
+  // pan), so the svg + rects stay handler-free decoration (their a11y warnings die). The zoom
   // buttons are excluded — a press there is not a locator gesture. Container coords == the inset:0 svg's coords.
   function locatorDown(e: PointerEvent): void {
     if (!locatorEl || (e.target as HTMLElement).closest(".zoom-ctrls")) return;
@@ -105,14 +107,8 @@
     const p = ptr(e);
     if (drag.mode === "pan") {
       const c = llToWorld(locCenter.lng, locCenter.lat, origin.z);
-      locCenter = worldToLL(c.x - (p.x - drag.ox), c.y - (p.y - drag.oy), origin.z);
-      drag.ox = p.x; drag.oy = p.y;
-    } else if (drag.mode === "move") {
-      const nw = llToScreen(west, north), se = llToScreen(east, south);
-      const world = 256 * 2 ** origin.z; // the area stays in it
-      const dx = clampN(p.x - drag.ox, -origin.x - nw.x, world - origin.x - se.x), dy = clampN(p.y - drag.oy, -origin.y - nw.y, world - origin.y - se.y);
-      const a = screenToLL(nw.x + dx, nw.y + dy), bb = screenToLL(se.x + dx, se.y + dy);
-      west = a.lng; north = a.lat; east = bb.lng; south = bb.lat;
+      locCenter = inWorld(worldToLL(c.x - (p.x - drag.ox), c.y - (p.y - drag.oy), origin.z)); // so there is always an area on the screen
+      useView();
       drag.ox = p.x; drag.oy = p.y;
     } else {
       const ll = inWorld(screenToLL(p.x, p.y));
@@ -126,12 +122,11 @@
   function dragUp(): void { drag = null; }
   function locatorLeave(): void { if (!drag) hoverMode = null; }
   // Cursor feedback lives here because the svg + rects are handler-free: a handle reads "pointer", the
-  // box body "move", the background "grab"/"grabbing" while panning.
+  // rest "grab"/"grabbing".
   const locatorCursor = $derived.by(() => {
-    if (drag) return drag.mode === "pan" ? "grabbing" : drag.mode === "move" ? "move" : "pointer";
+    if (drag) return drag.mode === "pan" ? "grabbing" : "pointer";
     switch (hoverMode) {
       case "nw": case "ne": case "sw": case "se": return "pointer";
-      case "move": return "move";
       default: return "grab";
     }
   });
@@ -142,17 +137,22 @@
     const g = screenToLL(mx, my);
     const gw = llToWorld(g.lng, g.lat, nz);
     locZoom = nz;
-    locCenter = worldToLL(gw.x - mx + S / 2, gw.y - my + S / 2, nz);
+    locCenter = inWorld(worldToLL(gw.x - mx + S / 2, gw.y - my + S / 2, nz));
+    useView();
   }
   const zoomBy = (d: number): void => zoomAt(S / 2, S / 2, d); // the ± buttons zoom at centre
   function onWheel(e: WheelEvent): void { e.preventDefault(); const p = ptr(e); zoomAt(p.x, p.y, e.deltaY < 0 ? 1 : -1); }
-  function selectCurrent(): void { const nw = inWorld(screenToLL(0, 0)), se = inWorld(screenToLL(S, S)); west = nw.lng; north = nw.lat; east = se.lng; south = se.lat; }
+  const short = (deg: number): number => Number(deg.toFixed(5)); // about one metre
+  function useView(): void { const nw = inWorld(screenToLL(0, 0)), se = inWorld(screenToLL(S, S)); west = short(nw.lng); north = short(nw.lat); east = short(se.lng); south = short(se.lat); }
   function fitToBox(): void {
     locCenter = { lng: (west + east) / 2, lat: (south + north) / 2 };
     for (let z = 18; z >= 0; z--) {
       const w = llToWorld(east, south, z).x - llToWorld(west, north, z).x;
       const h = llToWorld(west, south, z).y - llToWorld(east, north, z).y;
-      if (w <= S * 0.85 && h <= S * 0.85) { locZoom = z; return; }
+      if (w <= S * 1.03 && h <= S * 1.03) { // an area that was the view opens as the view, also in the panel, which is a little narrower
+        locZoom = z;
+        return;
+      }
     }
     locZoom = 0;
   }
@@ -164,11 +164,10 @@
   <legend class="field-head">Area shown to visitors</legend>
   <div class="presets" bind:clientWidth={room}>
     {#each REGIONS as r}<button type="button" onclick={() => applyRegion(r.bounds)}>{r.name}</button>{/each}
-    <button type="button" class="preset-action" onclick={selectCurrent} title="Set the area to exactly what the map below shows right now"><span aria-hidden="true">⊡</span> Use view</button>
-    <button type="button" onclick={fitToBox} title="Recentre the map below so the whole area fits in view">Fit <Icon of={icon.expand} /></button>
   </div>
+  <p class="map-hint">What the map shows is the area: drag it to move, scroll or press + and − to zoom. Drag a corner to make the area smaller, or type exact edges.</p>
   <div class="locator" bind:this={locatorEl} role="application"
-    aria-label="Region locator — drag to set the visible area, or type exact edges below"
+    aria-label="Map of the area. Drag to move it, or type exact edges below"
     style="width:{S}px;height:{S}px" style:cursor={locatorCursor}
     onpointerdown={locatorDown} onpointermove={dragMove} onpointerup={dragUp} onpointercancel={dragUp} onpointerleave={locatorLeave} onwheel={onWheel}>
     <div class="tiles" aria-hidden="true">{#each tiles as t (t.key)}<img src={t.url} alt="" draggable="false" style="left:{t.left}px;top:{t.top}px" />{/each}</div>
@@ -184,14 +183,13 @@
     </div>
     <span class="loc-z">z{locZoom}{credit && ` · ${credit}`}</span>
   </div>
-  <div class="bounds">
+  <div class="bounds" onchange={() => { if (valid) fitToBox(); }}>
     <label>W<input type="number" step="any" bind:value={west} /></label>
     <label>S<input type="number" step="any" bind:value={south} /></label>
     <label>E<input type="number" step="any" bind:value={east} /></label>
     <label>N<input type="number" step="any" bind:value={north} /></label>
     {#if !of}<label>Max&nbsp;zoom<input type="number" min="1" max="22" bind:value={maxZoom} /></label>{/if}
   </div>
-  <p class="map-hint">Drag the box to resize · drag the map to move · scroll to zoom, then “Use view” · or type exact edges above.</p>
   {#if !valid}<p class="map-hint" role="status">{templateOk ? "This is no area. West is less than east, south is less than north, and both are on the world." : "The address of the tiles needs {z}, {x} and {y}."}</p>{/if}
 </fieldset>
 {#if !of}<details class="map-advanced" bind:open={useCustom}>
@@ -234,9 +232,6 @@
   .presets button:hover {
     border-color: var(--accent);
     color: var(--accent);
-  }
-  .presets .preset-action {
-    margin-left: auto;
   }
   .locator {
     position: relative;

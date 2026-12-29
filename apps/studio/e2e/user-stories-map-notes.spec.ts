@@ -147,3 +147,67 @@ test('another area for a map keeps the notes where they are, and the words that 
   await expect(north).toHaveValue(was);
   await expect(words).toHaveValue('Before the area, and typed on');
 });
+
+const area = (page: Page, name: string) => page.evaluate(async (name) => {
+  const project = await (await navigator.storage.getDirectory()).getDirectoryHandle('archie-demo-project');
+  const { exhibits } = JSON.parse(await (await (await project.getFileHandle('library.json')).getFile()).text());
+  return exhibits.flatMap((e: any) => e.objects).find((o: any) => o.label === name)?.tileSource.bounds as [number, number, number, number] | undefined;
+}, name);
+
+test('what the small map shows is the area of a new map, and the whole world only for a person who never moved it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  await openOwnedOverview(page);
+  const add = async (name: string, look: () => Promise<void>) => {
+    await page.getByRole('button', { name: 'Add media' }).first().click();
+    await page.getByText('A map', { exact: true }).click();
+    await page.locator('#mapName').fill(name);
+    await look();
+    await page.locator('.dialog').getByRole('button', { name: 'Add to exhibit', exact: true }).click();
+    await expect.poll(() => area(page, name)).toBeTruthy();
+    await page.getByRole('link', { name: /^Items/ }).click();
+  };
+  await add('Untouched', async () => {});
+  expect(await area(page, 'Untouched')).toEqual([-180, -85, 180, 85]);
+
+  // Zoom to a place right and above of the middle: Britain is left, so go there with the wheel at its place on the world.
+  await add('The north', async () => {
+    const map = page.locator('.dialog .locator');
+    await expect(page.locator('.dialog').getByText('What the map shows is the area')).toBeInViewport(); // not under the map, where it was cut
+    await map.scrollIntoViewIfNeeded();
+    const at = (await map.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2 - 2, at.y + at.height / 2 - 47); // 3° west, 54° north
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -100);
+  });
+  const [w, s, e, n] = (await area(page, 'The north'))!;
+  expect(w).toBeLessThan(-2); expect(e).toBeGreaterThan(-4); expect(s).toBeLessThan(54); expect(n).toBeGreaterThan(53);
+  expect(e - w).toBeLessThan(20);
+
+  // The same for a map that exists: one zoom and one act.
+  await page.getByText('The north').first().click();
+  await page.getByRole('button', { name: 'Change the area…' }).click();
+  await page.getByRole('button', { name: 'Zoom in' }).last().click();
+  await page.getByRole('button', { name: 'Use this area' }).click();
+  await expect.poll(async () => { const b = (await area(page, 'The north'))!; return b[2] - b[0]; }).toBeLessThan((e - w) * 0.8);
+});
+
+test('a corner makes the area smaller than the view, and typed edges come into view', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  await openOwnedOverview(page);
+  await page.getByRole('button', { name: 'Add media' }).first().click();
+  await page.getByText('A map', { exact: true }).click();
+  const map = page.locator('.dialog .locator'), east = page.getByLabel('E', { exact: true }), north = page.getByLabel('N', { exact: true });
+  await page.locator('.dialog').getByRole('button', { name: 'Zoom in' }).click();
+  await map.scrollIntoViewIfNeeded();
+  const at = (await map.boundingBox())!, before = Number(await east.inputValue());
+  await page.mouse.move(at.x + at.width - 3, at.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 2 + 20, at.y + 100, { steps: 3 });
+  await page.mouse.up();
+  expect(Number(await east.inputValue())).toBeLessThan(before / 2);
+  for (const [field, v] of [['W', '-3'], ['S', '54'], ['E', '-1'], ['N', '56']] as const) await page.getByLabel(field, { exact: true }).fill(v);
+  await north.blur();
+  const box = (await map.locator('.sel').boundingBox())!, now = (await map.boundingBox())!;
+  expect(box.width).toBeGreaterThan(40);
+  for (const over of [now.x - box.x, now.y - box.y]) expect(over).toBeLessThan(6); // an area can fill the map to a few pixels over its edge
+});
