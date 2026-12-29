@@ -96,7 +96,7 @@ test("one file that would be too large says its size and what to do, and Web qua
   };
   await choose("archival");
   await single.click();
-  await expect(dialog.getByText(/At Full quality this library is about 750 MB\. One file can hold about 50 MB, .*Choose Web quality/)).toBeVisible();
+  await expect(dialog.getByText(/At Full quality this library is about 750 MB, and at Web quality about [\d.]+ MB\. One file can hold about 50 MB, .*Choose Web quality/)).toBeVisible();
   await dialog.getByRole("button", { name: /Back/ }).first().click();
   await choose("web");
   await page.evaluate(() => { delete (File.prototype as any).size; }); // a file that is read must say its own size

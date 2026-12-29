@@ -27,6 +27,7 @@ import type { LikeSite } from "./folder-place.js";
 import { shownToo, type ShownToo } from "./same-picture.js";
 import { hiddenFileNames, namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
 import { madeWhenRead } from "./when-read.js";
+import type { TooLarge } from "./export-surface.js";
 import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
 import { readFolderMarker } from "./mirror-stamp.js";
@@ -172,9 +173,8 @@ export const SINGLE_FILE_MAX_OPEN_BYTES = 2 * SINGLE_FILE_MAX_BYTES;
  *  updated) or a FILE (an artifact you carry away). One entry point, two verbs. */
 export type PublishIntent = "publish" | "export";
 
-/** What the single-file export reports back. `at` = where the person put it; `dismissed` = they left that window. `too-large` carries the size and the quality that it has at. With `opened`,
- *  the size is that of the unpacked library: that is what is too large, or the packed size is not known. */
-export type SelfContainedResult = { ok: true; at?: SavedAt } | { ok: false; reason: "dismissed" } | { ok: false; reason: "too-large"; mb: number; tier: QualityTier; opened?: true };
+/** What the single-file export reports back. `at` = where the person put it; `dismissed` = they left that window. */
+export type SelfContainedResult = { ok: true; at?: SavedAt } | { ok: false; reason: "dismissed" } | ({ ok: false; reason: "too-large" } & TooLarge);
 /** Whole MB, but with a decimal just over `max`, so that a refusal never says that 50 MB is over 50 MB. */
 const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
@@ -408,6 +408,18 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     const caps = await capsForVideoIn(files);
     const { web, archival } = probeArchive(files, { videoTarget: caps && pickTarget(caps), imageType: await webImageType() }).tiers;
     return web.zipBytes - web.bytesByMedia.audio + archival.bytesByMedia.audio;
+  }
+  /** Before a copy is made its size is a guess, so this wants some room. */
+  const willFit = (bytes: number): boolean => bytes < 0.9 * SINGLE_FILE_MAX_BYTES;
+  /** The quality at which one exhibit fits in one file, if possible the chosen one. Of the exhibit that the Export window was
+   *  opened from, because only that one can be chosen there. Null: none fits, or this copy is not of the whole library. */
+  async function qualityOfOne(tier: QualityTier, slugs?: string[]): Promise<QualityTier | null> {
+    const all = storedOnly(undefined, true).map((ex) => ex.slug);
+    if (slugs || all.length < 2) return null;
+    const asked = s.about === null ? all : [s.about];
+    if (tier === "archival") for (const slug of asked) if (willFit(await estimateLibraryBytes([slug], false, true))) return "archival";
+    for (const slug of asked) if (willFit(await webBytes([slug]))) return "web";
+    return null;
   }
   /** What a tree in memory holds. */
   async function bytesUnder(dir: FsDirectory): Promise<number> {
@@ -1271,8 +1283,14 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     exportSelfContained: countsAsReader(async (opts?: ZipExportOpts): Promise<SelfContainedResult> => {
       // HARD cap, not a confirm — see SINGLE_FILE_MAX_BYTES.
       const kind = publicCopy(), tier = chosenTier();
-      const tooLarge = (bytes: number, opened = false): SelfContainedResult =>
-        ({ ok: false, reason: "too-large", mb: mbOver(bytes, opened ? SINGLE_FILE_MAX_OPEN_BYTES : SINGLE_FILE_MAX_BYTES), tier, ...(opened ? { opened: true as const } : {}) });
+      const tooLarge = async (bytes: number, opened = false): Promise<SelfContainedResult> => {
+        const web = tier === "archival" ? await webBytes(opts?.slugs) : null, oneFits = await qualityOfOne(tier, opts?.slugs);
+        return {
+          ok: false, reason: "too-large", mb: mbOver(bytes, opened ? SINGLE_FILE_MAX_OPEN_BYTES : SINGLE_FILE_MAX_BYTES), tier,
+          ...(opened ? { opened: true } : {}), ...(web === null ? {} : { web: { mb: mbOver(web, SINGLE_FILE_MAX_BYTES), fits: willFit(web) } }),
+          ...(oneFits ? { oneFits } : {}), ...(opts?.slugs?.length === 1 ? { ofExhibit: true } : {}),
+        };
+      };
       const stored = await estimateLibraryBytes(opts?.slugs, false, true);
       // Without a build when the answer is certain, because a conversion of a very large library takes minutes. Below
       // that only the copy itself tells its size: a WAV gets smaller in it, and a file can lose its private data.

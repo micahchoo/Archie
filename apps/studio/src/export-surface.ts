@@ -193,10 +193,19 @@ export const FILES_LOSE = "Archie takes private data out of your files: where th
 /** Before a deposit and after it: many archives make a deposit public. */
 export const DEPOSIT_HOLDS = "It holds earlier versions and deleted notes too, and an archive may make them public. Your original photos, with their place and camera data, are not in it.";
 
-/** Why there is no single file, and what to do. `mb`: the size at the quality that the author chose, or with `opened`,
- *  what the library takes when a reader has unpacked it. */
-export const singleFileTooLargeText = ({ mb, tier, opened }: { mb: number; tier: QualityTier; opened?: true }, max: { mb: number; openedMb: number }): string =>
-  `At ${tier === "web" ? "Web" : "Full"} quality this library ${opened ? `takes about ${mb} MB once it is open` : `is about ${mb} MB`}. One file can hold about ${max.mb} MB${opened ? `, and ${max.openedMb} MB once it is open` : ""}, because a phone may not open a larger one. ${tier === "web" ? "Make" : "Choose Web quality and try again, or make"} the folder with the reader built in: it has no size limit, and it goes on any web host. If you have no web host, choose “Put it on the web” in Publish, and send the address.`;
+/** A copy that one file cannot hold. `mb`: the size at the quality that the author chose, or with `opened`, what the copy
+ *  takes when a reader has unpacked it. `web`: about what it is at Web quality, when the author chose the other one.
+ *  `oneFits`: the quality at which one exhibit fits, when this was the whole library and the author can choose one. */
+export interface TooLarge { mb: number; tier: QualityTier; opened?: true; web?: { mb: number; fits: boolean }; oneFits?: QualityTier; ofExhibit?: true }
+
+/** Why there is no single file, and what to do: only what will work. */
+export function singleFileTooLargeText({ mb, tier, opened, web, oneFits, ofExhibit }: TooLarge, max: { mb: number; openedMb: number }): string {
+  const choices = [
+    ...(web && (web.fits || web.mb < max.mb) ? [`Web quality${web.fits ? "" : ", which may be small enough"}`] : []),
+    ...(oneFits ? [`one exhibit under “What goes into the copy”${oneFits !== tier ? " and Web quality" : ""}`] : []),
+  ];
+  return `At ${tier === "web" ? "Web" : "Full"} quality this ${ofExhibit ? "exhibit" : "library"} ${opened ? `takes about ${mb} MB once it is open` : `is about ${mb} MB`}${web ? `, and at Web quality about ${web.mb} MB` : ""}. One file can hold about ${max.mb} MB${opened ? `, and ${max.openedMb} MB once it is open` : ""}, because a phone may not open a larger one. ${choices.length > 0 ? `Choose ${choices.join(", or ")}, or make` : "Make"} the folder with the reader built in: it has no size limit, and it goes on any web host. If you have no web host, choose “Put it on the web” in Publish, and send the address.`;
+}
 
 /** Where Archie writes the tree before rclone sends it. A placeholder in the copy — the real path comes
  *  from the folder the author picks. */
