@@ -471,12 +471,12 @@ export interface CanvasMissingDimensions {
 
 /** Image-body canvases in `manifest` with no `width`/`height`. AV canvases (Sound/Video bodies) are
  *  correctly dimensionless — spec requires `duration` for those instead, not width/height — so only
- *  `Image` bodies are checked. */
+ *  `Image` bodies are checked. A map (ADR-0015) has no size either: its body is the address of its tiles. */
 export function findCanvasesMissingDimensions(manifest: IIIFManifest): CanvasMissingDimensions[] {
   const out: CanvasMissingDimensions[] = [];
   for (const c of manifest.items) {
     const body = c.items[0]?.items[0]?.body;
-    if (body?.type === "Image" && (c.width === undefined || c.height === undefined)) {
+    if (body?.type === "Image" && !(ARCHIE_TILE_SOURCE in c) && (c.width === undefined || c.height === undefined)) {
       out.push({ canvasId: c.id, label: unLang(c.label ?? langMap("")) });
     }
   }
