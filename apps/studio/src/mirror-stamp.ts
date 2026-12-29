@@ -16,7 +16,7 @@
 // untouched (e.g. a git pull with the stamp git-ignored) — a full mtime scan would; that is deliberately
 // out of scope for a "cheap" check. The next full resync (source of truth = the OPFS working copy) still
 // self-heals the tree regardless.
-import { NEW_LIST_FILE, TREE_VIEWER_PAGE, isNotFound, type ArchieMarker, type Filesystem } from "@render/core";
+import { NEW_LIST_FILE, TREE_VIEWER_PAGE, classifyArchieMarker, isNotFound, type ArchieMarker, type Filesystem, type FsFile } from "@render/core";
 
 /** The dotfile that holds the generation token, at the bound folder's root. */
 export const MIRROR_STAMP_FILE = ".archie-mirror.json";
@@ -39,10 +39,41 @@ export async function readMirrorToken(fs: Filesystem): Promise<string | null> {
   }
 }
 
-/** The text of the folder's `archie.json`, which names the content of the last whole write. Null = absent or unreadable. */
+/** The text of the folder's `archie.json`, which names the content of the last whole write. Null = absent, unreadable,
+ *  or made and never filled: a browser can die between the two. */
 export async function readFolderMarker(fs: Filesystem): Promise<string | null> {
   // `readable`, not `getFile().text()`: a desktop file's bytes are only behind the seam's own read.
-  try { return new TextDecoder().decode(await (await (await fs.root()).getFile("archie.json")).readable()); } catch { return null; }
+  // git may give the lines of a text file another end.
+  try { return new TextDecoder().decode(await (await (await fs.root()).getFile("archie.json")).readable()).replaceAll("\r\n", "\n") || null; } catch { return null; }
+}
+/** A newer Archie wrote the folder. */
+export function isOfNewerArchie(marker: string | null): boolean {
+  try { return marker !== null && classifyArchieMarker(JSON.parse(marker) as Partial<ArchieMarker>).kind === "newer"; } catch { return false; }
+}
+/** `fs`, which calls `then` with the text of `archie.json` before that file lands, and waits for it. */
+export function beforeFolderMarker(fs: Filesystem, then: (text: string) => Promise<void>): Filesystem {
+  const watched = (file: FsFile): FsFile => ({
+    readable: () => file.readable(),
+    getFile: () => file.getFile(),
+    size: () => file.size(),
+    ...(file.resolveUrl ? { resolveUrl: () => file.resolveUrl!() } : {}),
+    writable: async () => {
+      const w = await file.writable(), parts: BlobPart[] = [];
+      return {
+        write: async (data) => { parts.push(data as BlobPart); await w.write(data); },
+        close: async () => { await then(await new Blob(parts).text()); await w.close(); },
+      };
+    },
+  });
+  return { root: async () => {
+    const root = await fs.root();
+    return {
+      entries: () => root.entries(),
+      getDirectory: (name, opts) => root.getDirectory(name, opts),
+      getFile: async (name, opts) => { const file = await root.getFile(name, opts); return name === "archie.json" ? watched(file) : file; },
+      remove: (name) => root.remove(name),
+    };
+  } };
 }
 
 const hasFile = async (fs: Filesystem, name: string): Promise<boolean> =>

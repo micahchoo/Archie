@@ -13,7 +13,9 @@
 // key shows that: `NOTED_KEY` says how this version left the record, and an older one does not know the key.
 //
 // A save of the folder ends in the folder, so a kill can fall between its stamp and this file. The file therefore has
-// the token of the NEXT save from the moment that the copy is behind, and a folder with either token is as we left it.
+// the token of the NEXT save from the moment that the copy is behind, and the text of the next `archie.json` just before
+// that is written. A folder with either token and either text is as we left it. The token alone does not prove that: a tool
+// that copies the folder can bring the work of another computer before its token.
 import type { Binding } from "@render/core";
 import { newMirrorToken } from "./mirror-stamp.js";
 import { openLibraryId } from "./open-library.js";
@@ -41,6 +43,8 @@ export interface StoredBinding extends Binding {
   folderMarker?: string;
   /** The token that the next save puts in the folder. There while the folder is behind. */
   nextToken?: string;
+  /** The `archie.json` that the save under way is about to put there. A kill leaves that one or the last one. */
+  nextMarker?: string;
   removals?: Removal[];
 }
 /** What a stored text says, or null when that is no link. */
@@ -55,6 +59,7 @@ export function linkIn(b: StoredBinding | null): StoredBinding | null {
     ...(typeof b.nextToken === "string" ? { nextToken: b.nextToken } : {}),
     ...(typeof b.library === "string" ? { library: b.library } : {}),
     ...(typeof b.folderMarker === "string" ? { folderMarker: b.folderMarker } : {}),
+    ...(typeof b.nextMarker === "string" ? { nextMarker: b.nextMarker } : {}),
     // All or nothing: a list that is not as Archie wrote it deletes nothing.
     ...(Array.isArray(b.removals) && b.removals.every(isRemoval) ? { removals: b.removals } : {}),
   };

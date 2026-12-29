@@ -47,8 +47,10 @@ proof. A new call cannot forget it.
   store, says "behind" before a change of the library lands and before a save writes its first file
   (`apps/studio/src/link-record.ts`). It has the token that the next save will stamp, so the stamp of a save that was cut
   off is known as ours. A token stands for one content: the save after that gets a new one, because another computer can
-  have opened the folder in between. A start that finds "behind", or no such file, writes the folder again. localStorage alone could
-  not say this: a killed Chromium loses its last seconds.
+  have opened the folder in between. The token alone is no proof: a tool that copies the folder can bring another
+  computer's work before its token. So `archie.json` must be the one that we left too, or the one that the cut-off save was
+  about to write. That one is stored just before it lands. A start that finds "behind", or no such file, writes the
+  folder again. localStorage alone could not say this: a killed Chromium loses its last seconds.
 - **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins
