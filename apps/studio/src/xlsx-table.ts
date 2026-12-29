@@ -2,7 +2,7 @@
 // for both, so this needs no library. Excel keeps a date as a number of days, and how it looks in a format beside it:
 // here the number is written with that format again, as SheetJS does (docs.sheetjs.com, "Dates and Times").
 import { ZipFilesystem, type FsDirectory } from "@render/core";
-import { asTable, type Table } from "./table-source.js";
+import { NoTableError, asTable, type Table } from "./table-source.js";
 
 // A sheet that is mostly empty, formatted cells packs far better than the 100:1 that a library may have.
 const LIMITS = { maxTotalBytes: 400 * 1024 * 1024, maxEntries: 20_000, maxRatio: 1100 };
@@ -12,6 +12,7 @@ const MAX_COLUMNS = 1000;
 export async function tableFromXlsx(bytes: Uint8Array): Promise<Table | null> {
   let rows: string[][];
   const notes: string[] = [];
+  let more = ""; // said when the first sheet has no table: it is often a page with a title and some words
   try {
     const root = await ZipFilesystem.fromZip(bytes, LIMITS).root();
     const book = await xml(root, "xl/workbook.xml");
@@ -25,13 +26,14 @@ export async function tableFromXlsx(bytes: Uint8Array): Promise<Table | null> {
     const strings = all(await xml(root, "xl/sharedStrings.xml"), "si").map(words);
     const show = formatsOf(await xml(root, "xl/styles.xml"), /^(1|true)$/.test(all(book, "workbookPr")[0]?.getAttribute("date1904") ?? ""));
     rows = rowsOf(sheet, strings, show.cell);
-    if (sheets.length > 1) notes.push(`This is the first sheet, “${first.getAttribute("name")}”. For another sheet, copy its table and paste it here.`);
+    if (sheets.length > 1) more = `The first sheet, “${first.getAttribute("name")}”, has no list, and this file has ${sheets.length} sheets. Open it in Excel, go to the sheet with your list, copy the table and paste it here.`;
+    if (more) notes.push(`This is the first sheet, “${first.getAttribute("name")}”. For another sheet, copy its table and paste it here.`);
     if (show.reordered()) notes.push("Some dates are written as year-month-day, because the file doesn't say if you put the day or the month first.");
   } catch (e) {
     console.warn("[xlsx] could not be read", e);
     return null;
   }
-  return asTable(rows, notes);
+  try { return asTable(rows, notes); } catch (e) { throw more && e instanceof NoTableError ? new NoTableError(more) : e; }
 }
 
 async function xml(root: FsDirectory, path: string): Promise<Document | null> {

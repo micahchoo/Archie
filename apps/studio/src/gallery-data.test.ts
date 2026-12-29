@@ -1,7 +1,7 @@
 // Phase 3.2 — Library-Gallery data shaping (flatten / cover / filter). matchesTitle itself is render-core's
 // (already tested); here we pin the shaping + that filtering routes through it (case/diacritic-insensitive).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { excerpt, flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
+import { excerpt, flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
 import { DEFAULT_EXHIBITS } from "./seed-data.js";
 import type { ExhibitMeta } from "./store.js";
@@ -187,6 +187,15 @@ describe("a search finds a date in any way of writing it", () => {
     const q = "April 1961";
     expect(whyItemFound(images[1]!, q, searchLibrary(shelf, images, q))).toBe("Date: 14.4.1961");
   });
+});
+
+it("choosing items finds those of an exhibit by its name, after those with the word", () => {
+  const shelf = lib();
+  shelf[1]!.objects[0]!.label = "Coastal wave";
+  const images = flattenLibraryImages(shelf), find = (q: string) => { const search = searchLibrary(shelf, images, q); return itemsToChoose(images, q, search).map((im) => [im.exhibitSlug, im.objectId, whyItemFound(im, q, search)]); };
+  expect(find("coastal")).toEqual([["sound", "o1", null], ["coast", "o1", null], ["coast", "o2", null]]);
+  expect(find("wave")).toEqual([["sound", "o1", null]]);
+  expect(itemsToChoose(images, "", searchLibrary(shelf, images, ""))).toHaveLength(3);
 });
 
 describe("flattenLibraryImages — precomputed searchKey (PERF, scale/library-search)", () => {
