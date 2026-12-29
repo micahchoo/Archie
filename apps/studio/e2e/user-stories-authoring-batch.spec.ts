@@ -159,9 +159,9 @@ test('STU-VIEW-004 reading filter changes visible notes', async ({ page }) => {
   await filteredEditor.getByRole('textbox').first().fill('Filtered note');
   await filteredEditor.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Filtered note');
-  await reading.getByLabel('Show Filtered notes').uncheck();
+  await reading.getByLabel('Show the notes of Filtered').uncheck();
   await expect(page.getByRole('list', { name: 'Notes on this item' })).not.toContainText('Filtered note');
-  await reading.getByLabel('Show Filtered notes').check();
+  await reading.getByLabel('Show the notes of Filtered').check();
   await expect(page.getByRole('list', { name: 'Notes on this item' })).toContainText('Filtered note');
 });
 
