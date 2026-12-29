@@ -14,7 +14,7 @@ import { supportsFolderPicker, pickFolder } from "./binding.js";
 import { putHandle, getHandle, deleteHandle, queryPermission, requestPermission } from "./handles-db.js";
 import { isTauri, pickTauriFolder, makeTauriFilesystem } from "./tauri-fs.js";
 import { folderNameFromPath } from "./folder-native.js";
-import type { PlaceFor } from "./folder-place.js";
+import type { LikeSite, PlaceFor } from "./folder-place.js";
 
 /** A folder-bound Project resolved to the Filesystem seam plus its reopen descriptor. */
 export interface FolderBinding {
@@ -58,20 +58,32 @@ export async function folderIn(parent: FolderBinding, name: string, create = fal
   return { fs: new FsaFilesystem(handle), name: handle.name, key };
 }
 
+export type AskLike = (sites: readonly LikeSite[]) => Promise<LikeSite | "new" | null>;
+
 /** Where in the folder that the person chose the library, or its site, goes: in that folder itself, or in one of its
  *  own `inside` it, so that nothing of theirs is written over (folder-place.ts has the rule). `older`: a website beside
- *  it that stays as it was. `like`: the chosen folder is a website with the same items, and can be of somebody else. Throws the reason. */
-export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor): Promise<FolderBinding & { inside?: string; older?: string; like?: true }> {
+ *  it that stays as it was. `like`: websites with the same items that can be of somebody else, and that stay too. `ask`: before a new
+ *  folder is made beside one that can be replaced. It gives the one to replace, "new", or null to stop. Throws the reason. */
+export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor, ask?: AskLike): Promise<(FolderBinding & { inside?: string; older?: string; like?: LikeSite[] }) | null> {
   let name: string | null;
   try {
-    const { hasLikeSite, olderSiteIn, placeInside } = await import("./folder-place.js"), mark = libraryMark();
+    const { likeSitesIn, olderSiteIn, placeInside } = await import("./folder-place.js"), mark = libraryMark();
     name = await placeInside(chosen.fs, library, as, chosen.name, mark);
     if (name === null) return chosen;
     const older = as === "site" ? await olderSiteIn(chosen.fs, library, mark) : null;
-    const like = as === "site" && await hasLikeSite(chosen.fs, library);
+    let like = as === "site" ? await likeSitesIn(chosen.fs, library, mark) : [];
+    if (ask && like.some((s) => s.canReplace) && !(await (await chosen.fs.root()).getDirectory(name).then(() => true, () => false))) {
+      const answer = await ask(like);
+      if (answer === null) { void forgetFolderBinding(chosen.key); return null; }
+      if (answer !== "new") {
+        like = like.filter((s) => s !== answer);
+        name = answer.name;
+        if (name === null) return { ...chosen, ...(like.length > 0 ? { like } : {}) };
+      }
+    }
     const own = await folderIn(chosen, name, true);
     void forgetFolderBinding(chosen.key);
-    return { ...own, inside: chosen.name, ...(older !== null ? { older } : {}), ...(like ? { like } : {}) };
+    return { ...own, inside: chosen.name, ...(older !== null ? { older } : {}), ...(like.length > 0 ? { like } : {}) };
   } catch (e) {
     if (e instanceof (await import("./folder-place.js")).WrongFolderError) { void forgetFolderBinding(chosen.key); throw e; }
     console.error("No place could be made in the chosen folder", e);

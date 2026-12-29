@@ -1,7 +1,7 @@
 // The rule for the desktop app as well, which no browser test reaches: both use the same Filesystem seam.
 import { expect, it } from "vitest";
 import { MemoryFilesystem, mintObjectId, publishLibrary, type Library } from "@render/core";
-import { WrongFolderError, folderNameFor, hasLikeSite, librariesInside, olderSiteIn, placeInside } from "./folder-place.js";
+import { WrongFolderError, folderNameFor, librariesInside, likeSitesIn, olderSiteIn, placeInside } from "./folder-place.js";
 import { libraryAmong } from "./library-file.js";
 import { writeMirrorToken } from "./mirror-stamp.js";
 import { withRelativePath } from "./webkit-relative-path.js";
@@ -58,9 +58,27 @@ it("says that the chosen folder already has a website with the same items, when 
   await publishLibrary(fs, mine, () => [], { presentOnly: true }); // from an Archie that wrote no mark
   await put(fs, "viewer.html", "<!doctype html>");
   expect(await placeInside(fs, mine, "site", "Docs", "MINE")).toBe("Marsh website");
-  expect(await hasLikeSite(fs, mine)).toBe(true);
-  expect(await hasLikeSite(fs, library("Hill", "other.o1"))).toBe(false);
-  expect(await hasLikeSite(new MemoryFilesystem(), mine)).toBe(false);
+  expect(await likeSitesIn(fs, mine)).toEqual([{ name: null, hidden: [], canReplace: true }]);
+  expect(await likeSitesIn(fs, library("Hill", "other.o1"))).toEqual([]);
+  expect(await likeSitesIn(new MemoryFilesystem(), mine)).toEqual([]);
+});
+
+it("finds such a website in a folder that the export itself would name, and says which hidden items it still has", async () => {
+  const mine = library("Marsh", "ex-voynich.o1"), fs = new MemoryFilesystem();
+  mine.exhibits[0]!.objects[0]!.hidden = true;
+  const inside = async (name: string) => { const dir = await (await fs.root()).getDirectory(name, { create: true }); return { root: async () => dir } as unknown as MemoryFilesystem; };
+  const shown = library("Marsh", "ex-voynich.o1");
+  const site = async (name: string, libraryMark?: string) => { await publishLibrary(await inside(name), shown, () => [], { presentOnly: true, libraryMark }); await put(await inside(name), "viewer.html", "<!doctype html>"); };
+  await put(fs, "letter.txt");
+  await site("Marsh website"); // no mark, or the mark of a browser that forgot it
+  await site("Holiday");
+  expect(await placeInside(fs, mine, "site", "Docs", "MINE")).toBe("Marsh website 2");
+  expect(await likeSitesIn(fs, mine, "MINE")).toEqual([{ name: "Marsh website", hidden: ["One"], canReplace: true }]);
+  await site("Marsh website 2", "MINE"); // its own, which it writes again
+  await site("Marsh website 3", "THEIRS");
+  expect((await likeSitesIn(fs, mine, "MINE")).map((s) => s.name)).toEqual(["Marsh website", "Marsh website 3"]);
+  await writeMirrorToken(await inside("Marsh website"), "t"); // a save under it: never written over
+  expect((await likeSitesIn(fs, mine, "MINE"))[0]).toEqual({ name: "Marsh website", hidden: ["One"], canReplace: false });
 });
 
 it("a folder that a newer Archie wrote gets no folder in it: the writer refuses that one", async () => {

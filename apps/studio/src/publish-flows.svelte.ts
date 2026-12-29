@@ -17,11 +17,12 @@ import { headerEdge } from "./image-size.js";
 import { neededPart } from "./missing-part.svelte.js";
 import { inlineFonts, readerFiles } from "./reader-files.js";
 import { libraryInventory } from "./archive-inventory.js";
-import { folderSinkSupported, pickFolderBinding, placeIn } from "./folder-backend.js";
+import { folderSinkSupported, pickFolderBinding, placeIn, type AskLike } from "./folder-backend.js";
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
+import type { LikeSite } from "./folder-place.js";
 import { namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
 import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
@@ -171,7 +172,7 @@ export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; twoVe
 type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; likeSite: string | null; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; likeSites: { site: LikeSite; chosen: string }[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     toKnow: null,
@@ -181,7 +182,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     missingAssets: [], // imported-asset sources whose bytes the store couldn't produce — published dangling (round-trip loss advisory)
     missingOriginals: [], // originals that a shared copy was asked to carry, and the store could not give
     taken: [], inTheWay: [], changed: [], unproven: [], // see PublishResult
-    likeSite: null, // the chosen folder, when it is a website with the same items that can be of somebody else
+    likeSites: [], // websites with the same items, in the `chosen` folder, that can be of somebody else and stayed as they were
     olderSite: null, // the folder of a website from an older Archie, beside the new one
     leftExhibits: [], // exhibits gone from the library whose folders are still in the site folder
     unplayable: [],
@@ -804,7 +805,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     s.missingOriginals = result.missingOriginals;
     s.leftExhibits = result.leftExhibits;
     s.taken = result.taken; s.inTheWay = result.inTheWay; s.changed = result.changed;
-    s.olderSite = null; s.likeSite = null;
+    s.olderSite = null; s.likeSites = [];
     s.unproven = result.unproven.filter((path) => !result.inTheWay.includes(path));
     s.placeDoubts = result.placeDoubts;
     s.tierFallbackReasons = result.tierFallbackReasons;
@@ -967,7 +968,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     get changed(): string[] { return s.changed; },
     get olderSite(): string | null { return s.olderSite; },
     /** The chosen folder, when it has another website with the same items. */
-    get likeSite(): string | null { return s.likeSite; },
+    get likeSites() { return s.likeSites; },
     /** Files in Archie's own directories that stay, because nothing proves that Archie made them. */
     get unproven(): string[] { return s.unproven; },
     /** Files of the last publish or export that may still say where they were taken: damaged, or of a kind
@@ -1264,17 +1265,18 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       });
     },
     /** Local flow: pick a folder + write the published tree; returns the folder name (null = cancelled).
-     *  `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. */
-    async localPublishFolder({ leavingHome = false } = {}): Promise<string | null> {
+     *  `onlike`: ask about a website that can be an earlier one of this library. `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. */
+    async localPublishFolder({ leavingHome = false, onlike }: { leavingHome?: boolean; onlike?: (sites: readonly LikeSite[], chosen: string) => ReturnType<AskLike> } = {}): Promise<string | null> {
       await deps.flushExhibit(); // flush current edits so the published tree is current
       const chosen = await pickFolderBinding();
       if (!chosen) return null;
       // A linked folder gets every earlier version back with the next save, which would put them on the website.
       if (await deps.isLinkedFolder(chosen.key)) throw new Error(`Nothing was written. “${chosen.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
-      const fb = await placeIn(chosen, deps.buildFullLibrary(), "site");
+      const fb = await placeIn(chosen, deps.buildFullLibrary(), "site", onlike && ((sites) => onlike(sites, chosen.name)));
+      if (!fb) return null;
       report(await publishInto(fb.fs, publicCopy(), undefined, (run) => ({ ...siteOpts, libraryMark: libraryMark(), publishedAt: new Date().toISOString(), ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) })));
       s.olderSite = fb.older ?? null;
-      s.likeSite = fb.like ? chosen.name : null;
+      s.likeSites = (fb.like ?? []).map((site) => ({ site, chosen: chosen.name }));
       return fb.inside === undefined ? fb.name : `${fb.inside}/${fb.name}`;
     },
   };
