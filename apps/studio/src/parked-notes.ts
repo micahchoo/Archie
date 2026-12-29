@@ -71,7 +71,7 @@ export function followParkedNotes(exhibits: readonly { slug: string; objects: re
     const item = objIdFromCanvasId(targetSource(record));
     const home = exhibits.find((e) => e.objects.some((o) => o.id === item));
     if (!home || home.slug === slug) continue;
-    if (parkNotes(home.slug, readdressLog([record], [{ from: { slug }, to: { slug: home.slug } }], BASE, () => undefined))) safeRemove(key);
+    if (parkNotes(home.slug, readdressLog(toWorkingAddresses([record], slug, [item]), [{ from: { slug }, to: { slug: home.slug } }], BASE, () => undefined))) safeRemove(key);
   }
 }
 

@@ -320,6 +320,16 @@ describe("someone who still has the old address", () => {
     expect(hasParkedNotes("letters")).toBe(false);
     expect(parkedNotes("post").map((r) => r.target)).toEqual([box("post", "page")]);
   });
+  it("so does one that has the address of another place", async () => {
+    const { lib } = await library();
+    await moveContent(RENAME, open(lib));
+    const late = new AnnotationSession(ada);
+    late.createNote({ target: { ...box("letters", "page"), source: "https://example.org/lib/letters/canvas/page" }, body: text("parked") });
+    parkNotes("letters", late.entries);
+    newPage();
+    await finishMoves();
+    expect(parkedNotes("post").map((r) => r.target)).toEqual([box("post", "page")]);
+  });
   it("a tab that may not write moves nothing", async () => {
     const { lib } = await library(), before = await stored();
     setWriterGate(() => false);
