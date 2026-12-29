@@ -49,6 +49,11 @@ const svelte = {
     // One Svelte in the bundle, wherever a component stands.
     build.onResolve({ filter: /^svelte(\/|$)/ }, (a) => a.pluginData === "reader" ? undefined
       : build.resolve(a.path, { resolveDir: READER, kind: a.kind, pluginData: "reader" }));
+    // Svelte's texts for developers stand behind `if (DEV)`. esbuild takes such code out for a name of `define`, and not
+    // for one that is imported (from the package `esm-env`), so every visitor got the texts.
+    build.onLoad({ filter: /[\\/]svelte[\\/]src[\\/].*\.js$/ }, (a) => ({
+      contents: readFileSync(a.path, "utf8").replace(/^import \{[\w, ]+\} from 'esm-env';$/m, ""), loader: "js",
+    }));
     build.onResolve({ filter: /\.css\?text$/ }, async (a) => {
       const found = await build.resolve(a.path.slice(0, -"?text".length), { resolveDir: a.resolveDir, kind: "import-rule" });
       return { path: relative(REPO, found.path), namespace: "css-text", errors: found.errors };
@@ -93,7 +98,7 @@ async function bundle(entry, { plugins = [], ...options }) {
     plugins: [...plugins, svelte, withoutZip],
     define: {
       "import.meta.env": "{}", "import.meta.env.BASE_URL": '"/"', "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.SSR": "false",
-      "process.env.NODE_ENV": '"production"',
+      "process.env.NODE_ENV": '"production"', BROWSER: "true", DEV: "false",
       ARCHIE_VIEWER_URL: JSON.stringify(archie.canonicalOrigin + archie.viewerPath),
     },
     ...options,
@@ -153,6 +158,7 @@ const sizes = {
   singleFileGzKB: gz([Buffer.from(await oneFile([...one.files.values()][0].toString("utf8"), async (name) => text(name)))]),
 };
 const drawing = [...new Set([...drawingInputs(site.metafile), ...drawingInputs(one.metafile)])];
+const forDevelopers = [...site.files, ...one.files].filter(([, bytes]) => bytes.includes("Svelte error")).map(([file]) => basename(file));
 const early = zipInFirstLoad(site.metafile, "archie-viewer.js");
 if (process.env.METAFILE) writeFileSync(process.env.METAFILE, JSON.stringify(site.metafile));
 
@@ -177,7 +183,8 @@ if (CHECK) {
   for (const name of over) console.log(`FAIL ${name}: ${limits[name]} → ${sizes[name]} KB gzip`);
   if (drawing.length) console.log(`FAIL it carries drawing code: ${drawing.join(", ")} — is "sideEffects": false still in packages/render-mount/package.json?`);
   if (early.length) console.log(`FAIL the first download carries what only a library file needs: ${early.join(", ")} — see withoutZip in build.mjs`);
+  if (forDevelopers.length) console.log(`FAIL it carries Svelte's texts for developers: ${forDevelopers.join(", ")} — does Svelte still import DEV from esm-env as build.mjs expects?`);
   for (const dir of stale) console.log(`FAIL ${dir}/ is not what this source builds — run \`pnpm --filter @render/archie-viewer build && pnpm sync-dist\`, and commit dist/, packages/archie-viewer/dist/ and packages/archie-viewer/dist-single/`);
-  if (over.length || drawing.length || early.length || stale.length) process.exit(1);
-  console.log("ok   sizes within bundle-size.json, no drawing code, and the committed files are what this source builds");
+  if (over.length || drawing.length || early.length || forDevelopers.length || stale.length) process.exit(1);
+  console.log("ok   sizes within bundle-size.json, no drawing code, no texts for developers, and the committed files are what this source builds");
 }
