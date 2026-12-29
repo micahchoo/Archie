@@ -45,7 +45,7 @@ async function page(on: (change: string) => void = () => {}) {
     await structure.ensureLoaded("a", ex.id, ex.sections ?? []);
     await structure.flush("a");
   };
-  const { turn } = turns.createPictureTurns({ ...core, session, wire, offerUndo: (act) => acts.push(act), tell: (m) => told.push(m), setPlate: () => {}, fileGone: (_s, _i, name) => gone.push(name), draw: draw as never });
+  const { turn } = turns.createPictureTurns({ ...core, session, wire, offerUndo: (act) => acts.push(act), tell: (m) => told.push(m), setPlate: () => {}, fileGone: (left) => gone.push(left.assetName!), draw: draw as never });
   const boxes = () => wire.notes().filter((r) => !r.deleted).map((r) => (r.target as { selector?: { value: string } }).selector?.value ?? "whole");
   return { lib, session, wire, structure, store, acts, told, gone, open, turn, boxes, finish: () => turns.finishTurns(core), now: () => lib.meta.exhibits[0]!.objects[0]! };
 }

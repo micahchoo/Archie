@@ -1454,7 +1454,7 @@
     else confirmDone(`${verb} removed a note from “${item.label}”.`);
   }
   const turnActs = new WeakSet<Act>(); // a move opens the exhibit again, and these can be taken back also after that
-  const turns = turnsOnDemand({ baseUrl: BASE, author: () => author, lib, structure, session: sess, wire: undoWire, offerUndo: (act) => { turnActs.add(act); offerUndo(act); }, tell: (message) => refuse(message), setPlate: (id, url) => assets.setPlate(id, url), fileGone: (slug, id, name) => bnd.markObjectRemoved(slug, id, name) });
+  const turns = turnsOnDemand({ baseUrl: BASE, author: () => author, lib, structure, session: sess, wire: undoWire, offerUndo: (act) => { turnActs.add(act); offerUndo(act); }, tell: (message) => refuse(message), setPlate: (id, url) => assets.setPlate(id, url), fileGone: (gone) => bnd.markRemoved(gone) });
   const undoNewest = () => void (mayWrite(true) && takeHistory("Undo", undoWire.undoes, exhibitActs.undoNewest));
   const redoNotes = () => void (mayWrite(true) && takeHistory("Redo", undoWire.redoes, exhibitActs.redo));
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
@@ -2406,7 +2406,7 @@
     openFile: openZipFile,
     library: () => buildFullLibrary(),
     confirmReplace,
-    tell: (message, ok = false, stays = false) => messages.say(LIBRARY, { message, ok, stays }),
+    tell: (message, ok = false, stays = false, stands) => messages.say(LIBRARY, { message, ok, stays, ...(stands ? { stands } : {}) }),
     zipName: () => zipNameFor(lib.meta.title || UNNAMED_LIBRARY),
   });
   function stopSavingThere() {

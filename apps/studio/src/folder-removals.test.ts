@@ -331,6 +331,6 @@ it("an exhibit with a new address leaves its old folder; a file of the author's 
   page.store.markAssetsDirty("atlas");
   await page.store.autosaveToFolder();
   expect([await has("map/manifest.json"), await has("map/assets/M.jpg"), await has("map/my notes.txt"), await has("atlas/assets/M.jpg")]).toEqual([false, false, true, true]);
-  expect(told).toHaveBeenCalledWith("This file stays in the folder “F”, because Archie did not make it: map/my notes.txt.", true, true);
+  expect(told).toHaveBeenCalledWith("This file stays in the folder “F”, because Archie did not make it: map/my notes.txt.", true, true, expect.any(Function));
   expect(page.store.dirty).toBe(false);
 });

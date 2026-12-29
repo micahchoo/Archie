@@ -34,6 +34,7 @@ import { THUMB_DIM, TURNED_QUALITY } from "./picture-canvas.js";
 import { residentProjectDir } from "./resident-store.js";
 import { enqueueSave, failedKeys, forgetFailedSaves, holdSaves, mayPersist } from "./save-queue.svelte.js";
 import { openExhibitAnnotationsDir, readLibraryText, removeOwnMedia, type LibraryMeta, type ObjectMeta } from "./store.js";
+import { tellRemovals, type Removal } from "./link-record.js";
 import type { StructureSession } from "./structure-session.svelte.js";
 import { readMoving } from "./stopped-move.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
@@ -63,7 +64,7 @@ export interface TurnHereDeps extends TurnDeps {
   tell: (message: string) => void;
   setPlate: (id: string, url: string) => void;
   /** The bound folder has a file that nothing shows now. */
-  fileGone: (slug: string, id: string, name: string) => void;
+  fileGone: (gone: Removal) => void;
   draw?: (file: Blob, how: BakeOptions) => Promise<BakedMaster>;
 }
 
@@ -227,7 +228,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
       const { sections = [], objects } = exhibitOf(slug)!, known = turnedSections(sections, id, to.sections);
       if (sections.some((s) => s.objectId === id)) deps.lib.patchExhibit(slug, { sections: known.map((s, i) => (s === sections[i] ? undo.section(s) : s)) });
       const listed = deps.lib.setObjects(slug, objects.map((o) => (o.id === id ? withPicture(o, to.to) : o)));
-      deps.fileGone(slug, id, to.from.source.slice(ASSET_PREFIX.length));
+      deps.fileGone(replaced(slug, id, to.from));
       Object.assign(it, to); // for `settle`
       // It makes the room for the notes that have to be written again.
       if (await storedSource(slug, id) === to.to.source) await removeFiles(slug, id, [to.from], deps.lib.meta, "");
@@ -275,7 +276,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
         deps.structure.change(slug, startIn(it));
         if (Object.keys(it.sections).length > 0) deps.lib.patchExhibit(slug, { sections: turnedSections(exhibit!.sections, id, it.sections) });
         const listed = deps.lib.setObjects(slug, exhibitOf(slug)!.objects.map((o) => (o.id === id ? withPicture(o, to) : o)));
-        deps.fileGone(slug, id, it.from.source.slice(ASSET_PREFIX.length));
+        deps.fileGone(replaced(slug, id, it.from));
         return { it, listed }; // not awaited here: that save waits for this
       }
       return stop(WAITS);
@@ -393,6 +394,10 @@ const wordsOf = (r: AnnotationRecord): string => {
   return text.length > 60 ? `${text.slice(0, 60)}…` : text;
 };
 
+/** What a linked folder has of a picture that the item has not any more. The writer keeps what the library still names. */
+const replaced = (slug: string, objId: string, { source, provenance }: Picture): Removal =>
+  ({ slug, objId, assetName: source.slice(ASSET_PREFIX.length), ...(provenance ? { originalName: provenance.originalName } : {}), replaced: true });
+
 /** Remove the files of these pictures that `meta` and `text` do not name. */
 async function removeFiles(slug: string, id: string, pictures: readonly Picture[], meta: unknown, text: string): Promise<void> {
   const all = JSON.stringify(meta) + text, isNamed = (what: string | undefined) => what === undefined || all.includes(what);
@@ -417,11 +422,14 @@ async function storedSource(slug: string, id: string): Promise<string | null> {
 export async function finishTurns(deps: TurnDeps): Promise<{ changed: string[]; stuck: boolean }> {
   const project = await residentProjectDir(false);
   if (!project) return { changed: [], stuck: false };
-  const left: Turning[] = [], changed: string[] = [];
+  const left: Turning[] = [], changed: string[] = [], gone: Removal[] = [];
   for (const it of await turnsIn(project)) {
     try {
       const wasDone = it.done, notes = await finish(it, deps);
-      if (!wasDone) changed.push(it.slug);
+      if (!wasDone) {
+        changed.push(it.slug);
+        gone.push(...[it.from, it.to].map((picture) => replaced(it.slug, it.id, picture)));
+      }
       it.done = true;
       await removeFiles(it.slug, it.id, [it.from, it.to], deps.lib.meta, notes);
     } catch (e) {
@@ -430,6 +438,7 @@ export async function finishTurns(deps: TurnDeps): Promise<{ changed: string[]; 
     }
   }
   const stuck = left.some((it) => !it.done);
+  await tellRemovals(gone); // before the record goes
   // With all of it stored, a record that stays changes nothing at the next start.
   await writeRecord(project, TURNING_FILE, left.length > 0 ? left : null).catch((e: unknown) => console.error("[turn] the record could not be written again", e));
   return { changed, stuck };

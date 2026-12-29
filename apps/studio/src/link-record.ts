@@ -32,9 +32,9 @@ type Noted = "linked" | "unlinked" | "file-stuck";
 const FILE_ANSWERS_MS = 2_000;
 
 /** Something the author deleted that the bound folder may still have. No `objId` = the whole exhibit. */
-export interface Removal { slug: string; objId?: string; assetName?: string; originalName?: string; /** The page of a note or a section on `objId`. */ history?: string }
+export interface Removal { slug: string; objId?: string; assetName?: string; originalName?: string; /** The page of a note or a section on `objId`. */ history?: string; /** The item stays, with another picture. */ replaced?: true }
 const isRemoval = (r: Partial<Record<keyof Removal, unknown>> | null): boolean =>
-  typeof r?.slug === "string" && [r.objId, r.assetName, r.originalName, r.history].every((v) => v === undefined || typeof v === "string");
+  typeof r?.slug === "string" && [r.objId, r.assetName, r.originalName, r.history].every((v) => v === undefined || typeof v === "string") && (r.replaced === undefined || r.replaced === true);
 
 /** The binding as it is stored. Its removals are for the folder that this same record describes. */
 export interface StoredBinding extends Binding {
@@ -185,6 +185,23 @@ export function keepLink(next: StoredBinding): Promise<void> {
   return inTurn(write);
 }
 
+let onRemovals: ((gone: readonly Removal[]) => Promise<void>) | null = null;
+/** `then` gets what an act took from its place. Before a page has its link, the record gets it here. */
+export function onLibraryRemovals(then: (gone: readonly Removal[]) => Promise<void>): void { onRemovals = then; }
+/** A linked folder can still have these. Resolves when the store has them on its list. Whoever ends an act waits for that
+ *  before the record of the act goes: after it nothing else knows what went. A log is cut in the same way, only when what
+ *  it says is kept elsewhere (the checkpoint of SQLite's WAL). To say the same twice does no harm. */
+export async function tellRemovals(gone: readonly Removal[]): Promise<void> {
+  if (gone.length === 0 || !mayPersist()) return;
+  await inTime(inTurn(look));
+  if (onRemovals) await onRemovals(gone);
+  else if (link?.kind === "folder" && library === openLibraryId()) {
+    const { saved: _saved, removals = [], ...behind } = link, known = new Set(removals.map((r) => JSON.stringify(r)));
+    void keepLink({ ...behind, nextToken: behind.nextToken ?? newMirrorToken(), removals: [...removals, ...gone.filter((r) => !known.has(JSON.stringify(r)))] });
+  }
+  await inTime(tail);
+}
+
 let onChange = (): void => {};
 /** `then` runs before each change of the stored library. It must call the copy behind. */
 export function onLibraryChange(then: () => void): void { onChange = then; }
@@ -206,4 +223,4 @@ watchLibrary({
 });
 
 /** Test seam: a page that has read nothing yet. */
-export function forgetLinkForTests(): void { library = undefined; held = undefined; link = null; tail = Promise.resolve(); isStuck = false; onChange = () => {}; }
+export function forgetLinkForTests(): void { library = undefined; held = undefined; link = null; tail = Promise.resolve(); isStuck = false; onChange = () => {}; onRemovals = null; }

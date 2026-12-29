@@ -614,8 +614,9 @@ async function isWaitedFor(src: JsonSource, slug: string, isUnwritten: (id: stri
   return items.length === 0 ? notWritten.some((e) => e.objects.length === 0) : items.some((o) => isUnwritten(o.id));
 }
 /** An item that went from an exhibit, or one of its files. `history`: the page of a note or a section on it, which goes also
- *  when the item stays. Without that, a write keeps it: the file can be the only good copy of a note. */
-export interface RemovedObject { slug: string; objId: string; assetName?: string; originalName?: string; history?: string }
+ *  when the item stays. Without that, a write keeps it: the file can be the only good copy of a note. `replaced`: the item
+ *  stays, with another picture. Without that, the original of an item that came back stays, whatever the library says. */
+export interface RemovedObject { slug: string; objId: string; assetName?: string; originalName?: string; history?: string; replaced?: boolean }
 /** Delete the history of each note that went from `slug` to another exhibit with its item: the index does not name it any
  *  more, and it holds old wordings. Only when another exhibit has every version that the file has. A note that no exhibit has
  *  could not be read in this browser, and then the file can be the only good copy. */
@@ -1349,7 +1350,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       await removeIfExists(exDir, `${r.assetName}_files`); // publish-time-tiled imported asset (keys by name)
     }
     const { originalName } = r;
-    if (originalName && !kept.some((o) => o.id === r.objId || o.originalName === originalName)) {
+    if (originalName && !kept.some((o) => (o.id === r.objId && !r.replaced) || o.originalName === originalName)) {
       const originals = await getDirOptional(exDir, "assets-original");
       if (originals) await removeIfExists(originals, originalName);
     }

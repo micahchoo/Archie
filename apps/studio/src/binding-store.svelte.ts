@@ -5,9 +5,9 @@
 // The disk primitives are injected (publish-flows.svelte.ts, ingest-flows.ts).
 // A `.svelte.ts` rune module (cf. library-meta.svelte.ts): the $state container is never
 // reassigned, so getters stay live across the module boundary.
-import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type Binding, type Library, type PublishResult, type RecentProject } from "@render/core";
+import { isNotFound, NotAnArchieLibraryError, recentFromBinding, addRecent, removeRecent, type Filesystem, type FsDirectory, type Binding, type Library, type PublishResult, type RecentProject } from "@render/core";
 import { loadRecents, saveRecents, loadLastBinding, saveLastBinding, subscribeRecents } from "./binding.js";
-import { isKept, linkSoFar, onLibraryChange, storedLink, type Removal, type StoredBinding } from "./link-record.js";
+import { isKept, linkSoFar, onLibraryChange, onLibraryRemovals, storedLink, type Removal, type StoredBinding } from "./link-record.js";
 import { folderIn, folderSinkSupported, pickFolderBinding, placeIn, reopenFolderBinding, forgetFolderBinding, isSameFolder } from "./folder-backend.js";
 import { FOLDER_QUEUE, ReadOnlyTabError, assertMayPersist, enqueueSave, forgetFolderFailure, mayPersist } from "./save-queue.svelte.js";
 import { openLibraryId } from "./open-library.js";
@@ -66,8 +66,9 @@ export interface BindingDeps {
   openFile: (file: File) => Promise<void>;
   /** The library as it is saved. Its name and its items find its place in a folder. */
   library: () => Library;
-  /** Say how an open or a save ended, where it stays until the person has seen it. `ok` = it is no problem. */
-  tell: (message: string, ok?: boolean, stays?: boolean) => void;
+  /** Say how an open or a save ended, where it stays until the person has seen it. `ok` = it is no problem.
+   *  `stands`: is it still true? */
+  tell: (message: string, ok?: boolean, stays?: boolean, stands?: () => boolean) => void;
   /** The zip-binding display name to establish on a fresh non-Chromium Save As. */
   zipName: () => string;
 }
@@ -80,7 +81,8 @@ export function createBindingStore(deps: BindingDeps) {
     running: number; // Saves and Opens in flight. A count, because a Save first can outlive the Open that asked for it
     error: string | null; // a bound location couldn't be used (lost-binding / failed-save recovery)
     stopped: FolderStop | null;
-  }>({ binding: { kind: "unbound" }, recents: [], running: 0, error: null, stopped: null });
+    staying: string[]; // files of the person's that stay at the old place of something, as it was told
+  }>({ binding: { kind: "unbound" }, recents: [], running: 0, error: null, stopped: null, staying: [] });
 
   let mirror = newMirror(null);
   let edited = 0; // counts edits, so that a write can tell whether one came in after it read the library
@@ -120,7 +122,7 @@ export function createBindingStore(deps: BindingDeps) {
   function bind(binding: Binding, fs: Filesystem | null) {
     mirror = newMirror(fs);
     s.binding = binding;
-    s.error = null; s.stopped = null;
+    s.error = null; s.stopped = null; s.staying = [];
     forgetFolderFailure();
   }
   /** Back to this browser only. The folder's stored handle stays while Recents offers the folder. */
@@ -264,8 +266,10 @@ export function createBindingStore(deps: BindingDeps) {
     if (stamped) m.next = null;
     s.error = null; s.stopped = null;
     if (written.changed?.length) deps.tell(changedText(written.changed, s.binding.name), true, true);
-    if (written.unproven?.length) deps.tell(staysText(written.unproven, s.binding.name), true, true);
-    const { taken = [], inTheWay = [] } = written, whole = taken.length + inTheWay.length === 0;
+    const { taken = [], inTheWay = [] } = written;
+    await tellStaying(fs, (written.unproven ?? []).filter((path) => !inTheWay.includes(path))); // the error names the others
+    if (m !== mirror) return false;
+    const whole = taken.length + inTheWay.length === 0;
     settle(whole ? at : -1, stamped ? token : s.binding.mirrorToken);
     if (whole) return true;
     // The rest is in the folder. This part has to be written with its images, after the person made room for it.
@@ -273,6 +277,21 @@ export function createBindingStore(deps: BindingDeps) {
     const again = "save again";
     s.error = `Your work is safe in this browser, but “${s.binding.name ?? "the folder"}” does not have all of it. ${[...(taken.length > 0 ? [takenFoldersText(taken, again)] : []), ...(inTheWay.length > 0 ? [inTheWayText(inTheWay, again)] : [])].join(" ")}`;
     return false;
+  }
+
+  /** A write names only what it met, so the ones from before are looked at again. */
+  async function tellStaying(fs: Filesystem, met: readonly string[]): Promise<void> {
+    const root = await fs.root(), before: string[] = [];
+    for (const path of s.staying) {
+      const names = path.split("/"), leaf = names.pop()!;
+      let dir: FsDirectory | null = root;
+      for (const name of names) dir = await dir?.getDirectory(name).catch(() => null) ?? null;
+      if (!met.includes(path) && await dir?.getFile(leaf).catch(() => null)) before.push(path);
+    }
+    const all = [...before, ...met], has = (paths: readonly string[]) => paths.length === s.staying.length && paths.every((path) => s.staying.includes(path));
+    if (has(all)) return;
+    s.staying = all;
+    if (all.length > 0) deps.tell(staysText(all, s.binding.name), true, true, () => has(all));
   }
 
   /** Mirror the library to the bound folder, if it is behind (spike-0002). Fire-and-forget; it never prompts.
@@ -453,6 +472,13 @@ export function createBindingStore(deps: BindingDeps) {
     boot(): Promise<void> {
       s.recents = loadRecents();
       const m = mirror, at = edited;
+      onLibraryRemovals(async (gone) => {
+        if (known) await known;
+        if (s.binding.kind !== "folder") return;
+        touch();
+        mirror.removals.push(...gone);
+        keepBinding();
+      });
       const show = ({ folderMarker, nextMarker, nextToken, removals = [], saved, ...last }: StoredBinding): boolean => {
         // A page can die between a change of library and the binding of the new one. The binding is then of a
         // library that is gone, and autosave would write this one over its only copy.
@@ -561,6 +587,8 @@ export function createBindingStore(deps: BindingDeps) {
     markObjectRemoved(slug: string, objId: string, assetName?: string, originalName?: string, history?: string) {
       remove({ slug, objId, ...(assetName !== undefined ? { assetName } : {}), ...(originalName !== undefined ? { originalName } : {}), ...(history !== undefined ? { history } : {}) });
     },
+    /** The same for one that an act made up itself. */
+    markRemoved: remove,
     /** An exhibit removed — prune its whole `{slug}/` directory. */
     markExhibitRemoved(slug: string) { mirror.reassets.delete(slug); remove({ slug }); },
     /** Library-global metadata (title / rights) changed. */

@@ -172,4 +172,13 @@ describe("a removed object", () => {
     await save(fs, library(back), { removedObjects: [{ slug: "a", objId: "o1", originalName: "one.jpg" }] });
     expect(await originalsIn(fs)).toEqual({ "one.jpg": "original one.jpg" });
   });
+  it("that stays with another picture loses its original, but not one that it still names", async () => {
+    const fs = new MemoryFilesystem(), removedObjects = [{ slug: "a", objId: "o1", originalName: "one.jpg", replaced: true }];
+    await save(fs, library(photo("o1", "one.jpg")));
+    await save(fs, library(photo("o1", "one.jpg")), { removedObjects });
+    expect(await originalsIn(fs)).toEqual({ "one.jpg": "original one.jpg" });
+    const { originalName: _none, ...upright } = photo("o1", "one.jpg");
+    await save(fs, library(upright), { removedObjects });
+    expect(await originalsIn(fs)).toEqual({});
+  });
 });
