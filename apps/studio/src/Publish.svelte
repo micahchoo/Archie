@@ -828,10 +828,10 @@
 {#snippet historyNotice()}
   {#if machine.historyGone}
     <div class="broken" role="status" data-history-gone>
-      <p class="b-sub">What this publish took off your site, such as {toKnow?.hidden.items.length ? "a hidden item, " : ""}a note or an earlier version, is still in the repository's history on GitHub. Anyone can read it there if the repository is public. {@render removeFromHistory()}</p>
+      <p class="b-sub">What this publish took off your site, such as {toKnow?.hidden.items.length ? "a hidden item, " : ""}a note, an earlier version or the old name of a file, is still in the repository's history on GitHub. Anyone can read it there if the repository is public. {@render removeFromHistory()}</p>
     </div>
   {:else if machine.olderFiles}
-    <p class="line muted" data-older-files>{toKnow?.hidden.items.length ? GITHUB_KEEPS_OLD : "GitHub keeps the older version of what you changed in the repository's history."} {@render removeFromHistory()}</p>
+    <p class="line muted" data-older-files>{toKnow?.hidden.items.length ? GITHUB_KEEPS_OLD : "GitHub keeps the older version of what you changed, and the old names of your files, in the repository's history."} {@render removeFromHistory()}</p>
   {/if}
 {/snippet}
 {#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
