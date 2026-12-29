@@ -27,6 +27,9 @@ const ARCHIE_FILE_NAME = "archie:fileName" as const;
 
 /** Canvas extension key of an item that is hidden from visitors. Only the author's own copies have such a canvas. */
 const ARCHIE_HIDDEN = "archie:hidden" as const;
+/** Canvas extension key: how many quarters to the right the picture was turned. Only in the author's own copies. */
+const ARCHIE_TURNED = "archie:turned" as const;
+const asTurned = (v: unknown): 1 | 2 | 3 | undefined => (v === 1 || v === 2 || v === 3 ? v : undefined);
 
 /** A name read from a tree of unknown origin: only a plain file name, never a path. */
 const asFileName = (v: unknown): string | undefined =>
@@ -148,6 +151,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   if (obj.originalName) (canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL] = obj.originalName;
   if (obj.fileName) (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME] = obj.fileName;
   if (obj.hidden) (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] = true;
+  if (obj.turned) (canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED] = obj.turned;
   return canvas;
 }
 
@@ -187,6 +191,7 @@ const _manifestObjectRecover = {
   originalName: "carry",
   fileName: "carry",
   hidden: "carry",
+  turned: "carry",
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -217,6 +222,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
     const tileSource = asTileSourceDescriptor((canvas as unknown as Record<string, unknown>)[ARCHIE_TILE_SOURCE]);
     const originalName = asFileName((canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL]);
     const fileName = (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME]; // only compared and shown, never a path
+    const turned = asTurned((canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED]);
     // Recover only a BAKED thumbnail (the `/assets-thumb/` derivative) into the model — a derived
     // IIIF-service thumbnail is recomputed at render time, never persisted, so the round-trip stays
     // byte-stable for IIIF objects (manifest.test.ts pins that emit). Marker, not a stored flag.
@@ -237,6 +243,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(originalName !== undefined ? { originalName } : {}),
       ...(typeof fileName === "string" && fileName !== "" ? { fileName } : {}),
       ...(isHidden(canvas) ? { hidden: true as const } : {}),
+      ...(turned !== undefined ? { turned } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };
     return obj;
