@@ -4,11 +4,12 @@ import { hashHost } from "./hash-host.js";
 /** A browser that has gone to `hash`. Its two events come later, one after the other, as in a real one. */
 function page(hash: string) {
   const on = new EventTarget(), location = { hash };
-  const go = (_: unknown, __: string, to: string | null) => { location.hash = to ?? ""; };
+  const history = { state: null as unknown, pushState: go, replaceState: go };
+  function go(state: unknown, _: string, to: string | null) { history.state = state; location.hash = to ?? ""; }
   vi.stubGlobal("window", on);
   vi.stubGlobal("location", location);
-  vi.stubGlobal("history", { state: null, pushState: go, replaceState: go });
-  return { location, fire: (type: "popstate" | "hashchange") => on.dispatchEvent(new Event(type)) };
+  vi.stubGlobal("history", history);
+  return { location, history, fire: (type: "popstate" | "hashchange") => on.dispatchEvent(new Event(type)) };
 }
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,5 +37,19 @@ describe("the visitor goes back", () => {
     location.hash = "#/d";
     fire("popstate");
     expect(heard).toEqual(["#/b", "#/c"]);
+  });
+
+  it("is heard also between two places with one address", () => {
+    const { history, fire } = page("#/a"), host = hashHost();
+    let heard = 0;
+    host.listen(() => heard++);
+    host.push({ hash: "#/a", state: { choosing: true } });
+    fire("popstate");
+    expect(heard).toBe(0);
+    history.state = null;
+    fire("popstate");
+    history.state = { choosing: true };
+    fire("popstate");
+    expect(heard).toBe(2);
   });
 });

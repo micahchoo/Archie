@@ -95,7 +95,7 @@
     if (phase !== "ready") return;
     const to = place?.view === "exhibit" ? place : front();
     const hash = address(to);
-    if (hash !== host.read().hash) host.push({ hash, state: null });
+    if (hash !== host.read().hash || choosing) host.push({ hash, state: null });
     // Always as an arrival: to match a link from another program, every exhibit may have been opened, and then
     // the pictures of the one on the screen are gone.
     keepGalleryScroll();
@@ -107,12 +107,18 @@
   /** The IIIF identifier of the item that is on the screen. Null while none is. */
   export const openCanvas = (): string | null => (phase === "ready" && !choosing ? exhibit?.openCanvas() ?? null : null);
 
+  /** The step that Back takes away from the chooser. Its address is that of the place below it. */
+  const CHOOSER = { choosing: true };
+  let goingBack = false; // going back takes a moment, and a second Escape in it would leave the library
+  const atChooser = () => (host.read().state as Partial<typeof CHOOSER> | null)?.choosing === true;
+
   function sync() {
     const next = parseRoute(host.read().hash);
     // A source change replaces the entire library session. A new start also cancels everything that is
     // under way, and makes Back use exactly the same path as a copied address.
     if (next.src !== reader.source) { host.restart(); return; }
     degradeNotice = ""; // a fresh navigation supersedes any previous degrade announcement
+    if (phase === "ready" && atChooser()) { showChooser(); return; }
     if (exhibit?.goTo(next)) return;
     keepGalleryScroll();
     route = next;
@@ -179,6 +185,7 @@
       // never waits on images.json; the wall populates reactively when it resolves, null → cards-only.
       void loadImageIndex().then((i) => (imageIndex = i));
       goToOnly();
+      choosing = atChooser(); // after a reload
       phase = "ready";
       return true;
     } catch {
@@ -335,9 +342,8 @@
       openError = `“${file.name}” couldn’t be opened. Choose a file that ends in .archie.zip.`;
       return;
     }
-    // A replacement actually arrived — leave the chooser. On failure we deliberately stay, so the error
+    // A replacement actually arrived, in the place of the chooser. On failure we deliberately stay, so the error
     // sits beside the control that produced it (the embed's failed-`src` pattern, audit V10).
-    choosing = false;
     degradeNotice = start ? "" : pastThisLibrary();
   }
 
@@ -354,6 +360,12 @@
    * Abandoning the chooser now costs nothing.
    */
   function openAnother() {
+    exhibit?.leaving();
+    host.push({ hash: host.read().hash, state: CHOOSER });
+    showChooser();
+  }
+  function showChooser() {
+    goingBack = false;
     openError = "";
     keepGalleryScroll();
     galleryPlace.opened = null; // whoever keeps this library comes back from the chooser, not from an exhibit
@@ -362,9 +374,9 @@
 
   /** Abandon the chooser and return to the library that was open (no-op in a genuine empty state). */
   function cancelChoosing() {
-    if (!canCancelChoosing) return;
-    choosing = false;
-    openError = "";
+    if (!canCancelChoosing || goingBack) return;
+    goingBack = true;
+    host.back();
   }
 
   onMount(() => {
