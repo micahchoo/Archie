@@ -45,9 +45,37 @@ test("an arrow key on the readings chooses a reading, and the picture stays", as
   await page.keyboard.press("ArrowRight");
   await expect(readings.nth(1)).toBeFocused();
   await expect(readings.nth(1)).toBeChecked();
-  await expect(page).toHaveURL(/#\/screenshots\/o\/o4$/);
+  await expect(page).toHaveURL(/#\/screenshots\/o\/o4\?reading=[^&]+$/);
   await page.keyboard.press("Tab"); // one stop for all of them
   await expect(page.getByRole("button", { name: "Compare two readings" })).toBeFocused();
+});
+
+test("a link keeps the reading that is chosen, and says what else it opens", async ({ page, context }) => {
+  await goOffline(page);
+  await openPainted(page, "screenshots/o/o4");
+  await page.getByRole("radio", { name: /^Studio/ }).click();
+  const notes = await page.locator(".note-row .words").allTextContents();
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect(page.getByRole("dialog")).toContainText("It opens the whole picture, not the part that you zoomed to.");
+  const link = await page.getByRole("textbox", { name: "Link" }).inputValue();
+
+  const other = await context.newPage();
+  await goOffline(other);
+  await other.goto(link);
+  await expect(other.getByRole("radio", { checked: true })).toHaveText(/^Studio/);
+  await expect(other.locator(".note-row .words")).toHaveText(notes);
+  // A note of the reading says it by itself.
+  await other.locator(".note-row").first().click();
+  await expect(other).toHaveURL(/\/a\/[^?]+$/);
+  // Back to the general notes: the address says nothing of a reading.
+  await other.locator(".note-row[aria-expanded=true]").click();
+  await other.getByRole("radio", { name: /^General notes/ }).click();
+  await expect(other).toHaveURL(/#\/screenshots\/o\/o4$/);
+
+  // A reading that is not here any more: the item opens as for each visitor.
+  await other.goto(link.replace(/reading=[^&]*/, "reading=gone"));
+  await other.reload();
+  await expect(other.getByRole("radio", { checked: true })).toHaveText(/^General notes/);
 });
 
 test("a link that is copied from a comparison opens the same comparison", async ({ page, context }) => {
@@ -81,6 +109,16 @@ test("a link that is copied from a comparison opens the same comparison", async 
   await other.reload();
   await expect(other.getByRole("radio", { checked: true })).toHaveText(/^General notes/);
   await expect(other).not.toHaveURL(/compare=/);
+
+  // An address with both: the comparison, and the one reading when the comparison is not here any more.
+  const power = /compare=[^,]+,([^&]+)/.exec(link)![1]!;
+  await other.goto(`${link}&reading=${power}`);
+  await other.reload();
+  await expect(other.getByRole("button", { name: "Stop comparing" })).toBeVisible();
+  expect(await sides(other)).toEqual(["Studio", "Power"]);
+  await other.goto(link.replace(/compare=[^&]*/, `compare=gone,also-gone&reading=${power}`));
+  await other.reload();
+  await expect(other.getByRole("radio", { checked: true })).toHaveText(/^Power/);
 });
 
 test("a click on a number opens its note, and the words come to the keyboard", async ({ page }) => {

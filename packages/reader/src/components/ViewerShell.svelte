@@ -522,6 +522,7 @@
         xywh={route.xywh}
         t={route.t}
         compare={route.compare}
+        reading={route.reading}
         ondegrade={degradeToGallery}
       />
     {/key}
