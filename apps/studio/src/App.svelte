@@ -2451,7 +2451,7 @@
     onsummary={(summary) => editLibrary({ summary })}
     onbulkrights={(slugs, patch) => details.many(exhibitDetails(), new Map(slugs.map((s) => [s, patch])))}
     ondelete={(slugs) => (deletingSlugs = slugs)}
-    loadnotes={() => loadLogs()}
+    loadnotes={(slugs) => loadLogs(false, slugs)}
     undoNote={libraryActs.message ? libraryUndo : undefined}
     identity={identity ?? ""}
     onidentity={setIdentity}

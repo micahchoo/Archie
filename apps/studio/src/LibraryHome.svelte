@@ -163,7 +163,7 @@
      *  Only the gated fields are in the patch (see bulk-rights.ts) — App applies it, with an Undo. */
     onbulkrights: (slugs: string[], patch: RightsFieldsPatch) => void;
     /** Every exhibit's notes, by the exhibit's id (not its slug). It reads them all from the disk: ask when they are needed, not at the start. */
-    loadnotes?: () => Promise<Record<string, AnnotationLog>>;
+    loadnotes?: (slugs: ReadonlySet<string>) => Promise<Record<string, AnnotationLog>>;
     /** Ask to delete these exhibits (App: the question, the teardown and the Undo). Never a template: those are
      *  not selectable (selectableSlugs), and their About page has no Delete. */
     ondelete: (slugs: string[]) => void;
@@ -298,40 +298,48 @@
     showFromStart();
   }
 
-  // The notes are read at the first typed letter, once for each visit to this page: they can change only elsewhere.
-  // The library can be replaced while this page stays, and then the notes are other ones.
-  let libraryNotes = $state.raw<readonly LibraryNote[] | null>(null);
+  // The notes are read at the first typed letter. While this page stays they change only with the list of exhibits (an
+  // import, an undone delete, another library), so each exhibit is read once for each visit, by its id.
+  let notesByExhibit = $state.raw<ReadonlyMap<string, readonly LibraryNote[]>>(new Map());
   let notesFailed = $state(false);
-  let readFor: { library: string | null } | undefined;
+  let reading = false;
+  let readOf = openLibraryId(); // two copies of one library have exhibits with the same ids
+  // Reactive, because the search can ask for them before they are here.
+  let findIn = $state.raw<typeof import("./library-notes.js").findNotes>();
+  let FoundNotes = $state.raw<typeof import("./FoundNotes.svelte").default>();
+  const unread = $derived(exhibits.filter((ex) => !notesByExhibit.has(ex.id)));
   async function readNotes() {
-    if (!loadnotes || (readFor && readFor.library === openLibraryId())) return;
-    const mine = (readFor = { library: openLibraryId() });
-    libraryNotes = null;
+    if (readOf !== openLibraryId()) { readOf = openLibraryId(); notesByExhibit = new Map(); }
+    if (!loadnotes || reading) return;
+    reading = true;
     notesFailed = false;
     try {
-      const [{ notesOfLibrary, findNotes }, { default: list }, logs] = await Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte"), loadnotes()]);
-      if (mine !== readFor) return;
-      findIn = findNotes;
-      FoundNotes = list;
-      libraryNotes = notesOfLibrary(exhibits, logs);
+      while (unread.length > 0 || !findIn) {
+        const now = unread, library = readOf;
+        const [{ notesOfLibrary, findNotes }, { default: list }, logs] = await Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte"), loadnotes(new Set(now.map((ex) => ex.slug)))]);
+        FoundNotes = list;
+        findIn = findNotes;
+        if (library !== readOf) continue; // these are of the library that was here before
+        const all = new Map(notesByExhibit);
+        for (const ex of now) all.set(ex.id, notesOfLibrary([ex], logs));
+        notesByExhibit = all;
+      }
     } catch (e) {
       console.warn("[library] the notes could not be read for the search", e);
-      if (mine === readFor) notesFailed = true;
-    }
+      notesFailed = true;
+    } finally { reading = false; }
   }
-  let findIn: typeof import("./library-notes.js").findNotes | undefined;
-  let FoundNotes = $state.raw<typeof import("./FoundNotes.svelte").default>(); // both are here before the notes are
-  $effect(() => { void exhibits; if (gallerySearch.trim()) untrack(() => void readNotes()); });
+  $effect(() => { void unread; if (gallerySearch.trim()) untrack(() => void readNotes()); });
   const keyOf = (slug: string, objectId: string) => `${slug}/${objectId}`;
-  const itemAt = $derived(new Map<string, GalleryImage>(libraryNotes ? allImages.map((im) => [keyOf(im.exhibitSlug, im.objectId), im]) : []));
+  const itemAt = $derived(new Map<string, GalleryImage>(notesByExhibit.size > 0 ? allImages.map((im) => [keyOf(im.exhibitSlug, im.objectId), im]) : []));
   const itemOf = (n: LibraryNote) => itemAt.get(keyOf(n.exhibitSlug, n.object.id))!;
   /** Not of an exhibit that was deleted since they were read, or that is hidden. */
-  const notesHere = $derived((libraryNotes ?? []).filter(itemOf));
-  const lookingInNotes = $derived(!!loadnotes && !libraryNotes && !notesFailed);
+  const notesHere = $derived(exhibits.flatMap((ex) => notesByExhibit.get(ex.id) ?? []).filter(itemOf));
+  const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !findIn) && !notesFailed);
 
   // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
   const found = $derived(lookingInNotes ? searchFor(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, notesHere));
-  const shownNotes = $derived(findIn?.(notesHere, filterQuery, found) ?? []);
+  const shownNotes = $derived(findIn ? findIn(notesHere, filterQuery, found) : []);
   const FIRST_NOTES = 12;
   let allNotesFor = $state("");
   const foundNotes = $derived(allNotesFor === filterQuery ? shownNotes : shownNotes.slice(0, FIRST_NOTES));
@@ -615,8 +623,8 @@
     {#snippet views()}
       {#if hasQuery}
       <div role="group" aria-label="Search results">
-        {#each [["Exhibits", shownExhibits.length], ["Items", shownImages.length], ["Notes", shownNotes.length]] as const as [name, n]}
-          <button type="button" disabled={n === 0} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n}</span></button>
+        {#each [["Exhibits", shownExhibits.length], ["Items", shownImages.length], ["Notes", lookingInNotes ? null : shownNotes.length]] as const as [name, n]}
+          <button type="button" disabled={!n} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n ?? "…"}</span></button>
         {/each}
       </div>
       {:else}

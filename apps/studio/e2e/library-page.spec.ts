@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { cpSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chooseFolder } from "./from-computer.js";
+import { openLocalArticle } from "./local-article.js";
 import { libraryButton, libraryMenu } from "./exhibit-pages.js";
 
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhibits, items and notes" });
@@ -221,4 +222,39 @@ test("a manifest that is added a second time says what is here already, and adds
   await expect(dialog.getByText("These 2 items are already here.")).toBeVisible();
   await dialog.getByRole("button", { name: "Add again" }).click();
   await expect(items).toHaveCount(5);
+});
+
+test("a note that was written on the way through a search is found on the way back", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("link", { name: /^Items/ }).click();
+  await page.getByRole("button", { name: "Exhibits" }).click();
+  await search(page).fill("herbal");
+  await page.locator(".tile").first().click();
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  await page.keyboard.type("A sentence about a waterwheel");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Exhibits" }).click();
+  await search(page).fill("waterwheel");
+  await expect(page.getByRole("button", { name: /A sentence about a waterwheel/ })).toBeVisible();
+});
+
+test("while the notes are on their way the page says that it is still looking, and then shows them", async ({ page }) => {
+  await seed(page, 1);
+  await page.evaluate(async () => {
+    const store = await import("/studio/src/store.ts" as string), core = await import("/studio/@id/@render/core" as string), { BASE } = await import("/studio/src/seed-data.ts" as string);
+    const notes = new core.AnnotationSession(core.asClientId("ada"));
+    notes.createNote({ target: core.canvasIdFor(BASE, "big-0", "big-0-2"), body: [{ type: "TextualBody", value: "The lighthouse keeper", purpose: "commenting" }] });
+    await notes.save(await store.openExhibitAnnotationsDir("big-0"), { baseUrl: BASE });
+  });
+  let letThrough = () => {};
+  const held = new Promise<void>((done) => (letThrough = done));
+  await page.route("**/library-notes.ts*", async (route) => { await held; await route.continue(); });
+  await page.reload();
+  await search(page).fill("lighthouse");
+  await expect(page.getByText("Looking in the notes…")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Items 0/ })).toBeVisible(); // the search has run
+  await expect(page.getByRole("button", { name: "Notes 0" })).toHaveCount(0);
+  await expect(page.getByText(/Nothing in this library/)).toHaveCount(0);
+  letThrough();
+  await expect(page.getByRole("button", { name: /The lighthouse keeper/ })).toBeVisible();
 });
