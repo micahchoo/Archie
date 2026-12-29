@@ -1,4 +1,4 @@
-// The reader must not show a half move or a half turn (whole-library.ts), beside a running Studio and after a crash.
+// The reader must not show a half move, a half turn or a half join (whole-library.ts), beside a running Studio and after a crash.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryFilesystem, WORKING_PROJECT, type FsDirectory } from "@render/core";
 import { StudioHasToFinishError } from "@render/reader/library";
@@ -32,7 +32,7 @@ it("a library at rest is read once", async () => {
   expect(look).toHaveBeenCalledTimes(1);
 });
 
-it.each([["moving.json", {}], ["turning.json", [{ done: true }, {}]]])("a page that stopped in the middle leaves %s, and the reader says to open Studio", async (record, says) => {
+it.each([["moving.json", {}], ["turning.json", [{ done: true }, {}]], ["joining.json", { library: {}, pages: {} }]])("a page that stopped in the middle leaves %s, and the reader says to open Studio", async (record, says) => {
   await put(record, says);
   const look = vi.fn();
   expect(await read(look)).toBeInstanceOf(StudioHasToFinishError);
@@ -44,9 +44,17 @@ it("a turn that has ended leaves its record too, and nothing waits for it", asyn
   expect(await read(async () => "all")).toBe("all");
 });
 
-it("waits for a move that ends", async () => {
-  await put("moving.json", {});
-  setTimeout(() => void project.remove("moving.json"), 1000);
+it("a join that stopped before it counted has changed nothing, so nothing waits for it", async () => {
+  await put("joining-media.json", ["exhibits/a/assets/two.jpg"]);
+  const w = await (await project.getFile("joining.json", { create: true })).writable();
+  await w.write('{"library":{"exhibits":[{}');
+  await w.close();
+  expect(await read(async () => "all")).toBe("all");
+});
+
+it.each(["moving.json", "joining.json"])("waits for the end of the act in %s", async (record) => {
+  await put(record, {});
+  setTimeout(() => void project.remove(record), 1000);
   expect(await read(async () => "new")).toBe("new");
 });
 
