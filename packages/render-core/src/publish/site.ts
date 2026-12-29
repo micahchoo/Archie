@@ -19,7 +19,7 @@ import { readReadings } from "../model/colour.js";
 import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CAnnotationPage } from "../wadm/types.js";
 import { buildLinkIndex, encodeLinkRef, resolveViewerLink, validateLink, rewriteArchieLinks, type LinkTarget } from "../link/link.js";
 import { toCollection } from "../iiif/collection.js";
-import { toExhibitsJson, toReadingCollection, type ExhibitsJson } from "../iiif/exhibits.js";
+import { chosenCoverOf, toExhibitsJson, toReadingCollection, type ExhibitsJson } from "../iiif/exhibits.js";
 import { buildImageIndex } from "../iiif/image-index.js";
 import { toManifest, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, sectionName, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
@@ -1466,10 +1466,11 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
       ...(sections.length > 0 ? { sections } : {}),
       ...(readings.length > 0 ? { readings } : {}),
       ...(card.description !== undefined ? { summary: card.description } : {}),
-      ...(card.cover !== undefined ? { cover: card.cover } : {}),
       ...(card.unlisted ? { unlisted: true } : {}), // the UNLISTED lever round-trips via the card (Archie-77b2)
       ...rightsFromIIIF(manifest), // exhibit-level credit/license round-trips via the manifest
     };
+    const cover = chosenCoverOf(card, exhibit);
+    if (cover !== undefined) exhibit.cover = cover;
     // A site can come without its history files. Its pages have the notes.
     return { exhibit, log: annotations.log.length > 0 ? annotations.log : logFromPages(manifest) };
   });

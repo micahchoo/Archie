@@ -1,5 +1,7 @@
 // toCollection — Library -> IIIF Presentation 3 Collection (Library = Collection).
-// Each Exhibit becomes a Manifest reference, in Library order, with the cover as a thumbnail.
+// Each Exhibit becomes a Manifest reference, in Library order. A cover that somebody chose is its thumbnail. One that
+// Archie derives is not: its address is mostly a path in the site, and IIIF asks for a whole one. Without a thumbnail, a client
+// takes a picture from the Manifest.
 
 import type { Library } from "../model/model.js";
 import { IIIF_PRESENTATION_CONTEXT, langMap, type IIIFCollection, type IIIFCollectionItem } from "./presentation.js";

@@ -62,8 +62,15 @@ function deriveCover(e: Exhibit): string | undefined {
 }
 
 /** The cover that somebody chose. A path in the exhibit's own files is one that an earlier publish derived, and a library
- *  that was opened from that publish carries it. Its file can have another name now, so it is derived again. */
+ *  that an Archie from before 29 December 2026 opened from that publish carries it. Its file can have another name now,
+ *  so it is derived again. */
 export const chosenCover = (e: Exhibit): string | undefined => (e.cover && !/^\/?[^/:]+\/assets(-thumb)?\//.test(e.cover) ? e.cover : undefined);
+
+/** The cover on a published card that somebody chose, for the exhibit as it is opened again. One that `deriveCover` makes
+ *  from the same objects is Archie's own, so it has to follow them. A copy cannot tell it from a choice of the same picture. */
+export function chosenCoverOf(card: ExhibitCard, opened: Exhibit): string | undefined {
+  return card.cover === undefined || card.cover === deriveCover(opened) ? undefined : chosenCover({ ...opened, cover: card.cover });
+}
 
 export function toExhibitsJson(library: Library): ExhibitsJson {
   return {
