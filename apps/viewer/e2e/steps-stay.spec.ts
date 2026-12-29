@@ -49,9 +49,9 @@ for (const [name, viewport, touch] of [["a computer", { width: 1280, height: 800
         for (const n of [1, 3]) manifest.items[n].label = { none: ["Letter from the overseer of the poor to the vestry, second copy, with a list of the names in the margin"] };
         await route.fulfill({ response, json: manifest });
       });
-      await page.goto("./#/screenshots/o/o1");
-      expect(await pressOn(page, "Item", "last", 11, touch)).toEqual(still(11)); // past 9: a wider number
       await page.goto("./#/screenshots/o/o2");
+      expect(await pressOn(page, "Item", "last", 11, touch)).toEqual(still(11)); // past 9: a wider number
+      await page.goto("./#/screenshots/o/o3");
       await expect(page.locator(".panel-title h1")).toContainText("Letter");
       const [name, steps] = await page.locator(".panel-title").evaluate((head) => {
         const words = document.createRange();

@@ -147,9 +147,9 @@ test.describe("one click in the note list opens the note", () => {
   test.use({ viewport: { width: 1280, height: 480 } });
 
   // The first section of `screenshots` shows an image with both kinds of note, in the reading "Studio".
-  const REGION = "Your library is every exhibit";
-  const OTHER_REGION = "Save status, always visible";
-  const WHOLE = "Start an exhibit by bringing in media";
+  const REGION = "Your library holds all of your exhibits";
+  const OTHER_REGION = "This line says where your work is";
+  const WHOLE = "All work begins on this page";
 
   /** Click the entry of `text`, and look at the card only when the canvas has had its say. The annotator
    *  reports a selection from a timer of 1 ms, so a look straight after the click could be too early. */

@@ -1,4 +1,5 @@
-// Takes all pictures of the tutorial (docs/learn) and the guide (docs/guide), in one go:
+// Takes all pictures of the tutorial (docs/learn), of the guide (docs/guide), and of "Archie, Annotated" in the sample library
+// (lib/tour.mjs), in one go:
 //
 //   pnpm guide:pictures              builds Studio first
 //   pnpm guide:pictures --built      takes apps/studio/dist as it is
@@ -9,9 +10,12 @@
 // sound is made here.
 
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowser, settle, sleep } from "./lib/driver.mjs";
+import { STOPS } from "./lib/tour.mjs";
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const PORT = Number(process.env.PORT ?? 5529), STUDIO = `http://localhost:${PORT}/studio/`;
@@ -20,6 +24,12 @@ const WIDE = 960; // no picture is shown wider
 /** What a picture shows of the window. A part is as sharp as the screen; all of it is made smaller. */
 const ALL = { x: 0, y: 0, ...WINDOW }, RIGHT = { x: 320, y: 0, width: 960, height: 600 };
 const TITLE = "An unread book";
+const HOST_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Plants in old books</title>
+<style>body{margin:0;font:18px/1.5 Georgia,serif;color:#222;background:#fff}header,p{max-width:62rem;margin:0 auto;padding:1rem 2rem 0}h1{margin:0;font-size:2rem}archie-viewer{display:block;width:62rem;height:600px;margin:1.5rem auto;border:1px solid #ccc}</style>
+<script type="module" src="dist/archie-viewer.js"></script>
+<header><h1>Plants in old books</h1>Week 3: a plant that nobody can name. Look at the flower first, and then read what people say about it.</header>
+<archie-viewer src="book.archie.zip" target="#/an-unread-book"></archie-viewer>
+<p>For next week, bring a plant of your own.</p></html>`;
 
 if (!process.argv.includes("--built")) execFileSync("pnpm", ["--filter", "./apps/studio", "build"], { cwd: at(""), stdio: "inherit" });
 const server = spawn(process.execPath, [at("apps/studio/node_modules/vite/bin/vite.js"), "preview", "--port", String(PORT), "--strictPort"], { cwd: at("apps/studio"), stdio: "ignore" });
@@ -29,7 +39,15 @@ try {
     if (tries > 50 || server.exitCode !== null) throw new Error(`Studio does not answer at ${STUDIO}`);
     await sleep(200);
   }
-  await takeAll(await browser.newPage({ viewport: WINDOW, reducedMotion: "reduce", colorScheme: "light" }));
+  const page = await browser.newPage({ viewport: WINDOW, reducedMotion: "reduce", colorScheme: "light" });
+  await page.addInitScript(() => { delete Window.prototype.showSaveFilePicker; delete window.showSaveFilePicker; }); // a file is then a download
+  try {
+    await takeAll(page);
+    await takeTour(page);
+  } catch (e) {
+    console.error(`It stopped at ${page.url()}, where the page was:\n${(await page.locator("body").ariaSnapshot()).slice(0, 4000)}`);
+    throw e;
+  }
 } finally {
   await browser.close();
   server.kill();
@@ -158,6 +176,119 @@ async function takeAll(page) {
   await page.getByRole("textbox", { name: /Name/ }).first().fill("Strange books");
   await press("Next", dialog());
   await take(guide("publish"));
+}
+
+/** The sample library's exhibit about Archie: each stop of lib/tour.mjs, and the place of each part that it speaks of. */
+async function takeTour(page) {
+  const size = { width: 1440, height: 900 }, kept = mkdtempSync(join(tmpdir(), "archie-tour-"));
+  const press = (name, where = page) => where.getByRole("button", { name }).first().click();
+  const dialog = (where = page) => where.getByRole("dialog").last();
+  const home = STUDIO + "#/";
+  const exhibit = async (sub = "") => { await page.goto(home); await settle(page, 500); await press(/^An unread book/, page.getByRole("main")); if (sub) await page.getByRole("link", { name: sub }).first().click(); await settle(page); };
+  const item = async (n) => { await exhibit(); await page.locator("button.plate").nth(n).click(); await settle(page, 1500); };
+  const save = async (name, choose) => { const [file] = await Promise.all([page.waitForEvent("download"), choose()]); await file.saveAs(join(kept, name)); };
+  await page.setViewportSize(size);
+
+  // A second exhibit, and two readings of the flower.
+  await page.goto(home);
+  await press(/New exhibit/);
+  await page.getByText("From this computer", { exact: true }).click();
+  await page.getByLabel("Choose images", { exact: true }).setInputFiles({ name: "A page of writing.jpg", mimeType: "image/jpeg", buffer: readFileSync(at("apps/studio/public/voynich/script.jpg")) });
+  await page.getByRole("textbox", { name: "Exhibit title" }).fill("Letters without a name");
+  await press("Create exhibit");
+  await page.waitForURL(/letters-without/); // it goes there by itself
+  await item(0);
+  await press("New reading");
+  for (const name of ["What is on the page", "What it could mean"]) { await page.getByRole("textbox", { name: "New reading" }).fill(name); await press("Add", dialog()); }
+  await press("Done", dialog());
+  const picture = await page.locator(".canvas-plate").boundingBox(), high = picture.height, wide = high * 1143 / 1536, left = picture.x + (picture.width - wide) / 2;
+  for (const [reading, words, [x, y, w, h]] of [
+    ["What is on the page", "Six blue leaves, and a yellow centre with small dots.", [0.515, 0.065, 0.4, 0.28]],
+    ["What it could mean", "It could be the sun: the red flowers round it have rays too.", [0.5, 0.06, 0.42, 0.29]],
+  ]) {
+    const box = page.getByRole("button", { name: "Box", exact: true });
+    if ((await box.getAttribute("aria-pressed")) !== "true") await box.click(); // it stays in the hand
+    await page.mouse.move(left + x * wide, picture.y + y * high); await page.mouse.down();
+    await page.mouse.move(left + (x + w) * wide, picture.y + (y + h) * high, { steps: 8 }); await page.mouse.up();
+    await page.locator(".note-editor-region").getByRole("textbox").first().fill(words);
+    const choice = page.locator(".note-editor-region").getByRole("combobox", { name: "Reading" });
+    await choice.focus(); // as a person does: the words are saved when the field loses the focus
+    await choice.selectOption({ label: reading });
+    await press("Done");
+  }
+
+  // What visitors get, from the two files that Studio makes for them.
+  await page.goto(home);
+  await page.locator(".library-menu").click();
+  await page.getByRole("menuitem", { name: /^Export/ }).click();
+  await save("site.html", () => press(/^Send it to somebody to read/, dialog()));
+  await press("Done", dialog());
+  await page.locator(".library-menu").click();
+  await page.getByRole("menuitem", { name: /^Export/ }).click();
+  await press(/^Put it in a web page/, dialog());
+  await save("book.archie.zip", () => press("Save file", dialog()));
+  await press("Done", dialog());
+
+  const visitor = await browser.newPage({ viewport: size, reducedMotion: "reduce", colorScheme: "light" });
+  const site = async (hash) => { await visitor.goto("about:blank"); await visitor.goto(`file://${join(kept, "site.html")}${hash}`); await settle(visitor, 1500); return visitor; };
+  const readFlower = () => site("#/an-unread-book/items").then(async () => { await visitor.locator("button.object").first().click(); await settle(visitor, 1500); return visitor; });
+  const scenes = {
+    library: () => page.goto(home),
+    items: () => exhibit(),
+    note: async () => { await item(0); await page.locator(".note-opt").first().click(); },
+    readings: async () => { await item(0); await press("Manage readings…"); },
+    narrative: () => exhibit(/^Narrative/),
+    recording: async () => { await item(3); await page.locator(".note-opt").nth(1).click(); },
+    map: async () => { await exhibit(); await press("Add media"); await dialog().getByText("A map").click(); await press("Europe", dialog()); await page.waitForTimeout(3000); },
+    cite: async () => { await item(0); await page.locator(".note-opt").first().click(); await page.locator(".note-editor-region").getByRole("textbox").first().press("Control+k"); },
+    addMedia: async () => { await exhibit(); await press("Add media"); },
+    publish: async () => { await page.goto(home); await press("Publish library"); await press(/^Put it on the web/, dialog()); if (await dialog().getByRole("textbox", { name: /Name/ }).count()) await press("Next", dialog()); },
+    gallery: () => site(""),
+    reader: async () => { await readFlower(); await visitor.getByRole("radio", { name: /^What is on the page/ }).click(); return visitor; },
+    story: () => site("#/an-unread-book"),
+    search: async () => { await site("#/an-unread-book"); await press("Search", visitor); await dialog(visitor).locator("input").first().fill("flower"); return visitor; },
+    compare: async () => { await readFlower(); await press("Compare two readings", visitor); return visitor; },
+    embed: async () => {
+      await visitor.route("https://botany.example/**", (route) => {
+        const name = new URL(route.request().url()).pathname.slice(1);
+        if (name === "") return route.fulfill({ contentType: "text/html", body: HOST_PAGE });
+        if (name.endsWith(".zip")) return route.fulfill({ contentType: "application/zip", path: join(kept, "book.archie.zip") });
+        return route.fulfill({ contentType: name.endsWith(".js") ? "text/javascript" : "application/octet-stream", path: at(name) });
+      });
+      await visitor.goto("https://botany.example/");
+      await settle(visitor, 3000);
+      return visitor;
+    },
+  };
+  const places = {}, missing = [];
+  for (const stop of STOPS) {
+    const shown = await stop.open(scenes), on = shown?.locator ? shown : page;
+    await settle(on, 900);
+    places[stop.id] = [];
+    for (const [i, note] of stop.notes.entries()) {
+      const place = note.at ? await around(note.at(on), size) : null;
+      if (note.at && !place) missing.push(`${stop.id}, note ${i + 1}: ${note.text}`);
+      places[stop.id].push(place);
+    }
+    writeFileSync(join(kept, `${stop.id}.webp`), await toWebp(await on.screenshot(), size.width));
+    console.log(`tour: ${stop.name}`);
+  }
+  if (missing.length > 0) throw new Error(`These notes speak of a part that is not in the picture:\n${missing.join("\n")}`);
+  writeFileSync(join(kept, "places.json"), JSON.stringify({ size, places }));
+  execFileSync(process.execPath, [at("apps/viewer/node_modules/vite-node/dist/cli.mjs"), "scripts/make-tour.mts", kept], { cwd: at("apps/viewer"), stdio: "inherit" });
+  if (process.env.KEEP) console.log(`the pictures are in ${kept}`);
+  else rmSync(kept, { recursive: true });
+}
+
+/** The box round one part of the page, or round several together, in the pixels of the picture. Null: it is not in it. */
+async function around(parts, { width, height }) {
+  const all = [parts].flat(), space = all.length > 1 ? 10 : 4;
+  const boxes = await Promise.all(all.map((part) => part.boundingBox({ timeout: 4000 }).catch(() => null)));
+  if (boxes.some((b) => !b || b.width < 4 || b.height < 4)) return null;
+  const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - space), y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - space);
+  const right = Math.min(width, Math.max(...boxes.map((b) => b.x + b.width)) + space), bottom = Math.min(height, Math.max(...boxes.map((b) => b.y + b.height)) + space);
+  if (right - x < 4 || bottom - y < 4) return null;
+  return [x, y, right - x, bottom - y].map(Math.round);
 }
 
 /** Made in the browser, so that this script needs no other program. */

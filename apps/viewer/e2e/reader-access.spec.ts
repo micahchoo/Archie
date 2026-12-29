@@ -100,11 +100,11 @@ test("words that people wrote have their own direction", async ({ page }) => {
   await goOffline(page);
   await page.route(/screenshots\/manifest\.json/, async (route) => {
     const text = await (await route.fetch()).text();
-    await route.fulfill({ contentType: "application/json", body: text.replaceAll("Drag plates", "\u05d2\u05e8\u05d5\u05e8 \u05dc\u05d5\u05d7\u05d5\u05ea, drag plates") });
+    await route.fulfill({ contentType: "application/json", body: text.replaceAll("Drag an item", "\u05d2\u05e8\u05d5\u05e8 \u05dc\u05d5\u05d7\u05d5\u05ea, drag an item") });
   });
   await page.goto("./#/screenshots/o/o3");
   await page.getByRole("radio", { name: /^Studio/ }).click();
-  const row = page.locator(".note-row", { hasText: "drag plates" });
+  const row = page.locator(".note-row", { hasText: "drag an item" });
   await expect(row.locator(".words")).toHaveCSS("direction", "rtl");
   await row.click();
   await expect(page.locator(".note-body")).toHaveCSS("direction", "rtl");

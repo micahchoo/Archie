@@ -89,6 +89,7 @@ test("a note takes the sections' place and gives it back where they were", async
   await expect(page.locator(".open-note")).toBeVisible();
   await page.getByRole("button", { name: "Sections", exact: true }).click();
   await expect(page.locator(".open-note")).toHaveCount(0);
-  await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(top);
+  // The place of a section can lie between two pixels: a smooth scroll then stops at the one, and a jump at the other.
+  await expect.poll(() => panel.evaluate((el, was) => Math.abs(el.scrollTop - was), top)).toBeLessThanOrEqual(1);
   await expect(active).toHaveText(/^4 /);
 });

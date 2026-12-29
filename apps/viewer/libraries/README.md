@@ -21,3 +21,6 @@ bakes the library you intend, **commit a single zip** here (drop the new one, de
 
 Studio → Publish & Share → save the project `.archie.zip`. The export is named after the
 library title, so the file lands here with a meaningful name.
+
+The zip that is here now holds one exhibit, "Archie, Annotated". `pnpm guide:pictures` makes it again with new pictures. Its texts
+are in `scripts/lib/tour.mjs`, and `apps/viewer/scripts/make-tour.mts` writes the zip.

@@ -6,7 +6,7 @@ import { withRecording } from "./media-fixtures.js";
  *  what another reading says about the same place. */
 
 /** Adds three notes to an image of `screenshots` (its images are local, so its canvas is real): one general and
- *  one of the reading "power" on the place of the note of the reading "studio" that says "Drag plates", and a
+ *  one of the reading "power" on the place of the note of the reading "studio" that says "Drag an item", and a
  *  general note elsewhere. */
 async function withNotesOnOnePlace(page: Page): Promise<void> {
   await goOffline(page);
@@ -17,7 +17,7 @@ async function withNotesOnOnePlace(page: Page): Promise<void> {
     type Layer = { id: string; items: { id: string; target: { selector: { value: string } } }[] };
     const layers: Layer[] = manifest.items.find((c: { id: string }) => c.id.endsWith("/canvas/o3")).annotations;
     const layer = (name: string) => layers.find((l) => l.id.endsWith(`/${name}.json`))!.items;
-    const model = layer("annotations-studio").find((n) => JSON.stringify(n).includes("Drag plates"))!;
+    const model = layer("annotations-studio").find((n) => JSON.stringify(n).includes("Drag an item"))!;
     const place = /xywh=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(model.target.selector.value)!.slice(1).map(Number);
     const add = (last: string, text: string, reading: string | null, xywh: number[]) => {
       layer(reading ? `annotations-${reading}` : "annotations").push({
@@ -46,7 +46,7 @@ test("a change of reading stays at the open note's place, and does not close a g
   await read(/^Power/);
   await expect(card).toContainText("Power words on the plate");
   await read(/^Studio/);
-  await expect(card).toContainText("Drag plates");
+  await expect(card).toContainText("Drag an item");
   await read(/^General notes/);
   await expect(card).toContainText("General words on the plate");
 
@@ -55,7 +55,7 @@ test("a change of reading stays at the open note's place, and does not close a g
   await steps.getByRole("button", { name: /^Next note: / }).click();
   await expect(card).toContainText("General words elsewhere");
   await read(/^Power/);
-  await expect(card).toContainText("Note 3 of 3");
+  await expect(card).toContainText("Note 4 of 4");
   await steps.getByRole("button", { name: /^Previous note: / }).click();
   await expect(card).toContainText("General words on the plate");
 
@@ -78,7 +78,7 @@ test("one press compares two readings: both texts about one place, one under the
   await compare.click();
   const open = page.locator(".panel li.open");
   await expect(open).toHaveCount(2);
-  await expect(open.nth(0)).toContainText("Drag plates");
+  await expect(open.nth(0)).toContainText("Drag an item");
   await expect(open.nth(1)).toContainText("Power words on the plate");
   for (const n of [0, 1]) await expect(open.nth(n).locator(".note-body")).toBeInViewport();
   await expect(page.getByLabel("First reading")).toHaveValue("studio");
