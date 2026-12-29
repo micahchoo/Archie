@@ -30,6 +30,7 @@ import { residentProjectDir } from "./resident-store.js";
 import { enqueueSave, holdSaves } from "./save-queue.svelte.js";
 import { openExhibitAnnotationsDir, removeOwnMedia, type ObjectMeta } from "./store.js";
 import type { StructureSession } from "./structure-session.svelte.js";
+import { readMoving } from "./stopped-move.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
 import { isOn, rememberTurn } from "./turned-places.js";
 import type { Act } from "./undo-line.svelte.js";
@@ -101,6 +102,7 @@ const turnedSections = (all: readonly Section[] | undefined, id: string, section
 const NOT_READ = "Archie couldn't read this picture, so it was not turned.";
 const NOT_STORED = "The picture was not turned, because it couldn't be stored. Free some space on this device, then try again.";
 const UNFINISHED = "An earlier turn in this exhibit is not finished. Reload the page, then try again.";
+const MOVING = "An earlier move in this library is not finished, so the picture was not turned. Reload the page, then try again.";
 const UNREAD = "Some notes or sections of this exhibit can't be read, so the picture was not turned: they would stay in the wrong place.";
 const WAITS = "Your last changes are not stored yet. Choose “Try again” at the top of the page first.";
 
@@ -188,6 +190,8 @@ export function createPictureTurns(deps: TurnHereDeps) {
         if (!(await tell(library, all)) && !(await tell(library, []))) throw new Error("the record of a turn that was not made could not be removed");
         return why;
       };
+      // The end of a move writes the item as it was before the turn.
+      if (await residentProjectDir(false).then((project) => project && readMoving(project)) !== null) return MOVING;
       let it: Turning | null = null;
       for (let tries = 0; tries < 5; tries++) {
         const exhibit = exhibitOf(slug), object = itemOf(slug, id);
@@ -269,6 +273,10 @@ export function createPictureTurns(deps: TurnHereDeps) {
   }
 
   return {
+    /** Every turn that was asked for has ended. */
+    idle: async (): Promise<void> => { await last; },
+    /** The exhibits can have other addresses, and the file too. Ask `idle` first. */
+    forget(): void { told = open = null; },
     /** Turn an item of the open exhibit. Null when it is done, or why it was not: then nothing changed. */
     turn: (id: string, quarter: Quarter): Promise<string | null> => inTurn(async () => {
       const slug = deps.session.openSlug, object = slug ? itemOf(slug, id) : undefined;

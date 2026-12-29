@@ -5,7 +5,6 @@ import { isNotFound, openLibraryDir, type FsDirectory } from "@render/core";
 import { StudioHasToFinishError } from "@render/reader/library";
 import config from "../../../archie.config.json";
 
-const RECORDS = ["moving.json", "turning.json"];
 const LOOKS = 20, WAIT_MS = 250; // a move of a long film takes longer, and then Studio says when it is done (LIVE_CHANNEL)
 
 /** Studio is beside this app on the same site, or the two would not share a library. */
@@ -36,7 +35,7 @@ async function places(folder: () => Promise<FsDirectory>): Promise<Places | null
     if (isNotFound(e)) return found;
     throw e;
   }
-  for (const name of RECORDS) if (await textOf(dir, name) !== null) return null;
+  if (await textOf(dir, "moving.json") !== null || hasOpenTurn(await textOf(dir, "turning.json"))) return null;
   let library: { exhibits?: { id: string; slug: string; objects?: { id: string; source: string; width?: number }[] }[] };
   try { library = JSON.parse(await textOf(dir, "library.json") ?? "{}") as typeof library; } catch { return found; } // `read` says what is wrong
   for (const { id, slug, objects = [] } of library.exhibits ?? []) {
@@ -44,6 +43,10 @@ async function places(folder: () => Promise<FsDirectory>): Promise<Places | null
     for (const o of objects) found.set(`${id} ${o.id}`, `${slug} ${o.source} ${o.width}`);
   }
   return found;
+}
+/** A turn that has ended stays in its file until the next start of Studio removes the first picture. */
+function hasOpenTurn(text: string | null): boolean {
+  try { return (JSON.parse(text ?? "[]") as { done?: true }[]).some((turn) => !turn.done); } catch { return false; } // the page stopped while it wrote this, so before all else
 }
 /** Is all that was there still there? What came in addition is no matter: an import adds item after item. */
 const staysIn = (before: Places, now: Places | null): boolean => now !== null && [...before].every(([what, where]) => now.get(what) === where);

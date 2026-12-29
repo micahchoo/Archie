@@ -1,22 +1,41 @@
 // Turning a picture (turn-picture.ts) loads at the first turn, or at a start that has one to finish.
-import { isNotFound } from "@render/core";
+import type { FsDirectory } from "@render/core";
 import { readRecord } from "./act-record.js";
-import { residentProjectDir } from "./resident-store.js";
+import { readMoving, stored } from "./stopped-move.js";
 import type { PictureTurns, TurnHereDeps } from "./turn-picture.js";
 
 /** What the turns of a page leave for the next start. */
 export const TURNING_FILE = "turning.json";
+
+/** The turns in the file that have not ended. One that is torn was not complete, so nothing of its turn was stored. */
+export async function openTurns(project: FsDirectory): Promise<{ slug: string; id: string }[]> {
+  const all = await readRecord<{ slug: string; id: string; done?: true }[]>(project, TURNING_FILE);
+  return Array.isArray(all) ? all.filter((t) => !t.done) : [];
+}
+
+/** Is a move, or a turn of a picture, still in the middle, also after `finishMoves`? What changes every note of the library must wait
+ *  then: a half of them can be at another address. When it cannot be known, it is so. */
+export async function isInTheMiddle(): Promise<boolean> {
+  try {
+    const project = await stored();
+    return project !== null && (await readMoving(project) !== null || (await openTurns(project)).length > 0);
+  } catch (e) { console.warn("[store] it could not be seen if an act has ended", e); return true; }
+}
 
 export function turnsOnDemand(deps: TurnHereDeps) {
   let made: Promise<PictureTurns> | null = null;
   return {
     turn: async (...of: Parameters<PictureTurns["turn"]>): Promise<string | null> =>
       (await (made ??= import("./turn-picture.js").then((m) => m.createPictureTurns(deps)))).turn(...of),
+    idle: async (): Promise<void> => { await (await made?.catch(() => null))?.idle(); },
+    forget: (): void => { void made?.then((m) => m.forget(), () => {}); },
     /** At a start, in the tab that may write, after the parked notes are back and before an exhibit opens. Resolves to the
      *  exhibits that changed, for a linked folder. */
     finish: async (): Promise<string[]> => {
       try {
-        const project = await residentProjectDir(false).catch((e: unknown) => { if (isNotFound(e)) return null; throw e; });
+        const project = await stored();
+        // A move ends first (finishMoves). It takes this file along; while it cannot end, a turn would find half of its notes.
+        if (project && await readMoving(project) !== null) return [];
         if (project && await readRecord(project, TURNING_FILE) !== null) return await (await import("./turn-picture.js")).finishTurns(deps);
       } catch (e) { console.error("[turn] an earlier turn could not be looked at; the next start tries again", e); }
       return [];

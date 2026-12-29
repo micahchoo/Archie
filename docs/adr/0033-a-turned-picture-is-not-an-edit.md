@@ -41,6 +41,15 @@ with it. The first form made a new version of each note. Two things were wrong w
 - **Notes that come as a file** (a list, or W3C annotations) do not say how the picture stood. They are taken as places on
   the picture as it is now.
 
+## A turn and a move (ADR-0031)
+
+- **A move ends first, then a turn.** A start ends the move before it reads the library. The turn needs the library and
+  all notes. `turning.json` goes along with an exhibit that gets another address.
+- **Neither begins in the middle of the other.** An item whose turn has not ended does not move. No picture turns while a
+  move has not ended, because the end of that move writes the item as it was.
+- **What goes through all notes waits for both** (`migrateResidentStoreIds`, `isInTheMiddle`). The start after the end
+  does it.
+
 ## Rejected
 
 - **An angle on the item, with the places as they were.** Tropy does this (`src/commands/photo/rotate.js`). Another IIIF

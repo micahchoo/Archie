@@ -11,6 +11,7 @@ import { asNoEdit } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import { mayPersist } from "./save-queue.svelte.js";
 import { finishMoves, type EndedMove } from "./stopped-move.js";
+import { isInTheMiddle } from "./turns-on-demand.js";
 import type { DamagedList } from "./damaged-list.js";
 import { DamagedListError, exhibitHasAnnotations, loadLibraryMeta, migrateResidentStoreIds, type ExhibitMeta, type LibraryMeta } from "./store.js";
 
@@ -61,7 +62,8 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
   // them. The engine is idempotent and never throws for a corrupt page, so a throw is a real write or read
   // failure. A torn migration leaves the marker absent, so the next start runs it again.
   try {
-    await migrateResidentStoreIds(undefined, !mayPersist());
+    // It changes notes everywhere, so not while a move or a turn is in the middle. The start after its end does it.
+    await migrateResidentStoreIds(undefined, !mayPersist() || await isInTheMiddle());
   } catch (e) {
     if (e instanceof NotAnArchieLibraryError || e instanceof LostLibraryError) return e.message; // a newer Archie stored it, or it cannot be found
     // Without the role: another tab took it in the middle. It runs the migration again; this one only reads.
