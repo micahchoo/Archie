@@ -134,6 +134,65 @@ describe("HttpFilesystem absent vs failed (data-integrity contract #2)", () => {
   });
 });
 
+describe("HttpFilesystem asks once more for a file that was lost on the way", () => {
+  afterEach(() => vi.restoreAllMocks());
+  /** Each answer in turn, then the last one again. */
+  const inTurn = (...answers: (() => Response | Promise<Response>)[]) => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return answers[Math.min(signals.length, answers.length) - 1]!();
+    }) as unknown as typeof fetch;
+    return { fs: new HttpFilesystem(BASE, { fetch: fetchImpl }), signals };
+  };
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+  /** A real response whose body ends with an error, as a browser reports a connection that broke. */
+  const cutShort = () => new Response(new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode('{"a')); },
+    pull(c) { c.error(new TypeError("network error")); },
+  }));
+  const failure = (fs: HttpFilesystem) => readText(fs, "a.json").then(() => null, (e: unknown) => e);
+
+  it.each([["the request", lost], ["the rest of the file", cutShort]])("reads the file when %s was lost once", async (_what, first) => {
+    const { fs, signals } = inTurn(first, () => new Response("whole"));
+    expect(await readText(fs, "a.json")).toBe("whole");
+    expect(signals).toHaveLength(2);
+  });
+
+  it("has one deadline for both tries", async () => {
+    const { fs, signals } = inTurn(lost, () => new Response("whole"));
+    await readText(fs, "a.json");
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(signals[1]).toBe(signals[0]);
+  });
+
+  it.each([["the request", lost], ["the rest of the file", cutShort]])("says that it failed when %s is lost twice, and asks no third time", async (_what, always) => {
+    const { fs, signals } = inTurn(always);
+    const error = await failure(fs);
+    expect(error).toBeInstanceOf(FailedReadError);
+    expect((error as FailedReadError).cause).toBeInstanceOf(TypeError);
+    expect(signals).toHaveLength(2);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["404", () => new Response("", { status: 404 })],
+    ["500", () => new Response("", { status: 500 })],
+    ["a time-out", () => Promise.reject(new DOMException("too long", "TimeoutError"))],
+    ["a refusal of the page itself", () => Promise.reject(new Error("offline"))],
+  ])("does not ask again after %s", async (_what, answer) => {
+    const { fs, signals } = inTurn(answer);
+    expect(await failure(fs)).toBeInstanceOf(Error);
+    expect(signals).toHaveLength(1);
+  });
+
+  it("says that the read failed in a browser that has no AbortSignal.timeout", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { throw new TypeError("not a function"); });
+    const { fs, signals } = inTurn(() => new Response("whole"));
+    expect(await failure(fs)).toBeInstanceOf(FailedReadError);
+    expect(signals).toHaveLength(0);
+  });
+});
+
 describe("HttpFilesystem capped reads (SRC_MAX_BYTES posture)", () => {
   it("rejects on a declared content-length over the cap BEFORE reading the body", async () => {
     let bodyRead = false;
