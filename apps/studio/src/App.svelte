@@ -14,7 +14,7 @@
   import { flushSync, onMount, tick, untrack } from "svelte";
   import { forgetLostLibrary, lostLibrary, noteLibrary, type LostLibrary } from "./had-library.js";
   import { lazyComponent, lazyPart } from "./lazy.svelte.js";
-  import { missingPart, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
+  import { missingPart, partOrNotice, reloadSafely, whyNoReload } from "./missing-part.svelte.js";
   import SafetyState from "./SafetyState.svelte";
   // Canvas is lazy-loaded (see CanvasLazy below) — it pulls OpenSeadragon + Annotorious, the studio's
   // largest dependency, and Studio boots into the library view that never mounts it. Keeping it out of
@@ -27,6 +27,7 @@
   // CmdK is lazy-loaded on first open.
   // AvEditor (AV objects) is lazy-loaded — see AvEditorLazy below (kept out of the startup bundle).
   import type { CmdEntry } from "./cmdk-entry.js";
+  import { copyOfExample, storeCopy } from "./keep-copy.js"; // not later: without it, the work in an example is lost at the reload
   import LibraryActions from "./LibraryActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import ExhibitHeader from "./ExhibitHeader.svelte";
@@ -570,7 +571,7 @@
   }
   /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
   function fetchAhead() {
-    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); void import("./cmdk-entry.js").catch(() => {}); void import("./keep-copy.js").catch(() => {}); void import("./last-list.js").then((m) => m.keepLastList()).catch(() => {}); };
+    const fetch = () => { CanvasLazy.preload(); EditorParts.preload(); void import("./library-tree.js").catch(() => {}); void import("./cmdk-entry.js").catch(() => {}); void import("./last-list.js").then((m) => m.keepLastList()).catch(() => {}); };
     if ("requestIdleCallback" in window) requestIdleCallback(fetch, { timeout: 5000 });
     else setTimeout(fetch, 1000);
   }
@@ -1272,7 +1273,6 @@
     (document.activeElement as HTMLElement | null)?.blur();
     keeping = document.body.inert = true;
     try {
-      const { copyOfExample, storeCopy } = await import("./keep-copy.js");
       const copy = copyOfExample(ex, undoWire.notes(), await takenAddresses(`${ex.slug}-copy`));
       const address = committedUrl, stored = await storeCopy(copy, () => author, lib.addExhibit);
       acted();
@@ -2178,15 +2178,17 @@
   // Everything citable, read from loadLogs so the current exhibit's live/unsaved notes are in it too.
   // An example is never published, so only another example may cite one.
   const citable = () => buildFullLibrary({ includeTemplates: isTemplate(vs.currentSlug) });
-  async function citeEntries(noteId: string | null = null): Promise<CmdEntry[]> {
-    const [{ buildCmdEntries }, logsById] = await Promise.all([import("./cmdk-entry.js"), loadLogs()]);
+  async function citeEntries(noteId: string | null = null): Promise<CmdEntry[] | null> {
+    const [part, logsById] = await Promise.all([partOrNotice(Promise.all([import("./cmdk-entry.js"), import("./CmdK.svelte")])), loadLogs()]);
+    if (!part) return null;
+    const [{ buildCmdEntries }] = part;
     return buildCmdEntries(citable(), (id) => logsById[id] ?? [], { slug: vs.currentSlug, noteId });
   }
   /** The same for a few exhibits: a note names where its links go. */
   async function linkTargets(slugs: ReadonlySet<string>) {
     const library = citable(), named = { ...library, exhibits: library.exhibits.filter((e) => slugs.has(e.slug)) };
-    const [{ buildCmdEntries }, logsById] = await Promise.all([import("./cmdk-entry.js"), loadLogs(false, slugs)]);
-    return { library: named, entries: buildCmdEntries(named, (id) => logsById[id] ?? [], { slug: vs.currentSlug }) };
+    const [part, logsById] = await Promise.all([partOrNotice(import("./cmdk-entry.js")), loadLogs(false, slugs)]);
+    return part && { library: named, entries: part.buildCmdEntries(named, (id) => logsById[id] ?? [], { slug: vs.currentSlug }) };
   }
   // The cite palette (⌘K) is FIELD-AGNOSTIC: a requester supplies an `insert` closure that splices the
   // chosen `[label](ref)` into ITS OWN text field — a note's Comment, or a Section's prose (the spine→note
@@ -2198,7 +2200,9 @@
     onCmdPick = (entry) => {
       insert(`[${entry.label}](${entry.ref})`);
     };
-    cmdkEntries = await citeEntries(vs.view === "editor" ? vs.editing : null);
+    const entries = await citeEntries(vs.view === "editor" ? vs.editing : null);
+    if (!entries) return;
+    cmdkEntries = entries;
     cmdkFor = "cite";
     cmdkOpen = true;
   }
@@ -2206,7 +2210,9 @@
   async function requestNote(use: (note: NarrativeNote) => void) {
     const notes = new Map(narrativeNotes.map((n) => [`n:${vs.currentSlug}:${n.id}`, n]));
     onCmdPick = (entry) => use(notes.get(entry.id)!);
-    cmdkEntries = (await citeEntries()).filter((e) => notes.has(e.id));
+    const entries = await citeEntries();
+    if (!entries) return;
+    cmdkEntries = entries.filter((e) => notes.has(e.id));
     cmdkFor = "note";
     cmdkOpen = true;
   }

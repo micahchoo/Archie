@@ -29,6 +29,23 @@ export async function neededPart<T>(loading: Promise<T>): Promise<T> {
   }
 }
 
+/** For an act that can only be left undone when its part does not load. Null then, and the notice above says so. */
+export async function partOrNotice<T>(loading: Promise<T>): Promise<T | null> {
+  try { return await loading; } catch (cause) {
+    console.error("A part of Studio did not load:", cause);
+    missing = true;
+    return null;
+  }
+}
+
+/** A start needs a part that did not load. It stops before it changes anything. */
+export class StartPartError extends Error {
+  constructor(cause: unknown) {
+    super("Part of Archie didn't load, so your library was not opened. Nothing is lost. Check your connection, then reload to try again.", { cause });
+  }
+}
+export const startPart = <T>(loading: Promise<T>): Promise<T> => loading.catch((cause: unknown) => { throw new StartPartError(cause); });
+
 /** Ask for the page. Null when it answers; otherwise the reason to show. Offline, a reload loses Studio. */
 export async function whyNoReload(): Promise<string | null> {
   try {

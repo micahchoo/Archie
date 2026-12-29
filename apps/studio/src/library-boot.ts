@@ -12,6 +12,7 @@ import { asNoEdit, STORE_REFUSED } from "./resident-store.js";
 import { returnDrafts } from "./typing-draft.svelte.js";
 import type { ExampleMark, Examples } from "./seed-data.js";
 import { mayPersist } from "./save-queue.svelte.js";
+import { startPart, StartPartError } from "./missing-part.svelte.js";
 import { finishJoin } from "./stopped-join.js";
 import { EndingNotHereError, endLater, finishMoves, type EndedMove } from "./stopped-move.js";
 import { fetchTurnsEnd, isInTheMiddle } from "./turns-on-demand.js";
@@ -78,6 +79,7 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
     if (e instanceof NotAnArchieLibraryError || e instanceof LostLibraryError) return e.message; // a newer Archie stored it, or it cannot be found
     // Without the role: another tab took it in the middle. It runs the migration again; this one only reads.
     if (mayPersist()) {
+      if (e instanceof StartPartError) return e.message;
       console.error("[migrate] object-id migration failed — refusing to boot the session", e);
       if (isFull(e)) return NO_SPACE;
       return "Couldn't prepare your library for this version of Archie. Your work is safe and untouched — reload to try again. Your previous version is preserved either way (a pre-migration snapshot, or the retained desktop copy).";
@@ -102,6 +104,10 @@ async function openStored([wait, ...waits]: readonly number[]): Promise<LibraryM
  *  library that it could not read. */
 export async function bootLibrary(deps: BootLibraryDeps): Promise<string | DamagedList | StoppedJoin | null> {
   const wanted = answer();
+  // A new list needs the examples. Without them nothing may be set aside yet, and the next start has the answer again.
+  if (wanted === "new") {
+    try { await startPart(deps.examples.load()); } catch (e) { startWith("new"); return (e as Error).message; }
+  }
   // Before anything reads the library: until then it can be half at the old address. When it fails, the record stays for
   // the next start, and `openStored` says what is wrong with the store.
   // The part that ends a turn comes first, because `finish` runs when the library is open already, and because a move that
@@ -141,7 +147,9 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   if (typeof opened === "string") return opened;
   let meta = opened;
   if (!meta) {
-    deps.install({ exhibits: [...await deps.examples.load()] });
+    let examples;
+    try { examples = await startPart(deps.examples.load()); } catch (e) { return (e as Error).message; }
+    deps.install({ exhibits: [...examples] });
     if (mayPersist()) {
       if (wanted !== "new") noteEmptyStore();
       endLink(); // before the save: autosave would write this library over the copy
