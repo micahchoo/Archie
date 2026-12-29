@@ -197,7 +197,7 @@ test("before the press, the form names what goes from the branch, and it does no
   await expect(dialog.getByLabel("Access token")).toHaveValue("");
 });
 
-test("a publish that fails after the browser's Back closed its window says so when the window opens again", async ({ page }) => {
+test("a publish that fails after the browser's Back closed its window says so on the page, and leads back", async ({ page }) => {
   const github = await fakeGitHub(page, null, true);
   await ownExhibit(page);
   const dialog = await toGitHub(page);
@@ -211,7 +211,8 @@ test("a publish that fails after the browser's Back closed its window says so wh
   const answered = page.waitForResponse((r) => r.url().endsWith("/git/blobs") && r.request().method() === "POST");
   github.release();
   await answered;
-  await openPublish(page);
+  await expect(page.getByText("Your website was not published.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(upload).toHaveCount(0);
   expect(github.pushed).toEqual([]);

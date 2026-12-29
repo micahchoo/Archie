@@ -98,6 +98,7 @@
   let {
     open = false,
     onclose,
+    onended,
     onfolder,
     ondownload,
     ondownloadvisitors,
@@ -153,6 +154,8 @@
   }: {
     open?: boolean;
     onclose: () => void;
+    /** Something ended, or waits for an answer, after the window was closed. Null: the window shows it now. */
+    onended?: (end: { message: string; ok: boolean } | null) => void;
     /** `leavingHome`: the folder takes the place of the site that the library has. */
     onfolder: (opts: { slugs?: string[] | undefined; leavingHome: boolean; onlike: (sites: readonly LikeSite[], chosen: string) => Promise<LikeSite | "new" | null> }) => Promise<string | null>;
     /** Save the library as a portable .archie.zip — a copy to keep, re-open, or hand to someone.
@@ -454,7 +457,11 @@
   $effect(() => {
     if (!open) return;
     untrack(() => {
-      destErrorMsg = ""; copiedKey = null;
+      const goesOn = writes || unseen === library.id;
+      unseen = null;
+      onended?.(null);
+      if (!goesOn) destErrorMsg = "";
+      copiedKey = null;
       // Re-read the home on every open: a deploy that landed since the last open wrote one.
       homeNonce += 1;
       stepLeft = library.id ? pagesStep(library.id) : null;
@@ -474,7 +481,7 @@
       placeIsKnown = again;
       checking = again;
       copies = undefined; tierIsChosen = placeIsChosen = false;
-      menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : home || last ? "choose" : "start";
+      if (!goesOn) menuPhase = machine.resumable || again ? "wizard" : intent === "export" ? "export" : home || last ? "choose" : "start";
       if (menuPhase !== "export" && only !== null) void onchoosepart?.(null);
       // Probe the library on every open (Archie-c367). Not once-ever: the author edits between opens,
       // and a recommendation computed against a library three imports ago is worse than none. The pass
@@ -554,7 +561,7 @@
    *  chooser rather than to a folder-specific screen; there is no folder-specific screen any more.
    *  `to` is absent for an export, which says nothing about where the library lives. */
   async function chooseFolder(then: "done-folder" | "done-object", to?: DestinationId) {
-    working("choose", "Writing your website…"); if (!to) workingFrom = "export";
+    working("choose", WEBSITE); if (!to) workingFrom = "export";
     const libraryId = library.id;
     try {
       const name = await onfolder({ ...(to ? {} : part), leavingHome: !!to && changingHome, onlike: askLike });
@@ -586,7 +593,7 @@
   let depositing = $state(false);
   async function deposit() {
     if (!ondeposit) return;
-    depositing = true; destErrorMsg = "";
+    depositing = true; destErrorMsg = workingOn = "";
     try {
       const r = await ondeposit({ name: copyName, ...part });
       if (!r.saved) return; // guard declined / picker cancelled — say nothing, they already know
@@ -647,6 +654,7 @@
   }
   function openCopies(purpose: "give" | "keep") { destErrorMsg = ""; copies = purpose; menuPhase = "export"; if (about !== only) void choosePart(about); }
   /** What is being made, and the screen to go back to when it fails or is cancelled. */
+  const WEBSITE = "Writing your website…";
   let workingOn = $state("");
   let workingFrom = $state<"choose" | "export">("choose");
   function working(from: "choose" | "export", what: string) {
@@ -731,15 +739,38 @@
   }
 
   function close() {
-    menuPhase = "start";
+    if (!writes) menuPhase = "start";
     destErrorMsg = "";
     copiedKey = null;
     likeAsked?.answer(null);
     onclose();
   }
-  /** A file or a folder that is being written says its end in this window only, so Back leaves it open. A publish to GitHub goes on
-   *  without the window, and "Publish library" leads back to it. */
-  const mayBack = () => menuPhase !== "working" && !exporting && !depositing;
+  // --- Closed while it works ---
+  // The work goes on. Its window comes back to where it is, and its end is said on the page that is open.
+  const writes = $derived(menuPhase === "working" || exporting || depositing);
+  const sends = $derived(machine.state === "publishing" || (machine.state === "advanced" && machine.advPhase === "publishing"));
+  /** The library whose file or folder ended, or has a question, while the window was closed. */
+  let unseen: string | null = null;
+  let worked = "";
+  $effect(() => {
+    const was = worked, now = writes ? "writes" : sends ? "sends" : "";
+    worked = now;
+    if (was && !now && !open) untrack(() => sayEnd(was === "sends"));
+  });
+  function sayEnd(sent: boolean): void {
+    if (sent) {
+      const failed = machine.state === "error" || (machine.state === "advanced" && machine.advPhase !== "done");
+      onended?.(failed ? { message: "Your website was not published.", ok: false } : { message: stepLeft || machine.state === "manual-pages" ? "Your website is on GitHub. One step is left." : "Your website is published.", ok: true });
+      return;
+    }
+    const asks = menuPhase === "like-site", done = menuPhase.startsWith("done-");
+    const website = menuPhase === "done-folder" || menuPhase === "done-object" || (menuPhase === "error" && workingOn === WEBSITE);
+    if (!asks && !done && !destErrorMsg) return; // the person cancelled it
+    unseen = library.id;
+    if (asks) onended?.({ message: "Archie has a question before it writes your website.", ok: false });
+    else if (done) onended?.({ message: website ? "Your website is saved in its folder." : "Your copy is saved.", ok: true });
+    else onended?.({ message: `${website ? "Archie couldn't finish your website." : "Archie couldn't save your copy."} ${destErrorMsg}`, ok: false });
+  }
   /** Dismiss a FINISHED wizard attempt (Done on success / Cancel on error) — unlike `close()`, this
    *  acknowledges the result so the next open recomputes a fresh entry screen (e.g. the return-visit
    *  update-confirm) instead of showing the same stale success/error screen forever. A close mid-flight —
@@ -1030,7 +1061,7 @@
 {#if open}
   <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" data-scratch tabindex="-1" bind:this={dialogEl}
-    use:scrimmed={{ onClose: close, mayBack }} onkeydown={trapFocus}>
+    use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
     {#if (menuPhase === "start" || menuPhase === "choose") && exhibits.length === 0}
       <!-- Refuse-and-explain on a library with nothing publishable in it. `exhibits` IS the publishable

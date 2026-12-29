@@ -1256,6 +1256,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       s.open = true;
     },
     close() { s.open = false; },
+    /** Back to the window as it was left. */
+    reopen() { s.open = true; },
     /** The exhibit that Export makes a copy of. Null: the whole library. */
     get only(): string | null { return s.only; },
     get about(): string | null { return s.about; },
