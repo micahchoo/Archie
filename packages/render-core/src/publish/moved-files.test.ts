@@ -141,3 +141,70 @@ describe("an exhibit gets another address", () => {
     expect(await under(fs, "a")).toEqual([]);
   });
 });
+
+// A website does not get a list of what went: it can be written long after the move, also by another browser.
+describe("a website is written again after an exhibit got another address", () => {
+  const site: PublishOptions = { presentOnly: true };
+  const at = (slug: string, id: string, ...ids: string[]): Exhibit => ({ ...exhibit(slug, ids.map(item)), id: asExhibitId(id) });
+  const website = async (...first: Exhibit[]) => { const fs = new MemoryFilesystem(); await save(fs, lib(...first), {}, site); return fs; };
+  /** Without the histories, which go from each old folder. */
+  const pages = async (fs: Filesystem, slug: string) => (await under(fs, slug)).filter((path) => !path.includes("/history/"));
+  const [NEW, OLD] = [{ slug: "letters", title: "LETTERS" }, { slug: "a", title: "A" }];
+
+  it.each([
+    ["in this browser, also when it lost an item meanwhile", at("letters", "ex-a", TWO)],
+    ["in a library that was opened from a file, where its id is another one", at("letters", "c", ONE, TWO)],
+  ])("the old folder goes: %s", async (_, now) => {
+    const fs = await website(at("a", "ex-a", ONE, TWO), at("b", "ex-b"));
+    const { leftExhibits, unproven } = await save(fs, lib(now, at("b", "ex-b")), {}, site);
+    expect(await under(fs, "a")).toEqual([]);
+    expect([leftExhibits, unproven]).toEqual([[], []]);
+  });
+
+  it("one without items goes too", async () => {
+    const fs = await website(at("a", "ex-a"), at("b", "ex-b"));
+    expect((await save(fs, lib(at("letters", "ex-a"), at("b", "ex-b")), {}, site)).leftExhibits).toEqual([]);
+    expect(await under(fs, "a")).toEqual([]);
+  });
+
+  it("a person's own file stays and is named", async () => {
+    const fs = await website(at("a", "ex-a", ONE));
+    await seedWritableFs(fs, { "a/letter.txt": "MINE" });
+    const { leftExhibits, unproven } = await save(fs, lib(at("letters", "ex-a", ONE)), {}, site);
+    expect(await under(fs, "a")).toEqual(["a/letter.txt"]);
+    expect([leftExhibits, unproven]).toEqual([[], ["a/letter.txt"]]);
+  });
+
+  it("a picture that a person changed stays and is named, but it is not the exhibit", async () => {
+    const fs = await website(at("a", "ex-a", ONE)), picture = `a/assets/${ONE}.jpg`;
+    await seedWritableFs(fs, { [picture]: "MY BETTER PICTURE" });
+    const { leftExhibits, unproven } = await save(fs, lib(at("letters", "ex-a", ONE)), {}, site);
+    expect(await under(fs, "a")).toEqual([picture]);
+    expect([leftExhibits, unproven]).toEqual([[], [picture]]);
+  });
+
+  it("a page that a person changed stays, and the exhibit is named with its new address", async () => {
+    const fs = await website(at("a", "ex-a", ONE)), write = () => save(fs, lib(at("letters", "ex-a", ONE)), {}, site);
+    await seedWritableFs(fs, { "a/index.html": "MY PAGE" });
+    expect((await write()).leftExhibits).toEqual([{ ...OLD, now: NEW }]);
+    expect(await under(fs, "a")).toEqual(["a/index.html"]);
+    expect((await write()).leftExhibits).toEqual([]); // nothing of Archie's is in it any more, so the folder is theirs
+  });
+
+  it("the old folder stays while the new one is not complete, and the exhibit is not called gone", async () => {
+    const fs = await website(at("a", "ex-a", ONE)), before = await pages(fs, "a"), now = lib(at("letters", "ex-a", ONE));
+    expect((await save(fs, now, {}, { ...site, getAsset: async () => null })).leftExhibits).toEqual([{ ...OLD, now: NEW }]);
+    await (await fs.root()).remove("letters");
+    await seedWritableFs(fs, { "letters/index.html": "MINE" });
+    expect((await save(fs, now, {}, site)).leftExhibits).toEqual([{ ...OLD, now: NEW }]);
+    expect(await pages(fs, "a")).toEqual(before);
+  });
+
+  it("an exhibit that was deleted stays, also when an item of it went to another exhibit", async () => {
+    for (const rest of [[at("b", "ex-b", ONE)], [at("b", "ex-b"), at("c", "ex-c", ONE)]]) {
+      const fs = await website(at("a", "ex-a", ONE, TWO), at("b", "ex-b")), before = await pages(fs, "a");
+      expect((await save(fs, lib(...rest), {}, site)).leftExhibits).toEqual([OLD]);
+      expect(await pages(fs, "a")).toEqual(before);
+    }
+  });
+});

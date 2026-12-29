@@ -33,11 +33,17 @@ async function isCopyOf(dir: FsDirectory, library: Library, mark: string | undef
 }
 /** An item's id is the name of a directory here. */
 async function sharesItem(dir: FsDirectory, library: Library, counts: (id: string) => boolean): Promise<boolean> {
-  const exhibits = (await json<{ exhibits?: unknown[] }>(dir, "exhibits.json"))?.exhibits;
+  const exhibits = (await json<{ exhibits?: ({ slug?: unknown } | null)[] }>(dir, "exhibits.json"))?.exhibits;
   if (Array.isArray(exhibits) && exhibits.length === 0) return true; // nothing in it to lose
   for (const { slug, objects } of library.exhibits) {
     const items = await dir.getDirectory(slug).then((d) => d.getDirectory("canvas")).catch(() => null);
     if (items) for (const { id } of objects) if (counts(id) && await items.getDirectory(id).then(() => true, () => false)) return true;
+  }
+  // Each exhibit can have another address since (ADR-0031), and the items are still in the folder of the old one.
+  const ids = new Set<string>(library.exhibits.flatMap((e) => e.objects.map((o) => o.id)).filter(counts));
+  for (const slug of Array.isArray(exhibits) ? exhibits.map((e) => e?.slug) : []) {
+    const items = typeof slug === "string" ? await dir.getDirectory(slug).then((d) => d.getDirectory("canvas")).catch(() => null) : null;
+    if (items) for await (const { name, kind } of items.entries()) if (kind === "directory" && ids.has(name)) return true;
   }
   return false;
 }

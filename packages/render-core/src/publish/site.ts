@@ -359,8 +359,9 @@ export interface DanglingRef {
  *  sources whose bytes were unavailable, any manifest asset ref with no file behind it (both
  *  shipped dangling — surface these to the publisher), and any selector a rescaling publish had
  *  to leave in the authored pixel space. */
-/** An exhibit that is not in the library any more, and whose folder is still in the tree. */
-export interface LeftExhibit { slug: string; title: string }
+/** An exhibit that the library has not at this address, and whose folder is still in the tree. `now`: where the library
+ *  has it. Without that, it is gone from the library. */
+export interface LeftExhibit { slug: string; title: string; now?: { slug: string; title: string } }
 
 export interface PublishResult {
   brokenLinks: BrokenLink[];
@@ -370,7 +371,8 @@ export interface PublishResult {
   missingOriginals: MissingAsset[];
   unscaledSelectors: UnscaledSelector[];
   danglingRefs: DanglingRef[];
-  /** Exhibits of an earlier publish that are gone from the library. Their folders are still here, with their pages,
+  /** Exhibits of an earlier publish that are gone from the library, or whose old folder could not go after they got another
+   *  address. Their folders are still here, with their pages,
    *  notes and pictures, and go online with the rest. Empty without {@link PublishOptions.presentOnly}. */
   leftExhibits: LeftExhibit[];
   /** Exhibits that were NOT written: the folder with that name has files that Archie did not make. */
@@ -575,15 +577,27 @@ function partOfSite(written: Iterable<string>, { slug, objects }: Library["exhib
   }
   return (path) => { const p = asDiskCompares(path); return files.has(p) || starts.some((start) => p.startsWith(start)); };
 }
-/** The exhibits that Archie wrote here before and that the library has not, with the name of each one's folder. */
-async function leftExhibitsIn(own: OwnFiles, src: JsonSource, library: Library): Promise<LeftExhibit[]> {
-  return Promise.all((await own.leftFolders(library.exhibits.map((e) => e.slug))).map(async (slug) => {
+/** The exhibits that Archie wrote here before and that the library has not at that address, with the name of each one's
+ *  folder. `isHere`: did this folder have the exhibit at `slug` before this write? */
+async function leftExhibitsIn(own: OwnFiles, src: JsonSource, exhibits: readonly Exhibit[], written: Library, isHere: (slug: string) => boolean): Promise<LeftExhibit[]> {
+  return Promise.all((await own.leftFolders(written.exhibits.map((e) => e.slug))).map(async (slug) => {
     const manifest = await src.getOptional<IIIFManifest>(`${slug}/manifest.json`).catch(() => null); // a write can have stopped before it
     const title = Object.values(manifest?.label ?? {})[0]?.[0];
-    return { slug, title: typeof title === "string" && title.trim() !== "" ? title : slug };
+    const items = manifest && Array.isArray(manifest.items) ? objectsFromManifest(manifest).map((o) => o.id) : [];
+    const now = exhibits.find((e) => hasMoved(slug, items, e, isHere));
+    return { slug, title: typeof title === "string" && title.trim() !== "" ? title : now?.title ?? slug, ...(now ? { now: { slug: now.slug, title: now.title } } : {}) };
   }));
 }
-/** Such an exhibit keeps its folder and its pages: only the author can say that they must go. The histories in it
+/** Is `e` the exhibit that was at `slug` with these items, at another address? A file has no id of an exhibit (ADR-0031). In
+ *  the browser where it moved, its id is still made from its first address. Else it has all the items, and is new here: an
+ *  exhibit that was here before only got them, and then the author deleted the other one. */
+function hasMoved(slug: string, items: readonly string[], e: Exhibit, isHere: (slug: string) => boolean): boolean {
+  if (e.slug === slug) return false;
+  const has = (id: string) => e.objects.some((o) => o.id === id);
+  if (e.id === `ex-${slug}` || e.id === slug) return items.length === 0 || items.some(has);
+  return items.length > 0 && !isHere(e.slug) && items.every(has);
+}
+/** An exhibit that is gone keeps its folder and its pages: only the author can say that they must go. The histories in it
  *  go. No page shows them, and they hold what the author deleted. */
 async function removeHistories(own: OwnFiles, left: readonly LeftExhibit[]): Promise<void> {
   for (const { slug } of left) await own.sweep(slug, (path) => !/^(?:annotations|structure)\/history\//.test(path));
@@ -1333,7 +1347,16 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   // that stopped before this point took nothing away.
   let leftExhibits: LeftExhibit[] = [];
   if (opts.presentOnly) {
-    leftExhibits = await leftExhibitsIn(own, src, library);
+    leftExhibits = await leftExhibitsIn(own, src, [...library.exhibits, ...notWritten], library, (slug) => known.has(slug));
+    // One that has another address now is all there, so its old folder can go. A page that a person changed stays there, and
+    // still shows the exhibit; any other file that stays has its name in `unproven`.
+    const isLeft = await Promise.all(leftExhibits.map(async ({ slug, now }) => {
+      if (!now || await isWaitedFor(src, slug, (id) => isUnwritten(slug, id), notWritten)) return true;
+      await own.removeExhibit(slug);
+      const old = await getDirOptional(root, slug);
+      return old !== null && await old.getFile("index.html").then(() => true, () => false);
+    }));
+    leftExhibits = leftExhibits.filter((_, i) => isLeft[i]);
     await removeHistories(own, leftExhibits);
     await mapLimit(writtenAgain, PUBLISH_CONCURRENCY, async (exhibit) => {
       const unread = missingAssets.flatMap((m) => (m.exhibitSlug === exhibit.slug ? m.name : []));

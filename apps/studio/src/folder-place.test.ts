@@ -39,6 +39,17 @@ it("uses the folder of this library again, and not that of another one", async (
   expect(await placeInside(fs, library("Hill"), "library")).toBe("Hill");
 });
 
+it("uses the folder of this library again when each exhibit has another address since", async () => {
+  const mine = library("Marsh"), fs = new MemoryFilesystem(), moved = { ...mine, exhibits: mine.exhibits.map((e) => ({ ...e, slug: "harbour" })) };
+  await publish(fs, mine);
+  expect(await placeInside(fs, moved, "library")).toBeNull();
+  const site = new MemoryFilesystem();
+  await publishLibrary(site, mine, () => [], { presentOnly: true });
+  await put(site, "viewer.html", "<!doctype html>");
+  expect(await placeInside(site, moved, "site")).toBeNull();
+  expect(await placeInside(site, library("Hill"), "site")).toBe("Hill website");
+});
+
 it("knows a library of examples again by its mark, and does not take the one of somebody else for it", async () => {
   // The items of a kept example have the same ids in every library.
   const mine = library("Marsh", "ex-voynich.o1"), fs = new MemoryFilesystem();

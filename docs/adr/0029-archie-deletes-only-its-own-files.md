@@ -59,6 +59,10 @@ proof. A new call cannot forget it.
   file is missing there, or a person's folder has the address, the old one stays and the next save asks again. The
   history of a note goes only when another exhibit has every version in it. A note that no exhibit has could not be read in
   this browser, and the file can be its only good copy.
+- **An exhibit that a website has at its old address.** A website gets no list of what moved. So the tree says it: the old
+  folder is that of an exhibit whose id is made from the old address, and that still has one of its items; or of one that is
+  new in the tree and has all of the old items. That folder goes when the new one is complete. An exhibit that was deleted
+  keeps its folder, and the finished screen names it: only the author can say that it must go.
 - **A tree without a good list.** An older Archie made it, or wrote to it since: then `archie.json` does not name the
   list, or has another `generation`. The first write makes a list from the exact names in the tree's own data: the
   manifest of each exhibit, the index of each history, the page of the reader. All else stays. A name that only begins

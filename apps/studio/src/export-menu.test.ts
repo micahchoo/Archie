@@ -33,6 +33,12 @@ it("names the exhibits that are gone and still in the folder of the site: at mos
   expect(leftExhibitsText(left, "put the site online")).toContain("“Old mill” (folder old-mill), “Bridge” (folder bridge), “Ferry” (folder ferry) and 2 more. They");
 });
 
+it("does not say of an exhibit with a new address that it is gone: it says which old folder is still there", () => {
+  const moved = ["Birds", "Boats"].map((title) => ({ slug: `old-${title.toLowerCase()}`, title, now: { slug: title.toLowerCase(), title } }));
+  expect(leftExhibitsText(moved.slice(0, 1), "put the site online")).toBe("“Birds” has the address birds now, but its old folder old-birds is still here, so visitors can find it at the old address too. If you don't want that, delete the folder old-birds before you put the site online.");
+  expect(leftExhibitsText([...moved, { slug: "inn", title: "Inn" }], "run the commands")).toBe("This folder still has “Inn”, which is not in your library any more. Delete the folder inn before you run the commands. These exhibits have a new address, but their old folders are still here, so visitors can find them at the old address too: “Birds” (old folder old-birds) and “Boats” (old folder old-boats). If you don't want that, delete the old folders before you run the commands.");
+});
+
 it("names what is not in the folder, and what stays there because nobody knows whose it is", () => {
   const again = "make the site again", [a, b] = [{ slug: "letters", title: "Letters" }, { slug: "maps", title: "Maps" }];
   expect(takenFoldersText([a], again)).toBe("“Letters” is not there, because the folder letters already has files that Archie did not make. Rename that folder, then make the site again.");
