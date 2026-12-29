@@ -3,7 +3,8 @@
 // two can never silently drift. Node env (no DOM): KeyboardEvent/target are fabricated as plain objects,
 // which is all the pure matcher reads.
 import { describe, it, expect } from "vitest";
-import { inWord, matches, typingInField, watchWords, SHORTCUTS, SHORTCUT_GROUPS } from "./shortcuts.js";
+import { SHORTCUTS, SHORTCUT_GROUPS } from "./shortcut-list.js";
+import { inWord, matches, typingInField, watchWords } from "./shortcuts.js";
 
 const ev = (key: string, mod: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ key, metaKey: false, ctrlKey: false, altKey: false, ...mod }) as KeyboardEvent;

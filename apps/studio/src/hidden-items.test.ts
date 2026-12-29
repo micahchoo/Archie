@@ -3,7 +3,8 @@ import { publicLibrary, asExhibitId, asLibraryId, asObjectId, type Library } fro
 import { detailsAct, type DetailsOf, type DetailsPatches } from "./details-edits.js";
 import { patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta, ObjectMeta } from "./store.js";
-import { depositLeavesOutText, emptyExhibitsText, hiddenAct, hiddenStayText, hidePatches, lostLinksText, namedAfterHidden, namedAfterHiddenText, sectionsStayText, stillHasThemText } from "./hidden-items.js";
+import { hiddenAct, hidePatches, namedAfterHidden } from "./hidden-items.js";
+import { depositLeavesOutText, emptyExhibitsText, hiddenStayText, lostLinksText, namedAfterHiddenText, sectionsStayText, stillHasThemText } from "./hidden-texts.js";
 
 /** The items of one exhibit, changed by the store's own reducer. */
 function itemsOf(objects: Pick<ObjectMeta, "id" | "label" | "hidden">[]) {

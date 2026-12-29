@@ -8,7 +8,7 @@
   // The `?` cheat-sheet — a read-only overlay GENERATED from the shortcut registry (never hand-maintained,
   // so it can't drift from the wired handlers). Curator voice; "curator's study" paper card over a dark scrim.
   import { shownKeys } from "@render/core";
-  import { SHORTCUTS, SHORTCUT_GROUPS, type Shortcut } from "./shortcuts.js";
+  import { SHORTCUTS, SHORTCUT_GROUPS, type Shortcut } from "./shortcut-list.js";
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return. Esc
   // itself arrives through App's global keydown → modality.handleEsc (the ? key also toggles it there).
   import DialogHead from "./DialogHead.svelte";
