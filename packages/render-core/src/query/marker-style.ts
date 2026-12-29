@@ -8,6 +8,9 @@ import { emphasisModifiers } from "./published.js";
 import type { Reading } from "../model/model.js";
 import type { Emphasis, W3CAnnotation } from "../wadm/types.js";
 
+/** The colour of a note in no reading: a general note. No reading may be offered it. */
+export const BASE_MARKER = "#3A8C5D";
+
 /** Annotation id → its Reading's colour, for ONE object's notes grouped by reading id. A note on no
  *  reading (or on a colourless one) is absent, which keeps the base layer base-coloured. */
 export function colourByAnnotationId(readings: readonly Reading[], byReading: Record<string, W3CAnnotation[]>): Record<string, string> {

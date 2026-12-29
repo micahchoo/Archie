@@ -26,6 +26,8 @@
 // plane, back. Standard, cheap, and adequate for a gate — it is used to catch collapses, not to
 // render a preview.
 
+import { BASE_MARKER } from "./marker-style.js";
+
 /** sRGB hex → three 0..1 channels. Accepts `#rrggbb` (with or without the hash). */
 function channels(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
@@ -146,9 +148,6 @@ export function paletteConfusions(
 /** Palette entries that would vanish against some part of some image. Empty = all safe. */
 export const paletteInvisibilities = (palette: readonly string[]): string[] =>
   palette.filter((c) => !visibleOverAnyImage(c));
-
-/** The colour of a note in no reading: a general note. No reading may be offered it. */
-export const BASE_MARKER = "#3A8C5D";
 
 /**
  * The colours Studio offers for a reading (Archie-eec7). Lives here, beside the gate that guards

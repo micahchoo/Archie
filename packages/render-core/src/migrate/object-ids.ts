@@ -39,7 +39,7 @@
 
 import { isLegacyObjectId, composeLegacyObjectId } from "../object-id.js";
 import { remapArchieRefs, type LinkTarget } from "../link/link.js";
-import { objIdFromCanvasId } from "../iiif/manifest.js";
+import { objIdFromCanvasId } from "../iiif/canvas-id.js";
 import { toWorkingAddress } from "./note-addresses.js";
 export { toWorkingAddresses } from "./note-addresses.js"; // here, so that index.ts and with it the bytes of the reader stay the same
 import { WORKING_IRI_BASE, WORKING_PROJECT } from "../publish/working.js";

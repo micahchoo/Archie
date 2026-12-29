@@ -162,6 +162,7 @@ export * from "./text/item-words.js";
 export * from "./iiif/presentation.js";
 export * from "./iiif/canvasid.js";
 export * from "./iiif/manifest.js";
+export * from "./iiif/canvas-id.js";
 export * from "./iiif/collection.js";
 export * from "./iiif/exhibits.js";
 // Library-level image index baked at publish (ADR-0023) — the Viewer Gallery wall's one-fetch source.
