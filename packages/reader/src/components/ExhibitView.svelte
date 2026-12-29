@@ -638,7 +638,7 @@
     {/if}
   {:else if page === "notes"}
     {#if NotesPageLazy.current}
-      <NotesPageLazy.current bind:this={notesPage} {data} {objects} readings={data.readings} thumbWidth={thumbWidths.forCards(slug)} place={notesHere()}
+      <NotesPageLazy.current bind:this={notesPage} title={data.title} {data} {objects} readings={data.readings} thumbWidth={thumbWidths.forCards(slug)} place={notesHere()}
         hrefOf={(id) => address({ view: "exhibit", slug, noteId: id })} onkeep={keepNotes} onopen={findNote} />
     {:else}{@render waitFor(NotesPageLazy)}
     {/if}

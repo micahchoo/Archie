@@ -11,7 +11,9 @@
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import NotePicture from "./NotePicture.svelte";
 
-  let { data, objects, readings, thumbWidth, place, hrefOf, onkeep, onopen }: {
+  let { title, data, objects, readings, thumbWidth, place, hrefOf, onkeep, onopen }: {
+    /** Of the exhibit. On the screen the bar above has it, and paper has no bar. */
+    title: string;
     data: NoteTreeData;
     objects: readonly AObject[];
     readings: Reading[];
@@ -58,6 +60,7 @@
 </script>
 
 <main class="notes-page" bind:this={scroller} use:natural>
+  <p class="exhibit" dir="auto">{title}</p>
   <div class="tools">
     <h1>Notes</h1>
     <span class="found" role="status">{filtered ? `${found.length} of ${rows.length}` : rows.length}</span>
@@ -96,6 +99,7 @@
   .notes-page > :global(*) { max-width: 72rem; margin-inline: auto; }
   .tools { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; background: var(--surface-paper); border-bottom: 1px solid var(--border-paper); }
   h1 { margin: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.25rem; font-weight: 400; }
+  .exhibit { display: none; margin-block: 0; font-family: var(--font-heading); word-spacing: 0.08em; font-size: 1.5rem; }
   .found { min-width: 4.5rem; font-variant-numeric: tabular-nums; color: var(--ink-paper-secondary); }
   input, select { box-sizing: border-box; min-height: 36px; font: inherit; color: var(--ink-paper-primary); background: var(--surface-paper-card); border: 1px solid var(--border-control); border-radius: var(--radius-sm); }
   input { flex: 0 1 22rem; min-width: 0; padding: 0 var(--space-3); }
@@ -135,6 +139,11 @@
     .notes-page { height: auto; overflow: visible; }
     .tools { position: static; }
     .tools > :is(input, select) { display: none; }
-    li { content-visibility: visible; break-inside: avoid; }
+    .exhibit { display: block; }
+    li { height: auto; content-visibility: visible; break-inside: avoid; }
+    .row.row { height: auto; align-items: start; padding-block: var(--space-3); }
+    .text, .item, .name { display: block; overflow: visible; white-space: normal; -webkit-line-clamp: none; line-clamp: none; }
+    .text { white-space: pre-line; } /* its paragraphs */
+    .more { overflow: visible; white-space: pre-wrap; }
   }
 </style>

@@ -44,3 +44,20 @@ test("a long list of notes is on as many sheets as it needs, with every word", a
   expect(await words.first().evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
   expect((await page.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length).toBeGreaterThan(3);
 });
+
+test("the Notes page is on paper with the whole of each note, and with the name of the exhibit", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/screenshots/notes");
+  const text = page.locator(".notes-page .text");
+  await expect(text.first()).toBeVisible();
+  const cut = () => text.evaluateAll((all) => all.filter((el) => el.scrollHeight > el.clientHeight + 1).length);
+  await text.nth(1).evaluate((el) => { el.textContent = "Long words. ".repeat(80); });
+  expect(await cut()).toBeGreaterThan(0);
+  await expect(page.locator(".notes-page .exhibit")).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  expect(await cut()).toBe(0);
+  const rows = await page.locator(".notes-page li").evaluateAll((all) => all.map((li) => li.getBoundingClientRect()).map((r) => [r.top, r.bottom]));
+  for (const [i, [top]] of rows.entries()) if (i > 0) expect(top!).toBeGreaterThanOrEqual(rows[i - 1]![1]! - 1);
+  await expect(page.locator(".notes-page .exhibit")).toHaveText(/\S/);
+  await expect(page.locator(".notes-page .exhibit")).toBeVisible();
+});
