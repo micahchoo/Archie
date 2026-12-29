@@ -53,6 +53,7 @@ const words = (html: string) => html.replaceAll("</p>", " ").replace(/<!--.*?-->
 const toKnow: ToKnow = {
   hidden: { items: [{ exhibitSlug: "a", objectId: "1", label: "Letter" }], links: [{ exhibitSlug: "a", in: "note", name: "Post", text: "the letter" }], sections: [], empty: [{ slug: "b", title: "Maps" }] },
   named: [{ slug: "maps", title: "maps", byTitle: true, byAddress: false }],
+  same: [],
   twoVersions: { code: "two-versions", severity: "warn", count: 1, examples: ["Post"], undecided: { notes: 1, sections: 0, slug: "a" } },
 };
 const menu = (more: object) => render(ExportMenu, { props: { probe, tier: "web", ondeposit: nothing, onsinglefile: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing, ...more } }).body;
@@ -67,7 +68,7 @@ it("the first way to give a library away is the file to read, and only the worki
   expect(row(body, "zip")).toContain("This copy has your 1 hidden item too.");
   expect(row(body, "zip")).not.toContain("about"); // its size was measured without the hidden item
   expect(row(body, "deposit")).toContain("so your 1 hidden item is not in this copy");
-  expect(words(body)).toContain("1 hidden item stays out of these copies. Only the working copy has it."); // the list has it too
+  expect(words(body)).toContain("1 hidden item is not in the copies for visitors."); // the list has the working copy and the backup too
   expect(words(body)).not.toContain("visitors do not get");
   expect(body).toContain('href="#/maps/about"');
   expect(menu({})).not.toContain('data-export="visitors"');
@@ -76,10 +77,16 @@ it("the first way to give a library away is the file to read, and only the worki
 
 it("before a copy for visitors: what stays here, what it does to the rest, and what nobody chose yet", () => {
   const said = (props: object) => words(render(PublishNotes, { props: { toKnow: null, ...props } }).body).trim();
-  expect(said({ toKnow, onreview: nothing })).toBe("1 hidden item stays here: visitors do not get its picture, its details or its notes. 1 link leads to a hidden item. Visitors see its words without the link: “the letter” in “Post”. “Maps” goes online without any item, because all of its items are hidden. The title of “maps” is still the name of a hidden file. Visitors see it. Open About 1 note has two versions, in “Post”. Visitors see both until you choose one in Review. Open Review");
+  expect(said({ toKnow, onreview: nothing })).toBe("1 hidden item stays here: visitors do not get its picture, its details or its notes. “Maps” goes online without any item, because all of its items are hidden. The title of “maps” is still the name of a hidden file. Visitors see it. Open About 1 link to a hidden item becomes plain text.“the letter” in “Post” 1 note has two versions, in “Post”. Visitors see both until you choose one in Review. Open Review");
   expect(said({ toKnow })).not.toContain("Open Review");
   expect(said({})).toBe("");
-  expect(said({ toKnow: { hidden: { items: [], links: [], sections: [], empty: [] }, named: [], twoVersions: null } })).toBe("");
+  const address = { ...toKnow, named: [{ slug: "maps", title: "Post", byTitle: false, byAddress: true }] };
+  expect(said({ toKnow: address })).not.toContain("Open About"); // nothing there can change it
+  const same = { ...toKnow, same: [{ label: "Letter", id: "1", slug: "box", title: "Box one", objectId: "2" }] };
+  expect(said({ toKnow: same })).toContain("“Letter” is also in “Box one”, and visitors see it there.");
+  expect(said({ toKnow: same })).not.toContain("Hide there too");
+  expect(said({ toKnow: same, onhidetoo: nothing })).toContain("Hide there too");
+  expect(said({ toKnow: { hidden: { items: [], links: [], sections: [], empty: [] }, named: [], same: [], twoVersions: null } })).toBe("");
 });
 
 it("the window of the file for visitors gives no link before it has an address", () => {
