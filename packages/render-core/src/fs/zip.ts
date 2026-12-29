@@ -29,7 +29,7 @@ const STORED: ZipOptions = { level: 0 };
  * The two sinks therefore emit different bytes for the same tree; both are valid
  * zips and both round-trip through `fromZip`, so nothing depends on them agreeing.
  */
-function isPrecompressed(path: string): boolean {
+export function isPrecompressed(path: string): boolean {
   return /\.(jpe?g|png|gif|webp|avif|heic|mp3|m4a|aac|ogg|opus|mp4|webm|mov|zip|gz|br|woff2?)$/i.test(path);
 }
 

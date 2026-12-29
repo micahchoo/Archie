@@ -37,8 +37,8 @@ test("the two entries are independent — each visit honours the button that ope
   // one file sees the route that works.
   await expect(dialog.locator('[data-purpose="give"] [data-export]')).toHaveCount(3);
   await expect(dialog.locator('[data-purpose="keep"] [data-export]')).toHaveCount(2);
-  // The single-file row is never pre-greyed: a probe measures the published tree and the export's guard
-  // measures raw asset bytes, so only the guard can refuse. The row states the cap up front.
+  // The single-file row is never pre-greyed: a probe estimates the published tree and the export's guard
+  // measures the packed copy, so only the guard can refuse. The row states the cap up front.
   const single = dialog.locator('[data-export="single-file"]');
   await expect(single).toHaveAttribute("data-available", "true");
   await expect(single).toBeEnabled();

@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   bag: null as Filesystem | null,
   single: null as Uint8Array | null,
   stored: 5,
+  reads: 0,
   photo: new Blob(["photo"], { type: "image/jpeg" }),
   baked: null as Blob | null,
   picked: null as MemoryFilesystem | null,
@@ -31,7 +32,7 @@ vi.mock("./store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./store.js")>()),
   openExhibitStructureDirIfExists: async () => null,
   assetSize: async () => h.stored,
-  readAssetBlob: async () => h.photo,
+  readAssetBlob: async () => { h.reads++; return h.photo; },
   readThumbBytes: async () => null,
 }));
 vi.mock("./bake-async.js", async (importOriginal) => ({
@@ -128,24 +129,78 @@ describe("a large photo that cannot be converted to Web quality", () => {
   });
 });
 
-describe("the limit of the single .html is for the size of that file, at the chosen quality", () => {
+describe("the limit of the single .html is for the size of that file, at the chosen quality", { timeout: 20_000 }, () => { // it packs up to 120 MB
   const MB = 1024 * 1024;
-  beforeEach(() => { h.single = null; h.stored = 99 * MB; });
+  /** What the store has for each object: `size` MB, and the same number is what the size of the file says. It packs to a
+   *  small part, but a reader refuses a file that packs to under a hundredth. */
+  const stores = (size: number, type = "image/jpeg") => {
+    let seed = 1;
+    const part = Uint8Array.from({ length: MB }, (_, i) => (i % 32 ? 0 : (seed = (seed * 48271) % 2147483647) & 255));
+    h.stored = size * MB;
+    h.photo = new Blob(Array<Uint8Array<ArrayBuffer>>(size).fill(part), { type });
+  };
+  const libraryOf = (...sources: string[]): Library => ({ ...library, exhibits: [{ ...library.exhibits[0]!, objects: sources.map((source, i) => ({ id: asObjectId(`o${i}`), source, label: "One", width: 6000, height: 4000, ...(source.endsWith(".wav") ? { mediaType: "sound" as const } : {}) })) }] });
+  beforeEach(() => { h.single = null; h.reads = 0; });
   afterEach(() => { h.stored = 5; h.baked = null; h.photo = new Blob(["photo"], { type: "image/jpeg" }); });
 
-  it("99 MB as stored and small at Web quality: Web makes it, Full does not", async () => {
+  it.each([
+    ["a recording that gets smaller in it", 60, "audio/wav", ["/assets/talk.wav"]],
+    ["one file that two objects show", 30, "image/jpeg", ["/assets/big.jpg", "/assets/big.jpg"]],
+  ])("Full quality makes it when what is stored is over the limit and what goes out is not: %s", async (_what, size, type, sources) => {
+    stores(size, type);
+    expect(await flowsFor(libraryOf(...sources)).exportSelfContained()).toEqual({ ok: true });
+    expect(h.single!.byteLength).toBeLessThan(50 * MB);
+    expect(await filesOf(ZipFilesystem.fromZip(h.single!))).toContain(`ex${sources[0]}`); // as the page opens it
+  });
+  it("Full quality refuses with the size that goes out, and says a decimal when it is just over", async () => {
+    stores(60);
+    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 60, tier: "archival" });
+    stores(50);
+    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 50.1, tier: "archival" });
+    expect(h.single).toBeNull();
+  });
+  it("Full quality refuses a much larger library at once, and reads none of it", async () => {
+    h.stored = 120 * MB;
+    expect(await flowsFor(library).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "archival" });
+    expect(await flowsFor(libraryOf("/assets/talk.wav")).exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "archival", opened: true });
+    expect(h.reads).toBe(0);
+  });
+  it("large as stored and small at Web quality: Web makes it", async () => {
+    h.stored = 500 * MB;
     h.baked = new Blob(["small"], { type: "image/webp" });
     const flows = flowsFor(library);
-    expect(await flows.exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 99, tier: "archival" });
     flows.setTier("web");
     expect(await flows.exportSelfContained()).toEqual({ ok: true });
     expect(h.single).not.toBeNull();
   });
   it("too large at Web quality as well: refused, with the size that the file has", async () => {
-    h.photo = new Blob([new Uint8Array(51 * MB)], { type: "image/jpeg" }); // it cannot be converted
+    stores(51); // it cannot be converted
     const flows = flowsFor(library);
     flows.setTier("web");
     expect(await flows.exportSelfContained()).toMatchObject({ ok: false, mb: 51, tier: "web" });
     expect(h.single).toBeNull();
+  });
+  it("at Web quality, what cannot be small is refused before anything is converted", async () => {
+    h.stored = 5 * MB;
+    const flows = flowsFor(libraryOf(...Array.from({ length: 300 }, (_, i) => `/assets/${i}.jpg`)));
+    flows.setTier("web");
+    expect(await flows.exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 162, tier: "web" }); // 300 × 2400 × 1600 px
+    expect(h.reads).toBe(0);
+  });
+  it("Web quality leaves a recording and a drawing alone, so it refuses the size that they have when the file is open", async () => {
+    for (const [source, type, reads] of [["/assets/talk.wav", "audio/wav", 0], ["/assets/plan.svg", "image/svg+xml", 1]] as const) {
+      stores(120, type);
+      h.reads = 0;
+      const flows = flowsFor(libraryOf(source));
+      flows.setTier("web");
+      expect(await flows.exportSelfContained()).toEqual({ ok: false, reason: "too-large", mb: 120, tier: "web", opened: true });
+      expect(h.reads).toBe(reads);
+    }
+  });
+  it("linked images are not in the file, so they do not count", async () => {
+    const flows = flowsFor(libraryOf("/assets/big.jpg", ...Array.from({ length: 400 }, (_, i) => `https://iiif.example/${i}`)));
+    flows.setTier("web");
+    await flows.probeLibrary();
+    expect(await flows.exportSelfContained()).toEqual({ ok: true });
   });
 });
