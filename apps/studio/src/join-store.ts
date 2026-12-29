@@ -11,7 +11,8 @@ import {
   type AnnotationLog, type FsDirectory, type Filesystem, type LoadedLibrary, type SectionLog,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
-import { MEDIA_DIRS, copyMediaFrom, eachOf } from "./asset-store.js";
+import { MEDIA_DIRS } from "./asset-store.js";
+import { copyMediaFrom, eachOf } from "./media-files.js";
 import type { Removal } from "./binding.js";
 import { addressesInStore } from "./exhibit-addresses.js";
 import { planJoin, type JoinPlan, type JoinSide } from "./library-join.js";
@@ -73,7 +74,7 @@ export async function readSide(project: FsDirectory, meta: LibraryMeta): Promise
   await eachOf(meta.exhibits.filter((e) => !isBundledExample(e)), async ({ slug, id, title, objects }) => {
     const notes = await readNotes(project, logsOf(slug)[0]!, { slug, objects });
     if (notes.corrupt.length > 0) throw new CannotJoinError(DAMAGED(title));
-    logs[slug] = toWorkingAddresses(notes.log, slug, objects.map((o) => o.id)); // an older Archie stored those of a website as they were
+    logs[slug] = notes.log;
     const history = await sectionsOf(project, slug, id);
     if (history.length > 0) sections[slug] = history;
   });

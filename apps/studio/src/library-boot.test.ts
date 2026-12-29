@@ -139,6 +139,7 @@ it("a move that an earlier page did not end is ended before the library is read,
 it.each([
   ["a move", "moving.json", '{"moves":[', "./move-content.js"],
   ["a turn", "turning.json", "[]", "./turn-picture.js"],
+  ["a join", "joining-media.json", "[]", "./join-store.js"],
 ])("a library in the middle of %s does not open when the part that ends it cannot load", async (_, file, record, part) => {
   await storedAfterStart([EXAMPLE]);
   opfs.put(`archie-demo-project/${file}`, record);

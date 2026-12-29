@@ -5,7 +5,7 @@ import {
   type AnnotationLog, type FsDirectory, type ZipFilesystem,
 } from "@render/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import * as binding from "./binding.js";
+import * as binding from "./zip-save.js";
 import { joinLibrary, previewJoin, undoJoin, isAsJoined, type Incoming, type Joined } from "./join-store.js";
 import { bootLibrary } from "./library-boot.js";
 import { createLibraryStore } from "./library-meta.svelte.js";

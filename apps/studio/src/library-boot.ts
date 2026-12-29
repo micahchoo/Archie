@@ -115,6 +115,7 @@ export async function bootLibrary(deps: BootLibraryDeps): Promise<string | Damag
   } catch (e) {
     // A session on a half of it would write over what the next start still has to write.
     console.error("[store] a join could not be ended", e);
+    if (e instanceof EndingNotHereError) return e.message;
     return { stoppedJoin: true, message: "Archie was adding a library to yours when the page closed, and it couldn't finish it now. Nothing is lost. Free some space on this device, then try again." };
   }
   let opened = await openStored(LOOK_AGAIN_MS);

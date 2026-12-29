@@ -2,8 +2,9 @@
 // `joining.json` has the rest, so the file is the joined library, whole. It reads only.
 import { ZipFilesystem, isNotFound, publishLibrary, workingToLibrary, type FsDirectory, type FsFile } from "@render/core";
 import { readRecord } from "./act-record.js";
-import { placeOf } from "./asset-store.js";
-import { openStreamingZipSave, saveZipToDisk, supportsStreamingZipSave, zipNameFor } from "./binding.js";
+import { placeOf } from "./media-files.js";
+import { zipNameFor } from "./binding.js";
+import { openStreamingZipSave, saveZipToDisk, supportsStreamingZipSave } from "./zip-save.js";
 import { readSide, type Joining } from "./join-store.js";
 import { residentProjectDir } from "./resident-store.js";
 import { JOINING_FILE } from "./stopped-join.js";

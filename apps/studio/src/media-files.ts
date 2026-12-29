@@ -38,8 +38,9 @@ const COPY_ALONE = 16 * 1024 * 1024;
  * files that the source could not give; each of them is then absent here. Rejects when this side cannot store
  * a file, or when the source cannot be listed: that is not the same as a source without media. Then every copy
  * that was begun has ended, so the caller can remove `project` and nothing lands in it afterwards.
+ * `at`: the exhibit that they go to, and the name that each file gets there. Null leaves a file out.
  */
-export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, slug: string): Promise<string[]> {
+export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, slug: string, at: { slug: string; name: (sub: MediaDir, own: string) => string | null } = { slug, name: (_, own) => own }): Promise<string[]> {
  const missing: string[] = [];
  // A published poster has a picture's name; this store keeps it under the name of its recording.
  const storedAs = new Map<string, string>();
@@ -57,10 +58,13 @@ export async function copyMediaFrom(source: FsDirectory, project: FsDirectory, s
   if (sub === "assets") for (const name of names) storedAs.set(thumbFileName(name), name);
   // A folder that an older Archie also wrote can hold a poster twice. The one with a picture's name is good.
   if (sub === "assets-thumb") names = names.filter((name) => thumbFileName(name) === name || !names.includes(thumbFileName(name)));
-  const to = await mediaDirIn(project, slug, sub, true);
+  const nameThere = (name: string) => at.name(sub, sub === "assets-thumb" ? storedAs.get(name) ?? name : name);
+  names = names.filter((name) => nameThere(name) !== null);
+  if (names.length === 0) continue;
+  const to = await mediaDirIn(project, at.slug, sub, true);
   const lost = new Set<string>(), large: string[] = [];
   const copy = async (name: string, alone: boolean): Promise<void> => {
-   const own = sub === "assets-thumb" ? storedAs.get(name) ?? name : name;
+   const own = nameThere(name)!;
    const file = await from.getFile(name).then((f) => f.getFile()).catch(() => null);
    if (!alone && file !== null && file.size > COPY_ALONE) { large.push(name); return; }
    let given = file !== null && file.size > 0;
