@@ -521,6 +521,7 @@
         sectionId={route.sectionId}
         xywh={route.xywh}
         t={route.t}
+        compare={route.compare}
         ondegrade={degradeToGallery}
       />
     {/key}
