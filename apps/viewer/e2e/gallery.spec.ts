@@ -204,19 +204,21 @@ test.describe("a gallery of many exhibits", () => {
 
   test("Compact puts two items side by side on a phone, and Comfortable one", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const sideBySide = async (items: Locator) => (await box(items.nth(0))).y === (await box(items.nth(1))).y;
+    // Both in one look, and again until it is so: a picture or a font that arrives between two looks moves the second.
+    const sideBySide = (items: Locator, yes: boolean, name?: string) =>
+      expect.poll(() => items.evaluateAll(([a, b]) => a!.getBoundingClientRect().y === b!.getBoundingClientRect().y), name).toBe(yes);
     const choose = (size: string) => page.getByRole("combobox", { name: "Grid density" }).selectOption(size);
     for (const items of ["a.card", "a.tile"]) {
       if (items === "a.tile") await page.getByRole("button", { name: "All images", exact: true }).click();
       await choose("compact");
-      expect(await sideBySide(page.locator(items)), items).toBe(true);
+      await sideBySide(page.locator(items), true, items);
       await choose("comfortable");
-      expect(await sideBySide(page.locator(items)), items).toBe(false);
+      await sideBySide(page.locator(items), false, items);
     }
     await page.goto("./#/voynich");
     await expect(page.locator("button.object").first()).toBeVisible();
     await choose("compact");
-    expect(await sideBySide(page.locator("button.object"))).toBe(true);
+    await sideBySide(page.locator("button.object"), true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 });
