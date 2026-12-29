@@ -55,6 +55,8 @@ async function oldProfile(page: Page): Promise<string> {
   await put(page, COPY, torn);
   await page.reload();
   await expect(page.getByRole("button", { name: "Help" })).toBeVisible();
+  // The page keeps a copy of the list when it is idle after a start. It is no change that the test makes.
+  await expect.poll(async () => { const { files } = await stored(page); return files["library.json.last"] === files["library.json"]; }, { timeout: 20_000 }).toBe(true);
   return torn;
 }
 
