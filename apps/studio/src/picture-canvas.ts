@@ -1,6 +1,11 @@
 // The canvas that every picture is drawn on when Archie draws it again: with colours as strong as those of the file, and
 // the right way up. The page and the workers use it, so it touches no document.
 
+/** The longer edge of the small picture in a grid: sharp on every screen, and tiny beside the picture itself. */
+export const THUMB_DIM = 640;
+/** For a photo that Archie turns. Above the usual 0.92: a publish at full quality cuts a photo over 4096 px into tiles, which encodes it once more. */
+export const TURNED_QUALITY = 0.95;
+
 /** Phones and scanners make colours that sRGB cannot hold. A canvas is sRGB unless it is told otherwise, and then the
  *  strongest red of a phone photo becomes a dull one. A browser that knows no other canvas draws as it always did. */
 export type ColorSpace = "srgb" | "display-p3";
@@ -95,6 +100,7 @@ export interface Turn { flipX: boolean; flipY: boolean; rotate: 0 | 90 | 180 | 2
 
 /** Draw `source` over all of a canvas of `width` × `height`: first mirrored, then turned clockwise. */
 export function drawTurned(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, source: CanvasImageSource, width: number, height: number, turn: Turn): void {
+  if (!turn.flipX && !turn.flipY && turn.rotate === 0) return void ctx.drawImage(source, 0, 0, width, height);
   const [w, h] = turn.rotate % 180 ? [height, width] : [width, height];
   ctx.translate(width / 2, height / 2);
   ctx.rotate((turn.rotate * Math.PI) / 180);

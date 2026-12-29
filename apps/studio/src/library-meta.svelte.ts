@@ -152,8 +152,9 @@ export function createLibraryStore(initial: LibraryMeta, hooks: { onAfterPersist
       signalLibraryChanged();
     },
     /** Undo of a removal: the exhibit's objects with the removed ones in place again. The bound folder may have
-     *  deleted their files, so it copies the exhibit's media once more. */
-    async setObjects(slug: string, objects: ObjectMeta[]) { s.meta = patchExhibitIn(s.meta, slug, { objects }); opts.onDirty?.({ kind: "exhibit-assets", slug }); await persist(); },
+     *  deleted their files, so it copies the exhibit's media once more. Also for an item with another picture.
+     *  False: the new list is not stored. */
+    async setObjects(slug: string, objects: ObjectMeta[]): Promise<boolean> { s.meta = patchExhibitIn(s.meta, slug, { objects }); opts.onDirty?.({ kind: "exhibit-assets", slug }); return persist(); },
 
     // Destructive removes (Archie-3f4c) — meta-only; the caller tombstones/clears annotations separately
     // (object → session.deleteNote per note; exhibit → clearExhibitAnnotations) before navigating away.

@@ -8,7 +8,7 @@
 // the core reader (readExifOrientation) decides WHETHER to bake and records the orientation/transform.
 // The dimension math (fitWithin) is the headless-tested core seam; only the canvas re-encode is here.
 import { fitWithin, exceedsCap } from "@render/core";
-import { colorSpaceOf, pictureContext, type ColorSpace } from "./picture-canvas.js";
+import { colorSpaceOf, drawTurned, pictureContext, type ColorSpace, type Turn } from "./picture-canvas.js";
 
 export interface BakedMaster {
   blob: Blob;
@@ -31,6 +31,8 @@ export interface BakeOptions {
   mime?: string;
   /** Encode quality (0–1) for a lossy `mime` (jpeg/webp). Default 0.92. Ignored for png. */
   quality?: number;
+  /** Turn the upright picture clockwise by so many degrees. */
+  rotate?: Turn["rotate"];
 }
 
 /** A thumbnail tolerates more compression than the master. Same value in bake-worker.ts. */
@@ -39,13 +41,13 @@ const THUMB_QUALITY = 0.8;
 /** Shared encode tail: draw `source` into a target-sized canvas and encode. `what` names the output in
  *  errors. With `thumbDim`, also make the thumbnail, from the master's own pixels. The canvas is emptied at
  *  the end, because its pixels otherwise stay until garbage collection. */
-async function encode(source: ImageBitmap | HTMLCanvasElement, width: number, height: number, mime: string, quality: number, what: string, colors: ColorSpace, thumbDim?: number): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
+async function encode(source: ImageBitmap | HTMLCanvasElement, width: number, height: number, mime: string, quality: number, what: string, colors: ColorSpace, thumbDim?: number, rotate: Turn["rotate"] = 0): Promise<{ blob: Blob; thumb: Blob | null | undefined }> {
   const canvas = document.createElement("canvas");
   try {
     canvas.width = width;
     canvas.height = height;
     const ctx = pictureContext(canvas, colors, what);
-    ctx.drawImage(source, 0, 0, width, height); // dest dims = the downscale
+    drawTurned(ctx, source, width, height, { flipX: false, flipY: false, rotate }); // dest dims = the downscale
     const lossy = mime === "image/jpeg" || mime === "image/webp";
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, lossy ? quality : undefined));
     if (!blob) throw new Error(`canvas.toBlob produced no ${what}`);
@@ -76,11 +78,12 @@ async function thumbFrom(source: ImageBitmap | HTMLCanvasElement, dim: number | 
  *  deterministic, and exactly what the stored master measures. Default output is PNG; an
  *  import passes `mime` to keep the format of its source. */
 export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Promise<BakedMaster> {
-  const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim } = opts;
+  const { maxDim = 0, mime = "image/png", quality = 0.92, thumbDim, rotate = 0 } = opts;
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
-    const target = maxDim > 0 ? fitWithin(bmp.width, bmp.height, maxDim) : { width: bmp.width, height: bmp.height };
-    const { blob, thumb } = await encode(bmp, target.width, target.height, mime, quality, "display master", await colorSpaceOf(file), thumbDim);
+    const [width, height] = rotate % 180 ? [bmp.height, bmp.width] : [bmp.width, bmp.height];
+    const target = maxDim > 0 ? fitWithin(width, height, maxDim) : { width, height };
+    const { blob, thumb } = await encode(bmp, target.width, target.height, mime, quality, "display master", await colorSpaceOf(file), thumbDim, rotate);
     return { blob, width: target.width, height: target.height, thumb };
   } finally {
     bmp.close();

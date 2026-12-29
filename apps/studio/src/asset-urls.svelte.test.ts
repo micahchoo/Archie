@@ -344,3 +344,18 @@ describe("asset-urls — ingest seams (seedMaster / setPlate) and teardown (revo
     expect(a.thumbFor("o1")).toBe("");
   });
 });
+
+describe("asset-urls — an item whose picture is another file now (it was turned)", () => {
+  for (const [how, first] of Object.entries({ read: false, "seeded by an import": true })) it(`${how}: the old picture is not shown for it`, async () => {
+    const { deps, live } = makeDeps();
+    const a = createAssetUrls(deps);
+    if (first) { const url = (await deps.readMaster("s", "one.jpg"))!; a.seedMaster("s", "o1", url); }
+    await a.ensureMaster("s", asset("o1", "one.jpg"));
+    expect(a.canvasSource("s", asset("o1", "one.jpg"))).toMatch(/^m:s\/one/);
+    expect(a.sourceReadyFor("s", asset("o1", "two.jpg"))).toBe(false); // so the canvas goes, and comes back with the new one
+    await a.ensureMaster("s", asset("o1", "two.jpg"));
+    expect(a.sourceReadyFor("s", asset("o1", "two.jpg"))).toBe(true);
+    expect(a.canvasSource("s", asset("o1", "two.jpg"))).toMatch(/^m:s\/two/);
+    expect(live.size).toBe(1);
+  });
+});
