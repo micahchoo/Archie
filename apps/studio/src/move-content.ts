@@ -2,7 +2,7 @@
 // that counts, of library.json. `moving.json` says before the first write what will be made and what will go. So a page
 // that closes at any moment leaves all of the old, or all of the new, for `finishMoves` at the next start.
 import {
-  ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson,
+  ARCHIE_READING, ASSET_PREFIX, THUMB_PREFIX, WORKING_IRI_BASE as BASE, headsByLogicalId, isNotFound, mintUlid, readAnnotationsReport, readdressLog, readdressText, toExhibitsJson, toWorkingAddresses,
   workingToLibrary, writeAnnotations, type AnnotationLog, type AnnotationRecord, type ClientId, type FsDirectory, type ItemOfNote, type Move, type Reading, type W3CTarget,
 } from "@render/core";
 import { MEDIA_DIRS } from "./asset-store.js";
@@ -142,21 +142,22 @@ async function removePaths(project: FsDirectory, paths: readonly string[]): Prom
   dirs.delete("exhibits");
   for (const dir of [...dirs].sort((a, b) => b.length - a.length)) await remove(dir, true);
 }
-/** One page of notes, or of the history of a section, with the new addresses. */
-function movePage(data: unknown, moves: readonly Move[], relink: Relink, readAs: Record<string, string> = {}): unknown {
+/** One page of notes, or of the history of a section, with the new addresses. `slug`, `items`: the exhibit it comes from.
+ *  A note can still have the address of a website (stored-notes.ts). After the move nothing could tell that it is on this item. */
+function movePage(data: unknown, moves: readonly Move[], relink: Relink, slug: string, items: readonly string[], readAs: Record<string, string> = {}): unknown {
   const page = eachText(data, relink) as { items?: unknown };
   if (!Array.isArray(page?.items)) return page;
   let changed = false;
-  const items = page.items.map((was: { target?: unknown; [ARCHIE_READING]?: string } | null) => {
+  const next = page.items.map((was: { target?: unknown; [ARCHIE_READING]?: string } | null) => {
     if (!was?.target) return was;
     const reading = readAs[was[ARCHIE_READING] ?? ""], item = reading === undefined ? was : { ...was, [ARCHIE_READING]: reading };
     changed ||= item !== was;
-    const [moved] = readdressLog([{ target: item.target }] as unknown as AnnotationLog, moves, BASE, () => undefined);
+    const place = [{ target: item.target }] as unknown as AnnotationLog, [moved] = readdressLog(toWorkingAddresses(place, slug, items), moves, BASE, () => undefined);
     if (moved!.target === item.target) return item;
     changed = true;
     return { ...item, target: moved!.target };
   });
-  return changed ? { ...page, items } : page;
+  return changed ? { ...page, items: next } : page;
 }
 
 // --- the plan ----------------------------------------------------------------------------------------------------
@@ -164,7 +165,7 @@ function movePage(data: unknown, moves: readonly Move[], relink: Relink, readAs:
 interface Plan extends Moving {
   /** Files as they are, and pages that change. */
   copies: [from: string, to: string][];
-  pages: [from: string, to: string, item?: string][];
+  pages: [from: string, to: string, slug: string, item?: string][];
   /** By item: the readings of its notes that have another id in the new exhibit. */
   readAs: Record<string, Record<string, string>>;
   before: Back["before"];
@@ -189,7 +190,7 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
     const paths = new Set((await Promise.all(places.map((at) => pathsIn(project, at)))).flat());
     for (const path of paths) {
       const log = logs.findIndex((at) => within(path, at));
-      if (log >= 0) made.pages.push([path, toLogs[log]! + path.slice(logs[log]!.length)]);
+      if (log >= 0) made.pages.push([path, toLogs[log]! + path.slice(logs[log]!.length), from.slug]);
       else made.copies.push([path, within(path, dir) ? `exhibits/${to.slug}${path.slice(dir.length)}` : peaksOf(to.slug) + path.slice(peaks.length)]);
     }
   }
@@ -219,7 +220,7 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
         if (!stay.has(path)) made.gone.push(path);
       }
     }
-    const [annotations] = logsOf(slug), notes = await readNotes(project, annotations!);
+    const [annotations] = logsOf(slug), notes = await readNotes(project, annotations!, exhibitAt(slug));
     if (notes.corrupt.length > 0) throw new CannotMoveError(`Some notes of “${exhibitAt(slug).title}” are damaged, so Archie can't tell which of them belong to these items. Nothing was moved.`);
     let waits: PendingNote[] = [];
     await changeJson(project, "pending-notes.json", (data) => { waits = (data as Waiting)[slug] ?? []; return data; });
@@ -243,7 +244,7 @@ async function plan(project: FsDirectory, moves: readonly Move[], meta: LibraryM
       made.notes[id] = item;
       const page = `history/${id}.json`, to = `${logsOf(ids.get(item)!)[0]}/${page}`;
       if (await readText(project, to) !== null) throw new Error(`The note "${id}" is in both exhibits`);
-      made.pages.push([`${annotations}/${page}`, to, item]);
+      made.pages.push([`${annotations}/${page}`, to, slug, item]);
       keepReadings(item, heads.map((h) => h.reading), true);
       keepReadings(item, notes.log.filter((h) => h.logicalId === id).map((h) => h.reading), false);
     }
@@ -287,10 +288,12 @@ function withNames(o: ObjectMeta, name: (was: string) => string): ObjectMeta {
   };
 }
 
-async function readNotes(project: FsDirectory, annotations: string) {
+/** The notes of an exhibit, each at the working address of its item. */
+async function readNotes(project: FsDirectory, annotations: string, { slug, objects }: Pick<ExhibitMeta, "slug" | "objects">) {
   try {
     const { dir, name } = await placeOf(project, annotations);
-    return await readAnnotationsReport(await dir.getDirectory(name), "working");
+    const { log, corrupt } = await readAnnotationsReport(await dir.getDirectory(name), "working");
+    return { log: toWorkingAddresses(log, slug, objects.map((o) => o.id)), corrupt };
   } catch (e) {
     if (isNotFound(e)) return { log: [], corrupt: [] };
     throw e;
@@ -373,14 +376,15 @@ async function make(moves: readonly Move[], library: OpenLibrary, back: Back | n
     const project = await residentProjectDir(false);
     if (!project) throw new Error("This browser has no storage");
     const earlier = await settle(project); // one whose end failed
-    for (const { slug } of library.now().exhibits) {
+    for (const { slug, objects } of library.now().exhibits) {
       if (!hasParkedNotes(slug)) continue;
-      await restoreParkedNotes(slug, (await openExhibitAnnotationsDir(slug))!, library.author, BASE);
+      await restoreParkedNotes(slug, (await openExhibitAnnotationsDir(slug))!, library.author, BASE, objects);
       if (hasParkedNotes(slug)) throw new CannotMoveError("Some notes are not stored yet, so nothing was moved. Reload the page, then try again.");
     }
     const turning = (await openTurns(project)).filter((t) => moves.some((m) => m.from.slug === t.slug && m.from.objectId === t.id));
     if (turning.length > 0) throw new CannotMoveError("A picture that goes along is not turned to the end, so nothing was moved. Reload the page, then try again.");
     const todo = await plan(project, moves, library.now(), back), found: Mixed = {}, relink = relinkerOf(todo, found);
+    const itemsAt = new Map(library.now().exhibits.map((e) => [e.slug, e.objects.map((o) => o.id)]));
     const wayBack = backOf(library.now(), todo, found);
     const both = (end: EndedMove): Moved => ({
       back: wayBack, changed: [...new Set([...earlier?.changed ?? [], ...end.changed])],
@@ -389,8 +393,8 @@ async function make(moves: readonly Move[], library: OpenLibrary, back: Back | n
     const { copies, pages, readAs, before, ...record } = todo;
     try {
       await writeText(project, MOVING_FILE, JSON.stringify(record));
-      await eachOf(pages, async ([from, to, item]) => {
-        if (!(await changeJson(project, from, (data) => movePage(data, moves, relink, readAs[item ?? ""]), to))) copies.push([from, to]);
+      await eachOf(pages, async ([from, to, slug, item]) => {
+        if (!(await changeJson(project, from, (data) => movePage(data, moves, relink, slug, itemsAt.get(slug)!, readAs[item ?? ""]), to))) copies.push([from, to]);
       });
       await copyFiles(project, copies);
       await changePending(project, (map) => waiting(map, moves, "both", relink, readAs));
@@ -467,7 +471,7 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<EndedMov
     await removePaths(project, gone);
     // The page of current notes is made from the histories, so it is right when they are.
     for (const slug of new Set(moves.filter((m) => !isWhole(m)).flatMap((m) => [m.from.slug, m.to.slug]))) {
-      const [annotations] = logsOf(slug), { log } = await readNotes(project, annotations!);
+      const [annotations] = logsOf(slug), { log } = await readNotes(project, annotations!, meta.exhibits.find((e) => e.slug === slug) ?? { slug, objects: [] });
       const { dir } = await placeOf(project, `${annotations}/heads.json`, true);
       await writeAnnotations(dir, "working", log, { baseUrl: BASE }, new Set());
     }

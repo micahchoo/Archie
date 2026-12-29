@@ -15,7 +15,7 @@
 // Prior art: Tropy keeps an angle (src/commands/photo/rotate.js). Archie cannot: IIIF gives the places of notes in pixels
 // of the picture, and other viewers do not read an angle. ADR-0031 has the way to tell the next start.
 import {
-  AnnotationSession, ASSET_PREFIX, MAX_MASTER_DIM, THUMB_PREFIX, canvasIdFor, mimeFromName, orientationTransform, turnFragment, turnTarget,
+  ASSET_PREFIX, MAX_MASTER_DIM, THUMB_PREFIX, canvasIdFor, mimeFromName, orientationTransform, turnFragment, turnTarget,
   type AnnotationRecord, type ClientId, type FsDirectory, type LogicalId, type Quarter, type Section, type SectionLog, type W3CTarget,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
@@ -33,6 +33,7 @@ import { openExhibitAnnotationsDir, removeOwnMedia, type ObjectMeta } from "./st
 import type { StructureSession } from "./structure-session.svelte.js";
 import { readMoving } from "./stopped-move.js";
 import { TURNING_FILE } from "./turns-on-demand.js";
+import { loadNotes } from "./stored-notes.js";
 import { rememberTurn } from "./turned-places.js";
 import type { Act } from "./undo-line.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
@@ -367,7 +368,7 @@ async function finish(it: Turning, { baseUrl, author, lib, structure }: TurnDeps
   if (!exhibit) return "";
   const dir = await openExhibitAnnotationsDir(it.slug);
   if (!dir) throw new Error("there is no store");
-  const session = await AnnotationSession.load(dir, author);
+  const session = await loadNotes(dir, author, it.slug, exhibit.objects);
   if (session.loadCorruption.length > 0) throw new Error("some notes could not be read");
   if (!it.done && object && [it.from.source, it.to.source].includes(object.source)) {
     session.relocate(placeIn(it));

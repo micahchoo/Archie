@@ -1,6 +1,6 @@
 // A picture is turned and its item, or its exhibit, moves (ADR-0031, ADR-0033), in both orders, over the real store in memory.
 // Only the drawing is not real.
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AnnotationSession, MemoryFilesystem, WORKING_IRI_BASE as BASE, asClientId, canvasIdFor, type FsDirectory, type Move } from "@render/core";
 import type { BootLibraryDeps } from "./library-boot.js";
 import type { Moved } from "./move-content.js";
@@ -66,7 +66,7 @@ async function page(on: (change: string) => void = () => {}) {
   return {
     lib, session, acts, told, turn: turns.turn,
     open: async (slug: string) => {
-      await session.open("", { slug, resolveAssets: async () => {} });
+      await session.open("", { slug, objects: lib.meta.exhibits.find((x) => x.slug === slug)!.objects, resolveAssets: async () => {} });
       const e = lib.meta.exhibits.find((x) => x.slug === slug)!;
       await structure.ensureLoaded(slug, e.id, e.sections ?? []);
       await structure.flush(slug);
@@ -198,4 +198,81 @@ it("the pass that brings all ids up to date waits until a move and a turn have e
   expect([await scheme(), (await openRecords())[0]]).toEqual([1, 0]);
   await (await page()).start();
   expect(await scheme()).toBe(2);
+});
+
+/** A website of somebody, or a library of another tool, was opened: its notes have the addresses of there. */
+const LIB = "https://example.org/lib/";
+describe.each([["all notes have the address of another place", true], ["some notes have it, and some the working one", false]])("a library in which %s", (_, all) => {
+  const AWAY = `${LIB}a/canvas/not-in-the-library`, ELSEWHERE = "https://elsewhere.example/a/canvas/scan-of-them";
+  beforeEach(async () => {
+    const p = await page();
+    await p.open("a");
+    const { session } = p.session, note = (value: string, target: string | object) => session.createNote({ target: target as never, body: [{ type: "TextualBody", value }] });
+    const box = (value: string) => ({ type: "SpecificResource", source: canvasIdFor(BASE, "a", "scan"), selector: { type: "FragmentSelector", value } });
+    session.editNote(note("first", box("xywh=pixel:0,0,20,30")), { target: box(RED) as never, body: [{ type: "TextualBody", value: "second" }] });
+    note("whole", canvasIdFor(BASE, "a", "scan"));
+    session.deleteNote(note("deleted", box(RED)));
+    note("stays", canvasIdFor(BASE, "a", "stays"));
+    note("away", AWAY);
+    note("elsewhere", ELSEWHERE);
+    p.session.markDirty();
+    await p.session.save("a");
+    const [dir, leaf] = await place(`${OLD}/annotations/history`);
+    for await (const { name } of (await dir.getDirectory(leaf)).entries()) {
+      const text = (await read(`${OLD}/annotations/history/${name}`))!;
+      if (all || /"(second|deleted)"/.test(text)) await put(`${OLD}/annotations/history/${name}`, text.replaceAll(BASE, LIB));
+    }
+  });
+  /** The place of each version that is stored, as it is in the file. */
+  async function places(): Promise<string[]> {
+    const found: string[] = [];
+    for (const slug of ["a", "b", "post"]) {
+      let dir: FsDirectory;
+      try { const [parent, leaf] = await place(`exhibits/${slug}/annotations/history`); dir = await parent.getDirectory(leaf); } catch { continue; }
+      for await (const { name } of dir.entries()) {
+        const { items } = JSON.parse(new TextDecoder().decode(await (await dir.getFile(name)).readable())) as { items?: { target?: string | { source: string; selector: { value: string } } }[] };
+        for (const { target } of items ?? []) if (target) found.push(`${slug}: ${typeof target === "string" ? target : `${target.source} ${target.selector.value}`}`);
+      }
+    }
+    // Its item and its exhibit are the same after a turn or a move of the other item, so any later reading can correct it.
+    return found.map((at) => at.replace(`a: ${LIB}a/canvas/stays`, `a: ${BASE}a/canvas/stays`)).sort();
+  }
+  /** What has to be stored: the scan's notes at `slug`, and the others where `rest` is. */
+  const right = (slug: string, rest: string, red = RED, first = "xywh=pixel:0,0,20,30") => {
+    const scan = `${slug}: ${BASE}${slug}/canvas/scan`;
+    return [...[red, first, red, red, red].map((box) => `${scan} ${box}`), scan, `${rest}: ${BASE}${rest}/canvas/stays`, `${rest}: ${AWAY}`, `${rest}: ${ELSEWHERE}`].sort();
+  };
+
+  it("is stored like that", async () => { // of its own, because a failure here would look like the ones that are expected below
+    expect((await places()).filter((at) => at.includes(LIB))).toHaveLength(all ? 7 : 5);
+  });
+  it("an item takes all of its notes to another exhibit, and Undo brings them back", async () => {
+    const p = await page(), moved = await p.move(TO_B);
+    expect(await places()).toEqual(right("b", "a"));
+    await p.back(moved);
+    expect(await places()).toEqual(right("a", "a"));
+  });
+  it("an exhibit gets another address with all of its notes, and Undo gives the first one back", async () => {
+    const p = await page(), moved = await p.move(RENAME);
+    expect(await places()).toEqual(right("post", "post"));
+    await p.back(moved);
+    expect(await places()).toEqual(right("a", "a"));
+  });
+  it("a picture turns with all of its notes, and Undo turns them back", async () => {
+    const p = await page();
+    await p.open("a");
+    expect(await p.turn("scan", 1)).toBeNull();
+    expect(await places()).toEqual(right("a", "a", RED_TURNED, "xywh=pixel:270,0,30,20"));
+    expect(await p.acts[0]!.undo()).toBe(true);
+    expect(await places()).toEqual(right("a", "a"));
+  });
+  it("the next start ends a turn for all of the notes", async () => {
+    let gone = false;
+    const p = await page((change) => { if (gone || change.includes("library.json") || change.includes("annotations")) { gone = true; throw new Error("the page is gone"); } });
+    await p.open("a");
+    await p.turn("scan", 1);
+    expect(gone).toBe(true);
+    expect(await (await page()).start()).toBeNull();
+    expect(await places()).toEqual(right("a", "a", RED_TURNED, "xywh=pixel:270,0,30,20"));
+  });
 });
