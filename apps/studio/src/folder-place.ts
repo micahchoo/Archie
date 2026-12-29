@@ -22,15 +22,22 @@ async function isLibrary(dir: FsDirectory): Promise<boolean> {
   const kind = await versionOf(dir);
   return kind === "current" || kind === "older-migratable";
 }
-const OWN_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/; // the items of a kept example have the same ids in every library
-/** Is this tree a copy of `library`? An item's id is of one library only (ADR-0026), and is a directory name here. */
-async function isCopyOf(dir: FsDirectory, library: Library): Promise<boolean> {
+const OF_ONE_LIBRARY = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+/** Is this tree a copy of `library`? It has an item of it, and one of two proofs. The tree has the mark of the library
+ *  (library-mark.ts). Or the id of that item is random, so no other library made it (ADR-0026): this is also true on another
+ *  computer. An id such as `ex-voynich.o1` is no proof, because everybody who kept that example has it. */
+async function isCopyOf(dir: FsDirectory, library: Library, mark: string | undefined): Promise<boolean> {
   if (!(await isLibrary(dir))) return false;
+  const isMarked = mark !== undefined && (await json<ArchieMarker>(dir, "archie.json"))?.library === mark;
+  return sharesItem(dir, library, (id) => isMarked || OF_ONE_LIBRARY.test(id));
+}
+/** An item's id is the name of a directory here. */
+async function sharesItem(dir: FsDirectory, library: Library, counts: (id: string) => boolean): Promise<boolean> {
   const exhibits = (await json<{ exhibits?: unknown[] }>(dir, "exhibits.json"))?.exhibits;
   if (Array.isArray(exhibits) && exhibits.length === 0) return true; // nothing in it to lose
   for (const { slug, objects } of library.exhibits) {
     const items = await dir.getDirectory(slug).then((d) => d.getDirectory("canvas")).catch(() => null);
-    if (items) for (const { id } of objects) if (OWN_ID.test(id) && await items.getDirectory(id).then(() => true, () => false)) return true;
+    if (items) for (const { id } of objects) if (counts(id) && await items.getDirectory(id).then(() => true, () => false)) return true;
   }
   return false;
 }
@@ -47,7 +54,7 @@ export class WrongFolderError extends Error {}
 /** The name of the folder to make, or to use again, inside `fs`. Null = write into `fs` itself.
  *  A website and a saved library never share a folder (ADR-0028): a save there would put earlier versions and
  *  deleted notes online, and a website would take them out of the save. `folder` is its name, for the message. */
-export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor, folder = ""): Promise<string | null> {
+export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor, folder = "", mark?: string): Promise<string | null> {
   const root = await fs.root();
   // Also not in a folder inside the website, which goes online with it.
   if (as === "library" && await isWebsite(fs) && await isLibrary(root)) {
@@ -56,7 +63,7 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
   const taken = new Set<string>();
   for await (const { name } of root.entries()) if (!UNSEEN.test(name)) taken.add(same(name));
   if (taken.size === 0) return null;
-  if (await isCopyOf(root, library)) {
+  if (await isCopyOf(root, library, mark)) {
     const saved = as === "library" ? "no" : await holdsSavedLibrary(fs);
     if (saved === "no") return null;
     throw new WrongFolderError(saved === "yes"
@@ -72,20 +79,27 @@ export async function placeInside(fs: Filesystem, library: Library, as: PlaceFor
     // when its title ends so, and an older website can lie over a save. In doubt the site gets another folder.
     if (as !== "site") continue;
     const there = await root.getDirectory(name).catch(() => null);
-    if (there && await isCopyOf(there, library) && await holdsSavedLibrary({ root: async () => there }) === "no") return name;
+    if (there && await isCopyOf(there, library, mark) && await holdsSavedLibrary({ root: async () => there }) === "no") return name;
   }
 }
 
 /** A website that an older Archie made of `library`, in `fs`. It keeps its folder and gets no update, so what the author
  *  deleted since is still in it. Null = none. */
-export async function olderSiteIn(fs: Filesystem, library: Library): Promise<string | null> {
+export async function olderSiteIn(fs: Filesystem, library: Library, mark?: string): Promise<string | null> {
   const root = await fs.root(), base = `${folderNameFor(library.title ?? "")} website`;
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base} ${n}`, dir = await root.getDirectory(name).catch(() => null);
     if (!dir) return null;
     const there: Filesystem = { root: async () => dir };
-    if (await isCopyOf(dir, library) && await holdsSavedLibrary(there) === "unsure") return name;
+    if (await isCopyOf(dir, library, mark) && await holdsSavedLibrary(there) === "unsure") return name;
   }
+}
+
+/** Is `fs` itself a website with an item of this library? For when nothing proves that it is this library's: it can be the
+ *  person's own, from an Archie that wrote no mark, and then it still shows what they hid or deleted since. */
+export async function hasLikeSite(fs: Filesystem, library: Library): Promise<boolean> {
+  const root = await fs.root();
+  return await isWebsite(fs) && await isLibrary(root) && await sharesItem(root, library, () => true);
 }
 
 /** What can be opened in a folder that is no library itself. A lone zip with a name of its own can be one too. */

@@ -1,7 +1,7 @@
 // The rule for the desktop app as well, which no browser test reaches: both use the same Filesystem seam.
 import { expect, it } from "vitest";
 import { MemoryFilesystem, mintObjectId, publishLibrary, type Library } from "@render/core";
-import { WrongFolderError, folderNameFor, librariesInside, olderSiteIn, placeInside } from "./folder-place.js";
+import { WrongFolderError, folderNameFor, hasLikeSite, librariesInside, olderSiteIn, placeInside } from "./folder-place.js";
 import { libraryAmong } from "./library-file.js";
 import { writeMirrorToken } from "./mirror-stamp.js";
 import { withRelativePath } from "./webkit-relative-path.js";
@@ -39,10 +39,28 @@ it("uses the folder of this library again, and not that of another one", async (
   expect(await placeInside(fs, library("Hill"), "library")).toBe("Hill");
 });
 
-it("does not take the copy of an example for this library: its items have the same ids everywhere", async () => {
-  const fs = new MemoryFilesystem();
-  await publish(fs, library("Marsh", "ex-voynich.o1"));
-  expect(await placeInside(fs, library("Hill", "ex-voynich.o1"), "library")).toBe("Hill");
+it("knows a library of examples again by its mark, and does not take the one of somebody else for it", async () => {
+  // The items of a kept example have the same ids in every library.
+  const mine = library("Marsh", "ex-voynich.o1"), fs = new MemoryFilesystem();
+  await publishLibrary(fs, mine, () => [], { presentOnly: true, libraryMark: "MINE" });
+  await put(fs, "viewer.html", "<!doctype html>");
+  expect(await placeInside(fs, mine, "site", "Docs", "MINE")).toBeNull();
+  for (const mark of ["THEIRS", undefined]) expect(await placeInside(fs, library("Hill", "ex-voynich.o1"), "site", "Docs", mark)).toBe("Hill website");
+  expect(await placeInside(fs, library("Hill", "other.o1"), "site", "Docs", "MINE")).toBe("Hill website"); // a mark without one item in common is no proof
+  const save = new MemoryFilesystem();
+  await publishLibrary(save, mine, () => [], { libraryMark: "MINE" });
+  expect(await placeInside(save, mine, "library", "Docs", "MINE")).toBeNull();
+  expect(await placeInside(save, library("Hill", "ex-voynich.o1"), "library", "Docs", "THEIRS")).toBe("Hill");
+});
+
+it("says that the chosen folder already has a website with the same items, when nothing tells whose it is", async () => {
+  const mine = library("Marsh", "ex-voynich.o1"), fs = new MemoryFilesystem();
+  await publishLibrary(fs, mine, () => [], { presentOnly: true }); // from an Archie that wrote no mark
+  await put(fs, "viewer.html", "<!doctype html>");
+  expect(await placeInside(fs, mine, "site", "Docs", "MINE")).toBe("Marsh website");
+  expect(await hasLikeSite(fs, mine)).toBe(true);
+  expect(await hasLikeSite(fs, library("Hill", "other.o1"))).toBe(false);
+  expect(await hasLikeSite(new MemoryFilesystem(), mine)).toBe(false);
 });
 
 it("a folder that a newer Archie wrote gets no folder in it: the writer refuses that one", async () => {

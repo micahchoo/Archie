@@ -3,7 +3,7 @@ import { publicLibrary, asExhibitId, asLibraryId, asObjectId, type Library } fro
 import { detailsAct, type DetailsOf, type DetailsPatches } from "./details-edits.js";
 import { patchObjectsIn } from "./library-meta-reducers.js";
 import type { LibraryMeta, ObjectMeta } from "./store.js";
-import { depositLeavesOutText, emptyExhibitsText, hiddenAct, hiddenStayText, hidePatches, lostLinksText, stillHasThemText } from "./hidden-items.js";
+import { depositLeavesOutText, emptyExhibitsText, hiddenAct, hiddenStayText, hidePatches, lostLinksText, namedAfterHidden, namedAfterHiddenText, sectionsStayText, stillHasThemText } from "./hidden-items.js";
 
 /** The items of one exhibit, changed by the store's own reducer. */
 function itemsOf(objects: Pick<ObjectMeta, "id" | "label" | "hidden">[]) {
@@ -22,14 +22,14 @@ describe("hide items from visitors", () => {
     store.put(hidePatches(["1", "2"], true));
     expect(store.hidden()).toEqual(["1", "2"]);
     const act = detailsAct(store.of, were, hiddenAct(["Letter"], true))!;
-    expect(act.message()).toBe("“Letter” is hidden from visitors. What you published before still has it, until you publish there again.");
+    expect(act.message()).toBe("“Letter” is hidden from visitors. What you published before has it until you publish there again; GitHub keeps older versions even then.");
     void act.undo();
     expect(store.hidden()).toEqual(["2"]); // it was hidden before
     store.put(hidePatches(["2"], false));
     expect(store.items()[1]).toEqual({ id: "2", label: "Map" }); // no field is left
   });
   it("speaks of many, and of showing them again", () => {
-    expect(hiddenAct(titles, true)).toBe("3 items are hidden from visitors. What you published before still has them, until you publish there again.");
+    expect(hiddenAct(titles, true)).toBe("3 items are hidden from visitors. What you published before has them until you publish there again; GitHub keeps older versions even then.");
     expect(hiddenAct(titles, false)).toBe("Visitors see 3 items again after your next publish.");
     expect(hiddenAct(["Map"], false)).toBe("Visitors see “Map” again after your next publish.");
   });
@@ -44,9 +44,14 @@ describe("what a publish says of hidden items", () => {
   const { hidden } = publicLibrary(library, () => []);
   const none = publicLibrary({ ...library, exhibits: [library.exhibits[0]!] }, () => []).hidden;
   it("how many stay here", () => {
-    expect(hiddenStayText(hidden)).toBe("2 hidden items stay here. Visitors get nothing of them.");
-    expect(hiddenStayText({ ...hidden, items: hidden.items.slice(1) })).toBe("1 hidden item stays here. Visitors get nothing of it.");
+    expect(hiddenStayText(hidden)).toBe("2 hidden items stay here: visitors do not get their pictures, their details or their notes.");
+    expect(hiddenStayText({ ...hidden, items: hidden.items.slice(1) })).toBe("1 hidden item stays here: visitors do not get its picture, its details or its notes.");
+    expect(hiddenStayText(hidden, true)).toBe("2 hidden items stay out of these copies. Only the working copy has them.");
     expect(hiddenStayText(none)).toBeNull();
+  });
+  it("which sections about one keep their words", () => {
+    expect(sectionsStayText({ ...hidden, sections: [{ exhibitSlug: "b", sectionId: "s", title: "The night" }] })).toBe("1 section is about a hidden item. Visitors still read its title and text: “The night”.");
+    expect(sectionsStayText(hidden)).toBeNull();
   });
   it("which links lose their place", () => {
     expect(lostLinksText(hidden)).toBe("1 link leads to a hidden item. Visitors see its words without the link: “the letter” in “Letters”.");
@@ -63,5 +68,33 @@ describe("what a publish says of hidden items", () => {
   it("that a copy to work on has them", () => {
     expect(stillHasThemText(hidden)).toBe("This copy has your 2 hidden items too. Give it only to people who may see them, and do not put it on a website.");
     expect(stillHasThemText(none)).toBeNull();
+  });
+});
+
+describe("an exhibit that still has the name of a hidden file", () => {
+  const ID = "01KX0000000000000000000001";
+  const made = (title: string, slug: string, more: object = {}) => ({ slug, title, objects: [{ id: ID, source: `/assets/${ID}-Letter_Elm.JPG`, hidden: true as const }, { id: "2", source: "/assets/2-map.png" }], ...more });
+  const said = (e: Parameters<typeof namedAfterHidden>[0], also?: string[]) => { const n = namedAfterHidden(e, also); return n && namedAfterHiddenText(n); };
+  it("says which of its names it is, and what to do about an address", () => {
+    const address = " An address cannot be changed. For another one, make a new exhibit with another title, add the items there, and delete this one.";
+    expect(said(made("Letter_Elm", "letter-elm"))).toBe("The title and the address of “Letter_Elm” are still the name of a hidden file. Visitors see them." + address);
+    expect(said(made("letter elm", "post"))).toBe("The title of “letter elm” is still the name of a hidden file. Visitors see it.");
+    expect(said(made("Post", "letter-elm-2"))).toBe("The address of “Post” is still the name of a hidden file: letter-elm-2. Visitors see it." + address);
+    expect(said(made("Post", "post", { sections: [{ id: "s", title: "Letter_Elm" }] }))).toBe("The title of the section “Letter_Elm” is still the name of a hidden file. Visitors see it.");
+  });
+  it("knows a name in another script, which an import stores as lines, by the title that the item got from it", () => {
+    expect(said({ slug: "exhibit", title: "手紙", objects: [{ id: "1", label: "手紙", source: "/assets/1-__.jpg", hidden: true }] })).toBe("The title of “手紙” is still the name of a hidden file. Visitors see it.");
+  });
+  it("says nothing when no name is left, or when the item is shown or has no file of its own", () => {
+    expect(said(made("Post", "post"))).toBeNull();
+    expect(said(made("map", "map"))).toBeNull();
+    expect(said({ slug: "exhibit", title: "日本", objects: [{ id: "1", label: "手紙", source: "/assets/1-__.jpg", hidden: true }] })).toBeNull();
+    expect(said({ slug: "", title: "日本", objects: [{ id: "1", source: "/assets/1-手紙.jpg", hidden: true }] })).toBeNull();
+    expect(said({ slug: "info", title: "info", objects: [{ id: "1", source: "https://iiif.example/1/info.json", hidden: true }] })).toBeNull();
+  });
+  it("is in the line after hiding, for the items that go now", () => {
+    const exhibit = made("map", "post");
+    expect(hiddenAct(["Map"], true, namedAfterHidden(exhibit, ["2"]))).toContain("The title of “map” is still the name of a hidden file.");
+    expect(hiddenAct(["Map"], false, namedAfterHidden(exhibit, ["2"]))).not.toContain("file");
   });
 });

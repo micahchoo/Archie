@@ -8,6 +8,7 @@
 // gesture.
 // Mirrors the headless-core / app-glue split documented in binding.ts.
 
+import { libraryMark } from "./library-mark.js";
 import { FsaFilesystem, type Filesystem, type Library } from "@render/core";
 import { supportsFolderPicker, pickFolder } from "./binding.js";
 import { putHandle, getHandle, deleteHandle, queryPermission, requestPermission } from "./handles-db.js";
@@ -59,17 +60,18 @@ export async function folderIn(parent: FolderBinding, name: string, create = fal
 
 /** Where in the folder that the person chose the library, or its site, goes: in that folder itself, or in one of its
  *  own `inside` it, so that nothing of theirs is written over (folder-place.ts has the rule). `older`: a website beside
- *  it that stays as it was. Throws the reason. */
-export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor): Promise<FolderBinding & { inside?: string; older?: string }> {
+ *  it that stays as it was. `like`: the chosen folder is a website with the same items, and can be of somebody else. Throws the reason. */
+export async function placeIn(chosen: FolderBinding, library: Library, as: PlaceFor): Promise<FolderBinding & { inside?: string; older?: string; like?: true }> {
   let name: string | null;
   try {
-    const { olderSiteIn, placeInside } = await import("./folder-place.js");
-    name = await placeInside(chosen.fs, library, as, chosen.name);
+    const { hasLikeSite, olderSiteIn, placeInside } = await import("./folder-place.js"), mark = libraryMark();
+    name = await placeInside(chosen.fs, library, as, chosen.name, mark);
     if (name === null) return chosen;
-    const older = as === "site" ? await olderSiteIn(chosen.fs, library) : null;
+    const older = as === "site" ? await olderSiteIn(chosen.fs, library, mark) : null;
+    const like = as === "site" && await hasLikeSite(chosen.fs, library);
     const own = await folderIn(chosen, name, true);
     void forgetFolderBinding(chosen.key);
-    return { ...own, inside: chosen.name, ...(older !== null ? { older } : {}) };
+    return { ...own, inside: chosen.name, ...(older !== null ? { older } : {}), ...(like ? { like } : {}) };
   } catch (e) {
     if (e instanceof (await import("./folder-place.js")).WrongFolderError) { void forgetFolderBinding(chosen.key); throw e; }
     console.error("No place could be made in the chosen folder", e);

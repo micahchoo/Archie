@@ -37,6 +37,9 @@ A folder gets the finished website as files. It is not online until you, or some
 who helps you, put the folder on a web host. Folder access depends on the browser or
 desktop app.
 
+Before you upload a newer version, delete the old one on the web host. An upload over
+it leaves old files online, also of what you hid or deleted since.
+
 Desktop Studio offers GitHub sign-in with a device code. **Continue with GitHub**
 starts the flow. When you are signed in and have a site, **Publish changes** sends it at once. Archie uses the OS keyring to retain the token for later visits.
 If the keyring is unavailable, Archie reports that it cannot keep you signed in.
@@ -138,6 +141,29 @@ Archie does not change words that you wrote, such as a title, a note or a file n
 
 A site that you published before this version can still hold private data. Publish it
 again to replace the files. On GitHub, the branch keeps its older versions.
+
+## Hide an item from visitors
+
+To keep an item out of all that visitors get, open the item and select **Hide from visitors**. For many items, use
+**Select** on the page **Items**, then the **More** menu. Visitors do not get its picture, its details or its notes.
+You keep it in your library, and it is in a working copy.
+
+These still say something about a hidden item:
+
+- **What you wrote in other places:** a section about it, or the words of a link to it.
+- **The title and the address of the exhibit.** For an exhibit that you made from one file, both are the name of that
+  file. Archie tells you when they are the name of a hidden file. Change the title on **About**. An address cannot be
+  changed: make a new exhibit with another title, add the items there, and delete the old one.
+- **What you published before.** Publish there again. If you upload a folder yourself, delete the old site on the web
+  host first. A file that you gave to somebody keeps what it has.
+- **GitHub.** The history of the repository keeps every older version, and anyone can read it when the repository is
+  public. A new publish does not change that.
+
+If the item is really private and was on GitHub, delete the repository, and publish to a new one. A copy that somebody
+made of the repository (a fork) stays. If you cannot delete it,
+[GitHub's own guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
+says how to take a file out of the history, and when to ask GitHub Support. Nobody can take back what a visitor or a
+search engine has already copied.
 
 ## Credit the sources
 

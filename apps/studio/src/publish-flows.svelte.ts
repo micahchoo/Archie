@@ -22,6 +22,8 @@ import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZ
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
 import { openLibrarySiteId, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
+import { namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
+import { libraryMark } from "./library-mark.js";
 import { openLibraryId } from "./open-library.js";
 import { readFolderMarker } from "./mirror-stamp.js";
 import { assertLibraryStays, readAssetBlob, readOriginalBlob, readThumbBytes, storedThumbNames, assetSize, isAsset, ASSET_PREFIX, openExhibitStructureDirIfExists, type LibraryMeta } from "./store.js";
@@ -160,8 +162,8 @@ export type SelfContainedResult = { ok: true } | { ok: false; reason: "too-large
 const mbOver = (bytes: number, max: number): number =>
   bytes < max + 1024 * 1024 ? Math.ceil((bytes / (1024 * 1024)) * 10) / 10 : Math.round(bytes / (1024 * 1024));
 
-/** Before a copy for visitors: what stays here because it is hidden, and what two people changed and nobody chose. */
-export interface ToKnow { hidden: HiddenReport; twoVersions: PreflightFinding | null }
+/** Before a copy for visitors: what stays here because it is hidden, what still has the name of its file, and what two people changed and nobody chose. */
+export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; twoVersions: PreflightFinding | null }
 
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
@@ -169,7 +171,7 @@ export interface ToKnow { hidden: HiddenReport; twoVersions: PreflightFinding | 
 type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
-  const s = $state<{ open: boolean; intent: PublishIntent; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
+  const s = $state<{ open: boolean; intent: PublishIntent; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; likeSite: string | null; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
     open: false, // the merged Publish & Share surface
     intent: "publish" as PublishIntent, // which half of the surface the author asked for (Q-15)
     toKnow: null,
@@ -179,6 +181,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     missingAssets: [], // imported-asset sources whose bytes the store couldn't produce — published dangling (round-trip loss advisory)
     missingOriginals: [], // originals that a shared copy was asked to carry, and the store could not give
     taken: [], inTheWay: [], changed: [], unproven: [], // see PublishResult
+    likeSite: null, // the chosen folder, when it is a website with the same items that can be of somebody else
     olderSite: null, // the folder of a website from an older Archie, beside the new one
     leftExhibits: [], // exhibits gone from the library whose folders are still in the site folder
     unplayable: [],
@@ -801,7 +804,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     s.missingOriginals = result.missingOriginals;
     s.leftExhibits = result.leftExhibits;
     s.taken = result.taken; s.inTheWay = result.inTheWay; s.changed = result.changed;
-    s.olderSite = null;
+    s.olderSite = null; s.likeSite = null;
     s.unproven = result.unproven.filter((path) => !result.inTheWay.includes(path));
     s.placeDoubts = result.placeDoubts;
     s.tierFallbackReasons = result.tierFallbackReasons;
@@ -905,7 +908,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (!matches) fullWrites++;
     const begun = fullWrites;
     const result = await publishInto(fs, OWN_COPY, undefined, (run) => ({
-      ...removals, ...carryOriginals(run), ...siteTiles(run), baseUrl: base,
+      ...removals, ...carryOriginals(run), ...siteTiles(run), baseUrl: base, libraryMark: libraryMark(),
       ...(matches ? { incremental: { exhibits: new Set(run.library.exhibits.map((e) => e.slug)), reassets: new Set(reuse.reassets) } } : {}),
     }));
     tellMissingOriginals(result);
@@ -930,10 +933,10 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   let looks = 0;
   async function lookAhead(): Promise<ToKnow> {
     const logs = await deps.loadAllLogs();
-    const shown = publicLibrary(deps.buildFullLibrary(), (id) => logs[id] ?? []);
+    const library = deps.buildFullLibrary(), shown = publicLibrary(library, (id) => logs[id] ?? []);
     const sections = new Map<string, SectionLog>();
     for (const { id, slug } of shown.library.exhibits) sections.set(id, await getStructure(id, slug) ?? []);
-    return { hidden: shown.hidden, twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
+    return { hidden: shown.hidden, named: library.exhibits.flatMap((e) => namedAfterHidden(e) ?? []), twoVersions: undecidedFinding(shown.library, shown.getLog, (id) => sections.get(id) ?? []) };
   }
 
   return {
@@ -963,6 +966,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     get inTheWay(): string[] { return s.inTheWay; },
     get changed(): string[] { return s.changed; },
     get olderSite(): string | null { return s.olderSite; },
+    /** The chosen folder, when it has another website with the same items. */
+    get likeSite(): string | null { return s.likeSite; },
     /** Files in Archie's own directories that stay, because nothing proves that Archie made them. */
     get unproven(): string[] { return s.unproven; },
     /** Files of the last publish or export that may still say where they were taken: damaged, or of a kind
@@ -1267,8 +1272,9 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       // A linked folder gets every earlier version back with the next save, which would put them on the website.
       if (await deps.isLinkedFolder(chosen.key)) throw new Error(`Nothing was written. “${chosen.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
       const fb = await placeIn(chosen, deps.buildFullLibrary(), "site");
-      report(await publishInto(fb.fs, publicCopy(), undefined, (run) => ({ ...siteOpts, publishedAt: new Date().toISOString(), ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) })));
+      report(await publishInto(fb.fs, publicCopy(), undefined, (run) => ({ ...siteOpts, libraryMark: libraryMark(), publishedAt: new Date().toISOString(), ...siteTiles(run), ...(leavingHome ? { baseUrl: "" } : {}) })));
       s.olderSite = fb.older ?? null;
+      s.likeSite = fb.like ? chosen.name : null;
       return fb.inside === undefined ? fb.name : `${fb.inside}/${fb.name}`;
     },
   };

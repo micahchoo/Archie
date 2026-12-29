@@ -225,8 +225,8 @@ test("an update that takes a deleted note off the site says that GitHub's histor
   await dialog.getByLabel("Access token").fill("not-a-real-token");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   const notice = dialog.locator("[data-history-gone]");
-  await expect(notice).toContainText("Earlier versions and deleted notes are gone from your site. They are still in the repository's history on GitHub, where anyone can read them if the repository is public.", { timeout: 60_000 });
-  await expect(notice.getByRole("link", { name: "How to remove them" })).toHaveAttribute("href", /^https:\/\/docs\.github\.com\/.*removing-sensitive-data-from-a-repository$/);
+  await expect(notice).toContainText("What this publish took off your site, such as a note or an earlier version, is still in the repository's history on GitHub. Anyone can read it there if the repository is public.", { timeout: 60_000 });
+  await expect(notice.getByRole("link", { name: "How to remove it" })).toHaveAttribute("href", /^https:\/\/docs\.github\.com\/.*removing-sensitive-data-from-a-repository$/);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
 

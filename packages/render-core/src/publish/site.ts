@@ -176,6 +176,8 @@ export interface PublishOptions {
    * next exchange.
    */
   getStructure?: StructureLookup;
+  /** What the marker calls the library ({@link ArchieMarker.library}), so that the next write knows this folder again. */
+  libraryMark?: string | undefined;
   /**
    * SELF-REPLICATING PUBLISH (Archie-e09d) — hand the publish step the `<archie-viewer>` embed
    * bundle and the tree carries its OWN interactive viewer: `_viewer/…` + a `viewer.html` shell,
@@ -1297,7 +1299,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     fixity = entries.map((e) => ({ ...e, bytes: sizeOf.get(e.path) ?? null }));
   }
 
-  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}) });
+  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.libraryMark !== undefined ? { library: opts.libraryMark } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}) });
   await own.done();
   return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, inTheWay: own.inTheWay, changed: [...own.changed].sort(), unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
 }
