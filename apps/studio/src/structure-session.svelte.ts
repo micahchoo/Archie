@@ -143,8 +143,9 @@ export function createStructureSession(deps: StructureSessionDeps) {
      * Load (once per slug) the exhibit's structure log — called on exhibit open when the flag is on.
      * An exhibit authored before the log existed has none: bring it up FROM the array (every section becomes a v1
      * root) and persist, so the projection round-trips the authored structure from the start.
+     * `first`: what an act that stopped still has to change in the log. `seed` is as it is after that.
      */
-    async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[]): Promise<void> {
+    async ensureLoaded(slug: string, exhibitId: string, seed: readonly Section[], first?: (log: SectionLog) => SectionLog | null): Promise<void> {
       if (!enabled() || loaded.has(slug)) return;
       const inflight = loading.get(slug);
       if (inflight) return inflight;
@@ -169,7 +170,7 @@ export function createStructureSession(deps: StructureSessionDeps) {
         // The array can have what the log has not: only some sections of a first write that stopped have a page, and
         // a page that closes with the cursor in a field stores the words in the array only (catchUp).
         const stored = log;
-        if (seed.length > 0 && !corrupt.has(slug)) log = catchUp(log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() });
+        if (seed.length > 0 && !corrupt.has(slug)) log = catchUp(first?.(log) ?? log, asExhibitId(exhibitId), seed, { lastEditor: deps.author() });
         dirs.set(slug, dir);
         s.logs[slug] = log;
         loaded.add(slug);
