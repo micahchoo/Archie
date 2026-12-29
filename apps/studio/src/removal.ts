@@ -18,10 +18,19 @@ export function putBack<T extends { id: string }>(now: readonly T[], before: rea
 export const quoted = (names: readonly string[]): string => names.map((n) => `“${n}”`).join(", ");
 
 /** The sections that a removal leaves without their item, as one sentence. Null = no section shows these items. */
-export function sectionsLosing(ids: ReadonlySet<string>, sections: readonly Section[]): string | null {
-  const names = sections.flatMap((s, i) => (ids.has(s.objectId) ? [s.title || `Section ${i + 1}`] : []));
+export const sectionsLosing = (ids: ReadonlySet<string>, sections: readonly Section[]): string | null => losing(sectionsWith(ids, sections), ids.size);
+
+/** An item, by the exhibit that it is in: two exhibits can have an item with the same id. */
+export interface ItemPlace { slug: string; objectId: string }
+/** The same sentence for items of more than one exhibit, before they go to another one. */
+export function sectionsLosingAcross(items: readonly ItemPlace[], exhibits: readonly Pick<ExhibitMeta, "slug" | "sections">[]): string | null {
+  return losing(exhibits.flatMap((e) => sectionsWith(new Set(items.filter((i) => i.slug === e.slug).map((i) => i.objectId)), e.sections ?? [])), items.length);
+}
+
+const sectionsWith = (ids: ReadonlySet<string>, sections: readonly Section[]): string[] => sections.flatMap((s, i) => (ids.has(s.objectId) ? [s.title || `Section ${i + 1}`] : []));
+function losing(names: readonly string[], items: number): string | null {
   if (names.length === 0) return null;
-  const [these, them] = ids.size === 1 ? ["this item", "it"] : ["these items", "them"];
+  const [these, them] = items === 1 ? ["this item", "it"] : ["these items", "them"];
   if (names.length === 1) return `Section ${quoted(names)} shows ${these}. The section stays, without ${them}.`;
   const shown = names.length > 4 ? `${quoted(names.slice(0, 3))} and ${names.length - 3} more` : quoted(names);
   return `${names.length} sections show ${these}: ${shown}. The sections stay, without ${them}.`;
@@ -33,6 +42,9 @@ export function removedItemsMessage(labels: readonly string[], notes: number): s
   const theirs = labels.length === 1 ? "its" : "their";
   return `Removed ${what}${notes === 0 ? "" : ` and ${theirs} ${notes === 1 ? "note" : `${notes} notes`}`}.`;
 }
+
+/** Where the items went: “Moved “Folio 1” to “Atlas”.” */
+export const movedItemsMessage = (labels: readonly string[], to: string): string => `Moved ${labels.length === 1 ? quoted(labels) : `${labels.length} items`} to ${quoted([to])}.`;
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 

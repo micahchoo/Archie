@@ -1,0 +1,97 @@
+<script lang="ts">
+/**
+ * @surface dialog
+ * @composes DialogHead, canvas-dialog (atmosphere.css), modality
+ * @variants items of one exhibit; items of many (All items); the only exhibit, so the new one is the only choice
+ * @constraint while the items move, nothing closes it: the store is in between
+ */
+  // Where the chosen items go: to an exhibit that is there, or to a new one.
+  import DialogHead from "./DialogHead.svelte";
+  import { sortExhibits } from "./library-home.js";
+  import { scrimmed, trapFocus, modality } from "./modality.svelte";
+  import { sectionsLosingAcross, type ItemPlace } from "./removal.js";
+  import type { ExhibitMeta } from "./store.js";
+
+  let { items, exhibits, onmove, onclose }: {
+    /** What was chosen, in its order. */
+    items: readonly ItemPlace[];
+    /** All of the author's own exhibits. No examples: nothing is stored in them. */
+    exhibits: readonly ExhibitMeta[];
+    /** Resolves to null when the items are there, or to why they are not, for the person. `going` is without those that are
+     *  in that exhibit already. */
+    onmove: (to: { slug: string } | { title: string }, going: ItemPlace[]) => Promise<string | null>;
+    onclose: () => void;
+  } = $props();
+
+  const NEW = "/new"; // no address has a slash
+  /** The exhibit that all of them are in is no place to go. */
+  const others = $derived(sortExhibits(exhibits.filter((e) => items.some((i) => i.slug !== e.slug)), "name"));
+  let picked = $state("");
+  const to = $derived(others.length === 0 ? NEW : picked);
+  let title = $state("");
+  const going = $derived(items.filter((i) => i.slug !== to));
+  const stay = $derived(items.length - going.length);
+  const warning = $derived(sectionsLosingAcross(going, exhibits));
+  const many = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+  const nameOf = (e: ExhibitMeta) => `${e.title || "Untitled exhibit"}${others.some((o) => o !== e && o.title === e.title) ? ` (${e.slug})` : ""}`;
+  const ready = $derived(to === NEW ? title.trim() !== "" : to !== "");
+
+  let moving = $state(false);
+  let refused = $state<string | null>(null);
+  const close = () => { if (!moving) onclose(); };
+  async function move() {
+    if (!ready || moving) return;
+    moving = true;
+    refused = null;
+    try {
+      refused = await onmove(to === NEW ? { title: title.trim() } : { slug: to }, going);
+    } catch (e) {
+      console.error("[move] the items did not move", e);
+      refused = "The items were not moved. Try again.";
+    }
+    moving = false;
+    if (refused === null) onclose();
+  }
+</script>
+
+<div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
+<div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="move-items-title" aria-busy={moving} tabindex="-1" use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
+  <DialogHead id="move-items-title" title={`Move ${many(items.length)}`} onclose={close} />
+  <form onsubmit={(e) => { e.preventDefault(); void move(); }}>
+    {#if others.length > 0}
+      <label>
+        <span class="field-head">To</span>
+        <!-- svelte-ignore a11y_autofocus -->
+        <select bind:value={picked} disabled={moving} autofocus>
+          <option value="" disabled>Choose an exhibit</option>
+          <option value={NEW}>New exhibit…</option>
+          {#each others as e (e.slug)}<option value={e.slug}>{nameOf(e)}</option>{/each}
+        </select>
+      </label>
+    {/if}
+    {#if to === NEW}
+      <label>
+        <span class="field-head">Title of the new exhibit</span>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input type="text" bind:value={title} disabled={moving} autocomplete="off" autofocus={others.length === 0} />
+      </label>
+    {/if}
+    {#if stay > 0}<p>{stay === 1 ? "1 item is" : `${stay} items are`} in this exhibit already.</p>{/if}
+    <p>Notes, tags and history go with the items.</p>
+    {#if warning}<p class="warning">{warning}</p>{/if}
+    {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
+    <div class="actions">
+      <button type="button" class="btn btn-ghost" disabled={moving} onclick={close}>Cancel</button>
+      <button type="submit" class="btn btn-primary" disabled={!ready || moving}>{moving ? "Moving…" : `Move ${many(going.length)}`}</button>
+    </div>
+  </form>
+</div>
+
+<style>
+  /* The rest of the look is .canvas-dialog in atmosphere.css. */
+  .dialog { width: min(480px, 92vw); }
+  form { display: flex; flex-direction: column; gap: var(--space-4); }
+  label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  p:not(.refusal) { margin: 0; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.5; color: var(--ink-canvas-secondary); overflow-wrap: anywhere; }
+  p.warning { color: var(--ink-canvas-primary); }
+</style>
