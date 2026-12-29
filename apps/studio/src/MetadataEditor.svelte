@@ -292,8 +292,8 @@
           <!-- Always there, beside the field: a finger has no hover. Two, so that the value keeps its room; to move a
                row is in the menu, as on the Narrative page (and Alt with an arrow does it from the field). -->
           <div class="actions">
-            <button type="button" class="rbtn" title="Add another {label.toLowerCase()}"
-              aria-label="Add another {label.toLowerCase()}" onclick={() => onRepeat(i)}><Icon of={icon.plus} /></button>
+            <button type="button" class="rbtn" title="Add another value to {label}"
+              aria-label="Add another value to {label}" onclick={() => onRepeat(i)}><Icon of={icon.plus} /></button>
             <button type="button" class="rbtn rbtn-more" bind:this={menuButtons[row.id]}
               aria-label="More actions for {label}" aria-haspopup="menu" aria-expanded={menuId === row.id}
               onclick={() => (menuId = menuId === row.id ? null : row.id)}><Icon of={icon.ellipsis} /></button>

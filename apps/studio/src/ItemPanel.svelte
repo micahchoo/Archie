@@ -137,7 +137,7 @@
     {#each chips as r (r.id)}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the pointer only lights its marks on the picture) -->
       <label class="chip" onmouseenter={() => (model.soloReading = r.id)} onmouseleave={() => (model.soloReading = null)} title={rdg.isVisible(r.id) ? "Hide these notes while you work" : "Show these notes"}>
-        <input type="checkbox" checked={rdg.isVisible(r.id)} onchange={() => rdg.toggle(r.id)} aria-label={`Show ${r.name} notes`} />
+        <input type="checkbox" checked={rdg.isVisible(r.id)} onchange={() => rdg.toggle(r.id)} aria-label={r.id === BASE ? `Show ${r.name}` : `Show the notes of ${r.name}`} />
         <NoteMark look={readingLook(r.id, readings)} /><bdi>{r.name}</bdi> <span class="count">{inReading(r.id)}</span>
       </label>
     {/each}
