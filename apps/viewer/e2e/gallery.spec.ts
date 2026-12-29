@@ -467,6 +467,7 @@ test.describe("coming back to the gallery", () => {
   test("a search is still there", async ({ page }) => {
     await search(page).fill("a");
     const tile = page.locator("a.tile").nth(6);
+    await expect(page.locator("h2.group-head", { hasText: "Notes" })).toBeVisible(); // until then the page says that it looks in the notes
     const heads = await page.locator("h2.group-head").allTextContents();
     const left = await open(page, tile);
     await page.goBack();
