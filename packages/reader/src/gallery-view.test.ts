@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { hasWall, mergeImageIndex, listedExhibits, unlistedSlugSet, searchActive, coverFallbacks, hallOrder } from "./gallery-view.js";
+import { hasLibraryPage, hasWall, mergeImageIndex, listedExhibits, onlyExhibit, unlistedSlugSet, searchActive, coverFallbacks, hallOrder } from "./gallery-view.js";
 import { createOpenLibrary } from "./published.js";
-import type { ImageIndex } from "@render/core";
+import type { ExhibitsJson, ImageIndex } from "@render/core";
 
 const { loadImageIndex } = createOpenLibrary({ tree: "/published", base: "https://archie.example/published/", readLiveTree: async () => null });
 
@@ -37,6 +37,28 @@ describe("gallery-view — the UNLISTED lever (Archie-77b2): default LISTED, hal
     expect(hidden.has("b")).toBe(true);
     expect(hidden.has("a")).toBe(false);
     expect(hidden.size).toBe(1);
+  });
+});
+
+describe("a library with one exhibit", () => {
+  const card = (slug: string, unlisted?: boolean) => ({ slug, title: slug, order: 0, ...(unlisted ? { unlisted } : {}) });
+  const library = (exhibits: ReturnType<typeof card>[], words = {}): ExhibitsJson => ({ library: { id: "l", title: "Archie Library", ...words }, exhibits, presentation: {} });
+  it("opens on that exhibit: one that is not listed does not count, and is not shown to who has no link to it", () => {
+    expect(onlyExhibit(library([card("a")]))).toBe("a");
+    expect(onlyExhibit(library([card("a"), card("b")]))).toBeUndefined();
+    expect(onlyExhibit(library([card("a"), card("b", true)]))).toBe("a");
+    expect(onlyExhibit(library([card("a"), card("b", true)]), true)).toBeUndefined();
+    expect(onlyExhibit(library([card("b", true)]))).toBeUndefined();
+    expect(onlyExhibit(library([]))).toBeUndefined();
+  });
+  it("has a page of its own only for what it says of itself, and Archie's name for it is not that", () => {
+    expect(hasLibraryPage(library([card("a")]))).toBe(false);
+    expect(hasLibraryPage(library([card("a")], { title: "a" }))).toBe(false); // a copy of one exhibit
+    expect(hasLibraryPage(library([card("a")], { title: "The parish" }))).toBe(true);
+    expect(hasLibraryPage(library([card("a")], { summary: "Letters." }))).toBe(true);
+    expect(hasLibraryPage(library([card("a")], { requiredStatement: { label: "Credit", value: "The parish" } }))).toBe(true);
+    expect(hasLibraryPage(library([card("a"), card("b")]))).toBe(true);
+    expect(hasLibraryPage(library([]))).toBe(true);
   });
 });
 

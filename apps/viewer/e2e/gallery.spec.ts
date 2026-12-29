@@ -1,5 +1,5 @@
-import { fileURLToPath } from "node:url";
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { publishedZip } from "./element.js";
 import { goOffline } from "./offline.js";
 
 // Archie-a897 / UX-AUDIT-viewer-browse V6/V7/V20/V21 — the gallery inherits Studio's LibraryHome
@@ -436,7 +436,6 @@ test.describe("an exhibit of many items", () => {
 // A visitor opens one exhibit after another, so the way back must lead to the place they left. The test
 // moves only with the visitor's own controls: a page load would start the gallery again.
 test.describe("coming back to the gallery", () => {
-  const LIBRARY_FILE = fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url));
   const search = (page: Page) => page.locator("input.search");
   const top = (page: Page) => page.locator(".route").evaluate((el) => el.scrollTop);
 
@@ -505,7 +504,7 @@ test.describe("coming back to the gallery", () => {
     await expect.poll(() => top(page)).toBe(left);
 
     await page.getByRole("button", { name: "Open another library" }).click();
-    await page.locator('input[type="file"]').setInputFiles(LIBRARY_FILE);
+    await page.locator('input[type="file"]').setInputFiles({ name: "another.archie.zip", mimeType: "application/zip", buffer: Buffer.from(await publishedZip((path) => !path.includes("/"))) });
     await expect(page.locator("a.card").first()).toBeVisible();
     await expect(search(page)).toHaveValue("");
     expect(await top(page)).toBe(0);

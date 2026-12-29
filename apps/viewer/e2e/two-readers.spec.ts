@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { goOffline, screenshotNotes } from "./offline.js";
+import { goOffline, inkOf, screenshotNotes } from "./offline.js";
 
 const SAVED_ARCHIVE = fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url));
 
@@ -192,11 +192,11 @@ test("a library file that is dropped on one reader opens in that one", async ({ 
     dataTransfer.items.add(new File([await (await fetch("dropped.archie.zip")).blob()], "dropped.archie.zip"));
     el.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
   });
-  await expect(narrow.locator("h1")).toHaveText("Archie Library");
+  await expect(narrow.locator("h1")).toHaveText("Archie, Annotated"); // the only exhibit in the file
   // Its pictures come out of the file.
-  await expect.poll(() => narrow.locator("img.cover").first().evaluate((img: HTMLImageElement) => img.src.startsWith("blob:") && img.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => inkOf(narrow.locator(".openseadragon-canvas canvas").first())).toBeGreaterThan(50);
   expect(await look(wide)).toEqual(wideLook);
   await card(wide, WORDS.wide.exhibit).click();
   await expect(here(wide)).toHaveText(WORDS.wide.exhibit);
-  await expect(narrow.locator("h1")).toHaveText("Archie Library");
+  await expect(narrow.locator("h1")).toHaveText("Archie, Annotated"); // the only exhibit in the file
 });

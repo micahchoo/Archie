@@ -268,7 +268,7 @@ test.describe("focused user-story baseline", () => {
     page.on("request", request => { if (/^https?:\/\/(?!localhost|127\.0\.0\.1)/.test(request.url())) remote.push(request.url()); });
     await openSavedArchive(page, viewer);
     await viewer.evaluate((el) => el.setAttribute("offline", ""));
-    await expect(viewer.getByRole("heading", { level: 1 })).toContainText("Archie Library", { timeout: 30_000 });
+    await expect(viewer.getByRole("heading", { level: 1 })).toContainText("Archie, Annotated", { timeout: 30_000 });
     await viewer.evaluate((el) => el.setAttribute("target", "#/screenshots/o/o1"));
     await expect(viewer.locator(".reader")).toBeVisible({ timeout: 30_000 });
     // Painted, not only mounted: this is what "readable" means, and it gives a remote request time to happen.

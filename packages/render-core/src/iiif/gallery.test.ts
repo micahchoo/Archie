@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { toCollection } from "./collection.js";
-import { toExhibitsJson, toReadingCollection, shouldRenderGalleryFromJson } from "./exhibits.js";
+import { toExhibitsJson, toReadingCollection } from "./exhibits.js";
 import type { AObject, Exhibit, Library } from "../model/model.js";
 import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
 
@@ -134,14 +134,5 @@ describe("toReadingCollection (ADR-0007 per-Reading AnnotationCollection header)
       label: { en: ["Plain"] },
     });
     expect("summary" in coll).toBe(false);
-  });
-});
-
-describe("shouldRenderGalleryFromJson (UX-Q7 single-exhibit collapse THRESHOLD)", () => {
-  it("collapses only for a single exhibit with no library title/summary", () => {
-    expect(shouldRenderGalleryFromJson(toExhibitsJson(lib))).toBe(true); // N>1
-    expect(shouldRenderGalleryFromJson(toExhibitsJson({ id: asLibraryId("x"), exhibits: [lib.exhibits[0]!] }))).toBe(false); // N=1, no framing
-    expect(shouldRenderGalleryFromJson(toExhibitsJson({ id: asLibraryId("x"), title: "Framed", exhibits: [lib.exhibits[0]!] }))).toBe(true); // N=1, framed
-    expect(shouldRenderGalleryFromJson(toExhibitsJson({ id: asLibraryId("x"), exhibits: [] }))).toBe(true); // empty
   });
 });

@@ -21,7 +21,7 @@ import { forkExample } from "./fork-example.js";
 // (publish-empty.spec.ts is that path). This spec previously drove the preview in exactly that state
 // and rendered an EMPTY gallery: it asserted the heading, which the shell paints whether or not any
 // exhibit made it in, so it passed while previewing nothing. "Keep a copy" (App.svelte `keepCopy`)
-// strips `seedVersion`, which is what gives the projection a card to carry — hence the card assertion
+// strips `seedVersion`, which is what gives the projection an exhibit to carry — hence the assertion on it
 // below, which the old shape could not have made.
 
 // 60s: this walk pays a cost a unit test never does: a FULL site projection of the seeded library.
@@ -47,9 +47,8 @@ test("preview renders the reader inside the Publish surface", async ({ page }) =
   await expect(host).toBeAttached({ timeout: 40_000 });
   await expect(page.locator(".stage.busy")).toHaveCount(0, { timeout: 40_000 });
   await expect(page.locator(".stage .err")).toHaveCount(0);
-  // The card is what tells "previewing the library" from "previewing nothing": the heading is there in both.
-  await expect(host.locator("a.card")).toHaveCount(1);
-  await expect(host.locator("a.card")).toContainText(/rosettes \(copy\)/i);
+  // Its only exhibit is open, which tells "previewing the library" from "previewing nothing".
+  await expect(host.locator(".bar-title")).toContainText(/rosettes \(copy\)/i);
 
   // Back returns to the chooser rather than closing the surface (the nested-flow contract).
   await page.getByRole("button", { name: /^back$/i }).click();

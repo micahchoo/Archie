@@ -99,10 +99,10 @@ test("Tab goes through the reader in the preview of Publish", async ({ page }) =
   await openPlaces(page);
   await tabTo(page, page.getByRole("button", { name: /preview as reader/i }));
   await page.keyboard.press("Enter");
-  const card = page.locator("archie-viewer").locator("a.card");
-  await expect(card).toBeVisible({ timeout: 40_000 });
+  const share = page.locator("archie-viewer .cite-trigger");
+  await expect(share).toBeVisible({ timeout: 40_000 });
   await expect(page.locator(".stage.busy")).toHaveCount(0);
-  await tabTo(page, card);
+  await tabTo(page, share);
   await round(page, "Tab", "Back");
   await round(page, "Shift+Tab", "Back");
 });

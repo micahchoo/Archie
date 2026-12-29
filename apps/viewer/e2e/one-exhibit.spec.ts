@@ -1,0 +1,59 @@
+// A library with one exhibit opens that exhibit (ADR-0021), and not a list with one card.
+import { expect, test, type Page } from "@playwright/test";
+import { openPage, PUBLISHED } from "./element.js";
+import { goOffline } from "./offline.js";
+
+const list = (page: Page) => page.locator("a.card");
+const story = (page: Page) => page.locator(".narrative");
+const up = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
+
+/** The published library, with these exhibits only. */
+async function only(page: Page, slugs: string[], words: { title?: string; summary?: string }, unlisted: string[] = []) {
+  await goOffline(page);
+  await page.route("**/published/exhibits.json*", async (route) => {
+    const file = await (await route.fetch()).json();
+    file.library = { id: file.library.id, ...words };
+    file.exhibits = file.exhibits.filter((e: { slug: string }) => [...slugs, ...unlisted].includes(e.slug)).map((e: { slug: string }) => ({ ...e, ...(unlisted.includes(e.slug) ? { unlisted: true } : {}) }));
+    await route.fulfill({ json: file });
+  });
+}
+
+test("in a page of somebody else", async ({ page }) => {
+  await openPage(page, `<archie-viewer ${PUBLISHED} style="height:700px"></archie-viewer>`);
+  await only(page, ["screenshots"], { title: "Archie Library" }, ["voynich"]);
+  await page.reload();
+  await expect(story(page)).toBeVisible();
+  await expect(up(page), "there is no list to go up to").toHaveCount(0);
+  await page.evaluate(() => { document.querySelector("archie-viewer")!.target = ""; });
+  await expect(list(page)).toHaveCount(0);
+  await page.evaluate(() => { document.querySelector("archie-viewer")!.target = "#/no-such-exhibit"; });
+  await expect(story(page)).toBeVisible();
+  await expect(page.getByText("showing the one it holds instead")).toBeVisible();
+});
+
+test("on a site of its own, and Back leaves it", async ({ page }) => {
+  await only(page, ["screenshots"], { title: "Archie Library" });
+  await page.route("**/before.html", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Before</h1>" }));
+  await page.goto("./before.html");
+  await page.goto("./");
+  await expect(story(page)).toBeVisible();
+  await expect(page).toHaveURL(/#\/screenshots\/s\/[^/]+$/);
+  await page.getByRole("link", { name: "Items" }).click();
+  await expect(page).toHaveURL(/#\/screenshots\/items$/);
+  await page.goBack();
+  await expect(story(page), "not the list").toBeVisible();
+  await expect(list(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Before" })).toBeVisible();
+});
+
+test("a library that says something of itself still has its page, one step up", async ({ page }) => {
+  await only(page, ["screenshots"], { title: "The parish", summary: "Three hundred years of letters." });
+  await page.goto("./");
+  await expect(story(page)).toBeVisible();
+  await up(page).click();
+  await expect(page.getByText("Three hundred years of letters.")).toBeVisible();
+  await expect(list(page)).toHaveCount(1);
+  await page.goBack();
+  await expect(story(page)).toBeVisible();
+});
