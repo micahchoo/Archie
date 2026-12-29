@@ -931,3 +931,19 @@ describe("the starter list has the author's own file name", () => {
     ["info.json", obj({ id: ID, source: "https://example.org/iiif/9/info.json" })],
   ])("%s", (want, o) => expect(name(o)).toBe(want));
 });
+
+describe("items that were opened from a copy for visitors, where a file has the id of its item for a name (ADR-0034)", () => {
+  const ID = "01J8ZQ4Y7N3K5M6P8R9S0T1V2W", OTHER = "01J8ZQ4Y7N3K5M6P8R9S0T1V2X";
+  const items = [obj({ id: ID, source: `/assets/${ID}.webp`, label: "The gate" }), obj({ id: OTHER, source: `/assets/${OTHER}.r1.jpg`, label: "IMG_002.jpg" })];
+  const run = (...names: string[]) => planMetadataImport([["file", "title"], ...names.map((n, i) => [n, `new ${i + 1}`])], map([IGNORE, { kind: "native", field: "label" }], 0, "filename"), { objects: items });
+  it("match no name of a file, also not one that is a title, and the reason says why", () => {
+    const p = run("The gate.tif", "IMG_002.jpg", "Фото.jpg");
+    expect(p.updates).toEqual([]);
+    expect(p.unproven).toBeUndefined();
+    expect(p.skipped.map((s) => [s.why, s.reason])).toEqual(["The gate.tif", "IMG_002.jpg", "Фото.jpg"].map((n) => ["none", `no item matches “${n}”. This library was opened from a copy for visitors, and such a copy has no file names`]));
+  });
+  it("match the name that the starter list gives them", () => {
+    const names = parseCsv(buildMetadataCsvTemplate(items)).slice(1).map((row) => row[1]!);
+    expect(run(...names).updates.map((u) => u.objectId)).toEqual([ID, OTHER]);
+  });
+});

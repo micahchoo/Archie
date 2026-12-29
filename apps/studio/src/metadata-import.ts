@@ -227,6 +227,9 @@ const isPlain = (name: string) => !/[^a-zA-Z0-9._-]/.test(name);
 const withoutId = (o: ImportObject, name: string): string =>
   name.startsWith(`${o.id}-`) ? name.slice(o.id.length + 1) : name.replace(/^[0-9A-HJKMNP-TV-Z]{26}-/, "");
 
+/** A file in a copy for others has only the id of an item (`publicNames` in render-core). */
+const NEUTRAL = /^[0-9A-HJKMNP-TV-Z]{26}(?:\.r[123])?(?:\.\w+)?$/;
+
 /** What storage calls the file as it came in; Archie keeps that one where it turned the photo. */
 const firstStored = (o: ImportObject) => withoutId(o, fileIn(o.originalName ?? o.provenance?.originalName ?? o.source));
 
@@ -599,7 +602,7 @@ export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>,
   const repeated = { rows: 0, items: 0 };
   /** The files that these rows name. Two of them can fit one item, and then the list has no name twice. */
   const fileNames = (group: readonly ListRow[]) => [...new Map(group.map((g) => { const name = (g.cells[mapping.matchColumn] ?? "").trim().split(/[\\/]/).at(-1)!; return [alike(name), name]; })).values()];
-  const fits = byItem(own.rows);
+  const fits = byItem(own.rows), nameless = mapping.matchKey === "filename" && [...byId.values()].some((o) => !o.fileName && NEUTRAL.test(fileIn(o.source)));
   for (const [id, group] of fits) {
     if (new Set(group.map(said)).size === 1) fits.set(id, group.slice(0, 1));
     else if (fileNames(group).length === 1 || rowDoubt(group[0]!) === 0) { repeated.rows += group.length; repeated.items++; }
@@ -610,7 +613,7 @@ export function applyRows(own: OwnRows, byId: ReadonlyMap<string, ImportObject>,
     const cell = (i: number) => (row.cells[i] ?? "").trim();
     const name = cell(mapping.matchColumn);
     if (match.kind === "none" || (match.kind === "one" && doubtOf(match) > rowDoubt(fits.get(match.objectId)![0]!))) {
-      skipped.push({ row: line, why: "none", reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”` });
+      skipped.push({ row: line, why: "none", reason: name === "" ? "no item named in the match column" : unfit?.(row) ?? `no item matches “${name}”${nameless ? `. This library was opened from a copy for visitors, and such a copy has no file names` : ""}` });
       continue;
     }
     if (match.kind === "ambiguous") {
