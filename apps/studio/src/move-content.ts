@@ -125,15 +125,15 @@ async function changeJson(project: FsDirectory, path: string, change: (data: unk
   await writeText(project, to, JSON.stringify(next, null, path === TYPING_FILE ? 0 : 2));
   return true;
 }
-/** Remove files, and the directories that are empty then. */
-async function removePaths(project: FsDirectory, paths: readonly string[]): Promise<void> {
-  const dirs = new Set<string>();
+/** Remove files, and the directories that are empty then. One that is in use keeps no other: it rejects at the end. */
+async function removePaths(project: FsDirectory, paths: readonly string[], tries?: number): Promise<void> {
+  const dirs = new Set<string>(), failed: unknown[] = [];
   const remove = async (path: string, ifEmpty = false) => {
     try {
       const { dir, name } = await placeOf(project, path);
       if (ifEmpty) for await (const _ of (await dir.getDirectory(name)).entries()) return;
-      await removeWhenFree(dir, name);
-    } catch (e) { if (!isNotFound(e)) throw e; }
+      await removeWhenFree(dir, name, tries);
+    } catch (e) { if (!isNotFound(e)) failed.push(e); }
   };
   for (const path of paths) {
     await remove(path);
@@ -141,6 +141,7 @@ async function removePaths(project: FsDirectory, paths: readonly string[]): Prom
   }
   dirs.delete("exhibits");
   for (const dir of [...dirs].sort((a, b) => b.length - a.length)) await remove(dir, true);
+  if (failed.length > 0) throw failed[0];
 }
 /** One page of notes, or of the history of a section, with the new addresses. `slug`, `items`: the exhibit it comes from.
  *  A note can still have the address of a website (stored-notes.ts). After the move nothing could tell that it is on this item. */
@@ -364,13 +365,16 @@ export const moveContent = (moves: readonly Move[], library: OpenLibrary): Promi
 /** Take a move back. What came after it stays: other items, notes and words. */
 export const moveBack = ({ back }: Moved, library: OpenLibrary): Promise<Moved> => make(back.moves, library, back);
 
+/** What holds every save that a move must not meet. In the order in which an import and a clean-up hold them
+ *  (ingest-flows.ts, unused-media.ts), or two wait for each other. */
+const holdAll = <T>(exhibits: readonly { slug: string }[], job: () => Promise<T>): Promise<T> =>
+  holdSaves([FOLDER_QUEUE, "undo-delete", "library-meta", "pending-notes", TYPING_QUEUE, ...exhibits.flatMap((e) => [`ann:${e.slug}`, `structure:${e.slug}`])], job);
+
 async function make(moves: readonly Move[], library: OpenLibrary, back: Back | null): Promise<Moved> {
   assertMayPersist();
   const id = openLibraryId();
   if (!(await library.close())) throw new Error("Not all of the work is stored, so nothing was moved");
-  const logs = library.now().exhibits.flatMap((e) => [`ann:${e.slug}`, `structure:${e.slug}`]);
-  // In the order in which an import and a clean-up hold them (ingest-flows.ts, unused-media.ts), or two wait for each other.
-  return holdSaves([FOLDER_QUEUE, "undo-delete", "library-meta", "pending-notes", TYPING_QUEUE, ...logs], async () => {
+  return holdAll(library.now().exhibits, async () => {
     if (openLibraryId() !== id) throw new Error("Another library is open now");
     await assertLibraryStays();
     const project = await residentProjectDir(false);
@@ -425,6 +429,22 @@ export async function endMove(project: FsDirectory): Promise<EndedMove | null> {
   return end?.arrived ? end : null;
 }
 
+/** `endLater` of stopped-move.ts: while the library is open, take back a move that did not arrive. Rejects while a file is
+ *  still in use, at once, because the saves of the page wait for this. One that arrived changes links in what the page has
+ *  read already, so the next start ends it. */
+export async function takeBackLate(): Promise<void> {
+  const project = await residentProjectDir(false), meta = project && await listed(project);
+  if (!meta) return;
+  await holdAll(meta.exhibits, async () => {
+    assertMayPersist();
+    await assertLibraryStays();
+    const moving = await readMoving(project), now = await listed(project);
+    if (moving === null || moving === "torn" || !now || hasArrived(now, moving)) return;
+    await removePaths(project, moving.made, 1);
+    await settle(project);
+  });
+}
+
 async function listed(project: FsDirectory): Promise<LibraryMeta | null> {
   try {
     const meta = JSON.parse(await readLibraryText(project) ?? "") as LibraryMeta | null;
@@ -476,8 +496,9 @@ async function settle(project: FsDirectory, relinker?: Relink): Promise<EndedMov
       await writeAnnotations(dir, "working", log, { baseUrl: BASE }, new Set());
     }
   } else {
-    await removePaths(project, made);
+    // The page reads the notes that wait, and stores them again, also when a file below cannot go yet.
     await changePending(project, (map) => waiting(map, moves, "from", (text) => text));
+    await removePaths(project, made);
   }
   await removePaths(project, [MOVING_FILE]);
   return { arrived, changed: [...changed], ...(arrived ? placesOf(moving) : { filled: [], left: [] }) };
