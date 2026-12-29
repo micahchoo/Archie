@@ -1,10 +1,12 @@
 // Studio open in several tabs over one library. One tab writes. A tab gets that role only by a reload, so
 // that its first save cannot put an old copy over the other tab's work.
+import { resolve } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { openLocalArticle } from "./local-article.js";
 import { drawBox } from "./draw-box.js";
 import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
+import { chooseFiles } from "./from-computer.js";
 import { libraryButton, libraryMenu, openExport } from "./exhibit-pages.js";
 
 test.setTimeout(90_000);
@@ -275,4 +277,53 @@ test("a read-only tab can preview the exhibit and export a copy", async ({ conte
   await surface.locator('[data-export="zip"]').click();
   await Promise.all([b.waitForEvent("download"), surface.getByRole("button", { name: "Save copy" }).click()]);
   await expect(takeOver(b)).toBeVisible(); // it did not take the other tab's place
+});
+
+// The window was open before the other tab took over, so its button still works. It may close, but it must say why.
+test.describe("an import from a window that was open when another tab took over", () => {
+  const refused = (page: Page) => page.getByText(/^Nothing was added\. This tab is read-only/);
+  async function loseTheTurn(a: Page): Promise<void> {
+    const other = await a.context().newPage();
+    await other.goto("/studio/");
+    await takeOver(other).click();
+    await expect(takeOver(a)).toBeVisible({ timeout: 20_000 });
+    await a.bringToFront();
+  }
+
+  for (const [kind, place] of [["with a place", ",10,10,50,50"], ["without a place", ",,,,"]] as const) {
+    test(`notes from CSV ${kind}: no success, and no note on the screen`, async ({ page }) => {
+      await openLocalArticle(page);
+      await page.getByLabel("Add notes from a CSV file").setInputFiles({ name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from(`Plate,Remark,x,y,w,h\narticle,From the list${place}\n`) });
+      const dialog = page.getByRole("dialog", { name: "Map your columns" });
+      await dialog.getByLabel("What “Plate” holds").selectOption({ value: "object" });
+      await dialog.getByLabel("What “Remark” holds").selectOption({ value: "comment" });
+      await loseTheTurn(page);
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(refused(page)).toBeVisible();
+      await expect(page.getByText(/^Added 1 note|waits under/)).toHaveCount(0);
+      await expect(page.getByLabel("This item and its notes")).not.toContainText("From the list");
+    });
+  }
+
+  test("files: it does not say that the device is full", async ({ page }) => {
+    await openLocalArticle(page);
+    await page.getByRole("link", { name: /^Items/ }).first().click();
+    await page.getByRole("button", { name: "Add media" }).first().click();
+    await chooseFiles(page, [resolve(process.cwd(), "public/voynich/script.jpg")]);
+    await loseTheTurn(page);
+    await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).last().click();
+    await expect(refused(page)).toBeVisible();
+    await expect(page.getByText(/Free some space/)).toHaveCount(0);
+  });
+
+  test("a new exhibit from files: it says that nothing was added", async ({ page }) => {
+    const said: string[] = [];
+    page.on("dialog", (d) => { said.push(d.message()); void d.accept(); });
+    await page.goto("/studio/");
+    await page.getByRole("button", { name: /New exhibit/ }).first().click();
+    await chooseFiles(page, [resolve(process.cwd(), "public/voynich/script.jpg")]);
+    await loseTheTurn(page);
+    await page.getByRole("dialog").getByRole("button", { name: /^Create/ }).last().click();
+    await expect.poll(() => said.join()).toContain("Nothing was added. This tab is read-only");
+  });
 });
