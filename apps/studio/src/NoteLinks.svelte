@@ -16,8 +16,8 @@
   text: string;
   openSlug: string;
   readonly?: boolean;
-  /** What a link to these exhibits can go to. */
-  targets: (slugs: ReadonlySet<string>) => Promise<{ library: Library; entries: CmdEntry[] }>;
+  /** What a link to these exhibits can go to. Null: it could not be loaded, and the page says so. */
+  targets: (slugs: ReadonlySet<string>) => Promise<{ library: Library; entries: CmdEntry[] } | null>;
   /** The text without the link, and where the link was. */
   onremove: (text: string, at: number) => void;
  } = $props();
@@ -29,8 +29,8 @@
   const wanted = refs ? refs.split("\n") : [], from = openSlug;
   if (wanted.length === 0) return;
   let late = false;
-  void targets(slugsOf(wanted)).then(({ library, entries }) => {
-   if (!late) places = new Map(wanted.map((ref) => [ref, placeOfLink(ref, library, entries, from)]));
+  void targets(slugsOf(wanted)).then((all) => {
+   if (!late && all) places = new Map(wanted.map((ref) => [ref, placeOfLink(ref, all.library, all.entries, from)]));
   });
   return () => { late = true; };
  });

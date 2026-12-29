@@ -233,3 +233,43 @@ it("asks for the examples themselves only when it stores them, and starts with t
   expect(await start()).toBeNull();
   expect(shown!.exhibits.map((e) => [e.slug, e.seedVersion])).toEqual([["example", 2], ["mine", undefined]]);
 });
+
+/** The part that a start fetches is lost once, and comes at the next start. */
+const NOT_LOADED = /^Part of Archie didn't load, so your library was not opened\. Nothing is lost\./;
+it("an old library stays as it was when the change of its ids does not load, and is changed whole at the next start", async () => {
+  opfs.put(LIBRARY, JSON.stringify(OLD));
+  const before = opfs.dump();
+  vi.resetModules();
+  vi.doMock("./migrate-ids.js", () => { throw new Error("Failed to fetch dynamically imported module"); });
+  try {
+    expect(await boot()).toMatch(NOT_LOADED);
+    expect(shown).toBeUndefined();
+    expect(opfs.dump()).toBe(before);
+  } finally { vi.doUnmock("./migrate-ids.js"); }
+  vi.resetModules();
+  expect(await boot()).toBeNull();
+  expect((JSON.parse(opfs.text(LIBRARY)!) as LibraryMeta).exhibits.map((e) => e.objects[0]!.id)).toEqual(["ex-example.o1", "ex-mine.o1"]);
+});
+
+it("a first start without the examples stores nothing, and the answer “new” waits for them", async () => {
+  const session = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v), removeItem: (k: string) => void session.delete(k) });
+  const start = (load: () => Promise<ExhibitMeta[]>) => bootLibrary({
+    examples: { ...examplesOf(EXAMPLE), load }, install: (meta) => { shown = meta; }, persist: async () => { await saveLibraryMeta(shown!); },
+  });
+  const lost = async () => { throw new Error("offline"); }, here = async () => [EXAMPLE];
+  expect(await start(lost)).toMatch(NOT_LOADED);
+  expect(shown).toBeUndefined();
+  expect(opfs.dump()).not.toContain("library.json");
+  expect(await start(here)).toBeNull();
+  expect(shown!.exhibits).toEqual([EXAMPLE]);
+
+  opfs.put(LIBRARY, "");
+  const damaged = opfs.dump();
+  shown = undefined;
+  startWith("new");
+  expect(await start(lost)).toMatch(NOT_LOADED);
+  expect(opfs.dump()).toBe(damaged);
+  expect(await start(here)).toBeNull(); // the person is not asked again
+  expect(shown!.exhibits).toEqual([EXAMPLE]);
+});

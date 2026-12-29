@@ -13,6 +13,7 @@
 // The persisted working-store SHAPES live in core now (Q-3 archie-persistence: the Viewer's live
 // source reads the same format via loadWorkingLibrary). Re-exported under their original Studio
 // names so import sites stay stable; this module remains the WRITER of the layout.
+import { startPart } from "./missing-part.svelte.js";
 import { MEDIA_DIRS, type MediaDir } from "./asset-store.js";
 import {
   ASSET_PREFIX, THUMB_PREFIX, mapLimit,
@@ -73,7 +74,7 @@ export async function migrateResidentStoreIds(fs?: Filesystem, checkOnly = false
   if (!rootFs) return null;
   const projectAtRoot = !fs && residentProjectAtRoot();
   if (await hasPresentIds(rootFs, projectAtRoot)) return null;
-  const { migrateIds } = await import("./migrate-ids.js");
+  const { migrateIds } = await startPart(import("./migrate-ids.js")); // before the first change
   return migrateIds(rootFs, { checkOnly, projectAtRoot });
 }
 /** The answer of nearly every start, without the engine, which is no part of the first load: no library yet, or one whose
@@ -85,7 +86,8 @@ async function hasPresentIds(fs: Filesystem, projectAtRoot: boolean): Promise<bo
   const { dir } = await openLibraryDir(project); // it says so when a library is there and cannot be reached
   let marker: { idScheme?: unknown; notesAt?: unknown } | null;
   try { marker = JSON.parse(new TextDecoder().decode(await (await dir.getFile(ID_SCHEME_MARKER_FILE)).readable())) as typeof marker; }
-  catch { return !(await holdsLibrary(dir)); } // none, or a damaged one
+  // No marker, or a damaged one. A list that cannot be read is not for the migration: the start looks at it again, and says what is wrong.
+  catch { return !(await holdsLibrary(dir).catch(() => false)); }
   return marker?.idScheme === PRESENT_IDS && marker.notesAt === WORKING_IRI_BASE;
 }
 
