@@ -275,6 +275,22 @@ test("what a tool needs is told once", async ({ page }) => {
   expect(await hints()).toEqual([outline, box, "The place is in the middle of the image. The arrow keys move its corners."]);
 });
 
+test("how far in the picture is, is told once, when it has come to rest", async ({ page }) => {
+  await openLocalArticle(page);
+  await expect(page.locator(".canvas-plate canvas").first()).toBeVisible();
+  const news = await listen(page), told: string[] = [];
+  const zooms = async () => { told.push(...(await news()).filter((t) => t.startsWith("Zoom"))); return told; };
+  await tabTo(page, picture(page));
+  await page.waitForTimeout(1500);
+  expect(await zooms(), "how it opens is no news").toEqual([]);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("+");
+  await page.waitForTimeout(2500);
+  expect(await zooms()).toEqual([expect.stringMatching(/^Zoom [\d.]+×$/)]);
+  await page.keyboard.press("0");
+  await page.waitForTimeout(2500);
+  expect((await zooms()).slice(1)).toEqual(["Zoom 1×"]);
+});
+
 test("Enter on a mark opens its note, also with Box in the hand", async ({ page }) => {
   await forkExample(page);
   const pin = page.locator(".marker-pin").nth(1);
