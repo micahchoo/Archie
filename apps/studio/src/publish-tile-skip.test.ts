@@ -140,8 +140,17 @@ const gifHead = (w: number, ht: number) => Uint8Array.of(0x47, 0x49, 0x46, 0x38,
 describe("a header may say that an image is small, and nothing else", () => {
   const plate = (real: Item["real"], head: Uint8Array, declared: Partial<Item> = {}) => libraryOf({ name: "plate.jpg", real, head, ...declared });
 
-  it("a small JPEG at full quality is not decoded", async () => {
-    expect(await publish(flowsFor(plate([640, 400], jpegHead(640, 400))), "archival")).toMatchObject({ decodes: 0, pyramids: {} });
+  it("a small JPEG at full quality is not decoded, and not read whole to see that", async () => {
+    // The one read is the copy into the folder.
+    expect(await publish(flowsFor(plate([640, 400], jpegHead(640, 400))), "archival")).toEqual({ decodes: 0, wholeReads: ["plate.jpg"], pyramids: {} });
+  });
+
+  it("a size that stands far into the file is found as well", async () => {
+    const start = jpegHead(640, 400), long = new Uint8Array(200_000); // three segments of 60 KB before the size
+    long.set(start.subarray(0, 20));
+    for (const at of [20, 60_020, 120_020]) long.set([0xff, 0xe2, 59_998 >> 8, 59_998 & 255], at);
+    long.set(start.subarray(20), 180_020);
+    expect(await publish(flowsFor(plate([640, 400], long)), "archival")).toMatchObject({ decodes: 0, pyramids: {} });
   });
 
   it("4096 px is not decoded, and 4097 px is", async () => {
@@ -208,6 +217,15 @@ describe("a file that needs tiles still gets them", () => {
     h.encodeThrows = (call) => call === 1;
     const plate: Item = { name: "plate.webp", real: [6000, 4000], width: 6000, height: 4000 };
     expect((await publish(flowsFor(libraryOf(plate, plate)), "web")).pyramids).toEqual({ "plate.webp": "6000x4000" });
+    expect(h.encodeCalls).toBe(1);
+  });
+
+  // The second one asks long after the first has its answer, because only a few files are copied at one time.
+  it("two objects that share one file share one failure, also with many items between them", async () => {
+    h.encodeThrows = (call) => call === 1;
+    const plate: Item = { name: "plate.webp", real: [6000, 4000], width: 6000, height: 4000 };
+    const between = Array.from({ length: 60 }, (_, i): Item => ({ name: `talk${i}.wav`, real: "av", mediaType: "sound" }));
+    expect((await publish(flowsFor(libraryOf(plate, ...between, plate)), "web")).pyramids).toEqual({ "plate.webp": "6000x4000" });
     expect(h.encodeCalls).toBe(1);
   });
 

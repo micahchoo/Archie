@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapLimit } from "./concurrency.js";
+import { inLine, mapLimit } from "./concurrency.js";
 
 /** A promise whose settlement the test drives from outside — the harness for pinning WHEN each `fn`
  *  completes relative to a sibling failure. */
@@ -65,5 +65,41 @@ describe("mapLimit", () => {
         return n;
       }),
     ).rejects.toBeUndefined();
+  });
+});
+
+describe("inLine", () => {
+  it("runs at most `limit` jobs at one time, in the order in which they came", async () => {
+    const line = inLine(2);
+    let active = 0, peak = 0;
+    const begun: number[] = [];
+    const out = await Promise.all(Array.from({ length: 10 }, (_, i) => line(async () => {
+      begun.push(i);
+      peak = Math.max(peak, ++active);
+      await new Promise((done) => setTimeout(done, 1));
+      active--;
+      return i * 2;
+    })));
+    expect(peak).toBe(2);
+    expect(begun).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(out).toEqual(begun.map((i) => i * 2));
+  });
+
+  it("after a failure ends the job in work, starts no other, and answers each caller", async () => {
+    const line = inLine(2), first = deferred<string>(), second = deferred<string>();
+    const begun: string[] = [];
+    const job = (name: string, end: Promise<string>) => line(() => { begun.push(name); return end; });
+    const all = Promise.allSettled([job("a", first.promise), job("b", second.promise), job("c", Promise.resolve("c")), job("d", Promise.resolve("d"))]);
+    first.reject(new Error("boom"));
+    second.resolve("b");
+    expect((await all).map((r) => (r.status === "fulfilled" ? r.value : r.reason.message))).toEqual(["boom", "b", "boom", "boom"]);
+    expect(begun).toEqual(["a", "b"]);
+    await expect(job("later", Promise.resolve("later"))).rejects.toThrow("boom");
+  });
+
+  it("counts a job that throws at once", async () => {
+    const line = inLine(1);
+    await expect(line(() => { throw new Error("at once"); })).rejects.toThrow("at once");
+    await expect(line(async () => "next")).rejects.toThrow("at once");
   });
 });

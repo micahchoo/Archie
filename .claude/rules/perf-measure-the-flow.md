@@ -18,8 +18,8 @@ established three things the hard way. Each cost a wrong conclusion before it wa
 ## 1. A primitive benchmark in this codebase is not evidence about a user flow
 
 The tiling work measured **19–37x** on one image. End-to-end over a library it is **1.9–4.7x**,
-because `publishLibrary` already fans out across objects (`mapLimit(exhibits, 6)` over an *uncapped*
-`Promise.all` per exhibit), so the serial slicer's idle time was already being hidden by cross-object
+because `publishLibrary` already fanned out across objects (`mapLimit(exhibits, 6)` over an *uncapped*
+`Promise.all` per exhibit, until 2026-12-29), so the serial slicer's idle time was already being hidden by cross-object
 concurrency. At 70 objects `serial → inline` is 1.26x against 19x for one image alone.
 
 **Apply:** an optimization on anything `publishLibrary` or `ingest-flows` calls per object is not
@@ -35,6 +35,10 @@ DIFFERENCE against a run with the stage disabled.
 `sliceToDziPooled` budgeted memory per call (`POOL_BYTE_BUDGET`) while the caller made ~42 calls at
 once — ~336 workers, each decoding its own ~76 MB source. Every pool died and all 70 objects fell
 back to the inline slicer, with a successful, healthy-looking publish.
+
+The gate alone did not bound the memory: every photo was read before it waited there, and tiles waited for the disk.
+165 photos took 11 GB in the desktop app. So `publishLibrary` gives each large picture a place in a line (`CUTS_AT_ONCE`)
+from its read until its last tile is written.
 
 **Apply:** a worker pool is process-wide, never per call — `bake-async.ts`'s module-level `pool` is
 the pattern; `dzi-slice-pool.ts`'s `withPoolGate` is the retrofit. And because both call sites
