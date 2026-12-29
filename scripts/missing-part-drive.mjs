@@ -18,11 +18,14 @@ const MIME = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html
 let publishGone = false;
 let editorGone = false;
 let readerGone = false;
+/** True for a file that is lost at this request. An answer, not a broken connection: a browser repeats some of those itself. */
+let lost = () => false;
 let blocked = 0;
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (!url.startsWith(BASE)) return res.writeHead(404).end();
   const rel = url.slice(BASE.length) || "index.html";
+  if (lost(rel)) return res.writeHead(503).end();
   const isPublish = /^assets\/(Publish|publish-flows)[.-].*\.js$/.test(rel);
   if (publishGone && isPublish) blocked += 1;
   const isEditor = /^assets\/editor-parts[.-].*\.js$/.test(rel);
@@ -139,6 +142,40 @@ try {
   await bare.getByRole("alert").filter({ hasText: "Part of Archie didn't load. Reload to continue." }).waitFor();
   await bare.getByLabel("This item and its notes").getByText("This part of Archie didn't load. Reload to try again.").waitFor();
   console.log("  [PASS] without the editor's part, the item opens and says that a part did not load");
+  editorGone = false;
+
+  // The look of the first page is one stylesheet, which index.html names; the dev server has no such file.
+  const home = await readFile(path.join(DIST, "index.html"), "utf8");
+  const main = /assets\/index-[^"]+\.css/.exec(home)[0];
+  const look = (page) => page.getByRole("button", { name: /New exhibit/ }).evaluate((button) => { const s = getComputedStyle(button); return [s.borderRadius, s.backgroundColor, s.padding].join(); });
+  const open = async (page) => { await page.goto(studio); await page.getByRole("button", { name: /New exhibit/ }).waitFor(); };
+  const whole = await (await browser.newContext()).newPage();
+  await open(whole);
+  const right = await look(whole);
+  const times = {};
+  /** Lose each stylesheet that `which` names: the first time, or for ever. Returns a new page and its count of loads. */
+  const losing = async (which, forEver) => {
+    for (const name of Object.keys(times)) delete times[name];
+    lost = (rel) => which(rel) && (times[rel] = (times[rel] ?? 0) + 1) > 0 && (forEver || times[rel] === 1);
+    const page = await (await browser.newContext()).newPage();
+    let loads = 0;
+    page.on("request", (request) => { if (request.isNavigationRequest()) loads += 1; });
+    await open(page);
+    return { page, loads: () => loads };
+  };
+  const once = await losing((rel) => rel === main, false);
+  for (let i = 0; i < 50 && (await look(once.page)) !== right; i++) await once.page.waitForTimeout(100);
+  assert.equal(await look(once.page), right, "Studio stayed without its look");
+  assert.deepEqual([times[main], once.loads()], [2, 1]);
+  console.log("  [PASS] the main stylesheet, lost once, is asked for again without a reload");
+
+  const later = await losing((rel) => rel.endsWith(".css") && rel !== main && !rel.startsWith("fonts/"), true);
+  for (let i = 0; i < 100 && !Object.keys(times).length; i++) await later.page.waitForTimeout(100);
+  await later.page.waitForTimeout(3000);
+  assert.ok(Object.keys(times).length > 0, "no later stylesheet was requested");
+  assert.ok(Object.values(times).every((asked) => asked <= 2), JSON.stringify(times));
+  assert.equal(later.loads(), 1, "a later stylesheet that is gone reloaded Studio");
+  console.log("  [PASS] later stylesheets, lost for ever, do not reload Studio");
 } finally {
   await browser.close();
   server.close();
