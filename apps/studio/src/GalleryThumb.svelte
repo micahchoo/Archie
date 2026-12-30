@@ -17,7 +17,7 @@
   import { thumbnailUrl, type TileSourceDescriptor } from "@render/core";
   import { readThumbUrl, readAssetUrl, isAsset, ASSET_PREFIX } from "./store.js";
   import MediaSign from "./MediaSign.svelte";
-  import { commitMintedThumb } from "./gallery-data.js";
+  import { commitMintedThumb } from "./cover.js";
 
   let { slug, source, mediaType, tileSource, alt = "" }: {
     slug: string;

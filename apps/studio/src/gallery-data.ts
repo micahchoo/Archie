@@ -1,18 +1,18 @@
 // Studio Library-Gallery data shaping (SCALE-GALLERY Phase 3.2) — pure, framework-free (cf.
-// overview-selection.ts), so the flatten / cover-pick / filter logic is unit-testable headless; the
-// Svelte components (LibraryHome, GalleryWall, GalleryThumb) render what these return.
+// overview-selection.ts), so the flatten / filter logic is unit-testable headless; the
+// Svelte components (LibraryHome, GalleryWall) render what these return.
 //
 // The wall item shape is CONGRUENT to the published `images.json` index entry (render-core
 // buildImageIndex: { objectId, exhibitSlug, title, thumbnail?, width?, height? }) so a future shared
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { bestFirst, chosenItemOf, coverItemOf, creditWords, dctermsLabel, foldForSearch, searchFor, valueWords, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { bestFirst, creditWords, dctermsLabel, foldForSearch, searchFor, valueWords, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { mapTiles } from "./cover.js";
 import { exhibitNames } from "./exhibit-names.js";
 import { searchItems, wordsToFind } from "./found-line.js";
 import { dateOf, isoDates } from "./item-date.js";
-import { EXAMPLE_COVERS } from "./seed-data.js";
-import type { ExhibitMeta, ObjectMeta } from "./store.js";
+import type { ExhibitMeta } from "./store.js";
 
 // PERF: the words of an item are folded ONCE, at flatten time. matchesTitle re-folds both arguments per call —
 // fine for filterExhibits (tens of exhibits), but ~10k folds per keystroke on a wall of 10k Objects.
@@ -48,24 +48,6 @@ export interface GalleryImage {
   height?: number;
 }
 
-/** The object a card shows as its cover, chosen by coverOf. Just enough for GalleryThumb to resolve a
- *  thumbnail. */
-export interface Cover {
-  slug: string;
-  objectId: string;
-  source: string;
-  mediaType?: string;
-  /** Set only for a map (see mapTiles). */
-  tileSource?: XyzTileSource;
-}
-
-/** A map's tile descriptor, for a thumbnail. A map's `source` is a `{z}/{x}/{y}` template, not an image, so
- *  the thumbnail must come from the descriptor. A `dzi` descriptor is left out on purpose: thumbnailUrl
- *  resolves it to the top of the pyramid (about 1 px), while that object's `source` is already a good cover. */
-function mapTiles(o: ObjectMeta): { tileSource?: XyzTileSource } {
-  return o.tileSource?.kind === "xyz" ? { tileSource: o.tileSource } : {};
-}
-
 /** Flatten the whole Library into wall tiles: every exhibit (library order), every object (reading order). */
 export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): GalleryImage[] {
   const out: GalleryImage[] = [], nameOf = exhibitNames(exhibits);
@@ -95,20 +77,6 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
     }
   }
   return out;
-}
-
-/** The cover object for an exhibit's card — the first IMAGE object (thumbnail-mitigations gap 5: an
- *  AV-first exhibit full of images should lead with a picture, not a glyph), falling back to the first
- *  object of any kind when no image exists (an all-AV exhibit keeps its honest motif cover), or null when
- *  empty. The item that the author chose goes before it. Both are the rule
- *  of the published files (`coverItemOf`), so a hidden item is the cover only while all items are hidden.
- *  The examples share their pages, so some of them have a cover that was chosen (EXAMPLE_COVERS). */
-export function coverOf(exhibit: ExhibitMeta): Cover | null {
-  const all = exhibit.objects;
-  const pick: ObjectMeta | undefined = chosenItemOf(exhibit) ?? all.find((o) => o.id === EXAMPLE_COVERS[exhibit.id]) ?? coverItemOf(exhibit)
-    ?? all.find((o) => !o.hidden) ?? coverItemOf({ objects: all.map(({ hidden: _, ...o }) => o) }) ?? all[0];
-  if (!pick) return null;
-  return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}), ...mapTiles(pick) };
 }
 
 /** An exhibit's own words have the query: its title, its description or its details (creator, place, date…). A
@@ -183,43 +151,4 @@ export const itemsNamed = (images: readonly GalleryImage[], search: Search): Gal
 export function filterImages(images: ReadonlyArray<GalleryImage>, query: string, search = searchFor(query)): ReadonlyArray<GalleryImage> {
   if (!query.trim()) return images;
   return bestFirst(images, (im) => search.finds(im.titleKey), (im) => search.finds(im.searchKey), (im) => search.findsAt(im.searchKey, im.placeKey));
-}
-
-const SEARCH_DEBOUNCE_MS = 130;
-
-/**
- * A debounced "commit" for the wall's search box (SCALE-GALLERY perf fix): call `schedule(query)` on every
- * keystroke; `onCommit` fires with the LATEST query after `SEARCH_DEBOUNCE_MS` of typing silence — EXCEPT an empty
- * (trimmed) query commits immediately (clearing the box shouldn't wait to show everything again). At 10k
- * Objects, filterImages is the expensive part of a keystroke (not updating the input), so the box itself
- * stays instant while the FILTER recompute is what's coalesced. Framework-free (setTimeout/clearTimeout
- * only, mirrors library-meta.svelte.ts's schedulePersist idiom) so the debounce timing is unit-testable
- * headless, same reasoning as the rest of this module — LibraryHome.svelte just wires an oninput handler
- * to `schedule` and reads the committed query back out of `onCommit`.
- */
-export function createSearchDebouncer(onCommit: (query: string) => void): { schedule: (query: string) => void; cancel: () => void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return {
-    schedule(query: string) {
-      clearTimeout(timer);
-      if (query.trim() === "") { onCommit(query); return; }
-      timer = setTimeout(() => onCommit(query), SEARCH_DEBOUNCE_MS);
-    },
-    cancel() { clearTimeout(timer); },
-  };
-}
-
-/**
- * Commit a just-minted thumbnail blob URL, or drop it if the tile was destroyed DURING the async mint.
- * A GalleryThumb can unmount (scroll away, view toggle, leave the Library) between calling readThumbUrl
- * and its promise resolving; assigning the URL then would leak the OPFS-pinned blob (nothing revokes it on
- * a dead component). So: cancelled → revoke the orphan and return null; live → return the URL to install.
- * Pure (the async read + revoke are injected) so the exact destroy-during-mint race is unit-testable.
- */
-export function commitMintedThumb(url: string | null, cancelled: boolean, revoke: (u: string) => void): string | null {
-  if (cancelled) {
-    if (url) revoke(url);
-    return null;
-  }
-  return url;
 }

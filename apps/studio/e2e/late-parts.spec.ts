@@ -76,3 +76,24 @@ test("Keep a copy needs nothing more from the network: the work in an example is
   await page.reload();
   await expect(page.getByRole("heading", { name: /\(copy\)/ }).first()).toBeVisible();
 });
+
+for (const from of ["the search", "All items"]) {
+  test(`${from} says so when its part does not load; the cards stay, and it works after a reload`, async ({ page }) => {
+    await page.route("**/src/library-finds.svelte.ts*", (route) => route.abort());
+    await keepExample(page, "about");
+    await page.goto("/studio/#/");
+    const card = page.locator(".card").first(), field = page.getByRole("searchbox", { name: "Search exhibits, items and notes" });
+    await expect(card).toBeVisible();
+    if (from === "the search") await field.fill("zzz");
+    else await page.getByRole("button", { name: /^All items/ }).click();
+    await expect(notice(page)).toBeInViewport();
+    if (from === "the search") await expect(card).toBeVisible();
+
+    await page.unrouteAll();
+    await notice(page).getByRole("button", { name: "Reload" }).click();
+    await expect(notice(page)).toHaveCount(0);
+    if (from === "All items") return expect(page.locator(".tile").first()).toBeVisible();
+    await field.fill("zzz");
+    await expect(page.getByText(/No “zzz” in the titles/)).toBeVisible();
+  });
+}

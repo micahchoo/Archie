@@ -24,7 +24,7 @@
   import { addTags, tagsInUse } from "./item-tags.js";
   import { foundLine, searchItems, wordsToFind } from "./found-line.js";
   import { USE_AS_COVER, coverChoice } from "./cover-choice.js";
-  import { coverOf } from "./gallery-data.js";
+  import { coverOf } from "./cover.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
   import { hintSeen, markHintSeen } from "./canvas-first-use.js";
