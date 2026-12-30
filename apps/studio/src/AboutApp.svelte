@@ -5,7 +5,8 @@
  * @variants open
  * @constraint modal — focus trap + Esc, on the shared dismissal ladder
  */
-  // What Archie reports about itself: the storage it uses, and imports that were slow for a reason. It is not named
+  // Whether it costs something and who sees the pictures (LICENSE; nothing leaves before an act of the person). Then what
+  // Archie reports about itself: the storage it uses, and imports that were slow for a reason. It is not named
   // Settings, because nothing here can be set. The one act is to remove media that nothing uses. Nothing here
   // edits authored content either: rights and metadata stay on the library and exhibit screens.
   import DialogHead from "./DialogHead.svelte";
@@ -34,6 +35,7 @@
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-label="About this app" tabindex="-1"
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
   <DialogHead title="About this app" {onclose} />
+  <p>Archie is free, and its code is open. Your pictures stay on your computer until you send or publish them.</p>
 
   <div class="rows">
     <!-- No limit beside it: the limit a browser reports is not the real one
@@ -63,6 +65,7 @@
 <style>
   .dialog { width: min(38rem, calc(100vw - var(--space-6))); }
 
+  p { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-paper-primary); }
   .rows { margin-block: var(--space-2) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 
   .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); }

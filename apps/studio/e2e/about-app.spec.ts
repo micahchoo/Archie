@@ -58,6 +58,11 @@ test("the Help menu stays on a phone screen", async ({ page }) => {
   await expect(await aboutThisApp(page)).toBeVisible();
 });
 
+test("About this app says that Archie is free, and who sees the pictures", async ({ page }) => {
+  await page.goto("/studio/");
+  await expect((await aboutThisApp(page)).getByText("Archie is free, and its code is open. Your pictures stay on your computer until you send or publish them.")).toBeVisible();
+});
+
 test("About this app opens from the editor and shows no figures about Archie's insides", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
