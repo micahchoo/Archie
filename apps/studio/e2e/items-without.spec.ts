@@ -1,4 +1,5 @@
 // "Show items" in an exhibit and in All items: the items without notes, without a licence, and the hidden ones.
+import { firstSave } from "./exhibit-pages.js";
 import { expect, test, type Page } from "@playwright/test";
 
 const show = (page: Page) => page.getByRole("combobox", { name: "Show items" });
@@ -10,7 +11,7 @@ const BY = "http://creativecommons.org/licenses/by/4.0/";
 async function boxes(page: Page): Promise<void> {
   await page.route("https://fixture.test/**", (route) => route.abort());
   await page.goto("/studio/");
-  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file"); // the app's own first save is over
+  await firstSave(page); // the app's own
   await page.evaluate(async (BY) => {
     const store = await import("/studio/src/store.ts" as string);
     const meta = await store.loadLibraryMeta();

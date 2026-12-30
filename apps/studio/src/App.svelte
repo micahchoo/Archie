@@ -2852,7 +2852,7 @@
   {@const slug = vs.view === "library" ? null : vs.currentSlug}
   <LibraryActions {library}
     onpreview={exportableExhibits.length > 0 && !(slug && isTemplate(slug)) ? () => (previewing = { slug }) : undefined}
-    onpublish={() => void ensurePub().then((p) => p.openMenu("publish", slug))}
+    onpublish={exportableExhibits.length > 0 ? () => void ensurePub().then((p) => p.openMenu("publish", slug)) : undefined}
     onexport={() => void ensurePub().then((p) => p.openMenu("export", slug))}
     ontutorial={() => (tutorialOpen = true)} onshortcuts={() => (helpOpen = true)} onabout={() => (aboutOpen = true)} />
 {/snippet}
@@ -2872,6 +2872,7 @@
   {/if}
   <span class="opening" role="status">{#if opening}<span><Spinner size={12} /> Opening “{opening.title}”…</span>{/if}</span>
   <LibraryHome
+    ontutorial={() => (tutorialOpen = true)}
     exhibits={lib.meta.exhibits}
     freshness={exhibitFreshness}
     onopen={(slug) => { goOn(); void openExhibit(slug); }}

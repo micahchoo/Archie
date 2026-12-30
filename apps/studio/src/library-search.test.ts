@@ -14,5 +14,5 @@ beforeAll(() => libraryItems.ready()); // the search is not in the start of Stud
 it("a search that finds no exhibit says that it hides them, and has a way to clear it", () => {
   expect(page("wax")).toContain("Your 2 exhibits are still here. The search “wax” hides them. Clear the search");
   expect(page("wax", [exhibit("Letters")])).toContain("Your exhibit is still here. The search “wax” hides it. Clear the search");
-  for (const search of ["", "letters"]) expect(page(search)).not.toContain("hides");
+  for (const search of ["", "letters", "Anna"]) expect(page(search)).not.toContain("hides");
 });

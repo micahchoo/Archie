@@ -85,8 +85,9 @@
   const behind = $derived(typing.words === "kept" || bindingDirty && (safety === "action-needed" || safety === "failed"));
   const settled = $derived(
     bindingKind !== "unbound" ? `${behind ? "Not yet in" : "Saved ·"} ${destination}`
-    : stores ? `Only in ${destination}, not in a file` : "Not kept · this browser has no storage");
+    : !stores ? "Not kept · this browser has no storage" : hasRealWork ? `Only in ${destination}, not in a file` : "");
   // An unbound library waits for a place on the disk all the time. Meanwhile its edits still go into the browser.
+  // Before the person has anything here, no word: "not in a file" was read as a warning.
   const saving = $derived(stores && !unstored && (safety === "saving" || (bindingKind === "unbound" && (sessDirty || saveHealth === "saving"))));
   const lost = $derived(safety === "failed" && unstored);
   const status = $derived(
@@ -95,7 +96,7 @@
     : example ? "Example · edits aren't kept"
     : typing.words === "unkept" ? "Not saved yet"
     : stores && typing.words === "waiting" ? `Saving… · ${bindingLocationLabel({ kind: "unbound" }, isTauri())}`
-    : saving ? `Saving… · ${destination}` : settled);
+    : saving && (hasRealWork || bindingKind !== "unbound") ? `Saving… · ${destination}` : settled);
   const tone = $derived(
     safety === "read-only" ? "read-only"
     : lost ? "failed"
@@ -151,7 +152,7 @@
 <!-- Its box has one width, so that nothing in the
      header moves when the state changes: the author is about to press there. -->
 <div class="save-state">
-<span class="safety-state {tone}" class:affirm role="status" aria-live="off" title={status}>{#if tone === "failed" || tone === "behind"}<Icon of={icon.alert} />{" "}{/if}{status}</span>
+<span class="safety-state {tone}" class:affirm role="status" aria-live="off" aria-busy={saving} title={status}>{#if tone === "failed" || tone === "behind"}<Icon of={icon.alert} />{" "}{/if}{status}</span>
 <span class="told" role="status">{told}</span>
 {#if act}<button type="button" class="btn btn-ghost" onclick={flush}>{act}</button>{/if}
 </div>

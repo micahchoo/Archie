@@ -266,7 +266,7 @@ test('the library sort puts exhibits in the chosen order everywhere, is remember
 });
 
 test('the library page shows the author\'s own work first, and each card says only what the exhibit is', async ({ page }) => {
-  const intro = page.getByText('An exhibit is a collection of annotated media');
+  const intro = page.getByText('An exhibit is a set of photos, recordings, films or maps');
   const notice = page.getByText(/kept unless you keep a copy|changes aren't kept/);
   const long = 'Textile Oral History Portraits, collected by the Neighbourhood Archive Project (second accession)';
   const description = 'Photographs and letters from the harbour, 1948 to 1961.';

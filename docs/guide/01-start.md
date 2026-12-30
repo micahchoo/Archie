@@ -23,7 +23,7 @@ You can also drop files or a folder on the library page. To begin without files,
 
 ## Save your work
 
-Archie saves each change by itself. The line at the top says where: “Only in this browser, not in a file”.
+Archie saves each change by itself. When you have an exhibit, the line at the top says where it is: “Only in this browser, not in a file”.
 
 A browser is not a safe place for good. When somebody clears its data, your library goes. So do this once:
 

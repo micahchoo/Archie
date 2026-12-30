@@ -14,11 +14,13 @@
   import DetailsEditor from "./DetailsEditor.svelte";
   import PropsDrawer from "./PropsDrawer.svelte";
   import type { KeptItem } from "./pictures-kept.js";
+  import { serializePlace } from "./place.js";
   import { rightsOf } from "./rights-of.js";
-  import type { ExhibitMeta } from "./store.js";
+  import { canTurn } from "./turn-picture.js";
+  import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
   let { item, exhibit, ids, thumb, onitem, onclose, oncover, readonly, ...rest }: {
-    item: KeptItem & RightsFields & { id: string; label: string; summary?: string };
+    item: KeptItem & Pick<ObjectMeta, "mediaType"> & RightsFields & { id: string; label: string; summary?: string };
     exhibit: ExhibitMeta | null | undefined;
     /** The items as the page showed them when this opened. A name can move an item in that view, not here. */
     ids: readonly string[];
@@ -82,6 +84,7 @@
         </div>
       {/if}
     </div>
+    {#if exhibit && !readonly && canTurn(item)}<p class="turn">To turn the picture, <a class="text-link" href={serializePlace({ kind: "editor", slug: exhibit.slug, objectId: item.id })} onclick={onclose}>open the item</a>.</p>{/if}
     {#key item.id}
       <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" file={item} {readonly} {...rest} bind:tab>
         <CoverChoice {exhibit} id={item.id} {oncover} />
@@ -93,6 +96,7 @@
 <style>
   .which { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-height: 2rem; margin-bottom: var(--space-4); }
   img { max-width: 60%; max-height: 9rem; border-radius: var(--radius-sm); }
+  .turn { margin: 0 0 var(--space-4); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-paper-secondary); }
   .steps { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-paper-secondary); }
   button { width: 2.25rem; height: 2.25rem; padding: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
   button:hover:not([aria-disabled="true"]) { border-color: var(--accent); }

@@ -417,6 +417,7 @@
   const keeps = $derived(backupKeeps(exhibits.flatMap((e) => e.objects ?? [])));
   const lacks = $derived(depositLacks((chosenExhibit ? [chosenExhibit] : exhibits).flatMap((e) => e.objects ?? [])));
   const chosenName = $derived(chosenExhibit && exhibitNames(exhibits)(chosenExhibit));
+  const htmlHolds = $derived(chosenExhibit || exhibits.length === 1 ? `the exhibit “${exhibitNames(exhibits)(chosenExhibit ?? exhibits[0]!)}”` : "your library");
   const part = $derived(only === null ? {} : { slugs: [only] });
   /** The name to begin with, for a file of what is chosen. */
   const copyName = $derived(baseNameOf(chosenExhibit ? zipNameFor(chosenExhibit.slug) : suggestedZipName));
@@ -1079,7 +1080,7 @@
   <PublishNotes {toKnow} {onreview} {onhidetoo} onleave={close}>
     {#if !isNew}<p>{GITHUB_KEEPS_HIDDEN}{" "}{@render removeFromHistory()}</p>{/if}
   </PublishNotes>
-  <BeforePublish {url} {isNew} {branch} {probe} {tier} exhibitCount={exhibits.length} going={machine.going} oneByOne={!isTauriEnv} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
+  <BeforePublish {url} {isNew} {branch} {probe} {tier} names={exhibits.map(exhibitNames(exhibits))} going={machine.going} oneByOne={!isTauriEnv} {unscaledSelectors} onselecttier={selectTierBeforePublish} />
 {/snippet}
 
 <!-- The person comes back from GitHub to this window. -->
@@ -1089,7 +1090,7 @@
   <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" data-scratch tabindex="-1" bind:this={dialogEl}
     use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
 
-    {#if (menuPhase === "start" || menuPhase === "choose") && exhibits.length === 0}
+    {#if (menuPhase === "start" || menuPhase === "choose" || menuPhase === "export") && exhibits.length === 0}
       <!-- Refuse-and-explain on a library with nothing publishable in it. `exhibits` IS the publishable
            set — App passes `exportableExhibits`, the same `!isTemplate(slug)` filter `buildFullLibrary`
            applies via `workingToLibrary` — so this cannot drift from what a publish would actually ship;
@@ -1136,7 +1137,7 @@
         {probeDone}
         {probeTotal}
         {rows}
-        exhibitCount={exhibits.length}
+        names={exhibits.map(exhibitNames(exhibits))}
         {destination}
         bind:address={siteAt}
         {tier}
@@ -1246,7 +1247,7 @@
       <DialogHead title="Your file to read is saved." onclose={close} />
       <div class="result">
         {@render savedAs(htmlName)}
-        <p class="line">It holds {chosenName ? `the exhibit “${chosenName}”` : "your library"} and a reader together, and opens by double-click.</p>
+        <p class="line">It holds {htmlHolds} and a reader together, and opens by double-click.</p>
         {@render keptNotice()}
         {@render placeNotice()}
         {@render elsewhereNotice("one-file")}

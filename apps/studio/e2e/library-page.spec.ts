@@ -4,14 +4,14 @@ import { cpSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chooseFolder } from "./from-computer.js";
 import { openLocalArticle } from "./local-article.js";
-import { libraryButton, libraryMenu } from "./exhibit-pages.js";
+import { firstSave, libraryButton, libraryMenu } from "./exhibit-pages.js";
 
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhibits, items and notes" });
 
 /** A library of exhibits with ten items each, stored as Studio stores them. The items have no picture. */
 async function seed(page: Page, count: number): Promise<void> {
   await page.goto("/studio/");
-  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file"); // the app's own first save is over
+  await firstSave(page); // the app's own
   await page.evaluate(async (count) => {
     const store = await import("/studio/src/store.ts" as string);
     const meta = await store.loadLibraryMeta();

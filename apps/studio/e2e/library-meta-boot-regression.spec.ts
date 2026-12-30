@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { expectStored } from './stored-text.js';
-import { libraryButton, libraryMenu } from './exhibit-pages.js';
+import { firstSave, libraryButton, libraryMenu } from './exhibit-pages.js';
 
 test('STU-LIB-006/011 library details and your name survive Studio boot reconciliation', async ({ page }) => {
   await page.goto('/studio/');
-  await expect(page.locator('.safety-state[role=status]')).toHaveText('Only in this browser, not in a file');
+  await firstSave(page); // the app's own
   const ownedTitle = `Boot-owned-${Date.now()}`;
   await page.getByRole('button', { name: /New exhibit/ }).first().click();
   await page.getByText('Start empty', { exact: true }).click();
@@ -56,7 +56,7 @@ test('STU-LIB-006/011 library details and your name survive Studio boot reconcil
 
 test('STU-LIB-006 preserves library details when saved exhibits are empty', async ({ page }) => {
   await page.goto('/studio/');
-  await expect(page.locator('.safety-state[role=status]')).toHaveText('Only in this browser, not in a file'); // the app's own first save is over
+  await firstSave(page); // the app's own
   const storedTitle = await page.evaluate(async () => {
     const store = await import('/studio/src/store.ts');
     const meta = {

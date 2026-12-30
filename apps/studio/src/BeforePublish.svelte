@@ -7,14 +7,16 @@
   import type { Going } from "./publish-flows.svelte.js";
   import { BROWSER_UPLOADS_THAT_FIT, humanBytes, uploadsOf, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
   import { FILES_LOSE } from "./export-surface.js";
+  import { namedExhibits } from "./exhibit-names.js";
   import QualityChoice from "./QualityChoice.svelte";
 
-  let { url, probe, tier, exhibitCount, branch = "gh-pages", isNew = false, going, unscaledSelectors = [], oneByOne = false, onselecttier }: {
+  let { url, probe, tier, names, branch = "gh-pages", isNew = false, going, unscaledSelectors = [], oneByOne = false, onselecttier }: {
     url: string;
     /** Null while the library is being measured, or when that failed. */
     probe: ArchiveProbe | null;
     tier: QualityTier;
-    exhibitCount: number;
+    /** Of the exhibits that go. */
+    names: readonly string[];
     branch?: string;
     /** Archie makes the place at this publish, so nothing can be there. */
     isNew?: boolean;
@@ -36,7 +38,7 @@
     <dt>What goes</dt>
     <dd>
       {#if probe}
-        {probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}, with the notes: {humanBytes(probe.tiers[tier].publishedBytes)}.
+        {probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {namedExhibits(names)}, with the notes: {humanBytes(probe.tiers[tier].publishedBytes)}.
         <QualityChoice {probe} {tier} {unscaledSelectors} {onselecttier} />
         {#if toSend > BROWSER_UPLOADS_THAT_FIT}
           <p data-github-limit>{going?.media === undefined ? "A first publish to a place" : "This publish"} sends about {(Math.round(toSend / 10) * 10).toLocaleString()} files. GitHub takes only a limited number in a short time, so it may stop the publish part-way. Then nothing is published, and what is online stays as it is. Archie for desktop sends all files at once.</p>

@@ -10,7 +10,7 @@ Select **Preview**. It shows what a visitor gets, and sends nothing. It opens at
 
 ## Choose the place
 
-1. Select **Publish library**. Nothing is sent yet.
+1. Select **Publish library**. It is there when you have an exhibit of your own. Nothing is sent yet.
 2. Select **Put it on the web**.
 3. Type the name of your library. Visitors see it at the top of each page.
 4. Choose where your website should be:

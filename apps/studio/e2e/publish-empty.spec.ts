@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openExport } from "./exhibit-pages.js";
 import { serveRosettes } from "./local-rosettes.js";
 
 // A library with nothing publishable in it must REFUSE and explain, not build an empty site.
@@ -22,7 +23,8 @@ test("a library of only examples refuses to publish, and says why", async ({ pag
   await serveRosettes(page);
   await page.goto(`/studio/${HASH_EDITOR}`);
   await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveCount(0); // visitors never see an example
-  await page.locator(".publish-signal").click();
+  await expect(page.getByRole("button", { name: "Publish library" })).toHaveCount(0); // it would lead to a refusal only
+  await openExport(page);
 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: /nothing to publish yet/i })).toBeVisible();
