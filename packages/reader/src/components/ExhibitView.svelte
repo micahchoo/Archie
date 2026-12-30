@@ -549,6 +549,8 @@
 
   let hiddenPanel = $state.raw<HiddenPanel | null>(null);
   let zoom = $state<number | null>(null); // no picture has opened yet
+  let onMap = $state(false);
+  const onZoom = (ratio: number, map: boolean) => { zoom = ratio; onMap = map; };
   let picture = $state.raw<{ zoomIn(): void; zoomOut(): void } | null>();
 
   const PAGE_NAMES: Record<ExhibitPage, string> = { items: "Items", notes: "Notes", narrative: "Narrative", about: "About" };
@@ -574,7 +576,7 @@
       return all.length > 1 ? all : [];
     },
     /** How far in the picture is, and the way nearer and back. Null without a picture. */
-    get zoom() { return !showsPicture || isAV || zoom === null ? null : { ratio: zoom, onin: () => picture?.zoomIn(), onout: () => picture?.zoomOut() }; },
+    get zoom() { return !showsPicture || isAV || zoom === null ? null : { ratio: zoom, map: onMap, onin: () => picture?.zoomIn(), onout: () => picture?.zoomOut() }; },
     get hiddenPanel() { return showsPicture ? hiddenPanel : null; },
     get search() { return hasNotes && !notesPage ? () => openFinder() : null; },
     get citeKind() { return citeSubject.kind; },
@@ -628,7 +630,7 @@
         <ReaderLazy.current bind:this={picture} {slug} object={item} canvasId={canvasIdOf(item.id)} annotations={reading.annotationsOf(item.id)} session={reading} readings={data.readings}
           rights={objectRightsOf(item.id)} items={steps} {arriving} initialSelected={arrivedNote} initialRegion={arrivedRegion}
           onlocus={(l) => { locusNote = l.noteId; locusRegion = l.xywh; locusTime = null; }} onsettled={stripWaits ? drawStrip : undefined}
-          onup={over ? leaveItem : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
+          onup={over ? leaveItem : undefined} onopenfinder={openFinder} onzoom={onZoom} onhidden={(panel) => (hiddenPanel = panel)} />
       {:else}{@render waitFor(ReaderLazy)}
       {/if}
     </div>
@@ -638,7 +640,7 @@
         session={reading} {sections} title={data.title} rights={exhibitRights} itemRights={objectRightsOf} readings={data.readings}
         initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection} {arriving}
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
-        onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={(r) => (zoom = r)} onhidden={(panel) => (hiddenPanel = panel)} />
+        onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={onZoom} onhidden={(panel) => (hiddenPanel = panel)} />
     {:else}{@render waitFor(NarrativeReaderLazy)}
     {/if}
   {:else if page === "notes"}

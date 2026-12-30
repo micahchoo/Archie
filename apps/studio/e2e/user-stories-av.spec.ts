@@ -452,3 +452,16 @@ test('a box on a film can be moved, resized and drawn again', async ({ page }) =
   await about(40, 40, 10, 50);
   await expect(form.getByRole('textbox').first()).toHaveValue('A door');
 });
+
+test('a section that shows a box on a film says its time', async ({ page }) => {
+  await openAv(page, 'video');
+  await toNarrative(page);
+  await writeSection(page, 'The door');
+  await page.getByRole('button', { name: 'Set the moment' }).click();
+  const f = (await page.locator('.frame-overlay').boundingBox())!;
+  await page.mouse.move(f.x + f.width * 0.2, f.y + f.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(f.x + f.width * 0.6, f.y + f.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole('group', { name: 'View and item' })).toContainText('0:00 – 0:02');
+});

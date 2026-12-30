@@ -7,8 +7,8 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import type { Snippet } from "svelte";
-  import { formatZoomRatio, outlineByDragging, type DrawTool } from "@render/mount";
-  import type { Reading } from "@render/core";
+  import { outlineByDragging, type DrawTool } from "@render/mount";
+  import { zoomLabel, type Reading } from "@render/core";
   import NotesInto from "./NotesInto.svelte";
 
   let { medium, tool, waiting, redrawing, told, readings, into, zoom, history, ontool, onwhole, onzoomin, onzoomout, onfit, oninto }: {
@@ -47,7 +47,7 @@
   // How far in the picture is. Whoever does not see it is told once, when the picture has come to rest, and not at each
   // step (so does ScaleCue in the reader). How a picture opens is no news. The number describes both buttons.
   const zoomId = $props.id();
-  const zoomSaid = $derived(`Zoom ${formatZoomRatio(zoom)}`);
+  const zoomSaid = $derived(zoomLabel(zoom, medium === "map"));
   let zoomTold = $state("");
   let rest: string | undefined;
   $effect(() => {

@@ -47,7 +47,7 @@
     onup?: (() => void) | undefined;
     /** A tag was clicked: search for it. */
     onopenfinder?: (tag: string) => void;
-    onzoom?: (ratio: number) => void;
+    onzoom?: (ratio: number, onMap: boolean) => void;
     onhidden?: (panel: HiddenPanel | null) => void;
   } = $props();
   const reader = useReader();
@@ -110,7 +110,7 @@
   let armArrival = false;
   function onCanvasZoom(r: number) {
     zoomRatio = r;
-    onzoom?.(r);
+    onzoom?.(r, !!object.tileSource);
   }
 
   // Scale-aware weight (Archie-c1d9 inherited decision): the coarse zoom band, memoized BY VALUE so it
