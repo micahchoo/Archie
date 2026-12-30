@@ -3,7 +3,7 @@
 // and the local display name; it never adds a model/schema field (carry-sentinel territory stays
 // untouched). Pure + DOM-free so the ≥2-editor gate, the editor label, and the relative-time chip are
 // unit-tested here rather than smoke-tested in the Svelte shell.
-import { sameWriting, type AnnotationRecord, type ClientId } from "@render/core";
+import { sameWriting, writerVersion, type AnnotationRecord, type ClientId } from "@render/core";
 
 /** The distinct editors (lastEditor stamp) across a note set. Undefined/empty stamps fold to "unknown"
  *  — a note with no recorded editor is still ONE bucket, so it can't inflate the count past a real
@@ -49,12 +49,12 @@ export function relativeTime(iso: string | undefined, now: number = Date.now()):
   return `${w}w ago`;
 }
 
-/** Who wrote the note first. Undefined when its first version is not here, as in a library that came from a website. */
-export const writerOf = (versions: readonly AnnotationRecord[]) => versions.find((v) => v.version === 1 && v.parent === null)?.lastEditor;
+/** Who wrote the note first, also when that person gave no name. Undefined when its first version is not here, as in a library that came from a website. */
+export const writerOf = (versions: readonly AnnotationRecord[]) => writerVersion(versions)?.lastEditor;
 
 /** All who wrote these notes: first, or the words that they have now. With one person, or none, no name is shown (Archie-d71c). */
 export function peopleIn(notes: readonly AnnotationRecord[], versionsOf: (note: AnnotationRecord) => readonly AnnotationRecord[]): Set<string> {
-  return new Set([...distinctEditors(notes), ...notes.flatMap((note) => { const by = writerOf(versionsOf(note)); return by !== undefined && isName(by) ? [String(by)] : []; })]);
+  return new Set([...distinctEditors(notes), ...notes.flatMap((note) => { const by = writerOf(versionsOf(note)); return by !== undefined ? [String(by)] : []; })]);
 }
 
 /** When the words or the mark of this version were written: a tag or a reading that came later has a version too. */
@@ -67,9 +67,9 @@ function writtenAt(note: AnnotationRecord, versions: readonly AnnotationRecord[]
   }
 }
 
-/** "Meera · 2d ago", or "Note by Meera · Last edited by You · 2d ago". Without the time when that is not known. */
+/** "Meera · 2d ago", or "Note by Meera · Last edited by You · 2d ago", or "Note without a name · Last edited by You". Without the time when that is not known. */
 export function byline(note: AnnotationRecord, versions: readonly AnnotationRecord[], you: ClientId, now?: number): string {
   const by = writerOf(versions), last = editorLabel(note.lastEditor, you), when = relativeTime(writtenAt(note, versions), now);
-  const who = by !== undefined && isName(by) && by !== note.lastEditor ? `Note by ${editorLabel(by, you)} · Last edited by ${last}` : last;
+  const who = by === undefined || by === note.lastEditor || !(isName(by) || isName(note.lastEditor)) ? last : `${isName(by) ? `Note by ${editorLabel(by, you)}` : "Note without a name"} · Last edited by ${last}`;
   return when ? `${who} · ${when}` : who;
 }
