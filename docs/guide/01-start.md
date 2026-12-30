@@ -94,6 +94,10 @@ Archie is open in another tab. Go on there, or select **Take over editing**.
 
 ### Something went that you want back
 
-Press Ctrl+Z (⌘Z on a Mac), or select **Undo**. Do it before you reload the page.
+Press Ctrl+Z (⌘Z on a Mac), or select **Undo**. Do it before you reload the page. Archie takes back the last thing that you
+did there, and says what it was. In an exhibit, Ctrl+Shift+Z brings back a change to a note, a section or a reading that you
+took back.
+
+Items that you added do not go with Ctrl+Z. [Page 3](03-items.md#take-an-item-away) says how to remove them.
 
 Next: [Add pictures, recordings and maps](02-add-media.md)
