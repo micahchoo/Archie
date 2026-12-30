@@ -14,11 +14,12 @@ export interface PublicNames {
 }
 
 /** For the items of one exhibit. Two items with one file have one name, that of the first. A turn makes another picture under
- *  the same id, so its name says how far it was turned: a browser would show the old picture under the turned notes. */
+ *  the same id, so its name says how far it was turned: a browser would show the old picture under the turned notes. The same for another file
+ *  (`replaced`). */
 export function publicNames(items: readonly AObject[]): PublicNames {
   const assets = new Map<string, string>(), originals = new Map<string, string>();
-  for (const { id, source, turned, originalName } of items) {
-    if (!assets.has(source)) assets.set(source, turned ? `${id}.r${turned}` : id);
+  for (const { id, source, turned, replaced, originalName } of items) {
+    if (!assets.has(source)) assets.set(source, `${id}${replaced ? `.${replaced}` : ""}${turned ? `.r${turned}` : ""}`);
     if (originalName !== undefined && !originals.has(originalName)) originals.set(originalName, id);
   }
   const asset: PublicNames["asset"] = (item, written = item) => assets.get(item.source)! + endingFor(written.source, written.format);

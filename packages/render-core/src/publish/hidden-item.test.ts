@@ -168,7 +168,7 @@ describe("a hidden item", () => {
   it("is in no file of a deposit, which still has the history of the rest", async () => {
     const before = library;
     showAll();
-    expect(await withSecret(await deposit())).toEqual(expect.arrayContaining(["data/plates/manifest.json", "data/plates/structure/history/s1.json", "data/plates/assets/SECRET-id.r3.jpg"]));
+    expect(await withSecret(await deposit())).toEqual(expect.arrayContaining(["data/plates/manifest.json", "data/plates/structure/history/s1.json", "data/plates/assets/SECRET-id.SECRET.r3.jpg"]));
     library = before;
     const bag = await deposit(), files = await filesIn(bag);
     expect(await withSecret(bag)).toEqual([]);

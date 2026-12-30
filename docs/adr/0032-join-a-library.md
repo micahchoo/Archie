@@ -84,6 +84,7 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
     the difference before it joins. A place that cannot be turned is not guessed: that note stays in the file, and the
     question names it. The next join tries again. The turn itself does not come: an item says how it is turned and not who
     turned it, so the picture here stays as it is, and the question names each item that is turned another way there.
+    An item that got another file on one side is the same item, and its places follow in the same way (ADR-0036).
 12. **A version that the join makes gets its `rev` from its parents.** So two people who each join the other's copy make
     the same version. ADR-0026 made the ids of a migration in the same way, for the same reason. ADR-0003 refused an id
     from the content, because two edits with equal words are two acts. Here it is one act on the same parents.

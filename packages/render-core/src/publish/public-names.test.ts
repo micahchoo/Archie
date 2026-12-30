@@ -2,6 +2,7 @@
 // ADR-0034: no copy for others has that name. Each test looks through every folder, file and text.
 import { beforeEach, describe, expect, it } from "vitest";
 import { publishLibrary, loadLibrary, type PublishOptions } from "./site.js";
+import { publicNames } from "./public-names.js";
 import { writeBag } from "./bag.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
@@ -131,4 +132,9 @@ describe("a site from before, with the old names, that is published again", () =
     await site(fs, { ...FULL, getAsset: async (slug, name, o) => (o.id === "o3" ? null : FULL.getAsset!(slug, name, o)) });
     expect(await inFolder(fs, "ex/assets/")).toContain("o3-Clinic_talk.mp4");
   });
+});
+
+it("another file for an item has another address, which says nothing about the first one", () => {
+  const first = item("o1", "o1-Visit_to_the_clinic.webp"), next = item("o1", "o1-3fa9c1d2.Scan.webp", { replaced: "3fa9c1d2" });
+  expect([first, next, { ...next, turned: 1 as const }].map((o) => publicNames([o]).asset(o))).toEqual(["o1.webp", "o1.3fa9c1d2.webp", "o1.3fa9c1d2.r1.webp"]);
 });
