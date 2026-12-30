@@ -631,7 +631,8 @@
     document.addEventListener("visibilitychange", () => { if (document.hidden) parkPending(); void restartIfIdle(); });
     // Give the role up only when the page really goes. A page that the browser kept and shows again has an
     // old copy and no role, so it starts again.
-    window.addEventListener("pagehide", () => writerLock.release());
+    // Park here too, before the role goes: Safari on a phone has no `beforeunload` (MDN).
+    window.addEventListener("pagehide", () => { parkPending(); writerLock.release(); });
     window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     // Notes the last page parked while it closed go back into the store before anything reads it. Only the
     // writer tab may do that; a reader leaves them parked.
