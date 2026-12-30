@@ -169,6 +169,14 @@ export class ArchieViewerElement extends HTMLElement {
     dropStyles(this.#root);
   }
 
+  #kind: object = Object.getPrototypeOf(this);
+  /** The page has moved the element into another document, such as a frame. Firefox then makes a plain HTMLElement of it,
+   *  without `src` and the rest, so the visitor would be asked for a library. The DOM standard changes only its document.
+   *  PRIOR ART: Firefox bug 1502814, whose workarounds (Jake Archibald's, Foundry VTT's) give the class back at this moment too. */
+  adoptedCallback(): void {
+    if (Object.getPrototypeOf(this) !== this.#kind) Object.setPrototypeOf(this, this.#kind);
+  }
+
   attributeChangedCallback(name: string, before: string | null, now: string | null): void {
     if (before === now || !this.#session) return;
     if (name === "gesture-handling") this.#gestures = this.gestureHandling;
