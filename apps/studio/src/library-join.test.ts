@@ -268,6 +268,17 @@ describe("details, marks and pictures", () => {
     expect(coverIn(taken)).toBe("2");
     expect(join(of("3"), asFile(of(undefined))).changes).toBe(false);
   });
+  it("one's own order stays, and another one there is told: of the items, and of the exhibits", () => {
+    const [a, b, c, d] = ["a1", "b1", "c1", "d1"].map((id) => item(id)) as [WorkingObjectMeta, WorkingObjectMeta, WorkingObjectMeta, WorkingObjectMeta];
+    const here = side([exhibit("maps", [a, b, d]), exhibit("mill", [c])]);
+    const plan = join(here, side([exhibit("mill", [c]), exhibit("maps", [b, a])]));
+    expect(plan.reordered).toEqual([{ title: "Exhibit maps", exhibit: "maps" }, { title: "L" }]);
+    expect(plan.changes).toBe(false);
+    // What only one of them has changes no order.
+    expect(join(here, side([exhibit("new", [item("n1")]), exhibit("maps", [item("n2"), a, b]), exhibit("mill", [c])])).reordered).toEqual([]);
+    expect(plan.isSameWork).toBe(true);
+    expect(join(here, side([exhibit("new", [item("n1")])])).isSameWork).toBe(false);
+  });
   it("hidden on either side stays hidden, and an item that comes keeps its mark", () => {
     const here = side([exhibit("a", [item("1"), item("2", { hidden: true })])]);
     const plan = twiceIsOnce(here, asFile(side([exhibit("a", [item("1", { hidden: true }), item("2"), item("3", { hidden: true }), item("4")], { unlisted: true })])));

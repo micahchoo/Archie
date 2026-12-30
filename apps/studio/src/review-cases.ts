@@ -11,6 +11,7 @@ import type { StructureSession } from "./structure-session.svelte.js";
 import type { Act } from "./undo-line.svelte.js";
 import { placesSince } from "./turned-places.js";
 import type { UndoWire } from "./undo-wire.js";
+import { whenOf } from "./when-of.js";
 
 export interface ReviewVersion {
   rev: string;
@@ -51,11 +52,6 @@ export interface ReviewDeps {
 
 type Stamped = { rev: string; lastEditor: ClientId; modifiedAt: string };
 const differs = (values: readonly unknown[]) => new Set(values.map((v) => JSON.stringify(v ?? null))).size > 1;
-
-export function whenOf(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? "" : at.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
 
 export function reviewCases(deps: ReviewDeps): ReviewCase[] {
   const you = deps.you();

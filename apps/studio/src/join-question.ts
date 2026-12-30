@@ -45,6 +45,12 @@ const reviewIn = ({ review }: JoinPlan, titleOf: TitleOf): string => {
 export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   const lines: JoinLine[] = [], { notes, items } = plan, came = cameOf(plan);
   if (came.length > 0) lines.push({ text: `New in your library: ${joined(came)}.`, ...(plan.exhibits.length > 0 ? { list: plan.exhibits.map((e) => `Exhibit ${nameOf(e)}`) } : {}) });
+  // Neither an exhibit nor an item keeps a sign that it was removed here.
+  if (plan.isSameWork && plan.exhibits.length > 0) {
+    const n = plan.exhibits.length;
+    lines.push({ ...naming(plan.exhibits, (names) => `The exhibit${n === 1 ? "" : "s"} ${names} ${n === 1 ? "comes" : "come"} into your library. If you removed ${n === 1 ? "it" : "them"} on purpose, remove ${n === 1 ? "it" : "them"} again after this.`,
+      `${n} exhibits come into your library. If you removed some on purpose, remove them again after this.`), mark: true });
+  }
   if (items.length > 0) {
     const them = items.length === 1 ? "it" : "them";
     lines.push({ ...naming(items, (names) => `${names} ${items.length === 1 ? "comes" : "come"} into an exhibit that you have. If you removed ${them} on purpose, remove ${them} again after this.`,
@@ -57,6 +63,12 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   if (waiting(plan) > 0) lines.push({ text: `You both changed ${joined(reviewOf(plan))}. ${waiting(plan) === 1 ? "It waits" : "They wait"} ${reviewIn(plan, titleOf)}, where you choose.`, ...(plan.review.in.length > NAMED ? { list: plan.review.in.map((slug) => `“${titleOf(slug)}”`) } : {}) });
   if (plan.filled.length > 0) lines.push({ text: detailsIn(plan.filled) === 1 ? "1 empty detail is filled in." : `${detailsIn(plan.filled)} empty details are filled in.`, list: fieldsIn(plan.filled) });
   if (plan.differs.length > 0) lines.push({ text: plan.differs.length === 1 ? "1 detail is not the same in the two libraries. Yours stays, unless you take the other one below." : `${plan.differs.length} details are not the same in the two libraries. Yours stay, unless you take the other ones below.` });
+  const inOrder = plan.reordered.filter((t) => t.exhibit !== undefined);
+  if (inOrder.length > 0) {
+    const stays = inOrder.length === 1 ? "Yours stays." : "Yours stay.";
+    lines.push(naming(inOrder, (names) => `The items of ${names} are in another order there. ${stays}`, `The items of ${inOrder.length} exhibits are in another order there. ${stays}`));
+  }
+  if (inOrder.length < plan.reordered.length) lines.push({ text: "The exhibits are in another order there. Yours stays." });
   if (plan.turned.length > 0) {
     const [stays, on] = plan.turned.length === 1 ? ["It stays as it is", "it"] : ["They stay as they are", "them"], how = `turned another way there. ${stays} here, and notes and sections that come are put in the right place on ${on}.`;
     lines.push(naming(plan.turned, (names) => `${names} ${plan.turned.length === 1 ? "is" : "are"} ${how}`, `${plan.turned.length} items are ${how}`));

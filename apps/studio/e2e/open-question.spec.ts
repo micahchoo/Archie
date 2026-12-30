@@ -46,6 +46,8 @@ test("an older copy of this library: the question names the note it lacks, and S
   await expect(question).toContainText("1 exhibit, 5 items and 2 notes");
   await expect(question).toContainText("“from-ada.archie.zip” does not have 1 note (“Only Ben has this”).");
   await expect(question).toContainText("does not have your last changes");
+  await expect(question).toContainText(/Last changed: this library .*\d{4}.*, “from-ada\.archie\.zip” .*\d{4}/);
+  await expect(question).toContainText("“from-ada.archie.zip” is the older one.");
   await expect(button(page, "Cancel")).toBeFocused(); // Enter by habit loses nothing
   await page.keyboard.press("Escape");
   await expect(question).toHaveCount(0);

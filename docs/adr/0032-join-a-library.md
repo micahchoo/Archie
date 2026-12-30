@@ -101,7 +101,9 @@ Only the addresses can differ, because each keeps its own.
   `importChanges` had joined: a drag of its mark, the Delete key and a bulk removal of its item wrote nothing, and no error
   was thrown. The removal said why. `user-stories-conflict.spec.ts` has the removal of one item.
 - **An item that was removed here comes back** when the file still has it. An item has no version, so the join cannot
-  know. The question names such items by title when they are few.
+  know. The question names such items by title when they are few. The same for an exhibit: the library keeps no sign of one
+  that was removed. So the question names it when both are copies of one library, and nobody can leave it out there.
+- **One's own order stays**, of items and of exhibits. The question says where the other one is different.
 - **A turn must not make versions.** It changes the place in every version of a note and keeps each `rev`, as ADR-0031 does
   for an address. Then a note that only the colleague changed meanwhile asks nothing.
 - **An emptied field can fill again** (rule 8), for the same reason.

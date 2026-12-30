@@ -12,7 +12,7 @@ it("counts what goes, and says nothing of the difference when the two are not th
   const mine = new AnnotationSession(ben);
   mine.createNote(note("A hand"));
   const q = replaceQuestion({ title: "Lagos", exhibits: [exhibit("a", mine, 3), exhibit("b", new AnnotationSession(ben), 1)] }, file(["z"], {}), "z.archie.zip", ben);
-  expect(q).toEqual({ library: "“Lagos”", opening: "z.archie.zip", holds: "2 exhibits, 4 items and 1 note", onlyHere: null });
+  expect(q).toEqual({ library: "“Lagos”", opening: "z.archie.zip", holds: "2 exhibits, 4 items and 1 note", onlyHere: null, changed: { here: expect.any(String), there: null }, isOlder: false });
 });
 
 it("names the notes and exhibits that another version of this library lacks, a note with newer text included", () => {
@@ -33,4 +33,21 @@ it("an exhibit that only got another address since is not one that the file lack
   log.createNote(note("A hand"));
   const renamed = { ...exhibit("letters", log), slug: "post" };
   expect(replaceQuestion({ title: "L", exhibits: [renamed, exhibit("a", log)] }, file(["letters", "a"], { letters: log }), "old.zip", ben).onlyHere).toBe(null);
+});
+
+it("says when each was last changed, and whether the one that comes in is older", () => {
+  const empty = new AnnotationSession(ben), at = (changedAt: string) => ({ ...exhibit("a", empty), changedAt });
+  const ask = (here: string | undefined, there: string | undefined) => {
+    const other = file(["a"], {}), mine = here === undefined ? exhibit("a", empty) : at(here);
+    return replaceQuestion({ title: "L", exhibits: [mine] }, { ...other, library: { exhibits: other.library.exhibits.map((e) => ({ ...e, ...(there === undefined ? {} : { changedAt: there }) })) } }, "old.zip", ben);
+  };
+  expect(ask("2026-12-20T10:00:00.000Z", "2026-11-02T10:00:00.000Z")).toMatchObject({ isOlder: true, changed: { here: expect.stringContaining("2026"), there: expect.stringContaining("2026") } });
+  expect(ask("2026-11-02T10:00:00.000Z", "2026-12-20T10:00:00.000Z").isOlder).toBe(false);
+  expect(ask("2026-11-02T10:00:00.000Z", "2026-11-02T10:00:20.000Z").isOlder).toBe(false);
+  expect(ask("2026-11-02T10:00:00.000Z", undefined)).toMatchObject({ isOlder: false, changed: { there: null } }); // a website does not say it
+  expect(ask(undefined, undefined).changed).toEqual({ here: null, there: null });
+  // A note counts too.
+  const mine = new AnnotationSession(ben);
+  mine.createNote(note("New"));
+  expect(replaceQuestion({ title: "L", exhibits: [exhibit("a", mine)] }, { ...file(["a"], {}), library: { exhibits: [at("2026-01-02T10:00:00.000Z")] } }, "old.zip", ben).isOlder).toBe(true);
 });
