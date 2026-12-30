@@ -3,10 +3,15 @@ import { describe, expect, it } from "vitest";
 import AboutPage from "./AboutPage.svelte";
 import { addressOfTitle, addressRefusal, isFromTitle, slugify, typedAddress } from "./slug.js";
 
-it("a typed address keeps the letter under a mark; the address of a title stays as it always was", () => {
+it("an address has the plain letters that a person types for a letter with a mark", () => {
   expect(typedAddress(" Café & Bärte ")).toBe("cafe-barte");
-  expect(slugify("Café", "exhibit")).toBe("caf");
+  for (const [title, address] of [["Straßburg", "strassburg"], ["STRAẞE", "strasse"], ["Łódź", "lodz"], ["Rømø", "romo"], ["Bärte", "barte"], ["Þingvellir æ", "thingvellir-ae"], ["Café", "cafe"], ["1600 مخطوطات", "1600"], ["مخطوطات", "exhibit"]] as const) expect(addressOfTitle(title), title).toBe(address);
   expect(typedAddress("Письма")).toBe("");
+});
+
+it("an address from an earlier Archie counts as made from its title: it is never offered another one", () => {
+  expect(slugify("Straßburg", "exhibit")).toBe("stra-burg");
+  for (const slug of ["stra-burg", "stra-burg-2", "strassburg", "strassburg-2"]) expect(isFromTitle(slug, "Straßburg"), slug).toBe(true);
 });
 
 it("an address follows the title only when the title made it", () => {

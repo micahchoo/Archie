@@ -2695,7 +2695,7 @@
   const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || UNNAMED_LIBRARY));
   // A copy of a library that has no name of its own is named after its only exhibit. A Save is not: the
   // library can grow, and its file would keep the name of one exhibit.
-  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || UNNAMED_LIBRARY) !== UNNAMED_LIBRARY || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.title));
+  const exportName = $derived(bnd.binding.kind === "file" || (lib.meta.title || UNNAMED_LIBRARY) !== UNNAMED_LIBRARY || exportableExhibits.length !== 1 ? suggestedZipName : zipNameFor(exportableExhibits[0]!.slug));
 </script>
 
 <svelte:window onkeydown={onGlobalKey} />

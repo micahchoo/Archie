@@ -5,7 +5,7 @@
 // It is one plan over all items, and not the plan of one exhibit made many times: a row could then change items in two.
 // Prior art: OpenRefine joins on a key made of several columns. Tropy (commands/item/tags.js) changes many items in one act.
 import { itemKey } from "./library-items.js";
-import { slugify } from "./slug.js";
+import { addressesOf } from "./slug.js";
 import {
   METADATA_TEMPLATE_COLUMNS, applyRows, buildMatchIndex, changingRows, csvOf, folderKey, folderOf, foldersFirst, doubtOf, matchOf, namesElsewhere, readList, templateRow, twice,
   type ColumnMapping, type ImportObject, type ListRow, type MatchIndex, type MetadataImportPlan, type Named, type OwnRows,
@@ -153,7 +153,7 @@ function placesOf(exhibits: readonly ImportExhibit[], indexOf: (objects: readonl
       parts.forEach((_, at) => push(ends, parts.slice(at).join("/"), { exhibit: known, folder }));
     }
   }
-  const named = (text: string) => [...new Set([...(byTitle.get(folderKey(text)) ?? []), ...(bySlug.get(slugify(text, "")) ?? [])])];
+  const named = (text: string) => [...new Set([...(byTitle.get(folderKey(text)) ?? []), ...addressesOf(text).flatMap((slug) => bySlug.get(slug) ?? [])])];
   /** The folders that have this path, or the same end. */
   const foldersAt = (parts: readonly string[]): (Fit & { folder: string })[] => {
     const path = parts.join("/"), whole = (ends.get(path) ?? []).map((p) => ({ ...p, exact: p.folder === path }));

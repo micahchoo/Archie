@@ -92,6 +92,9 @@ describe("an exhibit that still has the name of a hidden file", () => {
     expect(said(made("Post", "letter-elm-2"))).toBe("The address of “Post” is still the name of a hidden file: letter-elm-2. Visitors see it.");
     expect(said(made("Post", "post", { sections: [{ id: "s", title: "Letter_Elm" }] }))).toBe("The title of the section “Letter_Elm” is still the name of a hidden file. Visitors see it.");
   });
+  it("knows the address that this Archie or an earlier one made from the name", () => {
+    for (const slug of ["strasse", "stra-e"]) expect(said({ slug, title: "Post", objects: [{ id: "1", label: "Own", source: "/assets/1-Stra_e.jpg", fileName: "Straße.jpg", hidden: true }] }), slug).toContain("The address of “Post”");
+  });
   it("knows a name in another script, which an import stores as lines, by the title that the item got from it", () => {
     expect(said({ slug: "exhibit", title: "手紙", objects: [{ id: "1", label: "手紙", source: "/assets/1-__.jpg", hidden: true }] })).toBe("The title of “手紙” is still the name of a hidden file. Visitors see it.");
   });

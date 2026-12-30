@@ -49,7 +49,7 @@ import { COMMA } from "./commas.js";
 import { csvCell, parseCsv } from "./csv-import.js";
 import { spellingIn, tagsInUse, type Respelt } from "./item-tags.js";
 import { editLabelOf } from "./metadata-rows.js";
-import { slugify } from "./slug.js";
+import { addressesOf } from "./slug.js";
 
 // ---------------------------------------------------------------------------------------------
 // The mapping model
@@ -694,7 +694,7 @@ export function byItem(rows: readonly ListRow[]): Map<string, ListRow[]> {
 const FOLDER_COLUMN = /^(sub)?(folder|exhibit|exhibition|collection|album|directory|box|series|path|file ?path|location)([ _]name)?$/;
 /** What stands before a file name is a folder too. */
 export const foldersFirst = (header: readonly string[], matchColumn: number) => header.map((h, i) => ({ i, name: h.trim() || `Column ${i + 1}`, folder: FOLDER_COLUMN.test(lower(h)) || i === matchColumn })).sort((a, b) => Number(b.folder) - Number(a.folder));
-const isExhibit = (cell: string, exhibit: { title: string; slug: string }) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || slugify(cell, "") === exhibit.slug;
+const isExhibit = (cell: string, exhibit: { title: string; slug: string }) => (lower(cell) !== "" && lower(cell) === lower(exhibit.title)) || addressesOf(cell).includes(exhibit.slug);
 export const twice = (rows: readonly ListRow[]) => [...byItem(rows).values()].some((g) => g.length > 1);
 
 /** A folder's path as one word to compare: no capitals, and a space, "-" and "_" are the same. A Mac writes é as two signs. */
