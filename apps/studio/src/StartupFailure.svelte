@@ -62,8 +62,6 @@
       problem = "That did not work. Reload the page, then try again.";
     }
   }
-  /** `detail` counts the clicks on one spot: 2 is the rest of a double click on the first button. */
-  const once = (act: () => void) => (e: MouseEvent) => { if (e.detail < 2) act(); };
 </script>
 
 {#snippet linkEnds(which: string)}
@@ -83,8 +81,8 @@
         {@render linkEnds("this list")}
       </div>
       <div class="actions">
-        <button type="button" class="archie-boot-reload other" bind:this={cancelButton} onclick={once(() => void ask(null))}>Cancel</button>
-        <button type="button" class="archie-boot-reload" aria-describedby="best-list-what" onclick={once(() => start(best.from))}>Open this list</button>
+        <button type="button" class="archie-boot-reload other" bind:this={cancelButton} data-one-press onclick={() => void ask(null)}>Cancel</button>
+        <button type="button" class="archie-boot-reload" aria-describedby="best-list-what" data-one-press onclick={() => start(best.from)}>Open this list</button>
       </div>
     </section>
   {:else if asking}
@@ -96,8 +94,8 @@
         {@render linkEnds("the new list")}
       </div>
       <div class="actions">
-        <button type="button" class="archie-boot-reload other" bind:this={cancelButton} onclick={once(() => void ask(null))}>Cancel</button>
-        <button type="button" class="archie-boot-reload" aria-describedby="new-list-what" onclick={once(() => start("new"))}>Start a new list</button>
+        <button type="button" class="archie-boot-reload other" bind:this={cancelButton} data-one-press onclick={() => void ask(null)}>Cancel</button>
+        <button type="button" class="archie-boot-reload" aria-describedby="new-list-what" data-one-press onclick={() => start("new")}>Start a new list</button>
       </div>
     </section>
   {:else}
@@ -110,9 +108,9 @@
     {/if}
     <div class="actions">
       <button type="button" class="archie-boot-reload" onclick={() => location.reload()}>Reload</button>
-      {#if best}<button type="button" class="archie-boot-reload other" bind:this={openButton} onclick={once(() => void ask("best"))}>Open the earlier list…</button>{/if}
-      {#if hasText && !desktop}<button type="button" class="archie-boot-reload other" onclick={once(download)}>Download the damaged file</button>{/if}
-      {#if list.mayStartNew}<button type="button" class="archie-boot-reload other" bind:this={startButton} onclick={once(() => void ask("new"))}>Start a new list…</button>{/if}
+      {#if best}<button type="button" class="archie-boot-reload other" bind:this={openButton} data-one-press onclick={() => void ask("best")}>Open the earlier list…</button>{/if}
+      {#if hasText && !desktop}<button type="button" class="archie-boot-reload other" data-one-press onclick={download}>Download the damaged file</button>{/if}
+      {#if list.mayStartNew}<button type="button" class="archie-boot-reload other" bind:this={startButton} data-one-press onclick={() => void ask("new")}>Start a new list…</button>{/if}
     </div>
   {/if}
   <p class="said" role="status">{said}</p>

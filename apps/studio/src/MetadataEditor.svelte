@@ -306,7 +306,7 @@
                 {#if isRelabelled(row)}
                   <button type="button" role="menuitem" onclick={() => onResetLabel(i)}>Restore “{row.property ? displayLabelOf({ property: row.property }) : label}”</button>
                 {/if}
-                <button type="button" role="menuitem" class="danger" onclick={() => onRemove(i)}>Remove field</button>
+                <button type="button" role="menuitem" class="danger" data-one-press onclick={() => onRemove(i)}>Remove field</button>
               </div>
             {/if}
           </div>

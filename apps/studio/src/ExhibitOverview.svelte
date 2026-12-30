@@ -599,7 +599,7 @@
           <button type="button" onclick={() => (tagsOpen = true)} disabled={!canWrite}
             title={canWrite ? "Add tags to the selected items" : READ_ONLY_MSG} aria-label="Add tags…"><span class="long">Add tags…</span><span class="short">Tags…</span></button>
           <Menu label="More for the selected items" acts={moreActs}>More <Icon of={icon.chevronDown} /></Menu>
-          <button type="button" class="danger" class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
+          <button type="button" class="danger" data-one-press class:confirming={bulkWarning} onclick={onbulkdelete} disabled={!canWrite}
             title={canWrite ? undefined : READ_ONLY_MSG}>{bulkWarning ? `Remove ${selection.size} anyway` : `Remove ${selection.size}`}</button>
         </SelectionBar>
       {/if}

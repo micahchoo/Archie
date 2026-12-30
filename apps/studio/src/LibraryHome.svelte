@@ -745,7 +745,7 @@
                 <span class="r-name">{r.name}</span>
                 <span class="r-meta">{r.kind} · {ago(r.lastOpened)}{r.reopenable ? "" : " · re-pick to open"}</span>
               </button>
-              {#if r.id !== binding.handleKey}<button class="forget" onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents"><Icon of={icon.close} /></button>{/if}
+              {#if r.id !== binding.handleKey}<button class="forget" data-one-press onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents"><Icon of={icon.close} /></button>{/if}
             </li>
           {/each}
         </ul>

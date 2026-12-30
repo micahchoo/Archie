@@ -66,7 +66,7 @@
           </div>
           {#each v.facts as fact (fact)}<p class="fact">{fact}</p>{/each}
           {#if canWrite}
-            <button type="button" class="btn btn-ghost" aria-describedby="{uid}-who-{i}" onclick={() => choose(() => current.keep(v.rev))}>{v.deleted ? `Delete the ${current.kind}` : "Keep this version"}</button>
+            <button type="button" class="btn btn-ghost" data-one-press aria-describedby="{uid}-who-{i}" onclick={() => choose(() => current.keep(v.rev))}>{v.deleted ? `Delete the ${current.kind}` : "Keep this version"}</button>
           {/if}
         </section>
       {/each}
@@ -74,7 +74,7 @@
     {#if canWrite && current.canKeepAll}
       <div class="actions">
         <p class="note" id="{uid}-all">{current.versions.length === 2 ? "The other version becomes" : "The other versions become"} {current.versions.length === 2 ? `a ${current.kind} of its own` : `${current.kind}s of their own`}.</p>
-        <button type="button" class="btn btn-ghost" aria-describedby="{uid}-all" onclick={() => choose(current.keepAll)}>{current.versions.length === 2 ? "Keep both" : "Keep all"}</button>
+        <button type="button" class="btn btn-ghost" data-one-press aria-describedby="{uid}-all" onclick={() => choose(current.keepAll)}>{current.versions.length === 2 ? "Keep both" : "Keep all"}</button>
       </div>
     {/if}
   </div>

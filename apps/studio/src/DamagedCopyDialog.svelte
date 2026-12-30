@@ -26,8 +26,6 @@
 
   /** The answer has to come first: it can say that something went wrong. */
   const close = () => { if (!removing) onclose(); };
-  /** `detail` counts the clicks on one spot: 2 is the rest of a double click. */
-  const once = (act: () => void) => (e: MouseEvent) => { if (e.detail < 2) act(); };
 
   function download() {
     problem = null;
@@ -60,7 +58,7 @@
 
 {#snippet earlier()}{#if copy.earlierLibrary}{" "}Archie also keeps an earlier library because of this copy. It is removed when Archie next starts.{/if}{/snippet}
 
-<div class="canvas-scrim" role="presentation" onclick={once(() => modality.dismiss())}></div>
+<div class="canvas-scrim" role="presentation" data-one-press onclick={() => modality.dismiss()}></div>
 <div
   class="dialog canvas-dialog"
   role="alertdialog"
@@ -82,7 +80,7 @@
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="damaged-copy-what" onclick={onclose}>Close</button>
     </div>
   {:else}
-    <DialogHead id="damaged-copy-title" title={`Remove the ${empty ? "empty" : "damaged"} copy?`} onclose={once(close)} />
+    <DialogHead id="damaged-copy-title" title={`Remove the ${empty ? "empty" : "damaged"} copy?`} onclose={close} />
     <div id="damaged-copy-what">
       {#if empty}
       <p class="lede">Archie once found {notes ? "your list of imported notes that wait for a place on an item" : "the list of your exhibits and items"} empty. It kept a copy of that, and started a new list. A part of your library can have been lost then, for example in a power cut. The copy is empty, so there is nothing to download.</p>
@@ -102,9 +100,9 @@
     <p class="said" role="alert">{problem ?? ""}</p>
     <div class="actions">
       <!-- svelte-ignore a11y_autofocus -->
-      <button type="button" class="btn btn-ghost" autofocus aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
-      {#if !empty}<button type="button" class="btn btn-ghost" onclick={once(download)}>Download the copy</button>{/if}
-      <button type="button" class="btn delete" aria-disabled={removing || !(downloaded || empty) || undefined} onclick={once(() => void remove())}>{removing ? "Removing…" : "Remove the copy"}</button>
+      <button type="button" class="btn btn-ghost" autofocus aria-disabled={removing || undefined} data-one-press onclick={close}>Cancel</button>
+      {#if !empty}<button type="button" class="btn btn-ghost" data-one-press onclick={download}>Download the copy</button>{/if}
+      <button type="button" class="btn delete" aria-disabled={removing || !(downloaded || empty) || undefined} data-one-press onclick={() => void remove()}>{removing ? "Removing…" : "Remove the copy"}</button>
     </div>
   {/if}
 </div>

@@ -235,7 +235,7 @@
           {#if readings.length > 0}<Menu label="Move to a reading" from="left" class="act" acts={moves}>Move to…</Menu>{/if}
           <input class="tag" aria-label="Add a tag to the selected notes" placeholder="Add a tag" autocomplete="off" onchange={tag}
             onkeydown={(e) => { if (e.key === "Escape" && e.currentTarget.value) { e.preventDefault(); e.stopPropagation(); e.currentTarget.value = ""; } }} />
-          <button type="button" class="act remove" onclick={remove}>Delete</button>
+          <button type="button" class="act remove" data-one-press onclick={remove}>Delete</button>
         {/if}
         <button type="button" class="act done" onclick={() => select(false)}>Done</button>
       </div>

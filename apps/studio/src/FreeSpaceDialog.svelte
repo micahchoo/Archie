@@ -24,8 +24,6 @@
 
   /** The answer has to come first: it can say that something went wrong. */
   const close = () => { if (!removing) onclose(); };
-  /** `detail` counts the clicks on one spot: 2 is the rest of the double click that opened this dialog. */
-  const once = (act: () => void) => (e: MouseEvent) => { if (e.detail < 2) act(); };
 
   async function remove() {
     if (removing) return;
@@ -48,7 +46,7 @@
 {#if offer.damaged}
 <DamagedCopyDialog copy={offer.damaged} {space} {onclose} />
 {:else}
-<div class="canvas-scrim" role="presentation" onclick={once(() => modality.dismiss())}></div>
+<div class="canvas-scrim" role="presentation" data-one-press onclick={() => modality.dismiss()}></div>
 <div
   class="dialog canvas-dialog"
   role="alertdialog"
@@ -72,7 +70,7 @@
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="free-space-what" onclick={onclose}>Close</button>
     </div>
   {:else}
-    <DialogHead id="free-space-title" title={`Remove ${size} of unused media?`} onclose={once(close)} />
+    <DialogHead id="free-space-title" title={`Remove ${size} of unused media?`} onclose={close} />
     <div id="free-space-what">
       <p class="lede">Nothing in your library uses {n === 1 ? "this file" : `these ${n} files`}. {n === 1 ? "It is" : "They are"} left from items you deleted and from imports that did not finish.</p>
       <p class="undo-ends"><strong>After this, Undo can't bring back what you deleted in this visit, or take back other changes. Only note changes that you made with an item open can still be undone.</strong></p>
@@ -82,8 +80,8 @@
     <p class="problem" role="alert">{#if problem}Nothing was removed. {problem}{/if}</p>
     <div class="actions">
       <!-- svelte-ignore a11y_autofocus -->
-      <button type="button" class="btn btn-ghost" autofocus aria-disabled={removing || undefined} onclick={once(close)}>Cancel</button>
-      <button type="button" class="btn delete" aria-disabled={removing || undefined} onclick={once(() => void remove())}>{removing ? "Removing…" : `Remove ${size}`}</button>
+      <button type="button" class="btn btn-ghost" autofocus aria-disabled={removing || undefined} data-one-press onclick={close}>Cancel</button>
+      <button type="button" class="btn delete" aria-disabled={removing || undefined} data-one-press onclick={() => void remove()}>{removing ? "Removing…" : `Remove ${size}`}</button>
     </div>
   {/if}
 </div>

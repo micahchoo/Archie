@@ -4,6 +4,7 @@ import { createLocalArticle, openLocalArticle } from "./local-article.js";
 import { expectNoteSaved } from "./persisted-targets.js";
 import { passageOf, sectionAct, stage, titles, toNarrative, writeSection } from "./narrative-page.js";
 import { expectStored, readStored } from "./stored-text.js";
+import { aLook } from "./a-look.js";
 
 const FOLDER = "picked-folder";
 const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
@@ -145,6 +146,7 @@ test("the keyboard goes to Undo after each removal, and at no other time", async
     await page.keyboard.press("Enter");
     await expect.poll(() => titles(page)).toEqual(left);
     await expect(undo(page)).toBeFocused();
+    await aLook(page);
   }
   // Another view shows the same line again. An Enter meant for that view must not undo.
   await page.getByRole("link", { name: /^Items/ }).click();
@@ -163,10 +165,12 @@ test("after the last item goes, the overview has the keyboard on Undo", async ({
   for (let left = 4; left > 0; left--) {
     await page.getByRole("button", { name: "Remove from exhibit" }).click();
     await expect(rail).toHaveCount(left > 1 ? left : 0); // one item has no column
+    await aLook(page);
   }
   await page.getByRole("button", { name: "Remove from exhibit" }).click();
   await expect(page).not.toHaveURL(/\/o\//);
   await expect(undo(page)).toBeFocused();
+  await aLook(page);
   await page.keyboard.press("Enter");
   await expect(page.locator("[data-plate-id]")).toHaveCount(1);
 });

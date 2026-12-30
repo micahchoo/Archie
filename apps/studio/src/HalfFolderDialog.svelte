@@ -21,7 +21,7 @@
   <p id="half-what">A save to this folder has not ended, or not all of its files are here yet. Items and notes can be missing or old.</p>
   <p id="half-do">Open Archie on the computer that saved it, and wait until it says “Saved”. If a tool copies the folder to this computer, let it finish. Then open the folder again.</p>
   <div class="actions">
-    <button type="button" class="btn btn-ghost" onclick={() => onanswer(true)}>Open it as it is</button>
+    <button type="button" class="btn btn-ghost" data-one-press onclick={() => onanswer(true)}>Open it as it is</button>
     <!-- svelte-ignore a11y_autofocus -->
     <button type="button" class="btn btn-primary" autofocus onclick={() => onanswer(false)}>Do not open it now</button>
   </div>

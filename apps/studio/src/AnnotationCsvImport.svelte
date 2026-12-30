@@ -104,7 +104,7 @@
 
     <div class="actions">
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-      <button type="button" class="btn btn-primary" disabled={!canImport} onclick={importNow}>Import</button>
+      <button type="button" class="btn btn-primary" disabled={!canImport} data-one-press onclick={importNow}>Import</button>
     </div>
   </div>
 {/if}

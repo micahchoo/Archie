@@ -92,7 +92,7 @@
       {#if typeof found !== "string" && (found.changes || found.differs.length > 0)}
         <button type="button" class="btn btn-ghost" disabled={doing !== null && waits === null} onclick={close}>Cancel</button>
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={save}>{doing === "save" ? "Saving…" : copy === null ? "Save a copy first…" : "Save again…"}</button>
-        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size === 0)} aria-describedby="join-undo" onclick={add}>{doing === "add" ? (waits === null ? "Adding…" : "Waiting…") : "Add to my library"}</button>
+        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size === 0)} aria-describedby="join-undo" data-one-press onclick={add}>{doing === "add" ? (waits === null ? "Adding…" : "Waiting…") : "Add to my library"}</button>
       {:else}<button type="button" class="btn btn-primary" onclick={close}>Close</button>{/if}
     </div>
   {/await}

@@ -23,7 +23,7 @@
   {#if onback}<button type="button" class="back" onclick={onback} aria-label="Back" title="Back"><Icon of={icon.arrowLeft} /></button>{/if}
   <!-- It takes the focus when a step of the window ends and its buttons go (Publish). -->
   <h2 {id} tabindex="-1">{title}</h2>
-  {#if onclose}<button type="button" class="close-x" onclick={onclose} aria-label="Close" title="Close"><Icon of={icon.close} /></button>{/if}
+  {#if onclose}<button type="button" class="close-x" data-one-press onclick={onclose} aria-label="Close" title="Close"><Icon of={icon.close} /></button>{/if}
 </div>
 
 <style>

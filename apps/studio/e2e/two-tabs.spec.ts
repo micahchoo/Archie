@@ -8,6 +8,7 @@ import { expectNoteSaved, persistedTargets } from "./persisted-targets.js";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
 import { libraryButton, libraryMenu, openExport } from "./exhibit-pages.js";
+import { aLook } from "./a-look.js";
 
 test.setTimeout(90_000);
 
@@ -199,6 +200,7 @@ test("a person who reads a note in the second tab is asked before it reloads", a
   await expect(b.getByText(/Archie can't be reached/)).toBeVisible();
   await b.unrouteAll();
   await expect(noteText(b)).toHaveValue("note from A");
+  await aLook(b);
   await restarts(b, () => reload.click());
   await writeNote(b, "note from B");
   await expectStored(b, "note from B");

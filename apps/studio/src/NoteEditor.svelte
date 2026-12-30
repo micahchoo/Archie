@@ -314,7 +314,7 @@
    onmousedown={(e) => e.preventDefault()}
    onclick={done}>Done</button
   >
-  <button type="button" class="del" onclick={() => ondelete(editing)}
+  <button type="button" class="del" data-one-press onclick={() => ondelete(editing)}
    >Delete note</button
   >
  </div>

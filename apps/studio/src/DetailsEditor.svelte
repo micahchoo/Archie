@@ -128,7 +128,7 @@
   {#if onremove}
     <div class="danger" bind:this={dangerEl}>
       {#if confirming}<p class="remove-warning" id="{uid}-warning" role="alert">{removeWarning}</p>{/if}
-      <button type="button" class="remove" class:confirming disabled={readonly} onclick={onRemoveClick} onblur={() => (confirming = false)}
+      <button type="button" class="remove" data-one-press class:confirming disabled={readonly} onclick={onRemoveClick} onblur={() => (confirming = false)}
         aria-describedby={confirming ? `${uid}-warning` : undefined}>
         {confirming ? "Remove it anyway" : removeLabel}
       </button>
@@ -193,7 +193,7 @@
       <!-- Gallery visibility (Archie-bdc0): an exhibit-only lever, so it renders only where a host wires
            onunlisted. Copy leads with what it does for the curator; the mechanic (still reachable by link)
            is the demoted second line. Inside the fieldset, so the writer lock disables it with everything else. -->
-      <label class="field visibility">
+      <label class="field visibility" data-one-press>
         <span class="cb-row">
           <input type="checkbox" checked={unlisted} onchange={(e) => onunlisted((e.currentTarget as HTMLInputElement).checked)} />
           <span class="cb-text">Hide this {noun} from the public gallery</span>

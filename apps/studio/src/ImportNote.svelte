@@ -26,7 +26,7 @@
     {#if onopen}<button type="button" class="open" onclick={onopen}>{act ?? `Open “${opens}”`}</button>{/if}
     {#if freeSpace}{@render freeSpace()}{/if}
   </span>
-  {#if ondismiss}<button type="button" class="dismiss" onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}
+  {#if ondismiss}<button type="button" class="dismiss" data-one-press onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}
 </p>
 
 <style>

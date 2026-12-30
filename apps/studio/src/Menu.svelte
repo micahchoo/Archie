@@ -57,7 +57,7 @@
     <div class="backdrop" role="presentation" onclick={close}></div>
     <div class="menu {from}" role="menu" tabindex="-1" aria-label={label} onkeydown={onKey} use:place use:floating={{ onClose: close }}>
       {#each acts as act (act.label)}
-        <button type="button" role="menuitem" tabindex="-1" disabled={act.disabled} onclick={() => pick(act)}>{act.label}{#if act.kbd}<kbd>{act.kbd}</kbd>{/if}</button>
+        <button type="button" role="menuitem" data-one-press tabindex="-1" disabled={act.disabled} onclick={() => pick(act)}>{act.label}{#if act.kbd}<kbd>{act.kbd}</kbd>{/if}</button>
       {/each}
     </div>
   {/if}
