@@ -10,7 +10,7 @@
 // They are intentionally NOT imported here so @render/mount stays a pure-TS, node-importable lib.
 
 import OpenSeadragon from "openseadragon";
-import { createOSDAnnotator, W3CImageFormat, UserSelectAction, type DrawingMode } from "@annotorious/openseadragon";
+import { createOSDAnnotator, W3CImageFormat, UserSelectAction } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
 import { resolveTileSource, isDegenerateSelectorValue, selectorOf } from "@render/core";
 import { openedContentSize } from "./fitbounds.js";
@@ -285,15 +285,16 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     if (place) for (const l of placeL) l(madeOf(place));
     return place !== null && placeL.size > 0;
   }
+  function create(drawn: OverlayShape) {
+    const shape = clipShape(drawn, openedContentSize(viewer));
+    if (isFlat(shape)) return; // all of it is beside the picture
+    const made = madeOf(shape);
+    for (const l of createL) l(made);
+  }
   const gestures = createDrawingGestures(viewer, {
     cancelDrawing: () => annotator.cancelDrawing(),
-    box: (from, to) => {
-      const drawn: OverlayShape = { kind: "rect", box: { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) } };
-      const shape = clipShape(drawn, openedContentSize(viewer));
-      if (isFlat(shape)) return; // all of it is beside the picture
-      const made = madeOf(shape);
-      for (const l of createL) l(made);
-    },
+    box: (from, to) => create({ kind: "rect", box: { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) } }),
+    outline: (points) => create({ kind: "polygon", points }),
     place: () => void placeInMiddle(),
     press: (x, y) => { const id = opts.numberAt?.(x, y) ?? markAt(x, y); if (id !== null) for (const l of selectL) l(id); return id !== null; },
   });
@@ -409,8 +410,8 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
       handHas(drawing ? tool : null);
       annotator.setDrawingTool(tool);
       // Annotorious defaults a mouse to "click" (corner, then corner), where dragging a box pans the
-      // image instead. An outline keeps the default for the device: undefined restores it.
-      annotator.setDrawingMode((tool === "rectangle" ? "drag" : undefined) as DrawingMode);
+      // image instead. An outline is always "click": a finger's corners come to the engine as presses (drawing-gestures.ts).
+      annotator.setDrawingMode(tool === "rectangle" ? "drag" : "click");
     },
     placeInMiddle,
     // The PUBLIC annotation list, not Annotorious internals: that store lookup proved fragile.

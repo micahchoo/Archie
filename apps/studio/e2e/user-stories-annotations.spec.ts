@@ -81,7 +81,7 @@ test('with a finger an outline is drawn from corner to corner, and the row of to
   const page = await context.newPage();
   await openLocalArticle(page);
   await page.getByRole('button', { name: 'Outline', exact: true }).tap();
-  await expect(page.locator('.mark-tools')).toContainText('Drag corner to corner, back to the first.');
+  await expect(page.locator('.mark-tools')).toContainText('Tap each corner, then the first, or draw round it.');
   const box = (await page.locator('.canvas-plate').first().boundingBox())!;
   const cdp = await context.newCDPSession(page);
   const send = (type: string, at?: readonly [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at ? [{ x: box.x + box.width * at[0], y: box.y + box.height * at[1] }] : [] });

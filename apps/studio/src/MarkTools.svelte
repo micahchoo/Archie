@@ -7,7 +7,7 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import type { Snippet } from "svelte";
-  import { outlineByDragging, type DrawTool } from "@render/mount";
+  import { outlineByHand, type DrawTool } from "@render/mount";
   import { zoomLabel, type Reading } from "@render/core";
   import NotesInto from "./NotesInto.svelte";
 
@@ -37,12 +37,17 @@
   } = $props();
 
   const TOOLS = [["rectangle", "Box", icon.square], ["polygon", "Outline", icon.pentagon]] as const;
-  /** What the tool in the hand needs. `key` is seen only: the picture's own name tells of the key when Tab comes to it. */
+  /** A tablet or a phone: no Esc and no wheel. A computer with both has a mouse, and its words. */
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  /** What the tool in the hand needs. `key` is seen only, and on a phone not even that: the picture's own name tells of the key when Tab comes to it. */
   const need = $derived.by((): { how: string; key: string; end: string } | null => {
     if (!tool) return null;
     if (waiting) return { how: `Wait for the ${medium}…`, key: "", end: "" };
+    const move = " Two fingers move the picture.";
+    if (tool === "rectangle" && touch) return { how: `Draw a box${redrawing === null ? "" : ` for “${redrawing}”`}.${move}`, key: "", end: redrawing === null ? " Tap Box to stop." : "" };
     if (tool === "rectangle") return { how: `Draw a box on the ${medium}`, key: ", or press Enter on it", end: redrawing === null ? ". Esc to stop." : ` for “${redrawing}”.` };
-    return { how: `${outlineByDragging() ? "Drag corner to corner, back to the first" : "Press each corner. To finish, press the first one or Enter"}.`, key: "", end: redrawing === null ? "" : ` For “${redrawing}”.` };
+    const end = `.${touch ? move : ""}${redrawing === null ? "" : ` For “${redrawing}”.`}`;
+    return outlineByHand() ? { how: "Tap each corner, then the first", key: ", or draw round it", end } : { how: "Press each corner. To finish, press the first one or Enter", key: "", end };
   });
   // How far in the picture is. Whoever does not see it is told once, when the picture has come to rest, and not at each
   // step (so does ScaleCue in the reader). How a picture opens is no news. The number describes both buttons.
@@ -74,7 +79,7 @@
     {#if redrawing === null}
       <button type="button" class="tool whole" onclick={onwhole} title={`A note on all of the ${medium}, without a mark`}><span class="sign" aria-hidden="true"><Icon of={icon.scan} /></span> Whole {medium}</button>
     {/if}
-    {#if need}<span class="say" class:named={redrawing !== null} aria-hidden="true">{need.how}<span class="keys">{need.key}</span>{need.end}</span>{/if}
+    {#if need}<span class="say" class:named={redrawing !== null} class:touch aria-hidden="true">{need.how}<span class="keys">{need.key}</span>{need.end}</span>{/if}
   </div>
   <!-- The tool stays in the hand from note to note, so all that is needed between two notes stays too. -->
   <div class="line rest">
@@ -119,7 +124,6 @@
   /* The words of a note can be many, and stand last. A screen reader gets them all. */
   .named { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  @media (pointer: coarse) { .keys { display: none; } }
   .cancel { border-color: var(--border-canvas-emphasis); }
   kbd { margin-left: var(--space-1); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-canvas-secondary); }
   .step { min-width: 32px; padding: 0; font-size: 1.15rem; line-height: 1; }
@@ -129,6 +133,7 @@
   @container mark-tools (max-width: 48rem) { .taken .whole { display: none; } }
   @container mark-tools (max-width: 40rem) { .make > button { padding-inline: 6px; } }
   @container mark-tools (max-width: 35rem) {
+    .touch .keys { display: none; }
     .lines { flex-direction: column; }
     .rest { margin-left: 0; }
     .say { min-width: 0; }

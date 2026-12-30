@@ -6,7 +6,7 @@ import { createDrawingGestures, type DrawingGestures } from "./drawing-gestures.
 
 let hands: DrawingGestures, svg: SVGSVGElement, panel: HTMLButtonElement, field: HTMLTextAreaElement;
 let engine: string[], nav: boolean, shift: number, pan: ReturnType<typeof vi.fn>;
-const on = { cancelDrawing: vi.fn(), press: vi.fn(() => false), box: vi.fn(), place: vi.fn() };
+const on = { cancelDrawing: vi.fn(), press: vi.fn(() => false), box: vi.fn(), outline: vi.fn(), place: vi.fn() };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -20,7 +20,7 @@ beforeEach(() => {
   shift = 0;
   for (const type of ["pointerdown", "pointermove", "pointerup"]) svg.addEventListener(type, () => engine.push(type.slice(7)));
   const viewport = {
-    viewerElementToImageCoordinates: (p: { x: number; y: number }) => ({ x: p.x * 2 + shift, y: p.y * 2 }),
+    imageToViewerElementCoordinates: (p: { x: number; y: number }) => ({ x: (p.x - shift) / 2, y: p.y / 2 }), viewerElementToImageCoordinates: (p: { x: number; y: number }) => ({ x: p.x * 2 + shift, y: p.y * 2 }),
     pointFromPixel: (p: DOMPoint) => Object.assign(p, { minus: (q: DOMPoint) => ({ x: p.x - q.x, y: p.y - q.y }) }), panBy: (pan = vi.fn()), zoomBy: vi.fn(), applyConstraints: vi.fn(),
   };
   hands = createDrawingGestures({ element: document.querySelector("#viewer"), canvas: document.querySelector("#canvas"), viewport, setMouseNavEnabled: (is: boolean) => { nav = is; } } as unknown as OpenSeadragon.Viewer, on);
@@ -114,6 +114,71 @@ describe("fingers and a pen", () => {
   it.each([1, 2])("a hand that came down first, with %i touches, gives way to the pen", (touches) => {
     down(300, 300, finger(2)); if (touches === 2) down(320, 330, finger(3)); down(10, 10, pen); move(400, 300, finger(2)); up(60, 50, pen); up(400, 300, finger(2));
     expect(on.box.mock.calls).toEqual([[{ x: 20, y: 20 }, { x: 120, y: 100 }]]);
+  });
+});
+
+describe("an outline by hand", () => {
+  const finger = (pointerId = 2): PointerEventInit => ({ pointerType: "touch", pointerId });
+  const at = (...points: [number, number][]) => points.map(([x, y]) => ({ x: x * 2, y: y * 2 }));
+  const tap = (x: number, y: number) => { down(x, y, finger()); up(x, y, finger()); };
+  const drag = (from: [number, number], to: [number, number]) => { down(...from, finger()); move(...to, finger()); up(...to, finger()); };
+  const pinch = () => { down(100, 100, finger(3)); down(140, 100, finger(4)); move(180, 100, finger(4)); up(180, 100, finger(4)); up(100, 100, finger(3)); };
+  beforeEach(() => { Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true }); hands.setTool("polygon"); });
+  afterEach(() => { Object.defineProperty(navigator, "maxTouchPoints", { value: 0, configurable: true }); });
+
+  it("has a corner at each tap, and ends at the first one", () => {
+    tap(10, 10); tap(110, 10); tap(110, 90); tap(15, 14);
+    expect(on.outline.mock.calls).toEqual([[at([10, 10], [110, 10], [110, 90])]]);
+    tap(10, 10); tap(110, 10); tap(110, 90); // the next one begins anew
+    expect(on.outline).toHaveBeenCalledOnce();
+  });
+  it("goes from corner to corner by drags", () => {
+    drag([10, 10], [110, 10]); drag([110, 10], [110, 90]); drag([110, 90], [12, 12]);
+    expect(on.outline.mock.calls).toEqual([[at([10, 10], [110, 10], [110, 90])]]);
+  });
+  it("keeps its corners while two fingers move the picture", () => {
+    drag([10, 10], [110, 10]); pinch(); tap(110, 90); pinch(); tap(10, 10);
+    expect(on.outline.mock.calls).toEqual([[at([10, 10], [110, 10], [110, 90])]]);
+  });
+  it("has no corner from the first of two fingers", () => {
+    pinch(); tap(10, 10); tap(110, 10); tap(110, 90); tap(10, 10);
+    expect(on.outline.mock.calls).toEqual([[at([10, 10], [110, 10], [110, 90])]]);
+  });
+  it("has one corner where a finger taps twice, and is dropped with its tool", () => {
+    tap(10, 10); tap(12, 12); tap(110, 10); tap(110, 11); tap(10, 10);
+    expect(on.outline).not.toHaveBeenCalled(); // two corners are no outline
+    hands.setTool(null); hands.setTool("polygon");
+    tap(110, 90); tap(10, 10);
+    expect(on.outline).not.toHaveBeenCalled();
+  });
+  it("is one line round a part, with few corners", () => {
+    down(150, 100, finger());
+    for (let n = 1; n < 40; n++) move(100 + 50 * Math.cos(n / 40 * 2 * Math.PI), 100 + 50 * Math.sin(n / 40 * 2 * Math.PI), finger());
+    up(150, 92, finger());
+    const [[points]] = on.outline.mock.calls as unknown as [[{ x: number; y: number }[]]];
+    expect(points.length).toBeGreaterThan(5);
+    expect(points.length).toBeLessThan(20);
+    expect(Math.max(...points.map((p) => p.x)) - Math.min(...points.map((p) => p.x))).toBeGreaterThan(190);
+  });
+  it("is finished with Enter from three corners on", () => {
+    const enter = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    tap(10, 10); tap(110, 10); enter();
+    expect(on.outline).not.toHaveBeenCalled();
+    tap(110, 90); enter();
+    expect(on.outline).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a box and two fingers", () => {
+  it("goes on with the next finger when it was begun before them", async () => {
+    const finger = (pointerId: number): PointerEventInit => ({ pointerType: "touch", pointerId });
+    down(10, 10, finger(2)); move(60, 60, finger(2));
+    await new Promise((r) => setTimeout(r, 350)); // longer than the second finger of a pinch is late
+    down(100, 60, finger(3)); move(140, 60, finger(3)); up(140, 60, finger(3)); up(60, 60, finger(2));
+    expect(on.box).not.toHaveBeenCalled();
+    expect(on.cancelDrawing).not.toHaveBeenCalled();
+    down(80, 80, finger(4)); move(200, 120, finger(4)); up(200, 120, finger(4));
+    expect(on.box.mock.calls).toEqual([[{ x: 20, y: 20 }, { x: 400, y: 240 }]]);
   });
 });
 

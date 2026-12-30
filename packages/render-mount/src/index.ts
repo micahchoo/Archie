@@ -23,7 +23,7 @@ export { type NativeFetch } from "./osd-open.js";
 // The read-only mount is NOT here: an app that only shows notes imports `@render/mount/read` (read.ts), which
 // cannot reach the drawing code above.
 
-export { outlineByDragging, outlineIsBegun } from "./drawing-gestures.js";
+export { outlineByHand, outlineIsBegun } from "./drawing-gestures.js";
 
 // Zoom band (worklist 1.1): the ratio→coarse-band thresholds. The mount stamps the band on the
 // container dataset AND a host can call this to weight marks by band through the style channel
