@@ -86,14 +86,14 @@ async function main() {
     // ── (2) exhibit open ────────────────────────────────────────────────────────────────────────
     t = Date.now();
     await page.evaluate(`location.hash = '#/${SLUG}/items'`);
-    await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 120_000, polling: 100 });
+    await page.waitForFunction(`${q(".object")} > 0`, { timeout: 120_000, polling: 100 });
     timings.exhibitOpenMs = Date.now() - t;
-    const objects = await page.evaluate(q("button.object"));
+    const objects = await page.evaluate(q(".object"));
     record(objects > 0, "an exhibit's object grid renders", `${objects} object(s) in ${timings.exhibitOpenMs} ms`);
 
     // ── (3) object open → deep-zoom canvas ──────────────────────────────────────────────────────
     t = Date.now();
-    await page.evaluate(`${sr}.querySelector('button.object').click()`);
+    await page.evaluate(`${sr}.querySelector('.object').click()`);
     let canvas = false;
     try {
       await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 120_000, polling: 100 });
@@ -195,8 +195,8 @@ async function main() {
     // growth across rounds is retention rather than new data.
     const backToGrid = async () => {
       await page.evaluate(`location.hash = '#/${SLUG}/items'`);
-      await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 30_000, polling: 100 }).catch(() => {});
-      return await page.evaluate(q("button.object"));
+      await page.waitForFunction(`${q(".object")} > 0`, { timeout: 30_000, polling: 100 }).catch(() => {});
+      return await page.evaluate(q(".object"));
     };
     let walkOpens = 0, walkMisses = 0;
     for (let round = 0; round < ROUNDS; round++) {
@@ -215,7 +215,7 @@ async function main() {
         // scales with the number of DISTINCT objects a reader has passed through, so each round walks
         // a fresh window and the series is read as a slope against cumulative distinct opens.
         const idx = (round * WALK_OBJECTS + i) % gridN;
-        await page.evaluate(`${sr}.querySelectorAll('button.object')[${idx}]?.click()`);
+        await page.evaluate(`${sr}.querySelectorAll('.object')[${idx}]?.click()`);
         try {
           await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 30_000, polling: 100 });
           walkOpens++;

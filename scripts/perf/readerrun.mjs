@@ -66,13 +66,13 @@ const browser = await launchBrowser({ headless: !process.env.HEADED });
 const results = {};
 
 // Hydration means different markup per route: the gallery index paints exhibit cards (`a.card`),
-// an exhibit route paints object cards (`button.object`). One shared selector cannot express both,
+// an exhibit route paints object cards (`.object`). One shared selector cannot express both,
 // and a generic "some clickables exist" heuristic is worse than useless here — the SSR shell already
 // ships nav links, so it went green at 100 ms whether or not the island had run.
 const ROUTES = [
   { path: "/", ready: "a.card" },
-  { path: "/sampler", ready: "button.object" },
-  { path: "/language-atlas", ready: "button.object" },
+  { path: "/sampler", ready: ".object" },
+  { path: "/language-atlas", ready: ".object" },
 ];
 
 for (const { path: route, ready } of ROUTES) {
@@ -130,7 +130,7 @@ for (const { path: route, ready } of ROUTES) {
   const beforeKB = jsBytes / 1024;
   // An IMAGE object — the video/audio cards mount wavesurfer/<video>, not OpenSeadragon. Those
   // cards say their kind, so filter them out rather than trusting card order.
-  const card = page.locator("button.object").filter({ hasNot: page.locator(".badge") }).first();
+  const card = page.locator(".object").filter({ hasNot: page.locator(".badge") }).first();
   const t = Date.now();
   let canvasMs = null;
   try {
