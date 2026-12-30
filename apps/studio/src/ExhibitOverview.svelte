@@ -506,7 +506,7 @@
   </label>
   <!-- Beside the sort, because a sort looks like an order that is kept. Disabled with the reason, not hidden. -->
   {#if sortMode !== "reading"}
-    <button type="button" class="keep" disabled={!commitSortAvailable} title={commitSortReason || "Makes this the reading order, which visitors get"} onclick={keepThisOrder}>Keep this order</button>
+    <button type="button" class="keep" disabled={!commitSortAvailable} title={commitSortReason || "Makes this the reading order, which visitors get"} data-one-press onclick={keepThisOrder}>Keep this order</button>
   {/if}
   <ViewSelect label="View items as" onview={fromStart} />
   <ShowSelect bind:value={lack} counts={lacking} onchange={fromStart} />

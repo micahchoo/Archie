@@ -663,7 +663,7 @@
       </select>
     </label>
     {#if SORTED_BY[sort]}
-      <button type="button" class="keep" disabled={!!orderOff} title={orderOff || "Makes this the library order, which visitors get"} onclick={keepThisOrder}>Keep this order</button>
+      <button type="button" class="keep" disabled={!!orderOff} title={orderOff || "Makes this the library order, which visitors get"} data-one-press onclick={keepThisOrder}>Keep this order</button>
     {/if}
     <ViewSelect label="View exhibits as" onview={showFromStart} />
   {/if}
@@ -871,7 +871,7 @@
     {#each hasQuery ? shownExhibits : ownExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
   </ul>
   {#if reorderable}<p class="aside order-hint">Visitors get your exhibits in this order. Drag one to move it, or select it and give its position.</p>
-  {:else if canArrange && !hasQuery && !readOnly}<p class="aside order-hint">Visitors get your exhibits in the library order. <button type="button" class="text-link" onclick={() => { showLibraryOrder(); sortSelect?.focus(); showFromStart(); }}>Show the library order</button></p>{/if}
+  {:else if canArrange && !hasQuery && !readOnly}<p class="aside order-hint">Visitors get your exhibits in the library order. <button type="button" class="text-link" data-one-press onclick={() => { showLibraryOrder(); sortSelect?.focus(); showFromStart(); }}>Show the library order</button></p>{/if}
 {:else if ownExhibits.length > 0 && !hasQuery}
   <GalleryWall images={wallImages} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={onlibrarydetails && chooseItem} />
 {/if}

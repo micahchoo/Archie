@@ -28,7 +28,7 @@
 </script>
 
 {#if onshoworder}
-  <button type="button" onclick={show} title="Shows the order that visitors get, and then you give the position">Move to position…</button>
+  <button type="button" data-one-press onclick={show} title="Shows the order that visitors get, and then you give the position">Move to position…</button>
 {:else}
   <form onsubmit={move}>
     <label><span class="to">Move to position</span><span class="to-short" aria-hidden="true">Position</span> <input type="number" min="1" max={count} bind:value={place} bind:this={input} disabled={!!off} title={off || undefined} /> <span class="to">of {count}</span></label>
