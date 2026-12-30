@@ -1,4 +1,5 @@
-// Turn a picture by a quarter, with everything that has a place on it: the notes, and the parts that sections show.
+// Turn a picture by a quarter, or give an item another file, with everything that has a place on it: the notes, and the
+// parts that sections show. Below, "turn" is about both: the record, the way back and the next start are the same.
 //
 // Three stores change: library.json, the notes of the exhibit, and its section history. A page can go between any two of
 // their writes, and a turned picture under notes that are not turned is worse than either state. So the new files are
@@ -19,8 +20,8 @@
 // Prior art: Tropy keeps an angle (src/commands/photo/rotate.js). Archie cannot: IIIF gives the places of notes in pixels
 // of the picture, and other viewers do not read an angle. ADR-0031 has the way to tell the next start.
 import {
-  ASSET_PREFIX, MAX_MASTER_DIM, THUMB_PREFIX, canvasIdFor, mimeFromName, orientationTransform, turnFragment, turnTarget, wholeFile,
-  type AnnotationRecord, type ClientId, type FsDirectory, type LogicalId, type Quarter, type Section, type SectionLog, type W3CTarget,
+  ASSET_PREFIX, MAX_MASTER_DIM, THUMB_PREFIX, canvasIdFor, hasSameShape, mimeFromName, onOtherPicture, orientationTransform, parseMediaFragment, turnFragment, turnTarget, wholeFile,
+  type AnnotationRecord, type ClientId, type FsDirectory, type LogicalId, type PictureSize, type Quarter, type ScaleOutcome, type Section, type SectionLog, type W3CTarget,
 } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
 import { isAsset, readThumbUrl } from "./asset-store.js";
@@ -50,6 +51,17 @@ export type { Quarter };
 export const canTurn = (item: Pick<ObjectMeta, "source" | "mediaType" | "tileSource">): boolean =>
   isAsset(item.source) && (item.mediaType ?? "image") === "image" && !item.tileSource && !/\.(gif|svg)$/i.test(item.source); // these can move, or have no pixels
 
+/** Can another file take the place of this one? Archie does not have the file of a link or a map. */
+export const canReplace = (item: Pick<ObjectMeta, "source" | "tileSource">): boolean => isAsset(item.source) && !item.tileSource;
+
+/** What the person has to know before another file takes the place of this one. */
+export interface ReplaceQuestion {
+  /** The marks of notes and sections on the picture, when the new one has another shape. Else 0. */
+  marks: number;
+  /** Those that begin after the end of the new recording. */
+  late: number;
+}
+
 export interface TurnDeps {
   baseUrl: string;
   author: () => ClientId;
@@ -72,7 +84,10 @@ export interface TurnHereDeps extends TurnDeps {
 const isOn = ({ target }: Pick<AnnotationRecord, "target">, canvas: string): boolean => (typeof target === "string" ? target : target.source) === canvas;
 
 /** What of an item changes with its picture. */
-type Picture = Pick<ObjectMeta, "source" | "width" | "height" | "thumbnail" | "format" | "provenance" | "turned">;
+export type Picture = Pick<ObjectMeta, "source" | "width" | "height" | "thumbnail" | "format" | "provenance" | "turned"> & {
+  /** What only another file changes. Not there for a turn. */
+  file?: Pick<ObjectMeta, "fileName" | "duration" | "replaced">;
+};
 const pictureOf = ({ source, width, height, thumbnail, format, provenance, turned }: ObjectMeta): Picture => ({
   source, ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}), ...(thumbnail !== undefined ? { thumbnail } : {}),
   ...(format !== undefined ? { format } : {}), ...(provenance !== undefined ? { provenance: plain(provenance) } : {}), ...(turned !== undefined ? { turned } : {}),
@@ -80,8 +95,13 @@ const pictureOf = ({ source, width, height, thumbnail, format, provenance, turne
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T; // the library is reactive, and this outlives it
 function withPicture(object: ObjectMeta, picture: Picture): ObjectMeta {
   const { source: _s, width: _w, height: _h, thumbnail: _t, format: _f, provenance: _p, turned: _q, ...rest } = object;
-  return { ...rest, ...picture };
+  const { file, ...shown } = picture;
+  if (!file) return { ...rest, ...shown };
+  const { fileName: _n, duration: _d, replaced: _r, ...same } = rest;
+  return { ...same, ...shown, ...file };
 }
+const fileOf = ({ fileName, duration, replaced }: ObjectMeta): NonNullable<Picture["file"]> =>
+  ({ ...(fileName !== undefined ? { fileName } : {}), ...(duration !== undefined ? { duration } : {}), ...(replaced !== undefined ? { replaced } : {}) });
 
 /** The place of each version of a note, and the part that each version of a section shows. By `rev`, so that to do it
  *  again changes nothing. */
@@ -118,12 +138,38 @@ const startIn = ({ starts }: Turning) => (log: SectionLog): SectionLog | null =>
 const turnedSections = (all: readonly Section[] | undefined, id: string, sections: Turning["sections"]): Section[] =>
   (all ?? []).map((s) => (s.objectId === id && s.start !== undefined && s.start === sections[s.id]?.[0] ? { ...s, start: sections[s.id]![1] } : s));
 
+/** How a place on the picture of before comes to the one of after. `of`: the `rev` of its note or section, or the id of a
+ *  section in library.json. */
+interface Change {
+  did: "turned" | "replaced";
+  target(target: W3CTarget, of: string): ScaleOutcome<W3CTarget>;
+  part(start: string, of: string): ScaleOutcome<string>;
+}
+/** Each place before and after a change, by the same keys. */
+type Kept = Map<string, { was: unknown; is: unknown }>;
+const turning = (width: number, height: number, quarter: Quarter): Change => ({
+  did: "turned", target: (t) => turnTarget(t, width, height, quarter), part: (s) => turnFragment(s, width, height, quarter),
+});
+const resizing = (from: PictureSize, to: PictureSize): Change => ({
+  did: "replaced", target: (t) => onOtherPicture.target(t, from, to), part: (s) => onOtherPicture.fragment(s, from, to),
+});
+/** `change`, but what nobody moved since `kept` gets the very place that it had. A size is no whole number of times
+ *  another one, so a place that goes there and back would come back beside itself. */
+function exactly(change: Change, kept: Kept): Change {
+  const before = <T>(now: T, of: string, make: () => ScaleOutcome<T>): ScaleOutcome<T> => {
+    const known = kept.get(of);
+    return known && JSON.stringify(known.is) === JSON.stringify(now) ? { value: known.was as T } : make();
+  };
+  return { did: change.did, target: (t, of) => before(t, of, () => change.target(t, of)), part: (s, of) => before(s, of, () => change.part(s, of)) };
+}
+
 const NOT_READ = "Archie couldn't read this picture, so it was not turned.";
-const NOT_STORED = "The picture was not turned, because it couldn't be stored. Free some space on this device, then try again.";
+const notStored = (did: Change["did"]) => `The ${did === "turned" ? "picture" : "file"} was not ${did}, because it couldn't be stored. Free some space on this device, then try again.`;
 const NOT_UNDONE = "The picture was not turned back, because it couldn't be stored. Free some space on this device, then turn it with the buttons.";
+const NOT_CHANGED_BACK = "The other file could not come back, because this device has no room for it. The file that you see stays.";
 const UNFINISHED = "An earlier turn in this exhibit is not finished. Reload the page, then try again.";
-const MOVING = "An earlier move in this library is not finished, so the picture was not turned. Reload the page, then try again.";
-const UNREAD = "Some notes or sections of this exhibit can't be read, so the picture was not turned: they would stay in the wrong place.";
+const moving = (did: Change["did"]) => `An earlier move in this library is not finished, so the picture was not ${did}. Reload the page, then try again.`;
+const unread = (did: Change["did"]) => `Some notes or sections of this exhibit can't be read, so the picture was not ${did}: they would stay in the wrong place.`;
 const WAITS = "Your last changes are not stored yet. Choose “Try again” at the top of the page first.";
 
 export type PictureTurns = ReturnType<typeof createPictureTurns>;
@@ -171,41 +217,44 @@ export function createPictureTurns(deps: TurnHereDeps) {
   }
 
   /** What has to change with the picture, or why it cannot. */
-  function plan(slug: string, id: string, width: number, height: number, quarter: Quarter): Pick<Turning, "places" | "starts" | "sections" | "was"> | string {
-    const canvas = canvasIdFor(deps.baseUrl, slug, id), places: Turning["places"] = {}, starts: Turning["starts"] = {}, sections: Turning["sections"] = {}, was: Places = { places: {}, starts: {} };
-    const { session } = deps.session, no = (what: string) => `The picture was not turned: Archie can't turn ${what}. To turn the picture, add it again as a new item. The notes stay with this one.`;
-    if (session.loadCorruption.length > 0) return UNREAD;
+  function plan(slug: string, id: string, change: Change): { all: Pick<Turning, "places" | "starts" | "sections" | "was">; kept: Kept } | string {
+    const canvas = canvasIdFor(deps.baseUrl, slug, id), places: Turning["places"] = {}, starts: Turning["starts"] = {}, sections: Turning["sections"] = {}, was: Places = { places: {}, starts: {} }, kept: Kept = new Map();
+    const { session } = deps.session, no = (what: string) => (change.did === "turned" ? `The picture was not turned: Archie can't turn ${what}. To turn the picture, add it again as a new item. The notes stay with this one.`
+      : `The picture was not replaced: Archie can't read ${what}, and it would stand in the wrong place. Add the new file as a new item. The notes stay with this one.`);
+    if (session.loadCorruption.length > 0) return unread(change.did);
     const ofId = new Map<LogicalId, string>(session.notes().map((r) => [r.logicalId, wordsOf(r)]));
     for (const r of session.entries) {
       if (!isOn(r, canvas)) continue;
-      const { value, unscalable } = turnTarget(r.target, width, height, quarter);
+      const { value, unscalable } = change.target(r.target, r.rev);
       if (unscalable !== undefined) {
         const isNow = session.conflictHeads(r.logicalId).includes(r), said = `“${ofId.get(r.logicalId) ?? wordsOf(r)}”`;
         return no(ofId.has(r.logicalId) ? `the shape ${isNow ? "of" : "in an earlier version of"} the note ${said}` : `the shape of the deleted note ${said}`);
       }
+      kept.set(r.rev, { was: r.target, is: value });
       if (value !== r.target) { places[r.rev] = value; was.places[r.rev] = r.target; }
     }
     const all = exhibitOf(slug)?.sections ?? [], log = deps.structure.openLog(slug);
-    if (!log && structureRevlogEnabled() && all.length > 0) return UNREAD;
+    if (!log && structureRevlogEnabled() && all.length > 0) return unread(change.did);
     for (const s of [...all, ...log ?? []]) {
       if (s.objectId !== id || s.start === undefined) continue;
-      const { value, unscalable } = turnFragment(s.start, width, height, quarter);
+      const of = "rev" in s ? s.rev : s.id, { value, unscalable } = change.part(s.start, of);
       if (unscalable !== undefined) return no(`the part that ${"rev" in s && !all.some((now) => now.start === s.start) ? "an earlier version of " : ""}the section “${s.title}” shows`);
+      kept.set(of, { was: s.start, is: value });
       if (value === s.start) continue;
       if ("rev" in s) { starts[s.rev] = value; was.starts[s.rev] = s.start; } else sections[s.id] = [s.start, value];
     }
-    return { places, starts, sections, was };
+    return { all: { places, starts, sections, was }, kept };
   }
 
   /** The place of a note, and the part of a section, on the picture after a turn. */
-  function turnOf(slug: string, id: string, { width, height }: { width: number; height: number }, quarter: Quarter): Turn {
+  function turnOf(slug: string, id: string, change: Change): Turn {
     const canvas = canvasIdFor(deps.baseUrl, slug, id);
     return {
       note: (n) => {
-        const target = isOn(n, canvas) ? turnTarget(n.target, width, height, quarter).value : n.target;
+        const target = isOn(n, canvas) ? change.target(n.target, n.rev).value : n.target;
         return target === n.target ? n : { ...n, target };
       },
-      section: (s) => (s.objectId === id && s.start !== undefined ? { ...s, start: turnFragment(s.start, width, height, quarter).value } : s),
+      section: (s) => (s.objectId === id && s.start !== undefined ? { ...s, start: change.part(s.start, "rev" in s ? String(s.rev) : "id" in s ? String(s.id) : "").value } : s),
     };
   }
   /** Store the notes and the history of the sections. False: this device did not take them. */
@@ -242,14 +291,15 @@ export function createPictureTurns(deps: TurnHereDeps) {
     return did;
   }
 
-  /** Give the item its other picture, whose file is stored, and turn all that is on it. Null, or why it did not. */
-  async function put(slug: string, id: string, to: Picture, quarter: Quarter, size: { width: number; height: number }): Promise<string | null> {
+  /** Give the item its other picture, whose file is stored, and bring all that is on it there. `undone` is the change back.
+   *  Why it did not, or where all was before. */
+  async function put(slug: string, id: string, to: Picture, change: Change, undone: Change): Promise<string | Kept> {
     if (!(await settle())) return WAITS;
     const library = openLibraryId(), all = await toldHere();
     if (all.some((t) => !t.done && t.slug === slug)) return UNFINISHED;
     const was = itemOf(slug, id)?.source;
-    const turn = turnOf(slug, id, size, quarter), undo = turnOf(slug, id, { width: size.height, height: size.width }, quarter === 1 ? -1 : 1);
-    type Did = { it: Turning; listed: Promise<boolean> };
+    const NOT_STORED = notStored(change.did);
+    type Did = { it: Turning; kept: Kept; undo: Turn; listed: Promise<boolean> };
     // No save runs meanwhile, so what is stored is what the record says until all of it is on the screen.
     const show = () => holdSaves([`ann:${slug}`, `structure:${slug}`], async (): Promise<Did | string> => {
       const stop = async (why: string) => {
@@ -258,13 +308,13 @@ export function createPictureTurns(deps: TurnHereDeps) {
         return why;
       };
       // The end of a move writes the item as it was before the turn.
-      if (await residentProjectDir(false).then((project) => project && readMoving(project)) !== null) return MOVING;
+      if (await residentProjectDir(false).then((project) => project && readMoving(project)) !== null) return moving(change.did);
       let it: Turning | null = null;
       for (let tries = 0; tries < 5; tries++) {
         const exhibit = exhibitOf(slug), object = itemOf(slug, id);
-        const planned = exhibit && object && object.source === was && deps.session.openSlug === slug && openLibraryId() === library ? plan(slug, id, size.width, size.height, quarter) : NOT_READ;
+        const planned = exhibit && object && object.source === was && deps.session.openSlug === slug && openLibraryId() === library ? plan(slug, id, change) : NOT_READ;
         if (typeof planned === "string") return it ? stop(planned) : planned;
-        const now: Turning = { slug, id, from: pictureOf(object!), to, ...planned };
+        const now: Turning = { slug, id, from: { ...pictureOf(object!), ...(to.file ? { file: fileOf(object!) } : {}) }, to, ...planned.all };
         if (!it || JSON.stringify(now) !== JSON.stringify(it)) { // at first, and after an edit while the record was written
           it = now;
           if (!(await tell(library, [...all, it]))) return stop(NOT_STORED);
@@ -272,13 +322,13 @@ export function createPictureTurns(deps: TurnHereDeps) {
         }
         all.push(open = it);
         // From here nothing waits until all of it is on the screen, so no edit comes in between.
-        rememberTurn(turn);
+        rememberTurn(turnOf(slug, id, change));
         deps.wire.relocate(placeIn(it));
         deps.structure.change(slug, startIn(it));
         if (Object.keys(it.sections).length > 0) deps.lib.patchExhibit(slug, { sections: turnedSections(exhibit!.sections, id, it.sections) });
         const listed = deps.lib.setObjects(slug, exhibitOf(slug)!.objects.map((o) => (o.id === id ? withPicture(o, to) : o)));
         deps.fileGone(replaced(slug, id, it.from));
-        return { it, listed }; // not awaited here: that save waits for this
+        return { it, kept: planned.kept, undo: turnOf(slug, id, exactly(undone, planned.kept)), listed }; // not awaited here: that save waits for this
       }
       return stop(WAITS);
     });
@@ -286,20 +336,49 @@ export function createPictureTurns(deps: TurnHereDeps) {
     const did = await holdSaves(["library-meta"], async () => {
       const shown = await show();
       if (typeof shown === "string" || await storePlaces(slug) || !mayPersist()) return shown;
-      return { ...shown, ...await takeBack(shown.it, undo), isBack: true };
+      return { ...shown, ...await takeBack(shown.it, shown.undo), isBack: true };
     });
     if (typeof did === "string") return did;
     let isBack = "isBack" in did;
     if (!(await did.listed) && !isBack && mayPersist()) {
       isBack = true;
-      await (await holdSaves(["library-meta"], () => takeBack(did.it, undo))).listed;
+      await (await holdSaves(["library-meta"], () => takeBack(did.it, did.undo))).listed;
     }
     await settle(); // what is not stored is told by the save status, and the next start finishes it
     if (isBack) return NOT_STORED;
     const name = to.source.slice(ASSET_PREFIX.length);
-    const plate = await readThumbUrl(slug, name).catch(() => null) ?? await readAssetBlob(slug, name).then(async (b) => b && URL.createObjectURL(await wholeFile(b))).catch(() => null);
-    if (plate) deps.setPlate(id, plate);
-    return null;
+    const isPicture = (itemOf(slug, id)?.mediaType ?? "image") === "image";
+    const plate = await readThumbUrl(slug, name).catch(() => null) ?? (isPicture ? await readAssetBlob(slug, name).then(async (b) => b && URL.createObjectURL(await wholeFile(b))).catch(() => null) : "");
+    if (plate !== null) deps.setPlate(id, plate); // a film without a poster does not keep that of the other one
+    return did.kept;
+  }
+
+  /** Stores one file of an exhibit. False: this device did not take it. */
+  const storeIn = (slug: string, library: string | null) => (write: () => Promise<void>) => enqueueSave(`assets:${slug}`, "Media", () => holdSaves(["pending-notes"], async () => {
+    if (openLibraryId() !== library) throw new Error("another library is open");
+    await write();
+  }), { told: true });
+
+  /** How many places on the item the person sees, of notes and of sections: those on a part of the picture, and those that
+   *  begin after `end` seconds. */
+  function marksOn(slug: string, id: string, end = Infinity): { onPicture: number; late: number } {
+    const canvas = canvasIdFor(deps.baseUrl, slug, id), has = (values: readonly string[]) => ({
+      onPicture: values.some((v) => /xywh=|</.test(v)), late: values.some((v) => (parseMediaFragment(v).time?.start ?? 0) >= end),
+    });
+    const all = [
+      ...deps.session.session.notes().flatMap(({ target }) => (typeof target !== "string" && target.source === canvas && target.selector ? [has([target.selector].flat().map((s) => s.value))] : [])),
+      ...(exhibitOf(slug)?.sections ?? []).flatMap((s) => (s.objectId === id && s.start !== undefined ? [has([s.start])] : [])),
+    ];
+    return { onPicture: all.filter((m) => m.onPicture).length, late: all.filter((m) => m.late).length };
+  }
+
+  /** The size of the picture that the notes are on. An old library can lack it. */
+  async function sizeOf(slug: string, { width, height, source }: ObjectMeta): Promise<PictureSize> {
+    if (width && height) return { width, height };
+    try {
+      const file = await readAssetBlob(slug, source.slice(ASSET_PREFIX.length)), picture = file && await createImageBitmap(file);
+      return picture ? { width: picture.width, height: picture.height } : {};
+    } catch { return {}; } // its file is gone, or it is a sound
   }
 
   /** Draw the turned picture and store it. */
@@ -331,14 +410,11 @@ export function createPictureTurns(deps: TurnHereDeps) {
     const ending = back ? provenance!.originalName.split(".").pop()! : { "image/jpeg": "jpg", "image/png": "png" }[blob.type || mime] ?? "webp";
     const name = `${id}-${crypto.randomUUID().slice(0, 8)}.${rest}.${ending}`;
     const originalName = ours ? was : provenance!.originalName;
-    const store = (write: () => Promise<void>) => enqueueSave(`assets:${slug}`, "Media", () => holdSaves(["pending-notes"], async () => {
-      if (openLibraryId() !== library) throw new Error("another library is open");
-      await write();
-    }), { told: true });
+    const store = storeIn(slug, library);
     // Until the record of the turn names them, only this does. On a failure the next start looks which of them came.
     const isListed = await willStore(slug, id, { source: `${ASSET_PREFIX}${name}`, ...(thumb ? { thumbnail: `${THUMB_PREFIX}${name}` } : {}), ...(ours ? { provenance: { originalName } } : {}) });
-    if (ours && !(await store(() => saveOriginalFile(slug, originalName, source)))) return NOT_STORED;
-    if (!(await store(() => saveAssetFile(slug, name, picture)))) return NOT_STORED;
+    if (ours && !(await store(() => saveOriginalFile(slug, originalName, source)))) return notStored("turned");
+    if (!(await store(() => saveAssetFile(slug, name, picture)))) return notStored("turned");
     const small = !!thumb && await store(() => saveThumbFile(slug, name, thumb)); // the grid shows the picture itself without it
     const degrees = ((ours ? 90 * quarter : provenance!.transform.rotate + 90 * quarter) + 360) % 360 as 0 | 90 | 180 | 270;
     const turned = (((object.turned ?? 0) + quarter + 4) % 4) as 0 | 1 | 2 | 3;
@@ -363,14 +439,14 @@ export function createPictureTurns(deps: TurnHereDeps) {
       if (!slug || !object || !canTurn(object)) return NOT_READ;
       const from = pictureOf(object), library = openLibraryId();
       // Asked before the work, so that nothing is written in vain. It is asked again after it.
-      const early = plan(slug, id, object.width ?? 1, object.height ?? 1, quarter);
+      const early = plan(slug, id, turning(object.width ?? 1, object.height ?? 1, quarter));
       if (typeof early === "string") return early;
       const made = await make(slug, object, quarter);
       if (typeof made === "string") return made;
-      const { to, isListed, ...size } = made;
+      const { to, isListed, width, height } = made, there = turning(width, height, quarter), again = turning(to.width!, to.height!, quarter === 1 ? -1 : 1);
       const isHere = () => deps.session.openSlug === slug && openLibraryId() === library && itemOf(slug, id)?.source === from.source;
-      const why = isHere() ? await put(slug, id, to, quarter, size) : "The picture was not turned, because you left this item.";
-      if (why !== null) {
+      const why = isHere() ? await put(slug, id, to, there, again) : "The picture was not turned, because you left this item.";
+      if (typeof why === "string") {
         if (openLibraryId() === library) await removeUnnamed(slug, id, [to], deps.lib.meta, "");
         isListed();
         return why;
@@ -382,12 +458,60 @@ export function createPictureTurns(deps: TurnHereDeps) {
         message: () => (!isOver && deps.session.openSlug === slug && itemOf(slug, id)?.source === to.source ? `Turned “${label}” to the ${quarter === 1 ? "right" : "left"}.` : null),
         undo: () => inTurn(async () => {
           if (isOver || itemOf(slug, id)?.source !== to.source) return false;
-          const no = await put(slug, id, from, quarter === 1 ? -1 : 1, { width: to.width!, height: to.height! })
+          const did = await put(slug, id, from, again, there)
             .catch((e: unknown) => { console.error("[turn] it could not be taken back", e); return "That did not work. Reload the page, then try again."; });
-          isOver = no === NOT_STORED; // that took away the picture of before, to make room
+          const no = typeof did === "string" ? did : null;
+          isOver = no === notStored("turned"); // that took away the picture of before, to make room
           if (no !== null) deps.tell(isOver ? NOT_UNDONE : no);
           return no === null;
         }),
+      });
+      return null;
+    }),
+    /** Give an item of the open exhibit another file. `ask` is for what the person has to know first. Null when it is done,
+     *  or when the answer was no; or why it was not done. Then nothing changed. */
+    replace: (id: string, chosen: File, ask: (about: ReplaceQuestion) => Promise<boolean>): Promise<string | null> => inTurn(async () => {
+      const slug = deps.session.openSlug, object = slug ? itemOf(slug, id) : undefined, library = openLibraryId();
+      if (!slug || !object || !canReplace(object)) return "This file can't be replaced.";
+      const isHere = () => deps.session.openSlug === slug && openLibraryId() === library && itemOf(slug, id)?.source === object.source;
+      const LEFT = "The file was not replaced, because you left this item.";
+      const { readNewFile } = await import("./replace-file.js"), file = await readNewFile(object, chosen);
+      if (typeof file === "string") return file;
+      const was = await sizeOf(slug, object), there = resizing(was, file), again = resizing(file, was);
+      if (!isHere()) return LEFT;
+      const early = plan(slug, id, there);
+      if (typeof early === "string") return early;
+      const { onPicture, late } = marksOn(slug, id, file.duration), marks = hasSameShape(was, file) ? 0 : onPicture;
+      if ((marks > 0 || late > 0) && !(await ask({ marks, late }))) return null;
+      if (!isHere()) return LEFT;
+
+      const isListed = await willStore(slug, id, file.files);
+      const to = await file.keep(slug, storeIn(slug, library));
+      let did = !to ? notStored("replaced") : isHere() ? await put(slug, id, to, there, again) : LEFT;
+      if (typeof did === "string" || !to) {
+        if (openLibraryId() === library) await removeUnnamed(slug, id, [file.files], deps.lib.meta, "");
+        isListed();
+        return did as string;
+      }
+      isListed();
+      const from: Picture = { ...pictureOf(object), file: fileOf(object) }, label = object.label || "Untitled", what = (object.mediaType ?? "image") === "image" ? "picture" : "file";
+      let isOver = false, comes = false; // a Redo runs
+      const change = async (picture: Picture, way: Change, back: Change): Promise<boolean> => {
+        const next = await put(slug, id, picture, exactly(way, did as Kept), back)
+          .catch((e: unknown) => { console.error("[replace] the files could not be changed", e); return "That did not work. Reload the page, then try again."; });
+        if (typeof next !== "string") { did = next; return true; }
+        isOver = next === notStored("replaced"); // that took the other file away, to make room
+        deps.tell(isOver ? NOT_CHANGED_BACK : next);
+        return false;
+      };
+      deps.offerUndo({
+        message: () => (!isOver && deps.session.openSlug === slug && (comes || itemOf(slug, id)?.source === to.source)
+          ? `Replaced the ${what} of “${label}”.` : null),
+        undo: () => inTurn(async () => !isOver && itemOf(slug, id)?.source === to.source && change(from, again, there)),
+        redo: () => {
+          comes = true;
+          void inTurn(async () => { if (!isOver && itemOf(slug, id)?.source === from.source) await change(to, there, again); }).finally(() => { comes = false; });
+        },
       });
       return null;
     }),

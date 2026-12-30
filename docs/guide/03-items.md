@@ -71,6 +71,13 @@ with commas between them.
 Open the item. Under “About this image”, select **Turn left** or **Turn right**. The notes turn with the picture. This
 is for pictures in your library, and not for those that are a link.
 
+## Put a better scan in the place of a bad one
+
+Open the item. Under “About this image”, select **Replace the picture…** and choose the new file. The title, the date, the
+credit, the notes and the sections stay. If the new picture has another shape, Archie asks first, because the marks of your
+notes may need a correction. **Undo** brings the old picture back. For a recording or a film, the button is
+**Replace the file…**. A picture that is a link cannot be replaced: add your own file as a new item.
+
 ## Move items to another exhibit
 
 1. Select **Select**, and choose the items.

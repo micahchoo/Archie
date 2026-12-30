@@ -36,9 +36,10 @@ export async function isInTheMiddle(): Promise<boolean> {
 
 export function turnsOnDemand(deps: TurnHereDeps) {
   let made: Promise<PictureTurns> | null = null;
+  const part = () => (made ??= import("./turn-picture.js").then((m) => m.createPictureTurns(deps)));
   return {
-    turn: async (...of: Parameters<PictureTurns["turn"]>): Promise<string | null> =>
-      (await (made ??= import("./turn-picture.js").then((m) => m.createPictureTurns(deps)))).turn(...of),
+    turn: async (...of: Parameters<PictureTurns["turn"]>): Promise<string | null> => (await part()).turn(...of),
+    replace: async (...of: Parameters<PictureTurns["replace"]>): Promise<string | null> => (await part()).replace(...of),
     idle: async (): Promise<void> => { await (await made?.catch(() => null))?.idle(); },
     forget: (): void => { void made?.then((m) => m.forget(), () => {}); },
     /** At a start, in the tab that may write, after the parked notes are back and before an exhibit opens. Resolves to the

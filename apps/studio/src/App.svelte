@@ -1405,10 +1405,10 @@
       replacing = null;
     }
   }
-  let askingTurned = $state.raw<{ Dialog: typeof import("./TurnedPicturesDialog.svelte").default; labels: readonly string[]; notes: number; answer: (add: boolean) => void } | null>(null);
-  async function confirmTurned(labels: readonly string[], notes: number): Promise<boolean> {
+  let askingTurned = $state.raw<{ Dialog: typeof import("./TurnedPicturesDialog.svelte").default; labels: readonly string[]; notes: number; replaced: boolean; answer: (add: boolean) => void } | null>(null);
+  async function confirmTurned(labels: readonly string[], notes: number, replaced: boolean): Promise<boolean> {
     const { default: Dialog } = await import("./TurnedPicturesDialog.svelte");
-    try { return await new Promise<boolean>((answer) => { askingTurned = { Dialog, labels, notes, answer }; }); }
+    try { return await new Promise<boolean>((answer) => { askingTurned = { Dialog, labels, notes, replaced, answer }; }); }
     finally { askingTurned = null; }
   }
   let askingHalf = $state.raw<{ Dialog: typeof import("./HalfFolderDialog.svelte").default; name: string; onanswer: (open: boolean) => void } | null>(null);
@@ -3200,7 +3200,7 @@
           onhide={canWriteNow ? (hide) => hideItems([vs.currentObjectId], hide) : undefined}
           onmaparea={(tileSource) => editObject(vs.currentObjectId, { tileSource })}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}
-          oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} onturn={turns.turn} />
+          oncsvtemplate={() => void downloadCsvTemplate()} onannotations={(f) => addNotes((flows) => flows.importNotesWadm(f))} onturn={turns.turn} onreplace={turns.replace} />
       {:else}
         {@render loading(EditorParts)}
       {/if}
@@ -3274,7 +3274,7 @@
 {#if previewing && PreviewDialogLazy.current}
   <PreviewDialogLazy.current slug={previewing.slug} previewtree={currentPreviewTree} exhibits={ownExhibits()} building={pub?.building} onclose={() => (previewing = null)} />
 {/if}
-{#if askingTurned}<askingTurned.Dialog labels={askingTurned.labels} notes={askingTurned.notes} onanswer={askingTurned.answer} />{/if}
+{#if askingTurned}<askingTurned.Dialog labels={askingTurned.labels} notes={askingTurned.notes} replaced={askingTurned.replaced} onanswer={askingTurned.answer} />{/if}
 {#if replacing}
   {@const { Dialog, question, from, sameFolder, answer, onjoin } = replacing}
   <Dialog {question} sameFolder={sameFolder !== undefined && sameFolder === bnd.binding.handleKey} binding={bnd.binding} onsave={() => bnd.saveBefore(from)} onanswer={answer} {onjoin} />

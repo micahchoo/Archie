@@ -9,24 +9,20 @@
 import { isTauri } from "@render/core/is-tauri";
 import {
   AnnotationSession, toWorkingAddresses, loadLibrary, openArchieLibrary, libraryToWorking, libraryForDisk, nameForDisk, mintObjectId,
-  mediaTypeFromSource, readExifOrientation, isOrientationNoop, orientationTransform, MAX_MASTER_DIM, THUMB_PREFIX,
+  mediaTypeFromSource, THUMB_PREFIX,
   readExifCaptureDate, mapLimit, writeStructure, withoutPixelUnit,
   type Filesystem, type FsDirectory,
   type ClientId, type XyzTileSource, type W3CTarget, type W3CTextualBody,
   type WorkingObjectMeta as ObjectMeta,
   NotAnArchieLibraryError,
 } from "@render/core";
-// Worker-backed bakes (perf 2026-07-24): identical semantics to bake.ts, off the UI thread. In an
-// environment without Worker/OffscreenCanvas (the vitest run) each one delegates straight back to
-// bake.ts, so `vi.mock("./bake.js")` still intercepts the image path transitively.
-import { THUMB_DIM, TURNED_QUALITY } from "./picture-canvas.js";
-import { bakeDisplayMasterAsync, downscaleIfNeededAsync, bakeThumbnailAsync } from "./bake-async.js";
 import { headerEdge } from "./image-size.js";
-import { isTiffMime, transcodeTiff } from "./tiff-transcode.js";
+import { readPicture, storedName } from "./picture-file.js";
+import { isTiffMime } from "./tiff-transcode.js";
 import { probeAvFile } from "./av-probe.js";
 import {
   saveAssetFile, saveOriginalFile, saveThumbFile, copyMediaFrom, exhibitDir, readLibraryText, writeLibraryText,
-  ASSET_PREFIX, type ExhibitMeta, type LibraryMeta, type ObjectProvenance,
+  ASSET_PREFIX, type ExhibitMeta, type LibraryMeta,
 } from "./store.js";
 import { willStore } from "./storing.js";
 import { openLibraryId } from "./open-library.js";
@@ -55,14 +51,6 @@ import { NotStoredError, type LibraryStore } from "./library-meta.svelte.js";
 import type { UndoWire } from "./undo-wire.js";
 
 type LoadedLibrary = Awaited<ReturnType<typeof loadLibrary>>;
-
-/** The name of a file as storage writes it, after the id of its item. The browser's store takes any length, but a disk takes
- *  255 bytes, so a linked folder or a website could not be written. The ending stays, because it says what the file is. The
- *  rest leaves room for what a move, a turn or a copy puts around it. The whole name is still in the title. */
-function storedName(name: string): string {
-  const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_"), ending = /\.[^.]{1,10}$/.exec(safe)?.[0] ?? "";
-  return safe.slice(0, safe.length - ending.length).slice(0, 100) + ending;
-}
 
 const LARGE_MEDIA_BYTES = 100 * 1024 * 1024; // ~100 MB — above this, suggest linking by URL (never blocks)
 // Image-size probes in flight at once when adding a folder's links, on the web. The links share one
@@ -335,7 +323,7 @@ export interface IngestContext {
   /** Ask before `incoming`, from the file `from`, takes the place of the library that is here. */
   confirmReplace: (incoming: LoadedLibrary, from: { name: string; fs: Filesystem }) => Promise<boolean>;
   /** Ask before `notes` places go on these pictures, which were turned here: their file does not say how they stood. */
-  confirmTurned: (labels: readonly string[], notes: number) => Promise<boolean>;
+  confirmTurned: (labels: readonly string[], notes: number, /** One of them got another file. */ replaced: boolean) => Promise<boolean>;
   alert: (msg: string) => void;
   /** Desktop-only (Tauri) native image fetch (plugin-http → a same-origin blob: URL): the webview's own
    *  <img> dimension probe fails on CORS-restricted / redirecting hosts. Injected only under isTauri();
@@ -757,72 +745,9 @@ export function createIngestFlows(ctx: IngestContext) {
     }
     const edge = headerEdge(bytes);
     if ((edge === null || edge > DECODE_AHEAD_MAX_EDGE) && !(await myTurn())) return { added: false };
-    const orientation = readExifOrientation(bytes);
-    let master: Blob = file;
-    let masterMime = file.type; // the stored master's encoding (drives the thumbnail's)
-    let thumbWithMaster: Blob | null | undefined; // from the master's own decode; undefined = still to bake
-    let name = `${id}-${safe}`;
-    let dims: { w: number; h: number };
-    let provenance: ObjectProvenance | undefined;
-
-    // DECODE PHASE. bakeDisplayMaster / downscaleIfNeeded both route through createImageBitmap, which
-    // rejects on bytes it can't decode — a damaged file, or a format this engine lacks. That throw used to
-    // escape to the callers' bare `catch { failed++ }`, which is why a corrupt file could only ever be
-    // counted, never explained. Catching it HERE (where the phase is known) turns it into a reason.
-    try {
-    if (isTiffMime(file.type)) {
-      // TIFF PATH (docs/research/browser-storage-quota.md follow-up 3): browsers have no TIFF decoder,
-      // so this format used to pass the image/* gate and then die in createImageBitmap — counted, never
-      // explained, 375 files at once in the Gawan import. Decode via UTIF, store as a WebP display
-      // master (measured 8–15× smaller than the LZW source at equivalent quality). The TIFF original is
-      // deliberately NOT kept in OPFS — retaining it would cancel the storage win; archival masters
-      // belong outside the working store (the research doc's Figma lesson). A throw here (damaged file,
-      // exotic layout UTIF can't parse) falls to the decode-phase catch → the "undecodable" refusal.
-      const t = await transcodeTiff(bytes, MAX_MASTER_DIM);
-      master = t.blob;
-      masterMime = "image/webp";
-      dims = { w: t.width, h: t.height };
-      name = `${id}-${safe.replace(/\.[^.]+$/, "")}.webp`;
-    } else if (!isOrientationNoop(orientation)) {
-      // EXIF path: upright master, capped to the display-master size; the untouched original is
-      // preserved for citation (the master differs by rotation — provenance records the transform).
-      // A JPEG, because only a JPEG has this tag, whatever its name says. A PNG of a photo is five to nine times as large.
-      masterMime = "image/jpeg";
-      const baked = await bakeDisplayMasterAsync(file, { maxDim: MAX_MASTER_DIM, thumbDim: THUMB_DIM, mime: masterMime, quality: TURNED_QUALITY });
-      master = baked.blob;
-      thumbWithMaster = baked.thumb;
-      dims = { w: baked.width, h: baked.height };
-      name = `${id}-${safe.replace(/\.[^.]+$/, "")}.jpg`;
-      provenance = { exifOrientation: orientation, transform: orientationTransform(orientation), originalName: `${id}-${safe}` };
-    } else {
-      // No rotation needed. If the image exceeds the display-master cap, downscale to a display master PRESERVING
-      // the source format (LARGE-MEDIA-MEMORY-CEILING #4) — a big JPEG stays JPEG. Under the cap → keep
-      // the raw file untouched. Decode ONCE to read dims; downscale only if over the cap (POLISH P6).
-      const prepared = await downscaleIfNeededAsync(file, MAX_MASTER_DIM, file.type, THUMB_DIM);
-      master = prepared.blob;
-      thumbWithMaster = prepared.thumb;
-      dims = { w: prepared.width, h: prepared.height };
-    }
-    } catch (e) {
-      console.warn(`[ingest] could not decode ${file.name}`, e);
-      return { added: false, reason: "undecodable" };
-    }
-
-    // A canvas writes a PNG for a kind that it cannot write, such as a WebP in WebKitGTK. The name says what the file is.
-    if (master.type === "image/png" && masterMime !== master.type) {
-      masterMime = master.type;
-      name = `${id}-${safe.replace(/\.[^.]+$/, "")}.png`;
-    }
-
-    // Drawn again, so it has pixels only: put the credits back. For a TIFF and a picture over the size limit this is
-    // the only copy that Archie keeps.
-    if (master.size !== file.size) {
-      const drawn = master;
-      master = await import("./location/credits.js").then((m) => m.withCredits(drawn, file)).catch((e: unknown) => {
-        console.warn(`[ingest] the credits of ${file.name} stay behind`, e);
-        return drawn;
-      });
-    }
+    const picture = await readPicture(file, bytes, `${id}-`);
+    if (!picture) return { added: false, reason: "undecodable" };
+    const { master, name, width, height, provenance } = picture;
 
     // WRITE PHASE, from here on in the order of the files.
     if (!(await myTurn())) return { added: false };
@@ -841,7 +766,7 @@ export function createIngestFlows(ctx: IngestContext) {
     let thumbnail: string | undefined;
     let plateBlob: Blob = master; // the rail/overview plate: the baked thumb when we get one, else the master
     try {
-      const thumb = thumbWithMaster === undefined ? await bakeThumbnailAsync(master, THUMB_DIM, masterMime) : thumbWithMaster;
+      const thumb = await picture.thumb();
       // Through the queue, but NON-blocking: a thumbnail is a pure optimization, so a
       // failed thumb write never aborts the import — the object is added
       // without a `thumbnail` ref (the grid falls back to the master), so there is no dangling reference.
@@ -857,7 +782,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // object switch, but the grid plate must survive until the exhibit is left (masters-on-demand, 1.2).
     plate(slug, id, plateBlob);
     await place(
-      { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width: dims.w, height: dims.h, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
+      { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width, height, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
       isListed, URL.createObjectURL(master),
     );
     return { added: true };
@@ -1338,10 +1263,10 @@ export function createIngestFlows(ctx: IngestContext) {
   /** Places in a file are for the picture as it stood when the file was made (ADR-0033). Only the person knows if that was
    *  before a turn. False: they stop, or went to another exhibit while the question was open. */
   async function mayStandWhereTheySay(notes: readonly { objectId: string }[]): Promise<boolean> {
-    const turned = ctx.objects().filter((o) => o.turned && notes.some((n) => n.objectId === o.id)), slug = ctx.currentSlug();
+    const turned = ctx.objects().filter((o) => (o.turned || o.replaced) && notes.some((n) => n.objectId === o.id)), slug = ctx.currentSlug();
     if (turned.length === 0) return true;
     const ids = new Set(turned.map((o) => o.id));
-    if (!(await ctx.confirmTurned(turned.map((o) => o.label), notes.filter((n) => ids.has(n.objectId)).length))) return false;
+    if (!(await ctx.confirmTurned(turned.map((o) => o.label), notes.filter((n) => ids.has(n.objectId)).length, turned.some((o) => o.replaced)))) return false;
     assertMayPersist(); // another tab can have taken over meanwhile
     return ctx.currentSlug() === slug;
   }

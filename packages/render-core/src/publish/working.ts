@@ -90,6 +90,8 @@ export interface WorkingObjectMeta extends RightsFields {
   /** How many quarters to the right the author turned the picture since it came; absent = 0. A copy from before the turn
    *  has its notes on the old places, and `turnBetween` brings them to these. */
   turned?: 1 | 2 | 3;
+  /** Another file took the place of the first one (see `AObject.replaced`). */
+  replaced?: string;
 }
 
 /** A persisted exhibit (authored structure). Carries `RightsFields` (exhibit-level credit/license). */
@@ -179,6 +181,7 @@ const _workingObjectCarry = {
   mediaType: "carry", format: "carry", originalName: "carry", fileName: "carry", duration: "carry", tileSource: "carry",
   thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
   turned: "carry",
+  replaced: "carry",
   provenance: { drop: "exif/transform are Studio-local; only originalName round-trips (→ Library.originalName)" },
 } satisfies Record<keyof WorkingObjectMeta, CarryDisposition>;
 
@@ -214,6 +217,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
         ...(o.duration !== undefined ? { duration: o.duration } : {}),
         ...(o.thumbnail ? { thumbnail: o.thumbnail } : {}),
         ...(o.turned ? { turned: o.turned } : {}),
+        ...(o.replaced ? { replaced: o.replaced } : {}),
         // originalName: the standalone import slot wins, else the Studio-native provenance (Issue 21).
         ...(o.originalName ?? o.provenance?.originalName ? { originalName: o.originalName ?? o.provenance!.originalName } : {}),
         ...(o.fileName ? { fileName: o.fileName } : {}),
@@ -238,6 +242,7 @@ const _libraryObjectCarry = {
   tileSource: "carry", width: "carry", height: "carry", duration: "carry", format: "carry",
   originalName: "carry", fileName: "carry", thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
   turned: "carry",
+  replaced: "carry",
   bakeTiles: { drop: "publish-time opt-in (bake remote → local DZI); never on a Library reconstructed from a published tree" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -280,6 +285,7 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
         ...(o.thumbnail !== undefined ? { thumbnail: o.thumbnail } : {}), // carry the baked-thumbnail ref
         ...(o.hidden ? { hidden: true as const } : {}), // else an item comes back shown, and the next publish puts it online
         ...(o.turned !== undefined ? { turned: o.turned } : {}),
+        ...(o.replaced !== undefined ? { replaced: o.replaced } : {}),
         ...rightsOf(o),
       })),
     })),

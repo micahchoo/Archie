@@ -1,7 +1,8 @@
 // A picture is turned with all that has a place on it. Real stores over a store in memory; only the drawing is not real.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnnotationSession, MemoryFilesystem, asClientId, canvasIdFor, publishLibrary, workingToLibrary, type FsDirectory, type LogicalId } from "@render/core";
 import type { TurnHereDeps } from "./turn-picture.js";
+import { stubPictures } from "./fake-tauri-disk.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore, watchedFs } from "./stub-store.js";
 
@@ -45,9 +46,9 @@ async function page(on: (change: string) => void = () => {}) {
     await structure.ensureLoaded("a", ex.id, ex.sections ?? []);
     await structure.flush("a");
   };
-  const { turn } = turns.createPictureTurns({ ...core, session, wire, offerUndo: (act) => acts.push(act), tell: (m) => told.push(m), setPlate: () => {}, fileGone: (left) => gone.push(left.assetName!), draw: draw as never });
+  const { turn, replace, idle } = turns.createPictureTurns({ ...core, session, wire, offerUndo: (act) => acts.push(act), tell: (m) => told.push(m), setPlate: () => {}, fileGone: (left) => gone.push(left.assetName!), draw: draw as never });
   const boxes = () => wire.notes().filter((r) => !r.deleted).map((r) => (r.target as { selector?: { value: string } }).selector?.value ?? "whole");
-  return { lib, session, wire, structure, store, acts, told, gone, open, turn, boxes, finish: () => turns.finishTurns(core), now: () => lib.meta.exhibits[0]!.objects[0]! };
+  return { lib, session, wire, structure, store, acts, told, gone, open, turn, replace, idle, boxes, finish: () => turns.finishTurns(core), now: () => lib.meta.exhibits[0]!.objects[0]! };
 }
 type Page = Awaited<ReturnType<typeof page>>;
 const put = async (path: string, text: string) => {
@@ -419,4 +420,114 @@ it("the first file is in no copy for others, not even by name", async () => {
   expect(all.join("\n")).toContain("scan turned 90");
   expect(all.join("\n")).not.toContain("assets-original");
   expect(all.join("\n")).not.toContain("o1-scan.png");
+});
+
+describe("another file for an item", () => {
+  /** As a browser: a picture of text "800x600 what". */
+  beforeEach(() => stubPictures());
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const scan = (text: string, name = "better scan.png", type = "image/png") => new File([text], name, { type });
+  const never = vi.fn(async () => true);
+  const large = "800x600 better";
+  const LARGE = { size: "800 × 600", turned: true, notes: ["whole", "xywh=pixel:20,40,100,80", "xywh=pixel:200,0,20,20"], versions: ["whole", "xywh=pixel:0,0,40,60", "xywh=pixel:0,0,40,60", "xywh=pixel:10,12,14,16", "xywh=pixel:20,40,100,80", "xywh=pixel:200,0,20,20"], section: "xywh=pixel:20,40,100,80", log: ["xywh=pixel:10,12,14,16", "xywh=pixel:20,40,100,80"] };
+  const opened = async () => { await begin(); const p = await page(); await p.open(); never.mockClear(); return p; };
+
+  it("of the same shape: the item stays what it is, and every place keeps its share, without a question", async () => {
+    const p = await opened(), before = { ...p.now(), label: "Cape", metadata: [{ property: "dcterms:date", label: "Date", value: "1890" }], requiredStatement: { label: "Credit", value: "A museum" }, fileName: "bad.png" };
+    await p.lib.setObjects("a", [before, p.lib.meta.exhibits[0]!.objects[1]!]);
+    expect(await p.replace("o1", scan(large), never)).toBeNull();
+    expect(never).not.toHaveBeenCalled();
+    expect(await stored(await page())).toEqual(LARGE);
+    const { source, thumbnail: _t, width: _w, height: _h, fileName, replaced, ...same } = p.now(), { source: _s, thumbnail: _tt, width: _ww, height: _hh, fileName: _f, ...was } = before;
+    expect(same).toEqual(was);
+    expect(fileName).toBe("better scan.png");
+    expect(source).toBe(`/assets/o1-${replaced}.better_scan.png`);
+    expect(p.lib.meta.exhibits[0]!.objects.map((o) => o.id)).toEqual(["o1", "o2"]);
+    expect(p.lib.meta.exhibits[0]!.objects[1]!.source).toBe("/assets/o2-other.png");
+    expect(p.gone).toEqual(["o1-scan.png"]);
+    expect(p.wire.notes()).toHaveLength(3); // no new version of a note, so no conflict with a colleague's
+  });
+
+  it("Undo gives every place exactly as it was, Redo the new one, and a note from between comes along", async () => {
+    const p = await opened();
+    expect(await p.replace("o1", scan("333x250 odd"), never)).toBeNull();
+    const there = await stored(p), [act] = p.acts;
+    expect(act!.message()).toBe("Replaced the picture of “Scan”.");
+    expect(await act!.undo()).toBe(true);
+    expect(await stored(p)).toEqual(OLD);
+    expect(act!.message()).toBeNull();
+    act!.redo!();
+    expect(act!.message()).toBe("Replaced the picture of “Scan”.");
+    await p.idle();
+    expect(await stored(p)).toEqual(there);
+    p.wire.createNote({ target: box(33, 25, 100, 50) });
+    expect(await act!.undo()).toBe(true);
+    expect((await stored(p)).notes).toEqual([...OLD.notes, "xywh=pixel:40,30,120,60"].sort());
+    expect((await files())["assets/o1-scan.png"]).toBe("scan");
+    expect(Object.keys(await files()).filter((f) => f.startsWith("assets/"))).toHaveLength(2); // both, as long as Undo and Redo need them
+  });
+
+  it("the next start removes the file that no Undo can bring back", async () => {
+    const p = await opened();
+    await p.replace("o1", scan(large), never);
+    const next = await page();
+    await next.finish();
+    const left = Object.keys(await files());
+    expect(left).toContain("assets/o1-#.better_scan.png");
+    expect(left.filter((name) => name.endsWith("/o1-scan.png"))).toEqual([]);
+  });
+
+  it("of another shape: says how many marks may need a correction, and a no changes nothing", async () => {
+    const p = await opened(), asked: unknown[] = [], answer = (yes: boolean) => async (about: unknown) => { asked.push(about); return yes; }, before = await files();
+    expect(await p.replace("o1", scan("400x600 tall"), answer(false))).toBeNull();
+    expect(asked).toEqual([{ marks: 3, late: 0 }]); // two notes and a section: a note on all of it has no mark
+    expect([await stored(p), await files(), p.acts.length]).toEqual([OLD, before, 0]);
+    expect(await p.replace("o1", scan("400x600 tall"), answer(true))).toBeNull();
+    expect((await stored(p)).notes).toEqual(["whole", "xywh=pixel:10,40,50,80", "xywh=pixel:100,0,10,20"]);
+  });
+
+  it.each([["a damaged file", scan("no picture"), /can't be read.*Nothing was changed/], ["a film", scan("x", "a.mp4", "video/mp4"), /is not a picture, so nothing was changed/]])("%s changes nothing", async (_, file, why) => {
+    const p = await opened(), before = await files();
+    expect(await p.replace("o1", file, never)).toMatch(why);
+    expect([await stored(p), await files(), p.acts.length]).toEqual([OLD, before, 0]);
+  });
+
+  it("the turn of the old picture does not go on the new file, and a turn after it does", async () => {
+    const p = await opened();
+    await p.turn("o1", 1);
+    expect(await p.replace("o1", scan("600x800 better"), never)).toBeNull();
+    expect(p.now()).toMatchObject({ width: 600, height: 800, turned: 1 }); // how the places stand to those in a colleague's copy
+    expect(p.now().provenance).toBeUndefined();
+    expect(await (await p.store.readAssetBlob("a", p.now().source.slice(8)))!.text()).toBe("600x800 better");
+    expect((await stored(p)).notes).toEqual(["whole", "xywh=pixel:480,20,80,100", "xywh=pixel:580,200,20,20"]);
+  });
+
+  it("a shorter recording: says which marks begin after its end, and no time changes", async () => {
+    vi.doMock("./av-probe.js", () => ({ probeAvFile: async () => ({ duration: 5 }) }));
+    const p = await opened(), asked: unknown[] = [], { width: _w, height: _h, thumbnail: _t, ...first } = p.now(), at = (value: string) => ({ type: "SpecificResource" as const, source: canvasIdFor(BASE, "a", "o2"), selector: { type: "FragmentSelector" as const, value } });
+    await p.lib.setObjects("a", [p.now(), { ...first, id: "o2", source: "/assets/o2-other.wav", mediaType: "sound", duration: 10 }]);
+    p.lib.patchExhibit("a", { sections: [] }); // the one on this item shows a box
+    p.wire.createNote({ target: at("t=1,2") });
+    p.wire.createNote({ target: at("t=8,9") });
+    expect(await p.replace("o2", new File(["cut"], "cut.wav", { type: "audio/wav" }), async (about) => { asked.push(about); return true; })).toBeNull();
+    expect(asked).toEqual([{ marks: 0, late: 1 }]);
+    expect(p.lib.meta.exhibits[0]!.objects[1]).toMatchObject({ mediaType: "sound", duration: 5, fileName: "cut.wav" });
+    expect(p.boxes()).toEqual(expect.arrayContaining(["t=1,2", "t=8,9"]));
+    vi.doUnmock("./av-probe.js");
+  });
+
+  it("a page that stops in the middle: the next start ends it", async () => {
+    await begin();
+    let stops = 0;
+    const p = await page((change) => { if (/library\.json/.test(change) && stops++ > 0) throw new Error("the page is gone"); });
+    await p.open();
+    void p.replace("o1", scan(large), never);
+    await vi.waitFor(async () => expect((await record())?.length).toBe(1));
+    await vi.waitFor(() => expect(stops).toBeGreaterThan(0));
+    const next = await page();
+    await next.finish();
+    await next.open();
+    const { size, notes, section } = await stored(next);
+    expect([[LARGE.size, LARGE.notes, LARGE.section], [OLD.size, OLD.notes, OLD.section]]).toContainEqual([size, notes, section]);
+  });
 });
