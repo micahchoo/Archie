@@ -12,6 +12,7 @@ p { margin: 0 0 var(--space-4); max-width: 40rem; }
 ol { max-width: 40rem; margin: 0 0 var(--space-4); padding-left: 1.6rem; }
 li { margin-bottom: var(--space-2); }
 b { font-weight: 600; }
+a { color: var(--accent); }
 img { display: block; width: 100%; max-width: 720px; height: auto; border: 1px solid var(--border-canvas); border-radius: var(--radius-md); }
 .deck-nav { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border-canvas); }
 .count { font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); font-variant-numeric: tabular-nums; }

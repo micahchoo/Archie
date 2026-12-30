@@ -11,10 +11,23 @@
   // Scrimmed surface via the shared helper (Archie-5968): drops the private svelte:window Esc handler —
   // Esc now arrives through App's global keydown → modality.handleEsc, with scrim-click + focus trap/return.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
+  import { isTauri } from "@render/core/is-tauri";
+  import { openOrSay } from "./open-outside.js";
 
   // public/learn is served under the app's base ( /studio/ in build, configured base in dev ).
   const base = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
   const src = `${base}learn/index.html`;
+
+  // In the desktop app a link that opens a new tab does nothing, so the window opens it for the frame.
+  function onload() {
+    if (!isTauri()) return;
+    frame?.contentDocument?.addEventListener("click", (e) => {
+      const link = (e.target as Element).closest?.<HTMLAnchorElement>('a[target="_blank"]');
+      if (!link) return;
+      e.preventDefault();
+      void openOrSay(link.href);
+    });
+  }
 
   let frame = $state<HTMLIFrameElement>();
   let panel: HTMLElement;
@@ -30,7 +43,7 @@
   <div class="panel tutorial" bind:this={panel} role="dialog" aria-modal="true" aria-label="Archie tutorial" tabindex="-1"
     use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus} onclick={(e) => e.stopPropagation()}>
     <DialogHead title="Tutorial" {onclose} />
-    <iframe bind:this={frame} class="frame" src={src} title="Archie onboarding tutorial"></iframe>
+    <iframe bind:this={frame} {onload} class="frame" src={src} title="Archie onboarding tutorial"></iframe>
     <!-- trapFocus cannot see a Tab pressed in the frame. This stop comes after the frame and sends focus around. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <span tabindex="0" onfocus={() => panel.querySelector<HTMLElement>(".close-x")?.focus()}></span>

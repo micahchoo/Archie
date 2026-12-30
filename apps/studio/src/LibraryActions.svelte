@@ -12,6 +12,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { inHeaderMenu } from "./HeaderActions.svelte";
   import Menu, { type MenuAct } from "./Menu.svelte";
+  import { GUIDE, openOrSay } from "./open-outside.js";
 
   let { library, onpreview, onpublish, onexport, ontutorial, onshortcuts, onabout }: {
     /** The other acts on the whole library, which only its own page has. Export then goes with them, into one menu. */
@@ -28,6 +29,7 @@
   const touch = new MediaQuery("(pointer: coarse)", false);
   const help = $derived<readonly MenuAct[]>([
     { label: "Start the tutorial", run: ontutorial },
+    { label: "Read the guide", run: () => void openOrSay(GUIDE) },
     ...(touch.current ? [] : [{ label: "Keyboard shortcuts", run: onshortcuts, kbd: "?" }]),
     { label: "About this app", run: onabout },
   ]);
