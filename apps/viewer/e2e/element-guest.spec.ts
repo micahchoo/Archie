@@ -98,6 +98,7 @@ test("it can be moved into a frame of the page", async ({ page }) => {
   const inside = page.frameLocator("iframe").locator("archie-viewer a.card");
   await expect(inside).toHaveCount(6);
   await expect(inside.first()).toHaveCSS("text-decoration-line", "none");
+  expect(await page.evaluate(() => document.querySelector("iframe")!.contentDocument!.querySelector("archie-viewer")!.src)).toBe("/viewer/published/"); // its page can still ask
   expect(log.errors).toEqual([]);
 });
 
