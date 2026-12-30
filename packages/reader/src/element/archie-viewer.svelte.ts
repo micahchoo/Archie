@@ -16,6 +16,7 @@ import { memoryHost } from "../memory-host.js";
 import type { OpenLibrary } from "../published.js";
 import type { GestureHandling } from "../page-scroll.js";
 import type { ReaderHost } from "../reader-host.js";
+import { SEND_THE_FILE } from "../status-copy.js";
 import { libraryLink, type LibraryLink } from "./library-link.svelte.js";
 import { adoptStyles, dropStyles, setPageStyles } from "./styles.js";
 
@@ -327,6 +328,7 @@ function pageHost(): ReaderHost {
     ...host,
     // A file on a disk opens for nobody else, and its address says where the owner keeps it.
     link: () => (/^https?:$/.test(location.protocol) ? location.href : null),
+    noLink: SEND_THE_FILE,
     read() {
       const { hash, state } = host.read();
       return { hash: hash.replace(/([?&])src=[^&]*(&|$)/, (_all, before: string, after: string) => (after ? before : "")), state };

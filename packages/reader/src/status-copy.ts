@@ -7,3 +7,7 @@ export const EXHIBIT_FAILED = "This exhibit couldn’t be opened. Reload to try 
 export const notInFile = (what: "map" | "image" | "recording"): string =>
   `This ${what} is not in this file. It is on the internet, and this page loads nothing from there. Ask the author for a link.`;
 export const LIBRARY_FAILED = "This library couldn’t be opened. Reload to try again.";
+
+/** In the share panel, where there is no link. */
+export const SEND_THE_FILE = "To pass this on, send the file itself.";
+export const ONLY_YOURS = "Only you can see this. To give it to somebody, use Export… or Publish in Studio.";

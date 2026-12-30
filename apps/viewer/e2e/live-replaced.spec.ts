@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { canvasInk, goOffline } from "./offline.js";
 
@@ -126,10 +127,23 @@ test("while Studio has a move to finish, the page says where the author's own ex
   await expect(page.getByText("Old exhibit").first()).toBeVisible();
 });
 
-test("Share offers no IIIF manifest for a library in this browser: no other viewer can fetch it", async ({ page }) => {
+test("Share of a library in this browser gives no address, and says how somebody else gets the exhibit", async ({ page }) => {
   await page.getByRole("button", { name: /^Share/ }).click();
   const share = page.getByRole("dialog", { name: /^Share/ });
   await expect(share.getByRole("textbox", { name: /^BibTeX/ })).toBeVisible();
-  await expect(share.getByRole("textbox", { name: /^IIIF/ })).toHaveCount(0);
+  await expect(share.getByRole("textbox", { name: /^(IIIF|Link)/ })).toHaveCount(0);
+  await expect(share).toContainText("Only you can see this. To give it to somebody, use Export… or Publish in Studio.");
+  await expect(share).not.toContainText("Send it to anyone");
+  for (const field of await share.getByRole("textbox").all()) expect(await field.inputValue()).not.toMatch(/https?:/);
   await expect(share).not.toContainText("archie.demo");
+});
+
+test("Share of a file that the visitor opened says to send the file", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Open another library" }).first().click();
+  await page.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url)));
+  await page.getByRole("button", { name: /^Share/ }).click(); // it has one exhibit, which is open at once
+  const share = page.getByRole("dialog", { name: /^Share/ });
+  await expect(share).toContainText("To pass this on, send the file itself.");
+  await expect(share.getByRole("textbox", { name: /^Link/ })).toHaveCount(0);
 });

@@ -33,10 +33,10 @@ export interface ReaderHost {
   listen(moved: () => void): () => void;
   /** The name of what is on the screen. */
   title(text: string): void;
-  /** A link that opens the present place for anyone. The Cite panel copies it. Null when there is none: a library
-   *  that came from a file has no address. */
+  /** A link that opens the present place for anyone. The share panel copies it. Null when there is none, as for a page on a
+   *  disk. What library is open is not for the host to know. */
   link(): string | null;
-  /** Where a visitor gets a link, when there is none here. */
+  /** What to do where there is no link here. */
   readonly noLink?: string;
   /** Whether that link works is not known. */
   readonly unsure?: boolean;

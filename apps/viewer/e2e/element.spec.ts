@@ -513,6 +513,7 @@ test.describe("where a page or a browser is strict", () => {
       await viewer(page).getByRole("button", { name: /^Share/ }).click();
       await expect(viewer(page).getByRole("dialog").getByRole("button", { name: "Copy citation" })).toBeVisible();
       await expect(viewer(page).getByRole("dialog")).not.toContainText("file:");
+      await expect(viewer(page).getByRole("dialog")).toContainText("To pass this on, send the file itself.");
       await expect(viewer(page).getByRole("dialog").getByRole("button", { name: "Copy link" })).toHaveCount(0);
       await page.keyboard.press("Escape");
       await page.goBack();
