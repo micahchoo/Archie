@@ -39,7 +39,6 @@
   import { searchWithDates } from "./found-line.js";
   import { itemKey } from "./library-items.js";
   import type { ItemPlace } from "./removal.js";
-  import { addTags, tagsInUse } from "./item-tags.js";
   import type { DetailsPatches } from "./details-edits.js";
   import type { PlannedUpdate } from "./metadata-import.js";
   import { modality } from "./modality.svelte";
@@ -62,7 +61,7 @@
   const PropsDrawerLazy = lazyComponent(() => import("./PropsDrawer.svelte"));
   const CreateExhibitDialogLazy = lazyComponent(() => import("./CreateExhibitDialog.svelte"));
   const BulkRightsDialogLazy = lazyComponent(() => import("./BulkRightsDialog.svelte"));
-  const AddTagsDialogLazy = lazyComponent(() => import("./AddTagsDialog.svelte"));
+  const TagParts = lazyPart(() => import("./AddTagsDialog.svelte"));
   const MetadataImportLazy = lazyComponent(() => import("./MetadataImport.svelte"));
 
   let {
@@ -568,7 +567,7 @@
   const itemsOf = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
   function giveTags(tags: string[]) {
     const items = ownExhibits.flatMap((e) => e.objects.map((o) => ({ ...o, id: itemKey(e.slug, o.id) }))).filter((o) => chosen.selection.has(o.id));
-    const patches = addTags(items, tags);
+    const patches = TagParts.current!.addTags(items, tags); // the window gave the tags
     if (patches.size > 0 && onlibrarydetails?.(patches, `Added ${tags.map((t) => `“${t}”`).join(", ")} to ${itemsOf(patches.size)} ${inExhibits(patches.keys())}.`) === false) return false;
     tagsOpen = false;
   }
@@ -825,8 +824,8 @@
   {/if}
   </CollectionBar>
 
-  {#if tagsOpen && AddTagsDialogLazy.current}
-    <AddTagsDialogLazy.current count={chosen.selection.size} known={tagsInUse(ownExhibits.flatMap((e) => e.objects))} where="library" onapply={giveTags} onclose={() => (tagsOpen = false)} />
+  {#if tagsOpen && TagParts.current}
+    <TagParts.current.default count={chosen.selection.size} known={TagParts.current.tagsInUse(ownExhibits.flatMap((e) => e.objects))} where="library" onapply={giveTags} onclose={() => (tagsOpen = false)} />
   {/if}
   {#if listOpen && MetadataImportLazy.current}
     <MetadataImportLazy.current open library={ownExhibits} onapply={applyList} onclose={() => (listOpen = false)} />
