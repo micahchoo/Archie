@@ -128,6 +128,6 @@ for (const converts of [true, false]) {
     });
     expect(site).toEqual(converts
       ? { files: ["assets-thumb/*.webp", "assets/*.webp"], size: [[2400, 1800]], says: [2400, 1800, "image/webp"] }
-      : { files: ["assets-thumb/*.jpg", "assets/*.jpg"], size: [[4000, 3000]], says: [4000, 3000, "no type"] }); // as at Archival: an import records no type
+      : { files: ["assets-thumb/*.jpg", "assets/*.jpg"], size: [[4000, 3000]], says: [4000, 3000, "image/jpeg"] }); // as at Archival: an import records no type, and the name of the file tells it
   });
 }
