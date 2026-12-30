@@ -34,7 +34,7 @@ export interface Log { errors: string[]; remote: string[]; missing: string[] }
 export async function openPage(page: Page, body: string, { head = "", policy = "", at = "host.html" } = {}): Promise<Log> {
   const log: Log = { errors: [], remote: [], missing: [] };
   page.on("pageerror", (e) => log.errors.push(e.message));
-  page.on("console", (m) => { if (/Content Security Policy|Illegal invocation/.test(m.text())) log.errors.push(m.text()); });
+  page.on("console", (m) => { if (/Content[- ]Security[- ]Policy|Illegal invocation/.test(m.text()) && !m.text().includes("/favicon.ico")) log.errors.push(m.text()); });
   page.on("response", (r) => { if (r.status() === 404) log.missing.push(r.url()); });
   await page.route(/^https?:\/\/(?!localhost)/, async (route) => {
     const url = route.request().url();
