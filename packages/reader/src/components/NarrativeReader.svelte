@@ -249,8 +249,47 @@
    *  mid-animation wins immediately, whether or not the programmatic scroll ever arrived. Why it must
    *  STOP THE MACHINE (cancel the animation), not just drop the token, and why `pointerdown` earns its
    *  place in the input list — measured bounces, recorded in scroll-intent.ts's `input()`. */
-  function onColumnInput() {
+  function onColumnInput(e: Event) {
+    if ((e as KeyboardEvent).key in PAGE_KEYS) return; // `onpage` takes it, from where the column is going
     scrollIntent.input();
+  }
+
+  const PAGE_KEYS: Record<string, 1 | -1> = { PageDown: 1, PageUp: -1 };
+  /** Page Down and Page Up, which a hand-held presenter sends: on through what the open section still hides, and then to
+   *  the next one. By itself the browser goes on by the height of the column, past sections that are shorter, and only when
+   *  the column has the focus. On the way back a long section begins at its foot.
+   *  PRIOR ART: reveal.js and ArcGIS StoryMaps' briefings take the two keys for one slide each; reveal.js can keep to keys
+   *  while it has the focus (`keyboardCondition`), as `reader.keys` does in the page of somebody else. WCAG 2.1.4 is about
+   *  keys that write a character, and these two write none. */
+  function onpage(e: KeyboardEvent) {
+    const by = PAGE_KEYS[e.key], el = asideEl;
+    if (!by || !el || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || shownPane !== "sections" || surface.lightbox) return;
+    if (originOf(e)?.closest('input, select, textarea, [role="dialog"], [role="slider"], .all-rows')) return;
+    const hides = panelHidden ? 0 : hiddenPart(by);
+    if (hides > 2) scrollInSection(by * Math.min(hides, viewOf(el).height * 0.9), reducedMotion() ? "auto" : "smooth");
+    else if (sections[activeIndex + by]) {
+      goToSection(activeIndex + by);
+      if (by < 0 && !panelHidden) { const rest = hiddenPart(1); if (rest > 2) scrollInSection(rest, reducedMotion() ? "auto" : "smooth"); }
+    } else return; // what is before the first section and after the last is the column's own
+    e.preventDefault();
+  }
+  /** The part of the column that shows sections: not what the pinned toggle covers. */
+  function viewOf(el: HTMLElement) {
+    const { top, bottom } = el.getBoundingClientRect(), head = el.querySelector(".panes")?.getBoundingClientRect().height ?? 0;
+    return { top: top + head, bottom, height: bottom - top - head };
+  }
+  /** How much of the open section is below the column, or above it, once the column has stopped. */
+  function hiddenPart(side: 1 | -1): number {
+    const el = asideEl!, li = beatEls[activeIndex];
+    if (!li) return 0;
+    const view = viewOf(el), b = li.getBoundingClientRect(), on = scrollIntent.goal() - el.scrollTop;
+    return side > 0 ? b.bottom - on - view.bottom : view.top - (b.top - on);
+  }
+  function scrollInSection(by: number, behavior: ScrollBehavior) {
+    const el = asideEl!, top = Math.max(0, Math.min(scrollIntent.goal() + by, el.scrollHeight - el.clientHeight));
+    const c = el.getBoundingClientRect(), b = beatEls[activeIndex]!.getBoundingClientRect();
+    lineIn = (c.top + c.height / 2 - b.top + top - el.scrollTop) / b.height;
+    scrollIntent.arm(top, behavior);
   }
 
   /** Scroll beat `i` onto the column's centre line, under an intent that mutes the observer until the
@@ -527,7 +566,7 @@
   export const zoomOut = (): void => canvas?.zoomOut();
 </script>
 
-<svelte:window onkeydown={reader.keys((e) => { onkey(e); void printWhole(e); })} onbeforeprint={() => flushSync(() => (printing = true))} />
+<svelte:window onkeydown={reader.keys((e) => { onkey(e); onpage(e); void printWhole(e); })} onbeforeprint={() => flushSync(() => (printing = true))} />
 
 {#if printNow}<Notice text="Getting the pictures of the narrative. Then it prints." action={{ label: "Print now", run: printNow }} />{/if}
 <div class="narrative" class:stacked={reader.stacked} class:in-sections={shownPane === "sections" && !panelHidden}>

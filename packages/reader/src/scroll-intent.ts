@@ -58,6 +58,8 @@ export interface ScrollIntent {
   active(): boolean;
   /** Has the column reached — or passed — the live intent's target? Meaningful only while `active()`. */
   arrived(): boolean;
+  /** Where the column will be once a live intent has arrived; where it is, without one. */
+  goal(): number;
   /** A scroll of the column asks one question of a live intent — are we there yet? Returns true while
    *  the intent is live and still travelling (the scroll belongs to the intent; the caller stays out
    *  of the way) and false otherwise — on arrival the intent ends and the caller takes the column back. */
@@ -212,5 +214,7 @@ export function createScrollIntent(surface: ScrollIntentSurface): ScrollIntent {
     end();
   }
 
-  return { active, arrived, onScroll, arm, holds, input, dispose: end };
+  const goal = (): number => (active() ? intentTop : surface.readScrollTop());
+
+  return { active, arrived, goal, onScroll, arm, holds, input, dispose: end };
 }
