@@ -32,7 +32,7 @@ A browser is not a safe place for good. When somebody clears its data, your libr
    **Save**.
 
 With a folder, Archie writes each change there too. The line then names the folder. If the folder has other files in it,
-Archie makes a new folder in it, and does not touch those files.
+Archie makes a new folder in it, and does not touch those files. This folder is not a website: do not put it online.
 
 With a file, Archie cannot write to it by itself. Select **Save** after you worked.
 

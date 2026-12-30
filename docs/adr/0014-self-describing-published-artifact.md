@@ -47,6 +47,11 @@ gate is satisfied by reuse — static and live policy are one function and canno
 - Escape-only bodies (recommended, overridden by user): rejected in favour of pipeline-reuse
   rendering, which carries no new sanitization surface.
 
+## Amendment, 2026-12-29: a save has no pages
+
+A save and a working copy are not published, so they have none of these pages. See
+[ADR-0028](0028-public-copies-hold-no-history.md).
+
 ## Amendment, 2026-12-28: the front page opens the reader
 
 People share the address of `index.html`, and it showed them a list of links. Now, on a site that carries its own

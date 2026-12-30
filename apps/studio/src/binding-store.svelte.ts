@@ -462,8 +462,9 @@ export function createBindingStore(deps: BindingDeps) {
           // The new mirror has no removals: what was deleted while unbound was never written to this folder,
           // so an entry of that name there belongs to the user.
           bind({ kind: "folder", name: fb.name, handleKey: fb.key }, fb.fs);
+          // Before the write, so that what the write has to say takes its place.
+          deps.tell(`Archie saves your library in ${fb.inside !== undefined ? `a new folder, “${fb.name}”, inside “${fb.inside}”. Your other files there stay as they are.` : `the folder “${fb.name}”.`} This folder is for you. Do not put it online: “Export…” makes the website.`, true);
           wrote = await writeBound(fb.fs, { by: "save", overwrite: true });
-          if (wrote && fb.inside !== undefined) deps.tell(`Saved in a new folder, “${fb.name}”, inside “${fb.inside}”. Your other files there are as they were.`, true);
         } else {
           const at = edited;
           if (!(await deps.downloadProjectZip(opts))) return; // declined the large-library zip → stay unsaved

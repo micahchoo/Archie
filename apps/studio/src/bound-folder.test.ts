@@ -366,6 +366,7 @@ for (const door of ["openProjectFolder", "openRecent"] as const) {
     const pc = computer({ replaceProjectFrom: async () => { throw new DOMException("the disk did not answer", "NotReadableError"); } });
     pc.edit("1");
     await pc.store.saveProject();
+    tell.mockClear();
     h.picked = "other";
     await (door === "openRecent"
       ? pc.store.openRecent({ id: "other", kind: "folder", name: "other", reopenable: true, lastOpened: 0 }, () => {})
@@ -394,6 +395,7 @@ it("a library that opened with gaps is not bound to its folder, so that no save 
   const pc: ReturnType<typeof computer> = computer({ replaceProjectFrom: async () => { pc.store.closeProject(); return { missing: ["x/assets/a.png", "x/assets/b.png"] }; } });
   pc.edit("1");
   await pc.store.saveProject();
+  tell.mockClear();
   h.picked = "other";
   await pc.store.openProjectFolder();
   expect(tell).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/2 media files .*are missing here.*not linked/s));

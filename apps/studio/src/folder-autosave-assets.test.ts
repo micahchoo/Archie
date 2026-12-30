@@ -192,7 +192,7 @@ describe("an edit that touches no image", () => {
       b.createNote({ target: target("b", "o-2"), body: [{ type: "TextualBody", value: `see [it](${link})`, purpose: "commenting" }] });
       const logs: Record<string, AnnotationLog> = { "ex-a": a.entries, "ex-b": b.entries };
       const w = await savedFolder([exhibit("a", "1"), exhibit("b", "2")], { logs });
-      const linkIsLive = async () => JSON.stringify((await collectFiles(await w.fs.root()))["b/index.html"]).includes(cited);
+      const linkIsLive = async () => JSON.stringify((await collectFiles(await w.fs.root()))["b/manifest.json"]).includes(cited);
       expect(await linkIsLive()).toBe(true);
       return { w, a, cited, linkIsLive };
     }

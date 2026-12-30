@@ -26,7 +26,7 @@ import { parseFixityManifest } from "./fixity.js";
 import { classifyArchieMarker, type ArchieMarker } from "./marker.js";
 import { readerFontFiles, READER_FONTS_CSS } from "./reader-fonts.js";
 import { SEARCH_FILE, isOwnSearchFile } from "./search-file.js";
-import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, isOwnNotFoundPage } from "./static-pages.js";
+import { NOT_FOUND_PAGE, PUBLISHED_WITH, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, TREE_VIEWER_MARK, isOwnNotFoundPage, isOwnSavedPage } from "./static-pages.js";
 import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 
 const MARKER = "archie.json", CITATION = "CITATION.cff", FIXITY = "manifest-sha256.txt";
@@ -79,11 +79,12 @@ const sizeOf = (data: string | Blob | ArrayBuffer): number =>
   typeof data === "string" ? new TextEncoder().encode(data).byteLength : data instanceof Blob ? data.size : data.byteLength;
 
 /** Is this the manifest of an exhibit that Archie wrote in the folder `slug`? Another program can have made one there
- *  too. Ours has the addresses that Archie makes. One without items says too little, so the page beside it must be ours. */
-function isOwnManifest(manifest: IIIFManifest | null, slug: string, page: string): manifest is IIIFManifest {
+ *  too. Ours has the addresses that Archie makes. One without items says too little, so the page beside it is then the
+ *  proof, or in a save, which has no page, that the list of exhibits has it (`isPageOurs`). */
+function isOwnManifest(manifest: IIIFManifest | null, slug: string, isPageOurs: boolean): manifest is IIIFManifest {
   if (typeof manifest?.id !== "string" || !manifest.id.endsWith(`${slug}/manifest.json`) || !Array.isArray(manifest.items)) return false;
   const canvases = `${manifest.id.slice(0, -"manifest.json".length)}canvas/`;
-  return manifest.items.length === 0 ? page.includes(PUBLISHED_WITH) : manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
+  return manifest.items.length === 0 ? isPageOurs : manifest.items.every((canvas) => typeof canvas?.id === "string" && canvas.id.startsWith(canvases));
 }
 const SAYS_OURS: Record<string, (text: string) => boolean> = { [CITATION]: isOwnCitationFile, [NOT_FOUND_PAGE]: isOwnNotFoundPage, [SEARCH_FILE]: isOwnSearchFile };
 /** Checksums of a whole tree. The person's own bag has a file of this name too, for other files. */
@@ -174,7 +175,7 @@ export class OwnFiles implements Filesystem {
     own.namesLost = list === "good" && next === "torn";
     own.stale = ofArchie && !stoppedAtMarker && own.generations.size > 0 && !(marker?.files === OWN_LIST_FILE && own.generations.has(marker.generation));
     const adopts = ofArchie && (list !== "good" || next === "torn" || own.stale);
-    if (adopts && mayAdopt) await own.adopt();
+    if (adopts && mayAdopt) await own.adopt(marker?.saved === true);
     own.generation = marker?.generation;
     own.isToSave = adopts || next === "good";
     await own.giveBack();
@@ -206,8 +207,10 @@ export class OwnFiles implements Filesystem {
 
   /** A tree without a good list: the exact names that its own data has come on the list. Every other file stays, also one
    *  with a name like Archie's own, because a person's copy of a picture has that. */
-  private async adopt(): Promise<void> {
-    for (const name of SITE_ENTRIES) if (name !== TREE_VIEWER_DIR && name !== FIXITY && name !== OWN_LIST_FILE) await this.add(name, SAYS_OURS[name]);
+  private async adopt(isSaved: boolean): Promise<void> {
+    // A save has no page but the one at the top, so any other is the person's.
+    const proves = isSaved ? { ...SAYS_OURS, "index.html": isOwnSavedPage, "sitemap.txt": () => false, "sitemap.xml": () => false } : SAYS_OURS;
+    for (const name of SITE_ENTRIES) if (name !== TREE_VIEWER_DIR && name !== FIXITY && name !== OWN_LIST_FILE) await this.add(name, proves[name]);
     const viewer = await this.top.getDirectory(TREE_VIEWER_DIR).catch(absent);
     if (viewer) {
       const page = await this.find(TREE_VIEWER_PAGE), scripts: string[] = [], names: string[] = [];
@@ -224,10 +227,10 @@ export class OwnFiles implements Filesystem {
     for await (const { name, kind } of this.top.entries()) if (kind === "directory") folders.push(name);
     await mapLimit(folders, PUBLISH_CONCURRENCY, async (slug) => {
       const manifest = await this.json(`${slug}/manifest.json`) as IIIFManifest | null | undefined ?? null, page = await this.find(`${slug}/index.html`);
-      const isOwn = isOwnManifest(manifest, slug, page ? await textOf(page) : "");
+      const isPageOurs = isSaved ? listed.has(slug) : page !== null && (await textOf(page)).includes(PUBLISHED_WITH), isOwn = isOwnManifest(manifest, slug, isPageOurs);
       if (!isOwn && !listed.has(slug)) return;
       this.folders.set(asDiskCompares(slug), slug);
-      const names = new Set(["manifest.json", "index.html"]);
+      const names = new Set(["manifest.json", ...(isSaved ? [] : ["index.html"])]);
       if (isOwn) {
         const base = manifest.id.slice(0, -"manifest.json".length);
         JSON.stringify(manifest, (key, value: unknown) => { if (key === "id" && typeof value === "string" && value.startsWith(base)) names.add(value.slice(base.length)); return value; });

@@ -20,7 +20,8 @@
 // adding a second decode path here and without touching the Viewer.
 
 import type { Filesystem } from "../fs/seam.js";
-import { validateArchieMarker } from "./marker.js";
+import { fsJsonSource } from "./read.js";
+import { refuseSaved, validateArchieMarker } from "./marker.js";
 
 // Default cap on untrusted `.archie.zip` bytes, in hand or fetched (ADR-0009 untrusted-content
 // boundary). The ONE definition lives layer-zero in ../limits.ts (fs/http.ts shares it; fs/ must
@@ -68,7 +69,7 @@ async function zipReader(): Promise<typeof import("../fs/unzip.js").UnzippedFile
  */
 export async function openArchieLibrary(
   bytes: Uint8Array | Blob,
-  opts?: { maxBytes?: number },
+  opts?: { maxBytes?: number; fromServer?: true },
 ): Promise<Filesystem> {
   const maxBytes = opts?.maxBytes ?? SRC_MAX_BYTES;
   const inHand = bytes instanceof Blob ? bytes.size : bytes.byteLength;
@@ -76,6 +77,7 @@ export async function openArchieLibrary(
   const raw = bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes;
   const fs = (await zipReader()).fromZip(raw); // throws on a zip-bomb cap breach (unzip.ts) — friendly message
   await validateArchieMarker(fs); // ADR-0020: reject a non-Archie / wrong-schema zip BEFORE reading it
+  if (opts?.fromServer) refuseSaved(await fsJsonSource(fs).getOptional("archie.json"));
   return fs;
 }
 
@@ -160,5 +162,5 @@ export async function openArchieLibraryFromUrl(
   url: string,
   opts?: { fetch?: typeof fetch; maxBytes?: number },
 ): Promise<Filesystem> {
-  return openArchieLibrary(await fetchArchieLibraryBytes(url, opts), { maxBytes: opts?.maxBytes ?? SRC_MAX_BYTES });
+  return openArchieLibrary(await fetchArchieLibraryBytes(url, opts), { maxBytes: opts?.maxBytes ?? SRC_MAX_BYTES, fromServer: true });
 }

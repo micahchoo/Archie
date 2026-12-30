@@ -92,7 +92,7 @@ beforeEach(() => {
 
 describe.each(WAYS)("%s", (_name, make) => {
   it("has both exhibits when the whole library goes, so this look can find the other one", async () => {
-    expect(withSecret(await make(flowsFor(), {}))).toEqual(expect.arrayContaining(["index.html", "collection.json", "exhibits.json", "search.json", "SECRET-cuttings/manifest.json"]));
+    expect(withSecret(await make(flowsFor(), {}))).toEqual(expect.arrayContaining(["collection.json", "exhibits.json", "SECRET-cuttings/manifest.json", ...(_name === "the copy to work on" ? [] : ["index.html", "search.json"])]));
   });
   it("names nothing of the other exhibit when one goes, and keeps the words of the author", async () => {
     const files = await make(flowsFor(), ONE);
