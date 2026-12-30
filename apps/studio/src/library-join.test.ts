@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendDelete, appendDeleteSection, appendEdit, appendNew, appendEditSection, appendNewSection, asClientId, asExhibitId, headsByLogicalId, libraryToWorking, loadLibrary, MemoryFilesystem, projectHeads, publishLibrary, readdressLog, sectionKey, workingToLibrary, writeStructure,
+  AnnotationSession, appendDelete, appendDeleteSection, appendEdit, appendNew, appendEditSection, appendNewSection, asClientId, asExhibitId, headsByLogicalId, libraryToWorking, loadLibrary, MemoryFilesystem, projectHeads, publishLibrary, readdressLog, sectionKey, workingToLibrary, writeStructure,
   type AnnotationLog, type ClientId, type LogicalId, type SectionLog, type WorkingExhibitMeta, type WorkingObjectMeta,
 } from "@render/core";
+import { createUndoWire } from "./undo-wire.js";
 import { copyOfExample } from "./keep-copy.js";
 import { readIncomingStructure } from "./structure-import.js";
 import { planJoin, type JoinSide } from "./library-join.js";
@@ -420,6 +421,36 @@ describe("the story", () => {
     const here = lib(log()), there = asFile(side([exhibit("a", [item("1")], { sections: [{ id: "s-2", title: "New", objectId: "1" }] })]));
     const plan = twiceIsOnce(here, there);
     expect([plan.joined.meta.exhibits[0]!.sections!.map((s) => s.title).sort(), plan.sections]).toEqual([["New", "T"], 1]);
+  });
+});
+
+describe("a class: the teacher tags every note, adds two files, and settles Review", () => {
+  it("every note has the name of who wrote it, and none is missing", () => {
+    const [anna, emil, cem] = ["Anna", "Emil", "Cem"].map(asClientId) as [ClientId, ClientId, ClientId];
+    const a1 = add([], "a", "1", "A quay", anna), a2 = add(a1.log, "a", "1", "A mill", anna), e1 = add(a2.log, "a", "1", "Smoke", emil), c1 = add(e1.log, "a", "1", "A dog", cem);
+    const lib = (log: AnnotationLog) => side([exhibit("a", [item("1")])], { a: log });
+    let desk: AnnotationSession;
+    const wire = createUndoWire(() => desk, () => {}), open = (log: AnnotationLog) => { desk = new AnnotationSession(ada, log); };
+    const names = () => projectHeads(desk.entries).map((n) => `${[n.body].flat().map((b) => (b as { value: string }).value).join(" #")} by ${n.lastEditor}`).sort();
+    open(c1.log);
+    wire.changeNotes(wire.notes().map((n) => n.logicalId), (n) => ({ body: [n.body!].flat().concat({ type: "TextualBody", value: "4", purpose: "tagging" }) }));
+    expect(names()).toEqual(["A dog #4 by Cem", "A mill #4 by Anna", "A quay #4 by Anna", "Smoke #4 by Emil"]);
+
+    // Emil opened the class copy from before the tags: he deleted a note of Anna and wrote one. Anna wrote one again, and one more.
+    const emils = asFile(lib(add(remove(c1.log, a2.id, emil), "a", "1", "A kite", emil).log));
+    const annas = asFile(lib(add(edit(c1.log, a1.id, "A quay at noon", anna), "a", "1", "Rain", anna).log));
+    for (const file of [emils, annas]) open(twiceIsOnce(lib(desk!.entries), file).joined.logs.a!);
+    expect(new Set(wire.conflicts())).toEqual(new Set([a1.id, a2.id]));
+    wire.keepVersion(a2.id, wire.conflictHeads(a2.id).find((h) => !h.deleted)!.rev);
+    wire.keepAllVersions(a1.id, wire.conflictHeads(a1.id)[0]!.rev);
+    const all = ["A dog #4 by Cem", "A kite by Emil", "A mill #4 by Anna", "A quay #4 by Anna", "A quay at noon by Anna", "Rain by Anna", "Smoke #4 by Emil"];
+    expect(names()).toEqual(all);
+    for (const file of [annas, emils]) { // once more, in the other order: nothing changes, and nothing is asked again
+      const again = join(lib(desk!.entries), file);
+      expect([again.changes, again.review.notes]).toEqual([false, 0]);
+    }
+    open(join(emils, asFile(lib(desk!.entries))).joined.logs.a!); // and back to a pupil
+    expect(names()).toEqual(all);
   });
 });
 
