@@ -1,3 +1,7 @@
+<script module lang="ts">
+  export { addTags, tagsInUse } from "./item-tags.js"; // for the library, which loads them with this window
+</script>
+
 <script lang="ts">
 /**
  * @surface dialog
