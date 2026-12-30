@@ -328,6 +328,34 @@ test("a colleague's titles are beside mine, and come where I take them: one, or 
   expect((await titlesNow(page)).every((t) => t.startsWith("Bill for the snowfall"))).toBe(true);
 });
 
+test("another address is told, the other order comes when I take it, and Undo takes it back", async ({ page }) => {
+  const bills = async (slug: string, order: number[]) => {
+    await page.evaluate(async ([slug, order]) => {
+      const store = await import("/studio/src/store.ts" as string), meta = await store.loadLibraryMeta();
+      const objects = order.map((i) => ({ id: `01KX0000000000000000000${i}00`, source: `https://127.0.0.1/${i}.jpg`, label: `Bill ${i}`, width: 4, height: 3 }));
+      await store.saveLibraryMeta({ ...meta, exhibits: [...meta.exhibits.filter((e: any) => e.id !== "ex-bills"), { id: "ex-bills", slug, title: "Bills", objects }] });
+    }, [slug, order] as const);
+    await page.reload();
+    await expect(libraryButton(page)).toBeVisible();
+  };
+  await bills("invoices", [3, 1, 2]);
+  const file = await saved(page);
+  await bills("bills", [1, 2, 3]);
+  const before = await stored(page), ask = question(page);
+  expect(await titlesNow(page)).toEqual(["Bill 1", "Bill 2", "Bill 3"]);
+  await pick(page, file, "Add a colleague’s copy…");
+  await expect(ask.getByText("The address of “Bills” is “invoices” there, and “bills” here. Yours stays. When both of you publish it, each website has it at another address.")).toBeVisible();
+  await expect(ask.getByText("The items of “Bills” are in another order there. Yours stays.")).toBeVisible();
+  await expect(add(page)).toBeDisabled(); // nothing else comes
+  await ask.getByLabel("Take their order").check();
+  await add(page).click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => titlesNow(page)).toEqual(["Bill 3", "Bill 1", "Bill 2"]); // at my address
+  expect((await stored(page)).map((e: any) => e.slug)).toEqual(before.map((e: any) => e.slug));
+  await undo(page).click();
+  await expect.poll(() => stored(page)).toEqual(before);
+});
+
 test("a screen reader is told what the join changes, and until when it can be undone", async ({ page }) => {
   await page.goto("/studio/");
   await expect(libraryButton(page)).toBeVisible();
