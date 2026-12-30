@@ -347,7 +347,7 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
   it("prints the exhibit's Dublin Core rows as a finding-aid <dl>", () => {
     const h = html();
     expect(h).toContain("<dl class=\"meta\">");
-    expect(bare(h)).toContain("<dt>Subject</dt><dd>EXHIBIT-SUBJECT</dd>");
+    expect(bare(h)).toContain("<dt>Tags</dt><dd>EXHIBIT-SUBJECT</dd>");
   });
 
   it("prints the OBJECT's own rows under the object's heading — the level where the licence actually lives", () => {

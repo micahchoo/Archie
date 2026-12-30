@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Object thumbnail for an exhibit's items and for All images — one designed plate per IMPORTABLE media type, so an
+  // Object thumbnail for an exhibit's items and for All items — one designed plate per IMPORTABLE media type, so an
   // audio/video/map object reads as the thing it is instead of a broken image. Extends NoteMedia's
   // av-cover language (video poster + ▶, audio waveform + ♪) up to object scale and adds the one type
   // NoteMedia has no equivalent for: a MAP (geo object, an `xyz` AObject.tileSource). Image is the real

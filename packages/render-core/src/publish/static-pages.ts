@@ -20,7 +20,7 @@ import { formatClock } from "../av/time.js";
 import { mediaFragmentOfAnnotation } from "../geometry/mediafragment.js";
 import { resolveTileSource } from "../iiif/resolve.js";
 import { thumbnailCandidates } from "../iiif/thumb-fallback.js";
-import { matchDctermsProperty } from "../model/dcterms.js";
+import { fieldName, matchDctermsProperty } from "../model/dcterms.js";
 import { metadataRows } from "../model/metadata-display.js";
 import { canvasIdFor } from "../iiif/canvasid.js";
 import { coverOf } from "../iiif/exhibits.js";
@@ -239,7 +239,7 @@ function metadataHtml(fields: RightsFields | undefined, own: string): string {
   // run together read as one.
   const rows = metadataRows(fields);
   if (rows.length === 0) return "";
-  return `<dl class="meta">${rows.map((r) => `<dt${matchDctermsProperty(r.label) ? "" : own}>${esc(r.label)}</dt><dd${own}>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
+  return `<dl class="meta">${rows.map((r) => `<dt${matchDctermsProperty(r.label) || r.label === fieldName("dcterms:subject") ? "" : own}>${esc(r.label)}</dt><dd${own}>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
 }
 
 export const PUBLISHED_WITH = "Published with Archie";

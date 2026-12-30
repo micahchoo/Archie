@@ -99,15 +99,15 @@
      into it on open (lands on the search input), binds ESC, and returns focus to the trigger on close. -->
 <div class="finder" role="dialog" aria-modal={reader.modal} aria-labelledby={titleId} use:dialog={{ onclose }}>
   <header class="finder-head">
-    <span class="eyebrow" id={titleId}>Find a note</span>
-    <button class="finder-close" onclick={onclose} aria-label="Close finder"><Icon of={icon.close} /></button>
+    <span class="eyebrow" id={titleId}>Search notes</span>
+    <button class="finder-close" onclick={onclose} aria-label="Close the search"><Icon of={icon.close} /></button>
   </header>
 
   <input
     class="finder-input"
     type="search"
-    placeholder="Search all notes…"
-    aria-label="Search notes"
+    placeholder="Search notes and tags"
+    aria-label="Search notes and tags"
     data-dialog-autofocus
     bind:value={query}
   />
@@ -127,7 +127,7 @@
   {/if}
 
   <p class="finder-count" class:finder-empty={results.length === 0} role="status">{results.length === 0 ? nothing : `${results.length} ${results.length === 1 ? "note" : "notes"}`}</p>
-  <CloseMatches search={{ close: search.close && results.length > 0 }} {query} />
+  <CloseMatches search={{ close: search.close && results.length > 0 }} {query} texts={index.map((d) => d.find)} count={(q) => filterResults(index, q, activeTags).length} ontry={(q) => (query = q)} />
   <ul class="finder-results">
     {#each results as r (r.id)}
       {@const where = placeOf.get(r.id)}

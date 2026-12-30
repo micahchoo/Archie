@@ -64,7 +64,7 @@ test.describe("the gallery", () => {
     await expect(page.locator("h2.group-head").first()).toHaveText(/^Items \(\d+\)$/);
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.locator("input.search").fill("zeppelin");
-    await expect(page.locator(".results")).toHaveText("No “zeppelin” in the titles, texts, details, credits and notes of this library.");
+    await expect(page.locator(".results")).toHaveText("No “zeppelin” in the titles, details, credits, notes, sections and readings of this library.");
   });
 });
 
@@ -100,7 +100,7 @@ test.describe("the search of the whole library", () => {
     const words = `"${section.text.split(" ").slice(0, 7).join(" ")}"`;
     await page.goto("./");
     await search(page).fill(words);
-    await page.getByRole("list", { name: "Texts that were found" }).getByRole("link").click();
+    await page.getByRole("list", { name: "Sections that were found" }).getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`#/screenshots/s/${section.sectionId}$`));
     await expect(page.locator('.sections [aria-current="true"]')).toContainText(section.title);
     await page.goBack();
@@ -130,7 +130,7 @@ test.describe("the search of the whole library", () => {
     await expect(page.locator(".results .empty")).toHaveCount(0);
     await page.unroute(SEARCH);
     await failed.getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator(".results .empty")).toHaveText("No “zeppelin” in the titles, texts, details, credits and notes of this library.");
+    await expect(page.locator(".results .empty")).toHaveText("No “zeppelin” in the titles, details, credits, notes, sections and readings of this library.");
     await expect(failed).toHaveCount(0);
   });
 });
@@ -153,7 +153,7 @@ test.describe("a gallery of many exhibits", () => {
     await expect(search).toBeInViewport({ ratio: 1 });
 
     // From there, another view starts at its first item, clear of the toolbar.
-    await page.getByRole("button", { name: "All images" }).click();
+    await page.getByRole("button", { name: "All items" }).click();
     const tile = page.locator("a.tile").first();
     await expect(tile).toBeInViewport();
     const bar = await box(page.locator(".toolbar"));
@@ -197,7 +197,7 @@ test.describe("a gallery of many exhibits", () => {
       await route.fulfill({ response, json: index });
     });
     await page.reload();
-    await page.getByRole("button", { name: "All images" }).click();
+    await page.getByRole("button", { name: "All items" }).click();
     for (const name of NAMES) {
       const label = page.getByText(name, { exact: true });
       expect(await label.evaluate((el) => {
@@ -216,7 +216,7 @@ test.describe("a gallery of many exhibits", () => {
       expect.poll(() => items.evaluateAll(([a, b]) => a!.getBoundingClientRect().y === b!.getBoundingClientRect().y), name).toBe(yes);
     const choose = (size: string) => page.getByRole("combobox", { name: "Grid density" }).selectOption(size);
     for (const items of ["a.card", "a.tile"]) {
-      if (items === "a.tile") await page.getByRole("button", { name: "All images", exact: true }).click();
+      if (items === "a.tile") await page.getByRole("button", { name: "All items", exact: true }).click();
       await choose("compact");
       await sideBySide(page.locator(items), true, items);
       await choose("comfortable");
@@ -234,8 +234,8 @@ test.describe("a gallery of many exhibits", () => {
 // make the published manifest of one of them longer on its way to the page.
 test.describe("an exhibit of many items", () => {
   const items = (page: Page) => page.locator("button.object");
-  const search = (page: Page) => page.getByRole("searchbox", { name: "Search the items of this exhibit" });
-  const findNote = (page: Page) => page.getByRole("button", { name: "Search", exact: true });
+  const search = (page: Page) => page.getByRole("searchbox", { name: "Search items" });
+  const findNote = (page: Page) => page.getByRole("button", { name: "Search notes", exact: true });
 
   async function open(page: Page, slug: string, count: number, notes: boolean) {
     await goOffline(page);
@@ -490,14 +490,14 @@ test.describe("coming back to the gallery", () => {
     expect(await top(page)).toBe(left);
   });
 
-  test("All images is still open, at the same image", async ({ page }) => {
-    await page.getByRole("button", { name: "All images" }).click();
+  test("All items is still open, at the same image", async ({ page }) => {
+    await page.getByRole("button", { name: "All items" }).click();
     const tile = page.locator("a.tile").last();
     const left = await open(page, tile);
     await page.goBack();
     await expect(tile).toBeFocused();
     await expect(tile).toBeInViewport();
-    await expect(page.getByRole("button", { name: "All images" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "All items" })).toHaveAttribute("aria-pressed", "true");
     expect(await top(page)).toBe(left);
   });
 

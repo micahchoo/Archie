@@ -157,7 +157,7 @@ describe("the images of a live library stay on disk until an exhibit is opened",
   const dead = (n: number, slug = "mine") => `${WORKING_IRI_BASE}${slug}/assets/${n}.jpg`;
   const masters = (reads: string[]) => reads.filter((p) => p.includes("/assets/"));
 
-  it("All images shows each one, and reads none of them before it is on the screen", async () => {
+  it("All items shows each one, and reads none of them before it is on the screen", async () => {
     const { disk } = await galleryShown();
     disk.reads.length = 0;
     const index = (await loadImageIndex())!;

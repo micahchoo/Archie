@@ -12,6 +12,14 @@
   back to it.
 - **Panel** — the one column beside a picture or a recording, with its notes and then its facts, or with the sections
   of the narrative. An open note is read there.
+- **Section** — one step of the narrative: a title, a text and what it shows. In a search, **Sections** and **Readings** are
+  two groups, because a reading has a text of its own. Not "texts".
+- **Tag** — a word that notes, items and exhibits share. On an item or an exhibit it is the Dublin Core field
+  `dcterms:subject`, and people read **Tags** everywhere in Archie. The IIIF manifest says "Subject", because other programs
+  know that word.
+- **All items** — the items of all exhibits on one page, pictures or not. Not "all images".
+- **Search** — a search says what it looks in. The one of the library looks in everything. In an exhibit, **Search notes**
+  and **Search items** look only there.
 
 ## Persistence
 

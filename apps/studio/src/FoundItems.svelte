@@ -9,8 +9,9 @@
   import GalleryWall from "./GalleryWall.svelte";
   import type { LibraryFinds } from "./library-finds.svelte.js";
   import type { ClickMods } from "./library-selection.js";
-  let { finds, onopenobject, onopensection, chosen, onchoose }: {
+  let { finds, ontry, onopenobject, onopensection, chosen, onchoose }: {
     finds: LibraryFinds;
+    ontry: (query: string) => void;
     onopenobject: (slug: string, objId: string, noteId?: string) => void;
     onopensection: (slug: string, sectionId: string) => void;
     chosen: ReadonlySet<string> | undefined;
@@ -18,7 +19,7 @@
   } = $props();
 </script>
 
-{#if finds.onlyItems}<CloseMatches search={finds.found} query={finds.query} />{/if}
+{#if finds.onlyItems}<CloseMatches search={finds.found} query={finds.query} texts={finds.texts} count={finds.countFor} {ontry} />{/if}
 {#if finds.itemsFound.length === 0 && finds.onlyItems && (finds.only === "all" || finds.wallImages.length > 0)}<p>{finds.notFound(finds.only === "all" ? "of your items" : "of these items")}</p>{/if}
 {#if finds.itemsFound.length > 0}
   <h2 id="found-items" tabindex="-1">Items ({finds.itemsFound.length})</h2>

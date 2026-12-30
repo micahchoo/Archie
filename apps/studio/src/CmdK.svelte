@@ -42,6 +42,7 @@
   /** What it is, and where. A list of notes to start from is all of one exhibit. */
   const about = (e: CmdEntry) => (e.kind === "exhibit" || !cites ? e.what : `${e.what} · ${e.here ? "this exhibit" : e.exhibitTitle}`);
 
+  let field: HTMLInputElement;
   let listEl = $state<HTMLElement | null>(null);
   $effect(() => { void query; active = 0; });
   function move(to: number) {
@@ -77,7 +78,7 @@
       <Icon of={icon.search} />
       <!-- svelte-ignore a11y_autofocus (what a person came for; the × is before it) -->
       <input dir="auto"
-        autofocus
+        autofocus bind:this={field}
         data-scratch
         bind:value={query}
         onkeydown={onKeydown}
@@ -94,7 +95,7 @@
       <button type="button" role="tab" class:on={view === "browse"} aria-selected={view === "browse"} onclick={() => (view = "browse")}>Pictures</button>
     </div>
 
-    <div class="close"><CloseMatches search={result.search} {query} /></div>
+    <div class="close"><CloseMatches search={result.search} {query} texts={result.texts} count={(q) => look(q).found.length} ontry={(q) => { query = q; field.focus(); }} /></div>
     {#if shown.length === 0}
       <p class="empty">{noMatch}</p>
     {:else}

@@ -92,7 +92,7 @@ describe("Voynich seed metadata — the default impression (Archie-b50f nits 2 &
       // LONG — provenance clamps and offers a Show more (the toggle nit 1 is about).
       expect(byLabel.get("Provenance")?.values[0]?.long).toBe(true);
       // The derived subject row is present and carries a real section name.
-      expect(byLabel.get("Subject")?.values[0]?.text).toMatch(/\S+ section$/);
+      expect(byLabel.get("Tags")?.values[0]?.text).toMatch(/\S+ section$/);
     }
   });
 });

@@ -42,7 +42,7 @@ const here = (reader: Locator) => reader.getByRole("navigation", { name: "Breadc
 const card = (reader: Locator, title: string) => reader.locator("a.card", { hasText: title });
 const items = (reader: Locator) => reader.locator("button.object");
 const note = (reader: Locator) => reader.locator(".open-note");
-const finder = (reader: Locator) => reader.getByRole("dialog").filter({ has: reader.page().getByLabel("Search notes") });
+const finder = (reader: Locator) => reader.getByRole("dialog").filter({ has: reader.page().getByLabel("Search notes and tags") });
 
 /** What a visitor can tell about a reader: all its words, what is open in it. */
 const look = (reader: Locator) => reader.evaluate((el) => ({
@@ -109,7 +109,7 @@ test("each reader opens its own library, and what is done in one does not reach 
       await expect(finder(reader)).toBeVisible();
       await expectInside(finder(reader), reader);
       await undisturbed();
-      await finder(reader).getByLabel("Search notes").fill("rosettes");
+      await finder(reader).getByLabel("Search notes and tags").fill("rosettes");
       await finder(reader).locator("li button").first().click();
       await expect(finder(reader)).toHaveCount(0);
       await expect(note(reader)).toBeVisible();

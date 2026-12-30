@@ -4,7 +4,7 @@ import type { AnnotationLog } from "@render/core";
 import FoundExhibits from "./FoundExhibits.svelte";
 import FoundItems from "./FoundItems.svelte";
 import { searchWithDates } from "./found-line.js";
-import { countByExhibit, filterExhibits, filterImages, flattenLibraryImages, itemsNamed, itemsToChoose, searchLibrary, whyFound, whyItemFound, type GalleryImage } from "./gallery-data.js";
+import { countByExhibit, filterExhibits, filterImages, flattenLibraryImages, itemsNamed, itemsToChoose, searchLibrary, textsOfLibrary, whyFound, whyItemFound, type GalleryImage } from "./gallery-data.js";
 import GalleryWall from "./GalleryWall.svelte";
 import { LACKS, lacksLicence, noLicenceMeans, type Lack } from "./item-lacks.js";
 import { itemKey } from "./library-items.js";
@@ -108,8 +108,19 @@ export function createLibraryFinds(page: LibraryFindsDeps) {
   const mediaHits = $derived(countByExhibit(query.trim() ? itemsNamed(shownImages, found) : []));
   const shownExhibits = $derived([page.own(), page.examples()].flatMap((shelf) => filterExhibits(shelf, query, mediaHits, found)));
 
+  // Not before the notes are here: the number would be too low.
+  const texts = $derived(query.trim() && !lookingInNotes ? textsOfLibrary(onlyItems ? [] : exhibitsHere, onlyItems ? wallImages : allImages, onlyItems ? [] : [...notesHere, ...sectionsHere]) : []);
+  /** How many a query finds of all that this page can show for it. */
+  function countFor(q: string): number {
+    const by = searchLibrary(exhibitsHere, allImages, q, [...notesHere, ...sectionsHere]);
+    if (onlyItems) return itemsToChoose(wallImages, q, by).length;
+    const images = filterImages(allImages, q, by);
+    return images.length + filterExhibits(exhibitsHere, q, countByExhibit(itemsNamed(images, by)), by).length + (finder ? finder.findNotes(notesHere, q, by).length + finder.findSections(sectionsHere, q, by).length : 0);
+  }
+
   return {
-    readNotes,
+    readNotes, countFor,
+    get texts() { return texts; },
     get unread() { return unread; },
     get query() { return query; },
     get onlyItems() { return onlyItems; },

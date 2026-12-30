@@ -7,7 +7,7 @@
  * @constraint {single-scrim invariant; one press chooses, so there is no confirm button}
  */
   import { onMount } from "svelte";
-  import { foldForSearch, searchIn } from "@render/core";
+  import { foldForSearch, searchFor, searchIn } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import GalleryThumb from "./GalleryThumb.svelte";
   import DialogHead from "./DialogHead.svelte";
@@ -46,7 +46,7 @@
     <input dir="auto" class="find" type="search" bind:this={field} bind:value={query} placeholder="Search titles" aria-label="Search titles"
       onkeydown={(e) => { if (e.key === "Enter" && matches.length === 1) { e.preventDefault(); onpick(matches[0]!.id); } }} />
   {/if}
-  <CloseMatches {search} {query} />
+  <CloseMatches {search} {query} texts={names} count={(q) => names.filter(searchFor(q).finds).length} ontry={(q) => (query = q)} />
   <ul class="items" bind:this={list}>
     {#each matches as o (o.id)}
       <li>

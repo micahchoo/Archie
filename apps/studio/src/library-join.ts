@@ -2,7 +2,7 @@
 // The rules are in docs/adr/0032-join-a-library.md; "here" is one's own library, "there" is the other one. Pure: it writes
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
-  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, onOtherPicture, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
+  asClientId, asExhibitId, commentTextOf, fieldName, isBundledExample, localSectionId, mintUlid, onOtherPicture, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
   type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type PictureSize, type Reading, type RevId, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
@@ -174,7 +174,7 @@ function joinDetails<T extends Details>(own: T, other: Details, of: Pick<Thing, 
   for (const field of new Set((other.metadata ?? []).map(fieldOf))) {
     const mine = valuesOf(own, field), theirs = valuesOf(other, field);
     if (theirs.length === 0) continue;
-    take(dctermsLabel(field) ?? field, mine.length > 0 ? mine.map((m) => m.value) : "", theirs.map((m) => m.value), () => {
+    take(fieldName(field) ?? field, mine.length > 0 ? mine.map((m) => m.value) : "", theirs.map((m) => m.value), () => {
       const all = next.metadata ?? [], at = all.findIndex((m) => fieldOf(m) === field), rest = all.filter((m) => fieldOf(m) !== field);
       next.metadata = at < 0 ? [...rest, ...theirs] : [...rest.slice(0, at), ...theirs, ...rest.slice(at)];
     }, `metadata ${field}`);

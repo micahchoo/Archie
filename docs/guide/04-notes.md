@@ -44,7 +44,7 @@ make one, choose **New reading…** in the field **Reading** of a note. To chang
 **Manage readings…**.
 
 **Tags** are for a subject that comes back, such as “flowers”. A note can have many. Visitors select a tag to find all notes
-that have it.
+that have it, or select **Search notes** to look for a word. An item and an exhibit can have tags too, in their details.
 
 ## Link to another note
 

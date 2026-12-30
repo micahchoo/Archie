@@ -80,6 +80,17 @@ test("a word with a typing mistake finds what is close, and the list says so", a
   await expect(close).toHaveCount(0);
 });
 
+test("a search offers a shorter word that finds more, and says how many", async ({ page }) => {
+  await keepExample(page, "notes");
+  const also = page.getByRole("button", { name: /^plant \(\d+\)$/ });
+  await search(page).fill("plants");
+  const many = Number(/\d+/.exec(await also.innerText())![0]);
+  expect(many).toBeGreaterThan(await rows(page).count());
+  await also.click();
+  await expect(search(page)).toHaveValue("plant");
+  await expect(rows(page)).toHaveCount(many);
+});
+
 test("a note that its item hides is shown when its row is pressed", async ({ page }) => {
   await keepExample(page, "notes");
   await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "Hoax reading" });

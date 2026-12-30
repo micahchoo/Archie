@@ -401,9 +401,9 @@ test.describe("the page and the element leave each other alone", () => {
     await page.keyboard.press("/");
     await expect(viewer(page).locator(".finder")).toBeVisible();
     // A dialog in a shadow root: the focus goes in, stays in, and comes back.
-    await expect(viewer(page).getByRole("combobox").or(viewer(page).getByLabel("Search notes"))).toBeFocused();
+    await expect(viewer(page).getByRole("combobox").or(viewer(page).getByLabel("Search notes and tags"))).toBeFocused();
     await page.keyboard.type("s/");
-    await expect(viewer(page).getByLabel("Search notes")).toHaveValue("s/");
+    await expect(viewer(page).getByLabel("Search notes and tags")).toHaveValue("s/");
     for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
     expect(await page.evaluate(() => !!document.querySelector("archie-viewer")!.shadowRoot!.activeElement?.closest(".finder"))).toBe(true);
     await page.keyboard.press("Escape");

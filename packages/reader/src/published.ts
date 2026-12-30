@@ -579,7 +579,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
 
   /** The library-level image index (ADR-0023) — the Gallery wall's ONE-fetch source. Returns null when the
    *  file is absent (an older published tree with no baked index) OR unparsable — the Gallery then hides the
-   *  "All images" wall entirely and the exhibit-cards view still works (ADR-0023 degradation contract).
+   *  "All items" wall entirely and the exhibit-cards view still works (ADR-0023 degradation contract).
    *  Portable (.archie.zip): read from the opened zip; live-only working store: no baked index → null. */
   async function loadImageIndex(): Promise<ImageIndex | null> {
     try {
