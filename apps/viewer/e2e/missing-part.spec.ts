@@ -38,6 +38,53 @@ test("an exhibit whose reader cannot load says so", async ({ page }) => {
   await expect(page.locator(".reader")).toBeVisible(); // at the same item
 });
 
+/** The reader at an address that is not this computer: there a page needs a network. `lost` takes the network away; `believes`
+ *  is what the browser says of it, and one that has a network which leads nowhere says that it has one. */
+async function farAway(page: Page, baseURL: string) {
+  let gone = false;
+  await page.route("https://far.test/**", async (route) => {
+    if (gone) return route.abort("internetdisconnected");
+    const { pathname, search } = new URL(route.request().url());
+    const answer = await page.request.get(new URL(pathname + search, baseURL).href);
+    return route.fulfill({ status: answer.status(), contentType: answer.headers()["content-type"] ?? "", body: await answer.body() });
+  });
+  return { network: async (there: boolean, believes = there) => { gone = !there; await page.context().setOffline(!believes); } };
+}
+
+test("without a network a page that is not there yet says so, a press loses nothing, and it opens when the network is back", async ({ page, baseURL }) => {
+  await goOffline(page);
+  const { network } = await farAway(page, baseURL!);
+  await page.goto("https://far.test/viewer/#/screenshots/s/sec-4");
+  await expect(page.locator(".sections li.active")).toBeVisible();
+  await network(false);
+  await page.getByRole("link", { name: "Notes", exact: true }).click();
+  const said = page.getByRole("alert");
+  await expect(said).toContainText("You are not connected to the internet, so this exhibit can’t be loaded. Connect, and try again.");
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(said).toContainText("Still no answer.");
+  await network(true);
+  await expect(page.locator(".notes-page li").first()).toBeVisible();
+  await expect(page).toHaveURL(/#\/screenshots\/notes/);
+});
+
+test("on a network that leads nowhere, a press asks first, and Back leads to the story", async ({ page, baseURL }) => {
+  await goOffline(page);
+  const { network } = await farAway(page, baseURL!);
+  await page.goto("https://far.test/viewer/#/screenshots/s/sec-4");
+  await expect(page.locator(".sections li.active")).toBeVisible();
+  await network(false, true);
+  await page.getByRole("link", { name: "About", exact: true }).click();
+  const said = page.getByRole("alert");
+  await said.getByRole("button", { name: "Reload" }).click();
+  await expect(said).toContainText("Still no answer. Check your connection, and try again.");
+  await page.goBack();
+  await expect(page.locator(".sections li.active")).toBeVisible();
+  await page.goForward();
+  await network(true);
+  await said.getByRole("button", { name: /Reload|Try again/ }).click();
+  await expect(page.locator(".about-page")).toBeVisible();
+});
+
 test("a search that cannot load says so and leaves the exhibit in place", async ({ page }) => {
   await goOffline(page);
   const asked = await withoutPart(page, "SearchOverlay");

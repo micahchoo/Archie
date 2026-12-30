@@ -91,6 +91,7 @@ test("a part of the code that does not come leaves a message, and the page as it
   await page.route(/\/element\/(?!archie-viewer|fixture)[^/]+\.js$/, (route) => route.abort());
   await go(page, "#/contracts/o/audio");
   await expect(page.getByRole("alert")).toContainText("Reload to try again");
+  await expect(page.getByRole("button", { name: "Reload the page" })).toBeVisible(); // the browser asks for that file no more
   expect(log.errors).toEqual([]);
 });
 
