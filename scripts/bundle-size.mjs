@@ -35,7 +35,7 @@ rows.push(await measureEntry("@render/core (fflate external)", `${root}/packages
 // Archie core including its only runtime dep, fflate.
 rows.push(await measureEntry("@render/core + fflate", `${root}/packages/render-core/src/index.ts`));
 // The renderer floor: OSD + Annotorious (the 240KB-budget concern, BEFORE any Archie code).
-rows.push(await measureStdin("OSD + Annotorious + plugin-tools", `import "openseadragon"; import "@annotorious/openseadragon"; import "@annotorious/plugin-tools";`, `${root}/packages/render-mount`));
+rows.push(await measureStdin("OSD + Annotorious", `import "openseadragon"; import "@annotorious/openseadragon";`, `${root}/packages/render-mount`));
 // The READ-ONLY mount entry (ADR-0019 keystone): OSD kept, @annotorious/* + pixi ABSENT (DOM-SVG
 // overlay, no unsafe-eval). Measured next to the OSD+Annotorious floor so the drop is visible — this
 // gz number MUST be lower than that floor (the eval-causing dep is gone). P0-10 asserts the absence at

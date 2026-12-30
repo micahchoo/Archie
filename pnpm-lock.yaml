@@ -43,9 +43,6 @@ importers:
       '@annotorious/openseadragon':
         specifier: ^3.8.2
         version: 3.8.2(openseadragon@5.0.1)
-      '@annotorious/plugin-tools':
-        specifier: ^1.6.0
-        version: 1.6.0(@annotorious/annotorious@3.8.2)(@annotorious/openseadragon@3.8.2(openseadragon@5.0.1))
       '@render/archie-viewer':
         specifier: workspace:*
         version: link:../../packages/archie-viewer
@@ -237,9 +234,6 @@ importers:
       '@annotorious/openseadragon':
         specifier: ^3.8.2
         version: 3.8.2(openseadragon@5.0.1)
-      '@annotorious/plugin-tools':
-        specifier: ^1.6.0
-        version: 1.6.0(@annotorious/annotorious@3.8.2)(@annotorious/openseadragon@3.8.2(openseadragon@5.0.1))
       '@render/core':
         specifier: workspace:*
         version: link:../render-core
@@ -282,12 +276,6 @@ packages:
     resolution: {integrity: sha512-LaPkPcTeKCTUVnhUtlPdel5jOTNniDjbbRktygMuRNbUKzVZ48M6ZKYVCAYAgfaYpO7mI6CHnEl8TFAjds9/Ng==}
     peerDependencies:
       openseadragon: '>= ^4.0.0 || >= ^5.0.0 || >= ^6.0.0'
-
-  '@annotorious/plugin-tools@1.6.0':
-    resolution: {integrity: sha512-7+eZWIO1Fsm8Cmdyru8MjkRS/cK8xgUyJugHbojvTFoHRYOGp0fvh3onZBcRVH3iSmSJZ3xMniTbv9S5NeBCLQ==}
-    peerDependencies:
-      '@annotorious/annotorious': ^3.7.22
-      '@annotorious/openseadragon': ^3.7.22
 
   '@asamuzakjp/css-color@5.1.11':
     resolution: {integrity: sha512-KVw6qIiCTUQhByfTd78h2yD1/00waTmm9uy/R7Ck/ctUyAPj+AEDLkQIdJW0T8+qGgj3j5bpNKK7Q3G+LedJWg==}
@@ -3622,11 +3610,6 @@ snapshots:
       openseadragon: 5.0.1
       pixi.js: 7.4.3
       uuid: 14.0.0
-
-  '@annotorious/plugin-tools@1.6.0(@annotorious/annotorious@3.8.2)(@annotorious/openseadragon@3.8.2(openseadragon@5.0.1))':
-    dependencies:
-      '@annotorious/annotorious': 3.8.2
-      '@annotorious/openseadragon': 3.8.2(openseadragon@5.0.1)
 
   '@asamuzakjp/css-color@5.1.11':
     dependencies:
