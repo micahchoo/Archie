@@ -2,7 +2,7 @@
 
 This recipe embeds an Archie library through a HTML card or an iframe.
 Host permissions determine whether scripts, custom elements, and iframes remain in the published page.
-The examples use the pinned `v1.9` CDN bundle.
+The examples use the pinned `v1.10` CDN bundle.
 [EMBED.md](EMBED.md) owns the attributes, offline policy, SRI, and hosting requirements.
 
 ## Direct element
@@ -15,7 +15,7 @@ If your site permits scripts and custom elements, use the HTML card.
    ```html
    <script
      type="module"
-     src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.9/dist/archie-viewer.js"
+     src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.10/dist/archie-viewer.js"
      crossorigin="anonymous"></script>
 
    <!-- replace with your own published-tree base URL if you fork -->
@@ -48,7 +48,7 @@ If your site removes scripts or custom elements but permits iframes, use a hoste
 <meta charset="utf-8">
 <style>html,body{margin:0;height:100%}archie-viewer{display:block;height:100%}</style>
 <script type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.9/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.10/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 <archie-viewer src="https://yourmuseum.org/libraries/codex-for-visitors.archie.zip"></archie-viewer>
 ```
