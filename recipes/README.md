@@ -19,7 +19,7 @@ These examples put a read-only Archie library on a web page.
 | [08-multiple-on-one-page.html](08-multiple-on-one-page.html) | Put two independent viewers on one page. |
 | [09-autogrow.html](09-autogrow.html) | Resize an iframe from its content height with the local build. |
 
-The numbered examples `01`–`08` and `example.html` use the pinned `v1.11` CDN bundle.
+The numbered examples `01`–`08` and `example.html` use the pinned `v1.12` CDN bundle.
 `try.html` and `09-autogrow.html` use the local root `dist/` bundle.
 Current source behavior does not establish which fixes the pinned release contains.
 
