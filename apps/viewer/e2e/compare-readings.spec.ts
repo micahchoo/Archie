@@ -20,7 +20,7 @@ test("a visit prefers no reading, and two can be compared by colour, by shape an
   const [first, second] = [page.getByLabel("First reading"), page.getByLabel("Second reading")];
   await first.selectOption({ label: "Studio" });
   await second.selectOption({ label: "Power" });
-  await expect(page.getByText("These two have no note on the same place here.")).toBeVisible();
+  await expect(page.getByText("These two have no notes on exactly the same place here.")).toBeVisible();
   const groups = page.locator(".notes-list");
   await expect(groups).toHaveCount(2);
 

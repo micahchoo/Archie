@@ -44,7 +44,7 @@
   import Failed from "./Failed.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
 
-  const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, notesHere, pageBehind } = exhibitPlace(host);
+  const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, keepStory, notesHere, pageBehind, storyHere } = exhibitPlace(host);
 
   let { slug, page: linkedPage, noteId, objectId, sectionId, xywh, t, compare, reading: linkedReading, ondegrade, visiting = false }: {
     slug: string;
@@ -105,6 +105,9 @@
   // Section landing (4.6): a #/<slug>/s/<id> cite resolves to a spine index here (floored to range).
   // null = no section cite / unresolved.
   let arrivedSection = $state<number | null>(null);
+  /** How far down in it a visitor was who comes back. */
+  let arrivedLine = $state<number>();
+  const lineOf = (section: number) => { const kept = storyHere(); return kept?.section === sections?.[section]?.id ? kept?.line : undefined; };
   // The place that is shown took the place of the one with the control that opened it: the keyboard continues at its name.
   // svelte-ignore state_referenced_locally -- a new arrival mounts a new view
   let arriving = $state(visiting);
@@ -168,14 +171,13 @@
       }
 
       // Before the note: one of a reading that is already chosen leaves the choice as it is.
-      if (compare?.every((id) => d.readings.some((r) => r.id === id))) [reading.activeReading, reading.comparedReading] = compare;
-      else if (d.readings.some((r) => r.id === linkedReading)) reading.activeReading = linkedReading!;
+      readAs(compare, linkedReading);
 
       // Section-cite arrival (#/<slug>/s/<id>, ADR-0021 / 4.6): floor an out-of-range target to the
       // nearest valid section; an unknown id is said. Only meaningful for a spine.
       if (sectionId && secs.length) {
         const idx = resolveSectionIndex(sectionId, secs);
-        if (idx !== null) arrivedSection = idx;
+        if (idx !== null) { arrivedSection = idx; arrivedLine = lineOf(idx); }
         else announceMiss("section");
       }
       status = "ready";
@@ -190,6 +192,14 @@
       // never a dead full-screen error. An exhibit that the library does hold stays here, and says so.
       if (!ondegrade(slug)) status = "failed";
     }
+  }
+
+  /** The readings that an address says. One that says none ends a comparison, and leaves the reading. */
+  function readAs(compare: [string, string] | undefined, one: string | undefined) {
+    const known = (id: string | undefined) => data!.readings.some((r) => r.id === id);
+    if (compare?.every(known)) [reading.activeReading, reading.comparedReading] = compare;
+    else if (known(one)) reading.activeReading = one!;
+    else reading.comparedReading = null;
   }
 
   /**
@@ -298,6 +308,9 @@
     return encodeContentState(note.id, canvas, sel ?? { type: "FragmentSelector" });
   });
 
+  /** Where the library was published for an address: another viewer can fetch the manifest there. */
+  const manifestAt = $derived(/^https?:/.test(data?.base ?? "") ? `${data!.base}${slug}/manifest.json` : null);
+
   const citeData = $derived.by(() => {
     const s = citeSubject;
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
@@ -308,9 +321,6 @@
 
   // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
   // (active reading · selected object · arrived note). Called from onMount for a deep link AND exposed for
-  /** Where the library was published for an address: another viewer can fetch the manifest there. */
-  const manifestAt = $derived(/^https?:/.test(data?.base ?? "") ? `${data!.base}${slug}/manifest.json` : null);
-
   // imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a note by calling this, so
   // every "go to this note" path lands identically. No-ops before load (no data).
   // A missing note is announced here, for every caller. A note that is found says it itself: it is open.
@@ -400,6 +410,9 @@
   // the exhibit header shows the exhibit's own entries, the reader's fold the object's own too.
   const pick = (r: RightsFields | undefined): RightsFields => ({ ...(r?.rights ? { rights: r.rights } : {}), ...(r?.requiredStatement ? { requiredStatement: r.requiredStatement } : {}), ...(r?.metadata?.length ? { metadata: r.metadata } : {}) });
   const exhibitRights = $derived(pick(data ?? undefined));
+  // Said as the library's, never as the exhibit's: its author did not say so.
+  const gallery = getContext<GalleryRef | undefined>(CITE_GALLERY);
+  const libraryRights = $derived(!exhibitRights.rights && gallery?.value?.library.rights ? pick(gallery.value.library) : undefined);
   const objectRightsOf = (objectId: string): RightsFields => pick(data?.objects.find((x) => x.id === objectId));
 
   // Previous and Next: the items of the search, while the open item is one of them.
@@ -410,9 +423,6 @@
   /** The arrow in the panel that was used last. A recording's panel is a new one for each item, and gives the keyboard
    *  back to it. */
   let held = $state<-1 | 1>();
-  // Said as the library's, never as the exhibit's: its author did not say so.
-  const gallery = getContext<GalleryRef | undefined>(CITE_GALLERY);
-  const libraryRights = $derived(!exhibitRights.rights && gallery?.value?.library.rights ? pick(gallery.value.library) : undefined);
   let told = $state(""); // for a screen reader: what the last step has led to
   function stepItem(delta: -1 | 1): boolean {
     const next = stepObjectId(walk, itemId, delta);
@@ -430,6 +440,7 @@
       unit: walk.length < objects.length ? "result" : "item", index, total: walk.length, held,
       prevLabel: walk[index - 1]?.label, nextLabel: walk[index + 1]?.label,
       onstep: (delta) => { if (stepItem(delta)) held = delta; },
+      hrefOf: (delta) => { const to = walk[index + delta]; return to && itemHref(to.id); },
     };
   });
 
@@ -444,9 +455,9 @@
     forgetArrival();
     walkQuery = showingGrid ? itemQuery : "";
     if (showingGrid) keepGrid({ query: itemQuery, ...(opened ? { opened } : {}) });
+    else if (story) leaving();
     addItemEntry(page, showingGrid ? itemQuery : null);
     arriving = true;
-      hrefOf: (delta) => { const to = walk[index + delta]; return to && itemHref(to.id); },
   }
   function openItem(id: string, top?: number) {
     told = "";
@@ -465,16 +476,19 @@
     itemId = single && next === "items" ? objects[0]!.id : null;
   }
 
+  const itemHref = (id: string) => address({ view: "exhibit", slug, objectId: id });
+  const noteHref = (id: string) => address({ view: "exhibit", slug, noteId: logicalIdOf(id) ?? id });
   const addressOf = (to: ExhibitPage) => address({ view: "exhibit", slug, ...(to === front ? {} : { page: to }) });
   function goToPage(to: ExhibitPage) {
     leaving();
     host.push({ hash: addressOf(to), state: null });
     showPage(to);
   }
-  /** Call before another place takes this one's. Back then shows the grid where the visitor left it. */
+  /** Call before another place takes this one's. Back then shows the grid or the story where the visitor left it. */
   export function leaving() {
     if (showingGrid) keepGrid({ query: itemQuery, top: grid?.scrolled() ?? 0 });
     notesPage?.leave();
+    if (story) keepStory(story.place());
   }
 
   // Also while the visitor scrolls, types or chooses, for a reload: a page that goes away can no longer write to its history entry.
@@ -482,8 +496,6 @@
   function keepSoon() {
     clearTimeout(keeping);
     keeping = setTimeout(leaving, 200);
-  const itemHref = (id: string) => address({ view: "exhibit", slug, objectId: id });
-  const noteHref = (id: string) => address({ view: "exhibit", slug, noteId: logicalIdOf(id) ?? id });
   }
   onDestroy(() => clearTimeout(keeping));
 
@@ -503,6 +515,7 @@
    */
   export function goTo(next: ViewerRoute): boolean {
     if (!data || next.view !== "exhibit" || next.slug !== slug || next.noteId) return false;
+    citeOpen = finderOpen = false; // they are about the place that the visitor leaves
     if (next.objectId && !single) {
       if (itemId || !objects.some((o) => o.id === next.objectId)) return false;
       forgetArrival();
@@ -517,8 +530,17 @@
     const section = resolveSectionIndex(next.sectionId, sections ?? []);
     if (next.sectionId && section === null) return false;
     const to = section === null && has(next.page) ? next.page : front;
-    // Two quick steps back can both report the place where the second one ends.
-    if (!over && to === page) return to === front && !!next.sectionId && next.sectionId === locusSection;
+    if (!over && to === page) {
+      // The address decides: a section is shown, and not the note beside it. Two quick steps back can both report the place
+      // where the second one ends, and it stays as it is.
+      if (section === null || !story) return false;
+      forgetArrival();
+      readAs(next.compare, next.reading);
+      arriving = true;
+      story.comeBack(section, lineOf(section));
+      return true;
+    }
+    if (section !== null) { readAs(next.compare, next.reading); arrivedLine = lineOf(section); }
     showPage(to, gridHere());
     // Said here and not only by the narrative when it is there: until then the address would lose its section.
     if (section !== null) { arrivedSection = section; locusSection = sections![section]!.id; }
@@ -561,6 +583,7 @@
   let onMap = $state(false);
   const onZoom = (ratio: number, map: boolean) => { zoom = ratio; onMap = map; };
   let picture = $state.raw<{ zoomIn(): void; zoomOut(): void } | null>();
+  let story = $state.raw<ReturnType<typeof import("./NarrativeReader.svelte").default> | null>();
 
   /** What the exhibit says of itself, once it is there. */
   export const facts = (): RightsFields | undefined => data ?? undefined;
@@ -572,6 +595,7 @@
     get ready() { return !!data; },
     /** Out of the open item. */
     get up() { return over ? leaveItem : undefined; },
+    get upHref() { return addressOf(page); },
     /** The pages with something on them. None when there is no other page to go to. */
     get pages() {
       const all: { label: string; href: string; here: "page" | "true" | undefined; back?: (() => void) | undefined }[] = [];
@@ -587,7 +611,7 @@
       return all.length > 1 ? all : [];
     },
     /** How far in the picture is, and the way nearer and back. Null without a picture. */
-    get zoom() { return !showsPicture || isAV || zoom === null ? null : { ratio: zoom, map: onMap, onin: () => picture?.zoomIn(), onout: () => picture?.zoomOut() }; },
+    get zoom() { return !showsPicture || isAV || zoom === null ? null : { ratio: zoom, map: onMap, onin: () => (picture ?? story)?.zoomIn(), onout: () => (picture ?? story)?.zoomOut() }; },
     get hiddenPanel() { return showsPicture ? hiddenPanel : null; },
     get search() { return hasNotes && !notesPage ? () => openFinder() : null; },
     get citeKind() { return citeSubject.kind; },
@@ -601,7 +625,6 @@
   {#if part.failed}<Failed part text={EXHIBIT_FAILED} what="exhibit" />{:else}<Status text={OPENING_EXHIBIT} />{/if}
 {/snippet}
 
-    get upHref() { return addressOf(page); },
 <!-- What the visitor came for takes all the height but a message's. -->
 <div class="exhibit" onscrollcapture={keepSoon} oninput={keepSoon} onchange={keepSoon}>
 <p class="told" role="status">{itemId ? told : ""}</p>
@@ -648,9 +671,9 @@
     </div>
   {:else if page === "narrative" && sections}
     {#if NarrativeReaderLazy.current}
-      <NarrativeReaderLazy.current bind:this={picture} {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
+      <NarrativeReaderLazy.current bind:this={story} {slug} objects={data.objects} annotationsByObject={data.annotationsByObject} readingAnnotationsByObject={data.readingAnnotationsByObject}
         session={reading} {sections} title={data.title} rights={exhibitRights} itemRights={objectRightsOf} readings={data.readings}
-        initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection} {arriving}
+        initialSelected={arrivedNote} initialRegion={arrivedRegion} initialSection={arrivedSection} initialLine={arrivedLine} {arriving}
         onlocus={(l) => { locusSection = l.sectionId; arrivedSection = resolveSectionIndex(l.sectionId, sections ?? []); locusNote = l.noteId; locusRegion = l.xywh; }}
         onup={has("items") ? () => goToPage("items") : undefined} onopenfinder={openFinder} onzoom={onZoom} onhidden={(panel) => (hiddenPanel = panel)} />
     {:else}{@render waitFor(NarrativeReaderLazy)}
@@ -674,6 +697,7 @@
       summary={data.summary}
       objects={layout.objects}
       countOf={reading.noteCountOf}
+      hrefOf={itemHref}
       onselect={openItem}
       rights={exhibitRights}
       bind:query={() => itemQuery, search}
@@ -685,10 +709,12 @@
     <CitePanelLazy.current
       label={citeData.label}
       kind={citeSubject.kind}
+      page={citeSubject.kind === "exhibit" ? bar.place : undefined}
       link={citeData.link}
       unsure={host.unsure}
       cited={citeData.cited}
       exhibit={citeData.exhibit}
+      manifest={manifestAt}
       contentState={citeData.contentState}
       onclose={() => (citeOpen = false)}
     />
@@ -703,18 +729,16 @@
         exhibitTitle={data.title}
         objects={layout.objects}
         {sections}
-      hrefOf={itemHref}
         readings={data.readings}
         initialTag={finderTag}
+        hrefOf={noteHref}
         onselect={findNote}
         onclose={() => (finderOpen = false)}
       />
-      page={citeSubject.kind === "exhibit" ? bar.place : undefined}
     {/if}
   {/if}
 {/if}
 </div>
-      manifest={manifestAt}
 
 <style>
   .exhibit { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -723,4 +747,3 @@
   .item-screen { display: flex; }
   .item-screen > :global(:is(.reader, .player)) { flex: 1; min-width: 0; height: auto; }
 </style>
-        hrefOf={noteHref}

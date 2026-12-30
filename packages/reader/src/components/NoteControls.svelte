@@ -94,7 +94,7 @@
         <details class="about"><summary>About <bdi>{r.name}</bdi></summary><div class="prose-body" dir="auto"><ProseCites text={about} /></div></details>
       {/if}
     {/each}
-    {#if comparing && !pair}<p>These two have no note on the same place here.</p>{/if}
+    {#if comparing && !pair}<p>These two have no notes on exactly the same place here.</p>{/if}
   </div>
 {/if}
 
