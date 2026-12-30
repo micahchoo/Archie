@@ -186,3 +186,34 @@ test('STU-UX-005 second tab is read-only, then promotes after writer closes', as
   await reader.close();
   await context.close();
 });
+
+const GUIDE = 'https://github.com/micahchoo/Archie/tree/main/docs/guide#readme';
+const guidePage = (page: Page) => page.context().route('https://github.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Guide to Archie</h1>' }));
+
+test('the guide opens in a new tab, from the Help menu and from the last page of the tutorial', async ({ page }) => {
+  await guidePage(page);
+  const { help, tutorial, slides } = await openTutorial(page);
+  while (await slides.getByRole('button', { name: 'Next' }).count()) await slides.getByRole('button', { name: 'Next' }).click();
+  const [fromTutorial] = await Promise.all([page.waitForEvent('popup'), slides.getByRole('link', { name: 'guide' }).click()]);
+  await expect(fromTutorial).toHaveURL(GUIDE);
+  await fromTutorial.close();
+  await tutorial.getByRole('button', { name: 'Close' }).click();
+  await help.click();
+  const [fromMenu] = await Promise.all([page.waitForEvent('popup'), page.getByRole('menuitem', { name: 'Read the guide' }).click()]);
+  await expect(fromMenu).toHaveURL(GUIDE);
+});
+
+test('in the desktop app, whose window has no tabs, the link of the tutorial goes to the browser of the person', async ({ page }) => {
+  await openTutorial(page);
+  // From here on Archie takes this page for its desktop window. The command for the browser goes to the shell.
+  await page.evaluate(() => { (window as any).asked = []; (window as any).__TAURI_INTERNALS__ = { invoke: async (command: string, args: unknown) => { (window as any).asked.push([command, args]); } }; });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Help' }).click();
+  await page.getByRole('menuitem', { name: /Start the tutorial/ }).click();
+  const slides = page.getByRole('dialog', { name: /tutorial/i }).frameLocator('iframe');
+  await expect(slides.locator('.slide.active')).toBeVisible();
+  while (await slides.getByRole('button', { name: 'Next' }).count()) await slides.getByRole('button', { name: 'Next' }).click();
+  await slides.getByRole('link', { name: 'guide' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).asked)).toEqual([['plugin:opener|open_url', expect.objectContaining({ url: GUIDE })]]);
+  expect(page.context().pages()).toHaveLength(1);
+});

@@ -64,6 +64,7 @@
   import Spinner from "./Spinner.svelte";
   import ViewerPreview from "./ViewerPreview.svelte";
   import { isTauri } from "./tauri-fs.js";
+  import { openOutside } from "./open-outside.js";
   // Scrimmed surface via the shared helper (Archie-5968): scrim-click + Esc + focus trap/return, single-scrim
   // invariant.
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
@@ -282,15 +283,6 @@
   const dead = $derived(cannotPlay(unplayable));
   const kept = $derived(keptFullSize(tierFallbackReasons, { desktop: isTauriEnv }));
 
-  /** Open a URL in the system browser: opener plugin on desktop, a new tab on web. */
-  async function defaultOpenUrl(url: string): Promise<void> {
-    if (isTauriEnv) {
-      const { openUrl } = await import("@tauri-apps/plugin-opener");
-      await openUrl(url);
-    } else if (typeof window !== "undefined") {
-      window.open(url, "_blank", "noopener");
-    }
-  }
   async function defaultCopy(text: string): Promise<void> {
     if (typeof navigator !== "undefined" && navigator.clipboard) await navigator.clipboard.writeText(text);
   }
@@ -338,7 +330,7 @@
       rememberPagesStep(libraryId, on ? null : url);
       if (libraryId === library.id) stepLeft = on ? null : url;
     },
-    openUrl: defaultOpenUrl,
+    openUrl: openOutside,
     copy: defaultCopy,
   });
 
@@ -1342,7 +1334,7 @@
             <button class="btn btn-primary" onclick={() => machine.continueWithGitHub()}>Continue with GitHub</button>
           {/if}
           <div class="quiet-links">
-            <button type="button" class="text-link linkish" onclick={() => defaultOpenUrl(SIGN_UP)}>No GitHub account? Make one free</button>
+            <button type="button" class="text-link linkish" onclick={() => openOutside(SIGN_UP)}>No GitHub account? Make one free</button>
             <button type="button" class="text-link linkish" onclick={() => machine.openAdvanced()}>Use an access token instead</button>
           </div>
         </div>
