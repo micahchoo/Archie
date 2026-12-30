@@ -1,5 +1,5 @@
 {
-  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "@context": "http://www.w3.org/ns/anno.jsonld",
   "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG06NCMX5FC2M2J0RRHA.json",
   "type": "AnnotationPage",
   "items": [

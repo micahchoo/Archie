@@ -1,5 +1,5 @@
 {
-  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "@context": "http://www.w3.org/ns/anno.jsonld",
   "id": "https://micahchoo.github.io/Archie/viewer/published/voynich-reading/canvas/ex-voynich.o9/annotations-cipher.json",
   "type": "AnnotationPage",
   "items": [

@@ -1,5 +1,5 @@
 {
-  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "@context": "http://www.w3.org/ns/anno.jsonld",
   "id": "https://micahchoo.github.io/Archie/viewer/published/voynich-reading/annotations/history/0000000001MQK4A3GK8ATT2SRX.json",
   "type": "AnnotationPage",
   "items": [

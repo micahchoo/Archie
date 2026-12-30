@@ -1,5 +1,5 @@
 {
-  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "@context": "http://www.w3.org/ns/anno.jsonld",
   "id": "https://micahchoo.github.io/Archie/viewer/published/geo-map/annotations/history/0000000002Q00FVKNSJJ2BGTDE.json",
   "type": "AnnotationPage",
   "items": [
