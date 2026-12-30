@@ -27,8 +27,8 @@ function countMasterReads() {
     async roundTrip() {
       const walk = async (d: FileSystemDirectoryHandle): Promise<void> => {
         for await (const h of (d as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
-          if (h.kind === "directory") await walk(h as FileSystemDirectoryHandle);
-          else await getFile.call(h as FileSystemFileHandle);
+          // The app can remove a file of its own between its name and its content: that one has no read to wait for.
+          await (h.kind === "directory" ? walk(h as FileSystemDirectoryHandle) : getFile.call(h as FileSystemFileHandle)).catch((e: DOMException) => { if (e.name !== "NotFoundError") throw e; });
         }
       };
       await walk(await navigator.storage.getDirectory());
