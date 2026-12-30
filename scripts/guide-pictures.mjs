@@ -246,7 +246,7 @@ async function takeTour(page) {
     gallery: () => site(""),
     reader: async () => { await readFlower(); await visitor.getByRole("radio", { name: /^What is on the page/ }).click(); return visitor; },
     story: () => site("#/an-unread-book"),
-    search: async () => { await site("#/an-unread-book"); await press("Search", visitor); await dialog(visitor).locator("input").first().fill("flower"); return visitor; },
+    search: async () => { await site("#/an-unread-book"); await press("Search notes", visitor); await dialog(visitor).locator("input").first().fill("flower"); return visitor; },
     compare: async () => { await readFlower(); await press("Compare two readings", visitor); return visitor; },
     embed: async () => {
       await visitor.route("https://botany.example/**", (route) => {

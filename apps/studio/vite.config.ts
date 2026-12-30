@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type PluginOption } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { smallerOpenSeadragon } from "../viewer/openseadragon-parts.mjs";
+import { shortClasses } from "../../scripts/lib/short-class.mjs";
 import { readerFiles } from "./reader-files.js";
 
 // Studio = Svelte SPA (ADR-0002 / Q-2). Single-page; publish step emits the static Viewer.
@@ -31,7 +32,7 @@ const rootRedirect: PluginOption = {
 
 export default defineConfig({
   base: "/studio/",
-  plugins: [readerFiles(), svelte(), rootRedirect, smallerOpenSeadragon()],
+  plugins: [readerFiles(), svelte({ compilerOptions: { cssHash: shortClasses() } }), rootRedirect, smallerOpenSeadragon()],
   resolve: { alias: { pako: fileURLToPath(new URL("src/tiff-inflate.ts", import.meta.url)) } }, // that file says why
   build: {
     // Not served, and not read by the app: the manifest exists so `scripts/bundle-size.mjs` can walk
@@ -47,8 +48,9 @@ export default defineConfig({
     target: "es2022",
     cssTarget: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     // Each late part that shares code with another splits that code off, down to files of 200 bytes, which compress badly and
-    // are a request each. Rollup joins those under 1.5 KB to a file that is loaded with them: 3.6 KB less in all.
-    rollupOptions: { output: { experimentalMinChunkSize: 1500 } },
+    // are a request each. Rollup joins those under 3 KB to a file that is loaded with them: 9 KB less in all, and 2 KB more
+    // at the start.
+    rollupOptions: { output: { experimentalMinChunkSize: 3000 } },
   },
   server: {
     // strictPort: the single-origin contract is LOAD-BEARING (shared OPFS). A silent port bump

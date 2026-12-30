@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneFile } from "./src/one-file.ts";
+import { shortClasses } from "../../scripts/lib/short-class.mjs";
 import { drawingInputs, eagerOutputs, partsByPlace, zipInFirstLoad } from "./bundle-facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,16 +44,7 @@ const shadowCss = async (css) => {
   return code.trim();
 };
 
-/** Svelte's own class for a component has 13 characters and stands at each element. Four do. The number of the path is
- *  Svelte's, so it is the same in every checkout. */
-const classes = new Map();
-function shortClass({ hash, filename }) {
-  const name = `s${hash(filename).slice(0, 3)}`;
-  if ((classes.get(name) ?? filename) !== filename) throw new Error(`${filename} and ${classes.get(name)} have one class: take four characters`);
-  classes.set(name, filename);
-  return name;
-}
-
+const shortClass = shortClasses();
 const svelte = {
   name: "archie-reader",
   setup(build) {
