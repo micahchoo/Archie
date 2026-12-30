@@ -45,13 +45,13 @@ async function addNote(page: Page, text: string): Promise<void> {
 
 test("the status says where the work is, and the button only says Save to disk", async ({ page }) => {
   await page.goto("/studio/#/");
-  await expect(status(page)).toHaveText("Saved · only in this browser"); // nothing of the person is here yet
+  await expect(status(page)).toHaveText("Only in this browser, not in a file"); // nothing of the person is here yet
   await expect(page.getByRole("button", { name: "Save to disk" })).toHaveCount(0);
   await openLocalArticle(page);
   await addNote(page, "A first note");
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
   await toLibrary(page);
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
   await expect(page.getByText("this browser")).toHaveCount(1); // said once
   const act = page.getByRole("button", { name: "Save to disk", exact: true });
   expect((await act.boundingBox())!.height).toBeGreaterThanOrEqual(24);
@@ -82,7 +82,7 @@ test("a note that could not be stored: Try again stores it, also after the autho
   await tryAgain(page).click();
   await expectStored(page, "Written on a full disk");
   await expect(problem(page)).toHaveCount(0);
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
 });
 
 test("a note that could not be stored is there when the author comes back to the exhibit, and after a reload", async ({ page }) => {
@@ -171,7 +171,7 @@ test("a folder that failed is not spoken of after Archie stopped saving there", 
   await page.getByRole("button", { name: "Exhibits", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Your work is safe in this browser", { timeout: 30_000 });
   await libraryMenu(page, "Stop saving to this folder");
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

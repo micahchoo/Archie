@@ -48,7 +48,7 @@ async function typeInto(field: Locator, text: string): Promise<void> {
   await field.press("Control+End");
   await field.pressSequentially(text);
   await expect(field).toBeFocused();
-  await expect(status(field.page())).toHaveText("Saved · only in this browser");
+  await expect(status(field.page())).toHaveText("Only in this browser, not in a file");
 }
 const openNote = async (page: Page) => { if (await editor(page).count() === 0) await notes(page).locator(".note-opt").first().click(); return editor(page).getByRole("textbox").first(); };
 const readingField = (name: string) => async (page: Page) => { if (await page.getByRole("dialog").count() === 0) await page.getByRole("button", { name: /Manage readings/i }).click(); return page.getByRole("textbox", { name, exact: true }); };
@@ -70,7 +70,7 @@ test("a tab that crashes while a field is in use: the next start has the words i
   await typeInto(passageOf(page, 1), "The first words, with ");
   await page.evaluate(() => document.execCommand("insertHTML", false, `<a data-ref="archie:other" href="archie:other">a link</a>`));
   await expect(status(page)).toHaveText(/^Saving… · this browser/);
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
   await crash(page);
   page = await startAgain(context, narrative);
   await expect(sections(page)).toHaveCount(1);
@@ -182,7 +182,7 @@ test("words that Undo took back stay away when the page goes at once; typed agai
   const ends = {
     "a reload": () => page.reload(),
     "a close": async () => { await page.close({ runBeforeUnload: true }); page = await context.newPage(); await page.goto(item); },
-    "a crash": async () => { await expect.poll(() => status(page).textContent(), { intervals: [10] }).toMatch(/^Saved/); await crash(page); page = await context.newPage(); await page.goto(item); },
+    "a crash": async () => { await expect.poll(() => status(page).textContent(), { intervals: [10] }).toMatch(/^Only in this browser/); await crash(page); page = await context.newPage(); await page.goto(item); },
   };
   for (const [end, go] of Object.entries(ends)) {
     await comment.click();
@@ -192,7 +192,7 @@ test("words that Undo took back stay away when the page goes at once; typed agai
     await page.getByRole("button", { name: "Undo note change" }).click();
     await expect(comment).toHaveValue("One");
     await go();
-    await expect(status(page)).toHaveText(/^Saved/);
+    await expect(status(page)).toHaveText(/^Only in this browser/);
     comment = await openNote(page);
     await expect(comment, end).toHaveValue("One");
     await expect(lost(page), end).toHaveCount(0);
@@ -204,7 +204,7 @@ test("words that Undo took back stay away when the page goes at once; typed agai
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(label(page)).toHaveValue(name);
   await page.reload();
-  await expect(status(page)).toHaveText(/^Saved/);
+  await expect(status(page)).toHaveText(/^Only in this browser/);
   await expect(label(page)).toHaveValue(name);
 
   comment = await openNote(page);
@@ -338,7 +338,7 @@ test("a normal close after a correction says nothing; an erased letter, Escape a
   await (await readingField("Wall text")(page)).pressSequentially("Words");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
   await expect.poll(() => file(page)).toBeNull();
   expect(errors).toEqual([]);
 
@@ -348,7 +348,7 @@ test("a normal close after a correction says nothing; an erased letter, Escape a
   await page.keyboard.type("!");
   await expect(status(page)).toHaveText("Not saved yet");
   await page.keyboard.press("Tab");
-  await expect(status(page)).toHaveText("Saved · only in this browser");
+  await expect(status(page)).toHaveText("Only in this browser, not in a file");
 });
 
 test("the tab crashes just after a section was left, before the library has it: all its words are there", async ({ page: first, context }) => {

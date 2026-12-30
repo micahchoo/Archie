@@ -35,6 +35,8 @@
   // For About this app: how many pictures took the slow way in.
   import { bakeFallbackCount } from "./bake-fallbacks.js";
   import { inWord, matches, typingInField, watchWords } from "./shortcuts.js";
+  import { typing } from "./typing-draft.svelte.js";
+  import { askBeforeClose, restart } from "./ask-before-close.js";
   import { createTypedText } from "./typed-text.js";
   // The shared modality gate (Archie-5968): App owns the single global keydown, so the Esc dismissal
   // ladder (topmost floater → the one scrimmed surface) routes through `modality.handleEsc()` here.
@@ -508,7 +510,7 @@
     reloading = false;
     if (!idle()) return; // since then the person began to type, or another tab took the role
     reloadProblem = problem;
-    if (problem === null) { prepareToWrite("promoted"); location.reload(); }
+    if (problem === null) { prepareToWrite("promoted"); restart(); }
   }
   // The gate comes first: until the role is settled, and in a reader tab, the store refuses every write.
   setWriterGate(() => writerLock.canWrite);
@@ -646,7 +648,7 @@
     // old copy and no role, so it starts again.
     // Park here too, before the role goes: Safari on a phone has no `beforeunload` (MDN).
     window.addEventListener("pagehide", () => { parkPending(); writerLock.release(); });
-    window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) restart(); });
     // Notes the last page parked while it closed go back into the store before anything reads it. Only the
     // writer tab may do that; a reader leaves them parked.
     if (writerLock.canWrite) for (const { slug, objects } of lib.meta.exhibits) {
@@ -663,6 +665,10 @@
       for (const slug of changed) bnd.markExhibitDirty(slug);
       if (stuck) { startupFailure = TURN_STUCK; writerLock.release(); return; }
     }
+    // Only a file waits for the person: a linked folder follows by itself, and a library without either never had more than
+    // this browser. Only for a change of this visit: who left with the older ones has answered already.
+    const edits = bnd.edits;
+    if (!isTauri()) askBeforeClose(() => writerLock.canWrite && bnd.binding.kind === "file" && (typing.words !== null || lib.unsaved || (sess.dirty && !isTemplate(vs.currentSlug)) || (bnd.dirty && bnd.edits > edits)));
     // Restore a saved GitHub session (Task 13) — desktop only; web / no stored token resolves null with
     // no network. Non-blocking: the publish machine's live `initialSession` getter picks it up whenever
     // it lands, so a return visit opens straight on the one-click update. Dynamic import keeps the deploy

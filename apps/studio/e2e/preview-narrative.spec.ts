@@ -172,7 +172,7 @@ test("the preview asks for a picture that is on another server, and says so when
       await expect(reader.getByRole("heading", { level: 1, name: "leaf" })).toBeVisible({ timeout: 40_000 }); // the one item is open
     };
     // Missing first, in a new page: a browser can show a picture that a page had before without asking for it again.
-    await expect(page.getByText(/^Saved/).first()).toBeVisible();
+    await expect(page.getByText(/^Only in this browser/).first()).toBeVisible();
     there = false;
     await page.reload();
     await preview();

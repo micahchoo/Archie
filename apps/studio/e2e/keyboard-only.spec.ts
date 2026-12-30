@@ -495,17 +495,17 @@ test("a pause in writing is not told, and a problem with the storage is", async 
   await page.getByRole("button", { name: /Whole image/ }).click();
   const text = page.locator(".note-editor-region").getByRole("textbox").first(), line = page.locator(".safety-state");
   await text.fill("One");
-  await expect(line).toHaveText("Saved · only in this browser");
+  await expect(line).toHaveText("Only in this browser, not in a file");
   await page.waitForTimeout(700);
   const told = await listen(page);
   for (const more of ["Two", "Three", "Four"]) {
     await text.pressSequentially(` ${more}`);
     await expect(line).toHaveText(/^Saving…/);
-    await expect(line).toHaveText("Saved · only in this browser");
+    await expect(line).toHaveText("Only in this browser, not in a file");
   }
-  expect((await told()).filter((t) => /Sav/.test(t))).toEqual([]);
+  expect((await told()).filter((t) => /Sav|Only in/.test(t))).toEqual([]);
   await page.keyboard.press("ControlOrMeta+s"); // who asks gets an answer
-  await expect.poll(async () => (await told()).filter((t) => /^Saved/.test(t)).length).toBeGreaterThan(0);
+  await expect.poll(async () => (await told()).filter((t) => /^Only in this browser/.test(t)).length).toBeGreaterThan(0);
 });
 
 test("the last item in Item details, and the end of Select, leave the focus where the author was", async ({ page }) => {

@@ -31,7 +31,7 @@ test("the details of an item from a IIIF link open, take text and go on to the n
   await expect(drawer).toHaveCount(0);
   await page.getByRole("link", { name: /^About/ }).or(page.getByRole("button", { name: /^About/ })).first().click();
   await expect(page.getByRole("textbox", { name: "DATE" })).toHaveValue("1880");
-  await expect(page.getByText(/^Saved/).first()).toBeVisible();
+  await expect(page.getByText(/^Only in this browser/).first()).toBeVisible();
 
   // Another person's library: nothing trimmed this value.
   await page.goto("/studio/boot-error.js"); // Studio's origin and storage, none of its code

@@ -123,7 +123,7 @@ describe("the copy of one exhibit", () => {
     expect(plan.joined).toEqual(here);
     const more = appendNew(noted.letters!, { target: `${BASE}letters/canvas/${letter}`, body: text("From Bo"), lastEditor: asClientId("Bo"), now: 9 }).log;
     const back = planJoin(here, { ...there, logs: { letters: more } }, { base: BASE, you: me });
-    expect(back).toMatchObject({ notes: { came: 1 }, newer: [] });
+    expect(back).toMatchObject({ notes: { came: 1, back: 0 }, newer: [] });
     const facts = (meta: typeof here.meta) => meta.exhibits.map(({ changedAt: _, ...facts }) => facts);
     expect(facts(back.joined.meta)).toEqual(facts(here.meta));
     expect(back.joined.logs["SECRET-cuttings"]).toEqual(other);

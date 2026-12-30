@@ -5,6 +5,8 @@
 // Asking for the file again does not help: Chromium and Firefox keep a failed import for the life of
 // the page.
 
+import { restart } from "./ask-before-close.js";
+
 let missing = $state(false);
 
 export const missingPart = {
@@ -65,6 +67,6 @@ export async function reloadSafely(store: () => Promise<string | null>): Promise
   if (unreachable !== null) return unreachable;
   const unsaved = await store();
   if (unsaved !== null) return `Archie didn't reload. ${unsaved}`;
-  location.reload();
+  restart();
   return null;
 }

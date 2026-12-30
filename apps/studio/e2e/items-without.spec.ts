@@ -10,7 +10,7 @@ const BY = "http://creativecommons.org/licenses/by/4.0/";
 async function boxes(page: Page): Promise<void> {
   await page.route("https://fixture.test/**", (route) => route.abort());
   await page.goto("/studio/");
-  await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // the app's own first save is over
+  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file"); // the app's own first save is over
   await page.evaluate(async (BY) => {
     const store = await import("/studio/src/store.ts" as string);
     const meta = await store.loadLibraryMeta();
