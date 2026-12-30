@@ -36,7 +36,7 @@
     pageScroll = false,
   }: {
     /** Opens the media in the element and gives the surface that draws the notes. */
-    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; page: PageGestures; onPicture: (arrived: boolean) => void; onSmall: (here: boolean) => void; onLost: () => void; numberAt: (x: number, y: number) => string | null }) => Promise<ReadSurface>;
+    mount: (el: HTMLElement, opts: { source: string; tileSource?: TileSourceDescriptor; locator?: boolean; small?: SmallPicture; page: PageGestures; onPicture: (arrived: boolean, again?: () => void) => void; onSmall: (here: boolean) => void; onLost: () => void; numberAt: (x: number, y: number) => string | null }) => Promise<ReadSurface>;
     /** True while a change of `selected` must not move the view. */
     keepView?: () => boolean;
     /** Reader UX: clicking a marker on the canvas zooms to it (controller option). */
@@ -176,16 +176,26 @@
   let failure = $state("");
   const sayWhy = () => { failure = whyNotLoaded(what, source, "img-src", "connect-src") ?? `This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`; };
 
+  let askAgain: (() => void) | undefined; // for the parts of a view that somebody went to: the view stays
+  function tryAgain() {
+    if (!askAgain) return open();
+    picture = "waiting";
+    askAgain();
+  }
+  // The browser's word for a network proves nothing (HTML, 8.9.1.4), so it only starts an attempt.
+  const onOnline = () => { if (status === "error" || picture === "failed") void tryAgain(); };
+
   onMount(open);
   async function open() {
     close(); // "Try again" can follow a viewer that did open
     status = "loading";
     picture = "waiting";
+    askAgain = undefined;
     smallHere = false;
     try {
       surface = await mount(el, { source, ...(tileSource ? { tileSource } : {}), ...(locator ? { locator } : {}), ...(small ? { small } : {}),
         page: { shared: () => pageScroll, onHeldBack: hint },
-        onPicture: (arrived) => { if (!arrived) sayWhy(); picture = arrived ? "here" : "failed"; onsettled?.(); },
+        onPicture: (arrived, again) => { askAgain = again; if (!arrived) sayWhy(); picture = arrived ? "here" : "failed"; onsettled?.(); },
         onSmall: (here) => { smallHere = here; if (!here) place(); },
         numberAt: (x, y) => [...pinAt].findLast(([, at]) => Math.hypot(at.x - (x - dotOrigin.left), at.y - (y - dotOrigin.top)) <= PIN_RADIUS)?.[0] ?? null,
         // Not at once: the viewer is still at work when it tells this, and `close` destroys it.
@@ -259,7 +269,7 @@
   onDestroy(() => { destroyed = true; clearTimeout(hintEnds); close(); });
 </script>
 
-<svelte:window onbeforeprint={holdSize} />
+<svelte:window onbeforeprint={holdSize} ononline={onOnline} />
 
 <div class="archie-canvas-wrap">
 <div class="sheet" bind:this={sheet}>
@@ -300,14 +310,14 @@
     <p class="map-credit" dir="auto">{#each credit as { text, href }, i (i)}{#if href}<a class="text-link" {href} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}{/each}</p>
   {/if}
   {#if status === "error"}
-    <div class="overlay"><Status error text={failure} action={{ label: "Try again", run: open }} /></div>
+    <div class="overlay"><Status error text={failure} action={{ label: "Try again", run: tryAgain }} /></div>
   {:else if picture === "waiting"}
     <!-- Once the viewer is open the notes can be used, so this takes no clicks. With the small copy in view it is a
          note in the corner: the same words in the same element, so a screen reader hears nothing new. -->
     <div class="overlay" class:through={status === "ready"} class:quiet={smallHere}><Status text={`Loading the ${what}…`} /></div>
   {:else if picture === "failed"}
     <!-- The canvas stays: its notes still work, and a part can still arrive at another zoom. -->
-    <div class="above"><Status error strip text={failure} action={{ label: "Try again", run: open }} /></div>
+    <div class="above"><Status error strip text={failure} action={{ label: "Try again", run: tryAgain }} /></div>
   {/if}
 </div>
 </div>

@@ -17,7 +17,7 @@ import { createReadOnlyOverlay, type StyleFor } from "./read-overlay.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
 import { createNavigatorDots } from "./navigator-dots.js";
-import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
+import { followSmall, watchPicture, type OnPicture, type SmallPicture } from "./picture.js";
 import { sharePageGestures, type PageGestures } from "./page-gestures.js";
 import { createView } from "./view.js";
 import { guardImageDimensions, MAX_DECODE_DIM, type ImageGuardResult } from "./image-cap.js";
@@ -37,7 +37,7 @@ export interface ReadOnlyMountOptions {
  /** True, once: the first part of the picture arrived. False, before that: every part that the view asked for
   *  has failed. (A later part can still arrive.) The open comes earlier than both: a tiled source opens
   *  on its description alone, with nothing yet to draw. */
- onPicture?: (arrived: boolean) => void;
+ onPicture?: OnPicture;
  /** A small copy of the picture, shown in its place until it is drawn. The mount then resolves at once, and what
   *  goes wrong with the picture later is `onPicture(false)`. Not for a map. */
  small?: SmallPicture;

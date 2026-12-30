@@ -17,7 +17,7 @@ import { mountPlugin } from "@annotorious/plugin-tools";
 import { resolveTileSource, isDegenerateSelectorValue, selectorOf } from "@render/core";
 import { openedContentSize } from "./fitbounds.js";
 import { createView } from "./view.js";
-import { followSmall, watchPicture, type SmallPicture } from "./picture.js";
+import { followSmall, watchPicture, type OnPicture, type SmallPicture } from "./picture.js";
 import { openOsdViewer, releaseSources, type NativeFetch } from "./osd-open.js";
 import { createFrameOverlay } from "./frame-overlay.js";
 import { createSelectionHalo } from "./selection-halo.js";
@@ -50,7 +50,7 @@ export interface MountOptions {
    *  viewport-within-image answer to "where am I at 8×?". Off by default (opt-in per surface). */
   locator?: boolean;
   /** Called when the first part of the picture is here (true), or when no part of it could load (false). */
-  onPicture?: (arrived: boolean) => void;
+  onPicture?: OnPicture;
   /** A small copy of the picture, shown in its place until it is drawn (as in the read-only mount). The mount then
    *  resolves at once: draw nothing, and show no mark, before `onSize`. Not for a map. */
   small?: SmallPicture;
