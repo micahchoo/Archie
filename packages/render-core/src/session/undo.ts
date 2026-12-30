@@ -22,12 +22,15 @@ type Heads = readonly AnnotationRecord[];
 export type Step = ReadonlyMap<LogicalId, { readonly was: Heads; readonly wrote: Heads }>;
 
 /** An act on something else than a note: an item that was removed, a description. It has its place in the order of all
- *  acts, and takes itself back. It cannot be redone. */
+ *  acts, and takes itself back. */
 export interface OtherAct {
   /** What was done, as one sentence. Null: there is nothing left to take back. */
   readonly message: () => string | null;
   /** False: it did not work, so the act stays. */
   readonly undo: () => void | Promise<boolean>;
+  /** Do it again after its Undo, as far as nobody changed the same since. Not given: it cannot be redone. Words that a
+   *  person typed need it, because an Undo of them would else lose them. */
+  readonly redo?: () => void;
 }
 const isOther = (act: Step | OtherAct): act is OtherAct => "message" in act;
 
@@ -61,7 +64,7 @@ export class AnnotationUndoManager {
   private readonly own = new Set<RevId>();
   /** All acts, oldest first. One list: with one for each kind, nobody could say which act is the newest. */
   private readonly undos: (Step | OtherAct)[] = [];
-  private readonly redos: Step[] = [];
+  private readonly redos: (Step | OtherAct)[] = [];
   /** The session's revision, if every change of a note came through here. See `observeLog`. */
   private expectedRevision = 0;
 
@@ -133,17 +136,27 @@ export class AnnotationUndoManager {
     }
   }
 
-  redo(): void {
-    for (let step = this.redos.pop(); step; step = this.redos.pop()) {
-      const done = this.takeBack(step);
-      if (done.size > 0) return this.pushUndo(done);
+  /** Returns what was done again, or null. */
+  redo(): OtherAct | "notes" | null {
+    for (let act = this.redos.pop(); act; act = this.redos.pop()) {
+      if (isOther(act)) {
+        act.redo!();
+        if (act.message() === null) continue; // somebody changed the same since: nothing was done
+        this.pushUndo(act);
+        return act;
+      }
+      const done = this.takeBack(act);
+      if (done.size > 0) { this.pushUndo(done); return "notes"; }
     }
+    return null;
   }
 
   /** An act that was just done, on something else than a note. */
   offer(act: OtherAct): void {
     this.mark();
     this.pushUndo(act);
+    const steps = this.redos.filter((undone) => !isOther(undone));
+    this.redos.splice(0, Infinity, ...steps);
   }
 
   /** Take back this one act, also when it is not the newest: its own button names it. */
@@ -160,6 +173,8 @@ export class AnnotationUndoManager {
   forgetOthers(): void {
     const steps = this.undos.filter((act) => !isOther(act));
     this.undos.splice(0, Infinity, ...steps);
+    const redos = this.redos.filter((act) => !isOther(act));
+    this.redos.splice(0, Infinity, ...redos);
   }
 
   /** What Undo takes back now. */
@@ -183,10 +198,21 @@ export class AnnotationUndoManager {
     }
     return [];
   }
+  /** What Redo does again now. */
+  get newestUndone(): OtherAct | "notes" | null {
+    for (let i = this.redos.length - 1; i >= 0; i--) {
+      const act = this.redos[i]!;
+      if (isOther(act)) return act;
+      if (this.isLeft(act)) return "notes";
+    }
+    return null;
+  }
   /** The notes that Redo changes now. */
   get redoes(): LogicalId[] {
     for (let i = this.redos.length - 1; i >= 0; i--) {
-      const ids = this.left(this.redos[i]!);
+      const act = this.redos[i]!;
+      if (isOther(act)) return [];
+      const ids = this.left(act);
       if (ids.length > 0) return ids;
     }
     return [];
@@ -275,7 +301,12 @@ export class AnnotationUndoManager {
   }
 
   private run(act: OtherAct, at: number): void | Promise<void> {
-    return act.undo()?.then((worked) => { if (!worked) this.undos.splice(at, 0, act); });
+    const wait = act.undo();
+    if (!wait) { if (act.redo) this.redos.push(act); return; }
+    return wait.then((worked) => {
+      if (!worked) this.undos.splice(at, 0, act);
+      else if (act.redo) this.redos.push(act);
+    });
   }
 
   private pushUndo(act: Step | OtherAct): void {

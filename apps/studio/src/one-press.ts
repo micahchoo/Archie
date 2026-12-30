@@ -5,6 +5,8 @@
 //  - at the same place, and less than a double click's time after it (or the system calls it a double click), or
 //  - at the same place, and before the screen has shown what the one before did, or
 //  - from a key that is held down.
+// With a key, the first two count only after a press on a marked control: nobody double-clicks a key, and a person who knows
+// the keys opens a menu and takes its first act within that time.
 // A press with a look before it always counts, also at the same place. Controls that people press fast on purpose, such as
 // Undo, Next item and Turn right, do not have the mark.
 // Chromium does this for its own prompts: views::InputEventActivationProtector, with the system's double-click time.
@@ -28,7 +30,7 @@ export function watchPresses(page: Window): void {
 
   function press(e: Event, place: Press["place"], near: number, isHeld = false): void {
     const at = e.timeStamp;
-    isRest = isHeld || (last !== null && isNear(last.place, place, near) && (at - last.at < DOUBLE_MS || at < shownAt));
+    isRest = isHeld || (last !== null && isNear(last.place, place, near) && (place !== "key" || onAct) && (at - last.at < DOUBLE_MS || at < shownAt));
     onAct = isAct(e) || (isRest && onAct);
     last = { at, place };
   }

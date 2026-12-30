@@ -100,6 +100,7 @@
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
+  import { readingAct } from "./reading-act.js";
   import { createExhibitLine, createUndoLine, undone, type Act, type More } from "./undo-line.svelte.js";
   import { HIDE_TOO, hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden } from "./hidden-items.js";
   import { exhibitNames } from "./exhibit-names.js";
@@ -854,6 +855,12 @@
     libraryActs.passed(later);
     exhibitActs.offer(act, later);
   }
+  /** An act that is seen where it is done. */
+  function offerSilently(act: Act) {
+    const later = details.pressEnd();
+    libraryActs.passed(later);
+    exhibitActs.offerSilently(act, later);
+  }
   function offerInLibrary(act: Act, later?: Promise<void>) {
     exhibitActs.passed(later);
     libraryActs.offer(act, later);
@@ -1042,7 +1049,12 @@
       sections: () => (isOpen() && vs.currentExhibit?.sections) || [],
       objects: () => (isOpen() ? vs.OBJECTS : []),
       write: (sections) => { if (isOpen()) setSections(sections); },
-      offerUndo: (act) => { if (isOpen()) { offerUndo(act); focusUndo(); } }, // the button that was pressed is often gone
+      offerUndo: (act, how) => {
+        if (!isOpen()) return;
+        if (how === "silent") offerSilently(act);
+        else offerUndo(act, how && details.pressEnd());
+        if (!how) focusUndo(); // the button that was pressed is often gone
+      },
       show: (id) => { if (vs.view === "narrative") { vs.sectionId = null; void tick().then(() => { vs.sectionId = id; }); } },
     };
   };
@@ -1537,6 +1549,10 @@
   const followHistory = () => typed.follow((field) => {
     const [kind, id, part] = field.split(" ");
     if (kind === "item") return vs.OBJECTS.find((o) => o.id === id)?.label ?? null;
+    if (kind === "section" || kind === "reading") {
+      const it: { [part: string]: unknown } | undefined = (kind === "section" ? vs.currentExhibit?.sections ?? [] : currentReadings).find((x) => x.id === id) as never;
+      return it ? String(it[part!] ?? "") : null;
+    }
     if (kind !== "note") return undefined;
     const note = undoWire.notes().find((n) => n.logicalId === id);
     return note ? (part === "tags" ? tagsOf(note).join(", ") : commentOf(note)) : null;
@@ -1566,16 +1582,16 @@
   const redoNotes = () => void (mayWrite(true) && takeHistory("Redo", undoWire.redoes, exhibitActs.redo));
   // ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts). A note change is taken back in the editor view only: the other pages
   // do not show it. There ⌘Z then does nothing, because the act before it is not the newest. Inside a text field the
-  // browser's own text undo must win (the installer skips typing targets). The effect returns the installer's detach as its cleanup.
+  // browser has it for the words typed there since it got the focus (installUndoKeyboard). The effect returns the installer's detach as its cleanup.
   $effect(() => installUndoKeyboard({
     undo: () => { if (vs.view === "library") void libraryActs.undo(); else undoNewest(); },
     redo: redoNotes,
-    enabled: () => vs.view === "editor" || (!modality.hasScrim && (vs.view === "library" ? libraryActs.canUndo : (typeof undoWire.newest === "object" && undoWire.newest !== null) || exhibitActs.deletedNote !== null)),
+    enabled: (act) => vs.view === "editor" || (!modality.hasScrim && (act === "redo" ? vs.view !== "library" && typeof undoWire.newestUndone === "object" && undoWire.newestUndone !== null : vs.view === "library" ? libraryActs.canUndo : (typeof undoWire.newest === "object" && undoWire.newest !== null) || exhibitActs.deletedNote !== null)),
   }));
   // Reactive gates for the affordance: the epoch tick makes the manager's plain-array state visible
   // to the template; reading sess.session tracks the exhibit switch (fresh manager ⇒ both false).
   const newestAct = $derived.by(() => { void epochTick; return undoWire.newest; });
-  const notesRedoable = $derived.by(() => { void epochTick; return undoWire.canRedo; });
+  const undoneAct = $derived.by(() => { void epochTick; return undoWire.newestUndone; });
   const undoAt = $derived.by(() => { void epochTick; return awayItemOf(undoWire.undoes)?.label ?? ""; });
   const redoAt = $derived.by(() => { void epochTick; return awayItemOf(undoWire.redoes)?.label ?? ""; });
   // `editing` drives the WADM form. It FOLLOWS `selected` on real selections but NOT on the null
@@ -1795,6 +1811,12 @@
   function setReadings(readings: Reading[]) {
     acted();
     lib.patchExhibit(vs.currentSlug, { readings });
+  }
+  /** A new reading, or a new name, colour or text of one. Seen in its window, so it has no line. */
+  function changeReadings(readings: Reading[]) {
+    const act = readingAct({ now: () => currentReadings, write: setReadings }, currentReadings, readings);
+    setReadings(readings);
+    if (act) offerSilently(act);
   }
   /** The last reading that was removed here, with the notes that moved to general notes: what Undo puts back. */
   let removedReading = $state.raw<{ slug: string; reading: Reading; at: number; notes: NotesChange; act: Act } | null>(null);
@@ -2999,7 +3021,7 @@
     itemCount={vs.OBJECTS.length} {noteCount} sectionCount={vs.currentExhibit?.sections?.length ?? 0} onback={() => { goOn(); void backToLibrary(); }} safety={safetyState} actions={libraryActions} />
 
   {#if readingsOpen && ReadingsModalLazy.current}
-    <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={setReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={onNewReading} onclose={closeReadings} />
+    <ReadingsModalLazy.current readings={currentReadings} removed={removedHere} onchange={changeReadings} onremove={removeReading} onundoremove={undoRemoveReading} onadd={onNewReading} onclose={closeReadings} />
   {/if}
 
   {@render exampleBanner()}
@@ -3010,7 +3032,7 @@
       {#if EditorParts.current}
       <EditorParts.current.NoteEditor readonly={!canWriteNow} onrefused={() => void mayWrite(true)} sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} onreshape={inHand && !redrawn ? reshape : undefined} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} undo={undoNewest} newReading={() => newReadingFor(vs.editing!)} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} onreshape={inHand && !redrawn ? reshape : undefined} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}
@@ -3020,7 +3042,7 @@
       {#if EditorParts.current}<EditorParts.current.NotesInto readings={currentReadings} into={rdg.active} oninto={(id) => rdg.setActive(id)} />{/if}
     {/snippet}
     {#snippet undoControls()}
-      {#if EditorParts.current}<EditorParts.current.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={notesRedoable} {undoAt} {redoAt} onundo={undoNewest} onredo={redoNotes} />{/if}
+      {#if EditorParts.current}<EditorParts.current.UndoControls newest={newestAct === "notes" ? "note change" : newestAct?.message() ?? null} canRedo={undoneAct !== null} redoesNotes={undoneAct === null || undoneAct === "notes"} {undoAt} {redoAt} onundo={undoNewest} onredo={redoNotes} />{/if}
     {/snippet}
     {#snippet itemName()}
       <!-- Enter or leaving the field stores it. -->

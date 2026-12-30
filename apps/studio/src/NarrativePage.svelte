@@ -216,7 +216,7 @@
   /** One place up or down, for a pointer that cannot drag (WCAG 2.5.7). */
   async function step(id: string, way: -1 | 1) {
     const moved = moveRow(liftRow(sections.map((s) => s.id), id)!, way);
-    edits.reorder(moved.order);
+    edits.reorder(moved.order, id);
     announce = moveAnnouncement(moved);
     await tick();
     const article = articleOf(id);

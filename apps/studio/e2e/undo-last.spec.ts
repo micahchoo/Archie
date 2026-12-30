@@ -84,7 +84,8 @@ test("on the narrative, each newer act ends the line of the older one", async ({
     await sectionAct(page, 3, "Remove");
     await expect(line(page, /^Removed section/)).toBeVisible();
     await act();
-    await expect.soft(undo(page), name).toHaveCount(0);
+    await expect.soft(line(page, /^Removed section/), name).toHaveCount(0);
+    await expect.soft(undo(page), name).toHaveCount(name === "the order" ? 1 : 0); // a move has a line of its own
   }
 });
 

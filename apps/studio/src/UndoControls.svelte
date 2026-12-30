@@ -6,10 +6,12 @@
   import * as icon from "@render/svelte/icons";
   import { shownKeys } from "@render/core";
 
-  let { newest, canRedo, undoAt = "", redoAt = "", onundo, onredo }: {
+  let { newest, canRedo, redoesNotes = true, undoAt = "", redoAt = "", onundo, onredo }: {
     /** The act that Undo takes back: "note change", or what was done, as a sentence. */
     newest: string | null;
     canRedo: boolean;
+    /** Not something else, such as a section that was moved. */
+    redoesNotes?: boolean;
     /** The item whose notes the press changes, when it is not the one on the screen. */
     undoAt?: string;
     redoAt?: string;
@@ -18,7 +20,7 @@
   } = $props();
   const on = (item: string) => (item ? ` on “${item}”` : "");
   const undoes = $derived(newest === null || newest === "note change" ? `Undo note change${on(undoAt)}` : `Undo: ${newest}`);
-  const redoes = $derived(`Redo note change${on(redoAt)}`);
+  const redoes = $derived(redoesNotes ? `Redo note change${on(redoAt)}` : "Redo the last change");
 </script>
 
 <div class="undo-controls" role="group" aria-label="Edit history">

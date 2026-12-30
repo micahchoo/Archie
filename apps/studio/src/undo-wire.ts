@@ -4,6 +4,7 @@
 // it reads as one here, and the next write saves it as one, or a later reading of that name would take it.
 // Callers never manage marks.
 
+import { tick } from "svelte";
 import {
   AnnotationUndoManager,
   inListedReading,
@@ -63,7 +64,8 @@ export interface UndoWire {
    *  Undo of an earlier change brings the old place back. */
   relocate(place: (note: AnnotationRecord) => W3CTarget): void;
   undo(): void | Promise<void>;
-  redo(): void;
+  /** Returns what was done again, or null. */
+  redo(): OtherAct | "notes" | null;
   /** An act on something else than a note, in its place among the note changes. They outlive the session. */
   offer(act: OtherAct): void;
   undoOther(act: OtherAct): void | Promise<void>;
@@ -71,6 +73,8 @@ export interface UndoWire {
   forgetOthers(): void;
   /** What `undo` takes back now. */
   readonly newest: OtherAct | "notes" | null;
+  /** What `redo` does again now. */
+  readonly newestUndone: OtherAct | "notes" | null;
   /** The notes that `undo` and `redo` change now: the host shows them, or the change is out of sight. */
   readonly undoes: readonly LogicalId[];
   readonly redoes: readonly LogicalId[];
@@ -253,9 +257,10 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     others: () => manager().others(),
     forgetOthers() { manager().forgetOthers(); notify(); },
     get newest() { return manager().newest; },
+    get newestUndone() { return manager().newestUndone; },
     get undoes() { return manager().undoes; },
     get redoes() { return manager().redoes; },
-    redo() { typing = null; manager().redo(); notify(); },
+    redo() { typing = null; const done = manager().redo(); notify(); return done; },
     notes,
     workingAnnotations: () => recordsToWorking(notes()),
     conflicts: () => getSession().conflicts(),
@@ -268,28 +273,57 @@ export interface UndoKeyHandlers {
   undo: () => void;
   redo: () => void;
   /** Gate — e.g. only while the editor view is live. Omitted = always enabled. */
-  enabled?: () => boolean;
+  enabled?: (act: "undo" | "redo") => boolean;
 }
+
+type Field = HTMLElement & { value?: string };
+const textOf = (el: Field): string => el.value ?? el.textContent ?? "";
 
 /**
  * Window-level ⌘Z / ⇧⌘Z (registry rows in shortcuts.ts are the cheat-sheet's source of truth).
- * While the focus is in a text field the BROWSER's own text undo must win — the note history is
- * not the text history — so fields for text are skipped entirely. Returns the detach function
- * (drop it in a Svelte `$effect` cleanup). Node-env tests exercise `matches` directly; this
- * wrapper is the 6-line DOM mount.
+ * The BROWSER has them for the words that were typed in a field since it got the focus: the history of acts is not
+ * the text history. In every other case it must not have them. Its own undo is one list for all fields of the page, so
+ * it would take the last words out of a field that the author has left, and nobody would see it. That is so also when
+ * Archie has nothing to take back.
+ * Returns the detach function (drop it in a Svelte `$effect` cleanup).
  */
 export function installUndoKeyboard(h: UndoKeyHandlers): () => void {
-  const onKeydown = (e: KeyboardEvent): void => {
-    if (undoesItself(e)) return;
-    if (h.enabled && !h.enabled()) return;
-    if (matches(e, "⌘Z")) {
-      e.preventDefault();
-      h.undo();
-    } else if (matches(e, "⇧⌘Z")) {
-      e.preventDefault();
-      h.redo();
-    }
+  // The field with the focus. `typed`: the browser has something of it to take back. `undid`: and something to put back.
+  let at: { field: Field; from: string; typed: boolean; undid: boolean } | null = null;
+  const come = (field: Field) => { at = { field, from: textOf(field), typed: false, undid: false }; };
+  const onFocus = (e: FocusEvent): void => come(e.target as Field);
+  const onInput = (e: Event): void => {
+    if (at?.field !== e.target) return;
+    at!.undid = (e as InputEvent).inputType === "historyUndo";
+    at!.typed = !at!.undid || textOf(at!.field) !== at!.from;
   };
+  const ownerOf = (e: KeyboardEvent, act: "undo" | "redo"): "browser" | "Archie" | null => {
+    if (!undoesItself(e)) return "Archie";
+    if ((e.target as Element).closest("[aria-modal='true'], dialog")) return "browser"; // what is behind a window is not for its fields
+    if (at?.field !== e.target) return "Archie";
+    if (at.typed || (act === "redo" && at.undid)) return "browser";
+    return at.undid ? null : "Archie"; // all that was typed is taken back. An older act is not what the person means
+  };
+  const onKeydown = (e: KeyboardEvent): void => {
+    const act = matches(e, "⌘Z") ? "undo" : matches(e, "⇧⌘Z") ? "redo" : null;
+    const owner = act && ownerOf(e, act);
+    if (!act || owner === "browser") return;
+    e.preventDefault();
+    if (!owner || (h.enabled && !h.enabled(act))) return;
+    const draft = undoesItself(e) && (e.target as HTMLElement).dataset.draft;
+    h[act]();
+    // The field is made again after an Undo ({#key undone.turn}), and the cursor must not be lost with it.
+    if (draft) void tick().then(() => {
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-draft="${CSS.escape(draft)}"]`)?.focus();
+    });
+  };
+  if (document.activeElement) come(document.activeElement as Field);
   window.addEventListener("keydown", onKeydown);
-  return () => window.removeEventListener("keydown", onKeydown);
+  window.addEventListener("focusin", onFocus);
+  window.addEventListener("input", onInput, true);
+  return () => {
+    window.removeEventListener("keydown", onKeydown);
+    window.removeEventListener("focusin", onFocus);
+    window.removeEventListener("input", onInput, true);
+  };
 }

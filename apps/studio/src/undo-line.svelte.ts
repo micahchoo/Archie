@@ -92,30 +92,37 @@ export function createUndoLine(canWrite: () => boolean) {
  *  to look again. */
 export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, changed: () => void) {
   const last = createLast<Act | { note: string; message: () => string }>();
-  let kept = $state<string | null>(null);
-  const forget = () => { kept = null; };
+  let told = $state<string | null>(null); // what an Undo took back that nobody saw named, and what it left
+  const forget = () => { told = null; };
   const shown = $derived.by(() => { changed(); return canWrite() ? last.now?.message() ?? null : null; });
   const deletedNote = () => (shown !== null && last.now && "note" in last.now ? last.now.note : null);
   async function take(act: Act | undefined, undo: () => void | Promise<void>) {
-    const before = wire.others().length, what = act?.message();
+    const before = wire.others().length, what = act?.message(), wasNamed = last.now === act;
     last.now = undefined;
-    kept = null;
+    told = null;
     let slow = false;
     const done = last.undo(() => { const wait = undo(); slow = wait !== undefined; return wait; });
     starts();
     if (slow) await done;
     if (slow && wire.others().length === before) last.now = act; // it did not work
     else if (what) says(what);
-    kept = act?.kept?.() ?? null;
+    // What the line had named is known. Another act can be off the screen, or on another page, so the line says it.
+    told = [what && !wasNamed ? sentence("Undone", what) : null, act?.kept?.()].filter(Boolean).join(" ") || null;
   }
   return {
-    get message(): string | null { return shown ?? kept; },
-    get tells(): boolean { return shown === null && kept !== null; },
+    get message(): string | null { return shown ?? told; },
+    get tells(): boolean { return shown === null && told !== null; },
     /** `later`: as above. */
     offer(act: Act, later?: Promise<void>) {
       wire.offer(act);
       undone.said = "";
       last.change(act, later, forget);
+    },
+    /** An act that the author sees where it is done, so it needs no line. ⌘Z takes it back in its turn, and says so. */
+    offerSilently(act: Act, later?: Promise<void>) {
+      wire.offer(act);
+      undone.said = "";
+      last.change(undefined, later, forget);
     },
     /** This note was just deleted, by `wire.deleteNote`: its Undo is that of the note changes. */
     deleted(note: string, message: string) { undone.said = ""; last.change({ note, message: () => message }, undefined, forget); },
@@ -131,17 +138,28 @@ export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, chang
       if (wire.newest !== "notes") return canWrite() ? take(wire.newest ?? undefined, () => wire.undo()) : Promise.resolve();
       const what = deletedNote() ? shown! : "note change";
       last.now = undefined;
-      kept = null;
+      told = null;
       void wire.undo();
       starts();
       says(what);
       return Promise.resolve();
     },
-    redo() { if (!wire.canRedo) return; last.now = undefined; kept = null; wire.redo(); starts(); says("note change", "Redone"); },
+    async redo() {
+      if (!wire.canRedo) return;
+      last.now = undefined;
+      told = null;
+      await last.undo(() => {
+        const act = wire.redo(), what = act === "notes" ? "note change" : act?.message();
+        starts();
+        if (!what) return;
+        says(what, "Redone");
+        if (act !== "notes") told = sentence("Redone", what);
+      });
+    },
     /** The author did something else. */
     passed(later?: Promise<void>) { last.change(undefined, later, forget); },
     /** The line goes. ⌘Z still takes the act back, or it would skip it. */
-    dismiss() { last.now = undefined; kept = null; },
-    clear() { last.now = undefined; kept = null; wire.forgetOthers(); },
+    dismiss() { last.now = undefined; told = null; },
+    clear() { last.now = undefined; told = null; wire.forgetOthers(); },
   };
 }

@@ -505,4 +505,25 @@ describe("any sequence of acts", () => {
       expect(report).not.toHaveBeenCalled(); // every change was counted
     } finally { clock.mockRestore(); report.mockRestore(); }
   }, 3_600_000);
+
+  it("does an act on something else again in its turn, if the act can do that", () => {
+    const { undo } = fresh();
+    const now = new Set<string>(), act = (name: string) => {
+      now.add(name);
+      undo.offer({ message: () => (now.has(name) ? name : null), undo: () => { now.delete(name); }, redo: () => { now.add(name); } });
+    };
+    act("one");
+    const id = undo.createNote({ target: canvas });
+    act("two");
+    undo.undo(); undo.undo(); undo.undo();
+    expect([undo.newest, undo.notes().length, now.size]).toEqual([null, 0, 0]);
+    expect((undo.redo() as { message(): string }).message()).toBe("one");
+    expect(undo.redo()).toBe("notes");
+    expect(undo.newestUndone).toMatchObject({ message: expect.any(Function) });
+    undo.redo();
+    expect([undo.newestUndone, undo.notes()[0]!.logicalId, [...now]]).toEqual([null, id, ["one", "two"]]);
+    undo.undo();
+    act("three"); // a new act ends what could be done again
+    expect(undo.newestUndone).toBeNull();
+  });
 });

@@ -22,7 +22,6 @@
   Emphasis,
   TimeRange,
  } from "@render/core";
- import { matches } from "./shortcuts.js";
  import { undone } from "./undo-line.svelte.js";
  import { parseClock } from "./typed-time.js";
  import TextSigns from "./TextSigns.svelte";
@@ -71,8 +70,6 @@
   citeIntoComment: (md: string) => void;
   closeNote: () => void;
   ondelete: (id: string) => void;
-  /** Undo the last note change. */
-  undo: () => void;
  }
  let {
   readonly = false,
@@ -99,20 +96,8 @@
   citeIntoComment,
   closeNote,
   ondelete,
-  undo,
   newReading,
  }: Props = $props();
-
- // The cursor is in the text as soon as the note opens. Until the author types, the browser has nothing to undo there:
- // ⌘Z is then for the note.
- let typed = false;
- function onCommentKey(e: KeyboardEvent) {
-  if (readonly) return;
-  if (typed || !matches(e, "⌘Z")) return;
-  e.preventDefault();
-  undo();
-  void tick().then(() => commentEl?.focus()); // it is a new field
- }
 
  // The text as it is typed, for the lines about its links. The note itself gets it when the field gives it up.
  let draft = $state<string | null>(null);
@@ -227,8 +212,7 @@
   {readonly}
   data-draft="note {editing} comment"
   value={comment}
-  oninput={(e) => { typed = true; draft = e.currentTarget.value; }}
-  onkeydown={onCommentKey}
+  oninput={(e) => { draft = e.currentTarget.value; }}
   onchange={(e) =>
    applyForm((e.currentTarget as HTMLTextAreaElement).value, tags)}
  ></textarea>
