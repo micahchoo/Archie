@@ -149,7 +149,7 @@ test.describe("V53 · a note's picture, on a TIME-RANGED note", () => {
     await goOffline(page);
     await page.goto("./#/sampler");
     await page.reload();
-    const audio = page.locator("button.object", { hasText: "listen with a transcript" });
+    const audio = page.locator("button.object", { hasText: "a page turned into sound" });
     await expect(audio).toHaveCount(1);
     await audio.click();
 
@@ -183,7 +183,7 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     await goOffline(page);
     await page.goto("./#/sampler");
     await page.reload();
-    const audio = page.locator("button.object", { hasText: "listen with a transcript" });
+    const audio = page.locator("button.object", { hasText: "a page turned into sound" });
     await expect(audio).toHaveCount(1);
     await audio.click();
 
