@@ -602,6 +602,7 @@
     if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(LIVE_CHANNEL).onmessage = restartIfGone;
   }
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
+    if (isTauri() && writerLock.canWrite) void import("./half-copies.js").then((m) => m.removeHalfCopies()).catch((e: unknown) => console.warn("[store] half a copy of a file stays for the next start", e));
   onMount(async () => {
     await roleSettled; // before anything reads the store
     const stoppedActs: EndedMove[] = [];
