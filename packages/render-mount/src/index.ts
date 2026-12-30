@@ -23,9 +23,6 @@ export { type NativeFetch } from "./osd-open.js";
 // The read-only mount is NOT here: an app that only shows notes imports `@render/mount/read` (read.ts), which
 // cannot reach the drawing code above.
 
-// Scale cue (Archie-93fd): the "3.2×" zoom-magnitude formatter, paired with MountSurface.getZoomRatio
-// (surface.ts) — the ONE place both apps' canvas chrome derive the SAME text for the SAME ratio.
-export { formatZoomRatio } from "@render/core";
 export { outlineByDragging, outlineIsBegun } from "./drawing-gestures.js";
 
 // Zoom band (worklist 1.1): the ratio→coarse-band thresholds. The mount stamps the band on the

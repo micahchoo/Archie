@@ -63,7 +63,7 @@
     /** Where Escape leads when nothing is open: the exhibit's items. */
     onup?: (() => void) | undefined;
     onopenfinder?: (tag: string) => void;
-    onzoom?: (ratio: number) => void;
+    onzoom?: (ratio: number, onMap: boolean) => void;
     onhidden?: (panel: HiddenPanel | null) => void;
   } = $props();
   const reader = useReader();
@@ -476,7 +476,7 @@
     };
   });
 
-  $effect(() => { if (isAV) onzoom?.(1); }); // a recording has no zoom to tell
+  $effect(() => { if (isAV) onzoom?.(1, false); }); // a recording has no zoom to tell
 
   const steps = $derived<Steps | null>(sections.length < 2 ? null : {
     unit: "section", index: activeIndex, total: sections.length,
@@ -600,7 +600,7 @@
             locator
             pageScroll={reader.pageScroll}
             bind:selected={surface.selected}
-            onzoom={(r) => { zoomRatio = r; onzoom?.(r); }}
+            onzoom={(r) => { zoomRatio = r; onzoom?.(r, !!activeObject.tileSource); }}
             onsettled={() => (settled = activeObject?.id)}
           />
         {/if}

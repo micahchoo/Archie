@@ -7,7 +7,7 @@
  */
   // The item that the section at work shows, as a visitor sees it, and the controls that change it.
   import { tick, untrack } from "svelte";
-  import { formatClock, fragmentSelector, mediaFragmentValue, parseTimeFragment, shownPart, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
+  import { formatClock, fragmentSelector, mediaFragmentValue, parseMediaFragment, shownPart, timeFragmentValue, type Section, type W3CAnnotation } from "@render/core";
   import type { MarkerStyle, NativeFetch, SmallPicture } from "@render/mount";
   import type { ObjectMeta } from "./store.js";
   import { isAsset, ASSET_PREFIX } from "./store.js";
@@ -53,7 +53,7 @@
   const view = $derived.by(() => {
     if (!part) return `Whole ${kind}`;
     if (!isAv) return `Part of the ${kind}, in the frame`;
-    const t = parseTimeFragment(part);
+    const t = parseMediaFragment(part).time; // with a box or without
     return t ? `${formatClock(t.start)} – ${formatClock(t.end ?? t.start)}` : "A moment";
   });
 

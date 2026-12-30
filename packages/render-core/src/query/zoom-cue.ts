@@ -18,3 +18,13 @@ export function formatZoomRatio(ratio: number): string {
   const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   return `${text}×`;
 }
+
+/** What fills the window, by how much of the 40,000 km round the world it shows. Prior art: the table of zoom levels of
+ *  OpenStreetMap's wiki, which names each level by what fits: the world, a country, a city, a street. */
+const MAP_SHOWS = [[2, "world"], [12, "continent"], [100, "country"], [1_000, "region"], [6_000, "city"], [25_000, "district"]] as const;
+
+/** How far in the view is, in words that say something: how many times nearer for a picture, what is in view for a map. */
+export function zoomLabel(ratio: number, isMap: boolean): string {
+  if (!isMap) return `Zoom ${formatZoomRatio(ratio)}`;
+  return `Zoom: ${ratio >= MAP_SHOWS[0][0] ? MAP_SHOWS.find(([below]) => ratio < below)?.[1] ?? "street" : "world"}`;
+}

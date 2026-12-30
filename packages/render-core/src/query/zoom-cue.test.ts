@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatZoomRatio } from "./zoom-cue.js";
+import { formatZoomRatio, zoomLabel } from "./zoom-cue.js";
 
 describe("formatZoomRatio (Archie-93fd — the scale cue's text contract)", () => {
   it("formats the ticket's own example", () => {
@@ -26,5 +26,16 @@ describe("formatZoomRatio (Archie-93fd — the scale cue's text contract)", () =
     expect(formatZoomRatio(Infinity)).toBe("1×");
     expect(formatZoomRatio(0)).toBe("1×");
     expect(formatZoomRatio(-2)).toBe("1×");
+  });
+});
+
+describe("zoomLabel", () => {
+  it("counts for a picture", () => {
+    expect(zoomLabel(3.2, false)).toBe("Zoom 3.2×");
+  });
+
+  it("names what a map shows, for 8369.5× says nothing to anybody", () => {
+    const shown = [1, 1.9, 8, 60, 500, 4_000, 8369.5, 60_000, NaN].map((ratio) => zoomLabel(ratio, true));
+    expect(shown).toEqual(["World", "World", "Continent", "Country", "Region", "City", "District", "Street", "World"].map((of) => `Zoom: ${of.toLowerCase()}`));
   });
 });

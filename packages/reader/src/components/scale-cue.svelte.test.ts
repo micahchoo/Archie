@@ -23,3 +23,8 @@ it("tells a screen reader how far in the picture is once, when a movement has en
   expect(told).toEqual(["Zoom 1.4×"]);
   watch.disconnect();
 });
+
+it("names what a map shows", () => {
+  show(ScaleCue, { ratio: 8369.5, map: true, onin: () => {}, onout: () => {} });
+  expect(one(".scale-cue").textContent).toBe("Zoom: district");
+});

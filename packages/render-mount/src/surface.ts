@@ -77,7 +77,7 @@ export interface ReadSurface {
   /** Current zoom / home zoom (Archie-93fd scale cue) — the SAME raw ratio @render/core's zoomBand bands, so 1
    *  means OSD's home zoom (fit-to-viewport), matching zoomBand's own baseline. Like the ratio fed to
    *  `zoomBand`, this can read NaN/Infinity on a degenerate first-paint race (before `getHomeZoom`
-   *  resolves) — callers format it with `formatZoomRatio` (@render/core), which owns the degrade-to-"1×"
+   *  resolves) — callers format it with `zoomLabel` (@render/core), which owns the degrade-to-"1×"
    *  policy, the same division of labour zoomBand already uses. Recompute via onViewportChange. */
   getZoomRatio(): number;
   /** Tear down the OSD viewer and everything drawn over it, and release listeners. */
