@@ -203,6 +203,7 @@ export * from "./fs/fsa.js";
 // tauri (TauriFilesystem, desktop folder backend). Pure over a path-based TauriFsBridge; the real
 // @tauri-apps/plugin-fs binding is the subpath `@render/core/desktop` (fs/desktop.ts), which only the desktop app loads.
 export * from "./fs/tauri.js";
+export { isLeftOver } from "./fs/atomic-writable.js";
 // node (NodeFilesystem — the REAL node:fs directory backend; Node-only by construction, the script
 // toolbelt's writable disk store). NOT exported from this barrel: it imports node:fs/promises, which
 // breaks browser bundlers (esbuild can't resolve it). Reach it via the `@render/core/node` subpath
