@@ -8,7 +8,8 @@ After this page you can write about a place in a picture, put notes in groups, a
 
 1. On **Items**, select the picture.
 2. Select **Box**. For a part that is not a rectangle, select **Outline**.
-3. Drag round the part. With **Outline**, press each corner, and at the end the first one again.
+3. Drag round the part. With **Outline**, press each corner, and at the end the first one again. With a finger, you can also draw
+   round the part in one line.
 4. Type your note, and select **Done**.
 
 The tool stays in your hand, so you can draw the next part at once. To put it away, select it again or press Esc.
@@ -17,6 +18,7 @@ The tool stays in your hand, so you can draw the next part at once. To put it aw
 
 To see the picture better while you hold a tool, use the wheel or two fingers. Or hold Space and drag. **Fit** shows all of
 it again.
+An outline that you have begun stays, so a long crack can go past the edge of the screen.
 
 ## Give the text a form
 
