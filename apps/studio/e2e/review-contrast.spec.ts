@@ -87,7 +87,7 @@ test("the page glow does not fade the text in the middle of the library", async 
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await page.goto("/studio/");
-    const intro = page.getByText("An exhibit is a collection of annotated media");
+    const intro = page.getByText("An exhibit is a set of photos, recordings, films or maps");
     await expect(intro).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await paintedContrast(intro), `${size.width}px`).toBeGreaterThanOrEqual(4.5);

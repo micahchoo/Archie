@@ -19,7 +19,8 @@
     library?: readonly MenuAct[] | undefined;
     /** Absent: a visitor would see nothing of what is on screen, so there is nothing to preview. */
     onpreview: (() => void) | undefined;
-    onpublish: () => void;
+    /** Absent: the library has no exhibit of its own yet. Export says why, to who asks. */
+    onpublish: (() => void) | undefined;
     onexport: () => void;
     ontutorial: () => void;
     onshortcuts: () => void;
@@ -42,7 +43,7 @@
 
 <div class="library-actions">
   {#if onpreview}<button type="button" data-action="preview" onclick={onpreview}>Preview</button>{/if}
-  <button type="button" class="publish-signal" onclick={onpublish}>Publish library</button>
+  {#if onpublish}<button type="button" class="publish-signal" onclick={onpublish}>Publish library</button>{/if}
   {#if folded() || !library}<button type="button" data-action="export-a-copy" onclick={onexport}>Export…</button>{/if}
   {#if folded()}
     {@render rows(library ?? [])}

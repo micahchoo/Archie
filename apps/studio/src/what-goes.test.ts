@@ -40,7 +40,7 @@ function online(files: Record<string, string>, cut = false): string[] {
 }
 const goes = () => createPublishFlows(publishDeps(() => library)).whatGoes(target);
 const said = (going: Awaited<ReturnType<typeof goes>> | null) =>
-  render(BeforePublish, { props: { url: "https://me.github.io/site/", probe: null, tier: "archival", exhibitCount: 4, going, onselecttier: () => {} } })
+  render(BeforePublish, { props: { url: "https://me.github.io/site/", probe: null, tier: "archival", names: ["Family letters", "Hidden box"], going, onselecttier: () => {} } })
     .body.replace(/<!--.*?-->|<[^>]+>/g, "").replace(/\s+/g, " ");
 afterEach(() => vi.unstubAllGlobals());
 

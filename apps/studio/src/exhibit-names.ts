@@ -5,3 +5,10 @@ export function exhibitNames(all: readonly { title: string }[]): (exhibit: { slu
   for (const e of all) times.set(e.title.trim(), (times.get(e.title.trim()) ?? 0) + 1);
   return ({ slug, title }) => `${title.trim() || "Untitled exhibit"}${times.get(title.trim())! > 1 ? ` (${slug})` : ""}`;
 }
+
+/** How many exhibits go, and which: also one that is not finished goes, and the author sees it here. */
+export function namedExhibits(names: readonly string[]): string {
+  const SHOWN = 6, more = names.length - SHOWN;
+  const quoted = names.slice(0, SHOWN).map((name) => `“${name}”`), last = more > 0 ? `${more} more` : quoted.length > 1 ? quoted.pop() : undefined;
+  return `${names.length} ${names.length === 1 ? "exhibit" : "exhibits"}: ${quoted.join(", ")}${last ? ` and ${last}` : ""}`;
+}

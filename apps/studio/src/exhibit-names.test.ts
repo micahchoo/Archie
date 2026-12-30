@@ -4,7 +4,7 @@ import { render } from "svelte/server";
 import { expect, it } from "vitest";
 import { asExhibitId, asLibraryId, asObjectId, type Library } from "@render/core";
 import { buildCmdEntries } from "./cmdk-entry.js";
-import { exhibitNames } from "./exhibit-names.js";
+import { exhibitNames, namedExhibits } from "./exhibit-names.js";
 import { flattenLibraryImages } from "./gallery-data.js";
 import ZipExportFields from "./ZipExportFields.svelte";
 
@@ -31,4 +31,10 @@ it("the list to link to does too, and the text of the link stays the title", () 
     ["Exhibit (map)", "Map", "Map (map)"], ["Image", "Plate", "Map (map)"],
     ["Exhibit (map-2)", "Map", "Map (map-2)"], ["Image", "Plate", "Map (map-2)"],
   ]);
+});
+
+it("before a publish each exhibit that goes has its name on the screen, up to six", () => {
+  expect(namedExhibits(["Our village"])).toBe("1 exhibit: “Our village”");
+  expect(namedExhibits(["Map", "Atlas", "Draft"])).toBe("3 exhibits: “Map”, “Atlas” and “Draft”");
+  expect(namedExhibits([..."abcdefgh"])).toBe("8 exhibits: “a”, “b”, “c”, “d”, “e”, “f” and 2 more");
 });

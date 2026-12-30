@@ -87,6 +87,7 @@
     onopenrecent,
     onforgetrecent,
     onclose,
+    ontutorial,
     rights,
     onrights,
     onmetadata,
@@ -166,6 +167,8 @@
     goOn?: { label: string; run: () => void } | undefined;
     onopenrecent: (r: RecentProject) => void;
     onforgetrecent: (r: RecentProject) => void;
+    /** Opens the tutorial. */
+    ontutorial?: () => void;
     onclose: () => void;
     /** Library-level credit/license (rights grill Q6) — edited via the header → drawer. */
     rights: RightsFields;
@@ -790,7 +793,7 @@
     {#if hasQuery && finds}
     <finds.FoundExhibits finds={finds.now} ontry={onGallerySearch} onclear={() => bar?.clear()} />
   {:else if ownExhibits.length === 0}
-    <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
+    <p class="lede">An exhibit is a set of photos, recordings, films or maps, with your notes on them. Create one any time.{#if ontutorial}{" "}New here? <button type="button" class="text-link" onclick={ontutorial}>Start the tutorial</button>{/if}</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
     {#if !readOnly}
       <p class="sent">Did somebody send you a library?

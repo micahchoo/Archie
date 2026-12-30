@@ -753,7 +753,7 @@
     {#if activePath === "empty"}
       <div class="field">
         <label class="field-head" for="createTitle">Exhibit title</label>
-        <input dir="auto" id="createTitle" type="text" onkeydown={onEnter(submitEmpty)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+        <input dir="auto" id="createTitle" type="text" onkeydown={onEnter(submitEmpty)} bind:value={title} placeholder="e.g. Our village in 1930" autocomplete="off" />
       </div>
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
@@ -806,7 +806,7 @@
                  single title is semantically inapplicable (folderTitleFieldApplies). -->
             <div class="field">
               <label class="field-head" for="titleFolder">Exhibit title</label>
-              <input dir="auto" id="titleFolder" type="text" onkeydown={onEnter(submitFolder)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+              <input dir="auto" id="titleFolder" type="text" onkeydown={onEnter(submitFolder)} bind:value={title} placeholder="e.g. Our village in 1930" autocomplete="off" />
               {#if folderSummary.name}
                 <span class="f-hint">We used the {folderSummary.fromFolder ? "folder" : "file"}'s name — change it if you like.</span>
               {/if}
@@ -925,7 +925,7 @@
                pathIiifHtml), prefilled from the validated manifest's label once a check succeeds. -->
           <div class="field">
             <label class="field-head" for="titleIiif">Exhibit title</label>
-            <input dir="auto" id="titleIiif" type="text" onkeydown={onEnter(submitIiif)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+            <input dir="auto" id="titleIiif" type="text" onkeydown={onEnter(submitIiif)} bind:value={title} placeholder="e.g. Our village in 1930" autocomplete="off" />
             <span class="f-hint">We used the manifest's label — change it if you like.</span>
           </div>
         {/if}

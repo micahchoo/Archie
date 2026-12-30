@@ -5,6 +5,7 @@
   // The probe's recommendation arrives PRE-SELECTED, and an unavailable destination is drawn with its own reason
   // rather than dropped or swapped (`export-surface.ts`'s header records the defect that decided it). The refusal
   // is quiet and muted, never red caps.
+  import { namedExhibits } from "./exhibit-names.js";
   import DialogHead from "./DialogHead.svelte";
   import type { Snippet } from "svelte";
   import type { ArchiveProbe, DestinationId, QualityTier } from "./archive-probe.js";
@@ -22,7 +23,7 @@
     probeDone = 0,
     probeTotal = 0,
     rows = [],
-    exhibitCount = 0,
+    names = [],
     destination = null,
     address = $bindable(""),
     tier = "archival",
@@ -48,7 +49,8 @@
      *  drawn quiet with their reason. This component filters to SITE destinations; the zip is an
      *  artifact and lives in the export menu. */
     rows?: DestinationRow[];
-    exhibitCount?: number;
+    /** Of the exhibits that go. */
+    names?: readonly string[];
     destination?: DestinationId | null;
     /** Where a site that goes to a folder will be, as it is typed. */
     address?: string;
@@ -76,7 +78,7 @@
 
 <DialogHead title="Where should your website be?" {onback} {onclose} />
 {#if probe}
-  <p class="lede">{probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {exhibitCount} {exhibitCount === 1 ? "exhibit" : "exhibits"}. The site is {humanBytes(probe.tiers[tier].publishedBytes)}, in {probe.tiers[tier].publishedFiles.toLocaleString()} files. Nothing is sent yet.</p>
+  <p class="lede">{probe.folder.mediaFiles.toLocaleString()} {probe.folder.mediaFiles === 1 ? "item" : "items"} in {namedExhibits(names)}. The site is {humanBytes(probe.tiers[tier].publishedBytes)}, in {probe.tiers[tier].publishedFiles.toLocaleString()} files. Nothing is sent yet.</p>
 {:else if probing}
   <p class="lede probe-status" role="status">
     <Spinner size={16} />

@@ -39,6 +39,11 @@ export const storedNotes = (page: Page, slug = COPY): Promise<StoredNote[]> => r
   return session.notes().map((r: any) => ({ id: r.logicalId, text: commentTextOf(r) ?? "", tags: tagsOf(r), by: r.lastEditor, at: r.modifiedAt, ...(r.reading ? { reading: r.reading } : {}) }));
 }, [slug, CORE_URL]));
 
+/** Studio stores the examples at its first start. The header says nothing of it, because no work of the person is at stake. */
+export async function firstSave(page: Page): Promise<void> {
+  await expect(page.locator(".safety-state")).toHaveAttribute("aria-busy", "false");
+}
+
 /** The library page's one menu, for what a person does with the library as a whole. */
 export const libraryButton = (page: Page): Locator => page.getByRole("button", { name: "Library", exact: true });
 export async function libraryMenu(page: Page, act: string | RegExp): Promise<void> {

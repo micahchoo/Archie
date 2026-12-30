@@ -11,7 +11,7 @@ const pictures = (n: number, width = 3000) => probeArchive(Array.from({ length: 
 })));
 const online = (media?: number): Going => ({ entries: [], canBeMore: false, ...(media === undefined ? {} : { media }) });
 const said = (over: { n: number; width?: number; tier?: QualityTier; going?: Going | null; oneByOne?: boolean }) =>
-  render(BeforePublish, { props: { url: "https://me.github.io/site/", probe: pictures(over.n, over.width), tier: over.tier ?? "archival", exhibitCount: 1, going: over.going ?? null, oneByOne: over.oneByOne ?? true, onselecttier: () => {} } })
+  render(BeforePublish, { props: { url: "https://me.github.io/site/", probe: pictures(over.n, over.width), tier: over.tier ?? "archival", names: ["Letters"], going: over.going ?? null, oneByOne: over.oneByOne ?? true, onselecttier: () => {} } })
     .body.match(/<p data-github-limit[^>]*>(.*?)<\/p>/s)?.[1]!.replace(/<!--.*?-->/g, "") ?? null;
 const REST = "GitHub takes only a limited number in a short time, so it may stop the publish part-way. Then nothing is published, and what is online stays as it is. Archie for desktop sends all files at once.";
 
