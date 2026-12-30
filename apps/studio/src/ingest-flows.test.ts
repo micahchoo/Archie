@@ -231,7 +231,8 @@ describe("importing a manifest the dialog already previewed", () => {
       expect(said).toHaveBeenCalledWith("Added 1 item. Left out: 1 canvas with nothing Archie can show.", "problem");
       said.mockClear();
       await run(createIngestFlows(ctx), structuredClone(previewed));
-      expect(said).not.toHaveBeenCalled();
+      if (name === "addManifestToExhibit") expect(said.mock.calls).toEqual([["Added 1 item to “Mine”."]]);
+      else expect(said).not.toHaveBeenCalled();
     });
 
     it(`${name} fetches when no plan is given`, async () => {

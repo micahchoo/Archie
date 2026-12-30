@@ -125,6 +125,10 @@ export function createExhibitLine(wire: UndoWire, canWrite: () => boolean, chang
       undone.said = "";
       last.change(undefined, later, forget);
     },
+    /** An act that began earlier has ended. It gets the line, unless the author did something since. */
+    ended(act: Act) { if (wire.newest === act) last.change(act, undefined, forget); },
+    /** Is the line about this act? */
+    names(act: Act): boolean { return shown !== null && last.now === act; },
     /** This note was just deleted, by `wire.deleteNote`: its Undo is that of the note changes. */
     deleted(note: string, message: string) { undone.said = ""; last.change({ note, message: () => message }, undefined, forget); },
     /** The note that the line is about. */
