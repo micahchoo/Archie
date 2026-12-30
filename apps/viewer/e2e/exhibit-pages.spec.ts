@@ -257,3 +257,18 @@ for (const [width, height] of [[390, 844], [880, 430], [1440, 900]] as const) {
     expect(first.y + first.height, "the first note is on the screen").toBeLessThan(height / 2);
   });
 }
+
+test("the words of the search button keep the space between them", async ({ page }) => {
+  await page.goto("./#/voynich-reading");
+  const button = page.getByRole("button", { name: "Search notes" });
+  await expect(button).toBeVisible();
+  const space = await button.evaluate((el) => {
+    const range = document.createRange(), words = el.querySelector("span")!.firstChild!;
+    range.selectNodeContents(el.firstChild!);
+    const end = range.getBoundingClientRect().right;
+    range.setStart(words, words.textContent!.search(/\S/));
+    range.setEnd(words, words.textContent!.length);
+    return range.getBoundingClientRect().left - end;
+  });
+  expect(space).toBeGreaterThan(2);
+});
