@@ -414,6 +414,13 @@
     itemEl(next)?.focus();
   }
 
+  // The bar of Select goes away at Escape, and with it the control that had the focus.
+  let selectButton = $state<HTMLButtonElement>();
+  const choosing = $derived(selectMode || selection.size > 0);
+  let wasInBar = false;
+  $effect.pre(() => { wasInBar = !choosing && !!document.activeElement?.closest('[role="toolbar"][aria-label="Selection actions"]'); });
+  $effect(() => { if (!choosing && wasInBar) selectButton?.focus(); });
+
   // --- Marquee: in select mode a drag on the background selects what it touches. Not by touch: there it scrolls. ---
   let marquee = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null); // in the window
   function onBgPointerDown(e: PointerEvent) {
@@ -505,7 +512,7 @@
   <ShowSelect bind:value={lack} counts={lacking} onchange={fromStart} />
   <!-- Read-only (O1): ENTERING select-mode is inert (its acts are refused), but a tab already IN it when the lock flips
        can still leave it. -->
-  <button type="button" class:on={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
+  <button type="button" bind:this={selectButton} class:on={selectMode} aria-disabled={(!canWrite && !selectMode) || undefined}
     onclick={() => { if (canWrite || selectMode) onselectmode(); }}
     title={canWrite || selectMode ? "Select several items to tag, credit, move or remove together" : READ_ONLY_MSG}>{selectMode ? "Done" : "Select"}</button>
 {/snippet}
@@ -581,9 +588,9 @@
   {:else}
   <div class="page">
     <CollectionBar bind:this={bar} {search} onsearch={(text) => { search = text; fromStart(); }} searchLabel="Search items" placeholder="Search items"
-      count={narrowed ? `${displayObjects.length} of ${objects.length}` : ""} selecting={selectMode || selection.size > 0} {tools} main={addMedia}>
+      count={narrowed ? `${displayObjects.length} of ${objects.length}` : ""} selecting={choosing} {tools} main={addMedia}>
       <!-- selectMode OR a live off-mode selection (⌘A / ctrl-click power path): this is the only place of that warning. -->
-      {#if selectMode || selection.size > 0}
+      {#if choosing}
         <SelectionBar label="Selection actions" count={selection.size} hidden={selectedHidden} all={displayObjects.length} allChosen={displayObjects.every((o) => selection.has(o.id))}
           onall={() => onmarquee(displayObjects.map((o) => o.id))} {onclear} warning={bulkWarning}>
           {#if objects.length > 1}

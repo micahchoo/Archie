@@ -246,6 +246,8 @@
   const stageOver = $derived(narrow.current && imageOpen);
   let bar = $state<HTMLButtonElement>();
   let stage = $state<{ stopSetting: () => boolean }>();
+  let closer = $state<HTMLButtonElement>();
+  async function openImage() { imageOpen = true; await tick(); closer?.focus(); }
   async function closeImage() { imageOpen = false; await tick(); bar?.focus(); }
   const itemOf = (s: Section | undefined) => objects.find((o) => o.id === s?.objectId);
   const hiddenIds = $derived(new Set(shown.flatMap((s) => (itemOf(s)?.hidden ? s.id : []))));
@@ -371,12 +373,12 @@
     {@const item = itemOf(staged)}
     {#if stageOver}
       <div class="over" use:covering={{ onClose: () => void closeImage() }} role="dialog" aria-label={`What section ${shown.indexOf(staged) + 1} shows`}>
-        <button type="button" class="close" onclick={closeImage}><Icon of={icon.arrowLeft} /> Back to the text</button>
+        <button type="button" class="close" bind:this={closer} onclick={closeImage}><Icon of={icon.arrowLeft} /> Back to the text</button>
         {#if status}<div class="status" role="status">{@render status()}</div>{/if}
         <div class="over-stage">{@render theStage()}</div>
       </div>
     {:else}
-      <button type="button" class="open-image" bind:this={bar} onclick={() => (imageOpen = true)}>
+      <button type="button" class="open-image" bind:this={bar} onclick={openImage}>
         {#if item}<span class="thumb" style:background-image={thumbFor(item) ? `url("${thumbFor(item)}")` : undefined} aria-hidden="true"></span>{/if}
         <span class="open-name">{item?.label ?? "Item removed"}</span>
         <span class="open-verb">{!item ? "Choose" : canWrite ? "Show or change" : "Show"}</span>

@@ -57,9 +57,9 @@
       {#if thumb}{#key thumb}<img src={thumb} alt="" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/key}{/if}
       {#if ids.length > 1 && at >= 0}
         <div class="steps">
-          <button type="button" onclick={() => void step(-1)} disabled={at === 0} aria-label="Previous item" title="Previous item"><Icon of={icon.chevronLeft} /></button>
+          <button type="button" onclick={() => void step(-1)} aria-disabled={at === 0} aria-label="Previous item" title="Previous item"><Icon of={icon.chevronLeft} /></button>
           <span role="status">{at + 1} of {ids.length}</span>
-          <button type="button" onclick={() => void step(1)} disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title)"><Icon of={icon.chevronRight} /></button>
+          <button type="button" onclick={() => void step(1)} aria-disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title)"><Icon of={icon.chevronRight} /></button>
         </div>
       {/if}
     </div>
@@ -74,5 +74,6 @@
   img { max-width: 60%; max-height: 9rem; border-radius: var(--radius-sm); }
   .steps { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-paper-secondary); }
   button { width: 2.25rem; height: 2.25rem; padding: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; color: var(--ink-paper-primary); background: none; border: 1px solid var(--border-canvas); border-radius: var(--radius-sm); }
-  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:hover:not([aria-disabled="true"]) { border-color: var(--accent); }
+  button[aria-disabled="true"] { opacity: 0.5; cursor: default; } /* it keeps the focus of who came to the last item with it */
 </style>
