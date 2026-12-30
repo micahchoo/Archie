@@ -7,7 +7,9 @@ const embed = (target: string, style = BOX) => `<archie-viewer ${PUBLISHED} targ
 const STORY = "#/voynich-reading";
 
 const onPaper = async (page: Page) => {
-  await page.pdf({ format: "A4" }); // the browser tells the page that it prints
+  // The browser tells the page that it prints. Only Chromium makes a PDF here.
+  if (page.context().browser()!.browserType().name() === "chromium") await page.pdf({ format: "A4" });
+  else await page.evaluate(() => void dispatchEvent(new Event("beforeprint")));
   await page.emulateMedia({ media: "print" });
 };
 const box = async (it: Locator) => { const { y, height } = (await it.boundingBox())!; return { top: y, bottom: y + height }; };

@@ -266,7 +266,7 @@
     if (!by || !el || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || shownPane !== "sections" || surface.lightbox) return;
     if (originOf(e)?.closest('input, select, textarea, [role="dialog"], [role="slider"], .all-rows')) return;
     const hides = panelHidden ? 0 : hiddenPart(by);
-    if (hides > 2) scrollInSection(by * Math.min(hides, viewOf(el).height * 0.9), reducedMotion() ? "auto" : "smooth");
+    if (hides > 2) scrollInSection(by * Math.min(hides, stepOf(el)), reducedMotion() ? "auto" : "smooth");
     else if (sections[activeIndex + by]) {
       goToSection(activeIndex + by);
       if (by < 0 && !panelHidden) { const rest = hiddenPart(1); if (rest > 2) scrollInSection(rest, reducedMotion() ? "auto" : "smooth"); }
@@ -277,6 +277,11 @@
   function viewOf(el: HTMLElement) {
     const { top, bottom } = el.getBoundingClientRect(), head = el.querySelector(".panes")?.getBoundingClientRect().height ?? 0;
     return { top: top + head, bottom, height: bottom - top - head };
+  }
+  /** One press: nearly the whole view. More than a line stays, because the edge can cut one, and each line must come whole. */
+  function stepOf(el: HTMLElement): number {
+    const { height } = viewOf(el);
+    return Math.max(height / 2, Math.min(height * 0.9, height - 3 * parseFloat(getComputedStyle(el).fontSize)));
   }
   /** How much of the open section is below the column, or above it, once the column has stopped. */
   function hiddenPart(side: 1 | -1): number {

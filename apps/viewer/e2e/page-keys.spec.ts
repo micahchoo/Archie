@@ -6,7 +6,8 @@ import { goOffline } from "./offline.js";
 
 const number = (page: Page | Locator) => page.locator('.sections [aria-current="true"] .number');
 const at = async (page: Page | Locator) => Number(await number(page).textContent());
-/** Each line of the story that the column shows, now that it stands still. */
+/** Each line of the story that the column shows, now that it stands still. A link to another item has a box around its lines,
+ *  which is no line. */
 async function shown(page: Page): Promise<string[]> {
   const top = () => page.locator(".panel").evaluate((el) => el.scrollTop);
   await expect.poll(async () => { const before = await top(); await page.waitForTimeout(150); return (await top()) === before; }).toBe(true);
@@ -16,14 +17,14 @@ async function shown(page: Page): Promise<string[]> {
       const range = document.createRange();
       range.selectNodeContents(li.querySelector(".prose")!);
       const first = li.getBoundingClientRect().top;
-      return [...new Set([...range.getClientRects()].filter((r) => r.height > 0 && r.top >= head - 1 && r.bottom <= view.bottom + 1).map((r) => `${i + 1}:${Math.round((r.top - first) / 4)}`))];
+      return [...new Set([...range.getClientRects()].filter((r) => r.height > 0 && r.height < 40 && r.top >= head - 1 && r.bottom <= view.bottom + 1).map((r) => `${i + 1}:${Math.round((r.top - first) / 4)}`))];
     });
   });
 }
 const allLines = (page: Page) => page.locator(".sections li").evaluateAll((all) => all.flatMap((li, i) => {
   const range = document.createRange();
   range.selectNodeContents(li.querySelector(".prose")!);
-  return [...new Set([...range.getClientRects()].filter((r) => r.height > 0).map((r) => `${i + 1}:${Math.round((r.top - li.getBoundingClientRect().top) / 4)}`))];
+  return [...new Set([...range.getClientRects()].filter((r) => r.height > 0 && r.height < 40).map((r) => `${i + 1}:${Math.round((r.top - li.getBoundingClientRect().top) / 4)}`))];
 }));
 
 for (const [name, viewport] of [["a wall screen", { width: 1280, height: 720 }], ["a low window, where sections are longer than the column", { width: 1000, height: 260 }]] as const) {
