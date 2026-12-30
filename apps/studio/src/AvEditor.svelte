@@ -479,6 +479,14 @@
     {#if markedIn !== null}
       <span class="chip" title="The note will run from here to the current time">from {formatClock(markedIn)}<button class="x" title="Clear the start mark" aria-label="Clear the start mark" onclick={() => (markedIn = null)}><Icon of={icon.close} /></button></span>
     {/if}
+    <!-- Here and not below: it comes with the first note, and must not move the button that the author is pressing. -->
+    {#if ondownloadcaptions}
+      <span class="download" role="group" aria-label="Download captions">
+        <span aria-hidden="true">Download captions</span>
+        <button type="button" onclick={() => ondownloadcaptions("vtt")} title="WebVTT, for web players">.vtt</button>
+        <button type="button" onclick={() => ondownloadcaptions("srt")} title="SubRip, for video editors and YouTube">.srt</button>
+      </span>
+    {/if}
     {#if status === "ready"}
       <span class="line" title={activeText}>{activeText || !marking || (!isVideo && drawing !== "drawn") ? activeText : (isVideo ? purpose === "moment" ? "Drag a box on the video to show that part." : "Drag a box on the video to write about that part." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
     {/if}
@@ -496,13 +504,6 @@
       <button type="button" class="import" onclick={() => { if (mayWrite()) captionsEl?.click(); }} title="From a .vtt or .srt file. Each line becomes a note at its time"><Icon of={icon.captions} /> Add captions</button>
       <input bind:this={captionsEl} type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" hidden aria-label="Add captions from a file" onchange={loadTranscript} />
     {/if}
-    {#if ondownloadcaptions}
-      <span class="download" role="group" aria-label="Download captions">
-        <span aria-hidden="true">Download captions</span>
-        <button type="button" onclick={() => ondownloadcaptions("vtt")} title="WebVTT, for web players">.vtt</button>
-        <button type="button" onclick={() => ondownloadcaptions("srt")} title="SubRip, for video editors and YouTube">.srt</button>
-      </span>
-    {/if}
     {@render destination?.()}
     {#if history}<span class="history">{@render history()}</span>{/if}
   </div>
@@ -510,7 +511,7 @@
 </div>
 
 <style>
-  .av { display: flex; flex-direction: column; height: 100%; background: var(--surface-canvas-raised); }
+  .av { display: flex; flex-direction: column; height: 100%; overflow-y: auto; background: var(--surface-canvas-raised); }
 
   /* The frame has the shape of the video, so a box in PERCENT covers the same part of the picture here and
      in the published exhibit. */
@@ -553,9 +554,7 @@
   .media-state .title { font-size: var(--text-lede); color: var(--semantic-error); }
 
   .transport, .markbar { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; padding: var(--space-1) var(--space-5); }
-  /* A new line comes above the others: the player stands at the bottom, and a control that comes in (Download captions)
-     must not move the button that the author is pressing. */
-  .markbar { flex-wrap: wrap-reverse; padding-bottom: var(--space-3); }
+  .markbar { padding-bottom: var(--space-3); }
   .transport .play, .media-state button { cursor: pointer; font-family: var(--font-ui); font-weight: 500; font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-4); background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
   .transport .play:hover:not(:disabled), .media-state button:hover { background: var(--surface-canvas-overlay); }
   .transport .play { min-width: 5.75rem; }
@@ -565,15 +564,15 @@
 
   .chip { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-xs); font-variant-numeric: tabular-nums; color: var(--accent-2); background: var(--accent-2-muted); border-radius: var(--radius-sm); padding: 0 0 0 var(--space-3); }
   .chip .x { background: none; border: none; cursor: pointer; color: var(--accent-2); font-size: 0.7rem; min-width: 24px; min-height: 24px; padding: 0; }
-  .markbar button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease; }
+  .markbar button, .transport .download button { cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease; }
   .markbar .mark { background: var(--surface-canvas-raised); color: var(--ink-canvas-primary); font-family: var(--font-ui); border: 1px solid var(--border-canvas); }
   .markbar .mark:hover:not(:disabled) { background: var(--surface-canvas-overlay); border-color: var(--border-canvas-emphasis); }
   .markbar .add { background: var(--accent); color: var(--ink-on-accent); font-family: var(--font-ui); font-weight: 500; border: none; min-width: 14rem; font-variant-numeric: tabular-nums; }
   .markbar .add:hover:not(:disabled) { background: var(--accent-hover); }
   .markbar .import { display: inline-flex; align-items: center; cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); transition: border-color 0.18s ease, color 0.18s ease; }
   .markbar .import:hover { color: var(--accent-2); border-color: var(--accent-2); }
-  .markbar .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
-  .markbar .download button { color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); }
-  .markbar .download button:hover { color: var(--accent-2); border-color: var(--accent-2); }
+  .transport .download { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-secondary); }
+  .transport .download button { color: var(--ink-canvas-secondary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas); }
+  .transport .download button:hover { color: var(--accent-2); border-color: var(--accent-2); }
   .history { margin-left: auto; }
 </style>
