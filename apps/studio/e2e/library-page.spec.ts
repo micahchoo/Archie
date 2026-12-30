@@ -11,7 +11,7 @@ const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhib
 /** A library of exhibits with ten items each, stored as Studio stores them. The items have no picture. */
 async function seed(page: Page, count: number): Promise<void> {
   await page.goto("/studio/");
-  await expect(page.locator(".safety-state")).toHaveText("Saved · this browser"); // the app's own first save is over
+  await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // the app's own first save is over
   await page.evaluate(async (count) => {
     const store = await import("/studio/src/store.ts" as string);
     const meta = await store.loadLibraryMeta();
