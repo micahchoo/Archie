@@ -111,7 +111,7 @@
 
 <style>
   .timeline { flex: none; display: flex; padding: var(--space-2) var(--space-5); background: var(--surface-canvas-raised); }
-  .timeline.fill { flex: 1; min-height: 0; align-items: center; }
+  .timeline.fill { flex: 1; min-height: min-content; align-items: center; } /* in a low window the editor scrolls: any lower, this lies over Play */
   .fill .axis { height: 100%; max-height: 26rem; } /* a loud recording, any higher, is a wall of bars */
   .axis { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .scale { flex: none; position: relative; height: 1.375rem; cursor: pointer; }
