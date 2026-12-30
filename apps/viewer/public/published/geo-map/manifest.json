@@ -1,5 +1,5 @@
 {
-  "@context": "https://iiif.io/api/presentation/3/context.json",
+  "@context": "http://iiif.io/api/presentation/3/context.json",
   "id": "https://micahchoo.github.io/Archie/viewer/published/geo-map/manifest.json",
   "type": "Manifest",
   "label": {
@@ -58,7 +58,8 @@
               "motivation": "painting",
               "body": {
                 "id": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                "type": "Image"
+                "type": "Image",
+                "format": "image/png"
               },
               "target": "https://micahchoo.github.io/Archie/viewer/published/geo-map/canvas/ex-geo.m1"
             }

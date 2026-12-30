@@ -1,5 +1,5 @@
 {
-  "@context": "https://iiif.io/api/presentation/3/context.json",
+  "@context": "http://iiif.io/api/presentation/3/context.json",
   "id": "https://micahchoo.github.io/Archie/viewer/published/voynich/manifest.json",
   "type": "Manifest",
   "label": {
