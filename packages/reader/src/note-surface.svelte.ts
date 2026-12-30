@@ -37,6 +37,8 @@ export interface NoteSurfaceDeps {
    *  spatial readers pass nothing (their Canvas is bound via `bind:selected` + `zoomOnSelect`);
    *  the AV player passes a seek closure so one click both selects and travels the recording. */
   onSelect?: (noteId: string) => void;
+  /** The visitor chose another reading. */
+  onChangeReading?: () => void;
   /** Deep-link arrival seed: land selected on this note on mount (Reader/NarrativeReader pass
    *  `initialSelected`). Seed-once by design, exactly like the old `$state(initialSelected)`. */
   initialSelected?: string | null;
@@ -150,6 +152,7 @@ export function createNoteSurface(deps: NoteSurfaceDeps): NoteSurface {
       const open = current;
       change(reading);
       if (open) selected = noteInReading(open, deps.annotations(), reading)?.id ?? null;
+      deps.onChangeReading?.();
     },
     open(noteId: string) {
       selected = noteId;

@@ -24,15 +24,19 @@ export interface NotesPlace {
   opened?: string;
 }
 
-/** On the grid's entry: `grid`, and on that of the notes: `notes`. On an item's: `page`, where it was opened, and `from`,
+/** The section that the visitor was at, and how far down in it. */
+export interface StoryPlace { section: string; line: number | undefined }
+
+/** On the grid's entry: `grid`, on that of the notes: `notes`, and on that of the narrative: `story`. On an item's: `page`, where it was opened, and `from`,
  *  the search of the grid it was found with, or null. */
-type EntryState = { grid?: GridPlace; notes?: NotesPlace; from?: string | null; page?: ExhibitPage } | null;
+type EntryState = { grid?: GridPlace; notes?: NotesPlace; story?: StoryPlace; from?: string | null; page?: ExhibitPage } | null;
 
 export function exhibitPlace(host: ReaderHost) {
   const entry = (): EntryState => host.read().state as EntryState;
   return {
     gridHere: (): GridPlace | undefined => entry()?.grid,
     notesHere: (): NotesPlace | undefined => entry()?.notes,
+    storyHere: (): StoryPlace | undefined => entry()?.story,
     /** Undefined when the item was not opened from this exhibit, so that Back would leave it. */
     itemFrom: (): string | null | undefined => entry()?.from,
     /** The page that the item of this entry was opened from. */
@@ -43,6 +47,9 @@ export function exhibitPlace(host: ReaderHost) {
     },
     keepNotes(notes: NotesPlace): void {
       host.replace({ hash: host.read().hash, state: { notes } });
+    },
+    keepStory(story: StoryPlace): void {
+      host.replace({ hash: host.read().hash, state: { story } });
     },
     /** Add the entry of an item. Its address follows when the reader opens (`locus` in ExhibitView). */
     addItemEntry(page: ExhibitPage, from: string | null): void {

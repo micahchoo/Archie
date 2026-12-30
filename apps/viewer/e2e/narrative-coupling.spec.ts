@@ -158,9 +158,8 @@ test.describe("activate → camera AND prose: the same coupling backwards (V82)"
   });
 
   test("Next and Prev visit every section, also where the column is too short to centre one", async ({ page }) => {
-    // In a window this tall, sections 5 and 6 both clamp to the foot of the column, so arriving at 5 is
-    // also arriving at the end. At the default 720px section 5 can still be centred and nothing is tested.
-    // Injected defect that reddens it: drop `holds()` from the scroll handler (Next lands on 6).
+    // In a window this tall the column cannot bring its last sections to the middle. Each has a place of its own all the
+    // same (reading-line.ts), so arriving at 5 is not arriving at the end.
     await page.setViewportSize({ width: 1440, height: 1200 });
     await openNarrative(page, "voynich-reading", 6);
     const [prev, next] = [page.locator(".panes nav.canvas-nav .cn-step").first(), page.locator(".panes nav.canvas-nav .cn-step").last()];
@@ -169,8 +168,6 @@ test.describe("activate → camera AND prose: the same coupling backwards (V82)"
       await expect(page.locator(ACTIVE_POS)).toHaveText(`${n}`, { timeout: 1000 });
     };
     for (let n = 2; n <= 5; n++) { await next.click(); await lands(n); }
-    const toFoot = await page.locator(SPINE).evaluate((c) => c.scrollHeight - c.clientHeight - c.scrollTop);
-    expect(toFoot, "section 5 can be centred here, so this test is vacuous").toBeLessThanOrEqual(1);
     await next.click();
     await lands(6);
     for (let n = 5; n >= 1; n--) { await prev.click(); await lands(n); }

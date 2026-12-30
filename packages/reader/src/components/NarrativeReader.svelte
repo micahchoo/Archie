@@ -19,6 +19,7 @@
   import { useReader } from "../reader.svelte.js";
   import type { ReadingSession } from "../reading-session.svelte.js";
   import { isRemoteSource } from "../resource-policy.js";
+  import { lineAt, topFor } from "../reading-line.js";
   import { createScrollIntent } from "../scroll-intent.js";
   import { onResized, type Resized } from "../lib/resized.js";
   import { notInFile } from "../status-copy.js";
@@ -35,7 +36,7 @@
   import ProseCites from "./ProseCites.svelte";
   import { lazyComponent } from "../lib/lazy.svelte.js";
 
-  let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, itemRights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, arriving = false, onlocus, onup, onopenfinder, onzoom, onhidden }: {
+  let { slug = "", objects = [], annotationsByObject = {}, readingAnnotationsByObject = {}, session, sections = [], title = "", rights, itemRights, readings = [], initialSelected = null, initialRegion = null, initialSection = null, initialLine, arriving = false, onlocus, onup, onopenfinder, onzoom, onhidden }: {
     slug?: string;
     objects: AObject[];
     annotationsByObject?: Record<string, W3CAnnotation[]>;
@@ -56,6 +57,8 @@
     initialRegion?: string | null;
     /** The section in a link. It wins over the note's own. */
     initialSection?: number | null;
+    /** How far down in it the visitor was, who comes back: `place`. */
+    initialLine?: number | undefined;
     /** The visitor came from a place that is gone: the keyboard continues at the name of this one, or of the section. */
     arriving?: boolean;
     /** What is open here, for the address: the active section, and a note if one is open. */
@@ -102,6 +105,7 @@
     eyebrow: () => `${activeSection?.title ?? title}${multiObject && activeObject ? ` · ${activeObject.label}` : ""}`,
     get onopenfinder() { return onopenfinder; },
     onSelect: (id) => stage?.playNote(id),
+    onChangeReading: () => (pane = "notes"),
     initialSelected,
   });
   // svelte-ignore state_referenced_locally -- this is a one-shot cold-arrival seed; later route changes
@@ -126,116 +130,83 @@
   // the existing declarative `focus` prop. So the whole feature is: keep `activeIndex` and the column's
   // scroll position agreeing with each other, whichever one the reader moved.
   //
-  // PRIOR ART, and exactly what each citation does and does not support:
+  // The section that is read is the one on a line across the column (`reading-line.ts`), asked at each scroll. An
+  // IntersectionObserver did this before, and told only of a section that came onto the line: one that stood on it from the
+  // start, after a short first section, was passed over.
   //
-  //  - `scrollama` (corpus, README:5) — "IntersectionObserver in favor of scroll events". That is the
-  //    citation for the API CHOICE and nothing else: don't hand-roll scroll math, don't bind `scroll`.
-  //    It does NOT support the guard below; scrollama never scrolls the page itself (`grep scrollIntoView
-  //    src/` is empty — it only ever READS `scrollTop`), so it has no two-directions problem to solve.
-  //  - `quire` `_assets/javascript/application/intersection-observer-factory.js` — the observer's exact
-  //    shape, ported: `root` = the scrolling content column, `rootMargin: '-50% 0% -50% 0%'` collapsing
-  //    that root to a horizontal CENTRE LINE, `threshold: 0`, and a callback that acts only on
-  //    `entry.isIntersecting`. A zero-height root is what makes "the active beat" unambiguous: at most
-  //    one beat can cross the line, so there is no tie to break and no ratio to rank.
-  //  - `quire` `canvas-panel.js` `goToFigureState` — the one-function shape for the activate direction.
-  //    ONE function owns the whole transition (state, then scroll, then address), and both the click
-  //    handler and the observer callback route through it, so the two directions cannot each hold half
-  //    the state. `goToSection` is that function here.
+  // PRIOR ART: `quire` `canvas-panel.js` `goToFigureState` — ONE function owns the whole transition (state, then scroll,
+  // then address), and both the click and the scroll route through it. `goToSection` is that function here.
   //
-  // THE GUARD BELOW IS ORIGINAL DESIGN WITH NO CORPUS PRECEDENT — stated, not dressed up.
-  // A programmatic scroll re-enters the observer and reports the beats it sweeps past, so an activation
-  // can bounce the reader onto a neighbour. No corpus system solves this; all three DODGE it, and it is
-  // worth being precise about how, because "quire does it too" would be a false comfort:
-  //   - scrollama never scrolls at all (`grep scrollIntoView src/` is empty; it only reads `scrollTop`).
-  //   - quire's `canvas-panel.js:259` really does call `goToFigureState` (`:68`) — and its
-  //     `scrollToHash` (`:118`) — from inside an IntersectionObserver callback, with no suppression of
-  //     any kind. But it CANNOT re-enter: its observer root is `.quire-entry__content`
-  //     (`intersection-observer-factory.js:12`) while `scroll-to-hash.js:21-28` scrolls the DOCUMENT.
-  //     An IntersectionObserver measures the target's geometry RELATIVE TO ITS ROOT, and a document
-  //     scroll translates root and target by the same delta — so the measurement is invariant under the
-  //     scroll its own callback triggers. Structurally immune, not solved.
-  //   - annomea/anvil have no scroll-coupled surface at all.
-  // Here the observer's root IS the scroller we scroll, so the re-entry is real. So this is ours:
+  // THE GUARD BELOW IS ORIGINAL DESIGN WITH NO CORPUS PRECEDENT. A programmatic scroll sweeps past the beats in between, and
+  // must not open them. scrollama never scrolls; quire scrolls the document and watches another box.
   //
   // The guard's mechanism and rationale (arrival not timer, the 2px band, the 1500ms ceiling) live in
   // `scroll-intent.ts`; `scrollIntent` below is this component's wiring of it.
   //
-  // What the guard is and is NOT gated by, measured rather than assumed: deleting the observer's
-  // `if (scrollIntent.active()) return;` does NOT change where a section cite lands (the arrival scroll
-  // is instant, so the observer's first delivery already sees the settled column). What the guard
-  // holds is the JOURNEY: without it a smooth sweep across several beats fires a full section change
+  // What the guard holds is the JOURNEY: without it a smooth sweep across several beats fires a full section change
   // for each one it passes, closing the open note and swapping the canvas's object per beat.
   // `narrative-coupling.spec.ts`'s "does not bounce the reader through the beats in between" records
   // that, and reddens on removal.
   let asideEl = $state<HTMLElement | undefined>(undefined);
   let beatEls: (HTMLElement | undefined)[] = [];
-  /** Set by the observer effect: disconnect and re-observe, forcing a fresh delivery against the
-   *  column's current position. The backstop's way of asking "so where are we actually?". */
-  let resyncObserver: (() => void) | undefined;
 
   const scrollIntent = createScrollIntent({
     readScrollTop: () => asideEl?.scrollTop ?? 0,
     scrollTo: (top, behavior) => asideEl?.scrollTo({ top, behavior }),
-    observe: () => resyncObserver?.(),
+    observe: follow,
   });
 
-  /** The scrollTop that puts `li` across the column's centre line, clamped to what the column can reach.
+  const columnOf = (el: HTMLElement) => ({ view: el.clientHeight, max: el.scrollHeight - el.clientHeight });
+  /** The scrollTop that puts the middle of `li` on the line where a section is read, with all of it in view.
    *  Read from live rects rather than `offsetTop`: the `<li>`'s offsetParent is `.narrative` (the aside
    *  is not positioned), so `offsetTop` is measured against the wrong box entirely. */
   function centreTopFor(el: HTMLElement, li: HTMLElement): number {
-    const c = el.getBoundingClientRect();
-    const b = li.getBoundingClientRect();
-    // A beat taller than the column starts under the pinned toggle: centred, its first lines are cut off.
-    const bar = el.querySelector(".panes")?.getBoundingClientRect().height ?? 0;
-    const delta = b.height > c.height - bar ? b.top - (c.top + bar) : b.top + b.height / 2 - (c.top + c.height / 2);
-    return Math.max(0, Math.min(el.scrollTop + delta, el.scrollHeight - el.clientHeight));
+    const b = li.getBoundingClientRect(), column = columnOf(el);
+    const from = b.top - el.getBoundingClientRect().top + el.scrollTop;
+    // A beat taller than the column starts under the pinned toggle: else its first lines are cut off.
+    const start = from - (el.querySelector(".panes")?.getBoundingClientRect().height ?? 0), whole = from + b.height - column.view;
+    const top = whole > start ? start : Math.max(whole, Math.min(start, topFor(from + b.height / 2, column)));
+    return Math.max(0, Math.min(top, column.max));
   }
-
-  /**
-   * The beat at a column END, or null in between.
-   *
-   * MEASURED HOLE in the centre-line rule, closed here rather than by moving the line (2026-07-26,
-   * `voynich-reading`, 1280x720): the column's header — eyebrow, title, hint, credit, pane toggle, on
-   * top of the `--pane-top` reservation — pushes the first beat's box to 400–819px in a 720px column,
-   * so at `scrollTop: 0` the centre line at 360 sits ABOVE it. Symmetrically, the V87 finder-pill
-   * reservation at the foot leaves the last beat ending 98px clear of the scroll floor, so at maximum
-   * scroll the line at 1985 sits above its top at 2017. Both ends therefore have NO beat on the line,
-   * and the observer is structurally silent there — nothing crosses, so nothing is reported.
-   *
-   * Scrolled hard against an end, the beat at that end is the one being read. Two boundary predicates
-   * say so. This is not the hand-rolled scroll math scrollama warns against — there is no offset
-   * arithmetic and no ranking; it is the two positions where "which beat crosses the line" has no
-   * answer at all.
-   */
-  function beatAtColumnEnd(): number | null {
+  /** The section that is read is the one on the line now. Asked at each scroll, so none is passed over. */
+  function follow() {
     const el = asideEl;
-    if (!el || sections.length === 0) return null;
-    if (el.scrollTop <= 1) return 0;
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) return sections.length - 1;
-    return null;
+    if (!el || shownPane !== "sections" || panelHidden || !sections.length) return;
+    const line = el.getBoundingClientRect().top - el.scrollTop + lineAt(el.scrollTop, columnOf(el));
+    const at = Math.max(0, beatEls.slice(0, sections.length).findLastIndex((li) => li && li.getBoundingClientRect().top <= line));
+    if (at !== activeIndex) goToSection(at, { scroll: false });
   }
 
   /** Each scroll of the column asks one question of a live intent — are we there yet? — and hands the
    *  column back the moment the answer is yes, or the moment the intent has outlived its deadline.
    *  `onScroll()` (which consults the deadline) is what notices arrival; testing whether the intent
    *  was armed here instead was the structural half of the backstop hole (this path never noticed the
-   *  ceiling at all). With no intent live, this is also where the two column ends are resolved. */
+   *  ceiling at all). */
   let size: Resized | undefined;
   function onColumnScroll() {
     if (size?.look()) return; // the text moved, and nobody scrolled
-    if (scrollIntent.onScroll()) return; // a live intent still travelling — the observer stays muted
+    if (scrollIntent.onScroll()) return; // a live intent still travelling
     if (scrollIntent.holds()) return; // it arrived; the section it was asked for stands, even at an end
-    const end = beatAtColumnEnd();
-    if (end !== null && end !== activeIndex) goToSection(end, { scroll: false });
+    follow();
     lineIn = readLine();
   }
 
   /** How far down in the open section the column's centre line is, once the visitor has scrolled: 0 is its top, 1 its foot.
    *  Undefined: the section is where `centreTopFor` puts it. A part and not pixels, because another width gives another height. */
-  let lineIn: number | undefined;
+  // svelte-ignore state_referenced_locally -- for the arrival only
+  let lineIn: number | undefined = initialLine;
   function readLine(): number | undefined {
     const c = asideEl?.getBoundingClientRect(), b = beatEls[activeIndex]?.getBoundingClientRect();
     return c && b && (c.top + c.height / 2 - b.top) / b.height;
+  }
+  /** Where the visitor is in the story, for the way back. */
+  export const place = () => ({ section: activeSection?.id ?? "", line: lineIn });
+  /** The way back to a section, from a note beside it or from another section. */
+  export function comeBack(i: number, line: number | undefined) {
+    goToSection(i, { scroll: false });
+    pane = "sections";
+    lineIn = line;
+    void tick().then(putBack); // when the sections are there
   }
   /** Put the open section back: after the column got another size, and when it comes back from under the notes. */
   function putBack() {
@@ -297,8 +268,7 @@
     scrollIntent.arm(top, behavior);
   }
 
-  /** Scroll beat `i` onto the column's centre line, under an intent that mutes the observer until the
-   *  column gets there. A scroll with nowhere to go arms no intent — there is nothing to suppress.
+  /** Scroll beat `i` onto the line, under an intent that keeps `follow` out until the column gets there. A scroll with nowhere to go arms no intent — there is nothing to suppress.
    *  The centre-line math stays here (live rects); the intent itself is the machine's (`arm`). */
   function scrollToBeat(i: number, behavior: ScrollBehavior) {
     const li = beatEls[i];
@@ -382,14 +352,14 @@
   const multiObject = $derived(new Set(sections.map((s) => s.objectId)).size > 1);
   let told = $state(""); // for a screen reader; a visitor who scrolls reads the words as they come
   // THE one function that owns a section transition — quire's `goToFigureState` shape (canvas-panel.js:68).
-  // Every door into a new section goes through here: a spine click, the canvas stepper, the observer.
+  // Every door into a new section goes through here: a spine click, the canvas stepper, the scroll.
   // That is the point of the shape: with two entry points each doing half the work, the scroll direction
   // and the activate direction each held part of the state and disagreed (V82 — a cite landed the camera
   // and stranded the prose off-screen).
   //
   // Changing section closes the open note.
   //
-  // `scroll: false` is for the one caller that MUST NOT scroll: the observer, which is reporting where
+  // `scroll: false` is for the callers that MUST NOT scroll, such as `follow`, which is reporting where
   // the reader has already scrolled to. Scrolling back at them would be the fight this whole seam exists
   // to prevent — and the intent guard would not even catch it, because the intent would be honest.
   function goToSection(i: number, opts: { scroll?: boolean } = {}) {
@@ -402,18 +372,9 @@
     if (opts.scroll !== false) scrollToBeat(i, reducedMotion() ? "auto" : "smooth");
   }
 
-  // Scroll → camera (V81). quire's `intersection-observer-factory.js`, ported: the column as root, a
-  // -50%/-50% margin collapsing it to a centre line, threshold 0, act on `isIntersecting`.
-  //
-  // Rewired (not just re-targeted) whenever the observed set changes — the `<ol>` only exists in the
+  // Scroll → camera (V81). Wired again whenever the sections come back: the `<ol>` only exists in the
   // sections pane, and it is unmounted/remounted by the pane toggle and by collapsing the aside. The
-  // effect reads exactly those four things and `untrack`s `activeIndex`, because re-running on every
-  // activation would tear down and rebuild the observer inside its own callback.
-  //
-  // The re-sync at the end is load-bearing on ARRIVAL, not just on a pane toggle: a section cite mounts
-  // the spine scrolled to the TOP with `activeIndex` already at the cited beat, so the observer's very
-  // first callback would report beat 0 and overwrite the cite. Setting the intent synchronously here,
-  // before any callback can be delivered, is what makes the cite stick.
+  // effect `untrack`s `activeIndex`, because each section would else tear it down.
   $effect(() => {
     const root = asideEl;
     const pane = shownPane;
@@ -421,35 +382,10 @@
     const collapsed = panelHidden;
     if (!root || pane !== "sections" || collapsed || n === 0) return;
 
-    const io = new IntersectionObserver((entries) => {
-      if (size?.look() || scrollIntent.active() || scrollIntent.holds()) return; // ← the guard; see the block comment above
-      // AN END OF THE COLUMN OUTRANKS THE LINE, at both entry points, or the two disagree and the
-      // observer wins the argument. Measured (2026-07-26, `voynich-reading`): scrolled hard to the
-      // foot, the line sits on beat 4 of 6 while the reader is plainly at beat 5. The scroll handler
-      // set 5, the observer's crossing report for beat 4 landed a frame later, and the last beat was
-      // unreachable by scrolling. One rule, checked first in both places.
-      const end = beatAtColumnEnd();
-      if (end !== null) {
-        if (end !== activeIndex) goToSection(end, { scroll: false });
-        return;
-      }
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const i = beatEls.indexOf(e.target as HTMLElement);
-        if (i >= 0 && i !== activeIndex) { goToSection(i, { scroll: false }); lineIn = readLine(); }
-      }
-    }, { root, rootMargin: "-50% 0px -50% 0px", threshold: 0 });
-
-    const observeAll = () => { for (const li of beatEls.slice(0, n)) if (li) io.observe(li); };
-    observeAll();
-    // Re-observing re-delivers each target's CURRENT state, which is how the backstop asks where the
-    // column actually ended up without duplicating the centre-line rule outside the observer.
-    resyncObserver = () => { io.disconnect(); observeAll(); };
-
     // The column's listeners belong to the coupling, not to the `<aside>`'s markup: they carry no
     // interaction a reader has to reach, they are meaningless while the sections pane is unmounted,
     // and writing them as attributes made svelte-check's a11y rule (correctly) flag a non-interactive
-    // element with mouse and keyboard handlers. Wired and torn down with the observer they belong to.
+    // element with mouse and keyboard handlers. Wired and torn down with it.
     root.addEventListener("scroll", onColumnScroll, { passive: true });
     const INPUTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
     for (const ev of INPUTS) root.addEventListener(ev, onColumnInput, { passive: true });
@@ -458,7 +394,10 @@
     const onText = (e: MouseEvent) => {
       const at = originOf(e);
       const i = beatEls.findIndex((li) => li && at && li.contains(at));
-      if (i >= 0 && i !== activeIndex && !at!.closest("h2 button") && getSelection()?.isCollapsed !== false) goToSection(i);
+      if (i < 0 || i === activeIndex || at!.closest("h2 button") || getSelection()?.isCollapsed === false) return;
+      const leads = !!at!.closest("a");
+      goToSection(i, { scroll: !leads }); // the text stays where the link is
+      if (leads) lineIn = readLine();
     };
     root.addEventListener("click", onText);
 
@@ -466,9 +405,7 @@
     size = onResized([root, beatEls[0]!.parentElement!], putBack);
 
     return () => {
-      io.disconnect();
       size?.stop();
-      resyncObserver = undefined;
       root.removeEventListener("scroll", onColumnScroll);
       for (const ev of INPUTS) root.removeEventListener(ev, onColumnInput);
       root.removeEventListener("click", onText);
@@ -608,7 +545,7 @@
     {/if}
   </main>
   <p class="told" role="status">{told}</p>
-  <!-- The panel is the element that scrolls, so it is the observer's root. The effect above adds its listeners. -->
+  <!-- The panel is the element that scrolls. The effect above adds its listeners. -->
   <Panel {slug} label="narrative" note={surface.selected} {steps} bind:el={asideEl} bind:hidden={panelHidden} {onhidden}>
     <!-- Before the title. What stands over it scrolls away at the first step, and takes the steps from under the finger. -->
     <div class="panes">
