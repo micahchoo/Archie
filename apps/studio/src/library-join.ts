@@ -69,6 +69,10 @@ export interface JoinPlan {
   taken: (Thing & { fields: string[] })[];
   /** Items that this join hides from visitors. */
   hidden: Thing[];
+  /** Exhibits whose items are in another order there, and the library when its exhibits are. One's own order stays. */
+  reordered: Thing[];
+  /** Are both copies of one library? Then what comes can also be something that was removed here. */
+  isSameWork: boolean;
   /** Items whose picture is turned another way there. The one here stays as it is. Rule 11. */
   turned: Thing[];
   /** Items that have another file there, because one side replaced it (ADR-0037). The one here stays. */
@@ -185,16 +189,23 @@ function relinked<T>(value: T, change: (md: string) => string): T {
   return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, relinked(v, change)])) as T : value;
 }
 
+/** Do the two have what is in both in another order? */
+function isReordered(mine: readonly string[], theirs: readonly string[]): boolean {
+  const isThere = new Set(theirs), isHere = new Set(mine);
+  return !same(mine.filter((id) => isThere.has(id)), theirs.filter((id) => isHere.has(id)));
+}
+
 // --- the plan -----------------------------------------------------------------------------------------------------
 
 export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions): JoinPlan {
   const { base, you, isFree = () => true, take = new Set<string>() } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], replaced: [], waits: [],
+    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [],
   };
   const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
   const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
+  plan.isSameWork = isPartner.size > 0;
   const itemHere = new Map<string, { slug: string; item: WorkingObjectMeta }>(), itemThere = new Map<string, WorkingObjectMeta>();
   for (const e of here.meta.exhibits) if (!isBundledExample(e)) for (const o of e.objects) itemHere.set(o.id, { slug: e.slug, item: o });
 
@@ -278,9 +289,10 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     if (hides || details.next !== at.item) patched.set(at.slug, (patched.get(at.slug) ?? new Map()).set(o.id, hides ? { ...details.next, hidden: true } : details.next));
   }
   for (const [slug, items] of patched) { const e = exhibits.get(slug)!; exhibits.set(slug, { ...e, objects: e.objects.map((o) => items.get(o.id) ?? o) }); }
-  for (const t of theirs) {
-    const partner = isPartner.get(t.slug);
-    if (!partner) continue;
+  const pairs = theirs.flatMap((t) => { const mine = isPartner.get(t.slug); return mine ? [{ t, mine }] : []; });
+  for (const { t, mine } of pairs) if (isReordered(mine.objects.map((o) => o.id), t.objects.map((o) => o.id))) plan.reordered.push({ title: mine.title, exhibit: mine.slug });
+  if (isReordered(here.meta.exhibits.map((e) => e.slug), pairs.map((p) => p.mine.slug))) plan.reordered.push({ title: here.meta.title ?? "" });
+  for (const { t, mine: partner } of pairs) {
     let e = exhibits.get(partner.slug)!;
     const details = joinDetails(e, relink({ title: t.title, summary: t.summary, rights: t.rights, requiredStatement: t.requiredStatement, metadata: t.metadata } as Details), { exhibit: e.slug }, take);
     const came = newcomers(t, partner.slug), readings = joinReadings(e.readings ?? [], relink(t.readings ?? []), e.slug, take);

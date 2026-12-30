@@ -4,7 +4,7 @@ import { choicesOf, joinLines, joinedMessage, overMessage } from "./join-questio
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
   changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], replaced: [], waits: [], ...more,
+  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [], ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));
@@ -17,6 +17,17 @@ it("names items that somebody can have removed on purpose: a few in the line, ma
   expect(lines({ items: [{ title: "Choir", item: "1" }] })).toEqual([{ text: "“Choir” comes into an exhibit that you have. If you removed it on purpose, remove it again after this.", mark: true }]);
   const many = lines({ items: ["A", "B", "C", ""].map((title) => ({ title, item: "x" })) })[0]!;
   expect([many.text.slice(0, 7), many.list, many.mark]).toEqual(["4 items", ["“A”", "“B”", "“C”", "“Untitled item”"], true]);
+});
+it("names an exhibit that somebody can have removed on purpose, when the two are copies of one library", () => {
+  const maps = { title: "Maps", exhibit: "maps" };
+  expect(lines({ exhibits: [maps], isSameWork: true })[1]).toEqual({ text: "The exhibit “Maps” comes into your library. If you removed it on purpose, remove it again after this.", mark: true });
+  expect(lines({ exhibits: [maps] })).toHaveLength(1);
+  expect(lines({ exhibits: [maps, maps, maps, maps], isSameWork: true })[1]).toEqual({ text: "4 exhibits come into your library. If you removed some on purpose, remove them again after this.", list: ["“Maps”", "“Maps”", "“Maps”", "“Maps”"], mark: true });
+});
+it("says that another order does not come", () => {
+  const maps = { title: "Maps", exhibit: "maps" };
+  expect(lines({ reordered: [maps, { title: "Mill" }] })).toEqual([{ text: "The items of “Maps” are in another order there. Yours stays." }, { text: "The exhibits are in another order there. Yours stays." }]);
+  expect(lines({ reordered: [maps, maps] })).toEqual([{ text: "The items of “Maps” and “Maps” are in another order there. Yours stay." }]);
 });
 it("lists each detail that it fills, also of the library", () => {
   const filled = [{ title: "Choir", item: "1", exhibit: "a", fields: ["description", "credit"] }, { title: "Mill", fields: ["licence"] }];

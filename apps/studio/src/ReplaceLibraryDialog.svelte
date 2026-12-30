@@ -50,6 +50,10 @@
   <DialogHead id="replace-title" title="Replace {question.library}?" onclose={() => onanswer(false)} />
   <div id="replace-lede">
     <p>Archie holds one library at a time. Opening “{question.opening}” removes this one from Archie: {question.holds}.</p>
+    {#if question.changed.here || question.changed.there}
+      <p>Last changed: this library {question.changed.here ?? "at a time that it does not say"}, “{question.opening}” {question.changed.there ?? "at a time that it does not say"}.
+        {#if question.isOlder}<strong>“{question.opening}” is the older one.</strong>{/if}</p>
+    {/if}
     {#if question.onlyHere}<p>“{question.opening}” does not have {question.onlyHere}.</p>{/if}
   </div>
   <p id="replace-copy" role="status">
