@@ -13,7 +13,7 @@
   import ItemName from "./ItemName.svelte";
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import GridToolbar from "./GridToolbar.svelte";
-  import { foundItems, MANY_ITEMS, searchItems } from "../exhibit-nav.js";
+  import { foundItems, MANY_ITEMS, searchItems, wordsOf } from "../exhibit-nav.js";
   import { searchActive } from "../gallery-view.js";
   import { type Density, densityMetrics } from "../grid-density.js";
 
@@ -108,11 +108,11 @@
   {:else}
     <div class="items">
       {#if objects.length > 1}
-        <GridToolbar bind:query bind:density {scroller} search={many ? { placeholder: "Search this exhibit…", label: "Search the items of this exhibit" } : undefined}>
+        <GridToolbar bind:query bind:density {scroller} search={many ? { placeholder: "Search items", label: "Search items" } : undefined}>
           {#if many}<span class="found" role="status">{searchActive(query) ? `${shown.length} of ${objects.length} items` : ""}</span>{/if}
         </GridToolbar>
       {/if}
-      {#if many}<CloseMatches search={searchItems(objects, query)} {query} />{/if}
+      {#if many}<CloseMatches search={searchItems(objects, query)} {query} texts={objects.map(wordsOf)} count={(q) => foundItems(objects, q).length} ontry={(q) => (query = q)} />{/if}
       {#if shown.length === 0}
         <p class="empty">No items match “{query}”.</p>
       {:else}

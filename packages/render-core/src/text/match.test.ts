@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { foldForSearch, matchesTitle, searchFor, searchIn } from "./match.js";
+import { alsoTry, foldForSearch, matchesTitle, searchFor, searchIn } from "./match.js";
 
 describe("matchesTitle — shared title-search primitive (spike-0004 §4)", () => {
   it("is case-insensitive", () => {
@@ -125,5 +125,27 @@ describe("words of a thing and of the place that it is in, typed together", () =
     expect(list("baker oven")).toEqual([false, true]);
     expect(list("lettres scan0007")).toEqual([true, true]);
     expect(list("lettres baker")).toEqual([true, false]); // the place itself
+  });
+});
+
+describe("alsoTry — a shorter word that finds more", () => {
+  const texts = ["a boat at sea", "the boats", "boatman", "Two boats", "barcos de vela", "un barco", "flores", "una flor", "flor y barco", "a map", "maps", "board", "the port", "ports then"].map(foldForSearch);
+  const count = (query: string) => { const by = searchIn(texts, query); return texts.filter((t) => by.finds(t)).length; };
+  const tried = (query: string) => alsoTry(query, texts, count);
+  it("offers the word without its last letter or two, in any language, with what it finds", () => {
+    expect(tried("boats")).toEqual({ query: "boat", count: 4 });
+    expect(tried("Barcos")).toEqual({ query: "Barco", count: 3 });
+    expect(tried("flores")).toEqual({ query: "flor", count: 3 });
+    expect(tried("two BOATS")).toBeUndefined(); // "two boat" finds no more
+    expect(tried("maps")).toEqual({ query: "map", count: 2 });
+  });
+  it("offers only a whole word of these texts, and nothing for a phrase, a number or a word that finds all there is", () => {
+    for (const query of ["boat", "\"boats\"", "boa", "f85v", "1961", "", "  ", "zzzz"]) expect(tried(query), query).toBeUndefined();
+    expect(alsoTry("then", ["the port", "then"], () => 2)).toBeUndefined();
+  });
+  it("takes the words of other scripts too", () => {
+    const own = ["किताब", "किताबें", "кораблі", "корабль", "кораблів"].map(foldForSearch), n = (query: string) => own.filter(searchFor(query).finds).length;
+    expect(alsoTry("किताबें", own, n)).toEqual({ query: "किताब", count: 2 });
+    expect(alsoTry("кораблів", own, n)).toEqual({ query: "кораблі", count: 2 });
   });
 });

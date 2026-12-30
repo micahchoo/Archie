@@ -5,7 +5,7 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
-  import { foldForSearch, isLostOnMap, readingLook, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading, type XyzTileSource } from "@render/core";
+  import { foldForSearch, isLostOnMap, readingLook, searchFor, searchIn, stripMarkdown, type AnnotationRecord, type ClientId, type Reading, type XyzTileSource } from "@render/core";
   import NoteMark from "@render/svelte/NoteMark.svelte";
   import { tick, type Snippet } from "svelte";
   import type { EditorModel } from "./editor-model.svelte.js";
@@ -86,7 +86,8 @@
   $effect.pre(() => { void vs.canvasId; filter = ""; });
   const waitingHere = $derived(pending.filter((p) => p.objectId === vs.currentObjectId || !vs.OBJECTS.some((o) => o.id === p.objectId)));
   const textOf = (comment: string, tags: readonly string[]) => foldForSearch([comment, ...tags.map((t) => `#${t}`)].join(" "));
-  const search = $derived(searchIn(filter.trim() ? [...model.notes.map((r) => textOf(stripMarkdown(commentOf(r)), tagsOf(r))), ...waitingHere.map((p) => textOf(p.comment, p.tags))] : [], filter));
+  const filterTexts = $derived(filter.trim() ? [...model.notes.map((r) => textOf(stripMarkdown(commentOf(r)), tagsOf(r))), ...waitingHere.map((p) => textOf(p.comment, p.tags))] : []);
+  const search = $derived(searchIn(filterTexts, filter));
   const finds = (comment: string, tags: readonly string[]) => search.finds(textOf(comment, tags));
   // The open note stays, or it would close under the author's hands when its new text no longer matches.
   const listed = $derived(model.notes.filter((r) => r.logicalId === vs.editing || r.logicalId === vs.selected || finds(stripMarkdown(commentOf(r)), tagsOf(r))));
@@ -168,7 +169,7 @@
   {/if}
 </div>
 
-<CloseMatches search={{ close: search.close && listed.length + toPlace.length > 0 }} query={filter} />
+<CloseMatches search={{ close: search.close && listed.length + toPlace.length > 0 }} query={filter} texts={filterTexts} count={(q) => filterTexts.filter(searchFor(q).finds).length} ontry={(q) => (filter = q)} />
 {#if toPlace.length > 0}
   <details class="fold" open>
     <summary>To place <span class="count">{toPlace.length}</span></summary>

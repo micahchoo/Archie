@@ -7,10 +7,10 @@
   // Above the cards that a search leaves: how many they are, or why there are none.
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import type { LibraryFinds } from "./library-finds.svelte.js";
-  let { finds, onclear }: { finds: LibraryFinds; onclear: () => void } = $props();
+  let { finds, onclear, ontry }: { finds: LibraryFinds; onclear: () => void; ontry: (query: string) => void } = $props();
 </script>
 
-<CloseMatches search={finds.found} query={finds.query} />
+<CloseMatches search={finds.found} query={finds.query} texts={finds.texts} count={finds.countFor} {ontry} />
 {#if finds.shownExhibits.length > 0}<h2 id="found-exhibits" tabindex="-1">Exhibits ({finds.shownExhibits.length})</h2>
 {:else if finds.itemsFound.length === 0 && finds.shownNotes.length + finds.shownSections.length === 0 && !finds.lookingInNotes}<p>{finds.notFound("of this library", `, file names${finds.notesFailed ? "" : ", notes"}${finds.narrativesRead ? " and narratives" : ""}`)}</p>{/if}
 <!-- The search stays while an exhibit is open, and "Exhibits 0" was read as "they are gone". -->

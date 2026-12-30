@@ -32,7 +32,7 @@ test.describe("focused user-story baseline", () => {
     await page.goto("./");
     await expect(page.locator("a.card").first()).toBeVisible();
     await expect(page.locator('a.card[href*="screenshots"]')).toHaveCount(0);
-    await page.locator(".views button", { hasText: "All images" }).click();
+    await page.locator(".views button", { hasText: "All items" }).click();
     await expect(page.locator('a.tile[href*="screenshots"]')).toHaveCount(0);
     await page.goto("./#/screenshots");
     await expect(page.locator("h1").first()).toContainText("Archie, Annotated");
@@ -102,7 +102,7 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-069: image-wall density persists and controls disappear during search", async ({ page }) => {
     await goOffline(page);
     await page.goto("./");
-    await page.locator('.views button', { hasText: "All images" }).click();
+    await page.locator('.views button', { hasText: "All items" }).click();
     const density = page.getByRole("combobox", { name: "Grid density" });
     // The wall opens compact: its job is to show everything at once (V20).
     await expect(density).toHaveValue("compact");
@@ -111,7 +111,7 @@ test.describe("focused user-story baseline", () => {
     await expect(density).toHaveCount(0);
     await page.locator("input.search").fill("");
     await page.reload();
-    await page.locator('.views button', { hasText: "All images" }).click();
+    await page.locator('.views button', { hasText: "All items" }).click();
     await expect(density).toHaveValue("comfortable");
   });
 

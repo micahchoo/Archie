@@ -14,7 +14,7 @@ import {
   DCTERMS_PROPERTIES,
   DEFAULT_METADATA_FIELDS,
   METADATA_EXCLUDED_PROPERTIES,
-  dctermsLabel,
+  fieldName,
   type DctermsProperty,
   type MetadataEntry,
 } from "@render/core";
@@ -63,16 +63,12 @@ export function levelOf(scope: string): MetadataLevel {
   return scope === "library" || scope === "exhibit" ? scope : "object";
 }
 
-/** What the field is called where it is edited. Visitors read the vocabulary's own word, "Subject". */
-const EDIT_LABEL: Readonly<Record<string, string>> = { "dcterms:subject": "Tags" };
-export const editLabelOf = (property: string) => EDIT_LABEL[property] ?? dctermsLabel(property);
-
 /** The label to show for a row: an override wins, else the vocabulary's preferred label, else the raw
  *  property (an unknown `dcterms:` name reads as itself rather than silently becoming "Field"). */
 export function displayLabelOf(r: Pick<MetadataRow, "property" | "label">): string {
   const override = r.label?.trim();
   if (override) return override;
-  if (r.property) return editLabelOf(r.property) ?? r.property;
+  if (r.property) return fieldName(r.property) ?? r.property;
   return "Field";
 }
 
@@ -82,7 +78,7 @@ export function overrideLabelOf(r: Pick<MetadataRow, "property" | "label">): str
   const override = r.label?.trim();
   if (!override) return undefined;
   if (r.property) {
-    if ([dctermsLabel(r.property), editLabelOf(r.property)].some((l) => l?.toLowerCase() === override.toLowerCase())) return undefined;
+    if (fieldName(r.property)?.toLowerCase() === override.toLowerCase()) return undefined;
   }
   return override;
 }
@@ -345,6 +341,6 @@ export function fieldChoices(rows: readonly MetadataRow[], level: MetadataLevel,
     .sort((a, b) => a.at - b.at || a.p.label.localeCompare(b.p.label))
     .map(({ p }) => {
       const also = ALSO_CALLED[p.property];
-      return { property: p.property, label: editLabelOf(p.property) ?? p.label, hint: also ? `${also}. ${commentOf(p)}` : commentOf(p), common: common.includes(p.property) };
+      return { property: p.property, label: fieldName(p.property) ?? p.label, hint: also ? `${also}. ${commentOf(p)}` : commentOf(p), common: common.includes(p.property) };
     });
 }

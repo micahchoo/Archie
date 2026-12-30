@@ -64,8 +64,8 @@ test.describe("on a phone", () => {
     await page.goto("./#/voynich-reading/o/ex-voynich.o5");
     await page.getByRole("button", { name: "Compare two readings" }).tap();
     expect(await small()).toEqual([]);
-    await page.getByRole("button", { name: "Search" }).tap();
-    await expect(page.getByRole("searchbox", { name: "Search notes" })).toBeVisible();
+    await page.getByRole("button", { name: "Search notes" }).tap();
+    await expect(page.getByRole("searchbox", { name: "Search notes and tags" })).toBeVisible();
     expect(await small()).toEqual([]);
   });
 });

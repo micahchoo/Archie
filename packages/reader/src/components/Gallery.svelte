@@ -98,7 +98,8 @@
   const again = () => { words = undefined; attempt++; };
   const corpus = $derived(corpusOf(cards, images, words?.items, words?.exhibits));
   const found = $derived(findInLibrary(corpus, place.query, words !== undefined && words.state !== "failed"));
-  const nothing = $derived(found.cards.length + found.items.length + found.notes.length + found.texts.length === 0);
+  const count = (query: string, { cards, items, notes, texts } = findInLibrary(corpus, query, false)) => cards.length + items.length + notes.length + texts.length;
+  const nothing = $derived(count(place.query, found) === 0);
   // One letter finds thousands of them, and each would be drawn. The first ones say if the search is right.
   const FIRST = { items: 24, notes: 12, texts: 6 };
   const first = <T,>(all: T[], of: keyof typeof FIRST) => (place.all[of] === place.query ? all : all.slice(0, FIRST[of]));
@@ -113,10 +114,12 @@
   });
   // A site of an older Archie does not offer all its words. That is said with each search, also with one that finds something.
   const LIMITS = { absent: "Only titles were searched. The notes of this library can’t be searched from here.", items: "The narratives and readings of this library can’t be searched from here." };
-  const READ = { absent: "titles", items: "titles, details and notes", "no-credits": "titles, texts, details and notes", whole: "titles, texts, details, credits and notes" };
+  const READ = { absent: "titles", items: "titles, details and notes", "no-credits": "titles, details, notes, sections and readings", whole: "titles, details, credits, notes, sections and readings" };
   const countOf = (n: number, read: boolean) => n || (!words ? "…" : read ? 0 : "–");
   const heads: Record<string, HTMLElement | undefined> = $state({});
-  const groups = $derived([["Exhibits", found.cards.length], ["Items", found.items.length], ["Notes", countOf(found.notes.length, words?.state === "whole" || words?.state === "no-credits" || words?.state === "items")], ["Texts", countOf(found.texts.length, words?.state === "whole" || words?.state === "no-credits")]] as const);
+  /** A text is a section of the narrative, or what a reading says of itself. */
+  const texts = $derived([{ name: "Sections", all: found.texts.filter((t) => t.sectionId) }, { name: "Readings", all: found.texts.filter((t) => !t.sectionId) }]);
+  const groups = $derived([["Exhibits", found.cards.length], ["Items", found.items.length], ["Notes", countOf(found.notes.length, words?.state === "whole" || words?.state === "no-credits" || words?.state === "items")], ...texts.map(({ name, all }) => [name, countOf(all.length, words?.state === "whole" || words?.state === "no-credits")] as const)]);
 
   const notThere = $derived(nothing && words && words.state !== "failed" ? `No “${place.query}” in the ${READ[words.state]} of this library.` : "");
   /** For a screen reader: what the search has found, once all was read. That a part could not be read is an alert. */
@@ -192,7 +195,7 @@
       {:else if wall}
         <div class="switch views" role="group" aria-label="Gallery view">
           <button type="button" class:on={place.view === "exhibits"} aria-pressed={place.view === "exhibits"} onclick={() => setView("exhibits")}>Exhibits <span class="n">{cards.length}</span></button>
-          <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => setView("wall")}>All images</button>
+          <button type="button" class:on={place.view === "wall"} aria-pressed={place.view === "wall"} onclick={() => setView("wall")}>All items</button>
         </div>
       {/if}
     </GridToolbar>
@@ -205,10 +208,10 @@
          "Exhibits (0)" above the hits pushes them down and reads as if the search had failed. -->
     <div class="results">
       {#if words?.state === "failed"}
-        <Status error strip text="The notes, texts and details couldn’t be loaded, so they are not searched." action={{ label: "Try again", run: again }} />
+        <Status error strip text="The notes, sections and details couldn’t be loaded, so they are not searched." action={{ label: "Try again", run: again }} />
       {/if}
       {#if words?.state === "absent" || words?.state === "items"}<p class="limits" role="status">{LIMITS[words.state]}</p>{/if}
-      <CloseMatches search={found.search} query={place.query} />
+      <CloseMatches search={found.search} query={place.query} texts={corpus.all} {count} ontry={(q) => (place.query = q)} />
       {#if found.cards.length > 0}
         <h2 class="group-head" tabindex="-1" bind:this={heads.Exhibits}>Exhibits ({found.cards.length})</h2>
         {@render cardGrid(found.cards)}
@@ -225,12 +228,12 @@
         <FoundRows label="Notes that were found" rows={shown.map(noteRow)} query={place.query} onopen={remember} />
         {#if shown.length < found.notes.length}<button type="button" class="text-link all-found" onclick={() => (place.all.notes = place.query)}>Show all {found.notes.length} notes</button>{/if}
       {/if}
-      {#if found.texts.length > 0}
-        <h2 class="group-head" tabindex="-1" bind:this={heads.Texts}>Texts ({found.texts.length})</h2>
-        {@const shown = first(found.texts, "texts")}
-        <FoundRows label="Texts that were found" rows={shown.map(textRow)} query={place.query} onopen={remember} />
-        {#if shown.length < found.texts.length}<button type="button" class="text-link all-found" onclick={() => (place.all.texts = place.query)}>Show all {found.texts.length} texts</button>{/if}
-      {/if}
+      {#each texts as { name, all } (name)}{#if all.length > 0}
+        <h2 class="group-head" tabindex="-1" bind:this={heads[name]}>{name} ({all.length})</h2>
+        {@const shown = first(all, "texts")}
+        <FoundRows label={`${name} that were found`} rows={shown.map(textRow)} query={place.query} onopen={remember} />
+        {#if shown.length < all.length}<button type="button" class="text-link all-found" onclick={() => (place.all.texts = place.query)}>Show all {all.length} {name.toLowerCase()}</button>{/if}
+      {/if}{/each}
       <p class="looking">{words ? "" : "Looking in the notes…"}</p>
       <!-- Said only when all was read, and only of what was read: a credit, for one, is not. -->
       {#if notThere}<p class="empty">{notThere}</p>{/if}
@@ -238,7 +241,7 @@
   {:else if place.view === "exhibits"}
     {@render cardGrid(cards.map((of) => ({ of, where: null })))}
   {:else}
-    <!-- All-images wall: one entry per Object from the baked index; a click opens the Object in its
+    <!-- All items: one entry per Object from the baked index; a click opens the Object in its
          Exhibit (#/<slug>/o/<id>). -->
     {@render wallGrid(images.map((of) => ({ of, where: null })))}
   {/if}
@@ -319,7 +322,7 @@
   .mark { font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-paper-secondary); }
   .desc { font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
-  /* All images: the plate and the name of an exhibit's items, so that the captions line up and a tile's
+  /* All items: the plate and the name of an exhibit's items, so that the captions line up and a tile's
      height does not depend on its picture: the kept scroll position stays true before a picture loads. */
   .t-exhibit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4; color: var(--ink-paper-secondary); }
 

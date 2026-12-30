@@ -1,4 +1,4 @@
-import { dctermsLabel } from "../model/dcterms.js";
+import { fieldName } from "../model/dcterms.js";
 import { valueWords } from "./markup.js";
 import { foldForSearch, searchFor } from "./match.js";
 
@@ -28,7 +28,7 @@ export function excerpt(text: string, query: string, typed = typedWords(query)):
 export function whereFound(o: Item, query: string): string | null {
   const title = foldForSearch(o.label), typed = typedWords(query).filter((w) => !searchFor(w).finds(title));
   if (typed.length === 0) return null;
-  const details = [{ name: "Description", value: valueWords(o.summary ?? "") }, ...(o.metadata ?? []).map((m) => ({ name: m.label ?? dctermsLabel(m.property ?? "") ?? "Details", value: valueWords(m.value) })), { name: "Credit", value: creditWords(o) }]
+  const details = [{ name: "Description", value: valueWords(o.summary ?? "") }, ...(o.metadata ?? []).map((m) => ({ name: m.label ?? fieldName(m.property ?? "") ?? "Details", value: valueWords(m.value) })), { name: "Credit", value: creditWords(o) }]
     .map((d) => ({ ...d, find: foldForSearch(d.value) }));
   const hit = details.find((d) => typed.every((w) => d.find.includes(w))) ?? details.find((d) => typed.some((w) => d.find.includes(w)));
   return hit ? `${hit.name}: ${excerpt(hit.value, query, typed)}` : null;

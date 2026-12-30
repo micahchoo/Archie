@@ -13,7 +13,7 @@
  */
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import type { Snippet } from "svelte";
-  import { foldForSearch, searchIn } from "@render/core";
+  import { foldForSearch, searchFor, searchIn } from "@render/core";
   import { exhibitNames } from "./exhibit-names.js";
   import { selectedCount, type ExportExhibit } from "./zip-export-opts.js";
 
@@ -84,7 +84,7 @@
             </span>
           </div>
           <div class="scroll">
-            <CloseMatches {search} query={filter} />
+            <CloseMatches {search} query={filter} texts={titles} count={(q) => titles.filter(searchFor(q).finds).length} ontry={(q) => (filter = q)} />
             {@render rows(shown)}
             {#if shown.length === 0}<p class="note">No exhibits match “{filter.trim()}”.</p>{/if}
           </div>

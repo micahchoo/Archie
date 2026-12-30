@@ -146,7 +146,7 @@ test("it leaves the keys that the page has used, and those pressed elsewhere", a
   await openContracts(page);
   await go(page, "#/slow");
   await page.evaluate(() => { document.body.append(Object.assign(document.createElement("button"), { textContent: "Of the page" })); });
-  const finder = viewer(page).getByLabel("Search notes");
+  const finder = viewer(page).getByLabel("Search notes and tags");
   await viewer(page).locator(".sections").click({ position: { x: 3, y: 3 } });
   await page.evaluate(() => { document.onkeydown = (e) => e.preventDefault(); });
   await page.keyboard.press("/");
@@ -168,7 +168,7 @@ test("a note that was closed opens again when it is found again", async ({ page 
   await openContracts(page);
   const find = async (words: string) => {
     await page.locator(".finder-trigger").click();
-    await page.getByLabel("Search notes").fill(words);
+    await page.getByLabel("Search notes and tags").fill(words);
     await page.locator(".finder").getByRole("button", { name: words }).or(page.locator(".finder").getByRole("option", { name: words })).first().click();
     await expect(card(page, words)).toBeVisible();
   };

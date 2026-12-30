@@ -76,7 +76,7 @@ const s = $state<{ overviewMode: OverviewMode; overviewDensity: OverviewDensity;
   inspectorWidth: loadInspectorWidth(),
 });
 
-/** The exhibit overview's Grid/List mode and grid density + the library's Exhibits/All-images lens and sort + the width of the
+/** The exhibit overview's Grid/List mode and grid density + the library's Exhibits/All-items lens and sort + the width of the
  *  editor's panel — persisted, last-set wins, shared across every component that
  *  reads/writes them (one preference, not per-slug). */
 export const viewPrefs = {

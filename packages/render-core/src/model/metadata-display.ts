@@ -10,7 +10,7 @@
 
 import { valueText } from "../text/given-value.js";
 import { isMarkup } from "../text/markup.js";
-import { METADATA_EXCLUDED_PROPERTIES, metadataEntryLabel } from "./dcterms.js";
+import { fieldName, METADATA_EXCLUDED_PROPERTIES, metadataEntryLabel } from "./dcterms.js";
 import type { MetadataEntry, RightsFields } from "./model.js";
 
 /** One value inside a row. `long` is the panel's clamp hint, not a truncation — the full text is
@@ -108,7 +108,7 @@ export function metadataRows(fields: RightsFields | undefined): MetadataRow[] {
     if (text === "") continue; // 2
     const folded = fold(text);
     if (nativeValues.has(folded)) continue; // 3
-    const label = metadataEntryLabel(entry);
+    const label = entry.label?.trim() || fieldName(entry.property ?? "") || metadataEntryLabel(entry);
     if (label === undefined) continue;
 
     const key = fold(label); // 4

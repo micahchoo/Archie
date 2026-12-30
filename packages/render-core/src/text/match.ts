@@ -54,8 +54,9 @@ function startsNumber(text: string, part: string): boolean {
   return false;
 }
 
-const startsWord = (text: string, word: string): boolean => {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return true;
+const startsWord = (text: string, word: string, isWhole = false): boolean => {
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
+    if ((at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) && !(isWhole && /^[\p{L}\p{M}\p{N}]/u.test(text.slice(at + word.length)))) return true;
   return false;
 };
 
@@ -156,6 +157,23 @@ export function searchIn(texts: readonly string[], query: string, places: readon
   const all = [...phrases.map((p) => (text: string) => has(text, p, words.length + phrases.length > 1)), ...tests];
   const close: Search = { finds: (text) => all.every((t) => t(text)), findsAt: atPlace(all, (t, text) => t(text)), findsPhrase: exact.findsPhrase, close: true };
   return isIn(close) ? close : exact;
+}
+
+/** A shorter word that finds more: "boat" for "boats". A search does not take the end off a word by itself, because Archie
+ *  does not know the language of a text, and each language has its own rule (Pagefind has one for each language, and takes
+ *  it from the page; Lunr has the rule of English). It only offers what is there: one or two letters less, when that is a
+ *  whole word in these texts. `count`: how many a query finds in the list on the screen. */
+export function alsoTry(query: string, texts: readonly string[], count: (query: string) => number): { query: string; count: number } | undefined {
+  const words = query.trim().split(/\s+/);
+  if (query.search(QUOTED) >= 0) return undefined;
+  let now: number | undefined;
+  for (const typed of words) for (const less of [1, 2]) {
+    const short = typed.slice(0, -less), folded = foldForSearch(short);
+    if (folded.length < 2 + less || !/^[\p{L}\p{M}]+$/u.test(foldForSearch(typed)) || !texts.some((text) => startsWord(text, folded, true))) continue;
+    const other = words.map((w) => (w === typed ? short : w)).join(" "), n = count(other);
+    if (n > (now ??= count(query))) return { query: other, count: n };
+  }
+  return undefined;
 }
 
 /** `searchFor` for one text that is not folded yet. A long list folds its texts once and keeps them. */

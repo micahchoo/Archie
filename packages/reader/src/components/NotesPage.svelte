@@ -74,7 +74,7 @@
       </select>
     {/if}
   </div>
-  <CloseMatches search={{ close: search.close && found.length > 0 }} {query} />
+  <CloseMatches search={{ close: search.close && found.length > 0 }} {query} texts={rows.map((r) => r.find)} count={(q) => foundRows(rows, q, chosen).length} ontry={(q) => { query = q; fromTop(); }} />
   {#if found.length === 0}
     <p class="none">No notes match. <button type="button" class="text-link" onclick={showAll}>Show all notes</button></p>
   {:else}

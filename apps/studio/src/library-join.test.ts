@@ -229,7 +229,7 @@ describe("details, marks and pictures", () => {
     ]);
     expect(plan.differs).toEqual([
       expect.objectContaining({ title: "Item 1", exhibit: "a", item: "1", field: "description", mine: "Mine", theirs: "Theirs" }),
-      expect.objectContaining({ title: "Item 1", exhibit: "a", item: "1", field: "Subject", mine: "choir", theirs: "people" }),
+      expect.objectContaining({ title: "Item 1", exhibit: "a", item: "1", field: "Tags", mine: "choir", theirs: "people" }),
     ]);
   });
   it("the colleague's details come where the person takes them, one by one or all, and the rest stays", () => {
@@ -240,7 +240,7 @@ describe("details, marks and pictures", () => {
     ], { ...by("Bo"), readings: [{ id: "r", name: "Colour", prose: "blue" }] })]));
     const { changes, differs } = join(here, there);
     expect(changes).toBe(false); // nothing comes by itself
-    expect(differs.map((d) => [d.item, d.field])).toEqual([["1", "title"], ["1", "description"], ["1", "Subject"], ["1", "Date Created"], ["2", "title"], [undefined, "credit"], [undefined, "reading “Colour”"]]);
+    expect(differs.map((d) => [d.item, d.field])).toEqual([["1", "title"], ["1", "description"], ["1", "Tags"], ["1", "Date Created"], ["2", "title"], [undefined, "credit"], [undefined, "reading “Colour”"]]);
     expect(new Set(differs.map((d) => d.key)).size).toBe(differs.length);
 
     const one = twiceIsOnce(here, there, { take: new Set([differs[0]!.key]) });

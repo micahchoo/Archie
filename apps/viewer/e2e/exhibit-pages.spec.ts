@@ -60,6 +60,19 @@ test("the notes are found by their words and tags, and by their reading", async 
   await expect(field).toBeFocused();
 });
 
+test("a search offers a shorter word that finds more, and says how many", async ({ page }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-reading/notes");
+  const field = page.getByRole("searchbox", { name: "Search notes and tags" }), also = page.getByRole("button", { name: /^plant \(\d+\)$/ });
+  await field.fill("plants");
+  const few = await rows(page).count(), many = Number(/\d+/.exec(await also.innerText())![0]);
+  expect(many).toBeGreaterThan(few);
+  await also.click();
+  await expect(field).toHaveValue("plant");
+  await expect(rows(page)).toHaveCount(many);
+  await expect(also).toHaveCount(0);
+});
+
 test("a word with a typing mistake finds what is close, and the list says so", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/voynich-reading/notes");

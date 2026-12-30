@@ -194,7 +194,7 @@
     {#if listed.length === 0}
       <p class="none">No notes match. <button type="button" class="text-link" data-notes-rest onclick={showAll}>Show all notes</button></p>
     {/if}
-    <div class="close"><CloseMatches search={{ close: search.close && listed.length > 0 }} query={look.search} /></div>
+    <div class="close"><CloseMatches search={{ close: search.close && listed.length > 0 }} query={look.search} texts={rows.map((r) => r.find)} count={(q) => listedRows(rows, { ...look, search: q }).length} ontry={(q) => { look.search = q; fromTop(); }} /></div>
     <ul class="list" class:plain={readings.length === 0} aria-label="Notes of this exhibit" bind:this={list}>
       {#each listed as r (r.id)}
         {@const thumb = thumbFor(r.object)}

@@ -495,7 +495,7 @@
             {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
           {/if}
-          {#if bar.search}<button type="button" class="text-link finder-trigger" title={`Search the notes (${shownKeys("⌘K")})`} onclick={bar.search}>Search</button>{/if}
+          {#if bar.search}<button type="button" class="text-link finder-trigger" aria-label="Search notes" title={`Search notes (${shownKeys("⌘K")})`} onclick={bar.search}>Search<span class="in-notes"> notes</span></button>{/if}
           <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
           {#if canOpenAnother && !bar.up}{@render another()}{/if}
         </div>
@@ -646,7 +646,7 @@
     .topbar:not(.on-paper) .tools:has(.open-another) { display: contents; }
     .pages:has(~ .tools .open-another) { flex: 1 0 auto; }
     .topbar:not(.on-paper) .open-another { order: 1; }
-    .topbar:not(.on-paper) .which { display: none; }
+    .topbar:not(.on-paper) .which, .in-notes { display: none; }
   }
   /* A phone on its side, or 200 % zoom: the height is scarce, so all of it is one row. */
   @container reader (min-width: 560px) and (max-width: 767.98px) and (max-height: 480px) {

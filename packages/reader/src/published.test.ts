@@ -224,7 +224,7 @@ describe("published.ts hosted/portable seam (PV-2a)", () => {
     expect(Array.isArray(ex.readings)).toBe(true);
   });
 
-  it("an opened file shows its own pictures in the gallery and in All images", async () => {
+  it("an opened file shows its own pictures in the gallery and in All items", async () => {
     await openZip();
     const pictures = [(await loadGallery()).exhibits[0]!.cover!, (await loadImageIndex())!.images[0]!.thumbnail!];
     for (const picture of pictures) expect(new Uint8Array(await (await fetch(picture)).arrayBuffer())).toEqual(PNG_BYTES);

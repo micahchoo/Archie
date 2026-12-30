@@ -39,6 +39,7 @@ import {
   DCTERMS_PROPERTIES,
   LICENSES,
   METADATA_EXCLUDED_PROPERTIES,
+  fieldName,
   matchDctermsProperty,
   mimeFromName,
   type MetadataEntry,
@@ -48,7 +49,6 @@ import {
 import { COMMA } from "./commas.js";
 import { csvCell, parseCsv } from "./csv-import.js";
 import { spellingIn, tagsInUse, type Respelt } from "./item-tags.js";
-import { editLabelOf } from "./metadata-rows.js";
 import { addressesOf } from "./slug.js";
 
 // ---------------------------------------------------------------------------------------------
@@ -391,7 +391,7 @@ export function targetLabel(target: Exclude<FieldTarget, { kind: "ignore" }>): s
       : target.field === "rights" ? "Licence"
       : "Attribution / credit";
   }
-  return editLabelOf(target.property) ?? target.property.slice("dcterms:".length);
+  return fieldName(target.property) ?? target.property.slice("dcterms:".length);
 }
 
 // ---------------------------------------------------------------------------------------------

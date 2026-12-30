@@ -199,7 +199,7 @@
     undoNote?: Snippet | undefined;
     /** It says what an Undo took back, and has no Undo itself. */
     undoTells?: boolean;
-    /** All-images wall click-through (Phase 3.2): open an object in ITS exhibit's editor. App owns the
+    /** All-items wall click-through (Phase 3.2): open an object in ITS exhibit's editor. App owns the
      *  cross-exhibit navigation (openExhibit → object → editor); this only signals which object. */
     /** `noteId`: open this note of the item too. */
     onopenobject: (slug: string, objId: string, noteId?: string) => void;
@@ -210,7 +210,7 @@
     onidentity: (name: string) => void;
     // --- Transient screen state (ADR-0024 #6). The search text is bindable so App remembers it within the
     // session (the library is one place; App-level state survives this component's remount, resets on load).
-    // (The Exhibits/All-images lens is a PERSISTED view preference owned elsewhere — not bindable here.) ---
+    // (The Exhibits/All-items lens is a PERSISTED view preference owned elsewhere — not bindable here.) ---
     /** The shared search box text (filters the active view). */
     gallerySearch?: string;
     /** On All items: show only the items that lack this. */
@@ -393,7 +393,7 @@
   // `shownExhibits` is what is on the screen, in display order, and `selectableSlugs` drops templates from it.
   // So a shift-range or Select all after a search takes only the filtered, own exhibits (§9).
   const selectable = $derived(selectableSlugs(shownExhibits, isTemplate));
-  // Exhibit selection only applies where exhibit cards are on screen — the All-images wall (no query) shows
+  // Exhibit selection only applies where exhibit cards are on screen — the All-items wall (no query) shows
   // media, not exhibits, so Select is hidden there.
   const exhibitsShown = $derived(!onlyItems && (hasQuery || galleryView !== "wall"));
   // ONE source of truth (review FIX 3): when an exhibit disappears under a live
@@ -534,7 +534,7 @@
       if (selectMode) { e.preventDefault(); selectMode = false; }
       return;
     }
-    // ⌘A gated on exhibitsShown (review FIX 1): on the All-images wall there are no exhibit cards, so
+    // ⌘A gated on exhibitsShown (review FIX 1): on the All-items wall there are no exhibit cards, so
     // arming select-mode over an invisible set would be a phantom selection.
     if ((e.metaKey || e.ctrlKey) && (e.key === "a" || e.key === "A") && !typingInField(e) && exhibitsShown && selectable.length > 0) {
       e.preventDefault();
@@ -744,7 +744,7 @@
     {#snippet main()}<button type="button" onclick={() => openCreate()}>New exhibit</button>{/snippet}
 
   <!-- Visible whenever select-mode is on OR a selection exists (the ⌘A / ctrl-click power path), but ONLY where exhibit
-       cards are on screen (review FIX 1: never over the All-images wall). Select-all respects the active search:
+       cards are on screen (review FIX 1: never over the All-items wall). Select-all respects the active search:
        `selectable` is the on-screen, non-template set. -->
   {#if !finds}<!-- not here yet -->
   {:else if exhibitsShown && ((selectMode && selectable.length > 0) || selectedCount > 0)}
@@ -788,7 +788,7 @@
     <!-- One list for browsing and for a search (Archie-2308: that one is over both corpora, whatever the lens), so that
          a letter in the search field moves the cards and does not draw each of them, with its picture, again. -->
     {#if hasQuery && finds}
-    <finds.FoundExhibits finds={finds.now} onclear={() => bar?.clear()} />
+    <finds.FoundExhibits finds={finds.now} ontry={onGallerySearch} onclear={() => bar?.clear()} />
   {:else if ownExhibits.length === 0}
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
@@ -809,7 +809,7 @@
 {/if}
 
 {#if hasQuery && finds}
-    <finds.FoundItems finds={finds.now} {onopenobject} {onopensection} chosen={choosing ? chosen.selection : undefined} onchoose={choosing ? chooseItem : undefined} />
+    <finds.FoundItems finds={finds.now} ontry={onGallerySearch} {onopenobject} {onopensection} chosen={choosing ? chosen.selection : undefined} onchoose={choosing ? chooseItem : undefined} />
   {:else}
     {#if exampleExhibits.length > 0 && !onlyItems}
       <!-- Examples shelf (Archie-2308 item 4): a bundled playground, separated from the user's own work.

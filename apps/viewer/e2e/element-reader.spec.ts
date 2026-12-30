@@ -212,7 +212,7 @@ test("the finder goes to a note in another Reading, on the picture that is open,
   await openContracts(page);
   const find = async (words: string, hit: string) => {
     await page.locator(".finder-trigger").click();
-    await page.getByLabel("Search notes").fill(words);
+    await page.getByLabel("Search notes and tags").fill(words);
     await page.locator(".finder").getByRole("button", { name: hit }).or(page.locator(".finder").getByRole("option", { name: hit })).first().click();
     await expect(card(page, hit)).toBeVisible();
   };

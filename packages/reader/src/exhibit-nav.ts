@@ -24,7 +24,7 @@ export function stepObjectId(
 export const MANY_ITEMS = 24;
 
 type Item = Pick<AObject, "label" | "summary" | "metadata" | "requiredStatement">;
-const wordsOf = (o: Item): string => foldForSearch(itemWords(o));
+export const wordsOf = (o: Item): string => foldForSearch(itemWords(o));
 export const searchItems = (objects: readonly Item[], query: string): Search => searchIn(objects.map(wordsOf), query);
 /** The items that the grid shows for a search, in the exhibit's order. Previous and Next go through the same. */
 export function foundItems<T extends Item>(objects: readonly T[], query: string): readonly T[] {

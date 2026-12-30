@@ -232,9 +232,9 @@
   const byName = new Intl.Collator(undefined, { numeric: true }); // "Plate 2" before "Plate 10", as in the library
   const words = $derived(objects.map(wordsToFind));
   const found = $derived(searchItems(words, search));
+  const itemsFor = (query: string, by = searchItems(words, query)) => objects.filter((o, i) => (!query.trim() || by.finds(words[i]!)) && (lack === "all" || lacks[lack](o)));
   const displayObjects = $derived.by(() => {
-    let shown = search.trim() ? objects.filter((_, i) => found.finds(words[i]!)) : objects;
-    if (lack !== "all") shown = shown.filter(lacks[lack]);
+    const shown = itemsFor(search, found);
     if (sortMode === "name") return [...shown].sort((a, b) => byName.compare(a.label, b.label));
     if (sortMode === "date") return byDate(shown);
     if (sortMode === "recent") return [...shown].sort((a, b) => lastAnnotatedOf(b.id).localeCompare(lastAnnotatedOf(a.id))); // "" (none) sorts last
@@ -618,7 +618,7 @@
       {@render importing()}
     </CollectionBar>
 
-    <div class="close"><CloseMatches search={{ close: found.close && displayObjects.length > 0 }} query={search} /></div>
+    <div class="close"><CloseMatches search={{ close: found.close && displayObjects.length > 0 }} query={search} texts={words} count={(q) => itemsFor(q).length} ontry={(q) => { search = q; fromStart(); }} /></div>
     {#if displayObjects.length === 0}
       <p class="above-media">
         {#if searching}No items match “{search.trim()}”.

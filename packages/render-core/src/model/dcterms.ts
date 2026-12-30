@@ -21,67 +21,32 @@ export interface DctermsProperty {
   label: string;
 }
 
-const P = (name: string, label: string): DctermsProperty => ({ property: `dcterms:${name}`, label });
+/** The labels that are not the name itself in words ("dateAccepted" is "Date Accepted"). */
+const LABELS: Readonly<Record<string, string>> = {
+  alternative: "Alternative Title",
+  created: "Date Created",
+  issued: "Date Issued",
+  modified: "Date Modified",
+  available: "Date Available",
+  valid: "Date Valid",
+  spatial: "Spatial Coverage",
+  temporal: "Temporal Coverage",
+  educationLevel: "Audience Education Level",
+};
 
 /** All 55 dcterms properties, in the research asset's inventory order (the 15 dc: twins first,
- *  then the refinements/extensions). */
-export const DCTERMS_PROPERTIES: readonly DctermsProperty[] = [
-  P("title", "Title"),
-  P("creator", "Creator"),
-  P("subject", "Subject"),
-  P("description", "Description"),
-  P("publisher", "Publisher"),
-  P("contributor", "Contributor"),
-  P("date", "Date"),
-  P("type", "Type"),
-  P("format", "Format"),
-  P("identifier", "Identifier"),
-  P("source", "Source"),
-  P("language", "Language"),
-  P("relation", "Relation"),
-  P("coverage", "Coverage"),
-  P("rights", "Rights"),
-  P("abstract", "Abstract"),
-  P("tableOfContents", "Table Of Contents"),
-  P("alternative", "Alternative Title"),
-  P("created", "Date Created"),
-  P("issued", "Date Issued"),
-  P("modified", "Date Modified"),
-  P("available", "Date Available"),
-  P("dateAccepted", "Date Accepted"),
-  P("dateCopyrighted", "Date Copyrighted"),
-  P("dateSubmitted", "Date Submitted"),
-  P("valid", "Date Valid"),
-  P("extent", "Extent"),
-  P("medium", "Medium"),
-  P("bibliographicCitation", "Bibliographic Citation"),
-  P("spatial", "Spatial Coverage"),
-  P("temporal", "Temporal Coverage"),
-  P("accessRights", "Access Rights"),
-  P("license", "License"),
-  P("conformsTo", "Conforms To"),
-  P("hasFormat", "Has Format"),
-  P("hasPart", "Has Part"),
-  P("hasVersion", "Has Version"),
-  P("isFormatOf", "Is Format Of"),
-  P("isPartOf", "Is Part Of"),
-  P("isReferencedBy", "Is Referenced By"),
-  P("isReplacedBy", "Is Replaced By"),
-  P("isRequiredBy", "Is Required By"),
-  P("isVersionOf", "Is Version Of"),
-  P("references", "References"),
-  P("replaces", "Replaces"),
-  P("requires", "Requires"),
-  P("provenance", "Provenance"),
-  P("rightsHolder", "Rights Holder"),
-  P("audience", "Audience"),
-  P("educationLevel", "Audience Education Level"),
-  P("mediator", "Mediator"),
-  P("accrualMethod", "Accrual Method"),
-  P("accrualPeriodicity", "Accrual Periodicity"),
-  P("accrualPolicy", "Accrual Policy"),
-  P("instructionalMethod", "Instructional Method"),
-];
+ *  then the refinements/extensions). Every visitor loads this, so a label stands here only when it must. */
+export const DCTERMS_PROPERTIES: readonly DctermsProperty[] = `
+  title creator subject description publisher contributor date type format identifier source language relation
+  coverage rights abstract tableOfContents alternative created issued modified available dateAccepted
+  dateCopyrighted dateSubmitted valid extent medium bibliographicCitation spatial temporal accessRights license
+  conformsTo hasFormat hasPart hasVersion isFormatOf isPartOf isReferencedBy isReplacedBy isRequiredBy isVersionOf
+  references replaces requires provenance rightsHolder audience educationLevel mediator accrualMethod
+  accrualPeriodicity accrualPolicy instructionalMethod
+`.trim().split(/\s+/).map((name) => ({
+  property: `dcterms:${name}`,
+  label: LABELS[name] ?? name[0]!.toUpperCase() + name.slice(1).replace(/[A-Z]/g, " $&"),
+}));
 
 const byProperty = new Map(DCTERMS_PROPERTIES.map((p) => [p.property as string, p]));
 const byLowerLabel = new Map(DCTERMS_PROPERTIES.map((p) => [p.label.toLowerCase(), p]));
@@ -90,6 +55,10 @@ const byLowerLabel = new Map(DCTERMS_PROPERTIES.map((p) => [p.label.toLowerCase(
 export function dctermsLabel(property: string): string | undefined {
   return byProperty.get(property)?.label;
 }
+
+/** What Archie calls a field, for authors and for visitors. A subject is a tag: it is typed as one, and notes have tags too.
+ *  A manifest and a citation keep the vocabulary's word, because other programs read that (`dctermsLabel`). */
+export const fieldName = (property: string): string | undefined => (property === "dcterms:subject" ? "Tags" : dctermsLabel(property));
 
 /**
  * Import alias table (Archie-c6bf import mapping): common third-party manifest labels that mean a

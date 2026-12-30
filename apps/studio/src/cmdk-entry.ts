@@ -62,14 +62,14 @@ export function buildCmdEntries(library: Library, getLog: (exhibitId: string) =>
 
 /** Finds entries by all their words. What has the query in its own name comes first: a note on “Plate 3” has it only in
  *  what it is on. */
-export function entrySearch(entries: readonly CmdEntry[]): (query: string) => { search: Search; found: readonly CmdEntry[] } {
+export function entrySearch(entries: readonly CmdEntry[]): (query: string) => { search: Search; found: readonly CmdEntry[]; texts: readonly string[] } {
   const texts = entries.map((e) => foldForSearch(`${e.text ?? e.label} ${e.what} ${e.exhibitTitle} ${e.exhibitSlug}`)); // once, and not at each key
   const names = entries.map((e) => foldForSearch(e.text ?? e.label));
   return (query) => {
     const search = searchIn(texts, query);
-    if (!query.trim()) return { search, found: entries };
+    if (!query.trim()) return { search, found: entries, texts };
     const hits = entries.map((_, i) => i).filter((i) => search.finds(texts[i]!));
     const named = new Set(hits.filter((i) => search.finds(names[i]!)));
-    return { search, found: [...hits.filter((i) => named.has(i)), ...hits.filter((i) => !named.has(i))].map((i) => entries[i]!) };
+    return { search, texts, found: [...hits.filter((i) => named.has(i)), ...hits.filter((i) => !named.has(i))].map((i) => entries[i]!) };
   };
 }
