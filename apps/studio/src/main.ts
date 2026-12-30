@@ -6,6 +6,8 @@
 import "@render/core/tokens.css";
 import "@render/core/atmosphere.css"; // the SHARED ground + grain + bloom
 import "./atmosphere.css"; // Studio's utility layer — must load LAST (wins source order)
+import { desktopKeys } from "@render/core/desktop-keys";
+import { isTauri } from "@render/core/is-tauri";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import { clearSearchFirst } from "./clear-search.js";
@@ -20,5 +22,6 @@ watchForMissingParts();
 leaveComposingKeys(window);
 watchPresses(window);
 clearSearchFirst(window);
+if (isTauri()) desktopKeys(window);
 mount(App, { target });
 target.querySelector("[data-archie-boot-shell]")?.remove();
