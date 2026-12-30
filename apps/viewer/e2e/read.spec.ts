@@ -33,11 +33,11 @@ test.describe("the read surface", () => {
     expect(fonts.filter((u) => u.includes("VinqueAntique"))).toEqual([]);
   });
 
-  test("an image with no notes says so", async ({ page }) => {
+  test("an image without general notes says so", async ({ page }) => {
     await goOffline(page);
-    // Its notes are all in readings, so the general notes it opens on are none.
+    // Its notes are of two readings, and neither is preferred.
     await page.goto("./#/screenshots/o/o3");
-    await expect(page.locator(".notes-head .count")).toHaveText("No notes on this item");
+    await expect(page.locator(".notes-head .count")).toHaveText("No general notes on this item");
     await page.goto("./#/voynich/o/ex-voynich.o1");
     await expect(page.locator(".notes-head .count")).toHaveText("2 notes");
   });

@@ -36,6 +36,28 @@ test("a visit prefers no reading, and two can be compared by colour, by shape an
   await expect(page.locator(".note-row")).toHaveCount(0);
 });
 
+test("an item whose notes are all of one reading shows them, and the address and Back keep to what was chosen", async ({ page }) => {
+  await goOffline(page);
+  await openPainted(page, "screenshots/o/o6");
+  const count = page.locator(".notes-head .count");
+  const checked = page.getByRole("radio", { checked: true });
+  await expect(count).toHaveText("4 notes");
+  await expect(checked).toHaveText(/^Studio/);
+  await expect(page).toHaveURL(/#\/screenshots\/o\/o6$/);
+
+  await page.locator("button.note-row").first().click();
+  await expect(page).toHaveURL(/#\/screenshots\/a\/[^/?]+$/);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#\/screenshots\/o\/o6$/);
+  await page.getByRole("radio", { name: /^General notes/ }).click();
+  await expect(count).toHaveText("No general notes on this item");
+  await page.goto("./#/screenshots/o/o4"); // two readings: none is preferred
+  await expect(checked).toHaveText(/^General notes/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/screenshots\/o\/o6$/);
+  await expect(checked).toHaveCount(1);
+});
+
 test("an arrow key on the readings chooses a reading, and the picture stays", async ({ page }) => {
   await goOffline(page);
   await openPainted(page, "screenshots/o/o4");

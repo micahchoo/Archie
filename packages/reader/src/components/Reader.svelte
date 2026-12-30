@@ -227,7 +227,7 @@
     {/key}
   </main>
   <Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
-    <PanelHead title={object.label} {items} {surface} notes={annotations.length} {arriving} marks={annotations.length > 0 ? marks : undefined}>
+    <PanelHead title={object.label} {items} {surface} notes={annotations.length} elsewhere={session.noneHere(object.id)} {arriving} marks={annotations.length > 0 ? marks : undefined}>
       {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
     <NoteList {groups} {surface} {readings} item={object} onnotehover={(id) => (session.hoverNote = id)} />

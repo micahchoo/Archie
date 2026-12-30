@@ -112,7 +112,7 @@
   // The reading session (reading-session.svelte.ts) owns all Reading state; the address/locus coupling and
   // the navigation state stay here. `data` is read through a closure so the session's derivations
   // track the exhibit filling in on mount.
-  const reading = createReadingSession({ data: () => data });
+  const reading = createReadingSession({ data: () => data, here: () => itemId ?? (page === "narrative" ? sections?.find((s) => s.id === locusSection)?.objectId : null) ?? null });
   // Finder overlay (Q-3/Q-4): the ONE mode-independent discovery surface, mounted here so it works in
   // grid AND narrative exhibits. `finderTag` pre-scopes it as a facet when a tag chip opened it; null =
   // opened cold from the chrome affordance / accelerator. The overlay is a PURE finder — selecting a
@@ -249,7 +249,7 @@
       ...(noteId && locusTime ? { t: locusTime } : {}),
       ...(reading.activeReading && reading.comparedReading ? { compare: [reading.activeReading, reading.comparedReading] } : {}),
       // A note of the reading opens it by itself.
-      ...(reading.activeReading && !(locusNote && locate(locusNote, data, data.objects)?.reading === reading.activeReading) ? { reading: reading.activeReading } : {}),
+      ...(reading.isChosen && reading.activeReading && !(locusNote && locate(locusNote, data, data.objects)?.reading === reading.activeReading) ? { reading: reading.activeReading } : {}),
     };
     return address(route);
   });
@@ -320,7 +320,7 @@
     arrivedSection = null;
     const arrival = locate(targetNote, data, layout.objects);
     if (arrival) {
-      if (arrival.reading && !reading.chosen.includes(arrival.reading)) reading.activeReading = arrival.reading;
+      if (arrival.reading && !(reading.isChosen && reading.chosen.includes(arrival.reading))) reading.activeReading = arrival.reading;
       // In the narrative the note opens beside its section. Everywhere else, and for an item that no section is
       // about, its item opens.
       if (!inNarrative(arrival.objectId)) itemId = arrival.objectId;
