@@ -486,18 +486,122 @@ describe("a damaged file that a save set aside", () => {
   });
 });
 
-it("the desktop app offers nothing: its store is a folder where a person can put files", async () => {
-  desktop.is = true;
-  await put("library.json", JSON.stringify(lib()), "");
-  await put("exhibits/a/assets/D-p.jpg", "x", "");
-  const { m, space } = await page(lib());
-  const offer = await m.findUnusedMedia(space);
-  expect(offer.files.size).toBe(0);
-  expect(await m.removeUnusedMedia({ ...offer, bytes: 1, files: new Map([["exhibits/a/assets/D-p.jpg", 1]]) }, space)).toEqual({ removed: 0 });
-  expect(await has("exhibits/a/assets/D-p.jpg", "")).toBe(true);
-  await put("library.json.corrupt", "{", "");
-  expect((await m.findUnusedMedia(space)).damaged).toBeNull();
-  const copy = { place: "library.json.corrupt", bytes: new TextEncoder().encode("{").buffer as ArrayBuffer, library: offer.library, earlierLibrary: false };
-  expect(await m.removeDamagedCopy(copy, space)).toHaveProperty("refused");
-  expect(await has("library.json.corrupt", "")).toBe(true);
+describe("in the desktop app, whose store is a folder where others can put files", () => {
+  const ID = "01MB2WDC6PFRV7XDWAYAYYJSJ9", KEPT = "01MB2WDC6PFRV7XDWAYAYYJSJA", LATER = "01MB2WDC8HMGG6KT661EF3VF1J";
+  const own = (id: string) => item(id, { source: `/assets/${id}-p.jpg`, thumbnail: `/assets-thumb/${id}-p.jpg`, provenance: { originalName: `${id}-p.heic` } });
+  const filesOf = (id: string) => [`exhibits/a/assets/${id}-p.jpg`, `exhibits/a/assets-thumb/${id}-p.jpg`, `exhibits/a/assets-original/${id}-p.heic`];
+  const inRoot = (path: string, text?: string) => put(path, text, "");
+  const LIST = "dropped-media.json";
+  /** A page that opens with `first` and then has `then` on the screen. */
+  async function visit(first: object, ...then: object[]) {
+    let shown = first;
+    await inRoot("library.json", JSON.stringify(first));
+    const it = await page(first, { onScreen: () => [shown] });
+    const { noteItems } = await import("./dropped-media.js"), { savesEnded } = await import("./save-queue.svelte.js");
+    const show = async (library: object) => { shown = library; await inRoot("library.json", JSON.stringify(library)); noteItems(library as never); await savesEnded(); };
+    noteItems(first as never);
+    for (const library of then) await show(library);
+    return { ...it, show, offered: async () => [...(await it.m.findUnusedMedia(it.space)).files.keys()].sort() };
+  }
+  beforeEach(async () => {
+    desktop.is = true;
+    for (const path of [...filesOf(ID), ...filesOf(KEPT), ...filesOf(LATER)]) await inRoot(path, "12345");
+  });
+
+  it("offers the files of a deleted item at the next start, and removes only those", async () => {
+    const before = lib(own(ID), own(KEPT)), after = lib(own(KEPT));
+    const first = await visit(before, after);
+    expect(await first.offered()).toEqual([]); // Undo can bring it back
+    expect(await first.removeAll()).toEqual({ removed: 0 });
+    const next = await visit(after), offer = await next.m.findUnusedMedia(next.space);
+    expect(offer).toMatchObject({ bytes: 15, damaged: null });
+    expect([...offer.files.keys()].sort()).toEqual(filesOf(ID).sort());
+    expect(await next.m.removeUnusedMedia(offer, next.space)).toEqual({ removed: 15 });
+    expect(next.space.endUndo).not.toHaveBeenCalled(); // it needs none of them
+    for (const path of filesOf(ID)) expect(await has(path, ""), path).toBe(false);
+    for (const path of [...filesOf(KEPT), ...filesOf(LATER)]) expect(await has(path, ""), path).toBe(true);
+    await (await import("./save-queue.svelte.js")).savesEnded();
+    expect(await has(LIST, "")).toBe(false);
+  });
+  it("a stranger's file with a name like ours stays: no item ever named it, or it is not the file that the item had", async () => {
+    await visit(lib(own(ID)), lib());
+    await inRoot(filesOf(ID)[0]!, "another picture"); // put in the place of ours
+    const next = await visit(lib());
+    expect(await next.offered()).toEqual(filesOf(ID).slice(1).sort()); // and nothing of LATER
+    await next.removeAll();
+    for (const path of [filesOf(ID)[0]!, ...filesOf(LATER)]) expect(await has(path, ""), path).toBe(true);
+  });
+  it("a file that is changed between the question and the answer stays", async () => {
+    await visit(lib(own(ID)), lib());
+    const next = await visit(lib()), offer = await next.m.findUnusedMedia(next.space);
+    await inRoot(filesOf(ID)[1]!, "another picture");
+    expect(await next.m.removeUnusedMedia(offer, next.space)).toEqual({ removed: 10 });
+    expect(await has(filesOf(ID)[1]!, "")).toBe(true);
+  });
+  it("a file whose name Archie did not make stays, also when an item named it", async () => {
+    const odd = item("old", { source: "/assets/holiday.jpg" });
+    await inRoot("exhibits/a/assets/holiday.jpg");
+    await visit(lib(odd), lib());
+    expect(await (await visit(lib())).offered()).toEqual([]);
+  });
+  it("what the library uses again stays: by Undo, by a kept original, by an earlier version of a note, by a turn that stopped", async () => {
+    await visit(lib(own(ID)), lib(), lib(own(ID)));
+    expect(await (await visit(lib(own(ID)))).offered()).toEqual([]);
+    await visit(lib(own(ID)), lib());
+    expect(await (await visit(lib({ id: "new", label: "", source: "/assets/new.jpg", provenance: { originalName: `${ID}-p.heic` } }))).offered()).toEqual([]);
+    await inRoot("exhibits/z/annotations/history/n.json", JSON.stringify({ body: { value: `![](/assets/${ID}-p.jpg)` } }));
+    expect(await (await visit(lib())).offered()).toEqual([]);
+    await inRoot("exhibits/z/annotations/history/n.json", "{}");
+    await inRoot("turning.json", JSON.stringify([{ before: { source: `/assets/${ID}-p.jpg` } }]));
+    expect(await (await visit(lib())).offered()).toEqual([]);
+    await inRoot("turning.json", "[]");
+    expect(await (await visit(lib())).offered()).toHaveLength(3);
+  });
+  it("what Undo can bring back in this visit stays: an item, its earlier picture, an exhibit with all its files, a text", async () => {
+    await visit(lib(own(ID)), lib());
+    const text = { ...lib(), summary: `![](/assets/${ID}-p.jpg)` };
+    const shown = await visit(text, lib());
+    expect(await shown.offered()).toEqual([]);
+    const exhibit = await visit(lib(own(KEPT)), { exhibits: [] }); // a note that went with it can show ID
+    expect(await exhibit.offered()).toEqual([]);
+    const other = await visit(lib(own(KEPT)), lib({ ...own(KEPT), source: `/assets/${LATER}-p.jpg` }));
+    expect(await other.offered()).toEqual(filesOf(ID).sort());
+  });
+  it("a copy that is being written, and one that was cut off, stay", async () => {
+    await visit(lib(own(ID)), lib());
+    await inRoot(`${filesOf(ID)[0]}.tmp-1798616022112000`, "12");
+    const next = await visit(lib());
+    next.now.importing = true;
+    expect(await next.m.whyNoOffer(next.space)).toMatch(/import/);
+    next.now.importing = false;
+    await next.removeAll();
+    expect(await has(`${filesOf(ID)[0]}.tmp-1798616022112000`, "")).toBe(true);
+  });
+  const parts: Record<string, [string, string]> = {
+    "a torn note": ["exhibits/z/annotations/history/n.json", "{"], "a damaged copy": ["library.json.corrupt", "{"],
+    "a file too large to know what it names": ["backup.zip", "x".repeat(16 * 1024 * 1024 + 1)],
+  };
+  for (const [what, [path, text]] of Object.entries(parts)) it(`nothing is offered beside ${what}`, async () => {
+    await visit(lib(own(ID)), lib());
+    const next = await visit(lib()), offer = await next.m.findUnusedMedia(next.space);
+    await inRoot(path, text);
+    await expect(next.m.findUnusedMedia(next.space)).rejects.toThrow("couldn't read a part of your library");
+    await expect(next.m.removeUnusedMedia(offer, next.space)).rejects.toThrow("couldn't read a part of your library");
+    expect(await has(filesOf(ID)[0]!, "")).toBe(true);
+  });
+  it("a torn list, or a visit that nobody noted, offers nothing", async () => {
+    await visit(lib(own(ID)), lib());
+    const { m, space } = await page(lib());
+    expect((await m.findUnusedMedia(space)).files.size).toBe(0);
+    await inRoot(LIST, "[{");
+    expect(await (await visit(lib())).offered()).toEqual([]);
+  });
+  it("a damaged copy is the person's to remove", async () => {
+    await inRoot("library.json", JSON.stringify(lib()));
+    await inRoot("library.json.corrupt", "{");
+    const { m, space } = await page(lib());
+    const copy = { place: "library.json.corrupt", bytes: new TextEncoder().encode("{").buffer as ArrayBuffer, library: null, earlierLibrary: false };
+    expect(await m.removeDamagedCopy(copy, space)).toHaveProperty("refused");
+    expect(await has("library.json.corrupt", "")).toBe(true);
+  });
 });

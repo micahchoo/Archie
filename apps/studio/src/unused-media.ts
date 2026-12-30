@@ -3,8 +3,13 @@
 //
 // "No item names it" does not say "nobody needs it", so this keeps no list of the fields that can name a file. It
 // reads every text of the library, and a file goes only when its name is in none of them.
+//
+// In the desktop app the library is a folder, where others can put files. There a file must also be on the list of
+// dropped-media.ts, and what Undo can bring back in this visit stays.
 import { PRE_MIGRATION_DIR, isNotFound, type FsDirectory } from "@render/core";
-import { MEDIA_DIRS, STORING_FILE } from "./asset-store.js";
+import { DROPPED_FILE, MEDIA_DIRS, STORING_FILE } from "./asset-store.js";
+export { noteItems } from "./dropped-media.js"; // one part to load, and not two
+import { atStart, droppedBefore, forgetDropped, sizeOf } from "./dropped-media.js";
 import { damagedCopyKeepsAnother } from "./library-swap.js";
 import { openLibraryId } from "./open-library.js";
 import { otherTabs } from "./open-tabs.js";
@@ -92,13 +97,15 @@ function whyNotNow(space: LibrarySpace, look = false): string | null {
 async function whyNotAlone(): Promise<string | null> {
   const others = await otherTabs();
   if (others === "some") return "Archie is open in another tab, which can have changes that are not stored yet. Close that tab, then try again.";
-  return others === "none" ? null : "This browser can't tell if Archie is open in another tab, so Archie removes nothing here.";
+  return others === "none" || isTauri() ? null : "This browser can't tell if Archie is open in another tab, so Archie removes nothing here.";
 }
 /** Why there is nothing to offer now. */
 export async function whyNoOffer(space: LibrarySpace): Promise<string | null> {
   return whyNotNow(space, true) ?? await whyNotAlone();
 }
 
+/** A file without `.json` that is larger is no text of Archie's. In a folder it can be anything, and nobody knows what it names. */
+const LONGEST_TEXT = 16 * 1024 * 1024;
 const DIRS: ReadonlySet<string> = new Set([...MEDIA_DIRS, "assets-peaks"]);
 interface Stored { dir: FsDirectory; name: string; place: string }
 
@@ -122,7 +129,10 @@ async function readLibrary(project: FsDirectory, space: LibrarySpace): Promise<{
         for await (const file of sub.entries()) if (file.kind === "file") media.push({ dir: sub, name: file.name, place: [...place, file.name].join("/") });
       } else {
         if (name === "heads.json" && path.at(-1) === "annotations") continue; // an older Archie left it: the pages say all that it says
-        const bytes = await (await dir.getFile(name)).readable();
+        if (place.join() === DROPPED_FILE) continue; // it names what nothing uses
+        const file = await dir.getFile(name);
+        if (isTauri() && !name.endsWith(".json") && await file.size() > LONGEST_TEXT) throw new Error(`${place.join("/")}: too large to read`);
+        const bytes = await file.readable();
         if (COPY_PLACES.includes(place.join("/"))) { copies.set(place.join("/"), bytes); continue; }
         if (name.endsWith(".corrupt")) throw new Error(`${place.join("/")}: a damaged file that Archie did not set aside`);
         const text = new TextDecoder().decode(bytes);
@@ -167,7 +177,14 @@ const exhibitOf = (place: string): string => place.split("/")[1]!;
 /** What is not in a file of the library: the screen, and what this browser keeps for a page that closed. */
 function inMemory(space: LibrarySpace): string[] {
   const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!) ?? "");
-  return [...[...space.onScreen(), held.live, typing.lost].map((part) => JSON.stringify(part) ?? ""), ...kept];
+  return [...[...space.onScreen(), held.live, typing.lost, ...(isTauri() ? [atStart()] : [])].map((part) => JSON.stringify(part) ?? ""), ...kept];
+}
+
+/** In the desktop app: those of `media` that are surely Archie's own, and that no Undo can need. */
+async function surelyOurs(project: FsDirectory, media: readonly Stored[]): Promise<Stored[]> {
+  const before = await droppedBefore(project), sure: Stored[] = [];
+  for (const it of media) if (before.has(it.place) && before.get(it.place) === await sizeOf(project, it.place)) sure.push(it);
+  return sure;
 }
 
 /** Look, and remove nothing. Rejects with UnreadableLibraryError. */
@@ -175,12 +192,13 @@ export async function findUnusedMedia(space: LibrarySpace): Promise<UnusedMedia>
   const files = new Map<string, number>();
   const without = new Set<string>();
   const offer = (damaged: DamagedCopy | null = null): UnusedMedia => ({ bytes: [...files.values()].reduce((sum, size) => sum + size, 0), files, lost: [...without].sort(), library: openLibraryId(), damaged });
-  if (isTauri()) return offer(); // a folder that a person, or a sync tool, can put files in
   await space.store();
   await savesEnded();
   const project = await residentProjectDir(false);
   if (!project) return offer();
-  const { media, texts, copies, lost } = await readLibrary(project, space);
+  const { media: stored, texts, copies, lost } = await readLibrary(project, space);
+  if (isTauri() && copies.size > 0) throw new UnreadableLibraryError(new Error(`${[...copies.keys()].join()}: a damaged file was set aside`)); // it stays in the folder, for the person
+  const media = isTauri() ? await surelyOurs(project, stored) : stored;
   const place = COPY_PLACES.find((p) => copies.has(p)); // one at a time: the person answers for each
   if (place !== undefined) return offer({ place, bytes: copies.get(place)!, library: openLibraryId(), earlierLibrary: place === "library.json.corrupt" && await damagedCopyKeepsAnother() });
   for (const { dir, name, place } of unusedIn(media, [...texts, ...inMemory(space)])) {
@@ -210,7 +228,7 @@ export async function removeUnusedMedia(offer: UnusedMedia, space: LibrarySpace)
   const refusal = () => whyNotHere(offer.library, space);
   const early = refusal() ?? await whyNotAlone();
   if (early !== null) return { refused: early };
-  if (isTauri() || offer.files.size === 0) return { removed: 0 };
+  if (offer.files.size === 0) return { removed: 0 };
   await space.store();
   await savesEnded();
   // An import stores its files under "pending-notes", and another library takes the place of this one there. An Undo of
@@ -219,24 +237,29 @@ export async function removeUnusedMedia(offer: UnusedMedia, space: LibrarySpace)
     await assertLibraryStays();
     const project = await residentProjectDir(false);
     if (!project) return { removed: 0 };
-    const { media, texts, copies, lost } = await readLibrary(project, space);
+    const { media: stored, texts, copies, lost } = await readLibrary(project, space);
     if (copies.size > 0) throw new UnreadableLibraryError(new Error(`${[...copies.keys()].join()}: a damaged file was set aside`));
+    const media = isTauri() ? await surelyOurs(project, stored) : stored;
     const another = await whyNotAlone();
     // From here to the first removal nothing waits, so nothing can change.
     const late = refusal() ?? another;
     if (late !== null) return { refused: late };
     const gone = unusedIn(media.filter(({ place }) => offer.files.has(place) && !lost.has(exhibitOf(place))), [...texts, ...inMemory(space)]);
     if (gone.length === 0) return { removed: 0 };
-    space.endUndo();
+    if (!isTauri()) space.endUndo();
     let removed = 0;
+    const went: string[] = [];
     try {
       for (const { dir, name, place } of gone) {
         await removeWhenFree(dir, name);
         removed += offer.files.get(place)!;
+        went.push(place);
       }
     } catch (e) {
       console.error("[store] not all unused media could be removed", e);
       return { removed, stopped: true };
+    } finally {
+      if (isTauri()) void forgetDropped(went);
     }
     return { removed };
   });

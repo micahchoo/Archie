@@ -9,12 +9,14 @@
   import { tick } from "svelte";
   import DamagedCopyDialog from "./DamagedCopyDialog.svelte";
   import DialogHead from "./DialogHead.svelte";
+  import { isTauri } from "./tauri-fs.js";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import { formatBytes, refreshQuota } from "./storage-quota.svelte.js";
   import { UnreadableLibraryError, removeUnusedMedia, whyKept, type LibrarySpace, type Removal, type UnusedMedia } from "./unused-media.js";
 
   let { offer, space, onclose }: { offer: UnusedMedia; space: LibrarySpace; onclose: () => void } = $props();
 
+  const inApp = isTauri();
   let removing = $state(false);
   let problem = $state<string | null>(null);
   let done = $state.raw<Extract<Removal, { removed: number }> | null>(null);
@@ -64,7 +66,7 @@
       {#if done.stopped}<p class="lede">Then Archie had to stop. The other unused media are still there. Reload the page, then try again.</p>
       {:else if done.removed > 0}<p class="lede">There is space for new files now.</p>
       {:else}<p class="lede">Your library uses these media now.</p>{/if}
-      {#if done.removed > 0 || done.stopped}<p class="lede">What you deleted or changed before this can't be undone now, except note changes that you made with an item open.</p>{/if}
+      {#if (done.removed > 0 || done.stopped) && !inApp}<p class="lede">What you deleted or changed before this can't be undone now, except note changes that you made with an item open.</p>{/if}
     </div>
     <div class="actions">
       <button type="button" class="btn btn-ghost" bind:this={closeButton} aria-describedby="free-space-what" onclick={onclose}>Close</button>
@@ -72,10 +74,10 @@
   {:else}
     <DialogHead id="free-space-title" title={`Remove ${size} of unused media?`} onclose={close} />
     <div id="free-space-what">
-      <p class="lede">Nothing in your library uses {n === 1 ? "this file" : `these ${n} files`}. {n === 1 ? "It is" : "They are"} left from items you deleted and from imports that did not finish.</p>
-      <p class="undo-ends"><strong>After this, Undo can't bring back what you deleted in this visit, or take back other changes. Only note changes that you made with an item open can still be undone.</strong></p>
+      <p class="lede">Nothing in your library uses {n === 1 ? "this file" : `these ${n} files`}. {n === 1 ? "It is" : "They are"} left from items you deleted{inApp ? " before you last opened Archie" : " and from imports that did not finish"}.</p>
+      {#if !inApp}<p class="undo-ends"><strong>After this, Undo can't bring back what you deleted in this visit, or take back other changes. Only note changes that you made with an item open can still be undone.</strong></p>{/if}
       {#if whyKept(offer)}<p class="lede">{whyKept(offer)}</p>{/if}
-      <p class="lede">The files on your computer and in a linked folder are not touched.</p>
+      <p class="lede">{inApp ? "Only Archie’s own copies go. The files that you added them from, and those in a linked folder, are not touched." : "The files on your computer and in a linked folder are not touched."}</p>
     </div>
     <p class="problem" role="alert">{#if problem}Nothing was removed. {problem}{/if}</p>
     <div class="actions">

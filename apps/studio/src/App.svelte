@@ -570,6 +570,10 @@
     noteLibrary(hasOwn);
     if (hasOwn) lost = null;
   });
+  // Only the desktop app needs a list of what the library let go (dropped-media.ts).
+  let itemsNoted = $state.raw<typeof import("./unused-media.js") | null>(null);
+  $effect(() => { if (started && isTauri() && writerLock.canWrite) void import("./unused-media.js").then((m) => { itemsNoted = m; }).catch((e: unknown) => console.warn("[store] no unused media are offered in this visit", e)); });
+  $effect(() => { const { meta } = lib, m = itemsNoted; untrack(() => m?.noteItems(meta)); });
   const NothingKeptLazy = lazyComponent(() => import("./NothingKept.svelte"));
   /** The page may be closing: park what is not stored. A closing page does not take the focus from a field, so
    *  ask for its text first. */
@@ -603,8 +607,7 @@
   }
   /** What a start leaves for later, so that the first screen does not wait for it or fail with it. */
   function tendStoredLibrary() {
-    if (writerLock.canWrite) void import("./storing.js").then((m) => m.clearStopped(() => lib.meta)).catch((e: unknown) => console.warn("[store] the files of an act that stopped stay for the next start", e));
-    if (isTauri() && writerLock.canWrite) void import("./half-copies.js").then((m) => m.removeHalfCopies()).catch((e: unknown) => console.warn("[store] half a copy of a file stays for the next start", e));
+    if (writerLock.canWrite) void import("./storing.js").then((m) => Promise.all([m.clearStopped(() => lib.meta), isTauri() && m.removeHalfCopies()])).catch((e: unknown) => console.warn("[store] the files of an act that stopped stay for the next start", e));
     if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
     // A reader shows what it read at its own start. When that library is gone, it can only start again.
     const restartIfGone = () => {
@@ -2764,7 +2767,7 @@
 {#if typed.Notice}<typed.Notice />{/if}
 {#if !storesHere && NothingKeptLazy.current}<NothingKeptLazy.current unsaved={() => lib.unsaved || (sess.dirty && !isTemplate(vs.currentSlug)) || (bnd.binding.kind === "unbound" ? safetyHasRealWork : bnd.dirty)} />{/if}
 {#snippet unusedMedia(row: boolean)}
-  {#if !isTauri() && storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing, sess.session]} onask={(offer) => (freeing = offer)} />{/if}
+  {#if storesHere && UnusedMediaLazy.current}<UnusedMediaLazy.current {row} space={librarySpace} changed={[lib.meta, freeing, sess.session]} onask={(offer) => (freeing = offer)} />{/if}
 {/snippet}
 {#snippet freeSpace()}{@render unusedMedia(false)}{/snippet}
 {#snippet unusedMediaRow()}{@render unusedMedia(true)}{/snippet}

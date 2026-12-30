@@ -11,6 +11,7 @@ import { isNotFound } from "@render/core";
 import { readRecord, writeRecord } from "./act-record.js";
 import { STORING_FILE } from "./asset-store.js";
 import { openLibraryId } from "./open-library.js";
+export { removeHalfCopies } from "./half-copies.js"; // one part to load, and not two
 import { otherTabs } from "./open-tabs.js";
 import { residentProjectDir } from "./resident-store.js";
 import { enqueueSave, holdSaves, mayPersist } from "./save-queue.svelte.js";
