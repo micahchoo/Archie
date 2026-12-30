@@ -456,7 +456,7 @@
     }).catch((e: unknown): FolderImportOutcome => {
       // It never throws, but the code that does it may not have loaded.
       console.error("[create-dialog] the folders were not imported", e);
-      return { createdSlugs: [], files: 0, troubles: [], cut: null, cancelled: false, fatal: String(e), inOpenLibrary: () => true };
+      return { createdSlugs: [], files: 0, advice: [], troubles: [], cut: null, cancelled: false, fatal: String(e), inOpenLibrary: () => true };
     });
     const summary = summarizeFolderImport(outcome, total);
     if (summary.tone === "success" && onimported) {

@@ -33,6 +33,10 @@ test("Save says that a large picture is in the file only as a smaller copy, and 
   await chooseFiles(page, [large]);
   await page.getByRole("button", { name: /Add to exhibit/ }).click();
   await expect(page.getByRole("button", { name: "Details — large", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("1 picture was larger than 6,000 pixels. Archie keeps it at 6,000 pixels. Keep your original.")).toBeVisible();
+  await page.getByRole("button", { name: "Details — large", exact: true }).click();
+  await expect(page.getByText("6,000 × 290 pixels, as a copy that Archie made. You added 6,200 × 300 pixels. Keep your original.")).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(await said()).toContain("1 of 2 pictures is in it only as a smaller or converted copy. Keep your originals.");
   await page.reload(); // it is stored with the item
   await expect(page.getByRole("button", { name: "Details — large", exact: true })).toBeVisible({ timeout: 30_000 });

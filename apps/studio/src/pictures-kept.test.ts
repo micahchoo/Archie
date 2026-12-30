@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupKeeps, countKept, keptOf, lessThanAdded, type KeptItem } from "./pictures-kept.js";
+import { backupKeeps, countKept, keptOf, keptSmaller, lessThanAdded, sizeLine, type KeptItem } from "./pictures-kept.js";
 
 const ID = "01JZX4M8Q2W3E4R5T6Y7VBNMAS";
 const item = (more: Partial<KeptItem> = {}): KeptItem => ({ source: `/assets/${ID}-scan.jpg`, fileName: "scan.jpg", width: 4000, height: 3000, ...more });
@@ -47,4 +47,22 @@ it("a backup says how many pictures are smaller, and never that all are whole wh
   expect(backupKeeps([small, small])).toBe("Both pictures are in it only as smaller or converted copies. Keep your originals.");
   expect(backupKeeps([whole, small, old])).toBe("1 of 3 pictures is in it only as a smaller or converted copy. 1 of 3 pictures may be smaller than the file you added, and Archie can't tell. Keep your originals.");
   expect(lessThanAdded(countKept([whole]))).toBeNull();
+});
+
+it("an import says what Archie does not keep as it was", () => {
+  const large = small.asAdded!, tiff = { width: 6000, height: 4000, type: "image/tiff" };
+  expect(keptSmaller([])).toBeNull();
+  expect(keptSmaller([whole.asAdded!, { width: 10000, height: 7000, type: "image/jpeg", kept: true }])).toBeNull(); // the second was turned, and its file is kept
+  expect(keptSmaller([large, whole.asAdded!])).toBe("1 picture was larger than 6,000 pixels. Archie keeps it at 6,000 pixels. Keep your original.");
+  expect(keptSmaller([tiff])).toBe("1 TIFF is now a WebP copy, because browsers can't show a TIFF. Keep your original.");
+  expect(keptSmaller([large, large, { ...tiff, type: "image/x-tiff" }, tiff])).toBe("2 pictures were larger than 6,000 pixels. Archie keeps them at 6,000 pixels. 2 TIFFs are now WebP copies, because browsers can't show a TIFF. Keep your originals.");
+});
+
+it("the details of an item say the size that was added and the size that is kept", () => {
+  expect(sizeLine(small)).toBe("6,000 × 4,200 pixels, as a copy that Archie made. You added 10,000 × 7,000 pixels. Keep your original.");
+  expect(sizeLine(item({ width: 6000, height: 4000, asAdded: { width: 6000, height: 4000, type: "image/tiff" } }))).toBe("6,000 × 4,000 pixels, as a copy that Archie made. You added a TIFF of 6,000 × 4,000 pixels. Keep your original.");
+  expect(sizeLine(whole)).toBe("4,000 × 3,000 pixels. Archie keeps the file as you added it.");
+  expect(sizeLine(item({ width: 4500, height: 6000, asAdded: { width: 7500, height: 10000, type: "image/jpeg", kept: true } }))).toBe("4,500 × 6,000 pixels. You added 7,500 × 10,000 pixels, and Archie keeps that file too.");
+  expect(sizeLine(item({ width: 6000, height: 4000 }))).toBe("6,000 × 4,000 pixels. Archie can't tell if your file was larger. Keep your original.");
+  expect(sizeLine(item({ source: "https://x.example/scan.jpg" }))).toBeNull();
 });
