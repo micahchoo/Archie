@@ -55,7 +55,7 @@
     asClientId, shownPart, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, smallPicture, thumbnailUrl,
     tagsOf, commentAs, commentTextOf, isBundledExample, workingToLibrary,
-    shownKeys,
+    shownKeys, sameWriting,
     type LogicalId, type Library, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Box, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
@@ -205,13 +205,17 @@
   /** The note that was changed in the form that is open. The question waits for its end, and does not take the cursor
    *  out of a sentence. */
   let changedNote: LogicalId | null = null;
+  let asOpened: AnnotationRecord | undefined; // who only tags the words of another person does not sign them
   $effect(() => {
     const open = vs.editing;
     untrack(() => {
-      if (changedNote === null || changedNote === open) return;
-      const note = changedNote;
-      changedNote = null;
-      if (undoWire.notes().some((n) => n.logicalId === note)) askNameFor(note);
+      const noteOf = (id: string) => undoWire.notes().find((n) => n.logicalId === id);
+      if (changedNote !== null && changedNote !== open) {
+        const now = noteOf(changedNote), was = asOpened;
+        changedNote = null;
+        if (now && !(was?.logicalId === now.logicalId && sameWriting(now, was))) askNameFor(now.logicalId);
+      }
+      if (asOpened?.logicalId !== open) asOpened = open ? noteOf(open) : undefined;
     });
   });
   function onIdentitySave(name: string) {

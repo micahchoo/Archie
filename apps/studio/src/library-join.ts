@@ -3,6 +3,7 @@
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
   asClientId, asExhibitId, commentTextOf, fieldName, isBundledExample, localSectionId, mintUlid, onOtherPicture, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
+  writerVersion,
   type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type PictureSize, type Reading, type RevId, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
@@ -442,7 +443,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
       plan.changes = true;
       tellCame(id, heads, versions, known);
       if (!had && alive.length > 0) {
-        const first = personOf(incoming.reduce((a, b) => (b.rev < a.rev ? b : a))) ?? "";
+        const first = personOf(writerVersion(incoming) ?? incoming.reduce((a, b) => (b.rev < a.rev ? b : a))) ?? "";
         plan.notes.came++;
         plan.cameBy[first] = (plan.cameBy[first] ?? 0) + 1;
       }

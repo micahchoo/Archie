@@ -363,6 +363,7 @@ test.describe("a name for the friend's notes", () => {
     await page.locator("button.card").first().click();
     await page.getByRole("button", { name: /^1 article\b/ }).click();
   };
+  const row = (page: Page, text: string) => page.getByRole("list", { name: "Notes on this item" }).getByRole("listitem").filter({ hasText: text });
   const by = async (page: Page, text: string) => (await storedNotes(page, "voynich-2")).find((n) => n.text === text)?.by;
 
   test("is asked at the first note, also after a restart, and that note gets it", async ({ page }) => {
@@ -375,6 +376,8 @@ test.describe("a name for the friend's notes", () => {
     });
     expect(await by(page, "From Cleo")).toBe("Cleo");
     expect(await by(page, "From the colleague")).toBe("anonymous");
+    await expect(row(page, "From Cleo")).toContainText("You · ");
+    await expect(row(page, "From Cleo")).not.toContainText("without a name");
     await addNote(page, "The next one");
     expect(await by(page, "The next one")).toBe("Cleo");
   });
@@ -399,9 +402,22 @@ test.describe("a name for the friend's notes", () => {
     await page.keyboard.press("Enter");
     await expect(prompt(page)).toHaveCount(0);
     await expect.poll(() => by(page, "Cleo knows more")).toBe("Cleo");
+    await expect(row(page, "Cleo knows more")).toContainText("Note without a name · Last edited by You");
     await change("Cleo knows it all");
     await expect(editor).toHaveCount(0);
     await expect(prompt(page)).toHaveCount(0);
+  });
+
+  test("is not asked when only a tag comes to the words of another person, and the note does not get it", async ({ page }) => {
+    await openFriend(page);
+    await page.locator("button[data-note-id]").first().click();
+    const editor = page.locator(".note-editor-region");
+    await editor.getByLabel("Tags (comma-separated)").fill("seen");
+    await editor.getByRole("button", { name: "Done" }).click();
+    await expectStored(page, "seen");
+    await expect(editor).toHaveCount(0);
+    await expect(prompt(page)).toHaveCount(0);
+    expect(await by(page, "From the colleague")).toBe("anonymous");
   });
 
   test("can be skipped, and is then not asked again for this library", async ({ page }) => {

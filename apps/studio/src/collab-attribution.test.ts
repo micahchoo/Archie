@@ -78,11 +78,25 @@ describe("byline: who wrote a note", () => {
     expect(byline(second, [first, second], you, now)).toBe("Anna · 2d ago");
     expect(byline(second, [second], you, now)).toBe("Anna · just now"); // the first version is not here
   });
-  it("says nothing of a beginning that nobody signed, or that is not known", () => {
-    const { log, id, say, as } = written(asClientId("anonymous"));
+  it("says that a beginning has no name, so nobody takes the next person for its writer", () => {
+    const { log, id, say, as, people } = written(asClientId("anonymous"));
     as(anna);
     log.editNote(id, { body: text("More") });
+    expect(say()).toBe("Note without a name · Last edited by Anna · just now");
+    expect(people()).toHaveLength(2);
+  });
+  it("is one name when the writer gave it after the beginning", () => {
+    const { log, id, say, as, people } = written(asClientId("anonymous"));
+    as(anna);
+    log.editNote(id, { signs: true });
+    log.editNote(id, { body: text("More") });
     expect(say()).toBe("Anna · just now");
+    expect(people()).toEqual(["Anna"]);
+  });
+  it("says nothing of a beginning that is not known", () => {
+    const { log, id, as } = written(asClientId("anonymous"));
+    as(anna);
+    log.editNote(id, { body: text("More") });
     const now = log.notes()[0]!;
     expect(byline({ ...now, parent: null }, [{ ...now, parent: null }], you)).toBe("Anna · just now");
   });

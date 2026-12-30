@@ -232,6 +232,26 @@ function writtenIn({ body, target, geo }: Pick<AnnotationRecord, "body" | "targe
   return JSON.stringify([texts, target, geo]);
 }
 
+/** Synthetic session ids that must NEVER surface as a WADM `creator` (Archie-3452 charting decision).
+ *  These stamp `lastEditor` on records authored without a real identity: "anonymous" (the studio's
+ *  no-display-name fallback, App.svelte), and "working-reader" and "viewer-live" (historical
+ *  read-session ids, kept for any record already stamped with them). They are machine ids, not
+ *  authorship — a pure IIIF/WADM consumer (Mirador) would render them as a person's name. Only real
+ *  authored names become a creator; `archie:lastEditor` on history pages is untouched either way. */
+const SYNTHETIC_EDITORS: ReadonlySet<string> = new Set(["anonymous", "working-reader", "viewer-live"]);
+
+/** The name that visitors see under this version of a note. Undefined: nobody gave one. */
+export const signerOf = ({ lastEditor }: { lastEditor: string }): string | undefined =>
+  lastEditor.trim() === "" || SYNTHETIC_EDITORS.has(lastEditor) ? undefined : lastEditor;
+
+/** The version that says who wrote a note: its first one, or, when that has no name, the later one with the same words in
+ *  which its writer gave a name (`signs`). Nothing else gives a name to words that stay. Undefined: the first is not here. */
+export function writerVersion(versions: readonly AnnotationRecord[]): AnnotationRecord | undefined {
+  const first = versions.reduce<AnnotationRecord | undefined>((a, v) => (v.parent === null && v.version === 1 && (!a || v.modifiedAt < a.modifiedAt) ? v : a), undefined);
+  for (let at = first; at; at = versions.find((v) => v.parent === at!.rev && !v.deleted && sameWriting(v, first!))) if (signerOf(at) !== undefined) return at;
+  return first;
+}
+
 // EXHAUSTIVENESS GUARD (Issue 21): appendEdit's record construction accounts for EVERY
 // AnnotationRecord field — the identity/DAG fields are re-minted/computed, the content fields carry
 // forward from the head (or the input), and `mergeParents` is the one NAMED exclusion (an edit is a

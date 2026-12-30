@@ -39,7 +39,7 @@ import {
 } from "../wadm/types.js";
 import { cmp } from "./compare.js";
 import { projectHeads } from "./heads.js";
-import { dedupeByRev } from "./log.js";
+import { dedupeByRev, signerOf, writerVersion } from "./log.js";
 import type { CarryDisposition } from "../model/carry.js";
 
 // EXHAUSTIVENESS GUARD (Issue 21): the history serialization — `recordToAnnotation` (base WADM fields)
@@ -89,23 +89,11 @@ function firstVersions(log: AnnotationLog): Map<LogicalId, AnnotationRecord> {
   return out;
 }
 
-/** Synthetic session ids that must NEVER surface as a WADM `creator` (Archie-3452 charting decision).
- *  These stamp `lastEditor` on records authored without a real identity: "anonymous" (the studio's
- *  no-display-name fallback, App.svelte), and "working-reader" and "viewer-live" (historical
- *  read-session ids, kept for any record already stamped with them). They are machine ids, not
- *  authorship — a pure IIIF/WADM consumer (Mirador) would render them as a person's name. Only real
- *  authored names become a creator; `archie:lastEditor` on history pages is untouched either way. */
-const SYNTHETIC_EDITORS: ReadonlySet<string> = new Set(["anonymous", "working-reader", "viewer-live"]);
-
 /** The WADM Agent for a head record's `lastEditor`, or undefined when the stamp is synthetic/blank. */
 function creatorOf(lastEditor: string): W3CAgent | undefined {
   const name = signerOf({ lastEditor });
   return name === undefined ? undefined : { type: "Person", name };
 }
-
-/** The name that visitors see under this version of a note. Undefined: nobody gave one. */
-export const signerOf = ({ lastEditor }: { lastEditor: string }): string | undefined =>
-  lastEditor.trim() === "" || SYNTHETIC_EDITORS.has(lastEditor) ? undefined : lastEditor;
 
 /**
  * Citation context for heads-page emission — built from the FULL log (Q-6 ids need every record;
@@ -116,6 +104,8 @@ export interface CitationContext {
   ids: Map<RevId, string>;
   /** logicalId → the DAG-root record's `modifiedAt` (the note's WADM `created` — Archie-3452). */
   first: Map<LogicalId, AnnotationRecord>;
+  /** logicalId → who wrote the note first, when that is known by name. */
+  writers: Map<LogicalId, string>;
   /** A copy for the public does not name who wrote only earlier words (ADR-0028). */
   hidesEarlierNames?: boolean;
 }
@@ -202,7 +192,7 @@ function withProvLink(ann: ArchieAnnotation, parent: RevId | null, ids: Map<RevI
  *  `modifiedAt`, `creator` = the head's `lastEditor` as a WADM Agent — so a pure IIIF/WADM consumer
  *  sees when a note was born and who last authored it, not just `modified`. Each field is emitted
  *  ONLY when known/real: no root in the log ⇒ no `created`; a synthetic/blank editor ⇒ no `creator`.
- *  `archie:writer` = who wrote the first version, on a note that has a later one: `creator` is then of the words now.
+ *  `archie:writer` = who wrote the note first (`writerVersion`), on a note that has a later one: `creator` is then of the words now.
  *  When those have no name, it says nothing: a person who empties their name and writes the note again is not named.
  *  Heads-page only — history pages keep the canonical `archie:lastEditor` and stay byte-stable. */
 function withAuthorship(ann: ArchieAnnotation, record: AnnotationRecord, cite: CitationContext): ArchieAnnotation {
@@ -210,7 +200,7 @@ function withAuthorship(ann: ArchieAnnotation, record: AnnotationRecord, cite: C
   if (first !== undefined) ann.created = first.modifiedAt;
   const creator = creatorOf(record.lastEditor);
   if (creator !== undefined) ann.creator = creator;
-  const writer = creator && first && first.rev !== record.rev ? signerOf(first) : undefined;
+  const writer = creator && first?.rev !== record.rev ? cite.writers.get(record.logicalId) : undefined;
   if (writer !== undefined && !(cite.hidesEarlierNames && writer !== creator?.name)) (ann as ArchieAnnotation & Record<string, unknown>)[ARCHIE_WRITER] = writer;
   return ann;
 }
@@ -326,7 +316,8 @@ export function toHeadsPage(log: AnnotationLog, pageId: string, opts: SerializeO
 /** Build the citation context — rev→citation-id map + logicalId→created map — for a log
  *  (exported so per-canvas publish can build it ONCE from the full log and share it). */
 export function citationIdMap(log: AnnotationLog, baseUrl = ""): CitationContext {
-  return { ids: citationIds(log, baseUrl), first: firstVersions(log) };
+  const writers = new Map([...recordsByLogicalId(log)].flatMap(([id, versions]) => { const v = writerVersion(versions), name = v && signerOf(v); return name ? [[id, name] as const] : []; }));
+  return { ids: citationIds(log, baseUrl), first: firstVersions(log), writers };
 }
 
 export interface HistoryOutput {
