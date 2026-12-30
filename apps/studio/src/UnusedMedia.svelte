@@ -7,6 +7,7 @@
   // How much space the unused media take, and the door to remove them. Beside a message it is there only when there
   // is something to remove, or when nobody can tell.
   import { untrack } from "svelte";
+  import { isTauri } from "./tauri-fs.js";
   import { formatBytes } from "./storage-quota.svelte.js";
   import { UnreadableLibraryError, findUnusedMedia, whyKept, whyNoOffer, type LibrarySpace, type UnusedMedia } from "./unused-media.js";
 
@@ -65,7 +66,7 @@
   <div class="row">
     <div class="label">
       <span class="title">Unused media</span>
-      <span class="desc" id="{uid}-what">{why ?? "Left from items you deleted and from imports that did not finish."}{#if kept}{" "}{kept}{/if}</span>
+      <span class="desc" id="{uid}-what">{why ?? (isTauri() ? "Left from items you deleted before you last opened Archie." : "Left from items you deleted and from imports that did not finish.")}{#if kept}{" "}{kept}{/if}</span>
     </div>
     <span class="value" role="status">
       {#if bytes > 0 || damaged}{@render button()}{:else if looks}Looking…{:else}{problem === null ? "None" : "Not known"}{/if}

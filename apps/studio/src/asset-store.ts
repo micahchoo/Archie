@@ -31,6 +31,8 @@ export const MEDIA_DIRS = ["assets", "assets-thumb", "assets-original"] as const
 export type MediaDir = (typeof MEDIA_DIRS)[number];
 /** The list of the media that are about to be stored (storing.ts). Here, so that a start does not load what keeps it. */
 export const STORING_FILE = "storing.json";
+/** The files that no item names any more (dropped-media.ts). */
+export const DROPPED_FILE = "dropped-media.json";
 
 export async function mediaDirIn(project: FsDirectory, slug: string, sub: MediaDir, create: boolean): Promise<FsDirectory> {
  const exhibits = await project.getDirectory("exhibits", { create });
