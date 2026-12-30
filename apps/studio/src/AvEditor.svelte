@@ -12,8 +12,9 @@
   // VIDEO: a plain <video> + a frame-draw OVERLAY — draw a box on a frame (the `xywh`, in PERCENT, donor
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
-  import { untrack, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { mediaFragmentOfAnnotation, activeNoteIndex, createMomentEnd, formatClock, parseMediaFragment, type Box, type MarkerPin, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { createOutlineHandles, inPixels, type OutlineHandles } from "@render/mount/outline-handles";
   import BoxNumber from "@render/svelte/BoxNumber.svelte";
   import AvTimeline from "./AvTimeline.svelte";
   import { inWord, matches, typingInField } from "./shortcuts.js";
@@ -39,6 +40,9 @@
     onimporterror,
     ondownloadcaptions,
     ontime,
+    onbox,
+    redrawing = null,
+    onredrawend,
     marks,
     section = null,
     destination,
@@ -72,6 +76,11 @@
     ondownloadcaptions?: ((format: "vtt" | "srt") => void) | undefined;
     /** Another start or end for the selected note. Absent when it cannot change. */
     ontime?: ((time: { start: number; end: number }) => void) | undefined;
+    /** Another box for the selected note. Absent when it cannot change. */
+    onbox?: ((box: Box) => void) | undefined;
+    /** The name of the note that the next box is for. Null: it makes a new note. */
+    redrawing?: string | null;
+    onredrawend?: () => void;
     /** The colour of each note's reading, its number as in the list, and its text without markup. */
     marks: readonly { id: string; colour: string; label: string; pin?: MarkerPin | undefined }[];
     /** The open section of the story, when it shows this recording. `start` is its time fragment. */
@@ -160,15 +169,54 @@
   let draftBox = $state<Box | null>(null); // while it is drawn
   let spatialDrag: { startX: number; startY: number; at: number } | null = null; // `at`: the box is about what the film showed then
   const frameBoxes = $derived.by(() => {
-    const out: { box: Box; sel: boolean; mark: (typeof marks)[number] | undefined }[] = [];
+    const out: { id: string; box: Box; sel: boolean; mark: (typeof marks)[number] | undefined }[] = [];
     for (const a of annotations) {
       const f = mediaFragmentOfAnnotation(a);
       if (f.box && f.time && currentTime >= f.time.start && currentTime <= (f.time.end ?? f.time.start)) {
-        out.push({ box: f.box, sel: a.id === selected, mark: marks.find((m) => m.id === a.id) });
+        out.push({ id: a.id, box: f.box, sel: a.id === selected, mark: marks.find((m) => m.id === a.id) });
       }
     }
     return out;
   });
+  // The handles of the box that is open, the same as on an image. A picture of 100 by 100 has percents for its pixels.
+  const PERCENT = { width: 100, height: 100 };
+  let handlesEl = $state<HTMLDivElement | null>(null);
+  let handles = $state.raw<OutlineHandles | null>(null);
+  let pulledBox = $state<{ id: string; box: Box } | null>(null); // while it is in the hand
+  $effect(() => {
+    const el = handlesEl;
+    if (!el) return;
+    const size = new ResizeObserver(() => placed());
+    let placed = () => {};
+    const made = createOutlineHandles({
+      element: el,
+      toScreen: (x, y) => ({ x: (x / 100) * el.clientWidth, y: (y / 100) * el.clientHeight }),
+      toImage: (x, y) => ({ x: (x / el.clientWidth) * 100, y: (y / el.clientHeight) * 100 }),
+      size: () => PERCENT,
+      onChange: (place) => { placed = place; return () => {}; },
+    }, {
+      move: (id, shape) => { if (shape.kind === "rect") pulledBox = { id, box: shape.box }; },
+      change: (note) => {
+        pulledBox = null;
+        const { box } = mediaFragmentOfAnnotation(note as W3CAnnotation);
+        if (box) onbox?.(box);
+      },
+    });
+    size.observe(el);
+    handles = made;
+    return () => { size.disconnect(); handles = null; made.destroy(); };
+  });
+  const reshaped = $derived(onbox && redrawing === null && frameBoxes.some((b) => b.sel) ? annotations.find((a) => a.id === selected) : undefined);
+  $effect(() => { handles?.show(reshaped ? inPixels(reshaped, PERCENT) : null); });
+  /** Go to a time that has the selected note's box, and give it the keyboard. */
+  export async function toBox(focus = true) {
+    const t = timedNotes.find((n) => n.id === selected);
+    if (t && (currentTime < t.start || currentTime > t.end)) seek(t.start);
+    if (!focus) return;
+    await tick();
+    handlesEl?.querySelector<HTMLElement>(".archie-outline-handle")?.focus();
+  }
+
   // The shape of the picture. A box is measured against the picture, not against the space around it.
   let ratio = $state(16 / 9);
   function readLength() { const d = mediaEl?.duration ?? 0; duration = Number.isFinite(d) ? d : 0; } // a live-recorded WebM has no length at first
@@ -478,8 +526,9 @@
         <!-- Frame-draw overlay: ALWAYS the draw surface (draw-first) — drag draws a box. Boxes are PERCENT of
              the frame; saved boxes show only during their time window (donor). -->
         <div class="frame-overlay" bind:this={overlayEl} role="presentation" class:draws={marking} onpointerdown={overlayDown} onpointermove={overlayMove} onpointerup={overlayUp} onpointercancel={dropBox}>
-          {#each frameBoxes as fb}<div class="frame-box" class:sel={fb.sel} style={`left:${fb.box.x}%;top:${fb.box.y}%;width:${fb.box.w}%;height:${fb.box.h}%`}></div>{#if fb.mark?.pin}<BoxNumber box={fb.box} look={{ colour: fb.mark.colour, shape: fb.mark.pin.shape }} text={fb.mark.pin.text} />{/if}{/each}
+          {#each frameBoxes as fb}{@const box = pulledBox && fb.id === pulledBox.id ? pulledBox.box : fb.box}<div class="frame-box" class:sel={fb.sel} style={`left:${box.x}%;top:${box.y}%;width:${box.w}%;height:${box.h}%`}></div>{#if fb.mark?.pin}<BoxNumber {box} look={{ colour: fb.mark.colour, shape: fb.mark.pin.shape }} text={fb.mark.pin.text} />{/if}{/each}
           {#if draftBox}<div class="frame-box draft" style={`left:${draftBox.x}%;top:${draftBox.y}%;width:${draftBox.w}%;height:${draftBox.h}%`}></div>{/if}
+          <div class="handles" bind:this={handlesEl}></div>
         </div>
       </div>
       {@render mediaState()}
@@ -512,7 +561,10 @@
         <button type="button" onclick={() => ondownloadcaptions("srt")} title="SubRip, for video editors and YouTube">.srt</button>
       </span>
     {/if}
-    {#if status === "ready"}
+    {#if redrawing !== null}
+      <span class="line" role="status">Draw a box on the video for “{redrawing}”.</span>
+      <button type="button" class="play" onclick={onredrawend}>Cancel <kbd>Esc</kbd></button>
+    {:else if status === "ready"}
       <span class="line" title={activeText}>{activeText || !marking || (!isVideo && drawing !== "drawn") ? activeText : (isVideo ? purpose === "moment" ? "Drag a box on the video to show that part." : "Drag a box on the video to write about that part." : purpose === "moment" ? "Drag on the waveform over what this section plays." : "Drag on the waveform to note a stretch of time.")}</span>
     {/if}
   </div>
@@ -563,6 +615,7 @@
   .frame-overlay { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
   .frame-overlay.draws { touch-action: none; }
   .frame-box { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); background: rgba(240, 99, 28, 0.10); border-radius: var(--radius-sm); pointer-events: none; }
+  .handles { position: absolute; inset: 0; pointer-events: none; }
   .frame-box.sel { border-color: var(--accent); }
   .frame-box.draft { border-style: dashed; border-color: var(--accent-2); background: rgba(92, 107, 190, 0.08); }
   .frame.capturing { outline: 1.5px solid var(--accent); outline-offset: -2px; }

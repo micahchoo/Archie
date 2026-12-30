@@ -333,8 +333,8 @@ test('a video note keeps its box when its time changes, and its place is never a
   await editorOf(page).getByLabel('End').press('Tab');
   await expect.poll(() => selectors(page)).toEqual([`t=0,1&${box}`]);
 
-  await expect(editorOf(page).getByRole('button', { name: /Draw it again|Draw a place/ })).toHaveCount(0);
   await editorOf(page).getByRole('button', { name: 'Use the whole recording' }).click();
+  await expect(editorOf(page).getByRole('button', { name: /Draw it again|Draw a place|Move or resize/ })).toHaveCount(0);
   await expect(editorOf(page).getByLabel('Start')).toHaveCount(0);
   await editorOf(page).getByRole('button', { name: 'Give it a time' }).click();
   await expect(editorOf(page).getByLabel('Start')).toBeFocused();
@@ -410,4 +410,45 @@ test('the ends of the open stretch can be pulled, and moved with the keys', asyn
   await page.mouse.up();
   await expect(editorOf(page)).toBeVisible();
   await about(1, 7);
+});
+
+test('a box on a film can be moved, resized and drawn again', async ({ page }) => {
+  await openAv(page, 'video');
+  const overlay = page.locator('.frame-overlay'), form = editorOf(page);
+  const drag = async (from: [number, number], to: [number, number]) => { // in percent of the picture
+    const f = (await overlay.boundingBox())!, at = ([x, y]: [number, number]) => [f.x + (f.width * x) / 100, f.y + (f.height * y) / 100] as const;
+    await page.mouse.move(...at(from));
+    await page.mouse.down();
+    await page.mouse.move(...at(to), { steps: 5 });
+    await page.mouse.up();
+  };
+  const about = (...box: number[]) => expect.poll(async () => {
+    const all = await selectors(page), is = all[0]?.match(/^t=0,2&xywh=percent:([\d.,]+)$/)?.[1]!.split(',').map(Number) ?? [];
+    return all.length === 1 && is.length === 4 && is.every((n, i) => Math.abs(n - box[i]!) < 1.5) || all;
+  }).toBe(true);
+  await drag([20, 20], [60, 60]);
+  await form.getByRole('textbox').first().fill('A door');
+  await page.keyboard.press('Tab'); // the words are a step of their own
+  await about(20, 20, 40, 40);
+  await drag([60, 60], [80, 70]); // its corner
+  await about(20, 20, 60, 50);
+  await drag([20, 40], [30, 50]); // its line: all of it moves
+  await about(30, 30, 60, 50);
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await about(20, 20, 60, 50);
+
+  // The box is not on the picture at each time, so the way to it is in the form, as on a map.
+  await form.getByRole('button', { name: 'Move or resize it' }).click();
+  await expect(page.locator('.archie-outline-handle').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('list', { name: 'Notes on this item' }).getByRole('button', { name: /^A door/ }).click();
+  await form.getByRole('button', { name: 'Draw it again' }).click();
+  await expect(page.getByText('Draw a box on the video for “A door”.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Draw a box on the video for “A door”.')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Draw it again' }).click();
+  await drag([40, 40], [50, 90]); // from inside the old one
+  await about(40, 40, 10, 50);
+  await expect(form.getByRole('textbox').first()).toHaveValue('A door');
 });

@@ -16,6 +16,8 @@ import type { OverlayView } from "./read-overlay.js";
 import { overlayBBox, NS } from "./overlay-core.js";
 import { selectorOf, type AnnotationLike, type Point } from "@render/core";
 
+export { inPixels } from "./overlay-shape.js"; // for a view that has its places in percent
+
 /** The size of what can be taken, in px. WCAG 2.5.8 asks for 24. */
 export const HANDLE = 28;
 const GRIP = 14; // px across the line of the outline, where the mouse takes it
