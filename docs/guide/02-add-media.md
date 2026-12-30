@@ -40,6 +40,9 @@ Do this when the names, dates and credits of your items are in a table. Add the 
 3. Say what each column means. One column must say which file a row is about.
 4. Look at the list of changes, then select **Import**.
 
+If the table has the names of your files, Archie asks if they are the **Identifier** of the items too. Visitors see an
+Identifier, so mark this only if they may read those names.
+
 The first row of the table must have the names of the columns. Archie changes nothing before step 4, and **Undo** takes
 it back after.
 

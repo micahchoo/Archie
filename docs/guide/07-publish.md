@@ -19,7 +19,8 @@ Select **Preview**. It shows what a visitor gets, and sends nothing. It opens at
    - **Object storage** is for people who rent storage already.
 5. Select **Next**.
 
-One line says at which quality the pictures go. Select **Change** if you want smaller files.
+One line says at which quality the pictures go. Select **Change** if you want smaller files. If **Change** is not
+there, your files cannot get smaller that way.
 
 All of your exhibits go. [Page 9](09-private.md) says what visitors see, and how to leave something out.
 

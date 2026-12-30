@@ -40,7 +40,8 @@ You can both work at the same time.
 7. Select **Add to my library**.
 
 Their new exhibits, items and notes are now with yours. If you both changed the same note or section, Archie keeps both
-versions. Open that exhibit and select **Review**. There, select **Keep this version** or **Keep both**. If you gave the same item different names, the list shows both, and you choose there.
+versions. Open that exhibit and select **Review**. Each version has the name of who wrote it, if that
+person gave one, and says if it is from the file that you added. Select **Keep this version** or **Keep both**. If you gave the same item different names, the list shows both, and you choose there.
 
 **Undo** takes the whole act back, until you change something or reload the page.
 
