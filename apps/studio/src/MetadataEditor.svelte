@@ -248,7 +248,7 @@
         <div class="mrow" class:relabelling={relabelId === row.id}>
           <div class="labelcell">
             {#if relabelId === row.id}
-              <input
+              <input dir="auto"
                 class="label-input"
                 bind:this={labelEl}
                 bind:value={relabelDraft}
@@ -261,7 +261,7 @@
                 }}
               />
             {:else}
-              <span class="field-head label" id="{uid}-lbl-{row.id}" title={row.property ?? "A field of your own naming"}>{label}</span>
+              <span class="field-head label" dir="auto" id="{uid}-lbl-{row.id}" title={row.property ?? "A field of your own naming"}>{label}</span>
               {#if isRelabelled(row)}
                 <span class="spine">
                   {row.property}
@@ -273,7 +273,7 @@
 
           <div class="line">
           <GivenValue value={row.value} name={label}>
-          <input
+          <input dir="auto"
             class="value"
             type="text"
             bind:this={valueEls[row.id]}
@@ -324,7 +324,7 @@
 
     {#if pickerOpen}
       <div class="picker" use:floating={{ onClose: () => void closePicker(true) }}>
-        <input
+        <input dir="auto"
           class="picker-search"
           data-scratch
           type="text"

@@ -14,7 +14,7 @@
 <form onsubmit={(e) => { e.preventDefault(); onnext(name.trim()); }}>
   <label><span class="field-head">Name</span>
     <!-- svelte-ignore a11y_autofocus -->
-    <input autofocus bind:value={name} placeholder="For example: St Mary’s Church" autocomplete="off" aria-describedby="name-note" />
+    <input dir="auto" autofocus bind:value={name} placeholder="For example: St Mary’s Church" autocomplete="off" aria-describedby="name-note" />
   </label>
   <p class="note" id="name-note">You can leave it empty. To change it later, open Library details.</p>
   <div class="actions"><button type="submit" class="btn btn-primary">Next</button></div>

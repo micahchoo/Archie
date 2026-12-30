@@ -39,7 +39,7 @@
     <p class="lede">This library came with notes in it. A name shows which ones are yours. It goes on this note, and on the notes and edits you make from now on. Colleagues and visitors see it there, also on a published site. If you skip this, your notes have no name. You can change it any time in Library details, but a note keeps the name that it has until you change that note.</p>
     <form onsubmit={(e) => { e.preventDefault(); save(); }}>
       <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={name} placeholder="e.g. Ada Lovelace" autocomplete="off" autofocus />
+      <input dir="auto" bind:value={name} placeholder="e.g. Ada Lovelace" autocomplete="off" autofocus />
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={onskip}>Skip for now</button>
         <button type="submit" class="btn btn-primary" disabled={name.trim() === ""}>Use this name</button>

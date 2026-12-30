@@ -51,7 +51,7 @@
     {#if views}<div class="views">{@render views()}</div>{/if}
     {#if search !== undefined}
       <div class="search-field">
-        <label><span class="glass" aria-hidden="true"><Icon of={icon.search} /></span><input type="search" value={search} oninput={(e) => onsearch(e.currentTarget.value)} bind:this={input} {placeholder} aria-label={searchLabel} /></label>
+        <label><span class="glass" aria-hidden="true"><Icon of={icon.search} /></span><input dir="auto" type="search" value={search} oninput={(e) => onsearch(e.currentTarget.value)} bind:this={input} {placeholder} aria-label={searchLabel} /></label>
         <span class="count" role="status">{count}</span>
         {#if search}<button type="button" class="clear" onclick={clear} aria-label="Clear search" title="Clear search"><Icon of={icon.close} /></button>{/if}
       </div>

@@ -194,8 +194,8 @@
 </fieldset>
 {#if !of}<details class="map-advanced" bind:open={useCustom}>
   <summary>Advanced: custom tile URL</summary>
-  <input bind:value={customTemplate} placeholder={"https://…/{z}/{x}/{y}.png"} />
-  <input bind:value={customAttribution} placeholder="Attribution (e.g. © Provider)" />
+  <input dir="auto" bind:value={customTemplate} placeholder={"https://…/{z}/{x}/{y}.png"} />
+  <input dir="auto" bind:value={customAttribution} placeholder="Attribution (e.g. © Provider)" />
   <p class="map-hint">Most providers require an attribution.</p>
 </details>{/if}
 

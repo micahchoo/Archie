@@ -174,13 +174,13 @@
     {#if showTitle}
       <label class="field">
         <span class="field-head">Title</span>
-        {#key undone.turn}<input value={title} placeholder="Name this {noun}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />{/key}
+        {#key undone.turn}<input dir="auto" value={title} placeholder="Name this {noun}" oninput={(e) => ontitle?.((e.currentTarget as HTMLInputElement).value)} />{/key}
       </label>
     {/if}
     <GivenValue value={summary} name="Description" head>
     <label class="field">
       <span class="field-head">Description</span>
-      {#key undone.turn}<textarea rows="3" value={summary} placeholder="A short description of this {noun}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>{/key}
+      {#key undone.turn}<textarea dir="auto" rows="3" value={summary} placeholder="A short description of this {noun}" oninput={(e) => onsummary((e.currentTarget as HTMLTextAreaElement).value)}></textarea>{/key}
     </label>
     </GivenValue>
     <RightsEditor value={rights} scope={noun} onchange={onrights} />

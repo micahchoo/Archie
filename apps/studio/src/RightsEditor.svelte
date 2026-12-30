@@ -55,7 +55,7 @@
   <label class="field">
     <span class="field-head">Attribution / credit</span>
     {#key undone.turn}
-    <textarea
+    <textarea dir="auto"
       rows="2"
       placeholder="Who to credit when this {scope} is shown or shared"
       value={creditValue}

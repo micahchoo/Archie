@@ -3088,7 +3088,7 @@
     {#snippet itemName()}
       <!-- Enter or leaving the field stores it. -->
       {#key undone.turn}
-      <input class="item-name" data-draft={`item ${vs.currentObjectId} label`} value={vs.current?.label ?? ""} title={vs.current?.label} disabled={!vs.current || !canWriteNow}
+      <input dir="auto" class="item-name" data-draft={`item ${vs.currentObjectId} label`} value={vs.current?.label ?? ""} title={vs.current?.label} disabled={!vs.current || !canWriteNow}
         onchange={(e) => renameObject(vs.currentObjectId, (e.currentTarget as HTMLInputElement).value)}
         onkeydown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
         aria-label="Item name" />

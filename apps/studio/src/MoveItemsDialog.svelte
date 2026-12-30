@@ -81,7 +81,7 @@
       <label>
         <span class="field-head">Title of the new exhibit</span>
         <!-- svelte-ignore a11y_autofocus -->
-        <input type="text" bind:value={title} disabled={moving} autocomplete="off" autofocus={others.length === 0} />
+        <input dir="auto" type="text" bind:value={title} disabled={moving} autocomplete="off" autofocus={others.length === 0} />
       </label>
     {/if}
     {#if stay > 0}<p>{stay === 1 ? "1 item is" : `${stay} items are`} in this exhibit already.</p>{/if}

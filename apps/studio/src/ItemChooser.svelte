@@ -43,7 +43,7 @@
   use:scrimmed={{ onClose: onclose }} onkeydown={trapFocus}>
   <DialogHead {title} {onclose} />
   {#if objects.length > 12}
-    <input class="find" type="search" bind:this={field} bind:value={query} placeholder="Search titles" aria-label="Search titles"
+    <input dir="auto" class="find" type="search" bind:this={field} bind:value={query} placeholder="Search titles" aria-label="Search titles"
       onkeydown={(e) => { if (e.key === "Enter" && matches.length === 1) { e.preventDefault(); onpick(matches[0]!.id); } }} />
   {/if}
   <CloseMatches {search} {query} />
@@ -52,7 +52,7 @@
       <li>
         <button type="button" onclick={() => onpick(o.id)} aria-current={o.id === currentId ? "true" : undefined} title={o.label}>
           <GalleryThumb {slug} source={o.source} mediaType={o.mediaType} tileSource={o.tileSource} />
-          <span class="name">{o.label}</span>
+          <span class="name" dir="auto">{o.label}</span>
           <span class="use">{o.id === currentId ? "Shown now" : (use.get(o.id) ?? "")}</span>
         </button>
       </li>

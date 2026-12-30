@@ -709,7 +709,7 @@
            semantics as skipping the lazy prompt, but an explicit choice here rather than a re-promptable gap). -->
       <div class="identity-field">
         <span class="field-head">Your name</span>
-        <input data-scratch value={identity} placeholder="e.g. Ada Lovelace" autocomplete="off"
+        <input dir="auto" data-scratch value={identity} placeholder="e.g. Ada Lovelace" autocomplete="off"
           oninput={(e) => onidentity((e.currentTarget as HTMLInputElement).value)} aria-label="Your name" />
         <p class="field-hint">Colleagues and visitors see it under the notes that you write or change, also on a published site and in the files that you give away. Leave it empty to write without a name. A note that has your name keeps it until you change that note.</p>
       </div>
@@ -742,7 +742,7 @@
           {#each recents as r (r.id)}
             <li>
               <button class="recent" onclick={() => onopenrecent(r)} disabled={bindingBusy || readOnly} title={readOnlyWhy}>
-                <span class="r-name">{r.name}</span>
+                <span class="r-name" dir="auto">{r.name}</span>
                 <span class="r-meta">{r.kind} · {ago(r.lastOpened)}{r.reopenable ? "" : " · re-pick to open"}</span>
               </button>
               {#if r.id !== binding.handleKey}<button class="forget" data-one-press onclick={() => onforgetrecent(r)} aria-label="Forget {r.name}" title="Remove from recents"><Icon of={icon.close} /></button>{/if}
@@ -775,13 +775,13 @@
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
         <span class="cover">{#if cover}{#key cover.source}<GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" />{/key}{/if}</span>
-        <span class="title" title={nameOf(ex)}>{nameOf(ex)}</span>
+        <span class="title" dir="auto" title={nameOf(ex)}>{nameOf(ex)}</span>
         <span class="meta"><span class="count">{ex.objects.length} {ex.objects.length === 1 ? "item" : "items"}</span>{#if ex.changedAt && canSelect && !why}<span class="when"><span class="dot">{" · "}</span>{ago(Date.parse(ex.changedAt))}</span>{/if}{#if notes.length > 0}<span class="notes"><span class="dot">{" · "}</span>{notes.join(" · ")}</span>{/if}</span>
       </button>
     </li>
   {/snippet}
 
-  {#if goOn}<p class="go-on"><button type="button" class="text-link" onclick={goOn.run}>Go on with {goOn.label}</button></p>{/if}
+  {#if goOn}<p class="go-on"><button type="button" class="text-link" onclick={goOn.run}>Go on with <bdi>{goOn.label}</bdi></button></p>{/if}
   <!-- The box always filters BOTH corpora (Archie-2308). -->
   <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
     searchLabel="Search exhibits, items and notes" placeholder="Exhibits, items, notes" selecting={selectMode || choosing}

@@ -65,7 +65,7 @@
 <div class="groups">
 {#each groups as g (g.slug)}
   <section>
-    {#if !why}<h2>{g.title} <span class="n">{g.images.length}</span></h2>{/if}
+    {#if !why}<h2><bdi>{g.title}</bdi> <span class="n">{g.images.length}</span></h2>{/if}
     <ul class="wall">
       <!-- Key by slug+id: legacy composed ids repeat their ordinal tail across exhibits, and pre-migration
            libraries still carry exhibit-local "o<n>" ids that collide outright (Archie-9ea8). -->

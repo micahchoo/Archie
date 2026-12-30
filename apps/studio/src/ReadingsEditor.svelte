@@ -82,7 +82,7 @@
   <section class="reading" aria-label={r.name}>
     <div class="row">
       <label class="field name">Name
-        <input id="reading-name-{r.id}" data-draft="reading {r.id} name" value={r.name}
+        <input dir="auto" id="reading-name-{r.id}" data-draft="reading {r.id} name" value={r.name}
           onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) patch(r.id, { name: v }); else e.currentTarget.value = r.name; }} />
       </label>
       <div class="field" role="group" aria-label="Colour for {r.name}">Colour
@@ -94,14 +94,14 @@
       </div>
     </div>
     <label class="field">Description
-      <textarea rows="2" data-draft="reading {r.id} description" placeholder="One or two sentences, shown under the name"
+      <textarea dir="auto" rows="2" data-draft="reading {r.id} description" placeholder="One or two sentences, shown under the name"
         value={r.description ?? ""}
         onchange={(e) => patch(r.id, { description: e.currentTarget.value })}></textarea>
     </label>
     <!-- The reading's full voice — shown as WALL TEXT when a visitor enters the reading (the one-line
          description above stays the fallback). Markdown, same convention as note bodies. -->
     <label class="field">Wall text
-      <textarea rows="3" data-draft="reading {r.id} prose" placeholder="The full introduction, shown when a visitor opens this reading"
+      <textarea dir="auto" rows="3" data-draft="reading {r.id} prose" placeholder="The full introduction, shown when a visitor opens this reading"
         value={r.prose ?? ""}
         onchange={(e) => patch(r.id, { prose: e.currentTarget.value })}></textarea>
     </label>
@@ -112,7 +112,7 @@
 {/each}
 <form class="add" onsubmit={(e) => { e.preventDefault(); add(); }}>
   <label class="field name">New reading
-    <input bind:this={newField} bind:value={newName} placeholder="For example: Conservation" />
+    <input dir="auto" bind:this={newField} bind:value={newName} placeholder="For example: Conservation" />
   </label>
   <button type="submit" class="btn btn-primary" disabled={newName.trim() === ""}>Add</button>
 </form>

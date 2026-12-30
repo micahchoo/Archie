@@ -207,7 +207,7 @@
  <!-- Above the words: Tab goes from them to the reading. -->
  {#if !readonly && !sheet.current}<TextSigns />{/if}
  {#key undone.turn}
- <textarea
+ <textarea dir="auto"
   bind:this={commentEl}
   id="note-comment-{editing}"
   aria-label="Comment"
@@ -225,7 +225,7 @@
   <fieldset class="time">
    <legend class="unseen">Time (m:ss)</legend>
    <label
-    >Start<input
+    >Start<input dir="auto"
      bind:this={startEl}
      type="text"
      placeholder="m:ss"
@@ -236,7 +236,7 @@
     /></label
    >
    <label
-    >End<input
+    >End<input dir="auto"
      bind:this={endEl}
      type="text"
      placeholder="m:ss"
@@ -259,7 +259,7 @@
   </select>
  </label>
  <label class="row"
-  ><span>Tags</span>{#key undone.turn}<input
+  ><span>Tags</span>{#key undone.turn}<input dir="auto"
    aria-label="Tags (comma-separated)"
    placeholder={readonly ? "None" : "with commas between them"}
    {readonly}

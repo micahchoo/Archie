@@ -31,7 +31,7 @@
 
 <div class="given" bind:this={box} onfocusin={(e) => { if ((e.target as Element).matches("input, textarea")) editing = true; }}>
   {#if isMarkup(value) && !editing}
-    {#if head}<span class="field-head">{name}</span>{/if}
+    {#if head}<span class="field-head" dir="auto">{name}</span>{/if}
     <p dir="auto">{#each valueParts(value) as part, i (i)}{#if part.href}<a class="text-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</p>
     <button type="button" class="text-link" aria-label="Edit {name.toLowerCase()}" onclick={edit}>Edit</button>
   {:else}{@render children()}{/if}

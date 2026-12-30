@@ -132,7 +132,7 @@
       <!-- A link, so that it can be copied. Followed here it stays on the page and adds no step to Back. -->
       <a href={serializePlace({ kind: "narrative", slug, sectionId: s.id })} aria-current={s.id === currentId ? "true" : undefined} title={name}
         onclick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); ongo(s.id); }}>
-        <span class="n">{i + 1}</span> <span class="t">{name}{#if hiddenIds.has(s.id)}{" "}<small>Item hidden</small>{/if}</span></a>
+        <span class="n">{i + 1}</span> <span class="t" dir="auto">{name}{#if hiddenIds.has(s.id)}{" "}<small>Item hidden</small>{/if}</span></a>
     </li>
   {/each}
 </ol>

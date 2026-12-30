@@ -61,7 +61,7 @@
 
 <div class="field">
   <label class="field-head" for={id}>Address</label>
-  <input {id} bind:this={input} data-address value={typed ?? slug} readonly={moving} spellcheck="false" autocapitalize="off" autocomplete="off"
+  <input dir="auto" {id} bind:this={input} data-address value={typed ?? slug} readonly={moving} spellcheck="false" autocapitalize="off" autocomplete="off"
     aria-invalid={wrong !== null} aria-describedby="{id}-where {id}-links {id}-refused"
     oninput={(e) => { typed = e.currentTarget.value; refused = null; }} {onkeydown} />
   <p id="{id}-where">{#if base}{base}<wbr /><b>{next}</b>/{:else}The web address will end with <b>/{next}/</b>{/if}</p>

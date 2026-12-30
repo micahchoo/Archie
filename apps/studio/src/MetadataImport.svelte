@@ -280,7 +280,7 @@
         <label class="control">
           <span class="field-head">Paste your table</span>
           <span class="note">In Excel, Word or a web page, select the table with the row that names the columns. Copy it, and paste it here.</span>
-          <textarea rows="3" bind:this={pasteBox} placeholder="Paste here"></textarea>
+          <textarea dir="auto" rows="3" bind:this={pasteBox} placeholder="Paste here"></textarea>
         </label>
         <label class="control">
           <span class="field-head">Or choose a file</span>
@@ -378,10 +378,10 @@
                 {#each preview as u (`${u.slug}/${u.objectId}`)}
                   {#each u.changes as c, ci (ci)}
                     <tr>
-                      <th scope="row">{#if ci === 0}{u.objectLabel}{#if library}<span class="of">{titleOf(u)}</span>{/if}{/if}</th>
+                      <th scope="row">{#if ci === 0}<bdi>{u.objectLabel}</bdi>{#if library}<span class="of" dir="auto">{titleOf(u)}</span>{/if}{/if}</th>
                       <td>{c.field}</td>
-                      <td class="from" class:whole={c.removes || c.replaces}>{c.from ?? "—"}</td>
-                      <td>{#if c.values}<span class="values">{#each c.values as v, vi (vi)}<span>{v}</span>{/each}</span>{:else}{c.to}{/if}{#if c.removes}<br /><strong>Removes {c.removes}</strong>{/if}</td>
+                      <td class="from" class:whole={c.removes || c.replaces}><bdi>{c.from ?? "—"}</bdi></td>
+                      <td>{#if c.values}<span class="values">{#each c.values as v, vi (vi)}<span dir="auto">{v}</span>{/each}</span>{:else}<bdi>{c.to}</bdi>{/if}{#if c.removes}<br /><strong>Removes {c.removes}</strong>{/if}</td>
                     </tr>
                   {/each}
                 {/each}
@@ -402,8 +402,8 @@
               <tbody>
                 {#each everyUnproven ? unproven : unproven.slice(0, FEW) as u (u.row)}
                   <tr>
-                    <td><b>{u.name}</b><span class="of">{u.says}</span></td>
-                    <td><span class="pair"><span class="picture"><GalleryThumb slug={u.slug ?? exhibit!.slug} source={u.source} mediaType={kindOf(u.source)} /></span><span>{u.label}{#if library}<span class="of">{library.find((e) => e.slug === u.slug)?.title}</span>{/if}</span></span></td>
+                    <td><b dir="auto">{u.name}</b><span class="of">{u.says}</span></td>
+                    <td><span class="pair"><span class="picture"><GalleryThumb slug={u.slug ?? exhibit!.slug} source={u.source} mediaType={kindOf(u.source)} /></span><span><bdi>{u.label}</bdi>{#if library}<span class="of" dir="auto">{library.find((e) => e.slug === u.slug)?.title}</span>{/if}</span></span></td>
                   </tr>
                 {/each}
               </tbody>

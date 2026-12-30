@@ -76,7 +76,7 @@
     <label class="search">
       <Icon of={icon.search} />
       <!-- svelte-ignore a11y_autofocus (what a person came for; the × is before it) -->
-      <input
+      <input dir="auto"
         autofocus
         data-scratch
         bind:value={query}
