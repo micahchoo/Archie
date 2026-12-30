@@ -278,7 +278,7 @@ test("the question names what goes, and a copy for visitors says why it can't be
   await bo.context().close();
   await askToAdd(page, without);
   await expect(question(page).getByText("Your exhibits and items stay. This changes:")).toBeVisible();
-  await expect(question(page).getByText(/^The note “Both have this” in “.+” goes, because it was deleted there\.$/)).toBeVisible();
+  await expect(question(page).getByText(/^The note “Both have this” by you in “.+” goes, because Bo deleted it there\.$/)).toBeVisible();
   await shot(page, "goes");
   await question(page).getByRole("button", { name: "Cancel" }).click();
   await pick(page, visitors, "Add a colleague’s copy…");
@@ -598,4 +598,56 @@ test("two people without a name changed one note: Review says which version came
   await versions.nth(1).getByRole("button", { name: "Keep this version" }).click();
   await expect(page.getByText("Kept the version of the note from the file.")).toBeVisible();
   await page.context().close();
+});
+
+test.describe("a note that a third person deleted", () => {
+  // Bo wrote "Bo saw a plant". Cem has Bo's copy and deletes that note; Ada adds both files, in either order.
+  let cems: Buffer;
+  const NOTE = "Bo saw a plant";
+  test.beforeAll(async ({ browser, baseURL }) => {
+    const cem = await pageWith(browser, baseURL!, "Cem", theirs);
+    await openExhibit(cem);
+    await cem.locator("[data-plate-id]").first().click();
+    await cem.getByText(NOTE).first().click();
+    await cem.getByRole("button", { name: /^Delete/ }).first().click();
+    await expect.poll(() => notes(cem)).toEqual(["Both have this"]);
+    cems = await saved(cem);
+    await cem.context().close();
+  });
+  const after = (page: Page) => notes(page).then((all) => all.includes(NOTE));
+
+  for (const again of [1, 2]) test(`Cem's file, then Bo's: each says so, and the note comes when Ada asks, with Undo (${again})`, async ({ page }) => {
+    await askToAdd(page, cems);
+    await expect(question(page).getByText(`The note “${NOTE}” by Bo in “voynich” does not come, because Cem deleted it.`)).toBeVisible();
+    await expect(question(page).getByLabel("Bring it back")).not.toBeChecked();
+    await add(page).click();
+    await expect(question(page)).toHaveCount(0);
+    expect(await after(page)).toBe(false);
+    const before = await stored(page);
+    await pick(page, theirs, "Add a colleague’s copy…");
+    await expect(question(page).getByText(`The note “${NOTE}” by Bo in “voynich” does not come, because Cem deleted it.`)).toBeVisible();
+    await expect(question(page).getByText("already")).toHaveCount(0);
+    await expect(add(page)).toBeDisabled();
+    await question(page).getByLabel("Bring it back").check();
+    await add(page).click();
+    await expect(page.getByText(`Added “${FILE}”: 1 kept note.`)).toBeVisible();
+    await expect.poll(() => after(page)).toBe(true);
+    await undo(page).click();
+    await expect.poll(() => stored(page)).toEqual(before);
+  });
+  for (const again of [1, 2]) test(`Bo's file, then Cem's: the note goes, unless Ada keeps it, and it stays then (${again})`, async ({ page }) => {
+    await askToAdd(page, theirs);
+    await expect(question(page).getByText("New in your library: 1 note. The note is by Bo.")).toBeVisible();
+    await add(page).click();
+    await expect.poll(() => after(page)).toBe(true);
+    await askToAdd(page, cems);
+    await expect(question(page).getByText(`The note “${NOTE}” by Bo in “voynich” goes, because Cem deleted it there.`)).toBeVisible();
+    if (again === 2) await question(page).getByLabel("Keep it").check();
+    await add(page).click();
+    await expect(question(page)).toHaveCount(0);
+    await expect.poll(() => after(page)).toBe(again === 2);
+    if (again === 1) return;
+    await pick(page, cems, "Add a colleague’s copy…");
+    await expect(question(page).getByText("is in your library already")).toBeVisible();
+  });
 });

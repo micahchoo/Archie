@@ -2,7 +2,7 @@
 /**
  * @surface dialog
  * @composes DialogHead, DetailChoices, canvas-dialog (atmosphere.css), modality
- * @variants comparing; the question; nothing new; only details that the person can take; it can't be added
+ * @variants comparing; the question, with a choice for what was deleted; nothing new; only details that the person can take; it can't be added
  * @constraint while it adds, nothing closes it: the store is in between. While it waits for a copy that is being made, Cancel stops it
  */
   // What changes when a colleague's library is added to this one, before it does.
@@ -10,6 +10,7 @@
   import DialogHead from "./DialogHead.svelte";
   import type { createJoin, Incoming } from "./join-library.svelte.js";
   import { joinLines } from "./join-question.js";
+  import type { JoinPlan } from "./library-join.js";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
 
   let { join, incoming, name, titleOf, onclose }: {
@@ -21,6 +22,9 @@
     onclose: () => void;
   } = $props();
 
+  const uid = $props.id();
+  /** Something comes, or the person can make it come. */
+  const canAdd = (plan: JoinPlan) => plan.changes || plan.differs.length > 0 || plan.deleted.some((d) => d.key);
   const stop = new AbortController();
   /** What it waits for, before it goes on by itself. */
   let waits = $state<string | null>(null);
@@ -31,6 +35,13 @@
   let copy = $state<string | null>(null);
   /** The details that come in place of one's own. */
   let take = $state.raw<ReadonlySet<string>>(new Set());
+  /** What stays or comes back although somebody deleted it. */
+  let kept = $state.raw<ReadonlySet<string>>(new Set());
+  function keep(keys: readonly string[], on: boolean) {
+    const next = new Set(kept);
+    for (const key of keys) if (on) next.add(key); else next.delete(key);
+    kept = next;
+  }
   let refused = $state<string | null>(null);
   const close = () => { if (doing && waits === null) return; stop.abort(); onclose(); };
   async function save() {
@@ -42,12 +53,18 @@
   }
   async function add() {
     doing = "add";
-    refused = await join.add(incoming, name, copy, take, wait);
+    refused = await join.add(incoming, name, copy, new Set([...take, ...kept]), wait);
     if (stop.signal.aborted) return;
     doing = null;
     if (refused === null) onclose();
   }
 </script>
+
+{#snippet choice(keys: readonly (string | undefined)[], text: string, of: string)}
+  {@const known = keys.filter((key) => key !== undefined)}
+  {@const n = known.filter((key) => kept.has(key)).length}
+  <label class="keep"><input type="checkbox" checked={n === known.length} indeterminate={n > 0 && n < known.length} disabled={doing !== null} aria-describedby={of} onchange={(e) => keep(known, e.currentTarget.checked)} />{text}</label>
+{/snippet}
 
 <div class="canvas-scrim" role="presentation" onclick={() => modality.dismiss()}></div>
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="join-title" aria-busy={doing !== null} tabindex="-1" use:scrimmed={{ onClose: close }} onkeydown={trapFocus}>
@@ -61,19 +78,21 @@
         <p>{found}</p>
       {:else}
         {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
-        <p>{found.changes ? "Your exhibits and items stay. This changes:" : found.differs.length > 0 ? `“${name}” has nothing that your library lacks.` : `Everything that can come from “${name}” is in your library already.`}</p>
+        <p>{found.changes ? "Your exhibits and items stay. This changes:" : found.deleted.length > 0 ? `Nothing comes from “${name}” by itself. It has something that was deleted:` : found.differs.length > 0 ? `“${name}” has nothing that your library lacks.` : `Everything that can come from “${name}” is in your library already.`}</p>
         {#if lines.length > 0}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
           <ul class="lines" tabindex="0" aria-label="What changes">
             {#each lines as line, i (i)}
               <li class:mark={line.mark}>
-                {#if line.list}<details><summary>{line.text}</summary><ul>{#each line.list as one, n (n)}<li>{one}</li>{/each}</ul></details>
-                {:else}{line.text}{/if}
+                {#if line.list}
+                  <details><summary id="{uid}-{i}">{line.text}</summary><ul>{#each line.list as one, n (n)}<li><span id="{uid}-{i}-{n}">{one}</span>{#if line.keep?.keys[n]}{@render choice([line.keep.keys[n]], line.keep.act, `${uid}-${i}-${n}`)}{/if}</li>{/each}</ul></details>
+                  {#if line.keep}{@render choice(line.keep.keys, line.keep.all, `${uid}-${i}`)}{/if}
+                {:else}<span id="{uid}-{i}">{line.text}</span>{#if line.keep}{@render choice(line.keep.keys, line.keep.act, `${uid}-${i}`)}{/if}{/if}
               </li>
             {/each}
           </ul>
         {/if}
-        {#if found.changes || found.differs.length > 0}
+        {#if canAdd(found)}
           <p id="join-undo">You can undo this until you change something, or close or reload the page.{#if copy === null}{" "}To be able to go back later too, save a copy of your library first.{/if}</p>
           {#if copy !== null}<p>Your library is saved in “{copy}”.</p>{/if}
         {/if}
@@ -89,10 +108,10 @@
     <div class="actions">
       {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
       <p class="waits" role="status">{doing === null ? "" : waits}</p>
-      {#if typeof found !== "string" && (found.changes || found.differs.length > 0)}
+      {#if typeof found !== "string" && canAdd(found)}
         <button type="button" class="btn btn-ghost" disabled={doing !== null && waits === null} onclick={close}>Cancel</button>
         <button type="button" class="btn btn-ghost" disabled={doing !== null} onclick={save}>{doing === "save" ? "Saving…" : copy === null ? "Save a copy first…" : "Save again…"}</button>
-        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size === 0)} aria-describedby="join-undo" data-one-press onclick={add}>{doing === "add" ? (waits === null ? "Adding…" : "Waiting…") : "Add to my library"}</button>
+        <button type="button" class="btn btn-primary" disabled={doing !== null || (!found.changes && take.size + kept.size === 0)} aria-describedby="join-undo" data-one-press onclick={add}>{doing === "add" ? (waits === null ? "Adding…" : "Waiting…") : "Add to my library"}</button>
       {:else}<button type="button" class="btn btn-primary" onclick={close}>Close</button>{/if}
     </div>
   {/await}
@@ -112,6 +131,8 @@
   .mark { font-weight: 600; }
   .waits { flex: 1 1 100%; margin: 0; }
   .waits:empty { position: absolute; }
+  .keep { display: flex; align-items: baseline; gap: var(--space-2); width: fit-content; padding: var(--space-1) 0; font-weight: 400; cursor: pointer; }
+  .keep input { flex: none; margin: 0; }
   summary { cursor: pointer; }
   details ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); font-weight: 400; }
 </style>
