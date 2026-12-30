@@ -22,9 +22,6 @@ export interface Reader {
   /** Names an exhibit in what the browser remembers for this visit: two libraries can hold the same slug. */
   exhibitKey(slug: string): string;
   readonly thumbWidths: ReturnType<typeof createThumbWidths>;
-  /** For a message about code or a library that did not arrive. A browser that failed to load a file of code
-   *  answers the same until the page is new. */
-  readonly reload: { label: string; run: () => void };
   /** The element around the reader, once it is on the page. */
   readonly root: HTMLElement | undefined;
   /** A panel cannot stand beside the picture without starving it: the readers then put it below. A short wide
@@ -85,7 +82,6 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     address: viewerAddress(() => source),
     exhibitKey: (slug) => (source ? `${slug} ${source}` : slug),
     thumbWidths: createThumbWidths((url) => resources.allows(url)),
-    reload: { label: "Reload", run: host.restart },
     get root() { return root; },
     get stacked() { return width < 560 || (width < 768 && height >= width); },
     get wide() { return width >= 1000; },

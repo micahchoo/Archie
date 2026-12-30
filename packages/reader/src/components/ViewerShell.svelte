@@ -7,7 +7,7 @@
   // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
   import { flushSync, onMount, setContext } from "svelte";
   import { on } from "svelte/events";
-  import { parseRoute, breadcrumbFor, shownKeys, whyNotLoaded, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { parseRoute, breadcrumbFor, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import { bootErrorMessage, gotNoAnswer, libraryFailure, OFFLINE_LIBRARY, whyNoAnswer, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
@@ -21,6 +21,7 @@
   // @render/svelte → @render/mount/read) pulls OpenSeadragon, which the gallery landing does not need.
   // Static-importing it here forced that chunk onto the highest-traffic page.
   import Status from "@render/svelte/Status.svelte";
+  import Failed from "./Failed.svelte";
   import { EXHIBIT_FAILED, LIBRARY_FAILED, OPENING_EXHIBIT, OPENING_LIBRARY } from "../status-copy.js";
   import { lazyComponent } from "../lib/lazy.svelte.js";
   import EmptyHall from "./EmptyHall.svelte";
@@ -42,7 +43,7 @@
     loadGallery, loadImageIndex, probeViewerMode, openLibraryFromSrc, openLibraryFromFile, closePortableLibrary,
     hasLiveSource, initLiveSource, studioHasToFinish, isPortable, openExhibitWasReplaced, dispose,
   } = reader.library;
-  const { address, natural, reload } = reader;
+  const { address, natural } = reader;
   let route = $state<ViewerRoute>({ view: "gallery" });
   let gallery = $state<ExhibitsJson | null>(null);
   let imageIndex = $state<ImageIndex | null>(null); // ADR-0023 wall source; null → Gallery hides the wall
@@ -326,7 +327,7 @@
     const mode = await probeViewerMode();
     if (mode === "portable") phase = "empty";
     else {
-      errorMsg = whyNotLoaded("library", location.href) ?? bootErrorMessage(mode);
+      errorMsg = bootErrorMessage(mode);
       phase = "error";
     }
   }
@@ -517,13 +518,13 @@
 {:else if phase === "empty" || choosing}
   <!-- `choosing` renders the hall OVER a still-loaded library (V1): gallery, portable fs and route are all
        intact behind it, so oncancel simply stops showing it. -->
-  <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={reader.source ? reload : undefined}
+  <EmptyHall onfile={handleFile} cold={coldArrival} error={openError} retry={!!reader.source}
              oncancel={canCancelChoosing ? cancelChoosing : undefined} />
 {:else if phase === "unavailable"}
   <!-- An offline viewer opens it by itself once it may ask the network. -->
-  <div class="unavailable" use:natural><Status error text={errorMsg} action={errorMsg === OFFLINE_LIBRARY ? undefined : reload} /></div>
+  <div class="unavailable" use:natural>{#if errorMsg === OFFLINE_LIBRARY}<Status error text={errorMsg} />{:else}<Failed text={errorMsg} what="library" from={given?.src} />{/if}</div>
 {:else if phase === "error"}
-  <Status error text={errorMsg} action={reload} />
+  <Failed text={errorMsg} what="library" />
 {:else if route.view === "exhibit"}
   <!-- Lazy ExhibitView: its subtree pulls OpenSeadragon, so it's fetched only on the
        exhibit route, not the gallery landing. The {#key} sits inside :then so switching object/exhibit
@@ -556,13 +557,13 @@
       />
     {/key}
   {:catch}
-    <Status error text={EXHIBIT_FAILED} action={reload} />
+    <Failed part text={EXHIBIT_FAILED} what="exhibit" />
   {/await}
 {:else if gallery}
   {#if GalleryLazy.current}
     <GalleryLazy.current {gallery} {imageIndex} bind:place={galleryPlace} scroller={routeElement} arriving={visiting} />
   {:else if GalleryLazy.failed}
-    <Status error text={LIBRARY_FAILED} action={reload} />
+    <Failed part text={LIBRARY_FAILED} what="library" />
   {:else}
     <Status text={OPENING_LIBRARY} />
   {/if}

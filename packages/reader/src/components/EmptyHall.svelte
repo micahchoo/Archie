@@ -7,6 +7,7 @@
   // (tested); this is presentation + file capture — it emits the chosen file via `onfile`.
   import { on } from "svelte/events";
   import Status from "@render/svelte/Status.svelte";
+  import Failed from "./Failed.svelte";
   import { useReader } from "../reader.svelte.js";
 
   const reader = useReader();
@@ -25,7 +26,7 @@
     /** An open attempt failed — shown above the action. */
     error?: string;
     /** For a library that came by a link: open the same link again. */
-    retry?: { label: string; run: () => void } | undefined;
+    retry?: boolean;
     /**
      * Abandon the chooser and go back to the library already open (Archie-4635 / audit V1). Present ONLY
      * when there is something behind the hall: in the genuine empty state (no baked tree, or portable
@@ -76,7 +77,7 @@
       <p class="cold" role="status">That link points to an exhibit in a library that isn’t open here yet. Open the library file you were given to pick up where the link leads.</p>
     {/if}
     <p class="lede">Drop a library file here, or choose one with the button, to start reading its exhibits. Library files end in <code>.archie.zip</code>.</p>
-    {#if error}<div class="err"><Status error text={error} action={retry} /></div>{/if}
+    {#if error}<div class="err">{#if retry}<Failed text={error} what="library" from={reader.source} />{:else}<Status error text={error} />{/if}</div>{/if}
     <button class="primary signal-tile" onclick={pick}>Open a library…</button>
     <!-- The way out. Without it this screen was a one-way door: its only control was the one above, Escape
          did nothing, and browser Back left the address and the view disagreeing. -->

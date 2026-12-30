@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useReader } from "../reader.svelte.js";
   const thisReader = useReader();
-  const { host, library, address, reload, thumbWidths } = thisReader;
+  const { host, library, address, thumbWidths } = thisReader;
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
   import { flushSync, onDestroy, onMount, setContext } from "svelte";
@@ -10,7 +10,6 @@
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, encodeContentState,
     type Exhibit, type LayoutDescriptor, type RightsFields, type ExhibitPage, type W3CAnnotation, type ViewerRoute,
-    whyNotLoaded,
   } from "@render/core";
   import type { PublishedExhibit } from "../published.js";
   import { navTold } from "../product-copy.js";
@@ -42,6 +41,7 @@
   import { exhibitPlace, type GridPlace } from "../exhibit-place.js";
   import Notice from "./Notice.svelte";
   import Status from "@render/svelte/Status.svelte";
+  import Failed from "./Failed.svelte";
   import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
 
   const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, notesHere, pageBehind } = exhibitPlace(host);
@@ -585,7 +585,7 @@
 <svelte:window onkeydown={thisReader.keys(onWindowKey)} />
 
 {#snippet waitFor(part: { failed: boolean })}
-  {#if part.failed}<Status error text={EXHIBIT_FAILED} action={reload} />{:else}<Status text={OPENING_EXHIBIT} />{/if}
+  {#if part.failed}<Failed part text={EXHIBIT_FAILED} what="exhibit" />{:else}<Status text={OPENING_EXHIBIT} />{/if}
 {/snippet}
 
 <!-- What the visitor came for takes all the height but a message's. -->
@@ -594,18 +594,18 @@
 {#if status === "loading"}
   <Status text={OPENING_EXHIBIT} />
 {:else if status === "failed"}
-  <Status error text={whyNotLoaded("exhibit", location.href) ?? "This exhibit couldn’t be loaded. The site that holds it may not answer, or its data may be damaged."} action={{ label: "Try again", run: load }} />
+  <Failed text="This exhibit couldn’t be loaded. The site that holds it may not answer, or its data may be damaged." what="exhibit" run={load} />
 {:else if data && layout}
   {#if data.incomplete}
     <!-- Issue 23 (READPOLICY): an authored layer (a base/per-reading note sidecar, or readings.json) FAILED
          to load — a transient 5xx / torn file, NOT a genuine absence. A quiet, non-blocking status strip so
          the exhibit is never presented as complete when part of it silently dropped. `incomplete` is set by
          readExhibitTree's per-layer degrade across all three read surfaces. -->
-    <Status strip error text="Some notes couldn’t be loaded. The others are here." action={reload} />
+    <Failed strip text="Some notes couldn’t be loaded. The others are here." />
   {/if}
   <!-- A panel over the exhibit is missing, not the exhibit: name it and leave the reading alone. -->
   {#each [[SearchOverlayLazy, "The note search"], [CitePanelLazy, "The share panel"]] as const as [panel, name] (name)}
-    {#if panel.failed}<Status strip error text={`${name} couldn’t be loaded.`} action={reload} />{/if}
+    {#if panel.failed}<Failed strip part text={`${name} couldn’t be loaded.`} />{/if}
   {/each}
   {#if missing}<Notice text={`That ${missing} isn’t in this exhibit, so here is the exhibit.`} ondismiss={() => (missing = null)} />{/if}
   {#if item}
