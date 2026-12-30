@@ -7,7 +7,7 @@
  * @variants one item, one of several (steps), read-only
  */
   // The facts of an item, over the Items page. The next item is one key away, so that a folder of scans gets its names
-  // in one go: the picture, its name, Enter.
+  // in one go: the picture, its name, Enter. The dates and the other metadata go in the same way.
   import { onMount, tick } from "svelte";
   import type { MetadataEntry, RightsFields } from "@render/core";
   import CoverChoice from "./CoverChoice.svelte";
@@ -37,19 +37,32 @@
 
   const at = $derived(ids.indexOf(item.id));
   let body: HTMLElement;
+  let tab = $state<"details" | "metadata">("details");
   const title = () => body.querySelector<HTMLInputElement>("fieldset input");
-  function toTitle() { title()?.focus({ preventScroll: true }); title()?.select(); }
-  onMount(() => { if (!readonly && matchMedia("(hover: hover)").matches) toTitle(); }); // by touch the keyboard would cover the drawer
+  function to(field: HTMLInputElement | undefined | null) { field?.focus({ preventScroll: true }); field?.select(); }
+  // The metadata fields of one item are not those of the next: a field is known by its name.
+  const values = () => [...body.querySelectorAll<HTMLInputElement>("input.value")];
+  const nameOf = (value: HTMLInputElement) => document.getElementById(value.getAttribute("aria-labelledby")!)?.textContent;
+  /** How to find the field where the person types in the next item. Null: they type in none that has a next one. */
+  function sameField(): (() => HTMLInputElement | undefined | null) | null {
+    const now = document.activeElement;
+    if (now === title()) return title;
+    const value = values().find((v) => v === now), name = value && nameOf(value);
+    return value ? () => values().find((v) => nameOf(v) === name) : null;
+  }
+  onMount(() => { if (!readonly && matchMedia("(hover: hover)").matches) to(title()); }); // by touch the keyboard would cover the drawer
   async function step(by: number) {
     const id = ids[at + by];
     if (id === undefined) return;
-    const typing = document.activeElement === title();
+    const field = sameField();
     onitem(id);
     await tick();
-    if (typing) toTitle();
+    if (!field) return;
+    const there = field();
+    if (there) to(there); else body.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key !== "Enter" || e.isComposing || e.target !== title() || at === ids.length - 1) return;
+    if (e.key !== "Enter" || e.isComposing || e.target !== document.activeElement || !sameField()) return;
     e.preventDefault();
     void step(e.shiftKey ? -1 : 1);
   }
@@ -64,12 +77,12 @@
         <div class="steps">
           <button type="button" onclick={() => void step(-1)} aria-disabled={at === 0} aria-label="Previous item" title="Previous item"><Icon of={icon.chevronLeft} /></button>
           <span role="status">{at + 1} of {ids.length}</span>
-          <button type="button" onclick={() => void step(1)} aria-disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title)"><Icon of={icon.chevronRight} /></button>
+          <button type="button" onclick={() => void step(1)} aria-disabled={at === ids.length - 1} aria-label="Next item" title="Next item (Enter in the title or in a metadata field)"><Icon of={icon.chevronRight} /></button>
         </div>
       {/if}
     </div>
     {#key item.id}
-      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" fileName={item.fileName} {readonly} {...rest}>
+      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" fileName={item.fileName} {readonly} {...rest} bind:tab>
         <CoverChoice {exhibit} id={item.id} {oncover} />
       </DetailsEditor>
     {/key}

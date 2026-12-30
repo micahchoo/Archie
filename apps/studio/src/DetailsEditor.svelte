@@ -40,6 +40,7 @@
     readonlyWhy = "Read-only — take over editing to make changes.",
     inPlace = false,
     fileName,
+    tab = $bindable("details"),
     children,
   }: {
     showTitle?: boolean;
@@ -78,6 +79,8 @@
     inPlace?: boolean;
     /** The name that the file of an item had on the disk of the author. */
     fileName?: string | undefined;
+    /** The open tab. A host that shows one thing after another binds it, so that it stays open. */
+    tab?: "details" | "metadata";
     /** A field of this level only, after the others. */
     children?: Snippet;
   } = $props();
@@ -101,7 +104,6 @@
   // Metadata is a TAB, not another stacked block (Archie-458e, the user's binding constraint): the right
   // panel is already spoken for at every level, so a third block would push the rights fields off-screen
   // in a 380px drawer.
-  let tab = $state<"details" | "metadata">("details");
   const TABS = [
     { id: "details", label: "Details" },
     { id: "metadata", label: "Metadata" },
