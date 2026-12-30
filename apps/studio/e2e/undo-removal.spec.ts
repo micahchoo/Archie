@@ -82,6 +82,7 @@ test("many items come back at once, also in the linked folder", async ({ page })
   await page.keyboard.press("Control+s");
   await expect.poll(async () => (await files()).filter((p) => p.includes("/assets/")).length, { timeout: 20_000 }).toBe(5);
   await expect(page.getByText("Saved", { exact: false }).first()).toBeVisible();
+  await expect.poll(async () => (await files()).filter((p) => p.endsWith("/annotations.json")).length, { timeout: 20_000 }).toBe(5); // a save writes these last
   const saved = await files();
   const before = await plates(page);
 
