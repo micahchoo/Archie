@@ -43,12 +43,25 @@ const shadowCss = async (css) => {
   return code.trim();
 };
 
+/** Svelte's own class for a component has 13 characters and stands at each element. Four do. The number of the path is
+ *  Svelte's, so it is the same in every checkout. */
+const classes = new Map();
+function shortClass({ hash, filename }) {
+  const name = `s${hash(filename).slice(0, 3)}`;
+  if ((classes.get(name) ?? filename) !== filename) throw new Error(`${filename} and ${classes.get(name)} have one class: take four characters`);
+  classes.set(name, filename);
+  return name;
+}
+
 const svelte = {
   name: "archie-reader",
   setup(build) {
     // One Svelte in the bundle, wherever a component stands.
     build.onResolve({ filter: /^svelte(\/|$)/ }, (a) => a.pluginData === "reader" ? undefined
       : build.resolve(a.path, { resolveDir: READER, kind: a.kind, pluginData: "reader" }));
+    // Svelte's own way to make a custom element is a class that is made when the file loads, so esbuild keeps it. <archie-viewer>
+    // is one of its own (archie-viewer.svelte.ts), and no component asks for Svelte's.
+    build.onLoad({ filter: /[\\/]svelte[\\/]src[\\/]internal[\\/]client[\\/]dom[\\/]elements[\\/]custom-element\.js$/ }, () => ({ contents: "export function create_custom_element() { throw new Error('not in this build'); }", loader: "js" }));
     // Svelte's texts for developers stand behind `if (DEV)`. esbuild takes such code out for a name of `define`, and not
     // for one that is imported (from the package `esm-env`), so every visitor got the texts.
     build.onLoad({ filter: /[\\/]svelte[\\/]src[\\/].*\.js$/ }, (a) => ({
@@ -61,7 +74,7 @@ const svelte = {
     build.onLoad({ filter: /.*/, namespace: "css-text" }, async (a) => ({ contents: await shadowCss(readFileSync(join(REPO, a.path), "utf8")), loader: "text" }));
     build.onLoad({ filter: /\.svelte$/ }, async (a) => {
       // Svelte names the classes after the path from `rootDir`, so the bytes are the same in every checkout.
-      const { js, css } = compile(readFileSync(a.path, "utf8"), { filename: a.path, rootDir: REPO, generate: "client", css: "external", dev: false });
+      const { js, css } = compile(readFileSync(a.path, "utf8"), { filename: a.path, rootDir: REPO, generate: "client", css: "external", dev: false, cssHash: shortClass });
       const styles = css && `\nimport { addStyles as __addStyles } from ${JSON.stringify(join(READER, "src/element/styles.ts"))};\n__addStyles(${JSON.stringify(await shadowCss(css.code))});`;
       return { contents: js.code + (styles || ""), loader: "ts", resolveDir: dirname(a.path) };
     });
