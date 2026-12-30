@@ -17,7 +17,7 @@ import type { LibraryMeta, ObjectMeta } from "./store.js";
 interface Dropped { place: string; size: number }
 const isDropped = (v: unknown): v is Dropped => typeof (v as Dropped | null)?.place === "string" && typeof (v as Dropped).size === "number";
 /** Archie begins each name with the id of an item (object-id.ts). */
-const OURS = /^[0-9A-HJKMNP-TV-Z]{26}-[^/]+$/;
+export const OURS = /^[0-9A-HJKMNP-TV-Z]{26}-[^/]+$/;
 
 interface Visit { library: string | null; first: LibraryMeta; now: Map<string, readonly ObjectMeta[]>; places: Set<string>; exhibits: Set<string> }
 let visit: Visit | null = null;

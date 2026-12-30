@@ -2,9 +2,11 @@
 // (atomic-writable.ts), so an app that is killed in a long film leaves that other name for ever. Prior art: storing.ts, which
 // removes at a start what the last page stored for no item.
 import { isLeftOver, type FsDirectory } from "@render/core";
+import { OURS } from "./dropped-media.js";
 import { noEditDir, residentProjectDir } from "./resident-store.js";
 
-/** Remove them from the media folders of the open library. A copy that is being written now stays. */
+/** Remove them from the media folders of the open library. A copy that is being written now stays, and so does a file whose
+ *  name does not begin with the id of an item: somebody else put it there. */
 export async function removeHalfCopies(of?: FsDirectory): Promise<void> {
   const own = of ?? await residentProjectDir();
   if (!own) return;
@@ -16,7 +18,7 @@ export async function removeHalfCopies(of?: FsDirectory): Promise<void> {
     const exhibit = await exhibits.getDirectory(slug);
     for (const name of (await inside(exhibit, "directory")).filter((it) => it.startsWith("assets"))) {
       const media = await exhibit.getDirectory(name);
-      for (const file of (await inside(media, "file")).filter(isLeftOver)) await media.remove(file);
+      for (const file of (await inside(media, "file")).filter((it) => isLeftOver(it) && OURS.test(it))) await media.remove(file);
     }
   }
 }
