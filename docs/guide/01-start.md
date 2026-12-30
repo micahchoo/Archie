@@ -23,7 +23,7 @@ You can also drop files or a folder on the library page. To begin without files,
 
 ## Save your work
 
-Archie saves each change by itself. The line at the top says where: “Saved · only in this browser”.
+Archie saves each change by itself. The line at the top says where: “Only in this browser, not in a file”.
 
 A browser is not a safe place for good. When somebody clears its data, your library goes. So do this once:
 
@@ -34,7 +34,7 @@ A browser is not a safe place for good. When somebody clears its data, your libr
 With a folder, Archie writes each change there too. The line then names the folder. If the folder has other files in it,
 Archie makes a new folder in it, and does not touch those files. This folder is not a website: do not put it online.
 
-With a file, Archie cannot write to it by itself. Select **Save** after you worked.
+With a file, Archie cannot write to it by itself. Select **Save** after you worked. If you close Archie before that, the browser asks first.
 
 This copy has all of your work. It is your backup. Copy it to a second disk now and then.
 Some pictures are in it only as smaller or converted copies: [page 2](02-add-media.md#large-pictures-and-tiffs) says which. Keep

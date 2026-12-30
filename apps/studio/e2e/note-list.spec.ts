@@ -118,9 +118,9 @@ test("notes from a CSV that Undo took back can be added from it again, also afte
   await expect(cards(page)).toHaveCount(2);
   await page.getByRole("button", { name: "Undo note change" }).click();
   await expect(cards(page)).toHaveCount(0);
-  await expect(page.locator(".safety-state")).toHaveText(/^Saved/);
+  await expect(page.locator(".safety-state")).toHaveText(/^Only in this browser/);
   await page.reload();
-  await expect(page.locator(".safety-state")).toHaveText(/^Saved/);
+  await expect(page.locator(".safety-state")).toHaveText(/^Only in this browser/);
   await importCsv(page, sheet);
   await expect(page.getByText("Added 2 notes from your CSV.")).toBeVisible();
   await expect(cards(page)).toHaveCount(2);

@@ -15,7 +15,7 @@ test("a library that was made here opens on a full device, and says so at the fi
   await chooseFiles(page, [{ name: "plate.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") }]);
   await page.getByRole("button", { name: /Create exhibit/ }).click();
   await expect(page.locator("[data-plate-id]")).toHaveCount(1);
-  await expect(page.getByText(/^Saved/).first()).toBeVisible();
+  await expect(page.getByText(/^Only in this browser/).first()).toBeVisible();
   await page.goto("/studio/");
   await room(page, 0);
   for (let i = 0; i < 2; i++) await page.reload();

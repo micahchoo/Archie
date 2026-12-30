@@ -100,5 +100,5 @@ test("Stop saving to this file says where the work is from now on", async ({ pag
   await page.getByRole("button", { name: /Exhibits/ }).first().click();
   await libraryMenu(page, "Stop saving to this file");
   await expect(page.getByRole("status").filter({ hasText: "kept only in this browser" })).toContainText("does not have your last changes");
-  await expect(page.getByText(/Saved · only in this browser/)).toBeVisible();
+  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file");
 });

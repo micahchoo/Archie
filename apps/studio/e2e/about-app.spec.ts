@@ -122,14 +122,14 @@ test("an import that does not fit says so once, in the overview and in the edito
 
   const full = page.getByText("couldn't be stored on this device. Free some space");
   await expect(full).toHaveCount(0);
-  await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // a save on its way would fail too
+  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file"); // a save on its way would fail too
   await page.evaluate(() => { (window as any).deviceFull = true; });
   await page.getByRole("button", { name: "Add media" }).first().click();
   await page.getByText("From this computer", { exact: true }).click();
   await page.getByLabel("Choose a folder of media").setInputFiles(resolve(process.cwd(), "public/voynich"));
   await page.getByRole("button", { name: "Add to exhibit" }).click();
   await expect(full).toBeVisible();
-  await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // no work is at risk
+  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file"); // no work is at risk
 
   await page.getByRole("button", { name: /^1 article\b/ }).click();
   await expect(page.locator(".status-strip").getByText("couldn't be stored on this device. Free some space")).toBeVisible();

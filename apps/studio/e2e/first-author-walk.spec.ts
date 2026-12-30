@@ -318,7 +318,7 @@ for (const width of [1920, 1440, 1280, 1024, 640, 390]) test(`nothing in the hea
   const kept = () => page.locator("header").first().evaluate((h) => [...h.querySelectorAll("a, button, h1")].filter((e) => !e.closest(".save-state") && (e as HTMLElement).offsetParent)
     .map((e) => { const b = e.getBoundingClientRect(); return `${e.textContent!.trim().slice(0, 12)} ${Math.round(b.x)},${Math.round(b.y)}`; }).filter((t) => !/^Notes/.test(t)).join(" | ") + ` ${Math.round(h.getBoundingClientRect().height)}`);
   const status = page.locator(".safety-state");
-  await expect(status).toHaveText("Saved · only in this browser");
+  await expect(status).toHaveText("Only in this browser, not in a file");
   await page.waitForTimeout(700);
   const seen = new Map<string, Set<string>>();
   const look = async () => { const s = await status.textContent(); if (!seen.has(s!)) seen.set(s!, new Set()); seen.get(s!)!.add(await kept()); };

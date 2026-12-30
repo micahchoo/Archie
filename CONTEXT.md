@@ -28,8 +28,10 @@
   Saving > Saved). It reports the *whole* pipeline (edits into the working store
   AND the mirror to the bound disk location); "Saved" is claimed only when both
   are clean. Shown identically at every place, with the place where the work is
-  ("Saved · only in this browser"). It is text, never a control. When the person owes an act, a button
+  ("Only in this browser, not in a file"). It is text, never a control. When the person owes an act, a button
   beside it names that act.
+  While a library that has a file has changes that the file has not, the browser also asks before the page goes: only for a
+  change of this visit, and never for a linked folder or for a library without a file.
 - **Save problem** — why a save failed and what to do, in one band above every
   place while it lasts. It is the only message about that failure, and its
   **Try again** writes the same thing again. A file that an import could not store

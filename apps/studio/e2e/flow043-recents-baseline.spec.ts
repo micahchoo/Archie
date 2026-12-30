@@ -41,7 +41,7 @@ test("FLOW-043 saves a folder binding and manages its recent entry", async ({ pa
   await expect(recent).toBeVisible();
   await expect(forget).toHaveCount(0); // the folder in use: its binding needs the stored handle
   await libraryMenu(page, "Stop saving to this folder");
-  await expect(page.getByText(/Saved · only in this browser/)).toBeVisible();
+  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file");
   await forget.click();
   await expect(recent).toHaveCount(0);
 });

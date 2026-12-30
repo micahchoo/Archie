@@ -492,6 +492,8 @@ export function createBindingStore(deps: BindingDeps) {
     get recents(): RecentProject[] { return s.recents; },
     /** The bound copy lacks an edit. Always false while unbound: there is no copy to fall behind. */
     get dirty(): boolean { return s.binding.kind !== "unbound" && !s.binding.saved; },
+    /** How many edits this visit made. */
+    get edits(): number { return edited; },
     get busy(): boolean { return s.running > 0; },
     get error(): string | null { return s.error; },
     get canFolder(): boolean { return canFolder; },

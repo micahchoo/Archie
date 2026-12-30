@@ -1,5 +1,6 @@
 // The act "add a library to mine" as the open page makes it (ADR-0032): what stops it, what is closed before and opened
 // after, and its one Undo. The store is join-store.ts. All of it loads when a person asks for it.
+import { restart } from "./ask-before-close.js";
 import { rememberCameFrom } from "./came-from-file.js";
 import { copyEnds, shortWait, stillCopying, type Wait } from "./copy-wait.js";
 import { CannotJoinError, ChangedSinceError, UnfinishedJoinError, isAsJoined, joinLibrary, previewJoin, undoJoin, type Incoming, type Joined } from "./join-store.js";
@@ -63,7 +64,7 @@ export function createJoin(deps: JoinDeps) {
     } catch (e) {
       if (!(e instanceof UnfinishedJoinError)) throw e;
       console.error("[join] the next start ends it", e); // nothing may be stored from here
-      location.reload();
+      restart();
       return await new Promise<never>(() => {});
     } finally {
       if (closed) {

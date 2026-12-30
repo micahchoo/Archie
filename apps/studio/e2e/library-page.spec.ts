@@ -11,7 +11,7 @@ const search = (page: Page) => page.getByRole("searchbox", { name: "Search exhib
 /** A library of exhibits with ten items each, stored as Studio stores them. The items have no picture. */
 async function seed(page: Page, count: number): Promise<void> {
   await page.goto("/studio/");
-  await expect(page.locator(".safety-state")).toHaveText("Saved · only in this browser"); // the app's own first save is over
+  await expect(page.locator(".safety-state")).toHaveText("Only in this browser, not in a file"); // the app's own first save is over
   await page.evaluate(async (count) => {
     const store = await import("/studio/src/store.ts" as string);
     const meta = await store.loadLibraryMeta();
@@ -181,7 +181,7 @@ test("a note far down in a recording opens from the library's search at its time
 test("on a phone the place of the work is said without a press, and all acts on the library are in one menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await seed(page, 30);
-  await expect(page.getByText("Saved · only in this browser")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".safety-state", { hasText: "Only in this browser, not in a file" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "More", exact: true }).click();
   for (const act of ["Preview", "Publish library", "Export…", "Open a library file…", "Open a library folder…", "Library details…"]) await expect(page.getByRole("button", { name: act, exact: true })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Library details…" }).click();
