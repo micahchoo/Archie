@@ -217,6 +217,20 @@ test('the moment of a section shows on the recording as soon as it is set', asyn
 
 const clock = (page: Page) => page.locator('.transport .clock');
 
+test('a window that opens over a recording stops it, and leaves it stopped', async ({ page }) => {
+  await openAv(page, 'audio', makeWav(8_000 * 60));
+  for (const [name, close] of [['Preview', 'Escape'], ['Export…', 'Escape']] as const) {
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(clock(page)).not.toHaveText('0:00');
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 40_000 }); // the first one waits for the reader
+    await expect(page.locator('.transport .play')).toHaveText('Play');
+    await page.keyboard.press(close);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  }
+});
+
 for (const kind of ['audio', 'video'] as const) {
   test(`in the story, Play of ${kind} starts at the moment of the section and stops at its end`, async ({ page }) => {
     await openAv(page, kind, kind === 'audio' ? makeWav(8_000 * 8) : undefined); // 8 s of sound, 2 s of film
