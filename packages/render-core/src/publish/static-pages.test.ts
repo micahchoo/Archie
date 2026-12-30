@@ -560,6 +560,7 @@ describe("machine-citable head + cite block + CITATION.cff (Archie-321c)", () =>
     expect(html).toContain("<dt>APA</dt>");
     expect(html).toContain("<dt>BibTeX</dt>");
     expect(html).toContain("@misc{"); // a real BibTeX entry, not a label
+    expect(html).toContain("url = {https://u.gh.io/lib/a/index.html}");
     // All three name the same author — they are projections of one item, so they cannot disagree.
     const start = html.indexOf('<details class="cite">');
     const cite = html.slice(start, html.indexOf("</details>", start));

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The share panel (V102/V106, Archie-3ea1): how to send somebody to what is open. The link comes first, because most
-  // who press Share want it. Below it, under their own names: the reference, for who writes a paper, and the IIIF
-  // Content State, for who feeds another viewer. All three are on the page: none hides behind the first.
+  // who press Share want it. Below it, under their own names: the reference, for who writes a paper, the same as BibTeX, and the IIIF
+  // Content State, for who feeds another viewer. All are on the page: none hides behind the first.
   //
   // A DIALOG, NOT A FLOATING PANEL. Archie-40fe spent a whole ticket getting floating chrome OFF the
   // canvas (V22/V48/V71/V87); a cite panel parked over the image is V48 again under a new name. So
@@ -15,11 +15,13 @@
 
   const reader = useReader();
 
-  let { label, kind, link, unsure = false, cited, exhibit, contentState, onclose }: {
+  let { label, kind, page, link, unsure = false, cited, exhibit, manifest, contentState, onclose }: {
     /** What is being shared, in words — the dialog's accessible name and its heading. */
     label: string;
     /** "note", "image", "recording", "section" or "exhibit". */
     kind: string;
+    /** The page of the exhibit that is open, where that is not its first. */
+    page?: string | undefined;
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
     link: string | null;
@@ -27,6 +29,8 @@
     unsure?: boolean | undefined;
     cited: Cited;
     exhibit: CitedExhibit;
+    /** The address of the exhibit's IIIF manifest. Null for a library without an address: another viewer could not fetch it. */
+    manifest: string | null;
     /** IIIF Content State (ADR-0022), or null when the current rung has no annotation to encode —
      *  Content State names an annotation on a canvas, so an exhibit-level cite genuinely has none.
      *  Absent beats a fabricated payload that decodes to nothing. */
@@ -66,10 +70,13 @@
   }
 
   /** What the link does not keep is said here: the sender sees it, and the other person will not. */
-  const opens = $derived(kind === "image" ? "It opens the whole picture, not the part that you zoomed to." : kind === "recording" ? "It opens at the start of the recording." : `It opens this ${kind}.`);
+  const opens = $derived(kind === "image" ? "It opens the whole picture, not the part that you zoomed to." : kind === "recording" ? "It opens at the start of the recording." : page ? `It opens the page ${page} of this exhibit.` : `It opens this ${kind}.`);
+  const reference = $derived(referenceOf(cited, exhibit, link));
   const grains = $derived([
     ...(link ? [{ key: "link", title: "Link", hint: unsure ? "Open it once before you send it. This page could not check that it works." : `Send it to anyone. ${opens}`, value: link }] : []),
-    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: referenceOf(cited, exhibit, link) },
+    { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: reference.text },
+    { key: "bibtex", title: "BibTeX", hint: "The same for a program that keeps references, such as Zotero.", value: reference.bibtex },
+    ...(manifest ? [{ key: "manifest", title: "IIIF manifest", hint: "The whole exhibit, for other IIIF viewers.", value: manifest }] : []),
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]
       : []),

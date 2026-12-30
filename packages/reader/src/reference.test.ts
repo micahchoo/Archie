@@ -23,20 +23,26 @@ describe("the title of a note in a reference", () => {
 });
 
 describe("the reference of a part", () => {
+  const textOf = (...of: Parameters<typeof referenceOf>) => referenceOf(...of).text;
   const all = "River Archive. https://by/4.0/.";
   it("a section, a note and an item have the exhibit's author, credit and licence", () => {
-    expect(referenceOf({ type: "exhibit" }, exhibit, "https://x/#/f")).toBe(`Inês Falk. “The Flood.” 2026. ${all} https://x/#/f`);
-    expect(referenceOf({ type: "section", title: "The bridge" }, exhibit, null)).toBe(`Inês Falk. “The bridge.” The Flood. 2026. ${all}`);
-    expect(referenceOf({ type: "note", note: note("Wet"), item: {} }, exhibit, null)).toBe(`Inês Falk. “Wet.” The Flood. 2026. ${all}`);
-    expect(referenceOf({ type: "item", title: "Mill", rights: {} }, exhibit, null)).toBe(`“Mill.” In The Flood, by Inês Falk. 2026. Exhibit: ${all}`);
+    expect(textOf({ type: "exhibit" }, exhibit, "https://x/#/f")).toBe(`Inês Falk. “The Flood.” 2026. ${all} https://x/#/f`);
+    expect(textOf({ type: "section", title: "The bridge" }, exhibit, null)).toBe(`Inês Falk. “The bridge.” The Flood. 2026. ${all}`);
+    expect(textOf({ type: "note", note: note("Wet"), item: {} }, exhibit, null)).toBe(`Inês Falk. “Wet.” The Flood. 2026. ${all}`);
+    expect(textOf({ type: "item", title: "Mill", rights: {} }, exhibit, null)).toBe(`“Mill.” In The Flood, by Inês Falk. 2026. Exhibit: ${all}`);
   });
   it("the item's own credit is first", () => {
-    expect(referenceOf({ type: "item", title: "Mill", rights: own }, exhibit, null)).toBe(`“Mill.” In The Flood, by Inês Falk. 2026. Beinecke. https://pd/. Exhibit: ${all}`);
-    expect(referenceOf({ type: "note", note: note("Wet"), item: own }, exhibit, null)).toBe(`Inês Falk. “Wet.” The Flood. 2026. Item: Beinecke. https://pd/. Exhibit: ${all}`);
+    expect(textOf({ type: "item", title: "Mill", rights: own }, exhibit, null)).toBe(`“Mill.” In The Flood, by Inês Falk. 2026. Beinecke. https://pd/. Exhibit: ${all}`);
+    expect(textOf({ type: "note", note: note("Wet"), item: own }, exhibit, null)).toBe(`Inês Falk. “Wet.” The Flood. 2026. Item: Beinecke. https://pd/. Exhibit: ${all}`);
   });
   it("a note has its writer's name, and not that of a person who only changed it", () => {
-    const by = (modified: string) => referenceOf({ type: "note", note: note("Wet", { ...byline, modified }), item: {} }, exhibit, null);
+    const by = (modified: string) => textOf({ type: "note", note: note("Wet", { ...byline, modified }), item: {} }, exhibit, null);
     expect(by(byline.created)).toBe(`Odile Tarrant. “Wet.” In The Flood, by Inês Falk. 2026. ${all}`);
     expect(by("2025-04-01T00:00:00Z")).toBe(`Inês Falk. “Wet.” The Flood. 2026. ${all}`);
+  });
+  it("says the same as BibTeX, with the address", () => {
+    const { bibtex } = referenceOf({ type: "note", note: note("Wet", { ...byline, modified: byline.created }), item: {} }, exhibit, "https://x/#/f/a/n");
+    for (const line of ["author = {{Odile Tarrant}}", "title = {Wet}", "booktitle = {The Flood}", "year = {2026}", "url = {https://x/"]) expect(bibtex).toContain(line);
+    expect(referenceOf({ type: "exhibit" }, exhibit, null).bibtex).not.toContain("url =");
   });
 });
