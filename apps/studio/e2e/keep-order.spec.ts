@@ -159,6 +159,25 @@ test("what was selected in a search moves when the search is gone, and a search 
   expect(await stored(page)).toEqual(moved);
 });
 
+test("a double click on what changes the order does not reach what lies there then", async ({ page }) => {
+  await archive(page, 12);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const twice = async (name: string) => {
+    const box = (await page.getByRole("button", { name }).boundingBox())!, at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    await page.mouse.click(...at);
+    await page.waitForTimeout(150);
+    await page.mouse.click(...at);
+    await page.waitForTimeout(600);
+  };
+  await twice("Show the library order");
+  await expect(sortExhibits(page)).toHaveValue("library");
+  await expect(sortExhibits(page)).toBeFocused();
+  await expect(cards(page)).toHaveCount(12); // no exhibit was opened
+  await sortExhibits(page).selectOption({ label: "Name" });
+  await twice("Keep this order");
+  await expect(sortExhibits(page)).toBeFocused();
+});
+
 test("Keep this order takes room in the bar, and New exhibit does not fall to a row of its own", async ({ page }) => {
   await archive(page, 3);
   await sortExhibits(page).selectOption({ label: "Name" });
