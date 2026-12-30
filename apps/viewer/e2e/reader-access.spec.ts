@@ -71,7 +71,7 @@ test("each way into a place puts the keyboard at the name of the place", async (
   await page.locator('a.card[href="#/screenshots"]').press("Enter"); // a story
   await isAt(page, page.locator(".narrative h1"));
   await page.evaluate(() => { location.hash = "#/sampler"; }); // Back, Forward, or an address that is typed
-  await expect(page).toHaveTitle(/Sampler/i);
+  await expect(page).toHaveTitle(/A Film, a Recording/);
   await isAt(page, page.getByRole("heading", { level: 1 }));
   for (const [hash, name] of [["#/screenshots/o/o4", ".reader h1"], ["#/voynich/notes", ".notes-page h1"], ["#/screenshots/about", ".about-page h1"], ["#/screenshots/s/sec-4", '.sections button[aria-current="true"]']] as const) {
     await page.evaluate((to) => { const a = document.createElement("a"); a.href = to; document.querySelector(".route main")!.append(a); a.focus(); a.click(); }, hash); // as a link in the words
