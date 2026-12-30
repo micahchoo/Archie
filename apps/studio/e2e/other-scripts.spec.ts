@@ -1,6 +1,7 @@
 // Archie for a person who does not write with the letters a to z: the direction of the text, and an input method.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { COPY, goTo, keepExample, openExport, storedNotes, toPage } from "./exhibit-pages.js";
+import { openLocalArticle } from "./local-article.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -80,6 +81,23 @@ test("a key that belongs to a word in composition closes nothing and leaves no f
   await name.focus();
   await composingKey(page, "Enter");
   await expect(name).toBeFocused();
+});
+
+test("Escape for a word in composition keeps the outline that is being drawn, and the next Escape is for the outline", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  const plate = (await page.locator(".canvas-plate").boundingBox())!, x = plate.x + plate.width / 2, y = plate.y + plate.height / 2;
+  const line = page.locator(".a9s-rubberband polygon.a9s-inner");
+  for (const [dx, dy] of [[-60, -60], [60, -60], [60, 20]] as const) { await page.mouse.click(x + dx, y + dy); await page.waitForTimeout(350); }
+  await expect(line).toHaveCount(1);
+  await page.getByRole("textbox", { name: "Item name" }).focus();
+  await compose(page, "しゃしん");
+  await composingKey(page, "Escape");
+  await expect(line).toHaveCount(1);
+  await page.keyboard.insertText("写真");
+  await page.locator(".canvas-plate").evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press("Escape");
+  await expect(line).toHaveCount(0);
 });
 
 test("the comma of an Arabic or a Japanese keyboard divides the tags of a note", async ({ page }) => {
