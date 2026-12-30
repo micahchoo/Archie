@@ -947,7 +947,7 @@
     <p class="line muted" data-older-files>{toKnow?.hidden.items.length ? GITHUB_KEEPS_OLD : "GitHub keeps the older version of what you changed, and the old names of your files, in the repository's history."} {@render removeFromHistory()}</p>
   {/if}
 {/snippet}
-{#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)} · {citedPart(b)}{/if}{/snippet}
+{#snippet brokenLinkRow(b: BrokenLink)}in {titleOf(b.exhibitSlug)}, to {titleOf(b.target.exhibitSlug)}{#if citedPart(b)}{" "}· {citedPart(b)}{/if}{/snippet}
 {#snippet placeDoubtRow(d: PlaceDoubt)}{titleOf(d.exhibitSlug)} · {fileName(d.name)}{/snippet}
 {#snippet missingAssetRow(m: MissingAsset)}{titleOf(m.exhibitSlug)} · {fileName(m.name)}{/snippet}
 {#snippet incompleteCanvasRow(c: IncompleteCanvas)}{c.label}{/snippet}
@@ -1416,7 +1416,7 @@
           {#if machine.sitePreview}
             <div class="preview">
               <span class="preview-label">Your site will live at</span>
-              <span class="preview-url">{machine.sitePreview.url}{#if machine.sitePreview.isUserSite} <span class="muted">(your main site)</span>{/if}</span>
+              <span class="preview-url">{machine.sitePreview.url}{#if machine.sitePreview.isUserSite}{" "}<span class="muted">(your main site)</span>{/if}</span>
               {#if !machine.sitePreview.isUserSite}
                 <span class="preview-tip">Name it <code>{machine.sitePreview.userSiteName}</code> to publish to your top-level address.</span>
               {/if}

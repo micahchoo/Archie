@@ -104,7 +104,7 @@
   {#if phase === "error"}
     <p class="err" role="alert">{errorMsg}</p>
   {:else if phase === "loading"}
-    <p class="wait">Building the preview…{#if building} {building.done.toLocaleString()} of {building.total.toLocaleString()} {building.total === 1 ? "item" : "items"}{/if}</p>
+    <p class="wait">Building the preview…{#if building}{" "}{building.done.toLocaleString()} of {building.total.toLocaleString()} {building.total === 1 ? "item" : "items"}{/if}</p>
   {/if}
   <div class="mount" bind:this={host}></div>
 </div>
