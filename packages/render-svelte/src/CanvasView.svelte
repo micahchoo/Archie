@@ -8,7 +8,7 @@
   // NOT in the tsc/test gate (real OSD render = browser verification).
   import { onMount, onDestroy } from "svelte";
   import { rectCenter, type FrameOverlay, type MarkerStyle, type HeldBack, type PageGestures, type ReadSurface, type ScreenRect, type SmallPicture } from "@render/mount/read";
-  import { dotsVisibleForBand, PIN_RADIUS, shownKeys, whyNotLoaded, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
+  import { dotsVisibleForBand, PIN_RADIUS, keptByHost, resolveTileSource, shownKeys, whyNotLoaded, type MarkerPin, type W3CAnnotation, type TileSourceDescriptor, type ZoomBand } from "@render/core";
   import Status from "./Status.svelte";
   import NoteMark from "./NoteMark.svelte";
   import { mapCredit } from "./map-credit.js";
@@ -174,7 +174,13 @@
   const what = $derived(tileSource ? "map" : "image");
   const credit = $derived(mapCredit(tileSource));
   let failure = $state("");
-  const sayWhy = () => { failure = whyNotLoaded(what, source, "img-src", "connect-src") ?? `This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`; };
+  async function sayWhy() {
+    const known = whyNotLoaded(what, source, "img-src", "connect-src");
+    failure = known ?? `This ${what} couldn’t be loaded. The file may be missing, or the site that holds it may not answer.`;
+    if (known || tileSource) return;
+    const of = resolveTileSource(source); // the viewer reads the picture, so its site has to let it (`crossOriginPolicy`)
+    failure = await keptByHost(what, of.kind === "iiif" ? of.infoUrl : source) ?? failure;
+  }
 
   let askAgain: (() => void) | undefined; // for the parts of a view that somebody went to: the view stays
   function tryAgain() {

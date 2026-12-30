@@ -50,3 +50,20 @@ export function whyNotLoaded(what: string, url: string, ...directives: Directive
   const lacks = refusedByPage(url, ...directives);
   return lacks && `The rules of this page don’t let this ${what} load. Whoever runs the page can allow it: its Content-Security-Policy needs ${lacks.directive} ${lacks.source}`;
 }
+
+/**
+ * Whether the other host answers and keeps the file to itself, for a file that was asked for with `fetch`. Null: it does not,
+ * or nobody answers there.
+ *
+ * `fetch` says the same for a host that is gone and for one that lets no other page read its files. A request that does
+ * not ask to read the answer (`no-cors`) tells them apart: it fails only when nobody answers (Fetch, "opaque filtered
+ * response").
+ */
+export async function keptByHost(what: string, url: string, ask: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<string | null> {
+  let file: URL;
+  try { file = new URL(url, location.href); } catch { return null; }
+  if (!/^https?:$/.test(file.protocol) || file.origin === location.origin) return null;
+  const answers = (mode: RequestMode) => ask(file, { method: "HEAD", mode, signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+  const [answered, readable] = await Promise.all([answers("no-cors"), answers("cors")]);
+  return answered && !readable ? `${file.host} does not let other pages read this ${what}. Whoever put it there can allow that. Web hosts call it CORS.` : null;
+}
