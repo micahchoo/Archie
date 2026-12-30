@@ -30,3 +30,10 @@ export async function readerFiles(): Promise<ViewerBundleFiles> {
 export async function defineReader(): Promise<void> {
   await neededPart(import(/* @vite-ignore */ own(`${folder}archie-viewer.js`)));
 }
+
+const player = names.find((name) => name.startsWith("wavesurfer."));
+/** The player of a recording for Studio's own editor. The reader has it as a file of its own, so Studio needs no second copy. */
+export const waveSurfer = async (): Promise<typeof import("wavesurfer.js").default> => {
+  const made: typeof import("wavesurfer.js") = await neededPart(import(/* @vite-ignore */ own(`${folder}${player}`)));
+  return made.default;
+};

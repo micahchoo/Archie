@@ -23,6 +23,7 @@
   import { readPeaks, savePeaks } from "./store.js";
   import { LOCAL_TEXT_IMPORT_MAX_BYTES } from "./import-limits.js";
   import { recordingFailed } from "./recording-failed.js";
+  import { waveSurfer } from "./reader-files.js";
 
   let {
     source,
@@ -341,8 +342,8 @@
     const cacheName = assetName ?? objectId;
     const canCache = !!cacheSlug && !!cacheName;
     (async () => {
-      const [{ default: WaveSurfer }, { default: RegionsPlugin }] = await Promise.all([
-        import("wavesurfer.js"),
+      const [WaveSurfer, { default: RegionsPlugin }] = await Promise.all([
+        waveSurfer(),
         import("wavesurfer.js/dist/plugins/regions.js"),
       ]);
       if (disposed || !waveformEl) return;
