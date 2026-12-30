@@ -138,3 +138,19 @@ it("another file for an item has another address, which says nothing about the f
   const first = item("o1", "o1-Visit_to_the_clinic.webp"), next = item("o1", "o1-3fa9c1d2.Scan.webp", { replaced: "3fa9c1d2" });
   expect([first, next, { ...next, turned: 1 as const }].map((o) => publicNames([o]).asset(o))).toEqual(["o1.webp", "o1.3fa9c1d2.webp", "o1.3fa9c1d2.r1.webp"]);
 });
+
+it("a folder that had the first file of an item has only the new one after the next publish, tiles too", async () => {
+  const fs = new MemoryFilesystem();
+  await site(fs);
+  expect(await inFolder(fs, "ex/assets/")).toContain("o3.mp4");
+  const was = [...(await all(fs)).keys()].filter((p) => /\bo[13]\./.test(p));
+  expect(was.length).toBeGreaterThan(3);
+  objects = objects.map((o) => (/^o[135]$/.test(o.id) ? { ...o, source: `/assets/${o.id === "o3" ? "o3" : "o1"}-3fa9c1d2.Clinic.${o.id === "o3" ? "mp4" : "webp"}`, thumbnail: "/assets-thumb/o1-3fa9c1d2.Clinic.webp", replaced: "3fa9c1d2" } : o));
+  expect((await site(fs)).unproven).toEqual([]);
+  const fresh = new MemoryFilesystem();
+  await site(fresh);
+  const files = [...(await all(fs)).keys()];
+  expect(files).toEqual(expect.arrayContaining(["ex/assets/o1.3fa9c1d2.webp", "ex/assets/o3.3fa9c1d2.mp4"]));
+  expect(files.filter((p) => was.includes(p))).toEqual([]);
+  expect(await all(fs)).toEqual(await all(fresh));
+});

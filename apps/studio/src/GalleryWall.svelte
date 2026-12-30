@@ -76,7 +76,7 @@
           <button class="tile" class:selected={on} aria-pressed={on} data-exhibit={im.exhibitSlug} data-object={im.objectId} onclick={(e) => press(im, e)}
             title={`${im.title} — ${im.exhibitTitle}`}>
             {#if chosen}<span class="checkbox" class:checked={on} aria-hidden="true"></span>{/if}
-            <GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} tileSource={im.tileSource} alt="" />
+            {#key im.source}<GalleryThumb slug={im.exhibitSlug} source={im.source} mediaType={im.mediaType} tileSource={im.tileSource} alt="" />{/key}
             <span class="cap">
               <span class="t" dir="auto">{#each im.title.split(/(?<=[_.-])/) as part}{part}<wbr />{/each}</span>
               {#if im.hidden}<span class="ex">{IS_HIDDEN}</span>{/if}

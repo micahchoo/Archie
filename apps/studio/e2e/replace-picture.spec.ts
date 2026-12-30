@@ -156,3 +156,35 @@ test("a picture that is a link says why it cannot be replaced", async ({ page })
   await expect(page.getByText("This picture is a link to another website, so it can't be turned or replaced here. To use a file of your own, add it as a new item.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Replace the/ })).toHaveCount(0);
 });
+
+test("the cover of the exhibit: the card in the library has the new picture, and after Undo the old one", async ({ page }) => {
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [await quarters(page, 80, 80, "button.png"), await quarters(page, 400, 300, "cape.png")]);
+  await page.getByRole("dialog").getByRole("textbox", { name: /title|name/i }).first().fill("Capes");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: "2 cape", exact: true }).click();
+  const card = page.locator("[data-exhibit]", { hasText: "Capes" }).locator("img").first(), address = page.url();
+  /** Width by height, and the colour of the left upper corner. */
+  const shown = () => card.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const ctx = new OffscreenCanvas(8, 8).getContext("2d")!;
+    ctx.drawImage(img, 0, 0, 8, 8);
+    return `${(img.naturalWidth / img.naturalHeight).toFixed(1)} ${[...ctx.getImageData(1, 1, 1, 1).data.slice(0, 3)].map((n) => Math.round(n / 255))}`;
+  }).catch(() => "");
+  await page.getByRole("button", { name: "Use as cover" }).click();
+  await expect(page.getByRole("button", { name: "This is the cover" })).toBeVisible();
+  await choose(page, await quarters(page, 600, 1200));
+  await expect(page.getByText("Replaced the picture of “cape”.")).toBeVisible();
+  const library = () => page.evaluate(() => { location.hash = "#/"; });
+  await library();
+  await expect.poll(shown).toBe("0.5 1,0,0");
+  await page.goBack();
+  await expect(page).toHaveURL(address);
+  await expect(page.getByRole("button", { name: "This is the cover" })).toBeVisible();
+  await choose(page, await quarters(page, 1600, 400));
+  await expect(page.getByText("Replaced the picture of “cape”.")).toBeVisible();
+  await undo(page).click();
+  await expect(page.getByText("Replaced the picture of “cape”.")).toHaveCount(0);
+  await library(); // at once, while the picture is still being changed back
+  await expect.poll(shown).toBe("0.5 1,0,0");
+});
