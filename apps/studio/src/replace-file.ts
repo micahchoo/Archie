@@ -1,4 +1,4 @@
-// The file that takes the place of the one that an item has (ADR-0036). It is read before anything is stored, so a damaged
+// The file that takes the place of the one that an item has (ADR-0037). It is read before anything is stored, so a damaged
 // file, or an answer of no, changes nothing.
 import { ASSET_PREFIX, THUMB_PREFIX, mimeFromName } from "@render/core";
 import { isTauri } from "@render/core/is-tauri";
@@ -33,7 +33,7 @@ export async function readNewFile(item: ObjectMeta, chosen: File): Promise<NewFi
   const replaced = crypto.randomUUID().slice(0, 8), before = `${item.id}-${replaced}.`;
   const pictureOf = (name: string, small: boolean, more: Partial<Picture>, duration?: number): Picture => ({
     source: `${ASSET_PREFIX}${name}`, ...(small ? { thumbnail: `${THUMB_PREFIX}${name}` } : {}), ...(item.format !== undefined ? { format: mimeFromName(name) } : {}),
-    // It says how the places stand to those of a copy with the first file, and that stays true (ADR-0036).
+    // It says how the places stand to those of a copy with the first file, and that stays true (ADR-0037).
     ...(item.turned !== undefined ? { turned: item.turned } : {}),
     ...more, file: { fileName: chosen.name, replaced, ...(duration !== undefined ? { duration } : {}) },
   });

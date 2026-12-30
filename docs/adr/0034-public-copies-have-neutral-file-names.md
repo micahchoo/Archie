@@ -21,7 +21,7 @@ name, and messages to the author use it.
 - **The ending is one that Archie knows.** Else it is the one of the item's type, or none. In "scan.my clinic", what follows
   the dot is not an ending.
 - **A turned picture has `<id>.r1.<ending>`**, or `r2` or `r3`. A turn makes another picture under the same id. A browser
-  that kept the old one would show it under the turned notes. A file that was replaced has `<id>.<8 characters>.<ending>` (ADR-0036).
+  that kept the old one would show it under the turned notes. A file that was replaced has `<id>.<8 characters>.<ending>` (ADR-0037).
 - **Two items with one file have one name**, that of the first item.
 - **Texts lose a link to a hidden item under this name too**, as they do under the stored one.
 - **A list says why it finds nothing.** A library that was opened from such a copy has no file names, so a list cannot find its

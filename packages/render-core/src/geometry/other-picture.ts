@@ -1,4 +1,4 @@
-// An item gets another file: a better scan, or a longer cut of a film (ADR-0036). Every place on it keeps its share of the
+// An item gets another file: a better scan, or a longer cut of a film (ADR-0037). Every place on it keeps its share of the
 // picture. For a scan of the same thing in another size, that is the same place on the thing.
 import type { W3CTarget } from "../wadm/types.js";
 import { scaleMediaFragmentValue, scaleTarget, type ScaleOutcome, type SelectorScale } from "./rescale.js";
