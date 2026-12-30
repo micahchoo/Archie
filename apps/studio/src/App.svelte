@@ -53,7 +53,7 @@
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, smallPicture, thumbnailUrl,
     tagsOf, commentAs, commentTextOf, isBundledExample, workingToLibrary,
     shownKeys,
-    type LogicalId, type Library, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
+    type LogicalId, type Library, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type Box, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
@@ -1622,7 +1622,7 @@
   let placingPendingId = $state<string | null>(null);
   // AV objects (sound/video) get the temporal AvEditor instead of the OSD Canvas (draw tools too).
   const isAvCurrent = $derived(vs.current?.mediaType === "sound" || vs.current?.mediaType === "video");
-  const inHand = $derived(isAvCurrent ? null : vs.creating); // a recording has no use for it: it waits for the next picture
+  const inHand = $derived(isAvCurrent && !vs.redrawing ? null : vs.creating); // a recording has a use for it only to draw a box again: else it waits for the next picture
   const drawArmed = $derived(inHand !== null || placingPendingId !== null); // canvas in draw mode while any gesture is live
   let canvasWaiting = $state(false); // for the picture: nothing can be drawn on it yet
   const drawShape = $derived<DrawTool>(vs.creating ?? "rectangle"); // a placement always draws a box
@@ -2098,6 +2098,10 @@
       if (!selHasSelector(model.sel)) return; // already whole-object — no-op
       undoWire.editNote(vs.editing as LogicalId, { target: srcOf(model.sel!.target) ?? vs.canvasId, ...(isMapCurrent ? { geo: null } : {}) });
       void writeNote(vs.editing); // the button that was pressed is gone
+    } else if (onFilm) {
+      if (byKey) { void avEditor?.toBox(); return; } // no key draws there, and the arrow keys move the box that it has
+      vs.redraw(vs.editing);
+      void avEditor?.toBox(false);
     } else if (isAvCurrent) {
       if (avEditor) applyTime(avEditor.moment());
     } else {
@@ -2144,7 +2148,7 @@
   };
   const recordingTarget = (value: string) => ({ type: "SpecificResource" as const, source: vs.canvasId, selector: fragmentSelector(value) });
   let canvas = $state<{ zoomIn: () => void; zoomOut: () => void; fitAll: () => void; placeInMiddle: (tool: DrawTool) => boolean } | null>(null);
-  let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number } | null>(null);
+  let avEditor = $state<{ moment: (at?: number) => { start: number; end: number }; length: () => number; toBox: (focus?: boolean) => Promise<void> } | null>(null);
   // Hand-annotate AV: AvEditor marked a [start,end] region → create a supplementing time note, then
   // select it so the WADM form opens to type the note (the temporal analogue of onCreate for OSD draws).
   // Without an `end` the author marked no range: the note is about this moment.
@@ -2152,6 +2156,12 @@
     if (!mayWrite()) return;
     const time = end === undefined ? avEditor!.moment(start) : { start, end };
     // A video region note is SPATIOTEMPORAL — `t=…&xywh=percent:…` (ADR-0006); audio/whole-frame stay `t=`.
+    if (redrawn && box) {
+      const { logicalId } = redrawn;
+      setBox(logicalId, box);
+      void writeNote(logicalId, true).then(() => avEditor?.toBox(false));
+      return;
+    }
     const value = box ? mediaFragmentValue({ time, box, unit: "percent" }) : timeFragmentValue(time.start, time.end);
     closeNote();
     const reading = rdg.newNoteReading();
@@ -2219,6 +2229,12 @@
   // AV note time range (for the WADM form's conditional time fieldset). Null for image (xywh) notes.
   const timeOf = (r: AnnotationRecord) => mediaFragmentOfAnnotation(r).time ?? null;
   // A note on a video can also have a box, which stays.
+  /** The open note has a box on a film. */
+  const onFilm = $derived(isAvCurrent && !!model.sel && !!mediaFragmentOfAnnotation(model.sel).box);
+  function setBox(id: string, box: Box) {
+    const note = undoWire.notes().find((r) => r.logicalId === id);
+    if (note) undoWire.editNote(id as LogicalId, { target: recordingTarget(mediaFragmentValue({ ...mediaFragmentOfAnnotation(note), box, unit: "percent" })) });
+  }
   function applyTime(time: TimeRange) {
     if (!vs.editing || !model.sel) return;
     undoWire.editNote(vs.editing as LogicalId, { target: recordingTarget(mediaFragmentValue({ ...mediaFragmentOfAnnotation(model.sel), time })) });
@@ -3033,7 +3049,7 @@
       {#if EditorParts.current}
       <EditorParts.current.NoteEditor readonly={!canWriteNow} onrefused={() => void mayWrite(true)} sel={model.sel!} editing={vs.editing!} {medium} place={placeLabelOf(model.sel!)} {currentReadings} bind:commentEl
         {commentOf} {tagsOf} {timeOf} recordingLength={() => avEditor?.length() ?? 0}
-        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} onreshape={inHand && !redrawn ? reshape : undefined} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} newReading={() => newReadingFor(vs.editing!)} />
+        {applyForm} {applyTime} {setNoteReading} {setNoteEmphasis} {setNoteScope} onreshape={onFilm ? () => void avEditor?.toBox() : inHand && !redrawn ? reshape : undefined} {onFilm} openSlug={vs.currentSlug} {linkTargets} {requestCite} {citeIntoComment} closeNote={leaveNote} {ondelete} newReading={() => newReadingFor(vs.editing!)} />
       {:else}
         {@render loading(EditorParts)}
       {/if}
@@ -3129,6 +3145,7 @@
                 annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} onopen={(id) => void writeNote(id)} history={undoControls} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 destination={currentReadings.length ? filingInto : undefined}
                 onimporterror={(msg) => refuse(msg)} ontime={canWriteNow && vs.editing && model.sel && timeOf(model.sel) ? applyTime : undefined}
+                onbox={canWriteNow && vs.editing && onFilm ? (box) => setBox(vs.editing!, box) : undefined} redrawing={redrawn ? redrawnName : null} onredrawend={() => (vs.creating = null)}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
               {@render loading(AvEditorLazy)}

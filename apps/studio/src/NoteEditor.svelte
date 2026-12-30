@@ -61,6 +61,8 @@
   setNoteScope: (scope: "whole" | "region", byKey?: boolean) => void;
   /** Put the drawing tool away, so that the outline can be moved. Only while one is in the hand. */
   onreshape: (() => void) | undefined;
+  /** It has a box on a film. */
+  onFilm: boolean;
   /** Make a reading, and put this note in it. */
   newReading: () => void;
   /** The open exhibit, and what the links in the text can go to (NoteLinks). */
@@ -90,6 +92,7 @@
   setNoteEmphasis,
   setNoteScope,
   onreshape,
+  onFilm,
   openSlug,
   linkTargets,
   requestCite,
@@ -177,13 +180,13 @@
     >{isRegion ? (place ?? (recording ? "A part of the recording" : "A part of the " + medium)) : "The whole " + medium}</span
    >
    {#if isRegion && !readonly && onreshape}
-    <button type="button" class="text-link" onclick={onreshape} title="Puts the tool away, and shows the corners">Move or resize it</button>
+    <button type="button" class="text-link" onclick={onreshape} title={onFilm ? "Goes to the time of the box, and to its corners" : "Puts the tool away, and shows the corners"}>Move or resize it</button>
    {/if}
    {#if readonly}<!-- nothing to change -->
    {:else if recording && !isRegion}
     <button type="button" class="text-link" onclick={giveTime} title="It starts where the recording is now">Give it a time</button>
-   {:else if !recording}
-    <button type="button" class="text-link" onclick={(e) => setNoteScope("region", e.detail === 0)} title="Draw it with Box or Outline. With the keyboard, a box comes in the middle">{isRegion ? "Draw it again" : "Draw a place"}</button>
+   {:else if onFilm || !recording}
+    <button type="button" class="text-link" onclick={(e) => setNoteScope("region", e.detail === 0)} title={onFilm ? "Drag another box on the picture" : "Draw it with Box or Outline. With the keyboard, a box comes in the middle"}>{isRegion ? "Draw it again" : "Draw a place"}</button>
    {/if}
    {#if isRegion && !readonly}
     <button type="button" class="text-link" onclick={() => setNoteScope("whole")}>Use the whole {medium}</button>
