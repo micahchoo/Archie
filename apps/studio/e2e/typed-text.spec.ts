@@ -114,6 +114,15 @@ test("text is kept when Escape closes its note, and in the last event of a closi
   await expect.poll(kept).toEqual(["Escaped", "Closed"]);
 });
 
+test("a note is kept by a page that goes without asking first", async ({ page }) => {
+  // Safari on a phone has no `beforeunload`, and a program that drives Firefox skips it.
+  await page.addInitScript(() => window.addEventListener("beforeunload", (e) => e.stopImmediatePropagation(), true));
+  await openLocalArticle(page);
+  await typeInto(await openNote(page), "Half a sentence");
+  await page.reload();
+  await expect(notes(page)).toContainText("Half a sentence");
+});
+
 test("the Viewer of the desktop app, and Preview, have the words that are still being typed", async ({ page }) => {
   await openLocalArticle(page);
   await toNarrative(page);
