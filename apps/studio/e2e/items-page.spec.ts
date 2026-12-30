@@ -151,6 +151,46 @@ test("a folder of scans gets its names one after another", async ({ page }) => {
   await expect.poll(async () => (await storedExhibits(page)).find((e) => e.title === "Scans")!.objects.slice(0, 3)).toEqual(["Harbour", "Market", "Church"]);
 });
 
+test("a folder of scans gets its dates one after another, and the window stays on Metadata", async ({ page }) => {
+  await exhibitOf(page, 4);
+  await page.getByRole("button", { name: "Details — scan_01" }).click();
+  const drawer = page.getByRole("dialog", { name: "Item details" }), tab = drawer.getByRole("tab", { name: /^Metadata/ }), date = drawer.getByRole("textbox", { name: "Date", exact: true });
+  await tab.click();
+  await date.click();
+  for (const day of ["1923", "May 1924", "c. 1925"]) {
+    await expect(date).toBeFocused();
+    await page.keyboard.type(day);
+    await page.keyboard.press("Enter");
+    await expect(date).not.toHaveValue(day);
+  }
+  await expect(drawer.getByText("4 of 4")).toBeVisible();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Shift+Enter");
+  await expect(date).toHaveValue("c. 1925");
+  await drawer.getByRole("button", { name: "Previous item" }).click();
+  await expect(date).toHaveValue("May 1924");
+  await expect(date).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => {
+    const meta = await (await import("/studio/src/store.ts" as string)).loadLibraryMeta().catch(() => null);
+    return meta?.exhibits.find((e: any) => e.title === "Scans").objects.map((o: any) => o.metadata?.[0]?.value ?? "");
+  })).toEqual(["1923", "May 1924", "c. 1925", ""]);
+});
+
+test("Enter in a field that the next item does not have still leads to that item", async ({ page }) => {
+  await exhibitOf(page, 2);
+  await page.getByRole("button", { name: "Details — scan_01" }).click();
+  const drawer = page.getByRole("dialog", { name: "Item details" }), tab = drawer.getByRole("tab", { name: /^Metadata/ });
+  await tab.click();
+  await drawer.getByRole("button", { name: "Add a field" }).click();
+  await page.keyboard.type("Shelf");
+  await drawer.getByRole("option", { name: /Custom label/ }).click();
+  await expect(drawer.getByRole("textbox", { name: "Shelf" })).toBeFocused();
+  await page.keyboard.type("B 12");
+  await page.keyboard.press("Enter");
+  await expect(drawer.getByText("2 of 2")).toBeVisible();
+  await expect(tab).toBeFocused();
+});
+
 test("what an item lacks is on the item, and the page can show only those", async ({ page }) => {
   let there = true; // a link to nothing is not added, so this picture goes away later
   await page.route("https://example.test/**", (route) => there

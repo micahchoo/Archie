@@ -10,7 +10,8 @@ The title, the description and the address of the exhibit are on **About**.
 ## Name an item
 
 Select the pencil on the item. Type the name in **Title**, and press Enter. The next item opens, so you can name all of
-them one after the other.
+them one after the other. **Metadata** beside **Details** has the date and more. That tab stays open at the next item, and Enter
+works in its fields too.
 
 When the item is open, you can also type over its name at the top right.
 
