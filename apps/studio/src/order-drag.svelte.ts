@@ -102,7 +102,7 @@ export function createOrderDrag(o: {
     if (drag) {
       addEventListener("click", noClick, { capture: true, once: true });
       const clicks = () => setTimeout(() => removeEventListener("click", noClick, { capture: true }));
-      if (pressed) addEventListener("pointerup", clicks, { once: true }); // after Escape the button is still down
+      if (pressed) addEventListener("pointerup", clicks, { once: true }); // the button is still down
       else clicks();
     }
     cancelAnimationFrame(frame);
@@ -124,6 +124,7 @@ export function createOrderDrag(o: {
       addEventListener("pointercancel", end);
       addEventListener("keydown", key, true);
     },
-    stop: () => stop(),
+    /** For the page, when its items change under the drag. The button is still down then too. */
+    stop: () => stop(true),
   };
 }

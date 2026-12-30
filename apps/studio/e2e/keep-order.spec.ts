@@ -126,6 +126,39 @@ test("the exhibits: a position, a drag and a sort each set the order that visito
   await expect(keep(page)).toBeDisabled();
 });
 
+test("what was selected in a search moves when the search is gone, and a search during a drag moves nothing", async ({ page }) => {
+  await archive(page, 12);
+  await sortExhibits(page).selectOption({ label: "Library order" });
+  const start = await stored(page), search = page.getByRole("searchbox");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await search.fill("Exhibit 3");
+  await expect(cards(page).first()).toHaveText("Exhibit 3"); // the best result is first, and visitors get it as the tenth
+  await card(page, "Exhibit 3").click();
+  const field = page.getByRole("spinbutton", { name: /^Move to position/ });
+  await expect(field).toBeDisabled();
+  await search.fill("");
+  await expect(cards(page)).toHaveCount(12);
+  await field.fill("2");
+  await field.press("Enter");
+  const moved = ["Exhibit 12", "Exhibit 3", ...start.filter((t: string) => t !== "Exhibit 12" && t !== "Exhibit 3")];
+  await expect.poll(() => stored(page)).toEqual(moved);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await search.focus();
+  const from = (await card(page, "Exhibit 11").boundingBox())!, to = (await card(page, "Exhibit 12").boundingBox())!;
+  await page.mouse.move(from.x + 40, from.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 20, to.y + 40, { steps: 6 });
+  await expect(page.getByText("Position 1", { exact: true })).toBeVisible();
+  await search.fill("Exhibit 9");
+  await expect(cards(page).first()).toHaveText("Exhibit 9");
+  await page.mouse.up();
+  await search.fill("");
+  await expect(cards(page)).toHaveText(moved);
+  expect(await stored(page)).toEqual(moved);
+});
+
 test("Keep this order takes room in the bar, and New exhibit does not fall to a row of its own", async ({ page }) => {
   await archive(page, 3);
   await sortExhibits(page).selectOption({ label: "Name" });
