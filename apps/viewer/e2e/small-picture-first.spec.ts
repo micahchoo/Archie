@@ -213,7 +213,7 @@ for (const [what, which] of [["description", /info\.json|own\.svg/], ["parts", /
 
 test("offline asks the server for nothing", async ({ page }) => {
   await openPictures(page, "#/pictures/o/wide", { offline: true });
-  await expect(page.locator("main")).toContainText("offline");
+  await expect(page.locator("main")).toContainText("This image is not in this file.");
   expect(asked).toEqual([]);
 });
 

@@ -6,7 +6,7 @@
   import { useReader } from "../reader.svelte.js";
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { recordingFailed } from "../product-copy.js";
-  import { OFFLINE_ITEM } from "../status-copy.js";
+  import { notInFile } from "../status-copy.js";
   import type { NoteMarks } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import BoxNumber from "@render/svelte/BoxNumber.svelte";
@@ -230,7 +230,7 @@
       <!-- The media on --surface-canvas, the same surface as the image canvas, so sound/image read
            as one kind of object. Controls are the native scrubber (read-only consumer). -->
       {#if blocked}
-        <Status text={OFFLINE_ITEM} />
+        <Status text={notInFile("recording")} />
       {:else if mediaError}
         <Status error text={whyNotLoaded("recording", object.source, "media-src") ?? recordingFailed(object.source)} action={{ label: "Try again", run: () => { mediaReady = mediaError = false; } }} />
       {:else if isVideo}

@@ -21,7 +21,7 @@
   import { isRemoteSource } from "../resource-policy.js";
   import { createScrollIntent } from "../scroll-intent.js";
   import { onResized, type Resized } from "../lib/resized.js";
-  import { OFFLINE_ITEM } from "../status-copy.js";
+  import { notInFile } from "../status-copy.js";
   import { navTold } from "../product-copy.js";
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
   import Credit from "./Credit.svelte";
@@ -586,7 +586,7 @@
         {#if isAV}
           <MediaStage bind:this={stage} bind:now object={activeObject} annotations={activeNotes} marks={noteMarks(groups, readings)} {surface} {initialSelected} initialSeek={arrivedAtNote ? undefined : activeSeek} />
         {:else if reader.resources.offline && isRemoteSource(activeObject)}
-          <Status text={OFFLINE_ITEM} />
+          <Status text={notInFile(activeObject.tileSource ? "map" : "image")} />
         {:else}
           <Canvas
             bind:this={canvas}

@@ -112,7 +112,7 @@ test("a map is named before the one file is made and after it, because the file 
   visitor.on("request", (r) => { if (/^https?:/.test(r.url())) asked.push(r.url()); });
   await visitor.goto(`file://${info.outputPath("map.html")}`);
   await visitor.getByText("Map note probe").first().click();
-  await expect(visitor.getByText(/can't be shown while the viewer is offline/).first()).toBeVisible();
+  await expect(visitor.getByText(/^This map is not in this file\. It is on the internet, and this page loads nothing from there\./).first()).toBeVisible();
   expect(asked).toEqual([]);
 });
 

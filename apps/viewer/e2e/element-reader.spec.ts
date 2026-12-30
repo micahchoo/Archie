@@ -18,9 +18,9 @@ test.describe("offline", () => {
     await goToNote(page, "mediaId");
     await expect(card(page, "Remote media")).toBeVisible();
     await go(page, "#/contracts/o/image");
-    await expect(page.getByText("can't be shown while the viewer is offline")).toBeVisible();
+    await expect(page.getByText("This image is not in this file.")).toBeVisible();
     await go(page, "#/slow/o/tape");
-    await expect(page.getByText("can't be shown while the viewer is offline")).toBeVisible();
+    await expect(page.getByText("This recording is not in this file.")).toBeVisible();
     expect(await page.locator('archie-viewer :is([src], [poster], [srcset], [style])').evaluateAll((all) => all.filter((n) => n.outerHTML.split(">")[0]!.includes("tracker.test")).length)).toBe(0);
     expect(log.remote).toEqual([]);
   });
@@ -48,7 +48,7 @@ test.describe("offline", () => {
       Object.assign(window, { shown });
       window.el.offline = true;
     });
-    await expect(page.getByText("can't be shown while the viewer is offline")).toBeVisible();
+    await expect(page.getByText("This recording is not in this file.")).toBeVisible();
     expect(await page.evaluate(() => { const { shown } = window as unknown as { shown: HTMLAudioElement }; return [shown.getAttribute("src"), shown.paused]; })).toEqual([null, true]);
     await page.waitForTimeout(200);
     const before = log.remote.length;
@@ -65,7 +65,7 @@ test.describe("offline", () => {
     await go(page, "#/contracts/o/image");
     await image.asked;
     await page.evaluate(() => { window.el.offline = true; });
-    await expect(page.getByText("can't be shown while the viewer is offline")).toBeVisible();
+    await expect(page.getByText("This image is not in this file.")).toBeVisible();
     image.answer();
     await go(page, "#/contracts/o/audio");
     await expect(page.locator(".player audio")).toBeAttached();
