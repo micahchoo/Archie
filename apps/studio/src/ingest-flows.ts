@@ -272,6 +272,10 @@ const isTakenOver = (): boolean => !mayPersist();
 export interface IngestContext {
   baseUrl: string;
   lib: LibraryStore;
+  /** These items are in the exhibit now, also when they are not stored yet. */
+  onAdded?: (ids: readonly string[]) => void;
+  /** The author took back what came so far, so the import ends, as when its exhibit is deleted. */
+  isStopped?: () => boolean;
   /** The live editor identity (reactive — read per call). */
   author: () => ClientId;
   // Live reads of the current-exhibit context.
@@ -422,7 +426,7 @@ export function createIngestFlows(ctx: IngestContext) {
   /** The same for one exhibit, which can also be deleted. */
   const pinExhibit = (slug: string): (() => boolean) => {
     const sameLibrary = pinLibrary();
-    return () => sameLibrary() && exhibitBySlug(slug) !== undefined;
+    return () => sameLibrary() && !ctx.isStopped?.() && exhibitBySlug(slug) !== undefined;
   };
   const exhibitBySlug = (slug: string): ExhibitMeta | undefined => ctx.lib.meta.exhibits.find((e) => e.slug === slug);
 
@@ -448,7 +452,14 @@ export function createIngestFlows(ctx: IngestContext) {
 
   /** Whether an import may make its newest object the current one: not in another exhibit, and not over an item
    *  that the author has open. Ask when it is about to happen, because an author acts while an import runs. */
-  const maySteer = (slug: string): boolean => slug === ctx.currentSlug() && !ctx.itemOpen();
+  const maySteer = (slug: string): boolean => slug === ctx.currentSlug() && !ctx.itemOpen() && !ctx.isStopped?.();
+
+  /** Put items in the exhibit, and store them. They are there before this waits, so an Undo can come before the end. */
+  function append(slug: string, objects: ObjectMeta[]): Promise<void> {
+    const stored = ctx.lib.appendObjects(slug, objects);
+    ctx.onAdded?.(objects.map((o) => o.id));
+    return stored;
+  }
 
   /** A durable-append batch for ONE pinned exhibit: collect built objects and commit them to library.json in
    *  ONE persist per chunk instead of one-per-object. Media byte-writes (per file, separate save-queue keys)
@@ -483,7 +494,7 @@ export function createIngestFlows(ctx: IngestContext) {
       pending = []; listed = [];
       if (!stays()) return;
       if (isTakenOver()) throw new ReadOnlyTabError(TAKEN_OVER); // or items come on the screen that nobody stores
-      try { await ctx.lib.appendObjects(slug, chunk); }
+      try { await append(slug, chunk); }
       catch (e) { throw isTakenOver() ? new ReadOnlyTabError(TAKEN_OVER) : e; }
       for (const isListed of named) isListed();
     };
@@ -543,7 +554,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // closing the first-import OSD open-failed race.
     if (blobUrl && maySteer(targetSlug)) ctx.seedMaster(targetSlug, obj.id, blobUrl);
     else if (blobUrl) URL.revokeObjectURL(blobUrl); // the slot holds the picture that the author has open
-    await ctx.lib.appendObject(targetSlug, obj);
+    await append(targetSlug, [obj]);
     if (maySteer(targetSlug)) ctx.setCurrentObjectId(obj.id);
   }
   // Add by URL / public path (e.g. /voynich/herbal.jpg, or an audio/video URL → the AV editor).
@@ -638,6 +649,8 @@ export function createIngestFlows(ctx: IngestContext) {
     if (!ex) return;
     const id = mintObjectId();
     await appendObject({ id, source: m.tileSource.template, label: m.label, tileSource: m.tileSource });
+    if (ctx.isStopped?.()) return;
+    ctx.setImportNote(`Added “${m.label}” to “${ex.title}”.`);
     ctx.switchObject(id);
     ctx.toEditor();
   }
@@ -1157,6 +1170,8 @@ export function createIngestFlows(ctx: IngestContext) {
     const plan = previewed ?? await fetchManifestPlan(url);
     if (!plan) return;
     await importManifestObjects(plan, targetSlug);
+    const n = plan.objects.length, where = exhibitBySlug(targetSlug)?.title;
+    if (n > 0 && where !== undefined) ctx.setImportNote(`Added ${n} item${n === 1 ? "" : "s"} to “${where}”.`);
     reportLeftOut(plan);
   }
   // Paste-time collection preview (PLAN §5, Archie-656a). Fetch + double-cap + parse the ROOT document

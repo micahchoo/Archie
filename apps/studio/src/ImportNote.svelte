@@ -5,7 +5,7 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 
-  let { message, ok, freeSpace, opens, act, onopen, ondismiss }: {
+  let { message, ok, freeSpace, opens, act, onopen, onundo, ondismiss }: {
     message: string;
     ok: boolean;
     /** For a message that asks for space: how the author can make some. */
@@ -15,8 +15,15 @@
     /** What the button says when it does not open an exhibit. */
     act?: string;
     onopen?: () => void;
+    /** Take back what the message tells. */
+    onundo?: (() => void) | undefined;
     ondismiss?: (() => void) | undefined;
   } = $props();
+
+  /** The message that had an Undo. Its button keeps its room when a newer act takes the Undo away: a line that
+   *  wraps in another way has another height, and the picture below it would move under the hand that draws. */
+  let roomFor = $state<string>();
+  $effect(() => { if (onundo) roomFor = message; });
 </script>
 
 <p class="import-note" class:problem={!ok}>
@@ -24,6 +31,7 @@
   <span class="body">
     <span class="message">{message}</span>
     {#if onopen}<button type="button" class="open" onclick={onopen}>{act ?? `Open “${opens}”`}</button>{/if}
+    {#if onundo || roomFor === message}<button type="button" class="open" data-undo={onundo ? "" : undefined} style:visibility={onundo ? undefined : "hidden"} onclick={onundo}>Undo</button>{/if}
     {#if freeSpace}{@render freeSpace()}{/if}
   </span>
   {#if ondismiss}<button type="button" class="dismiss" data-one-press onclick={ondismiss} aria-label="Dismiss"><Icon of={icon.close} /></button>{/if}

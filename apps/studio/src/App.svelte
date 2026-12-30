@@ -100,6 +100,7 @@
   import { viewPrefs } from "./view-prefs.svelte.js";
   import { deletedExhibitsMessage, putBack, quoted, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
+  import { addedItems } from "./added-items.js";
   import { readingAct } from "./reading-act.js";
   import { createExhibitLine, createUndoLine, undone, type Act, type More } from "./undo-line.svelte.js";
   import { HIDE_TOO, hiddenAct, hiddenFileNames, hidePatches, namedAfterHidden } from "./hidden-items.js";
@@ -896,14 +897,9 @@
   /** The page that is here now starts again, as after a way to another page (page-heading.ts). */
   const focusHeading = () => focusOn("h1[tabindex]");
 
-  /** Remove items with their notes: one stored change, and one Undo for all of it. False = refused. */
-  async function removeItems(ids: ReadonlySet<string>, refusalSubject: string): Promise<boolean> {
-    const slug = vs.currentSlug, before = vs.OBJECTS;
-    const gone = before.filter((o) => ids.has(o.id));
-    if (gone.length === 0) return true;
-    const blocking = conflictsBlockingRemoval(gone.map((o) => o.id));
-    if (blocking.length > 0) { refuseForConflicts(blocking, refusalSubject); return false; }
-    const notes = gone.flatMap((o) => liveNoteIdsOn(o.id));
+  /** Take items out with their notes, as one stored change. `back` puts all of it back. */
+  function takeOut(ids: ReadonlySet<string>) {
+    const slug = vs.currentSlug, before = vs.OBJECTS, gone = before.filter((o) => ids.has(o.id)), notes = gone.flatMap((o) => liveNoteIdsOn(o.id));
     const restoreNotes = undoWire.removeNotes(notes);
     // The bound folder deletes the files that no item uses (spike-0002). The browser's store keeps them, so
     // after an Undo the next write puts them in the folder again.
@@ -917,11 +913,22 @@
       const next = before.slice(at).find((o) => !ids.has(o.id)) ?? vs.OBJECTS.at(-1);
       if (next) vs.switchObject(next.id);
     }
+    const back = () => {
+      void lib.setObjects(slug, putBack(vs.OBJECTS, before, ids));
+      restoreNotes();
+    };
+    return { gone, notes: notes.length, stored, back };
+  }
+  /** Remove items with their notes: one stored change, and one Undo for all of it. False = refused. */
+  async function removeItems(ids: ReadonlySet<string>, refusalSubject: string): Promise<boolean> {
+    if (!vs.OBJECTS.some((o) => ids.has(o.id))) return true;
+    const blocking = conflictsBlockingRemoval([...ids]);
+    if (blocking.length > 0) { refuseForConflicts(blocking, refusalSubject); return false; }
+    const { gone, notes, stored, back } = takeOut(ids);
     offerUndo({
-      message: () => removedItemsMessage(gone.map((o) => o.label), notes.length),
+      message: () => removedItemsMessage(gone.map((o) => o.label), notes),
       undo: () => {
-        void lib.setObjects(slug, putBack(vs.OBJECTS, before, ids));
-        restoreNotes();
+        back();
         const first = gone[0]!.id;
         if (vs.view === "editor") vs.switchObject(first);
         focusOn(`[data-plate-id="${CSS.escape(first)}"], [data-obj-id="${CSS.escape(first)}"]`);
@@ -1475,13 +1482,14 @@
    *  `failMessage` is only for a throw that no flow could classify, so it does NOT name a cause it cannot know.
    *  It states the one thing that IS certain — whether anything landed and what to do next. Do not add a
    *  window.alert, which would report the same failure twice. */
-  async function ingest<T>(slug: string | null, start: (flows: typeof libraryFlows) => Promise<T>, failMessage: string): Promise<T | undefined> {
+  async function ingest<T>(slug: string | null, start: (flows: typeof libraryFlows) => Promise<T>, failMessage: string, step?: ReturnType<typeof addedItems>): Promise<T | undefined> {
     acted();
     let run: ExhibitRun | null = slug === null ? null : messages.begin(slug);
     const { calls: flows } = ingestFlows({
       ...ingestContext,
+      ...(step ? { onAdded: step.add, isStopped: () => step.isStopped } : {}),
       setImportStatus: (s) => { if (s) run?.tick(s); }, // its end is the end of the run, below
-      setImportNote: (message, tone, item) => { if (message) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full", ...(item ? { item } : {}) }); },
+      setImportNote: (message, tone, item) => { if (message && !step?.isStopped) run?.say({ message, ok: tone === undefined || tone === "ok", full: tone === "full", ...(item ? { item } : {}) }); },
       newExhibit: async (title) => {
         const made = await createExhibitInLibrary(title);
         run?.end();
@@ -1500,7 +1508,7 @@
       if (!started && e instanceof ReadOnlyTabError) failMessage = `Nothing was added. ${e.message}`;
       else console.error("Import failed", e);
       const message = e instanceof NotStoredError || (started && e instanceof ReadOnlyTabError) ? e.message : failMessage;
-      if (run) run.say({ message, ok: false }); else window.alert(message);
+      if (run) { if (!step?.isStopped) run.say({ message, ok: false }); } else window.alert(message);
       return undefined;
     } finally {
       run?.end();
@@ -1509,7 +1517,29 @@
   /** Add media to the exhibit that is open. */
   function addMedia(start: (flows: typeof libraryFlows) => Promise<unknown>, failMessage: string): void {
     showAllMedia(); // once, at the start: a search typed while a long import runs is the author's own
-    void ingest(vs.currentSlug, start, failMessage);
+    const slug = vs.currentSlug, turn = libraryTurn, isOpen = () => vs.currentSlug === slug && libraryTurn === turn;
+    const step = addedItems({
+      names: (ids) => (isOpen() ? vs.OBJECTS.flatMap((o) => (ids.has(o.id) ? [o.label] : [])) : []),
+      takeOut: (ids) => {
+        const blocking = conflictsBlockingRemoval([...ids]);
+        if (blocking.length > 0) { refuseForConflicts(blocking, "What you added"); return null; }
+        messages.dismiss(slug); // "Added 12 files" is not true any more
+        const { back } = takeOut(ids);
+        if (vs.OBJECTS.length === 0 && vs.view === "editor") void backToOverview();
+        void tick().then(() => { if (document.activeElement === document.body) focusHeading(); }); // the button that was pressed is gone
+        return back;
+      },
+    });
+    const isAdding = ingest(slug, start, failMessage, step); // it ends the older line
+    // The step has its place from now on: what the author does while the files come in is newer.
+    exhibitActs.offerSilently(step.act);
+    void isAdding.then(() => {
+      step.end();
+      if (step.isStopped || !isOpen()) return;
+      if (!undoWire.others().includes(step.act)) undoWire.offer(step.act); // the author left the exhibit meanwhile, and came back
+      lastAdded = step.act;
+      exhibitActs.ended(step.act);
+    });
   }
   const addFiles = (files: FileList | File[] | null) => addMedia((flows) => flows.addFiles(files),
     "Couldn't finish adding those files — the import stopped part-way. Anything already added is in the grid; try the rest again.");
@@ -1559,6 +1589,9 @@
     return note ? (part === "tags" ? tagsOf(note).join(", ") : commentOf(note)) : null;
   });
   const exhibitActs = createExhibitLine(undoWire, () => canWriteNow, () => void epochTick);
+  let lastAdded = $state.raw<Act | null>(null);
+  /** The message of the import has the Undo, as long as it is there. Then the line has it: one place at a time. */
+  const undoAdded = $derived(ingestActivity?.kind === "done" && lastAdded && exhibitActs.names(lastAdded) ? undoAct : undefined);
   /** The item that these notes are on, when the author does not see it now. */
   const awayItemOf = (ids: readonly string[]) => {
     const at = new Set(ids.map((id) => srcOf(undoWire.conflictHeads(id as LogicalId)[0]?.target)));
@@ -2750,7 +2783,7 @@
 <div class="sr-only" role="status">{#key undone.turn}<span>{undone.said}</span>{/key}</div>
 <!-- What was just done, and its Undo: in the band of the overview and the narrative, and in the editor's status strip. -->
 {#snippet exhibitUndo()}
-  {#if exhibitActs.message}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={moreOfHide(exhibitActs.message)} />{/if}
+  {#if exhibitActs.message && !undoAdded}<UndoNote message={exhibitActs.message} onundo={exhibitActs.tells ? undefined : undoAct} ondismiss={exhibitActs.dismiss} more={moreOfHide(exhibitActs.message)} />{/if}
 {/snippet}
 {#snippet libraryUndo()}
   <!-- Made again at each Undo: two acts can have the same words, and a screen reader reads only what changes. -->
@@ -2911,7 +2944,7 @@
       onclear={clearSel}
       onbulkdelete={requestBulkDelete}
       bulkWarning={bulkConfirming ? sectionsLosingItems(selection) : null}
-      undoNote={exhibitActs.message ? exhibitUndo : undefined}
+      undoNote={exhibitActs.message && !undoAdded ? exhibitUndo : undefined}
       review={needsLook ? { line: needsLook, onopen: () => { if (mayWrite()) reviewing = ""; } } : undefined}
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
@@ -2929,7 +2962,7 @@
       onscrolled={rememberOverviewScroll}
       onscrollflush={flushOverviewScroll}
       canWrite={canWriteNow}
-      ingest={ingestActivity} {freeSpace}
+      ingest={ingestActivity} onimportundo={undoAdded} {freeSpace}
       onimportdismiss={() => messages.dismiss(vs.currentSlug)}
       onstartnarrative={() => { goOn(); openNarrative(); }}
     />
@@ -2971,7 +3004,7 @@
 {:else if vs.view === "narrative" && vs.currentExhibit}
   {#snippet narrativeStatus()}
     {@render exhibitUndo()}
-    {#if ingestActivity?.kind === "done"}<ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />{/if}
+    {#if ingestActivity?.kind === "done"}<ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} onundo={undoAdded} ondismiss={() => messages.dismiss(vs.currentSlug)} />{/if}
   {/snippet}
   {#if NarrativePageLazy.current}
     {#key `${libraryTurn} ${vs.currentSlug}`}
@@ -3111,7 +3144,7 @@
           {#if ingestActivity?.kind === "running"}
             <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
           {:else if ingestActivity?.kind === "done"}
-            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} ondismiss={() => messages.dismiss(vs.currentSlug)} />
+            <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} onundo={undoAdded} ondismiss={() => messages.dismiss(vs.currentSlug)} />
           {/if}
           {#if needsLook}
             <!-- Non-blocking merge summary (Archie-90f1, decision Archie-d71c); Review opens the card-by-card surface. -->
