@@ -125,3 +125,11 @@ test("while Studio has a move to finish, the page says where the author's own ex
   await expect(said).toHaveCount(0);
   await expect(page.getByText("Old exhibit").first()).toBeVisible();
 });
+
+test("Share offers no IIIF manifest for a library in this browser: no other viewer can fetch it", async ({ page }) => {
+  await page.getByRole("button", { name: /^Share/ }).click();
+  const share = page.getByRole("dialog", { name: /^Share/ });
+  await expect(share.getByRole("textbox", { name: /^BibTeX/ })).toBeVisible();
+  await expect(share.getByRole("textbox", { name: /^IIIF/ })).toHaveCount(0);
+  await expect(share).not.toContainText("archie.demo");
+});
