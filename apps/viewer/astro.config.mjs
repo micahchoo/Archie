@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import svelte, { vitePreprocess } from "@astrojs/svelte";
+import { shortClasses } from "../../scripts/lib/short-class.mjs";
 import { UNUSED_BY_READER, smallerOpenSeadragon } from "./openseadragon-parts.mjs";
 
 // Viewer = Astro + Svelte islands (ADR-0002 / Q-2). Static output -> GitHub Pages.
@@ -55,6 +56,7 @@ export default defineConfig({
   output: "static",
   base,
   integrations: [svelte({
+    compilerOptions: { cssHash: shortClasses() },
     preprocess: [vitePreprocess(), styleWithoutComments],
     // Astro follows dynamic imports while collecting page CSS, which otherwise makes the gallery
     // fetch every reader/exhibit stylesheet up front. Lazy components inject their scoped styles
