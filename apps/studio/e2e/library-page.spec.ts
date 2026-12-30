@@ -117,6 +117,13 @@ test("a word of a note, or of an item's details, finds the item; a press on the 
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("Harbour 1, 7");
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("The **lighthouse** keeper signed here"); // open, not only in the list
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toBeFocused();
+  await page.keyboard.press("Control+z"); // nothing was done here, so nothing is taken back
+  await page.waitForTimeout(600);
+  await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("The **lighthouse** keeper signed here");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" twice");
+  await page.keyboard.press("Control+z"); // the browser, for what was typed
+  await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("The **lighthouse** keeper signed here");
 });
 
 test("a sentence of a narrative is found in the library, and a press opens its section", async ({ page }) => {
@@ -136,6 +143,19 @@ test("a sentence of a narrative is found in the library, and a press opens its s
   await expect(page).toHaveURL(/#\/big-1\/s\/s7$/);
   await expect(page.locator('[data-section-id="s7"]').first()).toBeInViewport();
   await expect(page.locator('article[data-section-id="s7"]')).toBeFocused(); // the keyboard goes on there
+
+  // Nothing was done here yet, so Ctrl+Z takes nothing back. After a move it takes back the move.
+  const order = () => page.evaluate(async () => (await (await import("/studio/src/store.ts" as string)).loadLibraryMeta().catch(() => null))?.exhibits.find((e: { slug: string }) => e.slug === "big-1").sections.map((s: { id: string }) => s.id).join(" "));
+  const start = await order();
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(600);
+  expect(await order()).toBe(start);
+  await page.locator('article[data-section-id="s7"]').locator("[aria-haspopup]").first().click();
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect.poll(order).toBe("s0 s1 s2 s3 s4 s5 s7 s6 s8");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect.poll(order).toBe(start);
 });
 
 test("a note far down in a recording opens from the library's search at its time, and its row is in view", async ({ page }) => {

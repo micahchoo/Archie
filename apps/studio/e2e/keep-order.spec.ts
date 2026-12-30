@@ -178,6 +178,32 @@ test("a double click on what changes the order does not reach what lies there th
   await expect(sortExhibits(page)).toBeFocused();
 });
 
+test("Ctrl+Z takes back a kept order, of the exhibits and of the items, and says it once", async ({ page }) => {
+  await archive(page, 6);
+  const said = (words: string) => page.locator('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])').filter({ hasText: words }).filter({ hasNot: page.getByRole("status") });
+  const exhibits = await stored(page);
+  await sortExhibits(page).selectOption({ label: "Name" });
+  await keep(page).click();
+  await expect.poll(() => stored(page)).toEqual([...exhibits].reverse());
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => stored(page)).toEqual(exhibits);
+  await expect(said("Visitors now get the exhibits in the order of their names.")).toHaveCount(1);
+  await expect(undo(page)).toHaveCount(0);
+
+  await card(page, "Exhibit 2").click();
+  const items = await stored(page, "exhibit-2");
+  await sortItems(page).selectOption({ label: "Date" });
+  await keep(page).click();
+  await expect.poll(() => stored(page, "exhibit-2")).not.toEqual(items);
+  await expect(undo(page)).toHaveCount(1); // one line, about the last act
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => stored(page, "exhibit-2")).toEqual(items);
+  await expect(said("Visitors now get the items in the order of their dates.")).toHaveCount(1);
+  await page.keyboard.press("Control+z"); // no act of this exhibit is left, and that of the library is not here
+  await page.waitForTimeout(600);
+  expect(await stored(page)).toEqual(exhibits);
+});
+
 test("Keep this order takes room in the bar, and New exhibit does not fall to a row of its own", async ({ page }) => {
   await archive(page, 3);
   await sortExhibits(page).selectOption({ label: "Name" });
