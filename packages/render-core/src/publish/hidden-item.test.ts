@@ -61,7 +61,7 @@ beforeEach(() => {
   const links = `Shown [linked item](archie:plates/#/o/SECRET-id) and [linked note](archie:plates/#/a/${note}) ![pictured](${BASE}plates/assets/SECRET-file.jpg) ${BASE}#/plates/o/SECRET-film`;
   add({ target: at("o1"), body: words(links), reading: "r" });
   const plates: Exhibit = {
-    id: asExhibitId("ex1"), slug: "plates", title: "Plates", summary: links, cover: "https://SECRET.example/iiif/full/480,/0/default.jpg",
+    id: asExhibitId("ex1"), slug: "plates", title: "Plates", summary: links, cover: "https://SECRET.example/iiif/full/480,/0/default.jpg", coverItem: "SECRET-id",
     objects: [secrets[0]!, plain("o1"), ...secrets.slice(1)],
     sections: [{ id: "s1", title: "Section one", objectId: "SECRET-id", start: "xywh=pixel:7919,6271,1,1", prose: `Words that stay. ${links}` }, { id: "s2", title: "Section two", objectId: "o1", prose: links }],
     readings: [{ id: "r", name: "A reading", prose: links, description: links }],
@@ -69,7 +69,7 @@ beforeEach(() => {
   library = { id: asLibraryId("lib"), title: "L", summary: links, metadata: [{ property: "dcterms:creator", value: "Riverside Group" }], exhibits: [
     plates,
     { id: asExhibitId("ex2"), slug: "other", title: "Other", summary: links, objects: [plain("o9", { summary: links })] },
-    { id: asExhibitId("ex3"), slug: "nothing-left", title: "Nothing left", objects: [{ ...picture, id: asObjectId("SECRET-only") }] },
+    { id: asExhibitId("ex3"), slug: "nothing-left", title: "Nothing left", coverItem: "SECRET-only", objects: [{ ...picture, id: asObjectId("SECRET-only") }] },
   ] };
   logs = { ex1: log, ex2: appendNew([], { target: "https://archie.demo/other/canvas/o9", body: words(links), lastEditor: ada, now: 99 }).log };
 });
@@ -122,6 +122,13 @@ describe("a hidden item", () => {
     ["with smaller pictures", { ...FULL, scaleSelectors: () => ({ sx: 0.5, sy: 0.5 }) }],
     ["without checksums and originals", without("fixity", "getOriginal")],
   ])("is in no file of a copy %s", async (_, opts) => expect(await withSecret(await forPublic(new MemoryFilesystem(), opts))).toEqual([]));
+
+  it.each(secrets.map((o) => o.id))("is in no file when it was the cover: %s", async (coverItem) => {
+    library = { ...library, exhibits: library.exhibits.map((e) => (e.slug === "plates" ? { ...e, coverItem } : e)) };
+    const fs = await forPublic(new MemoryFilesystem());
+    expect(await withSecret(fs)).toEqual([]);
+    expect(JSON.parse((await filesIn(fs)).get("exhibits.json")!).exhibits[0].cover).toContain("o1.jpg");
+  });
 
   it("is in no file of a zip that is opened again", async () => {
     const fs = ZipFilesystem.fromZip((await forPublic(new ZipFilesystem())).toZip());

@@ -3,7 +3,7 @@ import { extname } from "node:path";
 import type { Page } from "@playwright/test";
 import { MemoryFilesystem, publishLibrary, tryResolveFile, type AnnotationLog, type Library } from "@render/core";
 
-const TYPES: Record<string, string> = { ".json": "application/json", ".webm": "video/webm" };
+const TYPES: Record<string, string> = { ".json": "application/json", ".webm": "video/webm", ".svg": "image/svg+xml" };
 
 /** Its own address, which the files that belong to an item keep. */
 export const LIBRARY_AT = "https://library.test/";
