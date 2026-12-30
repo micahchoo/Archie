@@ -71,7 +71,7 @@ export interface JoinPlan {
   hidden: Thing[];
   /** Items whose picture is turned another way there. The one here stays as it is. Rule 11. */
   turned: Thing[];
-  /** Items that have another file there, because one side replaced it (ADR-0036). The one here stays. */
+  /** Items that have another file there, because one side replaced it (ADR-0037). The one here stays. */
   replaced: Thing[];
   /** Notes and sections whose place could not be turned. They stay in the file. */
   waits: (Thing & { text: string; why: string })[];

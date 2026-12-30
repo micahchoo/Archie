@@ -220,7 +220,7 @@ export interface AObject extends RightsFields {
   /** How many quarters to the right the author turned the picture (ADR-0033). For a join of two copies, so only in the
    *  author's own copies. Absent = 0. */
   turned?: 1 | 2 | 3;
-  /** Another file took the place of the one that the item came with (ADR-0036). A new value each time, that says nothing
+  /** Another file took the place of the one that the item came with (ADR-0037). A new value each time, that says nothing
    *  about either file. For a join of two copies, so only in the author's own copies. Absent = the file it came with. */
   replaced?: string;
 }

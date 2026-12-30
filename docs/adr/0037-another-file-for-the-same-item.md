@@ -1,4 +1,4 @@
-# ADR-0036 — Another file can take the place of the one that an item has
+# ADR-0037 — Another file can take the place of the one that an item has
 
 **Status:** accepted (2026-12-29). It uses the way of a turn ([ADR-0033](0033-a-turned-picture-is-not-an-edit.md)).
 
