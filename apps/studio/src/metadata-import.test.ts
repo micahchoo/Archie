@@ -910,6 +910,14 @@ describe("several tags in one cell", () => {
     expect(tagsWithComma(rows, suggestMapping(rows[0]!))).toEqual(["Hession, Tom", "choir, people"]);
   });
 
+  it("the comma of another script is a comma", () => {
+    expect(values(run("خط، نسخ", ","))).toEqual(["خط", "نسخ"]);
+    expect(values(run("写本、紙", ";,"))).toEqual(["写本", "紙"]);
+    expect(values(run("خط، نسخ", ""))).toEqual(["خط، نسخ"]);
+    const rows = [["Tags"], ["خط، نسخ"]];
+    expect(tagSeparatorsIn(rows, suggestMapping(rows[0]!))).toEqual({ found: [","], first: "", example: "خط، نسخ" });
+  });
+
   it("no other field is split", () => {
     expect(values(run("Doyle, Mary; Hession, Tom", ";", "Creator"))).toEqual(["Doyle, Mary; Hession, Tom"]);
   });

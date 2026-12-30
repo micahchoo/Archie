@@ -8,7 +8,7 @@
 //   object  — the object id (o1) OR its label (case-insensitive); blank = the current object
 //   comment — the note body (markdown allowed) — REQUIRED
 //   x,y,w,h — the region in image pixels (the same xywh the canvas draws) — OPTIONAL
-//   tags    — optional, space- or |-separated
+//   tags    — optional, with spaces, | or commas (commas.ts) between them
 //   reading — optional reading NAME or id (must already exist)
 //
 // Sub-cycle A required x,y,w,h on every row — but a spreadsheet author has the COMMENTS, not the
@@ -294,7 +294,7 @@ export function planCsvImport(text: string, ctx: CsvImportContext, mapping?: Csv
       reading = readingById.get(readingRaw.toLowerCase()) ?? readingByName.get(readingRaw.toLowerCase());
       if (!reading) { skipped.push({ row: r + 1, reason: `no reading named "${readingRaw}" — add it to this exhibit first` }); continue; }
     }
-    const tags = cell("tags").split(/[|\s]+/).map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
+    const tags = cell("tags").split(/[|\s,\u060C\u3001\uFF0C]+/).map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
 
     // Region is OPTIONAL. All four cells blank/absent → PENDING (placed later via "Place on image"). All four
     // present & valid → a placed note. Some-but-not-all (or non-numeric) → an ERROR: a malformed region

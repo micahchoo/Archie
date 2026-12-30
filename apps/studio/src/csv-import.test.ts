@@ -108,6 +108,9 @@ describe("planCsvImport — the dialect", () => {
 });
 
 describe("planCsvImport — coordinate-free notes (sub-cycle B: pending → Place on image)", () => {
+  it("divides the tags at the comma of each script", () => {
+    expect(planCsvImport('object,comment,tags\no1,A note,"خط، نسخ, ink 写本、紙"', CTX).pending[0]!.tags).toEqual(["خط", "نسخ", "ink", "写本", "紙"]);
+  });
   it("no region columns at all → every row is PENDING, carrying tags + reading", () => {
     const csv = [
       "object,comment,tags,reading",
