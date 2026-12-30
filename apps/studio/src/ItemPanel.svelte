@@ -19,11 +19,11 @@
   import { WHAT_HIDE_DOES } from "./hidden-texts.js";
   import MapAreaForm from "./MapAreaForm.svelte";
   import CoverChoice from "./CoverChoice.svelte";
-  import TurnPicture from "./TurnPicture.svelte";
-  import { canTurn, type Quarter } from "./turn-picture.js";
+  import PictureActs from "./PictureActs.svelte";
+  import type { Quarter, ReplaceQuestion } from "./turn-picture.js";
 
   let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onturn, oncover, onhide, mayWrite }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onturn, onreplace, oncover, onhide, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -64,6 +64,8 @@
     onturn?: ((id: string, quarter: Quarter) => Promise<string | null>) | undefined;
     /** Make this item the cover of the exhibit. Not given: it cannot. */
     oncover?: ((id: string) => void) | undefined;
+    /** Give this item another file. `ask`: what the person has to know first. */
+    onreplace?: ((id: string, file: File, ask: (about: ReplaceQuestion) => Promise<boolean>) => Promise<string | null>) | undefined;
     /** Hide this item from visitors, or show it again. Not given: it cannot. */
     onhide?: ((hide: boolean) => void) | undefined;
     /** False: this tab can only read, and has said so. */
@@ -278,8 +280,8 @@
     {#if onmaparea && item.tileSource?.kind === "xyz"}
       {#key item.id}<MapAreaForm map={item.tileSource} notes={model.objNotes} nameOf={(r) => stripMarkdown(commentOf(r)) || "No text yet"} {mayWrite} onsave={onmaparea} />{/key}
     {/if}
-    {#if onturn && canTurn(item)}
-      {#key item.id}<TurnPicture {mayWrite} onturn={(quarter) => onturn(item.id, quarter)} />{/key}
+    {#if onturn && onreplace}
+      {#key item.id}<PictureActs {item} {mayWrite} onturn={(quarter) => onturn(item.id, quarter)} onreplace={(file, ask) => onreplace(item.id, file, ask)} />{/key}
     {/if}
     <CoverChoice exhibit={vs.currentExhibit} id={item.id} {oncover} />
     {@render details()}

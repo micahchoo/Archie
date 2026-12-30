@@ -95,7 +95,9 @@ export function scaleMediaFragmentValue(value: string, s: SelectorScale): ScaleO
     const x2 = px((x + w) * s.sx);
     const y2 = px((y + h) * s.sy);
     const unit = m[1] ? `${m[1]}:` : "";
-    return `xywh=${unit}${x1},${y1},${x2 - x1},${y2 - y1}`;
+    // A box stays one: without a side it could not be seen, nor taken with the mouse.
+    const side = (from: number, to: number, was: number) => (was > 0 ? Math.max(1, to - from) : to - from);
+    return `xywh=${unit}${x1},${y1},${side(x1, x2, w)},${side(y1, y2, h)}`;
   });
   if (unscalable !== undefined) return { value, unscalable };
   return { value: next.join("&") };

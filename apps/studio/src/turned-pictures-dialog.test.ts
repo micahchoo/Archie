@@ -9,3 +9,9 @@ it("names the turned pictures, and only the first three of many", () => {
   expect(says(["Map", ""], 2)).toContain("“Map” and “Untitled” were turned after they were added.");
   expect(says(["a", "b", "c", "d", "e"], 9)).toContain("“a”, “b”, “c” and 2 more were turned");
 });
+
+it("says of a new file what it is", () => {
+  const body = render(TurnedPicturesDialog, { props: { labels: ["Map"], notes: 1, replaced: true, onanswer: () => {} } }).body;
+  expect(body).toContain("Is this note for the new picture?");
+  expect(body).toContain("“Map” got another file after it was added.");
+});

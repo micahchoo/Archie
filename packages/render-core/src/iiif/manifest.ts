@@ -32,6 +32,10 @@ const ARCHIE_HIDDEN = "archie:hidden" as const;
 const ARCHIE_COVER = "archie:cover" as const;
 /** Canvas extension key: how many quarters to the right the picture was turned. Only in the author's own copies. */
 const ARCHIE_TURNED = "archie:turned" as const;
+/** Canvas extension key: which file of the item this is, when it is not the first one. Only in the author's own copies. */
+const ARCHIE_REPLACED = "archie:replaced" as const;
+/** It becomes a part of file names, so nothing else than what Archie writes. */
+const asReplaced = (v: unknown): string | undefined => (typeof v === "string" && /^[0-9a-f]{8}$/.test(v) ? v : undefined);
 const asTurned = (v: unknown): 1 | 2 | 3 | undefined => (v === 1 || v === 2 || v === 3 ? v : undefined);
 
 /** A name read from a tree of unknown origin: only a plain file name, never a path. */
@@ -157,6 +161,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   if (obj.fileName) (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME] = obj.fileName;
   if (obj.hidden) (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] = true;
   if (obj.turned) (canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED] = obj.turned;
+  if (obj.replaced) (canvas as unknown as Record<string, unknown>)[ARCHIE_REPLACED] = obj.replaced;
   return canvas;
 }
 
@@ -190,6 +195,7 @@ const _manifestObjectRecover = {
   fileName: "carry",
   hidden: "carry",
   turned: "carry",
+  replaced: "carry",
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -229,6 +235,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
     const originalName = asFileName((canvas as unknown as Record<string, unknown>)[ARCHIE_ORIGINAL]);
     const fileName = (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME]; // only compared and shown, never a path
     const turned = asTurned((canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED]);
+    const replaced = asReplaced((canvas as unknown as Record<string, unknown>)[ARCHIE_REPLACED]);
     // Recover only a BAKED thumbnail (the `/assets-thumb/` derivative) into the model — a derived
     // IIIF-service thumbnail is recomputed at render time, never persisted, so the round-trip stays
     // byte-stable for IIIF objects (manifest.test.ts pins that emit). Marker, not a stored flag.
@@ -250,6 +257,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(typeof fileName === "string" && fileName !== "" ? { fileName } : {}),
       ...(isHidden(canvas) ? { hidden: true as const } : {}),
       ...(turned !== undefined ? { turned } : {}),
+      ...(replaced !== undefined ? { replaced } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };
     return obj;
