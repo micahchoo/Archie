@@ -70,6 +70,12 @@ it("names what is not in the folder, and what stays there because nobody knows w
   expect(unprovenText(["1", "2", "3", "4", "5"], "run the commands")).toBe("These files stay in the folder, because Archie can't tell if it made them: 1, 2, 3 and 2 more. Delete what nobody should see before you run the commands.");
 });
 
+it("the choice of quality has the size of each file that comes out, not only that of a website", () => {
+  const of = { archival: { zipBytes: 36 * MB, publishedBytes: 97 * MB, publishedFiles: 900 }, web: { zipBytes: 9 * MB, publishedBytes: 12 * MB, publishedFiles: 40 } };
+  const { body } = render(ExportMenu, { props: { probe: { tiers: of } as ArchiveProbe, tier: "web", purpose: "give", onselecttier: nothing, onsinglefile: nothing, onvisitors: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } });
+  expect([...body.matchAll(/class="size[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(["about 48 MB as .html, 97 MB as a website, 36 MB as .archie.zip", "about 12 MB as .html, 12 MB as a website, 9 MB as .archie.zip"]);
+});
+
 describe("a copy that is too large for one file", () => {
   const max = { mb: 50, openedMb: 100 };
   it("says both sizes, and advises Web quality only when that fits", () => {
