@@ -16,8 +16,7 @@
   "dependencies": {
     "@render/core": "workspace:*",
     "openseadragon": "^5.0.1",
-    "@annotorious/openseadragon": "^3.8.2",
-    "@annotorious/plugin-tools": "^1.6.0"
+    "@annotorious/openseadragon": "^3.8.2"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",

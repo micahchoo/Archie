@@ -7,13 +7,11 @@
 //
 // NOTE (presentation): the consuming app imports the Annotorious CSS (app-bundle concern):
 //   import '@annotorious/openseadragon/annotorious-openseadragon.css';
-//   import '@annotorious/plugin-tools/annotorious-plugin-tools.css';
 // They are intentionally NOT imported here so @render/mount stays a pure-TS, node-importable lib.
 
 import OpenSeadragon from "openseadragon";
 import { createOSDAnnotator, W3CImageFormat, UserSelectAction, type DrawingMode } from "@annotorious/openseadragon";
 import type { ImageAnnotation, W3CImageAnnotation, DrawingStyle, DrawingStyleExpression } from "@annotorious/openseadragon";
-import { mountPlugin } from "@annotorious/plugin-tools";
 import { resolveTileSource, isDegenerateSelectorValue, selectorOf } from "@render/core";
 import { openedContentSize } from "./fitbounds.js";
 import { createView } from "./view.js";
@@ -126,8 +124,6 @@ export async function createMount(container: HTMLElement, opts: MountOptions): P
     // shape-edit mode (anvil viewer.ts:108-111).
     userSelectAction: UserSelectAction.SELECT,
   });
-
-  mountPlugin(annotator);
 
   // Reactivity inverted into explicit listener sets (the spike module-1 change). Each lifecycle
   // event the editor needs (select / create / update / delete) flows OUT through a callback set.
