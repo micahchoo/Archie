@@ -19,7 +19,7 @@ describe("toCollection (Library -> IIIF Collection)", () => {
   it("builds a Collection referencing each Exhibit's manifest, in order", () => {
     const c = toCollection(lib, { baseUrl: base });
     expect(c.type).toBe("Collection");
-    expect(c["@context"]).toBe("https://iiif.io/api/presentation/3/context.json");
+    expect(c["@context"]).toBe("http://iiif.io/api/presentation/3/context.json");
     expect(c.label).toEqual({ none: ["My Library"] });
     expect(c.items.map((i) => i.id)).toEqual([`${base}a/manifest.json`, `${base}b/manifest.json`]);
     expect(c.items[0]!.thumbnail?.[0]?.id).toBe("https://img/a-cover.jpg");
@@ -111,7 +111,7 @@ describe("toReadingCollection (ADR-0007 per-Reading AnnotationCollection header)
     const id = `${base}voynich/annotations/readings/cipher.json`;
     const coll = toReadingCollection({ id: "cipher", name: "Cipher", description: "The decipherment." }, id);
     expect(coll).toEqual({
-      "@context": "https://www.w3.org/ns/anno.jsonld",
+      "@context": "http://www.w3.org/ns/anno.jsonld",
       id,
       type: "AnnotationCollection",
       label: { en: ["Cipher"] },
@@ -128,7 +128,7 @@ describe("toReadingCollection (ADR-0007 per-Reading AnnotationCollection header)
   it("omits `summary` when the Reading has no description (byte-stable absence)", () => {
     const coll = toReadingCollection({ id: "r1", name: "Plain" }, "x");
     expect(coll).toEqual({
-      "@context": "https://www.w3.org/ns/anno.jsonld",
+      "@context": "http://www.w3.org/ns/anno.jsonld",
       id: "x",
       type: "AnnotationCollection",
       label: { en: ["Plain"] },

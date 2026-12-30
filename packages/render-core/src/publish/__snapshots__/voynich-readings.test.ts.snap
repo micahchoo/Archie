@@ -2,7 +2,7 @@
 
 exports[`Phase 5 — the Voynich publishes as a genuinely-plural Readings exhibit (ADR-0007) > publishes a BYTE-STABLE manifest.json (inline-embed key order frozen) 1`] = `
 "{
-  "@context": "https://iiif.io/api/presentation/3/context.json",
+  "@context": "http://iiif.io/api/presentation/3/context.json",
   "id": "https://u.gh.io/voynich-lib/voynich/manifest.json",
   "type": "Manifest",
   "label": {
@@ -38,6 +38,7 @@ exports[`Phase 5 — the Voynich publishes as a genuinely-plural Readings exhibi
               "body": {
                 "id": "https://collections.library.yale.edu/iiif/2/1006074/full/full/0/default.jpg",
                 "type": "Image",
+                "format": "image/jpeg",
                 "width": 1450,
                 "height": 2000
               },
