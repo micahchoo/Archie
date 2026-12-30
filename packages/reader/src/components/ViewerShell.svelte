@@ -465,7 +465,7 @@
   const showBar = $derived(phase === "probing" ? place.view === "exhibit" : phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
 </script>
 
-{#snippet another()}<button type="button" class="text-link open-another" aria-label="Open another library" title="Open another library" onclick={openAnother}>Open<span class="which"> another library</span></button>{/snippet}
+{#snippet another()}<button type="button" class="text-link open-another" aria-label="Open another library" title="Open another library" onclick={openAnother}>Open<span class="which">another library</span></button>{/snippet}
 
 <svelte:window onbeforeprint={() => flushSync(() => (web = host.whole ? null : host.link()))} />
 <div class="shell" lang="en" bind:this={frame} use:reader.frame>
@@ -496,7 +496,7 @@
             {#if bar.hiddenPanel.steps}<CanvasStepper {...bar.hiddenPanel.steps} />{/if}
             <button type="button" class="text-link show-panel" onclick={bar.hiddenPanel.show}>Show {bar.hiddenPanel.label}</button>
           {/if}
-          {#if bar.search}<button type="button" class="text-link finder-trigger" aria-label="Search notes" title={`Search notes (${shownKeys("⌘K")})`} onclick={bar.search}>Search<span class="in-notes"> notes</span></button>{/if}
+          {#if bar.search}<button type="button" class="text-link finder-trigger" aria-label="Search notes" title={`Search notes (${shownKeys("⌘K")})`} onclick={bar.search}>Search<span class="in-notes">notes</span></button>{/if}
           <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
           {#if canOpenAnother && !bar.up}{@render another()}{/if}
         </div>
@@ -631,6 +631,8 @@
   .pages a:hover { color: var(--ink-canvas-primary); }
   .pages a[aria-current] { border-bottom-color: var(--accent); color: var(--ink-canvas-primary); font-weight: 600; }
   .tools { flex: none; display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
+  /* The space before these words: Svelte takes away one that stands at the start of an element. */
+  .which, .in-notes { margin-inline-start: 0.3em; }
 
   @container reader (max-height: 480px) { .topbar { min-height: 36px; } }
   /* A phone (768 px is universalviewer's break between its phone and desktop layouts, ADR-0019): one step up, and the pages in a row of their own. An open item leaves
