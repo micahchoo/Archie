@@ -21,11 +21,9 @@
     onclose: () => void;
   } = $props();
   const question = $derived(deletionQuestion(exhibits, all, folder));
-  /** `detail` counts the clicks on one spot: 2 is the rest of the double click that opened this dialog. */
-  const once = (act: () => void) => (e: MouseEvent) => { if (e.detail < 2) act(); };
 </script>
 
-<div class="canvas-scrim" role="presentation" onclick={once(() => modality.dismiss())}></div>
+<div class="canvas-scrim" role="presentation" data-one-press onclick={() => modality.dismiss()}></div>
 <div
   class="dialog canvas-dialog"
   role="alertdialog"
@@ -36,12 +34,12 @@
   use:scrimmed={{ onClose: onclose }}
   onkeydown={trapFocus}
 >
-  <DialogHead id="delete-exhibits-title" title={question.title} onclose={once(onclose)} />
+  <DialogHead id="delete-exhibits-title" title={question.title} onclose={onclose} />
   <p class="lede" id="delete-exhibits-what">{question.takes} You can undo this until you close or reload Archie.</p>
   <div class="actions">
     <!-- svelte-ignore a11y_autofocus -->
-    <button type="button" class="btn btn-ghost" autofocus onclick={once(onclose)}>Cancel</button>
-    <button type="button" class="btn delete" onclick={once(ondelete)}>{question.button}</button>
+    <button type="button" class="btn btn-ghost" autofocus data-one-press onclick={onclose}>Cancel</button>
+    <button type="button" class="btn delete" data-one-press onclick={ondelete}>{question.button}</button>
   </div>
 </div>
 

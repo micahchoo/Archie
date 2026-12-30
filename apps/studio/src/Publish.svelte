@@ -1255,7 +1255,7 @@
         <p class="line">Replace it only if it is yours. If you make a new folder, put only that one online.</p>
         <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={() => answer("new")}>Make a new folder</button>
-          {#each sites.filter((s) => s.canReplace) as site}<button type="button" class="btn btn-ghost" onclick={() => answer(site)}>Replace “{site.name ?? chosen}”</button>{/each}
+          {#each sites.filter((s) => s.canReplace) as site}<button type="button" class="btn btn-ghost" data-one-press onclick={() => answer(site)}>Replace “{site.name ?? chosen}”</button>{/each}
         </div>
       </div>
 
@@ -1420,7 +1420,7 @@
           {#if machine.sitePreview}{@render beforePublish(machine.sitePreview.url, machine.intent === "new")}{/if}
         </div>
         <div class="actions">
-          <button class="btn btn-primary" disabled={!machine.canPublish} onclick={() => machine.publish()}>Publish</button>
+          <button class="btn btn-primary" disabled={!machine.canPublish} data-one-press onclick={() => machine.publish()}>Publish</button>
         </div>
 
       {:else if machine.state === "name-taken"}
@@ -1429,7 +1429,7 @@
         {#if machine.sitePreview}{@render beforePublish(machine.sitePreview.url, false)}{/if}
         <div class="actions">
           <button type="button" class="btn btn-ghost" onclick={() => machine.useNewName()}>Use a new name</button>
-          <button class="btn btn-primary" onclick={() => machine.updateExisting()}>Update the existing site</button>
+          <button class="btn btn-primary" data-one-press onclick={() => machine.updateExisting()}>Update the existing site</button>
         </div>
 
       {:else if machine.state === "repo-picker"}
@@ -1617,7 +1617,7 @@
             <div class="actions">
               <!-- The account above can be scrolled out of view when the button turns on. -->
               <p class="why-not" id="why-not">{#if machine.advWhyNot}{machine.advWhyNot}{:else}Goes to {machine.advSiteUrl}{#if machine.going?.entries.length}. <strong>{machine.going.canBeMore ? "At least " : ""}{machine.going.entries.length} {machine.going.entries.length === 1 ? "thing" : "things"} there will go away</strong>: see “What it replaces”{/if}.{/if}</p>
-              <button type="submit" class="btn btn-primary" disabled={!machine.advCanPublish} aria-describedby="why-not">Publish</button>
+              <button type="submit" class="btn btn-primary" disabled={!machine.advCanPublish} data-one-press aria-describedby="why-not">Publish</button>
             </div>
           </form>
         {/if}

@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { openLocalArticle } from './local-article.js';
 import { CORE_URL, expectNoteSaved } from './persisted-targets.js';
 import { readStored } from './stored-text.js';
+import { aLook } from './a-look.js';
 
 const versionBy = (review: Locator, who: string) => review.getByRole('region', { name: new RegExp(`^${who}`) });
 
@@ -130,6 +131,7 @@ for (const width of [1440, 390]) test(`a section with two versions is told of, c
   await expect(page.getByText('Kept bob’s version of the section.')).toBeVisible();
   await expect.poll(() => storedTitles(page)).toEqual(['The fish market']);
   await expect(page.locator('[data-undo]')).toBeFocused();
+  await aLook(page);
   await page.keyboard.press('Enter');
   await expect.poll(() => storedTitles(page)).toEqual(['The fish market', 'The market']);
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeFocused();

@@ -9,10 +9,12 @@ import "./atmosphere.css"; // Studio's utility layer — must load LAST (wins so
 import { mount } from "svelte";
 import App from "./App.svelte";
 import { watchForMissingParts } from "./missing-part.svelte.js";
+import { watchPresses } from "./one-press.js";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("missing #app mount target");
 
 watchForMissingParts();
+watchPresses(window);
 mount(App, { target });
 target.querySelector("[data-archie-boot-shell]")?.remove();

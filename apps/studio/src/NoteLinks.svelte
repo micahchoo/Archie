@@ -52,7 +52,7 @@
        <bdi>“{link.name}”</bdi> goes nowhere: what it named is not in this library. Readers see the words without a link.
       {/if}
      </span>
-     {#if !readonly}<button type="button" aria-label="Remove the link “{link.name}”" title="Remove this link" onclick={() => remove(link)}><Icon of={icon.close} /></button>{/if}
+     {#if !readonly}<button type="button" data-one-press aria-label="Remove the link “{link.name}”" title="Remove this link" onclick={() => remove(link)}><Icon of={icon.close} /></button>{/if}
     </li>
    {/if}
   {/each}

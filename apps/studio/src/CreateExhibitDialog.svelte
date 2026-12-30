@@ -681,7 +681,7 @@
       <span class="ip-count">{importPhase.done} of {importPhase.total} exhibits</span>
     </div>
     <div class="actions">
-      <button type="button" class="btn btn-ghost" onclick={cancelImport}>Stop</button>
+      <button type="button" class="btn btn-ghost" data-one-press onclick={cancelImport}>Stop</button>
     </div>
   {:else if importPhase.kind === "done"}
     <!-- Import summary (Archie-cbf6, PLAN §6/§8): outcome copy + per-failure lines (truncated past 10) +
@@ -702,7 +702,7 @@
     {/if}
     <div class="actions">
       {#if s.createdCount && onundoimport}
-        <button type="button" class="btn btn-ghost" onclick={undoImport}>Undo import</button>
+        <button type="button" class="btn btn-ghost" data-one-press onclick={undoImport}>Undo import</button>
       {:else if s.createdCount === 0}
         <button type="button" class="btn btn-ghost" onclick={() => (importPhase = { kind: "idle" })}>Back</button>
       {/if}

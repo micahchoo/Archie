@@ -38,7 +38,7 @@
 <div class="save-problem" class:unstored={unstored !== null}>
   <p role="alert"><span class="glyph" aria-hidden="true"><Icon of={icon.alert} /></span> {failedAgain ? "That did not work. " : ""}{unstored !== null ? `${unstored} Until then, a reload loses your last changes.` : mirror}</p>
   <span class="acts">
-    <button type="button" class="btn btn-ghost" disabled={busy} onclick={retry}>{stopped === "changed" && unstored === null ? "Overwrite the folder" : "Try again"}</button>
+    <button type="button" class="btn btn-ghost" disabled={busy} data-one-press onclick={retry}>{stopped === "changed" && unstored === null ? "Overwrite the folder" : "Try again"}</button>
     {#if unstored !== null}
       <button type="button" class="btn btn-ghost" disabled={busy} onclick={ondownload}>Download a copy</button>
       {#if freeSpace}{@render freeSpace()}{/if}

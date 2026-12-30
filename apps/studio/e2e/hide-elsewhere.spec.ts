@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openExport } from "./exhibit-pages.js";
 import { chooseFiles } from "./from-computer.js";
 import { readStored, storedExhibits } from "./stored-text.js";
+import { aLook } from "./a-look.js";
 
 test.setTimeout(120_000);
 const shot = async (page: Page, name: string) => {
@@ -69,6 +70,7 @@ test("the same picture in another exhibit is named after the hide and before a p
   const box = page.getByLabel("This item and its notes").getByRole("checkbox", { name: "Hide from visitors" });
   await box.uncheck();
   await expect(line).toHaveCount(0);
+  await aLook(page);
   await box.check();
   await page.getByRole("button", { name: "Hide there too" }).first().click();
   await expect.poll(() => hidden(page)).toEqual(["box-one/script", "letters/script"]);

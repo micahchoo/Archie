@@ -106,7 +106,7 @@
         onchange={(e) => patch(r.id, { prose: e.currentTarget.value })}></textarea>
     </label>
     <TextSigns />
-    <button type="button" class="remove" onclick={() => void remove(r)} aria-label="Remove reading {r.name}">Remove reading</button>
+    <button type="button" class="remove" data-one-press onclick={() => void remove(r)} aria-label="Remove reading {r.name}">Remove reading</button>
   </section>
   {#if removed?.at === i + 1}{@render notice()}{/if}
 {/each}

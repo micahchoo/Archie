@@ -163,7 +163,7 @@
   <div class="actions">
     {#if refused}<p class="refusal" role="alert">{refused}</p>{/if}
     <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-    <button type="button" class="btn btn-primary" disabled={!canApply} onclick={apply}>Apply to {count} {noun}{filled > 0 ? ` and ${itemsOf(filled)}` : ""}</button>
+    <button type="button" class="btn btn-primary" disabled={!canApply} data-one-press onclick={apply}>Apply to {count} {noun}{filled > 0 ? ` and ${itemsOf(filled)}` : ""}</button>
   </div>
 </div>
 

@@ -86,7 +86,7 @@
 </div>
 
 <div class="actions">
-  <button class="btn btn-primary" data-action="publish-changes" onclick={onpublish}>Publish changes</button>
+  <button class="btn btn-primary" data-action="publish-changes" data-one-press onclick={onpublish}>Publish changes</button>
 </div>
 
 <style>

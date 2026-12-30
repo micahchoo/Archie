@@ -68,7 +68,7 @@
   <div class="actions">
     <!-- svelte-ignore a11y_autofocus -->
     <button type="button" class="btn btn-ghost" autofocus onclick={() => onanswer(false)}>Cancel</button>
-    <button type="button" class={`btn ${saved ? "btn-primary" : "btn-ghost danger"}`} disabled={saving} onclick={() => onanswer(true)}>Replace</button>
+    <button type="button" class={`btn ${saved ? "btn-primary" : "btn-ghost danger"}`} disabled={saving} data-one-press onclick={() => onanswer(true)}>Replace</button>
     {#if !saved}<button type="button" class="btn btn-primary" disabled={saving} onclick={saveFirst}>{saving ? "Saving…" : "Save first"}</button>{/if}
   </div>
 </div>

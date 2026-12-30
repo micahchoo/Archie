@@ -448,7 +448,7 @@
       </div>
       {#if elsewhere}<button type="button" class="btn btn-ghost" onclick={useAllTheSame}>Use these rows all the same</button>{/if}
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-      <button type="button" class="btn btn-primary" bind:this={importButton} disabled={!canImport} onclick={importNow}>
+      <button type="button" class="btn btn-primary" bind:this={importButton} data-one-press disabled={!canImport} onclick={importNow}>
         {plan && plan.updates.length > 0 ? `Import ${plan.updates.length} item${plan.updates.length === 1 ? "" : "s"}` : "Import"}
       </button>
     </div>

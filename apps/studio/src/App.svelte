@@ -2370,7 +2370,7 @@
     // Overview organizing (Phase 2): select-all + bulk delete, only at the overview scale and not while
     // typing in the toolbar search. ⌘A must preventDefault or the browser selects the whole page's text.
     if (matches(e, "⌘A") && vs.view === "overview" && !typingInField(e)) { e.preventDefault(); selectAllObjects(); return; }
-    if (matches(e, "⌫") && vs.view === "overview" && !typingInField(e) && selection.size > 0) { e.preventDefault(); requestBulkDelete(); return; }
+    if (matches(e, "⌫") && vs.view === "overview" && !typingInField(e) && selection.size > 0) { e.preventDefault(); if (!e.repeat) requestBulkDelete(); return; }
     // Esc page-level ladder (only reached with NO scrimmed surface open — the modality gate above returns
     // first): disarm a new-note gesture → pending placement → SELECTION → select-mode →
     // the page that led here → library.
@@ -2677,10 +2677,10 @@
     {#if writerLock.promoted}
       <!-- The reload waits while the person types or has a dialog open (restartIfIdle). -->
       <span class="pg-msg">The other tab closed. This tab must reload before you can edit here.{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>Reload and edit</button>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over data-one-press onclick={() => void takeOverEditing()}>Reload and edit</button>
     {:else}
       <span class="pg-msg">{importThere ?? (wantsToWrite ? "You can only read in this tab. Take over editing to write here; the other tab can then only read." : `${otherTabWho} in another tab. You can only read here.`)}{reloadProblem ? ` ${reloadProblem}` : ""}</span>
-      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over onclick={() => void takeOverEditing()}>{importThere ? "Stop the import and take over" : "Take over editing"}</button>
+      <button class="pg-keep" class:wanted={wantsToWrite} data-take-over data-one-press onclick={() => void takeOverEditing()}>{importThere ? "Stop the import and take over" : "Take over editing"}</button>
     {/if}
   </div>
 {/if}

@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { expectStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
 import { openExport, openPlaces, skipName } from "./exhibit-pages.js";
+import { aLook } from "./a-look.js";
 
 // Publishing to GitHub from a browser, with a pasted token. GitHub is answered here: nothing reaches the
 // network, and the token is not a real one.
@@ -54,6 +55,7 @@ async function toGitHub(page: Page) {
   const dialog = await openPlaces(page);
   await expect(dialog.getByRole("radio", { name: /GitHub Pages/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await aLook(page);
   return dialog;
 }
 

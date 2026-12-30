@@ -179,7 +179,7 @@
               <button type="button" class="text-link" onclick={onunplace}>Cancel</button>
             {:else}
               {#if medium !== "recording"}<button type="button" class="soft-btn" onclick={(e) => onplace(p.id, e.detail === 0)}>Place on {medium}</button>{/if}
-              <button type="button" class="text-link" onclick={() => ondrop(p)} title="Remove this imported note">Remove</button>
+              <button type="button" class="text-link" data-one-press onclick={() => ondrop(p)} title="Remove this imported note">Remove</button>
             {/if}
           </div>
         </li>
@@ -281,7 +281,7 @@
     {@render details()}
     {#if onhide}
       <div class="hide">
-        <label><input type="checkbox" checked={item.hidden ?? false} onchange={(e) => onhide(e.currentTarget.checked)} aria-describedby="what-hide-does" /> {HIDE}</label>
+        <label data-one-press><input type="checkbox" checked={item.hidden ?? false} onchange={(e) => onhide(e.currentTarget.checked)} aria-describedby="what-hide-does" /> {HIDE}</label>
         <p id="what-hide-does">{WHAT_HIDE_DOES}</p>
       </div>
     {/if}

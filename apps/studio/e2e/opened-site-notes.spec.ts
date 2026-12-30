@@ -8,6 +8,7 @@ import { listAsWritten } from "./own-list.js";
 import { CORE_URL } from "./persisted-targets.js";
 import { answerReplace } from "./replace-answer.js";
 import { expectStored, readStored } from "./stored-text.js";
+import { aLook } from "./a-look.js";
 
 const { zipSync } = createRequire(resolve(process.cwd(), "../../packages/render-core/package.json"))("fflate") as { zipSync(files: Record<string, Uint8Array>): Uint8Array };
 type Files = Record<string, Uint8Array>;
@@ -40,6 +41,7 @@ async function publish(page: Page): Promise<Files> {
   });
   const dialog = await openPlaces(page);
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await aLook(page);
   await dialog.getByLabel("Address of the repository").fill("e2e-tester/rosettes");
   await dialog.getByLabel("Access token").fill("not-a-real-token");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();

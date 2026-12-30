@@ -34,7 +34,7 @@
   <div class="actions">
     <!-- svelte-ignore a11y_autofocus -->
     <button type="button" class="btn btn-ghost" autofocus onclick={() => onanswer(false)}>Cancel</button>
-    <button type="button" class="btn btn-primary" onclick={() => onanswer(true)}>{notes === 1 ? "Add the note" : "Add the notes"}</button>
+    <button type="button" class="btn btn-primary" data-one-press onclick={() => onanswer(true)}>{notes === 1 ? "Add the note" : "Add the notes"}</button>
   </div>
 </div>
 

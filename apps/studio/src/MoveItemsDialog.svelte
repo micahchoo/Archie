@@ -94,7 +94,7 @@
     <div class="actions">
       <button type="button" class="btn btn-ghost" disabled={moving && waits === null} onclick={close}>Cancel</button>
       <!-- What it warns of can change with the exhibit that is chosen. -->
-      <button type="submit" class="btn btn-primary" aria-describedby="move-items-section" disabled={!ready || moving}>{waits !== null ? "Waiting…" : moving ? "Moving…" : `Move ${many(going.length)}`}</button>
+      <button type="submit" class="btn btn-primary" data-one-press aria-describedby="move-items-section" disabled={!ready || moving}>{waits !== null ? "Waiting…" : moving ? "Moving…" : `Move ${many(going.length)}`}</button>
     </div>
   </form>
 </div>
