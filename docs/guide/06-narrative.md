@@ -39,4 +39,9 @@ list and bold letters.
 
 On a phone, the text comes first. Touch the bar at the bottom to see the picture and to change it.
 
+## On paper
+
+A visitor can print a narrative with Ctrl+P (⌘P on a Mac). It has the picture of each section. Archie gets the pictures first
+and says so. **Print now** does not wait for the rest.
+
 Next: [Publish on the web](07-publish.md)
