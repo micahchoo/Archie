@@ -85,6 +85,20 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("Text\n\n```\na\nb\n```")).toContain(">a\nb<");
     expect(renderMarkdown("One  \nTwo<br>\nThree")).toBe("One<br>Two<br>\nThree");
   });
+  // Enter in the story makes an empty line, so every list that was typed there has one between its points.
+  it("makes one list of points with only empty lines between them", () => {
+    expect(renderMarkdown("1. one\n\n2. two\n \n\n3. three")).toBe("<ol><li>one</li><li>two</li><li>three</li></ol>");
+    expect(renderMarkdown("- one\r\n\r\n- two\r\n\r\n- three")).toBe("<ul><li>one</li><li>two</li><li>three</li></ul>");
+    expect(renderMarkdown("- one\n\n1. first")).toBe("<ul><li>one</li></ul><br><ol><li>first</li></ol>");
+    expect(renderMarkdown("- one\n\n* other")).toBe("<ul><li>one</li></ul><br><ul><li>other</li></ul>");
+    expect(renderMarkdown("> one\n\n> two")).toBe("<blockquote>one</blockquote><br><blockquote>two</blockquote>");
+    expect(renderMarkdown("```\n1. one\n\n2. two\n```")).toContain(">1. one\n\n2. two<");
+  });
+  it("counts on from the number that the author wrote", () => {
+    expect(renderMarkdown("1. one\n\nWhy it is so.\n\n2. two\n3. three")).toBe('<ol><li>one</li></ol><br><br>Why it is so.<br><ol start="2"><li>two</li><li>three</li></ol>');
+    expect(renderMarkdown("```\n2. two\n```")).toContain(">2. two<");
+    expect(renderMarkdown("In\n2. two `2. x` 7. y")).toContain('<ol start="2"><li>two <code>2. x</code> 7. y</li></ol>');
+  });
   it("leaves a text that is written in HTML to its own tags", () => {
     expect(renderMarkdown("<p>one\ntwo</p>\n<table>\n<tr><td>1</td></tr>\n</table>")).not.toContain("<br>");
   });
