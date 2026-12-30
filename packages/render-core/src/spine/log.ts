@@ -216,9 +216,20 @@ export interface EditInput {
   wholeObject?: boolean | null;
   /** Geographic anchor (ADR-0015); omitted = carry forward, `null` = clear, value = set. Mirrors `emphasis`. */
   geo?: GeoAnchor | null;
+  /** Who edits. The note gets this name only when its words or its mark change. */
   lastEditor: ClientId;
+  /** The writer gives a name to words that stay as they are. */
+  signs?: true;
   modifiedAt?: string;
   now?: number;
+}
+
+/** Has one version the words and the mark of the other? */
+export const sameWriting = (a: AnnotationRecord, b: AnnotationRecord): boolean => writtenIn(a) === writtenIn(b);
+/** What a person writes in a note: its text, and its mark on the item. A tag, a reading and an emphasis sort it. */
+function writtenIn({ body, target, geo }: Pick<AnnotationRecord, "body" | "target" | "geo">): string {
+  const texts = [body ?? []].flat().filter((part) => !("purpose" in part && part.purpose === "tagging") && !("value" in part && part.value === ""));
+  return JSON.stringify([texts, target, geo]);
 }
 
 // EXHAUSTIVENESS GUARD (Issue 21): appendEdit's record construction accounts for EVERY
@@ -233,7 +244,7 @@ const _editCarry = {
   parent: "carry", // head.rev
   mergeParents: { drop: "an edit is a single-parent version; mergeParents is a merge-node-only field" },
   modifiedAt: "carry",
-  lastEditor: "carry",
+  lastEditor: "carry", // the head's, until the words or the mark change
   deleted: "carry", // false (an edit un-nothing; delete is appendDelete)
   body: "carry", // forwarded from head unless input overrides
   target: "carry",
@@ -266,7 +277,7 @@ export function editRecord(logicalId: LogicalId, input: EditInput, head: Annotat
     version: head.version + 1,
     parent: head.rev,
     modifiedAt: isoOf(input.modifiedAt, input.now),
-    lastEditor: input.lastEditor,
+    lastEditor: head.lastEditor,
     deleted: false,
     target: input.target ?? head.target,
     ...(body !== undefined ? { body } : {}),
@@ -277,6 +288,8 @@ export function editRecord(logicalId: LogicalId, input: EditInput, head: Annotat
     ...(wholeObject ? { wholeObject: true } : {}),
     ...(geo !== undefined ? { geo } : {}),
   };
+  // Who wrote what is shown under a note. A teacher who tags the notes of a class writes none of them.
+  if (input.signs || !sameWriting(record, head)) record.lastEditor = input.lastEditor;
   return record;
 }
 

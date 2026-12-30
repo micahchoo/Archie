@@ -216,7 +216,7 @@ export function appendEditSection(log: SectionLog, key: SectionKey, input: EditS
     version: head.version + 1,
     parent: head.rev,
     modifiedAt: isoOf(input.modifiedAt, input.now),
-    lastEditor: input.lastEditor,
+    lastEditor: head.lastEditor,
     deleted: false,
     order: input.order ?? head.order,
     objectId: input.objectId ?? head.objectId,
@@ -224,6 +224,8 @@ export function appendEditSection(log: SectionLog, key: SectionKey, input: EditS
     ...(start !== undefined ? { start } : {}),
     ...(prose !== undefined ? { prose } : {}),
   };
+  // As for a note (editRecord): another place in the narrative does not make somebody the writer of the section.
+  if ((["objectId", "title", "start", "prose"] as const).some((field) => record[field] !== head[field])) record.lastEditor = input.lastEditor;
   return { log: append(log, record), record };
 }
 

@@ -58,6 +58,7 @@ describe("a section that was changed in two places", () => {
     c!.keep(c!.versions[1]!.rev);
     expect(x.now()[1]).toEqual({ id: "b", title: "The fish market", objectId: "o1" });
     expect(x.cases()).toEqual([]);
+    expect((await x.stored()).filter((r) => localSectionId(r.logicalId) === "b").at(-1)).toMatchObject({ title: "The fish market", lastEditor: "bob" }); // Asha only chose
     x.write(x.now().map((s) => (s.id === "b" ? { ...s, title: "Written again" } : s))); // it can be written in
     expect(x.now()[1]!.title).toBe("Written again");
   });
@@ -97,9 +98,9 @@ describe("a section that was changed in two places", () => {
 
   it("only another place: says the place, and offers no copy", async () => {
     const x = await conflict(edit({ order: "zz" }, by(asha, "2026-12-01T10:00:00.000Z")), edit({ order: "01" }, by(bob, "2026-12-02T10:00:00.000Z"))), [c] = x.cases();
-    expect(c!.versions.map((v) => v.facts)).toEqual([["Place: section 3"], ["Place: section 1"]]);
+    expect(c!.versions.map((v) => v.facts)).toEqual([["Place: section 1"], ["Place: section 3"]]); // the later one first: who moves a section has not written it
     expect([c!.same, c!.canKeepAll]).toEqual([false, false]);
-    c!.keep(c!.versions[0]!.rev);
+    c!.keep(c!.versions[1]!.rev);
     expect(x.now().map((s) => s.id)).toEqual(["a", "c", "b"]);
   });
 });

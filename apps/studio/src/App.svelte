@@ -216,7 +216,7 @@
     setIdentity(name);
     // A new version of the note, by the same words, so its name is right also when nothing more is written (ADR-0003:
     // a version is never changed). It comes after a change that was made here, so it starts no conflict of its own.
-    if (unnamedNote && undoWire.notes().some((n) => n.logicalId === unnamedNote)) undoWire.changeNotes([unnamedNote], () => ({}));
+    if (unnamedNote && undoWire.notes().some((n) => n.logicalId === unnamedNote)) undoWire.changeNotes([unnamedNote], () => ({ signs: true }));
     onIdentityAsked();
   }
   function onIdentityAsked() {

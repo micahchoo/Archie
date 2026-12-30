@@ -39,9 +39,9 @@ export function keepSection(log: SectionLog, id: string, rev: string, stamp: Sec
   const heads = headsOfId(log, id), kept = heads.find((h) => h.rev === rev);
   if (!kept || heads.length < 2) return null;
   const { logicalId: key, order, objectId, title, start, prose } = kept;
-  let next = resolveSectionConflict(log, key, { ...stamp, order, objectId, title, ...(start !== undefined ? { start } : {}), ...(prose !== undefined ? { prose } : {}) });
+  let next = resolveSectionConflict(log, key, { ...stamp, lastEditor: kept.lastEditor, order, objectId, title, ...(start !== undefined ? { start } : {}), ...(prose !== undefined ? { prose } : {}) });
   if (heads.some((h) => (start === undefined && h.start !== undefined) || (prose === undefined && h.prose !== undefined))) {
-    next = appendEditSection(next, key, { ...stamp, start: start ?? null, prose: prose ?? null }).log;
+    next = appendEditSection(next, key, { ...stamp, lastEditor: kept.lastEditor, start: start ?? null, prose: prose ?? null }).log;
   }
   return kept.deleted ? appendDeleteSection(next, key, stamp).log : next;
 }

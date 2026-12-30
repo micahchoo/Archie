@@ -14,7 +14,7 @@
   import type { PendingNote } from "./store.js";
   import { placeLabel } from "./geo-notes.js";
   import { serializePlace } from "./place.js";
-  import { editorLabel, attributionChip } from "./collab-attribution.js";
+  import { byline, editorLabel } from "./collab-attribution.js";
   import { HIDE, IS_HIDDEN } from "./hidden-items.js";
   import { WHAT_HIDE_DOES } from "./hidden-texts.js";
   import MapAreaForm from "./MapAreaForm.svelte";
@@ -234,7 +234,7 @@
                 {#if reading}<bdi>{reading}</bdi>{/if}
                 {#each tagsOf(r) as t}<span class="tag">#{t}</span>{/each}
               {/if}
-              {#if model.showAttribution}<span>{attributionChip(r, author)}</span>{/if}
+              {#if model.showAttribution}<span>{byline(r, model.versionsOf(r), author)}</span>{/if}
               {#if conflicted}<span class="conflict-badge" title="Two people edited this note — Review to resolve">Needs review</span>{/if}
             </span>
           {/if}

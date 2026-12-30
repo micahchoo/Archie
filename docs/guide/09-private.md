@@ -20,8 +20,12 @@ They do not have hidden items, earlier versions, deleted notes, or your original
 Archie puts your name on a note only if you gave one. You find it in the **Library** menu, under **Library details…**, in the
 field **Your name**. Before each copy for visitors, Archie says which names go with it.
 
-If you empty that field, new notes have no name. The notes that you wrote before keep the old name, until you change them
-again. This is also true for a new name.
+If you empty that field, new notes have no name. The notes that you wrote before keep the old name, until you change their
+words or their mark. This is also true for a new name.
+
+A tag, a reading and a choice in **Review** do not change the name. So a teacher can put a tag on the notes of a class, and
+each note still says who wrote it. If somebody else changes the words, Studio shows both names. Visitors then see only the
+name of who wrote the words that are there now.
 
 ## Hide an item
 

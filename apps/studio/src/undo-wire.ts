@@ -85,6 +85,7 @@ export interface UndoWire {
   workingAnnotations(): W3CAnnotation[];
   conflicts(): LogicalId[];
   conflictHeads(logicalId: LogicalId): AnnotationRecord[];
+  versionsOf(logicalId: LogicalId): readonly AnnotationRecord[];
   get entries(): AnnotationLog;
 }
 
@@ -166,9 +167,9 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
   }
   /** What the version does not have, the note does not get from the other one: `resolveConflict` would fill it in (C14). */
   function take(id: LogicalId, head: AnnotationRecord): void {
-    const { target, motivation, reading, section, emphasis, wholeObject, geo } = head;
+    const { target, motivation, reading, section, emphasis, wholeObject, geo, lastEditor } = head;
     manager().resolveNote(id, {
-      target, body: head.body ?? [],
+      target, body: head.body ?? [], lastEditor, // to choose words is not to write them
       ...(motivation !== undefined ? { motivation } : {}), ...(reading !== undefined ? { reading } : {}),
       ...(section !== undefined ? { section } : {}), ...(emphasis !== undefined ? { emphasis } : {}),
       ...(wholeObject !== undefined ? { wholeObject } : {}), ...(geo !== undefined ? { geo } : {}),
@@ -265,6 +266,7 @@ export function createUndoWire(getSession: () => AnnotationSession, notify: () =
     workingAnnotations: () => recordsToWorking(notes()),
     conflicts: () => getSession().conflicts(),
     conflictHeads: id => getSession().conflictHeads(id),
+    versionsOf: (id) => getSession().versionsOf(id),
     get entries() { return getSession().entries; },
   };
 }
