@@ -98,3 +98,9 @@ test("a waveform that cannot be drawn stops nothing, and says nothing on another
   await expect(page.locator(".note-editor-region")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
+
+test("the page says so when the player's part does not load", async ({ page }) => {
+  await page.route("**/reader-*/wavesurfer*", (route) => route.abort());
+  await open(page);
+  await expect(page.getByText(/didn.t load/).first()).toBeVisible();
+});

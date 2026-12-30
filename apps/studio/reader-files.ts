@@ -14,6 +14,7 @@ const DIST = fileURLToPath(new URL("../../packages/archie-viewer/dist/", import.
  */
 export function readerFiles(): Plugin {
   const files = new Map(readdirSync(DIST).filter((name) => name.endsWith(".js")).sort().map((name) => [name, readFileSync(DIST + name)]));
+  if (![...files.keys()].some((name) => name.startsWith("wavesurfer."))) throw new Error("the reader has no part with the name wavesurfer.*, and Studio's editor of recordings needs it (src/reader-files.ts)");
   const hash = createHash("sha256");
   for (const [name, bytes] of files) hash.update(name).update(bytes);
   const folder = `reader-${hash.digest("hex").slice(0, 8)}/`;
