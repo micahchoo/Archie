@@ -2169,23 +2169,14 @@
     if (end === undefined && !box) onePressNote = { id, place: value };
     void writeNote(id, true).then(() => askNameFor(id));
   }
-  // Import a WebVTT/SRT transcript for the current AV object → supplementing time notes. APPEND-ONLY
-  // (archie-av Q-1, advisor): each cue becomes a new note even if it overlaps existing ones — no
-  // destructive replace, no heuristic merge. Format-agnostic (importTranscript's parser handles both).
+  /** A caption file for the recording in view: caption-import.ts says what comes in, and what does not. */
   function onImportTranscript(text: string) {
     if (!EditorParts.current) return refuse("Archie is not ready yet. Wait a moment, then try again.");
-    const cued = EditorParts.current.importTranscript([], text, { source: vs.canvasId, lastEditor: author });
-    const n = cued.length;
     const reading = rdg.newNoteReading();
-    undoWire.batch(() => { for (const r of cued) { undoWire.createNote({ target: r.target, ...(r.body !== undefined ? { body: r.body } : {}), ...(r.motivation !== undefined ? { motivation: r.motivation } : {}), ...(reading !== undefined ? { reading } : {}) }); } });
-    if (n > 0) {
-      confirmDone(`Added ${n} note${n === 1 ? "" : "s"} from your captions${reading === undefined ? "" : ` to “${model.activeReadingLabel}”`}.`);
-    } else {
-      // parseCues found no `-->` cue lines — a malformed file or the wrong format entirely. Without
-      // this, an unparseable .vtt/.srt gave zero feedback: no alert, no toast (tend Issue 7, NEGSPACE
-      // row 1/2) — the user couldn't tell the import from a no-op success.
-      refuse("That file didn't have any usable captions — check it's a valid .vtt or .srt file.");
-    }
+    const { notes, said } = EditorParts.current.captionsToAdd(text, undoWire.notes(), vs.canvasId, reading === undefined ? "" : ` to “${model.activeReadingLabel}”`);
+    if (said === null) return refuse("That file didn't have any usable captions — check it's a valid .vtt or .srt file.");
+    if (notes.length > 0) undoWire.batch(() => { for (const n of notes) undoWire.createNote({ ...n, ...(reading !== undefined ? { reading } : {}) }); });
+    confirmDone(said);
   }
 
   const canDownloadCaptions = $derived.by(() => { void epochTick; return isAvCurrent && !!EditorParts.current?.hasCaptions(undoWire.notes(), vs.canvasId); });

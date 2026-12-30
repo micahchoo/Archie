@@ -29,25 +29,32 @@ function parseTimestamp(s: string): number {
   return h * 3600 + m * 60 + sec;
 }
 
-/** Parse WebVTT or SRT cues (the timestamp parser handles both decimal styles + index lines). */
-export function parseCues(input: string): VttCue[] {
-  const normalized = input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const cues: VttCue[] = [];
-  for (const block of normalized.split(/\n\s*\n/)) {
-    const lines = block.split("\n");
-    const arrowIdx = lines.findIndex((l) => l.includes("-->"));
-    if (arrowIdx === -1) continue; // WEBVTT header, NOTE/comment, or empty block
-    const arrowLine = lines[arrowIdx]!;
-    const [startRaw, restRaw] = arrowLine.split("-->");
-    const endRaw = (restRaw ?? "").trim().split(/\s+/)[0] ?? ""; // drop VTT cue settings after the end time
+/** What a file can have beside its cues (WebVTT, 4.1): the header, comments, styles and regions; and the number of an empty SRT cue. */
+const isNoCue = ([first = "", ...more]: readonly string[]): boolean => /^(\uFEFF?WEBVTT|NOTE|STYLE|REGION)(\s|$)/.test(first) || (more.length === 0 && /^\s*\d*\s*$/.test(first));
+
+/** Read WebVTT or SRT cues (the timestamp parser handles both decimal styles + index lines). `unread`: the lines, from 1,
+ *  of what should be a cue and has no time that can be read, or ends before it starts. */
+export function readCues(input: string): { cues: VttCue[]; unread: number[] } {
+  const lines = input.replace(/\r\n?/g, "\n").split("\n");
+  const cues: VttCue[] = [], unread: number[] = [];
+  for (let from = 0, to = 0; from < lines.length; from = to + 1) {
+    for (to = from; to < lines.length && lines[to]!.trim() !== ""; ) to++;
+    const block = lines.slice(from, to);
+    const arrowIdx = block.findIndex((l) => l.includes("-->"));
+    if (arrowIdx === -1) {
+      if (!isNoCue(block)) unread.push(from + Math.max(0, block.findIndex((l) => /\d:\d/.test(l))) + 1);
+      continue;
+    }
+    const [startRaw, restRaw] = block[arrowIdx]!.split("-->");
     const start = parseTimestamp(startRaw ?? "");
-    const end = parseTimestamp(endRaw);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
-    const text = lines.slice(arrowIdx + 1).join("\n").trim();
-    cues.push({ start, end, text });
+    const end = parseTimestamp((restRaw ?? "").trim().split(/\s+/)[0] ?? ""); // drop VTT cue settings after the end time
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) unread.push(from + arrowIdx + 1);
+    else cues.push({ start, end, text: block.slice(arrowIdx + 1).join("\n").trim() });
   }
-  return cues;
+  return { cues, unread };
 }
+
+export const parseCues = (input: string): VttCue[] => readCues(input).cues;
 
 export interface TranscriptNote {
   motivation: "supplementing";

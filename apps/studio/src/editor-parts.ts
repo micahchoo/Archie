@@ -12,5 +12,5 @@ export { catchFirstLetters } from "./first-letters.js";
 export { keepMiddlePressOut } from "./middle-press.js";
 export { withLink } from "./note-links.js";
 // The captions of a recording, in and out.
-export { importTranscript } from "@render/core";
+export { captionsToAdd } from "./caption-import.js";
 export { captionFile, hasCaptions, saveCaptionFile } from "./caption-export.js";
