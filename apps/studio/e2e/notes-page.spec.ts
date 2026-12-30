@@ -85,7 +85,7 @@ test("a note that its item hides is shown when its row is pressed", async ({ pag
   await page.getByRole("combobox", { name: "Show notes of" }).selectOption({ label: "Hoax reading" });
   const id = await rows(page).first().getAttribute("data-note-id");
   await rows(page).first().click();
-  await page.getByRole("checkbox", { name: "Show Hoax reading notes" }).uncheck();
+  await page.getByRole("checkbox", { name: "Show the notes of Hoax reading" }).uncheck();
   await expect(page.locator(`.note-opt[data-note-id="${id}"]`)).toHaveCount(0);
   await page.goBack();
   await list(page).locator(`[data-note-id="${id}"]`).click();
