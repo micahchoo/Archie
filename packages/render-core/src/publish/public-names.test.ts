@@ -7,7 +7,7 @@ import { writeBag } from "./bag.js";
 import { MemoryFilesystem } from "../fs/memory.js";
 import type { Filesystem, FsDirectory } from "../fs/seam.js";
 import { asExhibitId, asLibraryId, asObjectId } from "../wadm/brand.js";
-import type { AObject, Library } from "../model/model.js";
+import type { AObject, Exhibit, Library } from "../model/model.js";
 
 const NAME = /clinic/i;
 const item = (id: string, file: string, more: Partial<AObject> = {}): AObject => ({ id: asObjectId(id), label: `Item ${id}`, source: `/assets/${file}`, thumbnail: `/assets-thumb/${file}`, width: 800, height: 600, ...more });
@@ -21,7 +21,14 @@ beforeEach(() => {
     item("o5", "o1-Visit_to_the_clinic.webp"), // a copy of the first: one file for two items
   ];
 });
-const library = (): Library => ({ id: asLibraryId("l"), title: "L", exhibits: [{ id: asExhibitId("e"), slug: "ex", title: "E", cover: "/assets-thumb/o1-Visit_to_the_clinic.webp", objects }] });
+// `Required`: this look finds only what the library has. The choice of a cover came later than these tests, no library here had
+// one, and so nobody saw that `collection.json` told its name. A new field of an exhibit does not compile until it is here.
+const exhibit = (id: string, coverItem: string, items: AObject[]) => ({
+  id: asExhibitId(id), slug: id, title: "E", summary: "S", cover: "/assets-thumb/o1-Visit_to_the_clinic.webp", coverItem, unlisted: false, objects: items,
+  sections: [{ id: "s", title: "One", objectId: coverItem, start: "xywh=pixel:1,1,9,9", prose: "Words" }], readings: [{ id: "r", name: "R", description: "D", prose: "P", colour: "#123456" }],
+  layout: "grid", mode: "m", rights: "https://creativecommons.org/licenses/by/4.0/", requiredStatement: { label: "By", value: "Ada" }, metadata: [{ label: "Place", value: "Here" }],
+}) satisfies Required<Exhibit>;
+const library = (): Library => ({ id: asLibraryId("l"), title: "L", exhibits: [exhibit("ex", "o1", objects), exhibit("film", "f", [item("f", "f-Clinic_film.mp4", { mediaType: "video", format: "video/mp4" })])] });
 
 let asked: string[] = [];
 const file = (kind: string) => async (_: string, name: string) => { asked.push(name); return new Blob([`${kind} ${name.replace(/clinic/gi, "file")}`]); };
@@ -71,6 +78,16 @@ describe("the name of a file on the author's disk", () => {
     expect(await inFolder(fs, "data/ex/assets-original/")).toEqual(["o2.jpg"]);
     expect((await all(fs)).get("data/ex/manifest.json")).toContain('"archie:originalName": "o2.jpg"');
   });
+});
+
+it("the cover that somebody chose has the name that its file has, in each list", async () => {
+  const fs = new MemoryFilesystem();
+  await site(fs);
+  const files = await all(fs), at = (path: string) => JSON.parse(files.get(path)!);
+  const covers = ["ex/assets-thumb/o1.webp", "film/assets-thumb/f.mp4.jpg"];
+  expect([...files.keys()]).toEqual(expect.arrayContaining(covers));
+  expect(at("exhibits.json").exhibits.map((e: { cover: string }) => e.cover)).toEqual(covers);
+  expect(at("collection.json").items.map((e: { thumbnail: { id: string }[] }) => e.thumbnail[0]!.id)).toEqual(covers.map((path) => FULL.baseUrl + path));
 });
 
 describe("the public name", () => {
