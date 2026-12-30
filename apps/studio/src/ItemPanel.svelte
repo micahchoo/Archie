@@ -164,8 +164,7 @@
     {#if model.notes.length >= FILTER_FROM}<button type="button" class="text-link quiet" onclick={() => { aboutEl?.scrollIntoView({ block: "start" }); aboutEl?.focus({ preventScroll: true }); }}>About this {medium}</button>{/if}
   </div>
   {#if model.notes.length >= FILTER_FROM || filter}
-    <input dir="auto" type="search" bind:value={filter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off"
-      onkeydown={(e) => { if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); filter = ""; } }} />
+    <input dir="auto" type="search" bind:value={filter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off" />
   {/if}
 </div>
 

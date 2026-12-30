@@ -650,6 +650,9 @@ test('with many items, the chooser starts at the one that is shown and finds ano
   await page.keyboard.type('none such');
   await expect(chooser(page).locator('.none')).toHaveText('No title matches “none such”.');
   await page.keyboard.press('Escape');
+  await expect(chooser(page).getByRole('searchbox'), 'the first press clears the search').toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(chooser(page)).toHaveCount(0);
   await choose('103');
 });
 
