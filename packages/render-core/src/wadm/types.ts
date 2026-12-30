@@ -63,6 +63,9 @@ export const ARCHIE_PARENT = "archie:parent" as const;
 export const ARCHIE_MERGE_PARENTS = "archie:mergeParents" as const;
 export const ARCHIE_VERSION = "archie:version" as const;
 export const ARCHIE_LAST_EDITOR = "archie:lastEditor" as const;
+/** On a published note that has a later version: the name of who wrote the first one. A public copy has it only when
+ *  the same person wrote the words that are shown (ADR-0028). */
+export const ARCHIE_WRITER = "archie:writer" as const;
 export const ARCHIE_DELETED = "archie:deleted" as const;
 
 /** ISO-8601 datetime string (e.g. `2026-05-24T12:00:00.000Z`). */

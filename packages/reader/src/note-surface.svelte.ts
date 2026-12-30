@@ -65,10 +65,9 @@ export interface NoteWords {
   /** Longitude and latitude, for a note on a map. */
   geo: string | null;
   tags: string[];
-  /** The name that the author gave in Studio to go with the notes. Null: none was given. */
-  author: string | null;
-  /** Nobody has changed the note since it was written. */
-  isFirstVersion: boolean;
+  /** Who wrote the note, and who wrote the words that it has now, by the names that they gave in Studio. Null: not known. */
+  writer: string | null;
+  editor: string | null;
 }
 
 /** The note surface one host owns: what the templates render from, and the changes to it. */
@@ -106,13 +105,11 @@ export function createNoteSurface(deps: NoteSurfaceDeps): NoteSurface {
   const current = $derived.by(() => deps.annotations().find((it) => it.id === selected) ?? null);
   function wordsOf(note: W3CAnnotation): NoteWords {
     const geo = geoOf(note);
-    const { names, isFirstVersion } = namesOf(note);
     return {
       ...splitNoteMedia(deps.textOf(note)),
       geo: geo ? formatLngLat(geoCenter(geo)) : null,
       tags: deps.onopenfinder ? tagsOfAnnotation(note) : [],
-      author: names.join(", ") || null,
-      isFirstVersion,
+      ...namesOf(note),
     };
   }
   const eyebrow = $derived.by(() => deps.eyebrow());

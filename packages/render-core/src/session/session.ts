@@ -52,6 +52,8 @@ export interface NoteEdit {
   /** Geo anchor (ADR-0015); undefined = carry forward, null = clear, value = set. Mirrors `emphasis`. */
   geo?: GeoAnchor | null;
   motivation?: string | string[];
+  /** The writer gives a name to words that stay as they are. Without it only new words or another mark change the name. */
+  signs?: true;
 }
 
 export class AnnotationSession {
@@ -245,6 +247,7 @@ export class AnnotationSession {
       ...(changes.wholeObject !== undefined ? { wholeObject: changes.wholeObject } : {}),
       ...(changes.geo !== undefined ? { geo: changes.geo } : {}),
       ...(changes.motivation !== undefined ? { motivation: changes.motivation } : {}),
+      ...(changes.signs ? { signs: true } : {}),
     }, head);
     this.advance(record);
   }
@@ -315,15 +318,15 @@ export class AnnotationSession {
     return this.index.versionsOf(logicalId);
   }
 
-  /** Resolve a conflict by appending a merge node with the chosen/merged content, stamped with this
-   *  session's editor. Fields the choice omits are inherited from the competing heads by
+  /** Resolve a conflict by appending a merge node with the chosen/merged content, stamped with `lastEditor`, who wrote
+   *  the version that was chosen, or this session's editor. Fields the choice omits are inherited from the competing heads by
    *  `resolveConflict` (spine/merge.ts). */
   resolve(
     logicalId: LogicalId,
-    choice: { body?: W3CBody | W3CBody[]; target?: W3CTarget; motivation?: string | string[]; reading?: string; section?: string; emphasis?: Emphasis; wholeObject?: boolean; geo?: GeoAnchor } = {},
+    choice: { body?: W3CBody | W3CBody[]; target?: W3CTarget; motivation?: string | string[]; reading?: string; section?: string; emphasis?: Emphasis; wholeObject?: boolean; geo?: GeoAnchor; lastEditor?: ClientId } = {},
   ): void {
     this.setLog(resolveConflict(this.entries, logicalId, {
-      lastEditor: this.stamp(),
+      lastEditor: choice.lastEditor ?? this.stamp(),
       ...(choice.body !== undefined ? { body: choice.body } : {}),
       ...(choice.target !== undefined ? { target: choice.target } : {}),
       ...(choice.motivation !== undefined ? { motivation: choice.motivation } : {}),

@@ -843,7 +843,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   for (const ex of library.exhibits) {
     const log = getLog(ex.id);
     // From the author's whole log, also for a public copy: the address of a version must not change when an earlier one goes.
-    citations.set(ex.slug, citationIdMap(log, `${baseUrl}${ex.slug}/annotations/`));
+    citations.set(ex.slug, { ...citationIdMap(log, `${baseUrl}${ex.slug}/annotations/`), hidesEarlierNames: opts.presentOnly === true });
     if (!opts.presentOnly) { logsBySlug[ex.slug] = log; continue; }
     const items = new Set<string>(ex.objects.map((o) => o.id));
     const canvases = new Set([...items].map((id) => canvasIdFor(baseUrl, ex.slug, id)));

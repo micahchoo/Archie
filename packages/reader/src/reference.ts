@@ -21,8 +21,8 @@ export function referenceOf(cited: Cited, exhibit: CitedExhibit, url: string | n
       case "section": return { ...inExhibit, title: cited.title, type: "chapter" };
       case "item": return { ...inExhibit, title: cited.title, rights: cited.rights, exhibit: exhibit.rights };
       case "note": {
-        const { names, isFirstVersion } = namesOf(cited.note);
-        return { ...inExhibit, title: titleOfNote(cited.note), item: cited.item, ...(isFirstVersion ? { authors: names } : {}) };
+        const { writer, editor } = namesOf(cited.note);
+        return { ...inExhibit, title: titleOfNote(cited.note), item: cited.item, ...(writer && writer === editor ? { authors: [writer] } : {}) };
       }
     }
   };

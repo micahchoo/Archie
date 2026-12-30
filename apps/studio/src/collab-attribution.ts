@@ -3,21 +3,15 @@
 // and the local display name; it never adds a model/schema field (carry-sentinel territory stays
 // untouched). Pure + DOM-free so the ≥2-editor gate, the editor label, and the relative-time chip are
 // unit-tested here rather than smoke-tested in the Svelte shell.
-import type { AnnotationRecord, ClientId } from "@render/core";
+import { sameWriting, type AnnotationRecord, type ClientId } from "@render/core";
 
 /** The distinct editors (lastEditor stamp) across a note set. Undefined/empty stamps fold to "unknown"
  *  — a note with no recorded editor is still ONE bucket, so it can't inflate the count past a real
- *  second author. This set's size is the ≥2 gate every attribution surface consults. */
+ *  second author. */
 export function distinctEditors(notes: readonly Pick<AnnotationRecord, "lastEditor">[]): Set<string> {
   const s = new Set<string>();
   for (const r of notes) s.add(String(r.lastEditor ?? "unknown"));
   return s;
-}
-
-/** True once ≥2 distinct editors have authored in the set. The single gate for ALL attribution chrome:
- *  a solo library (one editor, or none) renders zero chips and no filter lens (decision Archie-d71c). */
-export function hasMultipleEditors(notes: readonly Pick<AnnotationRecord, "lastEditor">[]): boolean {
-  return distinctEditors(notes).size >= 2;
 }
 
 export const NO_NAME = "No name";
@@ -55,14 +49,27 @@ export function relativeTime(iso: string | undefined, now: number = Date.now()):
   return `${w}w ago`;
 }
 
-/** The chip text — "Meera · 2d ago" (name + relative time), collapsing to just the name when the time is
- *  unknown. Matches the decision's attribution copy exactly. */
-export function attributionChip(
-  rec: Pick<AnnotationRecord, "lastEditor" | "modifiedAt">,
-  you: ClientId,
-  now?: number,
-): string {
-  const who = editorLabel(rec.lastEditor, you);
-  const when = relativeTime(rec.modifiedAt, now);
+/** Who wrote the note first. Undefined when its first version is not here, as in a library that came from a website. */
+export const writerOf = (versions: readonly AnnotationRecord[]) => versions.find((v) => v.version === 1 && v.parent === null)?.lastEditor;
+
+/** All who wrote these notes: first, or the words that they have now. With one person, or none, no name is shown (Archie-d71c). */
+export function peopleIn(notes: readonly AnnotationRecord[], versionsOf: (note: AnnotationRecord) => readonly AnnotationRecord[]): Set<string> {
+  return new Set([...distinctEditors(notes), ...notes.flatMap((note) => { const by = writerOf(versionsOf(note)); return by !== undefined && isName(by) ? [String(by)] : []; })]);
+}
+
+/** When the words or the mark of this version were written: a tag or a reading that came later has a version too. */
+function writtenAt(note: AnnotationRecord, versions: readonly AnnotationRecord[]): string {
+  let at = note;
+  for (;;) {
+    const before = versions.find((v) => (v.rev === at.parent || at.mergeParents?.includes(v.rev)) && !v.deleted && v.lastEditor === at.lastEditor && sameWriting(v, at));
+    if (!before) return at.modifiedAt;
+    at = before;
+  }
+}
+
+/** "Meera · 2d ago", or "Note by Meera · Last edited by You · 2d ago". Without the time when that is not known. */
+export function byline(note: AnnotationRecord, versions: readonly AnnotationRecord[], you: ClientId, now?: number): string {
+  const by = writerOf(versions), last = editorLabel(note.lastEditor, you), when = relativeTime(writtenAt(note, versions), now);
+  const who = by !== undefined && isName(by) && by !== note.lastEditor ? `Note by ${editorLabel(by, you)} · Last edited by ${last}` : last;
   return when ? `${who} · ${when}` : who;
 }

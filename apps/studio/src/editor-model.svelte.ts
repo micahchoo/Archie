@@ -19,7 +19,7 @@ import {
   // node test environment, and the rune-module transform would retain even a type-only import.
   type MarkerStyleSpec,
 } from "@render/core";
-import { hasMultipleEditors, distinctEditors } from "./collab-attribution.js";
+import { peopleIn, writerOf } from "./collab-attribution.js";
 import { byStart, dedupeHeadsByLogicalId } from "./note-heads.js";
 import { dedupeById } from "./conflict-gate.js";
 import type { ViewState } from "./view-state.svelte.js";
@@ -36,7 +36,7 @@ export interface EditorModelDeps {
    * but App passes the undo wire, which shows each note in a reading that exists. Still a THUNK:
    * the underlying session is REPLACED on exhibit switch, and the wire swaps its manager with it.
    */
-  session: () => Pick<AnnotationSession, "notes" | "workingAnnotations" | "conflicts" | "conflictHeads" | "entries">;
+  session: () => Pick<AnnotationSession, "notes" | "workingAnnotations" | "conflicts" | "conflictHeads" | "versionsOf" | "entries">;
   /** The editor cursor (view triple + selection); reads are reactive, writes (`selected`) mutate it. */
   vs: ViewState;
   /** The readings visibility/pen state (noteVisible / isVisible / active / comparing). */
@@ -97,13 +97,15 @@ export function createEditorModel(deps: EditorModelDeps) {
   const noteConflicts = $derived.by<string[]>(() => { void rev(); return session().conflicts(); });
   const conflictedNoteIds = $derived<ReadonlySet<string>>(new Set(noteConflicts));
   const allNotes = $derived.by(() => { void rev(); return session().notes().filter((r) => !hiddenByStructure.has(r.logicalId)); });
-  // Attribution chrome (Archie-90f1) is gated on ≥2 distinct editors across the WHOLE exhibit's live
+  // Attribution chrome (Archie-90f1) is gated on ≥2 people (writers and editors) across the WHOLE exhibit's live
   // notes (not just this object) — a solo library/exhibit shows zero attribution chips or filter lens.
-  const showAttribution = $derived(hasMultipleEditors(allNotes));
+  const versionsOf = (note: AnnotationRecord): readonly AnnotationRecord[] => session().versionsOf(note.logicalId);
+  const people = $derived.by(() => { void rev(); return peopleIn(allNotes, versionsOf); });
+  const showAttribution = $derived(people.size >= 2);
   // Filter-by-editor lens, composing with the Readings visibility filter below ("all" = no narrowing).
   // Reset on exhibit switch (mirrors rdg.resetForExhibit()) so a filter picked in one exhibit doesn't
   // silently hide notes in the next.
-  const editorOptions = $derived.by<string[]>(() => { void rev(); return [...distinctEditors(allNotes)]; });
+  const editorOptions = $derived([...people]);
   // ONE row per note (Archie-d48e): session.notes() returns every live head, so an edit-vs-edit conflict
   // yields 2+ records sharing a logicalId — deduped here to one max-rev representative so the inspector's
   // logicalId-keyed list (and the object-scoped reading counts) are per-NOTE, not per-head. Both sides stay
@@ -117,7 +119,7 @@ export function createEditorModel(deps: EditorModelDeps) {
     return isAvCurrent() ? list.sort(byStart) : list;
   });
   const notes = $derived(
-    objNotes.filter((r) => rdg.noteVisible(r) && (s.editorFilter === "all" || String(r.lastEditor ?? "unknown") === s.editorFilter)),
+    objNotes.filter((r) => rdg.noteVisible(r) && (s.editorFilter === "all" || String(r.lastEditor ?? "unknown") === s.editorFilter || writerOf(versionsOf(r)) === s.editorFilter)),
   );
   // Archie-7e5b S3a: `workingAnnotations()` yields every live HEAD, so a conflicted note arrives as
   // TWO annotations sharing one `id` — Annotorious is handed duplicate ids and draws the note twice,
@@ -257,6 +259,7 @@ export function createEditorModel(deps: EditorModelDeps) {
     get notes(): AnnotationRecord[] { return notes; },
     get sel(): AnnotationRecord | undefined { return sel; },
     get showAttribution(): boolean { return showAttribution; },
+    versionsOf,
     // — overview/library per-object reads (O(1) lookups over the per-canvas maps) —
     noteCountOf(objId: string): number { return noteCountOf(objId); },
     lastAnnotatedOf(objId: string): string { return lastAnnotatedOf(objId); },

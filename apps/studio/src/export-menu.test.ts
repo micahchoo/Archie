@@ -130,7 +130,7 @@ it("the first way to give a library away is the file to read, and only the worki
 it("the names that visitors see under the notes, before each copy for them, with the way to take one off", () => {
   const said = (names: string[], props = {}) => words(render(PublishNotes, { props: { toKnow: { ...toKnow, hidden: { items: [], links: [], sections: [], empty: [] }, named: [], twoVersions: null, names }, ...props } }).body).trim();
   expect(said([])).toBe("");
-  expect(said(["Sam"])).toBe("Visitors see the name “Sam” under notes. Your own name comes from “Your name” in Library details. If you empty it, a note keeps the name that it has until you change that note.");
+  expect(said(["Sam"])).toBe("Visitors see the name “Sam” under notes. Your own name comes from “Your name” in Library details. If you empty it, a note keeps the name that it has until you change its words.");
   expect(said(["Sam", "Robin"], { among: true })).toMatch(/^Visitors see the names “Sam” and “Robin” under notes\./);
   expect(words(menu({ toKnow: { ...toKnow, names: ["Sam"] } }))).toContain("Visitors see the name “Sam” under notes.");
 });

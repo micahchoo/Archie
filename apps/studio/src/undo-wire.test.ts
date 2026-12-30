@@ -337,15 +337,15 @@ describe("an act beside the note history", () => {
     const { modifiedAt, lastEditor } = stored();
     as("bea");
     const act = addTag();
-    expect(stored().lastEditor).toBe("bea");
+    expect(stored().lastEditor).toBe(lastEditor); // a tag is no writing
     act.undo();
     expect(stored()).toMatchObject({ body: [comment("one")], modifiedAt, lastEditor });
     // After a later edit they are of that edit.
     const again = addTag();
     as("cem");
-    wire.editNote(x, { emphasis: "strong" });
+    wire.editNote(x, { target: { ...rect, selector: { ...rect.selector, value: "xywh=pixel:5,5,10,10" } } });
     again.undo();
-    expect(stored()).toMatchObject({ body: [comment("one")], emphasis: "strong", lastEditor: "cem" });
+    expect(stored()).toMatchObject({ body: [comment("one")], lastEditor: "cem" });
     expect(again.isLeft()).toBe(false);
   });
 
@@ -455,16 +455,39 @@ describe("an act beside the note history", () => {
   });
 });
 
+describe("createUndoWire — the name on the notes of other people", () => {
+  it("stays when all of them move to a reading or get a tag, and through Undo and Redo", () => {
+    const comment = (value: string) => ({ type: "TextualBody" as const, value, purpose: "commenting" as const });
+    const class4 = new AnnotationSession(alice), teacher = new AnnotationSession(asClientId("teacher"));
+    const id = class4.createNote({ target: rect, body: comment("start") });
+    teacher.importChanges(class4.entries);
+    const wire = createUndoWire(() => teacher, () => {}), names = () => wire.notes().map((n) => n.lastEditor);
+    const tagged = wire.changeNotes([id], () => ({ body: [comment("start"), { type: "TextualBody", value: "grade 4", purpose: "tagging" }] }));
+    wire.changeNotes([id], () => ({ reading: "r1" }));
+    expect(names()).toEqual(["alice"]);
+    tagged.undo();
+    expect(wire.notes()[0]).toMatchObject({ reading: "r1", lastEditor: "alice", body: comment("start") });
+    wire.editNote(id, { body: comment("other words") });
+    expect(names()).toEqual(["teacher"]);
+    wire.undo();
+    expect(names()).toEqual(["alice"]);
+    wire.redo();
+    expect(names()).toEqual(["teacher"]);
+  });
+});
+
 describe("createUndoWire — a note with two versions", () => {
   const words = (value: string) => [{ type: "TextualBody" as const, value, purpose: "commenting" as const }];
   /** Alice gave the note a reading; bob, from the same start, wrote other words or deleted it. */
   function conflict(bobDeletes = false) {
+    vi.useFakeTimers({ now: Date.now() - 60_000 }); // nobody chooses in the same millisecond
     const session = new AnnotationSession(alice), other = new AnnotationSession(asClientId("bob"));
     const id = session.createNote({ target: rect, body: words("start") });
     other.importChanges(session.entries);
     session.editNote(id, { reading: "r1" });
     if (bobDeletes) other.deleteNote(id); else other.editNote(id, { body: words("bob's words") });
     session.importChanges(other.entries);
+    vi.useRealTimers();
     const wire = createUndoWire(() => session, () => {});
     const heads = wire.conflictHeads(id);
     return { id, wire, alices: heads.find((h) => h.lastEditor === "alice")!, bobs: heads.find((h) => h.lastEditor === "bob")! };
@@ -474,7 +497,7 @@ describe("createUndoWire — a note with two versions", () => {
     const { id, wire, bobs } = conflict();
     const change = wire.keepVersion(id, bobs.rev);
     expect(wire.notes()).toHaveLength(1);
-    expect(wire.notes()[0]).toMatchObject({ body: words("bob's words") });
+    expect(wire.notes()[0]).toMatchObject({ body: words("bob's words"), lastEditor: "bob" }); // alice chose, and bob wrote
     expect(wire.notes()[0]!.reading).toBeUndefined(); // not alice's
     expect(change.isLeft()).toBe(true);
     change.undo();
@@ -490,6 +513,12 @@ describe("createUndoWire — a note with two versions", () => {
     change.undo();
     expect(wire.conflicts()).toEqual([id]);
     expect(new Set(wire.notes().map((n) => n.logicalId))).toEqual(new Set([id]));
+  });
+
+  it("keeps both under two names, whoever chooses and whichever stays in its place", () => {
+    const { id, wire, bobs } = conflict();
+    wire.keepAllVersions(id, bobs.rev);
+    expect(wire.notes().map((n) => [n.logicalId === id, n.lastEditor])).toEqual(expect.arrayContaining([[true, "bob"], [false, "alice"]]));
   });
 
   it("a deletion can be chosen, and taken back", () => {

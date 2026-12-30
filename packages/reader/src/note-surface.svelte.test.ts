@@ -102,7 +102,7 @@ describe("the lightbox", () => {
 });
 
 describe("the name of who wrote a note", () => {
-  const named = (creator: unknown) => make().surface.wordsOf({ ...TEXT_NOTE, creator } as W3CAnnotation).author;
+  const named = (creator: unknown) => make().surface.wordsOf({ ...TEXT_NOTE, creator } as W3CAnnotation).editor;
   it("is the one that was given for it, and never an address or nothing", () => {
     expect(named({ type: "Person", name: "Ada Lovelace" })).toBe("Ada Lovelace");
     for (const none of [undefined, "https://example.org/people/1", { type: "Person" }, { type: "Person", name: " " }]) expect(named(none)).toBeNull();
@@ -110,12 +110,18 @@ describe("the name of who wrote a note", () => {
 });
 
 describe("what the name of a note says", () => {
-  const first = (created?: string, modified?: string) => make().surface.wordsOf({ ...TEXT_NOTE, created, modified } as W3CAnnotation).isFirstVersion;
+  const by = (more: object) => { const { writer, editor } = make().surface.wordsOf({ ...TEXT_NOTE, creator: { type: "Person", name: "Ben" }, ...more } as W3CAnnotation); return [writer, editor]; };
+  const first = (created?: string, modified?: string) => by({ created, modified })[0] === "Ben";
   it("is who wrote it only while nobody has changed it", () => {
     expect(first("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")).toBe(true);
     expect(first("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z")).toBe(false);
     expect(first(undefined, "2026-02-01T00:00:00Z")).toBe(false);
     expect(first()).toBe(false);
+  });
+  it("is both people when the site says who began it", () => {
+    const times = { created: "2026-01-01T00:00:00Z", modified: "2026-02-01T00:00:00Z" };
+    expect(by({ ...times, "archie:writer": "Anna" })).toEqual(["Anna", "Ben"]);
+    expect(by({ ...times, "archie:writer": "Ben" })).toEqual(["Ben", "Ben"]);
   });
 });
 

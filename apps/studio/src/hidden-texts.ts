@@ -59,7 +59,7 @@ export function emptyGalleryText(unseen: readonly { title: string }[]): string |
 /** The author's name is on the notes, and an author who gave it for colleagues does not know that visitors see it. */
 export function namesText(names: readonly string[]): string | null {
   if (names.length === 0) return null;
-  return `Visitors see the ${names.length === 1 ? "name" : "names"} ${some(names.map((n) => `“${n}”`))} under notes. Your own name comes from “Your name” in Library details. If you empty it, a note keeps the name that it has until you change that note.`;
+  return `Visitors see the ${names.length === 1 ? "name" : "names"} ${some(names.map((n) => `“${n}”`))} under notes. Your own name comes from “Your name” in Library details. If you empty it, a note keeps the name that it has until you change its words.`;
 }
 /** Beside a deposit, before it is made. */
 export function depositLeavesOutText({ items }: HiddenReport): string | null {

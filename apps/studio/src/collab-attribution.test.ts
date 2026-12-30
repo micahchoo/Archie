@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { asClientId, type AnnotationRecord, type ClientId } from "@render/core";
-import { distinctEditors, hasMultipleEditors, editorLabel, relativeTime, attributionChip } from "./collab-attribution.js";
+import { AnnotationSession, asClientId, type AnnotationRecord, type ClientId } from "@render/core";
+import { byline, distinctEditors, editorLabel, peopleIn, relativeTime } from "./collab-attribution.js";
 
 // Fixture shape matches what every call site needs (Pick<AnnotationRecord, "lastEditor" | "modifiedAt">,
 // both fields non-optional on the real model). Individual tests still pass `undefined` at the call site
@@ -10,18 +10,9 @@ import { distinctEditors, hasMultipleEditors, editorLabel, relativeTime, attribu
 const rec = (lastEditor?: string, modifiedAt?: string): Pick<AnnotationRecord, "lastEditor" | "modifiedAt"> =>
   ({ lastEditor: lastEditor as unknown as ClientId, modifiedAt: modifiedAt as unknown as string });
 
-describe("distinctEditors / hasMultipleEditors — the ≥2 gate for all attribution chrome", () => {
+describe("distinctEditors", () => {
   it("folds an absent stamp to one 'unknown' bucket", () => {
     expect(distinctEditors([rec("meera"), rec(undefined), rec(undefined)])).toEqual(new Set(["meera", "unknown"]));
-  });
-  it("a solo library (one editor) is NOT multi-editor", () => {
-    expect(hasMultipleEditors([rec("meera"), rec("meera")])).toBe(false);
-  });
-  it("two distinct editors flips the gate on", () => {
-    expect(hasMultipleEditors([rec("meera"), rec("priya")])).toBe(true);
-  });
-  it("empty set is not multi-editor", () => {
-    expect(hasMultipleEditors([])).toBe(false);
   });
 });
 
@@ -58,13 +49,41 @@ describe("relativeTime — coarse 'N ago' buckets", () => {
   });
 });
 
-describe("attributionChip — 'Meera · 2d ago'", () => {
-  const now = Date.parse("2026-07-19T12:00:00Z");
-  const you = asClientId("me");
-  it("name + relative time", () => {
-    expect(attributionChip(rec("Meera", "2026-07-17T12:00:00Z"), you, now)).toBe("Meera · 2d ago");
+describe("byline: who wrote a note", () => {
+  const anna = asClientId("Anna"), you = asClientId("Teacher"), text = (value: string) => ({ type: "TextualBody" as const, value });
+  function written(by: ClientId) {
+    let now = by;
+    const log = new AnnotationSession(() => now), id = log.createNote({ target: "https://example.org/c", body: text("A quay") });
+    const say = () => byline(log.notes()[0]!, log.versionsOf(id), you);
+    return { log, id, say, as: (next: ClientId) => { now = next; }, people: () => [...peopleIn(log.notes(), (n) => log.versionsOf(n.logicalId))] };
+  }
+  it("is one name while the same person wrote all of it, also after a tag of somebody else", () => {
+    const { log, id, say, as, people } = written(anna);
+    as(you);
+    log.editNote(id, { body: [text("A quay"), { type: "TextualBody", value: "grade 4", purpose: "tagging" }] });
+    expect(say()).toBe("Anna · just now");
+    expect(people()).toEqual(["Anna"]);
   });
-  it("collapses to just the name when time is unknown", () => {
-    expect(attributionChip(rec("Meera", undefined), you, now)).toBe("Meera");
+  it("says who began it when somebody else wrote the words that it has now, and both count as people", () => {
+    const { log, id, say, as, people } = written(anna);
+    as(you);
+    log.editNote(id, { body: text("A quay at noon") });
+    expect(say()).toBe("Note by Anna · Last edited by You · just now");
+    expect(people()).toEqual(["Teacher", "Anna"]);
+  });
+  it("has the time of the words, and not that of a later tag", () => {
+    const { log, id } = written(anna), now = Date.parse("2026-07-19T12:00:00Z");
+    log.editNote(id, { reading: "r1" });
+    const [first, second] = log.versionsOf(id).map((v, i) => ({ ...v, modifiedAt: ["2026-07-17T12:00:00Z", "2026-07-19T11:59:59Z"][i]! })) as [AnnotationRecord, AnnotationRecord];
+    expect(byline(second, [first, second], you, now)).toBe("Anna · 2d ago");
+    expect(byline(second, [second], you, now)).toBe("Anna · just now"); // the first version is not here
+  });
+  it("says nothing of a beginning that nobody signed, or that is not known", () => {
+    const { log, id, say, as } = written(asClientId("anonymous"));
+    as(anna);
+    log.editNote(id, { body: text("More") });
+    expect(say()).toBe("Anna · just now");
+    const now = log.notes()[0]!;
+    expect(byline({ ...now, parent: null }, [{ ...now, parent: null }], you)).toBe("Anna · just now");
   });
 });

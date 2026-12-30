@@ -34,6 +34,7 @@ import {
   ARCHIE_MERGE_PARENTS,
   ARCHIE_VERSION,
   ARCHIE_LAST_EDITOR,
+  ARCHIE_WRITER,
   ARCHIE_DELETED,
 } from "../wadm/types.js";
 import { cmp } from "./compare.js";
@@ -72,18 +73,18 @@ export interface SerializeOptions {
   historyBase?: string;
 }
 
-/** logicalId → the DAG-root record's `modifiedAt`: the note's creation time (Archie-3452). The root
- *  is a `parent: null` record (v1); a partial log missing its root simply yields no entry (the
- *  heads page then omits `created` rather than inventing one). Plural roots per logicalId CAN
+/** logicalId → the first version of the note: when it was written, and by whom (Archie-3452). It
+ *  is a `parent: null` record with version 1; a log without it simply yields no entry (the
+ *  heads page then omits `created` rather than inventing one). A public copy has a later version without its parent. Plural roots per logicalId CAN
  *  arise from the append family: appendNew accepts a caller-supplied logicalId, so cross-copy
  *  adoption creates a second `parent: null` root for the same id (pinned by merge-contract
  *  C9/C18); the earliest `modifiedAt` wins. */
-function rootCreatedAt(log: AnnotationLog): Map<LogicalId, IsoDateTime> {
-  const out = new Map<LogicalId, IsoDateTime>();
+function firstVersions(log: AnnotationLog): Map<LogicalId, AnnotationRecord> {
+  const out = new Map<LogicalId, AnnotationRecord>();
   for (const r of log) {
-    if (r.parent !== null) continue;
+    if (r.parent !== null || r.version !== 1) continue;
     const cur = out.get(r.logicalId);
-    if (cur === undefined || r.modifiedAt < cur) out.set(r.logicalId, r.modifiedAt);
+    if (cur === undefined || r.modifiedAt < cur.modifiedAt) out.set(r.logicalId, r);
   }
   return out;
 }
@@ -114,7 +115,9 @@ export interface CitationContext {
   /** rev → collision-disambiguated citation id (Q-6). */
   ids: Map<RevId, string>;
   /** logicalId → the DAG-root record's `modifiedAt` (the note's WADM `created` — Archie-3452). */
-  createdAt: Map<LogicalId, IsoDateTime>;
+  first: Map<LogicalId, AnnotationRecord>;
+  /** A copy for the public does not name who wrote only earlier words (ADR-0028). */
+  hidesEarlierNames?: boolean;
 }
 
 /** Map every record's rev to its (collision-disambiguated) citation id (Q-6). */
@@ -199,12 +202,16 @@ function withProvLink(ann: ArchieAnnotation, parent: RevId | null, ids: Map<RevI
  *  `modifiedAt`, `creator` = the head's `lastEditor` as a WADM Agent — so a pure IIIF/WADM consumer
  *  sees when a note was born and who last authored it, not just `modified`. Each field is emitted
  *  ONLY when known/real: no root in the log ⇒ no `created`; a synthetic/blank editor ⇒ no `creator`.
+ *  `archie:writer` = who wrote the first version, on a note that has a later one: `creator` is then of the words now.
+ *  When those have no name, it says nothing: a person who empties their name and writes the note again is not named.
  *  Heads-page only — history pages keep the canonical `archie:lastEditor` and stay byte-stable. */
-function withAuthorship(ann: ArchieAnnotation, record: AnnotationRecord, createdAt: Map<LogicalId, IsoDateTime>): ArchieAnnotation {
-  const created = createdAt.get(record.logicalId);
-  if (created !== undefined) ann.created = created;
+function withAuthorship(ann: ArchieAnnotation, record: AnnotationRecord, cite: CitationContext): ArchieAnnotation {
+  const first = cite.first.get(record.logicalId);
+  if (first !== undefined) ann.created = first.modifiedAt;
   const creator = creatorOf(record.lastEditor);
   if (creator !== undefined) ann.creator = creator;
+  const writer = creator && first && first.rev !== record.rev ? signerOf(first) : undefined;
+  if (writer !== undefined && !(cite.hidesEarlierNames && writer !== creator?.name)) (ann as ArchieAnnotation & Record<string, unknown>)[ARCHIE_WRITER] = writer;
   return ann;
 }
 
@@ -267,7 +274,7 @@ export function targetSource(record: AnnotationRecord): string {
 export function headsPageFromRecords(heads: AnnotationRecord[], pageId: string, cite: CitationContext, opts: SerializeOptions = {}): W3CAnnotationPage {
   const historyBase = opts.historyBase ?? "annotations/history/";
   const items: W3CAnnotation[] = heads.map((head) => {
-    const ann = withExtensions(withLogicalId(withAuthorship(withProvLink(recordToAnnotation(head, cite.ids.get(head.rev)!), head.parent, cite.ids), head, cite.createdAt), head), head);
+    const ann = withExtensions(withLogicalId(withAuthorship(withProvLink(recordToAnnotation(head, cite.ids.get(head.rev)!), head.parent, cite.ids), head, cite), head), head);
     ann[ARCHIE_HAS_HISTORY] = `${historyBase}${head.logicalId}.json`;
     return ann;
   });
@@ -319,7 +326,7 @@ export function toHeadsPage(log: AnnotationLog, pageId: string, opts: SerializeO
 /** Build the citation context — rev→citation-id map + logicalId→created map — for a log
  *  (exported so per-canvas publish can build it ONCE from the full log and share it). */
 export function citationIdMap(log: AnnotationLog, baseUrl = ""): CitationContext {
-  return { ids: citationIds(log, baseUrl), createdAt: rootCreatedAt(log) };
+  return { ids: citationIds(log, baseUrl), first: firstVersions(log) };
 }
 
 export interface HistoryOutput {
