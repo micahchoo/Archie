@@ -41,6 +41,8 @@ async function addNote(page: Page, text: string): Promise<void> {
   await editor.getByRole("button", { name: "Done" }).click();
   await expectStored(page, text);
 }
+/** Not the example "Pages of the Voynich Manuscript": on a slow computer it is still there when the opened library is stored. */
+const openExhibit = (page: Page) => page.getByRole("button", { name: /^voynich\b/ }).first().click();
 const toLibrary = async (page: Page) => { await page.goto("/studio/#/"); await expect(libraryButton(page)).toBeVisible(); };
 async function saved(page: Page): Promise<Buffer> {
   await page.keyboard.press("Control+s");
@@ -74,13 +76,12 @@ test.beforeAll(async ({ browser, baseURL }) => {
   await pick(bo, mine);
   if (await replaceQuestion(bo).isVisible({ timeout: 3000 }).catch(() => false)) await answerReplace(bo);
   await expectStored(bo, "Both have this");
-  await bo.getByRole("link", { name: /voynich/i }).or(bo.getByRole("button", { name: /voynich/i })).first().click();
+  await openExhibit(bo);
   await bo.locator("[data-plate-id]").first().click();
   await addNote(bo, "Bo saw a plant");
   theirs = await saved(bo);
   await bo.context().close();
 });
-const openExhibit = async (page: Page) => page.getByRole("link", { name: /voynich/i }).or(page.getByRole("button", { name: /voynich/i })).first().click();
 /** Another page of its own, with the library in `buffer`. */
 async function pageWith(browser: Browser, baseURL: string, name: string, buffer: Buffer): Promise<Page> {
   const page = await (await browser.newContext({ baseURL })).newPage();
@@ -100,7 +101,7 @@ test.beforeEach(async ({ page }) => {
   await pick(page, mine);
   if (await replaceQuestion(page).isVisible({ timeout: 3000 }).catch(() => false)) await answerReplace(page);
   await expectStored(page, "Both have this");
-  await page.getByRole("link", { name: /voynich/i }).or(page.getByRole("button", { name: /voynich/i })).first().click();
+  await openExhibit(page);
   await page.locator("[data-plate-id]").first().click();
   await addNote(page, "Ada saw a root");
   await toLibrary(page);
@@ -348,12 +349,12 @@ test("after the first change the Undo says that it is over, and names the copy",
   await add(page).click();
   await expect(undo(page)).toBeVisible();
   // To look at it is no change.
-  await page.getByRole("link", { name: /voynich/i }).or(page.getByRole("button", { name: /voynich/i })).first().click();
+  await openExhibit(page);
   await page.locator("[data-plate-id]").first().click();
   await expect(page.getByText("Bo saw a plant").first()).toBeVisible();
   await toLibrary(page);
   await expect(undo(page)).toBeVisible();
-  await page.getByRole("link", { name: /voynich/i }).or(page.getByRole("button", { name: /voynich/i })).first().click();
+  await openExhibit(page);
   await page.locator("[data-plate-id]").first().click();
   await addNote(page, "Ada goes on");
   await expect(page.getByText("can't undo that any more").first()).toContainText(name);
