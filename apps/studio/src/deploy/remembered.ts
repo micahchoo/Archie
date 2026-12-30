@@ -20,6 +20,7 @@ const LAST_DESTINATIONS = "archie:publishedTo:";
 const PAGES_STEPS = "archie:pagesStep:";
 const NAME_ASKED = "archie:nameAsked:";
 const VISITORS_FILES = "archie:visitorsFile:";
+const SITE_ADDRESSES = "archie:siteAddress:";
 const rememberKey = (libraryId: string) => HOMES + libraryId;
 /** Until 2026-12 this one record was for every library. */
 const OLD_KEY = rememberKey("archie-studio-library");
@@ -38,7 +39,7 @@ export function adoptOldHome(libraryId: string): void {
 
 /** Forget the site of every library but `keep`. The others are gone from the store. */
 export function forgetOtherSites(keep?: string): void {
-  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS, PAGES_STEPS, NAME_ASKED, VISITORS_FILES])
+  for (const kind of [HOMES, TOKEN_REPOS, LAST_DESTINATIONS, PAGES_STEPS, NAME_ASKED, VISITORS_FILES, SITE_ADDRESSES])
     for (const key of safeKeys(kind)) if (keep === undefined || key !== kind + keep) safeRemove(key);
 }
 
@@ -73,6 +74,16 @@ export function rememberVisitorsFile(libraryId: string, from: string, ids: strin
 const visitorsFiles = (libraryId: string): Record<string, string[]> =>
   readJson(VISITORS_FILES + libraryId, (v): v is Record<string, string[]> => !!v && typeof v === "object" && Object.values(v).every(Array.isArray)) ?? {};
 export const lastVisitorsFile = (libraryId: string, from: string): string[] | null => visitorsFiles(libraryId)[from] ?? null;
+
+/** Where the person said that a website from Export will be, for the library ("") and for each exhibit that went alone, by id.
+ *  "" is an answer too. It is not the library's home: a save must not change its ids for it. */
+export function rememberSiteAddress(libraryId: string, from: string, address: string): void {
+  writeJson(SITE_ADDRESSES + libraryId, { ...siteAddresses(libraryId), [from]: address });
+}
+const siteAddresses = (libraryId: string): Record<string, string> =>
+  readJson(SITE_ADDRESSES + libraryId, (v): v is Record<string, string> => !!v && typeof v === "object" && Object.values(v).every((a) => typeof a === "string")) ?? {};
+/** Before the first answer, the site that the library has already. */
+export const siteAddress = (libraryId: string, from: string): string => siteAddresses(libraryId)[from] ?? (from === "" ? publishBaseFor(libraryId) : "");
 
 /** The address of a site whose files are on GitHub, while GitHub does not show them yet: the person still has to turn
  *  Pages on. Null once the address has answered. */

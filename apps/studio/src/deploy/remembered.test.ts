@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { publishBaseFor, rememberTarget, rememberedTarget, forgetTarget } from "./remembered.js";
+import { publishBaseFor, rememberTarget, rememberedTarget, forgetTarget, rememberSiteAddress, siteAddress } from "./remembered.js";
 import { stubLocalStorage } from "../stub-local-storage.js";
 
 // The publish base (decided 2026-07-26). A published id should say where the thing actually lives, or
@@ -18,6 +18,19 @@ beforeEach(() => {
 });
 
 const target = { owner: "you", repo: "archive", branch: "gh-pages" } as const;
+
+it("the address of a website from Export begins as the site that the library has, and is no home for a save", () => {
+  expect(siteAddress("lib-a", "")).toBe("");
+  rememberTarget("lib-a", target, "https://you.github.io/archive/");
+  expect(siteAddress("lib-a", "")).toBe("https://you.github.io/archive/");
+  expect(siteAddress("lib-a", "ex-1")).toBe(""); // one exhibit alone goes to another place
+  rememberSiteAddress("lib-a", "", "https://museum.example/show/");
+  rememberSiteAddress("lib-a", "ex-1", "");
+  expect([siteAddress("lib-a", ""), siteAddress("lib-a", "ex-1"), siteAddress("lib-b", "")]).toEqual(["https://museum.example/show/", "", ""]);
+  expect(publishBaseFor("lib-a")).toBe("https://you.github.io/archive/");
+  rememberSiteAddress("lib-a", "", ""); // an empty field is an answer
+  expect(siteAddress("lib-a", "")).toBe("");
+});
 
 describe("publishBaseFor", () => {
   it("is EMPTY for a library that has never deployed — relative ids, not a placeholder", () => {

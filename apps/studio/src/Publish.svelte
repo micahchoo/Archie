@@ -87,12 +87,13 @@
   import PublishStart from "./PublishStart.svelte";
   import PublishName from "./PublishName.svelte";
   import BeforePublish from "./BeforePublish.svelte";
+  import { asSiteAddress } from "./site-address.js";
   import SetupFlow from "./SetupFlow.svelte";
   import PublishSheet from "./PublishSheet.svelte";
   // The LIGHT home store — deliberately not read through `deployProps`, which is null until the lazy
   // deploy bundle loads. Routing on that would show an author who HAS a home the first-run setup for
   // as long as the import takes. `deploy/remembered.ts` exists to be readable without that bundle.
-  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination, nameAsked, pagesStep, rememberNameAsked, rememberPagesStep } from "./deploy/remembered.js";
+  import { rememberedTarget, forgetTarget, tokenRepo, lastDestination, rememberDestination, nameAsked, pagesStep, rememberNameAsked, rememberPagesStep, rememberSiteAddress, siteAddress } from "./deploy/remembered.js";
   import { newRepoUrl, newTokenUrl, siteAnswers } from "./github-links.js";
   import PublishSteps from "./PublishSteps.svelte";
   import { folderSinkSupported } from "./folder-backend.js";
@@ -162,7 +163,7 @@
     /** Something ended, or waits for an answer, after the window was closed. Null: the window shows it now. */
     onended?: (end: { message: string; ok: boolean } | null) => void;
     /** `leavingHome`: the folder takes the place of the site that the library has. */
-    onfolder: (opts: { slugs?: string[] | undefined; leavingHome: boolean; onlike: (sites: readonly LikeSite[], chosen: string) => Promise<LikeSite | "new" | null> }) => Promise<string | null>;
+    onfolder: (opts: { address: string; slugs?: string[] | undefined; leavingHome: boolean; onlike: (sites: readonly LikeSite[], chosen: string) => Promise<LikeSite | "new" | null> }) => Promise<string | null>;
     /** Save the library as a portable .archie.zip — a copy to keep, re-open, or hand to someone.
      *  `opts` from the working-copy chooser: a custom file name and/or the exhibit subset to include.
      *  Resolves true only if a save actually happened (false = size-guard declined / picker cancelled). */
@@ -566,12 +567,15 @@
    *  chooser rather than to a folder-specific screen; there is no folder-specific screen any more.
    *  `to` is absent for an export, which says nothing about where the library lives. */
   async function chooseFolder(then: "done-folder" | "done-object", to?: DestinationId) {
+    const address = asSiteAddress(siteAt), from = siteOf;
+    if (address === null) { dialogEl?.querySelector<HTMLElement>("[data-site-address]")?.focus(); return; }
     working("choose", WEBSITE); if (!to) workingFrom = "export";
     const libraryId = library.id;
     try {
-      const name = await onfolder({ ...(to ? {} : part), leavingHome: !!to && changingHome, onlike: askLike });
+      const name = await onfolder({ address, ...(to ? {} : part), leavingHome: !!to && changingHome, onlike: askLike });
       if (name === null) { menuPhase = workingFrom; return; } // cancelled the picker
       folderName = name;
+      rememberSiteAddress(libraryId, from, address);
       if (to) publishedTo(to, libraryId);
       menuPhase = then;
     } catch (e) { destErrorMsg = e instanceof Error ? e.message : "Couldn't write to the folder."; menuPhase = "error"; }
@@ -675,6 +679,14 @@
   const home = $derived.by(() => {
     homeNonce; // re-read trigger
     return library.id && !changingHome ? rememberedTarget(library.id) : null;
+  });
+  /** The address of the website from Export, as it is typed. One exhibit alone goes to another place than the library. */
+  const siteOf = $derived(chosenExhibit?.id ?? "");
+  let siteAt = $state("");
+  $effect.pre(() => {
+    if (!open || !library.id) return;
+    const known = siteAddress(library.id, siteOf), old = changingHome ? rememberedTarget(library.id)?.url : undefined;
+    siteAt = old && known === asSiteAddress(old) ? "" : known; // a new place does not have the old address
   });
   function changeHome() {
     changingHome = true;
@@ -1126,6 +1138,7 @@
         {rows}
         exhibitCount={exhibits.length}
         {destination}
+        bind:address={siteAt}
         {tier}
         {canPublishHere}
         {unscaledSelectors}
@@ -1150,6 +1163,7 @@
         onchoose={onchoosepart ? (slug) => void choosePart(slug) : undefined}
         onselecttier={(t) => { tierIsChosen = true; selectTier(t); }}
         canFolder={folderSupported}
+        bind:address={siteAt}
         {depositing}
         {toKnow}
         {onreview}
