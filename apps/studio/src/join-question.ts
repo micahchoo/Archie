@@ -61,6 +61,10 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
     const [stays, on] = plan.turned.length === 1 ? ["It stays as it is", "it"] : ["They stay as they are", "them"], how = `turned another way there. ${stays} here, and notes and sections that come are put in the right place on ${on}.`;
     lines.push(naming(plan.turned, (names) => `${names} ${plan.turned.length === 1 ? "is" : "are"} ${how}`, `${plan.turned.length} items are ${how}`));
   }
+  if (plan.replaced.length > 0) {
+    const one = plan.replaced.length === 1, how = `another file there. ${one ? "The one" : "Those"} here ${one ? "stays" : "stay"}, and notes and sections that come are put in the right place on ${one ? "it" : "them"}.`;
+    lines.push(naming(plan.replaced, (names) => `${names} ${one ? "has" : "have"} ${how}`, `${plan.replaced.length} items have ${how}`));
+  }
   if (plan.hidden.length > 0) lines.push(naming(plan.hidden, (names) => `Hidden from visitors after this: ${names}.`, `${plan.hidden.length} items are hidden from visitors after this.`));
   if (plan.unlisted.length > 0) lines.push({ ...naming(plan.unlisted, (names) => `Not in the public gallery after this, as it is there: ${names}.`, `${plan.unlisted.length} exhibits are not in the public gallery after this, as it is there.`), mark: true });
   if (plan.lacks.length > 0) {
@@ -69,8 +73,9 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   }
   for (const e of plan.leftOut) lines.push({ text: e.why === "items are here" ? `The exhibit ${nameOf(e)} does not come: all its items are in other exhibits here.` : `The exhibit ${nameOf(e)} does not come: Archie can't tell its items from others that you have.`, mark: true });
   if (plan.waits.length > 0) {
-    const one = plan.waits.length === 1;
-    lines.push({ text: `${one ? "1 note or section does" : `${plan.waits.length} notes or sections do`} not come: ${one ? "its picture was turned, and its place" : "their pictures were turned, and their places"} can't be turned with it.`,
+    const one = plan.waits.length === 1, isOther = plan.waits.some((w) => plan.replaced.some((r) => r.item === w.item));
+    const why = isOther ? `${one ? "its picture is another one there, and its place" : "their pictures are not the same there, and their places"} can't be brought over.` : `${one ? "its picture was turned, and its place" : "their pictures were turned, and their places"} can't be turned with it.`;
+    lines.push({ text: `${one ? "1 note or section does" : `${plan.waits.length} notes or sections do`} not come: ${why}`,
       list: plan.waits.map((w) => `${nameOf(w)} in “${titleOf(w.exhibit!)}”: ${w.text || "no text"}`), mark: true });
   }
   return lines;

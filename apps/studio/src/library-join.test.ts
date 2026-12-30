@@ -293,6 +293,26 @@ describe("details, marks and pictures", () => {
     expect(plan.joined.logs.a!.map((r) => r.target)).toEqual([right, right]);
     expect([said(plan.joined.logs.a), plan.review.notes]).toEqual([["one, Bo"], 0]);
   });
+  it("a file that one side replaced is still the same item, and what comes stands on the same thing", () => {
+    const large = { width: 800, height: 1200, replaced: "3fa9c1d2" }, old = { width: 400, height: 600 };
+    const known = add([], "a", "1", "one"), theirs = appendNew(known.log, { target: at("a", "1", "10,20,30,40"), body: text("from Bo"), lastEditor: bo });
+    const there = asFile(side([exhibit("a", [item("1", old)], { sections: [{ id: "s", title: "T", objectId: "1", start: "xywh=1,2,30,40" }] })], { a: theirs.log }));
+    const plan = twiceIsOnce(side([exhibit("a", [item("1", large)])], { a: known.log }), there), made = plan.joined.meta.exhibits[0]!;
+    expect(made.objects.map((o) => [o.id, o.width, o.replaced])).toEqual([["1", 800, "3fa9c1d2"]]);
+    expect(plan.replaced.map((t) => t.item)).toEqual(["1"]);
+    expect(plan.media).toEqual([]);
+    expect(JSON.stringify(plan.joined.logs.a)).toContain("20,40,60,80");
+    expect(made.sections![0]!.start).toBe("xywh=2,4,60,80");
+    // The colleague joins the library with the new file: their picture stays, and our places come to it.
+    const other = twiceIsOnce(side([exhibit("a", [item("1", old)])], { a: known.log }), asFile(side([exhibit("a", [item("1", large)])], { a: appendNew(known.log, { target: at("a", "1", "20,40,60,80"), body: text("from Ada"), lastEditor: ada }).log })));
+    expect(other.joined.meta.exhibits[0]!.objects.map((o) => o.width)).toEqual([400]);
+    expect(JSON.stringify(other.joined.logs.a)).toContain("10,20,30,40");
+    // It was turned upright here, and then the new file came: so the places turn, and then they grow.
+    const upright = join(side([exhibit("a", [item("1", { ...large, turned: 1, width: 1200, height: 800 })])], { a: known.log }), there);
+    expect(upright.joined.meta.exhibits[0]!.sections![0]!.start).toBe("xywh=1116,2,80,60");
+    expect([upright.turned, upright.replaced.length]).toEqual([[], 1]);
+  });
+
   it("a place that cannot be turned waits, and is named", () => {
     const n = appendNew([], { target: { ...at("a", "1"), selector: { type: "SvgSelector", value: "<svg/>" } }, body: text("odd"), lastEditor: bo });
     const here = side([exhibit("a", [item("1", { turned: 1, ...upright })])]);

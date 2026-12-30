@@ -1054,7 +1054,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       originals = held;
       for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });
     }
-    if (opts.presentOnly) manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map(({ turned: _forAJoin, ...o }) => o) };
+    if (opts.presentOnly) manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map(({ turned: _forAJoin, replaced: _too, ...o }) => o) };
     manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map((o) => {
       const { originalName, ...rest } = names.working(o); // one whose file is not in this copy still has a working address
       return originalName !== undefined && originals.has(originalName) ? { ...rest, originalName: names.original(originalName) } : rest;

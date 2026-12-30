@@ -2,8 +2,8 @@
 // The rules are in docs/adr/0032-join-a-library.md; "here" is one's own library, "there" is the other one. Pure: it writes
 // nothing. The caller has read both without damage, and both have item ids of ADR-0026.
 import {
-  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
-  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type Reading, type RevId, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
+  asClientId, asExhibitId, commentTextOf, dctermsLabel, isBundledExample, localSectionId, mintUlid, onOtherPicture, pictureTurns, readdressLog, readdressText, remapArchieRefs, sectionKey, shownPart, stripMarkdown,
+  type AnnotationLog, type AnnotationRecord, type ClientId, type LogicalId, type Move, type PictureSize, type Reading, type RevId, type RightsFields, type SectionLog, type SectionRecord, type W3CTarget,
   type WorkingExhibitMeta, type WorkingLibraryMeta, type WorkingObjectMeta,
 } from "@render/core";
 import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
@@ -71,6 +71,8 @@ export interface JoinPlan {
   hidden: Thing[];
   /** Items whose picture is turned another way there. The one here stays as it is. Rule 11. */
   turned: Thing[];
+  /** Items that have another file there, because one side replaced it (ADR-0036). The one here stays. */
+  replaced: Thing[];
   /** Notes and sections whose place could not be turned. They stay in the file. */
   waits: (Thing & { text: string; why: string })[];
 }
@@ -189,7 +191,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   const { base, you, isFree = () => true, take = new Set<string>() } = options;
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], waits: [],
+    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], turned: [], replaced: [], waits: [],
   };
   const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
   const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
@@ -238,6 +240,18 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     const mine = item === undefined ? undefined : itemHere.get(item)?.item, other = item === undefined ? undefined : itemThere.get(item);
     return mine && other ? (((pictureTurns.of(mine) - pictureTurns.of(other)) % 4) + 4) % 4 : 0;
   };
+  const isReplaced = (item: string): boolean => itemHere.get(item)?.item.replaced !== itemThere.get(item)?.replaced;
+  /** What brings a place on the picture there to the picture here: first the turn, then the size of another file. Undefined:
+   *  the places are the same. */
+  const wayHere = (item: string | undefined) => {
+    const mine = item === undefined ? undefined : itemHere.get(item)?.item, other = item === undefined ? undefined : itemThere.get(item), quarters = quartersOf(item);
+    if (!mine || !other || (quarters === 0 && !isReplaced(item!))) return undefined;
+    const from: PictureSize = quarters % 2 ? { width: other.height, height: other.width } : other, to: PictureSize = isReplaced(item!) ? mine : from;
+    return {
+      target: (target: W3CTarget) => { const t = pictureTurns.target(target, other, quarters); return t.unscalable === undefined ? onOtherPicture.target(t.value, from, to) : t; },
+      part: (start: string) => { const t = pictureTurns.fragment(start, other, quarters); return t.unscalable === undefined ? onOtherPicture.fragment(t.value, from, to) : t; },
+    };
+  };
 
   // The items, with their marks and their details. Rules 2, 8 and 10.
   const tell = (thing: Thing, { filled, taken, differs }: Changes) => {
@@ -257,7 +271,8 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     if (!at) continue;
     const thing = { title: at.item.label || o.label, exhibit: at.slug, item: o.id }, details = joinDetails(at.item, relink(o), thing, take);
     tell(thing, details);
-    if (quartersOf(o.id) !== 0) plan.turned.push(thing);
+    if (isReplaced(o.id)) plan.replaced.push(thing);
+    else if (quartersOf(o.id) !== 0) plan.turned.push(thing);
     const hides = o.hidden && !at.item.hidden;
     if (hides) plan.hidden.push(thing);
     if (hides || details.next !== at.item) patched.set(at.slug, (patched.get(at.slug) ?? new Map()).set(o.id, hides ? { ...details.next, hidden: true } : details.next));
@@ -337,9 +352,9 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     for (const [id, incoming] of byNote(log)) {
       const had = mine.get(id), known = new Set(had?.versions.map((v) => v.rev));
       let why: string | undefined, versions = incoming.map((v) => {
-        const item = placeOf(v.target, base), quarters = known.has(v.rev) ? 0 : quartersOf(item);
-        if (quarters === 0) return v;
-        const turned = pictureTurns.target(v.target, itemThere.get(item!)!, quarters);
+        const way = known.has(v.rev) ? undefined : wayHere(placeOf(v.target, base));
+        if (!way) return v;
+        const turned = way.target(v.target);
         if (turned.unscalable === undefined) return { ...v, target: turned.value };
         if (headsIn(incoming).includes(v) && !v.deleted) why = turned.unscalable; // an old version is only read
         return v;
@@ -400,9 +415,9 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
       const had = own.filter((v) => v.logicalId === key), known = new Set(had.map((v) => v.rev));
       let why: string | undefined;
       const versions = incoming.filter((v) => v.logicalId === key).map((v, _, all): SectionRecord => {
-        const quarters = known.has(v.rev) || !v.start ? 0 : quartersOf(v.objectId);
-        if (quarters === 0) return v;
-        const turned = pictureTurns.fragment(v.start!, itemThere.get(v.objectId)!, quarters);
+        const way = known.has(v.rev) || !v.start ? undefined : wayHere(v.objectId);
+        if (!way) return v;
+        const turned = way.part(v.start!);
         if (turned.unscalable !== undefined && headsIn(all).includes(v)) why = turned.unscalable;
         return { ...v, start: turned.value };
       });
