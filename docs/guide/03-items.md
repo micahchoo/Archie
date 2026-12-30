@@ -61,6 +61,12 @@ none, choose **No licence** in the menu.
 The library and each exhibit have a credit of their own. For an exhibit it is on **About**. For the library, open the
 **Library** menu and select **Library details…**.
 
+## Say which language it is in
+
+If the texts of an exhibit are not in English, add **Language** to its details on **About**, for example “Arabic” or “ar”. A
+screen reader then reads them with the voice of that language. If all exhibits have the same language, add it once, in
+**Library details…**.
+
 ## Add tags
 
 Tags help you and your visitors to find items. Select **Select**, choose the items, and select **Add tags…**. Type the tags
