@@ -43,3 +43,14 @@ test("Save says that a large picture is in the file only as a smaller copy, and 
   await openExport(page);
   await expect(dialog.locator('[data-export="save"]')).toContainText("1 of 2 pictures is in it only as a smaller or converted copy.");
 });
+
+test("a large picture that takes the place of another is named too, with the notes kept and Undo beside it", async ({ page }) => {
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: /New exhibit/ }).first().click();
+  await chooseFiles(page, [file("small.png", await png(page, 300, 200))]);
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: "1 small", exact: true }).click();
+  await page.getByLabel("Choose the new picture").setInputFiles(file("large.png", await png(page, 6300, 4200)));
+  await expect(page.getByText("1 picture was larger than 6,000 pixels. Archie keeps it at 6,000 pixels. Keep your original.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+});

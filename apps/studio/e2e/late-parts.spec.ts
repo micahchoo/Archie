@@ -97,3 +97,38 @@ for (const from of ["the search", "All items"]) {
     await expect(page.getByText(/No “zzz” in the titles/)).toBeVisible();
   });
 }
+
+test("letters that are typed at once after the start are all there when the search arrives, and Escape clears them", async ({ page }) => {
+  await keepExample(page, "about");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.route("**/src/library-finds.svelte.ts*", async (route) => { await new Promise((done) => setTimeout(done, 2500)); await route.continue(); });
+  await page.goto("/studio/#/");
+  await page.reload();
+  const field = page.getByRole("searchbox", { name: "Search exhibits, items and notes" }), card = page.locator(".card").first();
+  await field.focus();
+  await page.keyboard.type("qzx jkv", { delay: 40 });
+  await expect(field).toHaveValue("qzx jkv");
+  await expect(card, "the cards stay until the search is here").toBeVisible();
+  await expect(page.getByText(/No “qzx jkv” in the titles/)).toBeVisible({ timeout: 20_000 });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("qzx jkv");
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue("");
+  await expect(card).toBeVisible();
+});
+
+for (const part of ["library-finds.svelte.ts", "library-notes.ts"]) {
+  test(`when the network goes right after the start, a search without ${part} says what is not here`, async ({ page, context }) => {
+    await keepExample(page, "about");
+    await page.route(`**/src/${part}*`, (route) => route.abort("internetdisconnected"));
+    await page.goto("/studio/#/");
+    await page.reload();
+    await expect(page.locator(".card").first()).toBeVisible();
+    if (part === "library-finds.svelte.ts") await context.setOffline(true);
+    await page.getByRole("searchbox", { name: "Search exhibits, items and notes" }).fill("zzz");
+    if (part === "library-finds.svelte.ts") return expect(notice(page)).toBeInViewport();
+    await expect(page.getByText("The notes could not be read, so they are not searched.")).toBeVisible();
+    await expect(page.getByText(/No “zzz” in the titles/), "the titles are searched all the same").toBeVisible();
+  });
+}
