@@ -152,10 +152,20 @@ const given = (value: string): string => valueParts(value).map(({ text, href }) 
 export const escapeBody = (md: string): string =>
   `<p>${esc(md).replace(/\r?\n\r?\n+/g, "</p>\n<p>").replace(/\r?\n/g, "<br>")}</p>`;
 
+/** On each element that holds the words of the library and not of Archie: they have the direction of their first letter.
+ *  PRIOR ART: W3C, "Structural markup and right-to-left text in HTML"; the reader has it on the same elements. */
+const GIVEN = ` dir="auto"`;
+
+/** A text, with a direction for each of its blocks. A list has one for all of its items, or its marks would stand on two
+ *  sides; `unicode-bidi: plaintext` (STYLE) then sets each item, and each paragraph, for itself. The tags are read whole,
+ *  because the words in an attribute can look like one. */
+const prose = (html: string): string => `<div class="text"${GIVEN}>${html.replace(/<([a-z][a-z0-9]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi, (tag, name: string, rest: string) =>
+  /^(?:p|h[1-6]|ul|ol|blockquote|table|dl|pre)$/i.test(name) && !/\sdir=/i.test(rest) ? `<${name}${GIVEN}${rest}>` : tag)}</div>`;
+
 // One shared, deliberately minimal chrome: readable column, no script, the visitor's own font. The colours are those of
 // tokens.css. Each one is above 4.5:1 on the ground (#FBFAF6) and on the tint of a note (#F1F2EC), the darker of the two;
 // `node scripts/a11y-check.mjs` is the gate.
-const STYLE = `body{overflow-wrap:break-word;max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}.open{font-size:1.5rem;margin:1.25rem 0}.open a{display:inline-block;padding:0.6rem 1.25rem;border-radius:6px;background:#2D754C;color:#FBFAF6;text-decoration:none}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-left:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
+const STYLE = `body{overflow-wrap:break-word;max-width:42rem;margin:2rem auto;padding:0 1rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55;color:#17261B;background:#FBFAF6}h1,h2{line-height:1.2}article{margin:1.5rem 0;padding:0.75rem 1rem;border-left:3px solid #2D754C;background:#F1F2EC}article:has(>.text:dir(rtl)){border-left:0;border-right:3px solid #2D754C}.text,.text p,li,blockquote,td{unicode-bidi:plaintext}article .reading{font-size:0.875rem;color:#7A5A1E}article .tags,footer,.credit{color:#4B574E;font-size:0.9rem}a{color:#2D754C}dl.meta{margin:0.75rem 0;font-size:0.9rem}dl.meta dt{font-size:0.8125rem;color:#4B574E}dl.meta dd{margin:0 0 0.5rem}.open{font-size:1.5rem;margin:1.25rem 0}.open a{display:inline-block;padding:0.6rem 1.25rem;border-radius:6px;background:#2D754C;color:#FBFAF6;text-decoration:none}details.versions{margin-top:0.5rem;font-size:0.85rem;color:#4B574E}details.versions summary{cursor:pointer}details.versions ol{margin:0.35rem 0 0;padding-inline-start:1.25rem}details.cite{margin:1.5rem 0;font-size:0.9rem}details.cite summary{cursor:pointer}details.cite pre{white-space:pre-wrap;word-break:break-word;margin:0}`;
 
 /** The SEO head tags (Q-8): Open Graph + Twitter card + canonical + JSON-LD. Rendered only when a
  *  page supplies `meta`; the bare shell (no meta) keeps the minimal charset/viewport/title head. */
@@ -206,7 +216,7 @@ const rightsHtml = (fields: RightsFields | undefined): string => [creditHtml(fie
 function creditHtml(fields: RightsFields | undefined): string {
   const parts: string[] = [];
   const rs = fields?.requiredStatement;
-  if (rs) parts.push(`<p class="credit">${esc(rs.label)}: ${given(rs.value)}</p>`);
+  if (rs) parts.push(`<p class="credit"${GIVEN}>${esc(rs.label)}: <bdi>${given(rs.value)}</bdi></p>`);
   // `licenseLabel` returns the URI itself for a URI outside the approved list — forward-compatible, and
   // still better to a reader than nothing. A library can hold any text here, so only a web address is a link.
   const uri = fields?.rights;
@@ -223,7 +233,7 @@ function metadataHtml(fields: RightsFields | undefined): string {
   // run together read as one.
   const rows = metadataRows(fields);
   if (rows.length === 0) return "";
-  return `<dl class="meta">${rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
+  return `<dl class="meta">${rows.map((r) => `<dt${GIVEN}>${esc(r.label)}</dt><dd${GIVEN}>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
 }
 
 export const PUBLISHED_WITH = "Published with Archie";
@@ -352,7 +362,7 @@ ${scriptTags(parts, version)}
 <body>
 ${READER_TAG}
 <div class="fallback" id="from-disk" hidden><p>This page needs a web server, and it was opened as a file. Every exhibit&#8217;s full text, notes and citations are also here as plain pages: <a href="index.html">browse the library</a>.</p></div>
-<div class="fallback" id="not-opened" role="alert" hidden><h1>${esc(library.title ?? "Library")}</h1><p>This library couldn&#8217;t be opened, because a part of the page didn&#8217;t arrive. Reload to try again.</p>
+<div class="fallback" id="not-opened" role="alert" hidden><h1${library.title ? GIVEN : ""}>${esc(library.title ?? "Library")}</h1><p>This library couldn&#8217;t be opened, because a part of the page didn&#8217;t arrive. Reload to try again.</p>
 <p><button type="button" onclick="location.reload()">Reload</button></p><p>Every exhibit&#8217;s full text, notes and citations are also here as plain pages: <a href="index.html?text">browse the library</a>.</p></div>
 <noscript><style>archie-viewer{display:none}</style><div class="fallback"><p>The interactive viewer needs JavaScript. Every exhibit&#8217;s full text, notes and citations are also published as plain pages: <a href="index.html">browse the library</a>.</p></div></noscript>
 <script>
@@ -478,7 +488,7 @@ export const isOwnNotFoundPage = (html: string): boolean => html.includes(NOT_FO
  *  the nearest directory above that holds a library, and shows the link only when it has found one. */
 export function notFoundPageHtml(library: Library, baseUrl: string): string {
   const known = isHttpUrl(baseUrl);
-  const link = `<p${known ? "" : ` id="home" hidden`}><a${known ? ` href="${esc(baseUrl)}index.html"` : ""}>Go to ${esc(library.title ?? "the library")}</a></p>`;
+  const link = `<p${known ? "" : ` id="home" hidden`}><a${known ? ` href="${esc(baseUrl)}index.html"` : ""}>Go to ${library.title ? `<bdi>${esc(library.title)}</bdi>` : "the library"}</a></p>`;
   const look = `
 <script>
 function above(path) { return path.slice(0, path.lastIndexOf("/") + 1); }
@@ -541,7 +551,7 @@ function imageObjectFor(obj: Exhibit["objects"][number]): Record<string, unknown
   };
 }
 
-const TEXT_STYLE = `img{max-width:100%}.first{display:block;max-height:20rem;margin:1rem 0;border-radius:4px}nav{margin:1.5rem 0}nav h2{font-size:1rem;margin:0 0 0.35rem}nav ol{margin:0;padding-left:1.5rem;columns:14rem auto;column-gap:2rem;font-size:0.9375rem}nav li{break-inside:avoid;padding:0.15rem 0;overflow-wrap:anywhere}`;
+const TEXT_STYLE = `img{max-width:100%}.first{display:block;max-height:20rem;margin:1rem 0;border-radius:4px}nav{margin:1.5rem 0}nav h2{font-size:1rem;margin:0 0 0.35rem}nav ol{margin:0;padding-inline-start:1.5rem;columns:14rem auto;column-gap:2rem;font-size:0.9375rem}nav li{break-inside:avoid;padding:0.15rem 0;overflow-wrap:anywhere}`;
 /** With the reader in the tree its fonts are there too, so the text has the same face as the rest of the site. */
 const TEXT_FONT_STYLE = `body{font-family:${UI_FONT}}h1{font-family:"Archie Heading",${UI_FONT};font-size:2.25rem;font-weight:400}`;
 /** A page with more parts than this starts with a list of them. */
@@ -584,12 +594,12 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
   const library: Library = { ...full, exhibits: listedExhibits(full) }; // the cover image too, not only the list
   const parts: string[] = ["<main>"];
   if (opts.reader) parts.push(`<p class="if-failed" role="alert">The search and the large pictures couldn&#8217;t be loaded. <button type="button" onclick="location.reload()">Reload</button></p>`);
-  parts.push(`<h1>${esc(library.title ?? "Library")}</h1>`);
+  parts.push(`<h1${library.title ? GIVEN : ""}>${esc(library.title ?? "Library")}</h1>`);
   if (opts.reader) {
     parts.push(`<p class="if-text">This is the text version. <a href="index.html">Look at the exhibits</a></p>`);
     parts.push(`<p class="if-disk">This page was opened as a file, so it is the text version. On a web server it also has a search, and large pictures with their notes on them.</p>`);
   }
-  if (library.summary) parts.push(`<p>${given(library.summary)}</p>`);
+  if (library.summary) parts.push(`<p${GIVEN}>${given(library.summary)}</p>`);
   const libRights = rightsHtml(library);
   if (libRights) parts.push(libRights);
   if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}">Open the interactive viewer</a></p>`);
@@ -597,7 +607,7 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
   for (const e of library.exhibits) {
     const cover = opts.covers?.get(e.slug);
     const picture = cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<div class="none"></div>`;
-    parts.push(`<li><a href="${esc(e.slug)}/index.html">${picture}<span>${esc(e.title)}</span></a>${e.summary ? `<p>${given(e.summary)}</p>` : ""}</li>`);
+    parts.push(`<li><a href="${esc(e.slug)}/index.html">${picture}<span${GIVEN}>${esc(e.title)}</span></a>${e.summary ? `<p${GIVEN}>${given(e.summary)}</p>` : ""}</li>`);
   }
   parts.push("</ul>", "</main>");
 
@@ -647,8 +657,8 @@ function citeBlock(item: CslItem): string {
     `<details class="cite">`,
     `<summary>Cite this exhibit</summary>`,
     `<dl class="meta">`,
-    `<dt>APA</dt><dd>${esc(apaText(item))}</dd>`,
-    `<dt>Chicago</dt><dd>${esc(citationText(item))}</dd>`,
+    `<dt>APA</dt><dd${GIVEN}>${esc(apaText(item))}</dd>`,
+    `<dt>Chicago</dt><dd${GIVEN}>${esc(citationText(item))}</dd>`,
     `<dt>BibTeX</dt><dd><pre>${esc(bibtexText(item))}</pre></dd>`,
     `</dl>`,
     `</details>`,
@@ -691,7 +701,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
       const when = r.modifiedAt ? `<time datetime="${esc(r.modifiedAt)}">${esc(r.modifiedAt)}</time>` : "";
       // "when available" is load-bearing: a solo library has no editor identity, and printing an
       // empty by-line would read as a missing attribution rather than an absent concept.
-      const name = signerOf(r), who = name ? `<span class="editor">${esc(name)}</span>` : "";
+      const name = signerOf(r), who = name ? `<bdi class="editor">${esc(name)}</bdi>` : "";
       const sep = when && who ? " · " : "";
       return `<li id="note-${esc(rec.logicalId)}@v${r.version}">v${r.version}${when || who ? " — " : ""}${when}${sep}${who}</li>`;
     });
@@ -717,9 +727,9 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     return [
       `<article id="note-${rec.logicalId}">`,
       ...(when ? [`<div class="tags">${when}</div>`] : []),
-      ...(rname !== undefined ? [`<div class="reading">${esc(rname)}</div>`] : []),
-      render(comment),
-      ...(tags.length > 0 ? [`<div class="tags">${tags.map((t) => `#${esc(t)}`).join(" ")}</div>`] : []),
+      ...(rname !== undefined ? [`<div class="reading"${GIVEN}>${esc(rname)}</div>`] : []),
+      prose(render(comment)),
+      ...(tags.length > 0 ? [`<div class="tags"${GIVEN}>${tags.map((t) => `#${esc(t)}`).join(" ")}</div>`] : []),
       ...(live ? [`<div class="tags"><a href="${esc(live)}">${NOTE_IN[media]}</a></div>`] : []),
       ...(versionsHtml(rec) ? [versionsHtml(rec)] : []),
       `</article>`,
@@ -730,7 +740,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   // On a site with its own reader the front page is the reader, and who reads the text stays with the text.
   const back = `<p><a href="../index.html${opts.ownReader ? "?text" : ""}">← Library</a></p>`;
   if (!opts.ownReader) parts.push(back);
-  parts.push(`<h1>${esc(exhibit.title)}</h1>`);
+  parts.push(`<h1${GIVEN}>${esc(exhibit.title)}</h1>`);
   if (opts.ownReader) {
     parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">Open the full exhibit</a></p>`);
     parts.push(`<p>This page has the text of the exhibit.</p>`, back);
@@ -740,7 +750,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     const inTree = isHttpUrl(opts.baseUrl) && cover.startsWith(opts.baseUrl) ? cover.slice(opts.baseUrl.length) : cover;
     parts.push(`<img class="first" src="${esc(isHttpUrl(inTree) ? inTree : `../${inTree}`)}" alt="">`);
   }
-  if (exhibit.summary) parts.push(`<p>${given(exhibit.summary)}</p>`);
+  if (exhibit.summary) parts.push(`<p${GIVEN}>${given(exhibit.summary)}</p>`);
   // The credit that most items have is printed once, with the words that say for which items it is. An item with another
   // one prints that, and an item without any says so: silence must not claim a licence that nobody gave.
   const credits = exhibit.objects.map(creditHtml);
@@ -757,7 +767,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   // so a reader can cross from the archive back into the live spine at the right place.
   const sections = exhibit.sections ?? [];
   const entries = [...sections.map((s, i) => [`section-${s.id}`, sectionName(s, i)] as const), ...exhibit.objects.map((o) => [`object-${o.id}`, o.label] as const)];
-  if (entries.length >= CONTENTS_FROM) parts.push(`<nav aria-labelledby="contents"><h2 id="contents">On this page</h2><ol>${entries.map(([id, name]) => `<li><a href="#${esc(id)}">${esc(name)}</a></li>`).join("")}</ol></nav>`);
+  if (entries.length >= CONTENTS_FROM) parts.push(`<nav aria-labelledby="contents"><h2 id="contents">On this page</h2><ol${GIVEN}>${entries.map(([id, name]) => `<li><a href="#${esc(id)}">${esc(name)}</a></li>`).join("")}</ol></nav>`);
   if (sections.length > 0) {
     parts.push(`<h2>The narrative</h2>`);
     for (const [i, sec] of sections.entries()) {
@@ -765,8 +775,8 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
       parts.push(
         [
           `<section id="section-${esc(sec.id)}">`,
-          `<h3>${esc(sectionName(sec, i))}</h3>`,
-          ...(sec.prose ? [render(sec.prose)] : []),
+          `<h3${GIVEN}>${esc(sectionName(sec, i))}</h3>`,
+          ...(sec.prose ? [prose(render(sec.prose))] : []),
           ...(live ? [`<div class="tags"><a href="${esc(live)}">Read this part in the viewer</a></div>`] : []),
           `</section>`,
         ].join("\n"),
@@ -781,9 +791,9 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     for (const r of introduced) {
       parts.push([
         `<section id="reading-${esc(r.id)}">`,
-        `<h3>${esc(r.name)}</h3>`,
-        ...(r.description ? [`<p>${lines(r.description)}</p>`] : []),
-        ...(r.prose ? [render(r.prose)] : []),
+        `<h3${GIVEN}>${esc(r.name)}</h3>`,
+        ...(r.description ? [`<p${GIVEN}>${lines(r.description)}</p>`] : []),
+        ...(r.prose ? [prose(render(r.prose))] : []),
         `</section>`,
       ].join("\n"));
     }
@@ -804,8 +814,8 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     const objRights = [shared === "" ? credit : credit === shared ? "" : credit || `<p class="credit">No credit or licence is given for this item.</p>`, metadataHtml(obj)].filter(Boolean).join("\n");
     // `object-` is the anchor of a link to the item (resolveViewerLink). An item without notes is here too: the page
     // promises the exhibit's full text, and its name is a part of that.
-    parts.push(`<h2 id="object-${esc(obj.id)}">${esc(obj.label)}</h2>`);
-    if (obj.summary) parts.push(`<p>${given(obj.summary)}</p>`);
+    parts.push(`<h2 id="object-${esc(obj.id)}"${GIVEN}>${esc(obj.label)}</h2>`);
+    if (obj.summary) parts.push(`<p${GIVEN}>${given(obj.summary)}</p>`);
     if (objRights) parts.push(objRights);
     for (const r of mine) {
       parts.push(noteHtml(r, obj.mediaType));

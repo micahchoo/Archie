@@ -186,7 +186,7 @@ let libraryTotalHeads = 0;
 
 async function checkTitledPage(path: string, title: string, label: string): Promise<void> {
   const htmlRead = await tryReadText(path);
-  const titleTag = `<h1>${escHtml(title)}</h1>`;
+  const titleTag = `>${escHtml(title)}</h1>`; // its start says the direction and the language of the words
   check(
     htmlRead.ok && htmlRead.text !== null && htmlRead.text.includes(titleTag),
     label,
