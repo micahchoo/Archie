@@ -113,7 +113,23 @@
     affirmTimer = setTimeout(() => { affirm = false; }, 900);
   }
 
+  // For a screen reader. The line changes at each pause in writing, and whoever hears their own sentence must not hear that
+  // too. So only this is told: the first "Saved", each problem and its end, and what comes of a save that was asked for.
+  // The words leave when they have been told, or whoever reads the page would find them twice.
+  let told = $state(""), asked = $state(0);
+  let last = "", leaves: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    void asked;
+    if (status === last || (tone === "saved" && (behind || status !== settled))) return;
+    last = status;
+    told = status.replace(" ·", ",");
+    clearTimeout(leaves);
+    leaves = setTimeout(() => { told = ""; }, 2000);
+  });
+  function answer() { last = ""; asked++; }
+
   function flush(): void {
+    answer();
     if (safety === "read-only" || (example && safety !== "failed")) return;
     if (typing.words && bindingKind !== "unbound" && !bindingBusy) onflush(); // it takes the words from the field first
     else if (safety === "saved") flashSaved();
@@ -132,10 +148,11 @@
 
 <svelte:window onkeydown={onSaveKey} />
 
-<!-- One element for all states, so that a screen reader hears each change. Its box has one width, so that nothing in the
+<!-- Its box has one width, so that nothing in the
      header moves when the state changes: the author is about to press there. -->
 <div class="save-state">
-<span class="safety-state {tone}" class:affirm role="status" title={status}>{#if tone === "failed" || tone === "behind"}<Icon of={icon.alert} />{" "}{/if}{status}</span>
+<span class="safety-state {tone}" class:affirm role="status" aria-live="off" title={status}>{#if tone === "failed" || tone === "behind"}<Icon of={icon.alert} />{" "}{/if}{status}</span>
+<span class="told" role="status">{told}</span>
 {#if act}<button type="button" class="btn btn-ghost" onclick={flush}>{act}</button>{/if}
 </div>
 
@@ -146,6 +163,7 @@
     font-family: var(--font-ui); font-size: var(--text-ui-sm); line-height: 1.4;
     color: var(--ink-canvas-secondary); transition: color 200ms ease;
   }
+  .told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .safety-state.affirm { color: var(--semantic-success); }
   .safety-state.behind { color: var(--semantic-warning); }
   .safety-state.failed { color: var(--semantic-error); font-weight: 600; }
