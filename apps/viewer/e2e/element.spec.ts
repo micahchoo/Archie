@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { decodeContentState, encodeContentState } from "@render/core";
 import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
@@ -219,6 +219,48 @@ test.describe("links", () => {
     await openPage(page, `<archie-viewer src="/viewer/published" target="#/voynich/o/ex-voynich.o2"></archie-viewer>`);
     await expect(await link(page)).toHaveValue(new URL("published/viewer.html#/voynich/o/ex-voynich.o2", baseURL).href);
     await expect(viewer(page).getByRole("dialog")).not.toHaveAttribute("aria-modal"); // it covers the reader only
+  });
+
+  test("of the sample library: it opens the section, and says so when it has found the address", async ({ page }) => {
+    await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich-reading/s/s4"></archie-viewer>`);
+    const address = await (await link(page)).inputValue();
+    await expect(viewer(page).getByRole("dialog")).toContainText("It opens this section.");
+    await page.goto(address);
+    await expect(page.locator(".sections li.active")).toContainText("Cosmological");
+  });
+
+  /** A library on a site of its own that has no viewer.html, as one that was put together by hand. */
+  const byHand = (page: Page, headers: Record<string, string>) => page.route("https://hand.test/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.startsWith("/host")) return route.fallback();
+    const body = await readFile(fileURLToPath(new URL(`../public/published${path}`, import.meta.url))).catch(() => null);
+    return body && path !== "/viewer.html" ? route.fulfill({ headers, body }) : route.fulfill({ status: 404, headers });
+  });
+  const anybody = { "access-control-allow-origin": "*" };
+
+  test("of a library without a viewer: that of Archie, which reads it from there", async ({ page }) => {
+    await openPage(page, `<archie-viewer target="#/voynich/o/ex-voynich.o2"></archie-viewer>`);
+    await byHand(page, anybody);
+    await page.evaluate(() => { document.querySelector("archie-viewer")!.src = "https://hand.test/"; });
+    await expect(await link(page)).toHaveValue(/^https:\/\/[^/]+\/Archie\/viewer\/#\/voynich\/o\/ex-voynich\.o2\?src=https%3A%2F%2Fhand\.test%2F$/);
+    await expect(viewer(page).getByRole("dialog")).toContainText("Send it to anyone.");
+  });
+
+  test("while nobody knows whether it works, the panel promises nothing", async ({ page }) => {
+    await page.route("**/published/viewer.html", (route) => route.abort());
+    await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/o/ex-voynich.o2"></archie-viewer>`);
+    await expect(await link(page)).toHaveValue(/viewer\.html/);
+    await expect(viewer(page).getByRole("dialog")).toContainText("could not check that it works");
+    await expect(viewer(page).getByRole("dialog")).not.toContainText("Send it to anyone");
+  });
+
+  test("of a file that no other site can read: none", async ({ page }) => {
+    const zip = await publishedZip((path) => !/^(voynich|geo|language|sampler)/.test(path));
+    await page.route("**/closed.archie.zip", (route) => route.fulfill({ body: Buffer.from(zip) }));
+    await openPage(page, `<archie-viewer src="/viewer/closed.archie.zip" target="#/screenshots"></archie-viewer>`);
+    await expect(viewer(page).locator(".narrative")).toBeVisible();
+    await expect(await link(page)).toHaveCount(0);
+    await expect(viewer(page).getByRole("textbox", { name: /^Citation for/ })).toBeVisible();
   });
 
   test("of a library without an address: none", async ({ page }) => {

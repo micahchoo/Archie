@@ -15,7 +15,7 @@
 
   const reader = useReader();
 
-  let { label, kind, link, cited, exhibit, contentState, onclose }: {
+  let { label, kind, link, unsure = false, cited, exhibit, contentState, onclose }: {
     /** What is being shared, in words — the dialog's accessible name and its heading. */
     label: string;
     /** "note", "image", "recording", "section" or "exhibit". */
@@ -23,6 +23,8 @@
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
     link: string | null;
+    /** Whether the link works is not known. */
+    unsure?: boolean | undefined;
     cited: Cited;
     exhibit: CitedExhibit;
     /** IIIF Content State (ADR-0022), or null when the current rung has no annotation to encode —
@@ -66,7 +68,7 @@
   /** What the link does not keep is said here: the sender sees it, and the other person will not. */
   const opens = $derived(kind === "image" ? "It opens the whole picture, not the part that you zoomed to." : kind === "recording" ? "It opens at the start of the recording." : `It opens this ${kind}.`);
   const grains = $derived([
-    ...(link ? [{ key: "link", title: "Link", hint: `Send it to anyone. ${opens}`, value: link }] : []),
+    ...(link ? [{ key: "link", title: "Link", hint: unsure ? "Open it once before you send it. This page could not check that it works." : `Send it to anyone. ${opens}`, value: link }] : []),
     { key: "citation", title: "Citation", hint: "A reference for a text, with the credit and the licence.", value: referenceOf(cited, exhibit, link) },
     ...(contentState
       ? [{ key: "state", title: "IIIF Content State", hint: "For other IIIF viewers.", value: contentState }]

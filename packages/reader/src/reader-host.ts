@@ -36,6 +36,8 @@ export interface ReaderHost {
   /** A link that opens the present place for anyone. The Cite panel copies it. Null when there is none: a library
    *  that came from a file has no address. */
   link(): string | null;
+  /** Whether that link works is not known. */
+  readonly unsure?: boolean;
   /** The address that opens this place of the library for another tab, where the page's own address cannot. Null when
    *  there is none. A host whose page is the reader leaves this out: there each link is an address already. */
   elsewhere?(hash: string): string | null;
