@@ -62,7 +62,7 @@
     if (there) to(there); else body.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key !== "Enter" || e.isComposing || e.target !== document.activeElement || !sameField()) return;
+    if (e.key !== "Enter" || e.target !== document.activeElement || !sameField()) return;
     e.preventDefault();
     void step(e.shiftKey ? -1 : 1);
   }

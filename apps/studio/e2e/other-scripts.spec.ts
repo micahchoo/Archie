@@ -42,3 +42,42 @@ test("Arabic text runs from the right in each field and list, and Latin text fro
   expect(await direction(row.locator(".text"))).toBe("rtl");
   expect(await direction(row.locator(".item"))).toBe("rtl");
 });
+
+/** A key that the input method takes while a word is in composition: Chrome gives it the code 229. */
+async function composingKey(page: Page, key: "Enter" | "Escape" | "Tab" | "ArrowDown"): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code: key, windowsVirtualKeyCode: 229 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: 229 });
+  await cdp.detach();
+}
+async function compose(page: Page, text: string): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  await cdp.detach();
+}
+
+test("a key that belongs to a word in composition closes nothing and leaves no field", async ({ page }) => {
+  await keepExample(page, "notes");
+  await page.getByRole("list", { name: "Notes of this exhibit" }).getByRole("button").first().click();
+  const text = editor(page).getByRole("textbox").first(), name = page.getByRole("textbox", { name: "Item name" });
+  await text.focus();
+  await compose(page, "かな");
+  await composingKey(page, "Escape");
+  await expect(text).toBeFocused();
+  await page.keyboard.insertText("仮名");
+  await expect(text).toHaveValue(/仮名/);
+
+  await name.focus();
+  await compose(page, "しゃしん");
+  await composingKey(page, "Enter");
+  await expect(name).toBeFocused();
+  await page.keyboard.insertText("写真");
+  await page.keyboard.press("Enter"); // and this one is for Archie
+  await expect(name).not.toBeFocused();
+  await expect(name).toHaveValue(/写真/);
+
+  // The Enter that takes the word, as Safari sends it: after the end of the composition.
+  await name.focus();
+  await composingKey(page, "Enter");
+  await expect(name).toBeFocused();
+});

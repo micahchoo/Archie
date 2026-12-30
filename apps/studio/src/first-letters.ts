@@ -11,7 +11,7 @@ export function catchFirstLetters(page: Window, isDrawing: () => boolean) {
   const pressed = (e: PointerEvent) => { onPicture = !!(e.target as Element | null)?.closest?.(".canvas-plate"); };
   const drawn = () => { if (onPicture && isDrawing()) { letters = ""; until = performance.now() + WAIT_MS; } };
   const key = (e: KeyboardEvent) => {
-    if (performance.now() > until || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typingInField(e) || (e.key === " " && !letters)) return;
+    if (performance.now() > until || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typingInField(e) || (e.key === " " && !letters)) return;
     letters += e.key;
     e.preventDefault();
     e.stopImmediatePropagation(); // it is a word, and no shortcut
