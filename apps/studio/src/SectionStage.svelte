@@ -167,7 +167,7 @@
           <AvEditorLazy.current bind:this={av} source={media.source} mediaType={item.mediaType} {slug} objectId={item.id}
             assetName={isAsset(item.source) ? item.source.slice(ASSET_PREFIX.length) : null}
             annotations={notes} marks={notesOn ? media.marks : []} purpose={setting ? "moment" : "play"} oncreate={onMoment}
-            section={{ title: section.title || `Section ${number}`, ...(part ? { start: part } : {}) }} />
+            section={{ id: section.id, title: section.title || `Section ${number}`, ...(part ? { start: part } : {}) }} />
         {:else}{@render loading(AvEditorLazy)}{/if}
       {/key}
     {:else}
