@@ -46,7 +46,7 @@ Items that are only a link to another website are not in it: the picture stays t
 The search field looks in titles, descriptions, credits and other details, notes, tags and narratives.
 It also finds an item by the name of the file that you added. Select a note in the results to open it at its place, or a
 section to open it in its narrative.
-If a shorter word finds more, Archie offers it: a search for “boats” can say **Also try: boat (8)**.
+If a shorter word finds more, Archie offers it: a search for “boats” can say “**Also try:** boat (8)”.
 
 Visitors can search your site in the same way, but they never see or find the name of a file.
 
