@@ -36,6 +36,37 @@ const EXHIBIT: ReadingSessionData = {
   },
 };
 
+describe("an item without general notes", () => {
+  const at = (id: string, more: Partial<ReadingSessionData> = {}) => {
+    let here = $state(id);
+    const data = { ...EXHIBIT, ...more };
+    return { session: createReadingSession({ data: () => data, here: () => here }), go: (to: string) => (here = to) };
+  };
+  const shown = (s: ReturnType<typeof createReadingSession>, id: string) => [s.activeReading, s.annotationsOf(id).length, s.noneHere(id)];
+
+  it("shows the only reading that has notes there, and the next item starts with its general notes", () => {
+    const { session, go } = at("o2");
+    expect([shown(session, "o2"), session.isChosen]).toEqual([["cipher", 2, "No notes on this item in this reading"], false]);
+    go("o1");
+    expect(session.activeReading).toBeNull();
+  });
+  it("prefers none of two readings, and says that the general notes are what is not there", () => {
+    const { session } = at("o1", { annotationsByObject: { o1: [], o2: [] } });
+    expect(shown(session, "o1")).toEqual([null, 0, "No general notes on this item"]);
+    session.activeReading = "mute";
+    expect(session.noneHere("o1")).toBe("No notes on this item in this reading");
+  });
+  it("keeps what the visitor chose, also the general notes", () => {
+    const { session } = at("o2");
+    session.activeReading = null;
+    expect([session.activeReading, session.isChosen]).toEqual([null, true]);
+  });
+  it("says nothing special of an item that has no notes at all", () => {
+    const { session } = at("o2", { readingAnnotationsByObject: {} });
+    expect(shown(session, "o2")).toEqual([null, 0, null]);
+  });
+});
+
 describe("the reading projections", () => {
   it("annotationsOf returns the base page by default; overlays the active reading on top (Q16)", () => {
     const { session, load } = make();

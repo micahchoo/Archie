@@ -16,12 +16,17 @@ export interface ReadingSessionData {
 export interface ReadingSessionDeps {
   /** The live exhibit — re-read per render (starts null, fills on mount). */
   data: () => ReadingSessionData | null;
+  /** The item that the visitor looks at. Null: none. */
+  here?: () => string | null;
 }
 
 /** The Reading session one exhibit owns: the active layer + hide-all toggles, and the per-object projections the readers and legend consume. */
 export interface ReadingSession {
-  /** Null = General notes, with which every visit starts: no reading is preferred. A new choice ends a comparison. */
+  /** Null = General notes, with which every visit starts: no reading is preferred. But while nobody has chosen, an item
+   *  whose notes are all of one reading shows that one: there is nothing to prefer it to. A new choice ends a comparison. */
   activeReading: string | null;
+  /** Did the visitor, or the link, choose what is shown? */
+  readonly isChosen: boolean;
   /** A second reading beside the active one, or null. */
   comparedReading: string | null;
   /** Both, in the order they were chosen. */
@@ -35,6 +40,8 @@ export interface ReadingSession {
   annotationsOf(objectId: string): W3CAnnotation[];
   /** How many notes an object has, with those of every Reading: a card that counts fewer hides that they are there. */
   noteCountOf(objectId: string): number;
+  /** What to say of an item without a note in the choice, when another choice has some. Else null. */
+  noneHere(objectId: string): string | null;
   /** Per-reading note count on a given object for NoteControls (id=null → base / General notes).
    *  The count is per-OBJECT — the current image — matching the legend's per-canvas overlay action.
    *  Reading-independent (it counts attachment, not what's active), so it's stable as you toggle
@@ -55,14 +62,20 @@ export interface ReadingSession {
 const noNotes: W3CAnnotation[] = [];
 
 export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
-  let activeReading = $state<string | null>(null); // ADR-0007 / Q16: base-only by default; null = base
+  let picked = $state<string | null>(); // undefined: nobody has chosen
+  const activeReading = $derived.by(() => {
+    const id = picked === undefined && deps.here?.(), d = deps.data();
+    if (!id || !d || d.annotationsByObject[id]?.length) return picked ?? null;
+    const withNotes = d.readings.filter((r) => d.readingAnnotationsByObject[id]?.[r.id]?.length);
+    return withNotes.length === 1 ? withNotes[0]!.id : null;
+  });
   let comparedReading = $state<string | null>(null);
   const chosen = $derived([activeReading, comparedReading].filter((id) => id !== null));
   let notesHidden = $state(false); // NoteControls "Hide marks" — declutter the canvas to the bare basemap/image
   let hoverNote = $state<string | null>(null);
 
   function choose(id: string | null) {
-    activeReading = id;
+    picked = id;
     comparedReading = null;
   }
 
@@ -76,6 +89,10 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
   function noteCountOf(objectId: string): number {
     const d = deps.data();
     return new Set([d?.annotationsByObject[objectId] ?? noNotes, ...Object.values(d?.readingAnnotationsByObject[objectId] ?? {})].flat().map((a) => a.id)).size;
+  }
+
+  function noneHere(objectId: string): string | null {
+    return noteCountOf(objectId) === 0 ? null : activeReading === null ? "No general notes on this item" : "No notes on this item in this reading";
   }
 
   function readingCountOf(objectId: string): (id: string | null) => number {
@@ -137,6 +154,9 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     set activeReading(v: string | null) {
       choose(v);
     },
+    get isChosen() {
+      return picked !== undefined;
+    },
     get comparedReading() {
       return comparedReading;
     },
@@ -160,6 +180,7 @@ export function createReadingSession(deps: ReadingSessionDeps): ReadingSession {
     },
     annotationsOf,
     noteCountOf,
+    noneHere,
     readingCountOf,
     readingColourById,
     readingStyleOf,

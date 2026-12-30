@@ -7,7 +7,7 @@
   import type { NoteSurface } from "../note-surface.svelte.js";
   import CanvasStepper, { type Steps } from "./CanvasStepper.svelte";
 
-  let { title, items, controls, marks, notes, surface, arriving = false }: {
+  let { title, items, controls, marks, notes, elsewhere, surface, arriving = false }: {
     /** Absent: the host shows it, over the recording. */
     title?: string | undefined;
     /** Where the item is among its siblings. Null: it has none. */
@@ -16,11 +16,13 @@
     /** Beside the number of notes: what can be done with their marks. */
     marks?: Snippet | undefined;
     notes: number;
+    /** The item has notes that the chosen reading does not show: how the page then says that there are none. */
+    elsewhere: string | null;
     surface: NoteSurface;
     /** The visitor opened the item from a page that is gone: the keyboard continues at its name. */
     arriving?: boolean;
   } = $props();
-  const count = $derived(notes === 0 ? "No notes on this item" : `${notes} ${notes === 1 ? "note" : "notes"}`);
+  const count = $derived(notes === 0 ? (elsewhere ?? "No notes on this item") : `${notes} ${notes === 1 ? "note" : "notes"}`);
   let stepsWidth = $state(0);
 </script>
 

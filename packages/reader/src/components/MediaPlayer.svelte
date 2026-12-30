@@ -70,7 +70,7 @@
     <MediaStage bind:this={stage} bind:now {object} {annotations} marks={noteMarks(groups, readings)} {surface} {initialSelected} {initialSeek} {onlocus} />
   </main>
   {#if hasPanel}<Panel {slug} label="notes" note={surface.selected} steps={items} {onhidden}>
-    <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length} {arriving}>
+    <PanelHead title={titled ? undefined : object.label} {items} {surface} notes={annotations.length} elsewhere={session.noneHere(object.id)} {arriving}>
       {#snippet controls()}<NoteControls {session} {surface} {readings} {groups} objectId={object.id} />{/snippet}
     </PanelHead>
     <NoteList {groups} {surface} {readings} item={object} {now} />

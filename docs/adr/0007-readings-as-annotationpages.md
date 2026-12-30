@@ -37,6 +37,9 @@ Supporting decisions (grill):
   two texts open together: to compare is to read both, and a list of one open note at a time asks the visitor to
   remember the other. A visit still starts with the general notes, so no reading is preferred. A synced view of two
   pictures stays out.
+- An item **without general notes** whose notes are all of one reading (a scan with its transcription) shows that
+  reading at once, until the visitor chooses. With two such readings neither is preferred: the heading says "No general
+  notes on this item", above the choice. The address has a reading only when it was chosen.
 - A reading **does not introduce itself** before its notes. Its text is a fold in the panel ("About ..."). This ends the
   wall text of 2026-07-29, a dialog at the first entry: the notes that the visitor had asked for were behind it, and
   Back left it over the page of the items.
