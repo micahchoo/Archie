@@ -541,9 +541,12 @@ describe("folder picker helpers (folder-by-URL — same picker grammar as the co
 
 describe("summarizeFolderImport", () => {
   const done = (over: Partial<Parameters<typeof summarizeFolderImport>[0]> = {}) =>
-    summarizeFolderImport({ createdSlugs: ["a", "b"], files: 9, troubles: [], cut: null, cancelled: false, fatal: null, inOpenLibrary: () => true, ...over }, 60);
+    summarizeFolderImport({ createdSlugs: ["a", "b"], files: 9, advice: [], troubles: [], cut: null, cancelled: false, fatal: null, inOpenLibrary: () => true, ...over }, 60);
   it("a clean import is one line", () => {
     expect(done()).toMatchObject({ tone: "success", headline: "Added 9 files to 2 exhibits.", createdCount: 2 });
+  });
+  it("says at once that Archie keeps some pictures smaller", () => {
+    expect(done({ advice: ["1 picture was larger."] })).toMatchObject({ tone: "success", headline: "Added 9 files to 2 exhibits. 1 picture was larger." });
   });
   it("a stop says how far it came, and which exhibit has only a part", () => {
     expect(done({ cancelled: true, cut: { title: "Harbour", added: 3, of: 120 } })).toMatchObject({ tone: "cancelled", headline: "Added 9 files to 2 of 60 exhibits. “Harbour” has 3 of its 120 files." });

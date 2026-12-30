@@ -494,6 +494,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
         return did as string;
       }
       isListed();
+      const kept = to.file?.asAdded && (await import("./pictures-kept.js")).keptSmaller([to.file.asAdded]), smaller = kept ? ` ${kept}` : "";
       const from: Picture = { ...pictureOf(object), file: fileOf(object) }, label = object.label || "Untitled", what = (object.mediaType ?? "image") === "image" ? "picture" : "file";
       let isOver = false, comes = false; // a Redo runs
       const change = async (picture: Picture, way: Change, back: Change): Promise<boolean> => {
@@ -506,7 +507,7 @@ export function createPictureTurns(deps: TurnHereDeps) {
       };
       deps.offerUndo({
         message: () => (!isOver && deps.session.openSlug === slug && (comes || itemOf(slug, id)?.source === to.source)
-          ? `Replaced the ${what} of “${label}”.` : null),
+          ? `Replaced the ${what} of “${label}”.${smaller}` : null),
         undo: () => inTurn(async () => !isOver && itemOf(slug, id)?.source === to.source && change(from, again, there)),
         redo: () => {
           comes = true;

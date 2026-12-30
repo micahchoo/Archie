@@ -13,11 +13,12 @@
   import CoverChoice from "./CoverChoice.svelte";
   import DetailsEditor from "./DetailsEditor.svelte";
   import PropsDrawer from "./PropsDrawer.svelte";
+  import type { KeptItem } from "./pictures-kept.js";
   import { rightsOf } from "./rights-of.js";
   import type { ExhibitMeta } from "./store.js";
 
   let { item, exhibit, ids, thumb, onitem, onclose, oncover, readonly, ...rest }: {
-    item: RightsFields & { id: string; label: string; summary?: string; fileName?: string };
+    item: KeptItem & RightsFields & { id: string; label: string; summary?: string };
     exhibit: ExhibitMeta | null | undefined;
     /** The items as the page showed them when this opened. A name can move an item in that view, not here. */
     ids: readonly string[];
@@ -82,7 +83,7 @@
       {/if}
     </div>
     {#key item.id}
-      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" fileName={item.fileName} {readonly} {...rest} bind:tab>
+      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" file={item} {readonly} {...rest} bind:tab>
         <CoverChoice {exhibit} id={item.id} {oncover} />
       </DetailsEditor>
     {/key}

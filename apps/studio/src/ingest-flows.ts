@@ -13,10 +13,11 @@ import {
   readExifCaptureDate, mapLimit, writeStructure, withoutPixelUnit,
   type Filesystem, type FsDirectory,
   type ClientId, type XyzTileSource, type W3CTarget, type W3CTextualBody,
-  type WorkingObjectMeta as ObjectMeta,
+  type AsAdded, type WorkingObjectMeta as ObjectMeta,
   NotAnArchieLibraryError,
 } from "@render/core";
 import { headerEdge } from "./image-size.js";
+import { keptSmaller } from "./pictures-kept.js";
 import { readPicture, storedName } from "./picture-file.js";
 import { isTiffMime } from "./tiff-transcode.js";
 import { probeAvFile } from "./av-probe.js";
@@ -150,6 +151,8 @@ export type FolderImportOutcome = Pick<CollectionImportOutcome, "createdSlugs" |
   /** How many files the exhibits have now. */
   files: number;
   /** One sentence for each kind of thing that went wrong. */
+  /** What to know of the files that were added. */
+  advice: string[];
   troubles: string[];
   /** The exhibit that was being filled when the person stopped the import. */
   cut: { title: string; added: number; of: number } | null;
@@ -174,7 +177,7 @@ export type FolderImportOutcome = Pick<CollectionImportOutcome, "createdSlugs" |
  *  split is genuinely unknowable here — the copy stays honest about it instead of naming a cause. */
 type AddFileRefusal = "unsupported" | "unreadable" | "undecodable" | "storage";
 /** `mute`: it was added, but this browser refused to play it. */
-type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal; mute?: boolean };
+type AddFileResult = { added: boolean; note?: string; reason?: AddFileRefusal; mute?: boolean; asAdded?: AsAdded };
 
 // What the two note imports say when nothing came of a file.
 const NONE_ADDED = "No notes were added.";
@@ -233,8 +236,10 @@ const STOPPED_EARLY = (n: number) =>
   `The remaining ${n} file${n === 1 ? " was" : "s were"} not attempted.`;
 
 /** What came of a run of files, and what there is to say about it. */
-type Tally = { added: number; unexplained: number; notAttempted: number; refusals: { reason: AddFileRefusal; name: string }[]; advice: string[]; unplayable: string[]; mute: string[] };
-const newTally = (): Tally => ({ added: 0, unexplained: 0, notAttempted: 0, refusals: [], advice: [], unplayable: [], mute: [] });
+type Tally = { added: number; unexplained: number; notAttempted: number; refusals: { reason: AddFileRefusal; name: string }[]; advice: string[]; pictures: AsAdded[]; unplayable: string[]; mute: string[] };
+const newTally = (): Tally => ({ added: 0, unexplained: 0, notAttempted: 0, refusals: [], advice: [], pictures: [], unplayable: [], mute: [] });
+/** What to know of files that were added. */
+const adviceOf = (t: Tally): string[] => [...t.advice, ...[keptSmaller(t.pictures)].filter((line) => line !== null)];
 /** One sentence for each kind of loss, with its cause. Only a failure that nothing could classify is a bare count. */
 function troublesOf(t: Tally): string[] {
   const film = cannotPlay(t.unplayable), mute = didNotPlay(t.mute, isTauri());
@@ -785,7 +790,7 @@ export function createIngestFlows(ctx: IngestContext) {
       { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width, height, asAdded, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
       isListed, URL.createObjectURL(master),
     );
-    return { added: true };
+    return { added: true, asAdded };
   }
   /** Add `files` one after the other, each when the caller asks for it by its number, and meanwhile read and decode
    *  the next. Only that overlaps: a file waits for its turn before it writes. So the exhibit keeps the order of the
@@ -822,6 +827,7 @@ export function createIngestFlows(ctx: IngestContext) {
         if (r.added && playsNowhere(name)) t.unplayable.push(name);
         else if (r.mute) t.mute.push(name);
         if (r.note) t.advice.push(r.note); // on a file that was added: it is very large
+        if (r.asAdded) t.pictures.push(r.asAdded);
         if (r.reason === "storage") { t.notAttempted = files.length - (i + 1); break; }
       } catch (e) {
         // addObjectFromFile classifies its own throws, so this is something else. The console is its only record.
@@ -873,7 +879,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // Confirm the add AND name where it landed. Successes first, then what went wrong.
     const where = exhibitBySlug(targetSlug)?.title ?? "this exhibit";
     const troubles = troublesOf(t);
-    const parts = [...(t.added > 0 ? [`Added ${filesWord(t.added)} to “${where}”.`] : []), ...t.advice, ...troubles];
+    const parts = [...(t.added > 0 ? [`Added ${filesWord(t.added)} to “${where}”.`] : []), ...adviceOf(t), ...troubles];
     // A batch that lost files is NOT a clean success, even when most of them landed: the glyph is scanned first.
     if (parts.length > 0) ctx.setImportNote(parts.join(" "), troubles.length > 0 ? lostTone(t.refusals) : "ok");
   }
@@ -934,8 +940,8 @@ export function createIngestFlows(ctx: IngestContext) {
     t.refusals.unshift(...leftOut);
     // The new exhibit is on screen with its files in it, so only a loss has to be told.
     const troubles = troublesOf(t);
-    if (troubles.length > 0) ctx.setImportNote([`Added ${filesWord(t.added)} to 1 exhibit.`, ...troubles].join(" "), lostTone(t.refusals));
-    else if (t.advice.length > 0) ctx.setImportNote(t.advice.join(" "));
+    if (troubles.length > 0) ctx.setImportNote([`Added ${filesWord(t.added)} to 1 exhibit.`, ...adviceOf(t), ...troubles].join(" "), lostTone(t.refusals));
+    else if (adviceOf(t).length > 0) ctx.setImportNote(adviceOf(t).join(" "));
     return { groups: 1 };
   }
   /** A folder of folders: one exhibit for each. It opens none of them, so the person stays on the library page, and the
@@ -964,6 +970,8 @@ export function createIngestFlows(ctx: IngestContext) {
         sum.refusals.push(...t.refusals);
         sum.unplayable.push(...t.unplayable);
         sum.mute.push(...t.mute);
+        sum.advice.push(...t.advice);
+        sum.pictures.push(...t.pictures);
         if (t.refusals.some((r) => r.reason === "storage")) {
           sum.notAttempted = t.notAttempted + groups.slice(gi + 1).reduce((n, later) => n + later.files.length, 0);
           break;
@@ -980,7 +988,7 @@ export function createIngestFlows(ctx: IngestContext) {
       console.error("[ingest] a folder of folders stopped", e);
       fatal = e instanceof Error ? e.message : String(e);
     } finally { left.end(); }
-    return { createdSlugs: sameLibrary() ? createdSlugs : [], files: sum.added, troubles: troublesOf(sum), cut, cancelled, fatal, ...takenOver, inOpenLibrary: sameLibrary };
+    return { createdSlugs: sameLibrary() ? createdSlugs : [], files: sum.added, advice: adviceOf(sum), troubles: troublesOf(sum), cut, cancelled, fatal, ...takenOver, inOpenLibrary: sameLibrary };
   }
   // Fetch + cap + parse a IIIF manifest into a plan — the SHARED head of both manifest flows (new
   // exhibit vs. add into the current one, Archie-56cf). ONE definition of the fetch/cap/parse so the

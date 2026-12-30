@@ -52,6 +52,29 @@ export function countKept(items: readonly KeptItem[], without?: "originals"): Ke
   return count;
 }
 
+const isTiff = ({ type }: AsAdded) => type.startsWith("image/") && type.endsWith("tiff"), LIMIT = `${MAX_MASTER_DIM.toLocaleString("en-US")} pixels`;
+/** What a person is told when files come in, about those that Archie does not keep as they are. Null: it keeps all of them. */
+export function keptSmaller(added: readonly AsAdded[]): string | null {
+  const copies = added.filter((f) => !f.kept), tiffs = copies.filter(isTiff).length, large = copies.length - tiffs;
+  if (copies.length === 0) return null;
+  return [
+    ...(large > 0 ? [`${large === 1 ? "1 picture was" : `${large.toLocaleString("en-US")} pictures were`} larger than ${LIMIT}. Archie keeps ${large === 1 ? "it" : "them"} at ${LIMIT}.`] : []),
+    ...(tiffs > 0 ? [`${tiffs === 1 ? "1 TIFF is" : `${tiffs.toLocaleString("en-US")} TIFFs are`} now ${tiffs === 1 ? "a WebP copy" : "WebP copies"}, because browsers can't show a TIFF.`] : []),
+    copies.length === 1 ? "Keep your original." : "Keep your originals.",
+  ].join(" ");
+}
+
+const pixels = ({ width, height }: { width?: number | undefined; height?: number | undefined }) => `${(width ?? 0).toLocaleString("en-US")} × ${(height ?? 0).toLocaleString("en-US")} pixels`;
+/** What the details of an item say of its picture file. Null: it has none, or no size is known. */
+export function sizeLine(o: KeptItem): string | null {
+  const kept = keptOf(o), now = pixels(o), was = o.asAdded;
+  if (kept === null || !o.width || !o.height) return null;
+  if (was?.kept) return was.width === o.width || was.width === o.height ? `${now}. Archie keeps the file as you added it.` : `${now}. You added ${pixels(was)}, and Archie keeps that file too.`;
+  if (was) return `${now}, as a copy that Archie made. You added ${isTiff(was) ? "a TIFF of " : ""}${pixels(was)}. Keep your original.`;
+  if (kept === "whole") return `${now}. Archie keeps the file as you added it.`;
+  return kept === "copy" ? `${now}, as a copy that Archie made from a TIFF. Keep your original.` : `${now}. Archie can't tell if your file was larger. Keep your original.`;
+}
+
 const some = (n: number, of: number) => (of === 1 ? "The picture" : n === of ? of === 2 ? "Both pictures" : `All ${of.toLocaleString("en-US")} pictures` : `${n.toLocaleString("en-US")} of ${of.toLocaleString("en-US")} pictures`);
 /** What of the pictures is not whole in a copy of the library. Null: all of them are. */
 export function lessThanAdded({ pictures, copies, unknown }: KeptCount): string | null {

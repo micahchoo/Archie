@@ -16,6 +16,7 @@
   // its title here (`showTitle={false}`) because the object's label is already inline-editable in the rail.
   import type { Snippet } from "svelte";
   import { type MetadataEntry, type RightsFields } from "@render/core";
+  import { sizeLine, type KeptItem } from "./pictures-kept.js";
   import GivenValue from "./GivenValue.svelte";
   import RightsEditor from "./RightsEditor.svelte";
   import MetadataEditor from "./MetadataEditor.svelte";
@@ -39,7 +40,7 @@
     readonly = false,
     readonlyWhy = "Read-only — take over editing to make changes.",
     inPlace = false,
-    fileName,
+    file,
     tab = $bindable("details"),
     children,
   }: {
@@ -78,7 +79,8 @@
     /** On a page of its own there is room for both parts, so neither waits behind a tab. */
     inPlace?: boolean;
     /** The name that the file of an item had on the disk of the author. */
-    fileName?: string | undefined;
+    /** The item, for what is said of its file. */
+    file?: KeptItem | undefined;
     /** The open tab. A host that shows one thing after another binds it, so that it stays open. */
     tab?: "details" | "metadata";
     /** A field of this level only, after the others. */
@@ -184,10 +186,16 @@
     </label>
     </GivenValue>
     <RightsEditor value={rights} scope={noun} onchange={onrights} />
-    {#if fileName}
+    {#if file && sizeLine(file)}
+      <div class="field">
+        <span class="field-head">Size</span>
+        <span class="file-name">{sizeLine(file)}</span>
+      </div>
+    {/if}
+    {#if file?.fileName}
       <div class="field">
         <span class="field-head">File name</span>
-        <span class="file-name" dir="auto">{fileName}</span>
+        <span class="file-name" dir="auto">{file.fileName}</span>
         <span class="hint">Not shown to visitors.</span>
       </div>
     {/if}

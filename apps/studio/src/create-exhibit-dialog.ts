@@ -450,7 +450,8 @@ export function summarizeFolderImport(o: FolderImportOutcome, total: number): Im
   if (!o.inOpenLibrary()) return LIBRARY_GONE;
   if (o.takenOver) return takenOver(o.takenOver);
   const made = o.createdSlugs.length;
-  const added = `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} ${exhibitsWord(made)}.`;
+  const more = o.advice.map((line) => ` ${line}`).join("");
+  const added = `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} ${exhibitsWord(made)}.${more}`;
   const rest = { failures: o.troubles, overflow: 0, leftOut: null, createdCount: made };
   if (o.fatal !== null) return {
     ...rest, tone: "fatal", title: "Import stopped",
@@ -458,7 +459,7 @@ export function summarizeFolderImport(o: FolderImportOutcome, total: number): Im
   };
   if (o.cancelled) return {
     ...rest, tone: "cancelled", title: "Import stopped",
-    headline: `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} of ${total} ${exhibitsWord(total)}.${o.cut ? ` “${o.cut.title}” has ${o.cut.added} of its ${o.cut.of} files.` : ""}`,
+    headline: `Added ${o.files} file${o.files === 1 ? "" : "s"} to ${made} of ${total} ${exhibitsWord(total)}.${o.cut ? ` “${o.cut.title}” has ${o.cut.added} of its ${o.cut.of} files.` : ""}${more}`,
   };
   return { ...rest, tone: o.troubles.length > 0 ? "partial" : "success", title: "Import finished", headline: added };
 }
