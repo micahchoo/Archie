@@ -239,6 +239,7 @@ describe("a write that stops at any file", () => {
     await publish(clean, after, site);
     let done = false;
     for (let n = 0; !done; n++) {
+      if (n > 200) throw new Error("the write still does not end when it may write 200 files");
       const fs = new MemoryFilesystem();
       await publish(fs, before, media);
       await seedWritableFs(fs, mine);
@@ -417,7 +418,10 @@ describe("a site that is written again", () => {
     const again = (to: Filesystem) => publish(to, lib(exhibit("a", [item(ONE)])), site);
     await again(fs);
     await seedWritableFs(fs, { [path]: "MY BETTER PICTURE" });
-    for (let n = 1; !(await readText(fs, path.split("/"))).startsWith("full"); n++) await again(until(fs, n)).catch(() => {});
+    for (let n = 1; !(await readText(fs, path.split("/"))).startsWith("full"); n++) {
+      if (n > 60) throw new Error(`${path} still has the words of the person after 60 writes, each stopped one file later than the last. Is that the name that Archie gives the file?`);
+      await again(until(fs, n)).catch(() => {});
+    }
     expect((await again(fs)).changed).toEqual([path]);
     expect((await again(fs)).changed).toEqual([]);
     // An older Archie wrote other pages, and made no list. That was not the person.
