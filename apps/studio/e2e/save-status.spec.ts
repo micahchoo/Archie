@@ -45,7 +45,7 @@ async function addNote(page: Page, text: string): Promise<void> {
 
 test("the status says where the work is, and the button only says Save to disk", async ({ page }) => {
   await page.goto("/studio/#/");
-  await expect(status(page)).toHaveText("Saved · this browser"); // nothing of the person is here yet
+  await expect(status(page)).toHaveText("Saved · only in this browser"); // nothing of the person is here yet
   await expect(page.getByRole("button", { name: "Save to disk" })).toHaveCount(0);
   await openLocalArticle(page);
   await addNote(page, "A first note");

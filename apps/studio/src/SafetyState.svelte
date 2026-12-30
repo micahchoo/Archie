@@ -85,7 +85,7 @@
   const behind = $derived(typing.words === "kept" || bindingDirty && (safety === "action-needed" || safety === "failed"));
   const settled = $derived(
     bindingKind !== "unbound" ? `${behind ? "Not yet in" : "Saved ·"} ${destination}`
-    : stores ? `Saved · ${hasRealWork ? "only in " : ""}${destination}` : "Not kept · this browser has no storage");
+    : stores ? `Saved · only in ${destination}` : "Not kept · this browser has no storage");
   // An unbound library waits for a place on the disk all the time. Meanwhile its edits still go into the browser.
   const saving = $derived(stores && !unstored && (safety === "saving" || (bindingKind === "unbound" && (sessDirty || saveHealth === "saving"))));
   const lost = $derived(safety === "failed" && unstored);
