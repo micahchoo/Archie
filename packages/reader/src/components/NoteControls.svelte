@@ -63,7 +63,7 @@
 
 {#snippet option(id: string | null, name: string, i: number)}
   <button type="button" role="radio" aria-checked={session.activeReading === id} tabindex={session.activeReading === id ? 0 : -1} bind:this={radios[i]} class="opt" onclick={() => choose(id)}>
-    <NoteMark look={readingLook(id, readings)} /><bdi>{name}</bdi><span class="count">{count(id)}</span>
+    <NoteMark look={readingLook(id, readings)} />{#if id === null}<span>{name}</span>{:else}<bdi>{name}</bdi>{/if}<span class="count">{count(id)}</span>
   </button>
 {/snippet}
 

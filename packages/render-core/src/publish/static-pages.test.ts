@@ -933,6 +933,21 @@ describe("the words of the library have their own direction", () => {
     expect(html).toContain("Attribution: <bdi>المكتبة.</bdi>");
     expect(libraryPageHtml({ id: asLibraryId("l"), title: "مكتبة.", summary: "كل شيء.", exhibits: [arabic] }, { baseUrl: "" })).toMatch(/<h1 dir="auto"[^>]*>مكتبة\.<[^]*<p dir="auto"[^>]*>كل شيء\.<[^]*<span dir="auto"[^>]*>الباب الأول!</);
   });
+  it("their own language, or none that nobody gave; Archie's words stay English", () => {
+    const says = (value: string) => ({ metadata: [{ property: "dcterms:language", value }, { property: "dcterms:creator", value: "الجزري." }, { label: "الناسخ", value: "س" }] });
+    const read = (e: object, library?: object) => exhibitPageHtml({ ...arabic, ...e } as never, [], { baseUrl: "", ...(library ? { library } : {}) });
+    const own = read(says("Arabic"));
+    for (const at of ["h1", "h3", "dd", 'div class="text"']) expect(own).toContain(`<${at} dir="auto" lang="ar">`);
+    expect(own).toContain("<h2>The narrative</h2>");
+    expect(own).toContain('<html lang="en">');
+    expect(own).toContain('<dt>Creator</dt>');
+    expect(own).toContain('<dt dir="auto" lang="ar">الناسخ</dt>');
+    expect(read({ metadata: [] }, says("fa"))).toContain('<h1 dir="auto" lang="fa">');
+    expect(read({ metadata: [] })).toContain('<h1 dir="auto" lang="">');
+    const front = libraryPageHtml({ id: asLibraryId("l"), title: "Bibliothek", ...says("de"), exhibits: [{ ...arabic, ...says("ar") }, { ...arabic, metadata: [] }] } as never, { baseUrl: "" });
+    expect(front).toContain('<h1 dir="auto" lang="de">');
+    expect([...front.matchAll(/<span dir="auto" lang="(.*?)">/g)].map((m) => m[1])).toEqual(["ar", "de"]);
+  });
   it("each block of a text; an item of a list has that of the list, so that all marks are on one side", () => {
     const html = page(() => '<h3>عنوان</h3><p>نص</p><ul><li>أول</li></ul><blockquote>قول</blockquote>');
     expect(html).toContain('<h3 dir="auto">عنوان</h3><p dir="auto">نص</p><ul dir="auto"><li>أول</li></ul><blockquote dir="auto">قول</blockquote>');
