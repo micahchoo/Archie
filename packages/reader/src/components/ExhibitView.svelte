@@ -4,8 +4,8 @@
   const { host, library, address, thumbWidths } = thisReader;
   // One exhibit: its pages, and the item that is open. It loads the published form, keeps the address, and says what
   // Cite and Search are about. The bar above it is ViewerShell's, which reads `bar`.
-  import { flushSync, onDestroy, onMount, setContext } from "svelte";
-  import { CITE_EXHIBIT, type OpenExhibit } from "../cite-context.js";
+  import { flushSync, getContext, onDestroy, onMount, setContext } from "svelte";
+  import { CITE_EXHIBIT, CITE_GALLERY, type GalleryRef, type OpenExhibit } from "../cite-context.js";
   import {
     resolveLayout, selectorOf, asExhibitId,
     logicalIdOf, encodeContentState,
@@ -84,7 +84,7 @@
     if (to === "items") return objects.length > 1 || !sections;
     if (to === "notes") return hasNotes;
     if (to === "narrative") return !!sections;
-    return to === "about" && !!(data?.summary || exhibitRights.rights || exhibitRights.requiredStatement?.value || exhibitRights.metadata?.length);
+    return to === "about" && !!(data?.summary || exhibitRights.rights || exhibitRights.requiredStatement?.value || exhibitRights.metadata?.length || libraryRights);
   }
   /** The page that is shown, or that is behind the open item. */
   let page = $state<ExhibitPage>("items");
@@ -308,6 +308,9 @@
 
   // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
   // (active reading · selected object · arrived note). Called from onMount for a deep link AND exposed for
+  /** Where the library was published for an address: another viewer can fetch the manifest there. */
+  const manifestAt = $derived(/^https?:/.test(data?.base ?? "") ? `${data!.base}${slug}/manifest.json` : null);
+
   // imperative use — the search overlay (Q-4) and keyboard index (Q-5) jump to a note by calling this, so
   // every "go to this note" path lands identically. No-ops before load (no data).
   // A missing note is announced here, for every caller. A note that is found says it itself: it is open.
@@ -407,6 +410,9 @@
   /** The arrow in the panel that was used last. A recording's panel is a new one for each item, and gives the keyboard
    *  back to it. */
   let held = $state<-1 | 1>();
+  // Said as the library's, never as the exhibit's: its author did not say so.
+  const gallery = getContext<GalleryRef | undefined>(CITE_GALLERY);
+  const libraryRights = $derived(!exhibitRights.rights && gallery?.value?.library.rights ? pick(gallery.value.library) : undefined);
   let told = $state(""); // for a screen reader: what the last step has led to
   function stepItem(delta: -1 | 1): boolean {
     const next = stepObjectId(walk, itemId, delta);
@@ -657,7 +663,7 @@
     {/if}
   {:else if page === "about"}
     {#if AboutPageLazy.current}
-      <AboutPageLazy.current {arriving} title={data.title} summary={data.summary} rights={exhibitRights} />
+      <AboutPageLazy.current {arriving} title={data.title} summary={data.summary} rights={exhibitRights} ofLibrary={libraryRights} publishedAt={data.publishedAt} />
     {:else}{@render waitFor(AboutPageLazy)}
     {/if}
   {:else}
@@ -703,10 +709,12 @@
         onselect={findNote}
         onclose={() => (finderOpen = false)}
       />
+      page={citeSubject.kind === "exhibit" ? bar.place : undefined}
     {/if}
   {/if}
 {/if}
 </div>
+      manifest={manifestAt}
 
 <style>
   .exhibit { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
