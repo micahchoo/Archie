@@ -74,7 +74,7 @@ the file.
 The picture and the sound do not change. If Archie is not sure about a file, it names the file. This can happen with a damaged
 file, a raw file of a camera, and films of some cameras.
 
-Your library and a backup keep everything. So give a backup to nobody, unless they may have all of it.
+Your library and a backup leave nothing private out. So give a backup to nobody, unless they may have all of it.
 
 A site that you published with an older Archie can still have such data. Publish it again.
 

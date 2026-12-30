@@ -438,9 +438,10 @@ describe("another file for an item", () => {
     expect(await p.replace("o1", scan(large), never)).toBeNull();
     expect(never).not.toHaveBeenCalled();
     expect(await stored(await page())).toEqual(LARGE);
-    const { source, thumbnail: _t, width: _w, height: _h, fileName, replaced, ...same } = p.now(), { source: _s, thumbnail: _tt, width: _ww, height: _hh, fileName: _f, ...was } = before;
+    const { source, thumbnail: _t, width: _w, height: _h, fileName, replaced, asAdded, ...same } = p.now(), { source: _s, thumbnail: _tt, width: _ww, height: _hh, fileName: _f, ...was } = before;
     expect(same).toEqual(was);
     expect(fileName).toBe("better scan.png");
+    expect(asAdded).toEqual({ width: 800, height: 600, type: "image/png", kept: true });
     expect(source).toBe(`/assets/o1-${replaced}.better_scan.png`);
     expect(p.lib.meta.exhibits[0]!.objects.map((o) => o.id)).toEqual(["o1", "o2"]);
     expect(p.lib.meta.exhibits[0]!.objects[1]!.source).toBe("/assets/o2-other.png");

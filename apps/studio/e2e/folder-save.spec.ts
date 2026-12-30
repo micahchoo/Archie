@@ -299,7 +299,7 @@ test("a library that the browser lost comes back from its folder with one click"
   await expect(page.getByText(/It was linked to the folder/)).toHaveCount(0);
 });
 
-test("A backup of everything says where the library is, and how to get a second copy", async ({ page }) => {
+test("a backup says where the library is, and how to get a second copy", async ({ page }) => {
   const backUp = async () => {
     await openExport(page);
     await page.getByRole("dialog").locator('[data-export="save"]').click();

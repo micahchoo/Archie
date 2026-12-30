@@ -8,9 +8,13 @@
 // are save-correctness rules, which deserve their own unit test independent of any component.
 
 /** An exhibit as the export surfaces see it — App passes only what the list needs. */
+import type { KeptItem } from "./pictures-kept.js";
+
 export interface ExportExhibit {
   slug: string;
   title: string;
+  /** To say which of its pictures are not whole in a copy. */
+  objects?: readonly KeptItem[];
 }
 
 /** Every exhibit checked — the opening state of each save surface (no remembered subset: a partial

@@ -14,7 +14,7 @@ import { isNotFound, type Filesystem, type FsDirectory } from "../fs/seam.js";
 import { canRead } from "../fs/can-read.js";
 import { ZipFilesystem } from "../fs/zip.js";
 import type { Library } from "../model/model.js";
-import { sanitizeMetadataEntries } from "../model/model.js";
+import { sanitizeMetadataEntries, withoutOriginal } from "../model/model.js";
 import { readReadings } from "../model/colour.js";
 import { fromHistoryPage } from "../spine/deserialize.js";
 import type { AnnotationLog, AnnotationRecord, W3CAnnotation, W3CAnnotationPage } from "../wadm/types.js";
@@ -1054,10 +1054,10 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
       originals = held;
       for (const o of exhibit.objects) if (o.originalName && missing.has(o.originalName)) missingOriginals.push({ exhibitSlug: exhibit.slug, objectId: o.id, name: o.originalName });
     }
-    if (opts.presentOnly) manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map(({ turned: _forAJoin, replaced: _too, ...o }) => o) };
+    if (opts.presentOnly) manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map(({ turned: _forAJoin, replaced: _too, asAdded: _also, ...o }) => o) };
     manifestExhibit = { ...manifestExhibit, objects: manifestExhibit.objects.map((o) => {
-      const { originalName, ...rest } = names.working(o); // one whose file is not in this copy still has a working address
-      return originalName !== undefined && originals.has(originalName) ? { ...rest, originalName: names.original(originalName) } : rest;
+      const item = names.working(o), { originalName } = item; // one whose file is not in this copy still has a working address
+      return originalName !== undefined && originals.has(originalName) ? { ...item, originalName: names.original(originalName) } : withoutOriginal(item);
     }) };
     // Resolve in-body `archie:` cites in SECTION prose, on a COPY for the manifest: the in-memory working
     // model keeps its raw refs. The Range summary carries the REWRITTEN prose, so the authored text goes
@@ -1551,10 +1551,9 @@ async function linkedOriginals(objects: AObject[], exDir: FsDirectory): Promise<
   if (!objects.some((o) => o.originalName !== undefined)) return objects;
   const dir = await getDirOptional(exDir, "assets-original");
   return Promise.all(objects.map(async (o) => {
-    const { originalName, ...rest } = o;
-    if (originalName === undefined) return o;
-    if (dir === null) return rest;
-    return dir.getFile(originalName).then(() => o, (e: unknown) => (isNotFound(e) ? rest : o));
+    if (o.originalName === undefined) return o;
+    if (dir === null) return withoutOriginal(o);
+    return dir.getFile(o.originalName).then(() => o, (e: unknown) => (isNotFound(e) ? withoutOriginal(o) : o));
   }));
 }
 

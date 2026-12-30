@@ -747,7 +747,7 @@ export function createIngestFlows(ctx: IngestContext) {
     if ((edge === null || edge > DECODE_AHEAD_MAX_EDGE) && !(await myTurn())) return { added: false };
     const picture = await readPicture(file, bytes, `${id}-`);
     if (!picture) return { added: false, reason: "undecodable" };
-    const { master, name, width, height, provenance } = picture;
+    const { master, name, width, height, provenance, asAdded } = picture;
 
     // WRITE PHASE, from here on in the order of the files.
     if (!(await myTurn())) return { added: false };
@@ -782,7 +782,7 @@ export function createIngestFlows(ctx: IngestContext) {
     // object switch, but the grid plate must survive until the exhibit is left (masters-on-demand, 1.2).
     plate(slug, id, plateBlob);
     await place(
-      { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width, height, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
+      { id, source: `${ASSET_PREFIX}${name}`, label: file.name.replace(/\.[^.]+$/, "") || "Untitled object", width, height, asAdded, ...(thumbnail ? { thumbnail } : {}), ...(provenance ? { provenance } : {}) },
       isListed, URL.createObjectURL(master),
     );
     return { added: true };

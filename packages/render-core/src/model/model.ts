@@ -223,6 +223,26 @@ export interface AObject extends RightsFields {
   /** Another file took the place of the one that the item came with (ADR-0037). A new value each time, that says nothing
    *  about either file. For a join of two copies, so only in the author's own copies. Absent = the file it came with. */
   replaced?: string;
+  /** The picture file as the author gave it. Archie stores a smaller or converted copy of some, so this is what tells a
+   *  person whether their own file is still needed. Only in the author's own copies. Absent = Archie did not note it. */
+  asAdded?: AsAdded;
+}
+
+export interface AsAdded {
+  /** Of the upright picture. */
+  width: number;
+  height: number;
+  /** Its MIME type. */
+  type: string;
+  /** That very file is in the library: as the picture itself, or as its original (`originalName`). */
+  kept?: true;
+}
+
+/** An item in a copy that does not have its original. */
+export function withoutOriginal<O extends { originalName?: string; asAdded?: AsAdded }>({ originalName, asAdded, ...rest }: O): Omit<O, "originalName"> {
+  if (!asAdded) return rest as Omit<O, "originalName">;
+  const { kept: _notHere, ...file } = asAdded;
+  return { ...rest, asAdded: originalName === undefined ? asAdded : file } as unknown as Omit<O, "originalName">;
 }
 
 /**

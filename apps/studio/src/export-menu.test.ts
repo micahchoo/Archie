@@ -34,6 +34,19 @@ it("the deposit copy says what it holds, because an archive may make it public",
   expect(body.slice(body.indexOf('data-export="deposit"'))).toContain("It holds earlier versions and deleted notes too, and an archive may make them public. Your original photos, with their place and camera data, are not in it.");
 });
 
+it("a backup and a deposit copy say how many pictures are smaller than the author's own, and do not promise them", () => {
+  const big = { source: "/assets/1-a.jpg", asAdded: { width: 10000, height: 7000, type: "image/jpeg" } }, whole = { source: "/assets/2-b.jpg", asAdded: { width: 400, height: 300, type: "image/jpeg", kept: true as const } };
+  const rows = (...objects: (typeof big | typeof whole)[]) => {
+    const { body } = render(ExportMenu, { props: { probe, tier: "archival", purpose: "keep", exhibits: [{ slug: "a", title: "A", objects }], onsave: nothing, ondeposit: nothing, onzip: nothing, onfolderviewer: nothing, onback: nothing, onclose: nothing } });
+    const at = body.indexOf('data-export="deposit"');
+    return [body.slice(body.indexOf('data-export="save"'), at), body.slice(at)] as const;
+  };
+  for (const row of rows(big, whole)) expect(row).toContain("1 of 2 pictures is in it only as a smaller or converted copy. Keep your originals.");
+  const [backup, deposit] = rows(whole);
+  expect(backup).toContain("Your picture is in it as you added it.");
+  expect(deposit).not.toMatch(/as you added|smaller/);
+});
+
 it("names the exhibits that are gone and still in the folder of the site: at most three, and how many more", () => {
   const left = ["Old mill", "Bridge", "Ferry", "Inn", "Well"].map((title) => ({ title, slug: title.toLowerCase().replace(" ", "-") }));
   expect(leftExhibitsText(left.slice(0, 1), "put the site online")).toBe("This folder still has “Old mill”, which is not in your library any more. Delete the folder old-mill before you put the site online.");

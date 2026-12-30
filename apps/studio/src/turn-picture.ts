@@ -86,7 +86,7 @@ const isOn = ({ target }: Pick<AnnotationRecord, "target">, canvas: string): boo
 /** What of an item changes with its picture. */
 export type Picture = Pick<ObjectMeta, "source" | "width" | "height" | "thumbnail" | "format" | "provenance" | "turned"> & {
   /** What only another file changes. Not there for a turn. */
-  file?: Pick<ObjectMeta, "fileName" | "duration" | "replaced">;
+  file?: Pick<ObjectMeta, "fileName" | "duration" | "replaced" | "asAdded">;
 };
 const pictureOf = ({ source, width, height, thumbnail, format, provenance, turned }: ObjectMeta): Picture => ({
   source, ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}), ...(thumbnail !== undefined ? { thumbnail } : {}),
@@ -97,11 +97,11 @@ function withPicture(object: ObjectMeta, picture: Picture): ObjectMeta {
   const { source: _s, width: _w, height: _h, thumbnail: _t, format: _f, provenance: _p, turned: _q, ...rest } = object;
   const { file, ...shown } = picture;
   if (!file) return { ...rest, ...shown };
-  const { fileName: _n, duration: _d, replaced: _r, ...same } = rest;
+  const { fileName: _n, duration: _d, replaced: _r, asAdded: _a, ...same } = rest;
   return { ...same, ...shown, ...file };
 }
-const fileOf = ({ fileName, duration, replaced }: ObjectMeta): NonNullable<Picture["file"]> =>
-  ({ ...(fileName !== undefined ? { fileName } : {}), ...(duration !== undefined ? { duration } : {}), ...(replaced !== undefined ? { replaced } : {}) });
+const fileOf = ({ fileName, duration, replaced, asAdded }: ObjectMeta): NonNullable<Picture["file"]> =>
+  ({ ...(fileName !== undefined ? { fileName } : {}), ...(duration !== undefined ? { duration } : {}), ...(replaced !== undefined ? { replaced } : {}), ...(asAdded !== undefined ? { asAdded: plain(asAdded) } : {}) });
 
 /** The place of each version of a note, and the part that each version of a section shows. By `rev`, so that to do it
  *  again changes nothing. */

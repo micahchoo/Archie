@@ -3,7 +3,7 @@
 import { MAX_MASTER_DIM, isOrientationNoop, orientationTransform, readExifOrientation } from "@render/core";
 import { bakeDisplayMasterAsync, bakeThumbnailAsync, downscaleIfNeededAsync } from "./bake-async.js";
 import { THUMB_DIM, TURNED_QUALITY } from "./picture-canvas.js";
-import type { ObjectProvenance } from "./store.js";
+import type { ObjectMeta, ObjectProvenance } from "./store.js";
 import { isTiffMime, transcodeTiff } from "./tiff-transcode.js";
 
 /** The name of a file as storage writes it, after the id of its item. The browser's store takes any length, but a disk takes
@@ -22,6 +22,7 @@ export interface PictureFile {
   height: number;
   /** For a photo that was turned upright: its file goes to the originals, under this `originalName`. */
   provenance?: ObjectProvenance;
+  asAdded: NonNullable<ObjectMeta["asAdded"]>;
   /** Null: the picture itself is small enough. It can fail, and the picture is good without it. */
   thumb(): Promise<Blob | null>;
 }
@@ -30,7 +31,7 @@ export interface PictureFile {
 export async function readPicture(file: File, bytes: ArrayBuffer, before: string): Promise<PictureFile | null> {
   const orientation = readExifOrientation(bytes), safe = storedName(file.name), named = (ending: string) => `${before}${safe.replace(/\.[^.]+$/, "")}.${ending}`;
   let mime = file.type, name = `${before}${safe}`, provenance: ObjectProvenance | undefined;
-  let drawn: { blob: Blob; width: number; height: number; /** Undefined: still to bake. */ thumb?: Blob | null | undefined };
+  let drawn: { blob: Blob; width: number; height: number; /** Undefined: still to bake. */ thumb?: Blob | null | undefined; from?: { width: number; height: number } | undefined };
   // A damaged file, or a format that this engine lacks, is refused by createImageBitmap in each of these.
   try {
     if (isTiffMime(file.type)) {
@@ -51,6 +52,8 @@ export async function readPicture(file: File, bytes: ArrayBuffer, before: string
     console.warn(`[picture] could not decode ${file.name}`, e);
     return null;
   }
+  const { width, height, from = { width, height } } = drawn, isWhole = !drawn.from && !isTiffMime(file.type); // then `drawn.blob` is the file
+  const asAdded = { ...from, type: file.type, ...(isWhole || provenance ? { kept: true as const } : {}) };
   let master = drawn.blob;
   // A canvas writes a PNG for a kind that it cannot write, such as a WebP in WebKitGTK. The name says what the file is.
   if (master.type === "image/png" && mime !== master.type) {
@@ -66,7 +69,7 @@ export async function readPicture(file: File, bytes: ArrayBuffer, before: string
     });
   }
   return {
-    master, name, width: drawn.width, height: drawn.height, ...(provenance ? { provenance } : {}),
+    master, name, width, height, asAdded, ...(provenance ? { provenance } : {}),
     thumb: async () => (drawn.thumb === undefined ? bakeThumbnailAsync(master, THUMB_DIM, mime) : drawn.thumb),
   };
 }

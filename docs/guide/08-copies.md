@@ -14,7 +14,7 @@ Select **Export…**. In the library it is in the **Library** menu. Each copy is
 | A website of your own | **Make it a website** | A folder for a web host |
 | It inside a page that you have | **Put it in a web page you already have** | One file, and the code for your page |
 | To work on it with somebody | **Work on it together** | A working copy. It opens in Archie |
-| A backup | **A backup of everything** | The same as **Save**, with your original photos |
+| A backup | **A backup** | The same as **Save**: all of your work, with every file that Archie has |
 | To give it to an archive | **A deposit copy for an archive** | A copy with a checksum for each file |
 
 The file for a web page begins with the exhibits that you chose the last time. An exhibit that you do not mark goes off your
