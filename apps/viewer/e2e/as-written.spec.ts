@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // What an author made is what a visitor gets: the part of a picture, and the place of a picture in a text.
 
 const OUTLINE = '<svg><polygon points="1300,2100 1900,2100 1900,2750 1300,2400" /></svg>', OVAL = '<svg xmlns="http://www.w3.org/2000/svg"><ellipse cx="1600" cy="2425" rx="300" ry="325"/></svg>';

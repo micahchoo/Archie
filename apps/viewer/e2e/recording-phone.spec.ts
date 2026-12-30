@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { goOffline } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Notes at one time in a recording: each bar with its number can be read and hit.
 
 for (const [name, viewport, touch] of [["a phone", { width: 390, height: 844 }, true], ["a phone on its side", { width: 844, height: 390 }, true], ["a computer", { width: 1280, height: 800 }, false]] as const) test.describe(name, () => {

@@ -2,6 +2,9 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { publishedZip } from "./element.js";
 import { goOffline } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Archie-a897 / UX-AUDIT-viewer-browse V6/V7/V20/V21 — the gallery inherits Studio's LibraryHome
 // decisions: search spans exhibits AND images, covers resolve, the wall opens dense.
 

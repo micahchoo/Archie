@@ -262,7 +262,7 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
   // A second library with the same exhibit, which never gets the note added below.
-  await page.evaluate(async ({ from, to }) => {
+  await readStored(() => page.evaluate(async ({ from, to }) => {
     const copy = async (src: any, dst: any): Promise<void> => {
       for await (const entry of src.values()) {
         if (entry.kind === "directory") await copy(entry, await dst.getDirectoryHandle(entry.name, { create: true }));
@@ -276,7 +276,7 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
     const root = await navigator.storage.getDirectory();
     await copy(await root.getDirectoryHandle(from), await root.getDirectoryHandle(to, { create: true }));
     (window as any).pickFolder = to;
-  }, { from: FOLDER, to: OTHER });
+  }, { from: FOLDER, to: OTHER }));
   await addNote(page, NOTE_B);
 
   await goToExhibit(page, "");

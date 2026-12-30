@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { aHaloNote, goOffline } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // A link to a note or a region is a promise: follow it and you stand there. It must hold the second
 // time as well as the first, and the address it leaves in the bar must be the same link.
 

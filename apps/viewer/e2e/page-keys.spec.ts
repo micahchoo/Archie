@@ -3,6 +3,9 @@ import { openPage, PUBLISHED } from "./element.js";
 import { withRecording } from "./media-fixtures.js";
 import { goOffline } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Page Down and Page Up in a story, which a hand-held presenter sends: no press skips a section, or a line of one.
 
 const number = (page: Page | Locator) => page.locator('.sections [aria-current="true"] .number');
