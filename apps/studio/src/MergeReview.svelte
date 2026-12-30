@@ -60,8 +60,8 @@
             {#if v.deleted}
               <p class="none">Deleted</p>
             {:else}
-              {#if v.title !== undefined}<h3 class:none={!v.title}>{v.title || "No title"}</h3>{/if}
-              <p class="text" class:none={!v.text}>{v.text || "No text"}</p>
+              {#if v.title !== undefined}<h3 dir="auto" class:none={!v.title}>{v.title || "No title"}</h3>{/if}
+              <p class="text" dir="auto" class:none={!v.text}>{v.text || "No text"}</p>
             {/if}
           </div>
           {#each v.facts as fact (fact)}<p class="fact">{fact}</p>{/each}

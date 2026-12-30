@@ -334,7 +334,7 @@
           {#if canWrite && i > 0}<div class="gap">{@render addHere(i, `Add a section before section ${i + 1}`, "add")}</div>{/if}
           <!-- Stays at the top of the screen while the section is written. -->
           <div class="n">
-            <p><span>{i + 1}</span> {item?.label ?? "Item removed"}</p>
+            <p><span>{i + 1}</span> <bdi>{item?.label ?? "Item removed"}</bdi></p>
             {#if !locked && !none}
               <TextSigns short />
               <button type="button" class="cite" onclick={() => passages[s.id]?.cite()} title={`Link to a note, an item or an exhibit (${shownKeys("⌘K")})`}>Cite <kbd>{shownKeys("⌘K")}</kbd></button>
@@ -346,7 +346,7 @@
           <!-- As tall as its text: a hidden copy (data-text) shares its grid cell. field-sizing: content would do it
                alone, but Firefox and the desktop webview do not have it. -->
           <div class="title" data-text={s.title}>
-            <textarea rows="1" data-field data-draft={`section ${s.id} title ${s.objectId}`} value={s.title} onpaste={pasteInTitle} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
+            <textarea dir="auto" rows="1" data-field data-draft={`section ${s.id} title ${s.objectId}`} value={s.title} onpaste={pasteInTitle} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
               oninput={(e) => { e.currentTarget.parentElement!.dataset.text = e.currentTarget.value; }}
               onchange={(e) => write(s.id, { title: e.currentTarget.value.replace(/\s*\n\s*/g, " ") })}
               onkeydown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); articleOf(s.id)?.querySelector<HTMLElement>(".passage")?.focus(); } }}></textarea>
@@ -380,7 +380,7 @@
     {:else}
       <button type="button" class="open-image" bind:this={bar} onclick={openImage}>
         {#if item}<span class="thumb" style:background-image={thumbFor(item) ? `url("${thumbFor(item)}")` : undefined} aria-hidden="true"></span>{/if}
-        <span class="open-name">{item?.label ?? "Item removed"}</span>
+        <span class="open-name" dir="auto">{item?.label ?? "Item removed"}</span>
         <span class="open-verb">{!item ? "Choose" : canWrite ? "Show or change" : "Show"}</span>
       </button>
     {/if}

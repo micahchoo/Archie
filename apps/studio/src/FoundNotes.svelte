@@ -31,7 +31,7 @@
         {@render picture(itemAt(s.exhibitSlug, s.objectId))}
         <span class="words">
           <span class="text" dir="auto">{s.text ? excerpt(s.text, query) : s.title}</span>
-          <span class="where">Section “{s.title}” · {s.exhibitTitle}</span>
+          <span class="where">Section “<bdi>{s.title}</bdi>” · <bdi>{s.exhibitTitle}</bdi></span>
         </span>
       </button>
     </li>
@@ -43,7 +43,7 @@
         {@render picture(item)}
         <span class="words">
           <span class="text" dir="auto">{n.text ? excerpt(n.text, query) : "No text yet"}</span>
-          <span class="where">{item.title} · {item.exhibitTitle}{#each n.tags as t}{" "}<span class="tag">#{t}</span>{/each}</span>
+          <span class="where"><bdi>{item.title}</bdi> · <bdi>{item.exhibitTitle}</bdi>{#each n.tags as t}{" "}<bdi class="tag">#{t}</bdi>{/each}</span>
         </span>
       </button>
     </li>

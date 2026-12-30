@@ -1180,7 +1180,7 @@
           subsetWarning="Notes that link to an exhibit you've left out will show as plain text in the copy.">
           {#if askName && zipIsFor === "work"}
             <label class="own-name"><span class="field-head">Your name (optional)</span>
-              <input bind:value={ownName} placeholder="e.g. Ada Lovelace" autocomplete="off" />
+              <input dir="auto" bind:value={ownName} placeholder="e.g. Ada Lovelace" autocomplete="off" />
               <span class="cb-sub">Shown under the notes you write from now on, so a colleague can tell them from their own. Visitors see it too, also on a published site.</span>
             </label>
           {/if}
@@ -1287,7 +1287,7 @@
         {@render keptNotice()}
         {@render placeNotice()}
         <label class="field-head">Your bucket
-          <input bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
+          <input dir="auto" bind:value={rcloneRemote} placeholder={RCLONE_REMOTE_PLACEHOLDER}
             autocomplete="off" spellcheck="false" aria-label="Your rclone remote and bucket" />
         </label>
         <p class="line">That's the remote name you set up in rclone, then a colon, then your bucket.</p>
@@ -1390,7 +1390,7 @@
         <DialogHead title="Name your site." onclose={close} />
         {#if machine.session}<p class="lede">Signed in to GitHub as @{machine.session.login}.</p>{/if}
         <div class="stack">
-          <label class="field-head">Site name<input bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
+          <label class="field-head">Site name<input dir="auto" bind:value={machine.repo} autocomplete="off" spellcheck="false" /></label>
           {#if machine.nameError}
             <p class="err">{machine.nameError}</p>
           {:else}
@@ -1428,7 +1428,7 @@
         <DialogHead title="Update an existing site." onback={() => machine.useNewName()} onclose={close} />
         <p class="lede">Pick one of your GitHub repositories to publish this library into.</p>
         <div class="stack">
-          <input placeholder="Search your repositories…" bind:value={machine.repoFilter} autocomplete="off" />
+          <input dir="auto" placeholder="Search your repositories…" bind:value={machine.repoFilter} autocomplete="off" />
           <ul class="repo-list">
             {#each machine.filteredRepos as name}
               <li><button type="button" class="repo-item" onclick={() => machine.chooseRepo(name)}>{name}</button></li>
@@ -1577,7 +1577,7 @@
                 <h3>2. A place for the site</h3>
                 <p class="line">GitHub calls it a <strong>repository</strong>: a folder with a name, on GitHub's computers. Its name becomes the end of your web address.</p>
                 <p class="line"><a href={newRepo} target="_blank" rel="noopener" onclick={(e) => externalAnchor(e, newRepo)}>Create a repository on GitHub</a>. The page there is filled in, so press <strong>Create repository</strong>. Then copy the address from the top of your browser, and paste it here.</p>
-                <label class="field-head">Address of the repository<input type="text" bind:value={machine.advAddress} placeholder="https://github.com/your-name/my-library" autocomplete="off" autocapitalize="none" spellcheck="false" onblur={() => (addressLeft = true)} oninput={() => (addressLeft = false)} aria-describedby={machine.advAddressError ? "address-error" : undefined} aria-invalid={!!machine.advAddressError} /></label>
+                <label class="field-head">Address of the repository<input dir="auto" type="text" bind:value={machine.advAddress} placeholder="https://github.com/your-name/my-library" autocomplete="off" autocapitalize="none" spellcheck="false" onblur={() => (addressLeft = true)} oninput={() => (addressLeft = false)} aria-describedby={machine.advAddressError ? "address-error" : undefined} aria-invalid={!!machine.advAddressError} /></label>
                 {#if machine.advAddressError}<p class="err" id="address-error">{machine.advAddressError}</p>{/if}
                 <!-- The words at the field are heard only in it. So they are told once more on the way out. -->
                 <p class="sr-only" role="status">{addressLeft ? machine.advAddressError : ""}</p>
@@ -1604,7 +1604,7 @@
             <details class="tip">
               <summary>Branch</summary>
               <p>A branch is a named version of the files in a repository. Archie keeps the website on one of its own, so your other files stay apart.</p>
-              <label class="field-head">Branch<input bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+              <label class="field-head">Branch<input dir="auto" bind:value={machine.advBranch} placeholder="gh-pages" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
             </details>
             <div class="actions">
               <!-- The account above can be scrolled out of view when the button turns on. -->

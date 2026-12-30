@@ -136,7 +136,7 @@
     </label>
     <label class="control">
       <span class="field-head">Attribution / credit</span>
-      <textarea
+      <textarea dir="auto"
         rows="2"
         bind:value={form.credit}
         oninput={() => (form.changeCredit = true)}

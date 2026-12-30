@@ -172,7 +172,7 @@
 <svelte:document onselectionchange={endRename} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events (only stops a link from leaving Studio when the text is read-only) -->
-<div bind:this={el} class="passage" class:empty data-placeholder={placeholder} data-field data-draft={draft}
+<div dir="auto" bind:this={el} class="passage" class:empty data-placeholder={placeholder} data-field data-draft={draft}
   contenteditable={!disabled} role="textbox" tabindex={disabled ? -1 : 0} aria-multiline="true" aria-label={label} aria-placeholder={placeholder}
   aria-readonly={disabled || undefined} spellcheck="true"
   oninput={() => (empty = passageMarkdown(el) === "")} onbeforeinput={onBeforeInput} oncopy={onCopy} oncut={onCopy} onpaste={onPaste} ondrop={(e) => e.preventDefault()}

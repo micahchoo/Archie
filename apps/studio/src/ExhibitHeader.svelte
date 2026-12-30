@@ -54,9 +54,9 @@
 {/snippet}
 
 <header class:row={!!up}>
-  <button class="back" onclick={back.go}><Icon of={icon.arrowLeft} /> <span class="to">{back.label}</span></button>
+  <button class="back" onclick={back.go}><Icon of={icon.arrowLeft} /> <span class="to" dir="auto">{back.label}</span></button>
   <div class="titles">
-    <h1 {title} use:pageHeading={slug} aria-describedby="which-page">{title}</h1>
+    <h1 dir="auto" {title} use:pageHeading={slug} aria-describedby="which-page">{title}</h1>
     <span id="which-page" hidden>{item ?? pages.find((p) => p.id === page)?.label}</span>
   </div>
   {#if up && !phone.current}{@render links()}{/if}

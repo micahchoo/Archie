@@ -138,7 +138,7 @@
       <button type="button" class="act quiet" data-stop-setting onclick={stopSetting}>Cancel</button>
     {:else}
       <p class="what">
-        {#if item}<a class="name" href={serializePlace({ kind: "editor", slug, objectId: item.id })} title="Open this item and its notes">{item.label}</a> <span class="view">{view}</span>
+        {#if item}<a class="name" dir="auto" href={serializePlace({ kind: "editor", slug, objectId: item.id })} title="Open this item and its notes">{item.label}</a> <span class="view">{view}</span>
         {:else}<span class="name">Item removed</span>{/if}
       </p>
       {#if canWrite}

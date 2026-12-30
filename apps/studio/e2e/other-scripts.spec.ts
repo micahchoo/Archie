@@ -1,0 +1,44 @@
+// Archie for a person who does not write with the letters a to z: the direction of the text, and an input method.
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { COPY, goTo, keepExample, toPage } from "./exhibit-pages.js";
+
+test.setTimeout(60_000);
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "Tester")); // or the first note asks for a name
+});
+
+const direction = (at: Locator) => at.evaluate((el) => getComputedStyle(el).direction);
+const ARABIC = "الباب الأول!";
+/** Types it, leaves the field, and says which way the text ran while it was typed. */
+async function write(field: Locator, text: string): Promise<string> {
+  await field.fill(text);
+  const ran = await direction(field);
+  await field.press("Tab");
+  return ran;
+}
+const editor = (page: Page) => page.locator(".note-editor-region");
+
+test("Arabic text runs from the right in each field and list, and Latin text from the left", async ({ page }) => {
+  await keepExample(page, "about");
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  expect(await write(title, "A book!")).toBe("ltr");
+  await expect.poll(() => direction(page.getByRole("heading", { level: 1 }))).toBe("ltr");
+  expect(await write(title, ARABIC)).toBe("rtl");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(ARABIC);
+  expect(await direction(page.getByRole("heading", { level: 1 }))).toBe("rtl");
+
+  await toPage(page, "Narrative");
+  expect(await write(page.getByRole("textbox", { name: "Title of section 1" }), ARABIC)).toBe("rtl");
+  expect(await write(page.getByRole("textbox", { name: "Text of section 1" }), ARABIC)).toBe("rtl");
+  await expect.poll(() => direction(page.getByRole("navigation", { name: /sections/i }).getByText(ARABIC))).toBe("rtl");
+
+  await toPage(page, "Notes");
+  await page.getByRole("list", { name: "Notes of this exhibit" }).getByRole("button").first().click();
+  await expect(page).toHaveURL(new RegExp(`#/${COPY}/o/`));
+  expect(await write(page.getByRole("textbox", { name: "Item name" }), ARABIC)).toBe("rtl");
+  expect(await write(editor(page).getByRole("textbox").first(), ARABIC)).toBe("rtl");
+  await goTo(page, `${COPY}/notes`);
+  const row = page.getByRole("list", { name: "Notes of this exhibit" }).getByRole("button").filter({ hasText: ARABIC }).first();
+  expect(await direction(row.locator(".text"))).toBe("rtl");
+  expect(await direction(row.locator(".item"))).toBe("rtl");
+});

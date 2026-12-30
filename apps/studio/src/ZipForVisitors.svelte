@@ -45,7 +45,7 @@
   {@render children()}
   <p><strong>It is not online yet.</strong> First upload the file to your website. Then paste its address here, and Archie makes the link and the code.</p>
   <label>Address of the file
-    <input type="url" placeholder="https://…/my-library-for-visitors.archie.zip" bind:value={zipUrl} autocomplete="off" spellcheck="false" />
+    <input dir="auto" type="url" placeholder="https://…/my-library-for-visitors.archie.zip" bind:value={zipUrl} autocomplete="off" spellcheck="false" />
   </label>
   {#if link}
     <h3>A link that opens it</h3>

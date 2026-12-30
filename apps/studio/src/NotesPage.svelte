@@ -152,7 +152,7 @@
 
 {#snippet kindOf(id: string)}
   {@const kind = kinds.get(id)}
-  {#if kind}<span class="kind"><NoteMark look={kind.look} /><span class="name">{kind.name}</span></span>{/if}
+  {#if kind}<span class="kind"><NoteMark look={kind.look} /><span class="name" dir="auto">{kind.name}</span></span>{/if}
 {/snippet}
 
 {#snippet tools()}
@@ -211,12 +211,12 @@
               {#if selecting && !held}<span class="check" class:on></span>{/if}
             </span>
             <span class="words">
-              <span class="text" class:blank={!r.text}>{r.text || "No text yet"}</span>
+              <span class="text" dir="auto" class:blank={!r.text}>{r.text || "No text yet"}</span>
               {#if r.place || r.tags.length > 0 || held}
                 <span class="more">{#if held}<strong>Needs review</strong>{/if}{#if r.place}<span>{r.place}</span>{/if}{#each r.tags as t}<span>#{t}</span>{/each}</span>
               {/if}
             </span>
-            <span class="item">{r.object.label}</span>
+            <span class="item" dir="auto">{r.object.label}</span>
             {#if readings.length > 0}{@render kindOf(r.reading)}{/if}
           </button>
         </li>
@@ -233,7 +233,7 @@
         {#if chosen.length < free.length}<button type="button" class="act quiet" onclick={() => (picked = { selection: new Set(free), anchor: null })}>Select all {free.length}</button>{/if}
         {#if chosen.length > 0}
           {#if readings.length > 0}<Menu label="Move to a reading" from="left" class="act" acts={moves}>Move to…</Menu>{/if}
-          <input class="tag" aria-label="Add a tag to the selected notes" placeholder="Add a tag" autocomplete="off" onchange={tag}
+          <input dir="auto" class="tag" aria-label="Add a tag to the selected notes" placeholder="Add a tag" autocomplete="off" onchange={tag}
             onkeydown={(e) => { if (e.key === "Escape" && e.currentTarget.value) { e.preventDefault(); e.stopPropagation(); e.currentTarget.value = ""; } }} />
           <button type="button" class="act remove" data-one-press onclick={remove}>Delete</button>
         {/if}

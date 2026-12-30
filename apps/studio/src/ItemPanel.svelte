@@ -164,7 +164,7 @@
     {#if model.notes.length >= FILTER_FROM}<button type="button" class="text-link quiet" onclick={() => { aboutEl?.scrollIntoView({ block: "start" }); aboutEl?.focus({ preventScroll: true }); }}>About this {medium}</button>{/if}
   </div>
   {#if model.notes.length >= FILTER_FROM || filter}
-    <input type="search" bind:value={filter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off"
+    <input dir="auto" type="search" bind:value={filter} placeholder="Filter notes" aria-label="Filter notes" autocomplete="off"
       onkeydown={(e) => { if (e.key === "Escape" && filter) { e.preventDefault(); e.stopPropagation(); filter = ""; } }} />
   {/if}
 </div>
@@ -176,7 +176,7 @@
     <ul bind:this={toPlaceEl} aria-label={`Notes to place on this ${medium}`}>
       {#each toPlace as p (p.id)}
         <li class="np-row" data-pending-id={p.id}>
-          <p>{p.comment}</p>
+          <p dir="auto">{p.comment}</p>
           {#if p.tags.length}<span class="meta">{p.tags.map((t) => `#${t}`).join(" ")}</span>{/if}
           <div class="np-actions">
             {#if p.id === placing}
@@ -195,7 +195,7 @@
 {#if elsewhere.length > 0 && !filter}
   <details class="fold" open={elsewhere.length <= 3}>
     <summary>To place on other items <span class="count">{elsewhere.reduce((n, o) => n + o.count, 0)}</span></summary>
-    <ul>{#each elsewhere as o (o.id)}<li><button type="button" class="text-link" onclick={() => void goToPlaceOn(o.id)}>{o.count} on {o.label}</button></li>{/each}</ul>
+    <ul>{#each elsewhere as o (o.id)}<li><button type="button" class="text-link" onclick={() => void goToPlaceOn(o.id)}>{o.count} on <bdi>{o.label}</bdi></button></li>{/each}</ul>
   </details>
 {/if}
 

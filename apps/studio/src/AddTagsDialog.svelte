@@ -48,7 +48,7 @@
   <form onsubmit={apply}>
     <label>
       <span class="field-head">Tags (comma-separated)</span>
-      <input type="text" bind:value={typed} bind:this={field} autocomplete="off" />
+      <input dir="auto" type="text" bind:value={typed} bind:this={field} autocomplete="off" />
     </label>
     <p role="status">{respelt}</p>
     {#if known.length > 0}

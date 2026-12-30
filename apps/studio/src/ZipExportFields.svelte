@@ -51,7 +51,7 @@
 
 {#snippet rows(list: ExportExhibit[])}
   {#each list as ex (ex.slug)}
-    <label class="cb"><input type="checkbox" bind:checked={selected[ex.slug]} /><span class="cb-text">{nameOf(ex)}</span></label>
+    <label class="cb"><input type="checkbox" bind:checked={selected[ex.slug]} /><span class="cb-text" dir="auto">{nameOf(ex)}</span></label>
   {/each}
 {/snippet}
 
@@ -59,7 +59,7 @@
   <label class="field-head">File name
     <span class="zip-name">
       <!-- svelte-ignore a11y_autofocus -->
-      <input autofocus bind:value={name} autocomplete="off" spellcheck="false" aria-label="File name (the .archie.zip ending is added for you)" />
+      <input dir="auto" autofocus bind:value={name} autocomplete="off" spellcheck="false" aria-label="File name (the .archie.zip ending is added for you)" />
       <span class="zip-ext">.archie.zip</span>
     </span>
   </label>
@@ -77,7 +77,7 @@
             <span class="choose">Choose exhibits</span>
           </summary>
           <div class="controls">
-            <input class="filter" bind:value={filter} placeholder="Filter by title" aria-label="Filter exhibits by title" autocomplete="off" spellcheck="false" />
+            <input dir="auto" class="filter" bind:value={filter} placeholder="Filter by title" aria-label="Filter exhibits by title" autocomplete="off" spellcheck="false" />
             <span class="bulk">
               <button type="button" class="text-link" disabled={shown.length === 0} onclick={selectShown}>Select all{filter.trim() ? ` (${shown.length})` : ""}</button>
               <button type="button" class="text-link" disabled={count === 0} onclick={selectNone}>Select none</button>

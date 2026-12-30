@@ -140,7 +140,7 @@
             style={`left:min(${at(n.start)}%, calc(100% - ${narrowest}px));width:max(${narrowest}px, ${at(n.end) - at(n.start)}%);top:${rows[i]! * rowHeight}px;height:${rowHeight - 2}px;--note:${n.colour}`}
             title={`${formatClock(n.start)}–${formatClock(n.end)} · ${n.label}`}
             aria-label={`${n.label}, ${formatClock(n.start)} to ${formatClock(n.end)}`}
-            onclick={(e) => { e.stopPropagation(); onselect(n); }}>{#if n.pin && rowHeight >= 14}<b aria-hidden="true">{n.pin.text}</b>{/if}{#if labelled}{n.label}{/if}</button>
+            onclick={(e) => { e.stopPropagation(); onselect(n); }}>{#if n.pin && rowHeight >= 14}<b aria-hidden="true">{n.pin.text}</b>{/if}{#if labelled}<bdi>{n.label}</bdi>{/if}</button>
         {/each}
       {/if}
       </div>
@@ -148,7 +148,7 @@
     {#if duration}
       <div class="marks">
         {#if section}
-          <div class="stretch section" style={place(section)}><span class:end={at(section.start) > 60}>{section.title}</span></div>
+          <div class="stretch section" style={place(section)}><span dir="auto" class:end={at(section.start) > 60}>{section.title}</span></div>
         {/if}
         {#if selectedNote}<div class="stretch selected" style={`${place(selectedNote)};--note:${selectedNote.colour}`}></div>{/if}
         {#if marked}<div class="stretch marked" style={place(marked)}></div>{/if}

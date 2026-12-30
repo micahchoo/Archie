@@ -753,7 +753,7 @@
     {#if activePath === "empty"}
       <div class="field">
         <label class="field-head" for="createTitle">Exhibit title</label>
-        <input id="createTitle" type="text" onkeydown={onEnter(submitEmpty)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+        <input dir="auto" id="createTitle" type="text" onkeydown={onEnter(submitEmpty)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
       </div>
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={close}>Cancel</button>
@@ -764,7 +764,7 @@
         <div class="folder-summary">
           <span class="fs-icon" aria-hidden="true"><Icon of={icon.folderOpen} /></span>
           <span class="fs-text">
-            <span class="fs-name">{folderSummary.name || `${folderSummary.total} files`}</span>
+            <span class="fs-name" dir="auto">{folderSummary.name || `${folderSummary.total} files`}</span>
             <span class="fs-counts">{folderSummary.images} image{folderSummary.images === 1 ? "" : "s"} · {folderSummary.audio} audio · {folderSummary.video} video</span>
           </span>
           {#if folderSummary.fromFolder}
@@ -806,7 +806,7 @@
                  single title is semantically inapplicable (folderTitleFieldApplies). -->
             <div class="field">
               <label class="field-head" for="titleFolder">Exhibit title</label>
-              <input id="titleFolder" type="text" onkeydown={onEnter(submitFolder)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+              <input dir="auto" id="titleFolder" type="text" onkeydown={onEnter(submitFolder)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
               {#if folderSummary.name}
                 <span class="f-hint">We used the {folderSummary.fromFolder ? "folder" : "file"}'s name — change it if you like.</span>
               {/if}
@@ -845,7 +845,7 @@
     {:else if activePath === "iiif"}
       <div class="field" class:has-success={iiifStatus === "valid"} class:has-error={iiifStatus === "invalid"}>
         <label class="field-head" for="iiifUrl">IIIF link</label>
-        <input
+        <input dir="auto"
           id="iiifUrl"
           type="url"
           placeholder="https://…/manifest.json"
@@ -861,7 +861,7 @@
           <div class="manifest-preview">
             <span class="mp-thumb" aria-hidden="true"></span>
             <span class="mp-text">
-              <span class="mp-label">{iiifPreview.title}</span>
+              <span class="mp-label" dir="auto">{iiifPreview.title}</span>
               <span class="mp-count">{iiifPreview.canvases} canvas{iiifPreview.canvases === 1 ? "" : "es"}</span>
             </span>
           </div>
@@ -908,7 +908,7 @@
               <label class="picker-row">
                 <input type="checkbox" bind:checked={row.checked} />
                 <span class="pr-text">
-                  <span class="pr-label">{row.label}</span>
+                  <span class="pr-label" dir="auto">{row.label}</span>
                   {#if row.context}<span class="pr-context">{row.context}</span>{/if}
                 </span>
               </label>
@@ -925,7 +925,7 @@
                pathIiifHtml), prefilled from the validated manifest's label once a check succeeds. -->
           <div class="field">
             <label class="field-head" for="titleIiif">Exhibit title</label>
-            <input id="titleIiif" type="text" onkeydown={onEnter(submitIiif)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
+            <input dir="auto" id="titleIiif" type="text" onkeydown={onEnter(submitIiif)} bind:value={title} placeholder="e.g. Herbal quires" autocomplete="off" />
             <span class="f-hint">We used the manifest's label — change it if you like.</span>
           </div>
         {/if}
@@ -942,7 +942,7 @@
            grammar — see checkLinkFolder/submitLinkFolder above. -->
       <div class="field">
         <label class="field-head" for="linkUrl">Link</label>
-        <input id="linkUrl" type="url" bind:value={linkUrl} oninput={resetLinkPreview} placeholder="https://…/image.jpg" autocomplete="off" />
+        <input dir="auto" id="linkUrl" type="url" bind:value={linkUrl} oninput={resetLinkPreview} placeholder="https://…/image.jpg" autocomplete="off" />
         <span class="f-hint">Add a picture, audio, or video that lives at a web address — it stays there; Archie only keeps the link. Paste a folder address ending in “/” to pick from everything inside it.</span>
       </div>
       {#if linkFolder}
@@ -968,7 +968,7 @@
             <li>
               <label class="picker-row">
                 <input type="checkbox" bind:checked={row.checked} />
-                <span class="pr-text"><span class="pr-label">{row.entry.name}</span></span>
+                <span class="pr-text"><span class="pr-label" dir="auto">{row.entry.name}</span></span>
               </label>
             </li>
           {/each}
@@ -981,7 +981,7 @@
         {#if !linkIsFolder}
           <div class="field">
             <label class="field-head" for="linkLabel">Label (optional)</label>
-            <input id="linkLabel" type="text" onkeydown={onEnter(submitLink)} bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
+            <input dir="auto" id="linkLabel" type="text" onkeydown={onEnter(submitLink)} bind:value={linkLabel} placeholder="e.g. Herbal folio 12r" autocomplete="off" />
           </div>
         {/if}
         {#if linkStatus === "checking"}
@@ -997,7 +997,7 @@
     {:else}
       <div class="field">
         <label class="field-head" for="mapName">Name</label>
-        <input id="mapName" type="text" onkeydown={onEnter(submitMap)} bind:value={mapLabel} placeholder={`${BASEMAP.name} map`} autocomplete="off" />
+        <input dir="auto" id="mapName" type="text" onkeydown={onEnter(submitMap)} bind:value={mapLabel} placeholder={`${BASEMAP.name} map`} autocomplete="off" />
       </div>
       <MapArea bind:source={mapSource} />
       <div class="actions">
