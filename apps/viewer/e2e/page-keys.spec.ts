@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openPage, PUBLISHED } from "./element.js";
+import { withRecording } from "./media-fixtures.js";
 import { goOffline } from "./offline.js";
 
 // Page Down and Page Up in a story, which a hand-held presenter sends: no press skips a section, or a line of one.
@@ -88,4 +89,30 @@ test("an embed leaves the keys to its page until the visitor is in it", async ({
   await page.keyboard.press("PageDown");
   await expect(number(viewer)).toHaveText("2");
   expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
+test("a player that has the focus does not keep them: the next moment opens, at its own time", async ({ page }) => {
+  await goOffline(page);
+  await withRecording(page);
+  const base = "https://micahchoo.github.io/Archie/viewer/published/sampler/", canvas = `${base}canvas/ex-sampler.sa1`;
+  await page.route(/\/published\/sampler\/manifest\.json/, async (route) => {
+    const response = await route.fetch(), json = await response.json();
+    json.structures = [5, 18, 45].map((t, n) => ({
+      id: `${base}range/av-${n}`, type: "Range", label: { none: [`Moment ${n + 1}`] }, summary: { none: ["What she says here."] },
+      items: [{ id: canvas, type: "Canvas" }], start: { id: `${canvas}#t=${t},${t + 10}`, type: "Canvas" },
+    }));
+    await route.fulfill({ response, json });
+  });
+  await page.goto("./#/sampler");
+  const player = page.locator("audio"), time = () => player.evaluate((el: HTMLMediaElement) => el.currentTime);
+  await expect.poll(time).toBeCloseTo(5, 1);
+  const { x, y, height } = (await player.boundingBox())!;
+  await page.mouse.click(x + 26, y + height / 2); // Play
+  await expect.poll(time).toBeGreaterThan(5.1);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("AUDIO");
+  for (const [key, section, at] of [["PageDown", 2, 18], ["PageDown", 3, 45], ["PageUp", 2, 18]] as const) {
+    await page.keyboard.press(key);
+    await expect(number(page)).toHaveText(String(section));
+    await expect.poll(async () => Math.abs((await time()) - at)).toBeLessThan(3); // it plays on
+  }
 });

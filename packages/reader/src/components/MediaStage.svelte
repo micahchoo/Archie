@@ -7,6 +7,7 @@
   import { isRemoteSource, releaseWithView } from "../resource-policy.js";
   import { recordingFailed } from "../product-copy.js";
   import { notInFile } from "../status-copy.js";
+  import { letKeysOut } from "../lib/player-keys.js";
   import type { NoteMarks } from "../note-list.js";
   import type { NoteSurface } from "../note-surface.svelte.js";
   import BoxNumber from "@render/svelte/BoxNumber.svelte";
@@ -242,7 +243,7 @@
             <p class="media-notice">This recording has no picture — only sound. The controls below still play it.</p>
           {/if}
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={onTime} onseeking={moment.seeking}></video>
+          <video bind:this={mediaEl} aria-label={object.label} use:releaseWithView use:letKeysOut src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={onTime} onseeking={moment.seeking}></video>
           <!-- Spatiotemporal note regions (ADR-0006): the box appears on the frame during its time window. -->
           <div class="box-overlay" aria-hidden="true">
             {#each videoBoxes as b (b.id)}<div class="rbox" class:active={b.active} style={`left:${b.box.x}%;top:${b.box.y}%;width:${b.box.w}%;height:${b.box.h}%`}></div>{@const mark = marks.get(b.id)}{#if mark?.text}<BoxNumber box={b.box} {...mark} />{/if}{/each}
@@ -256,7 +257,7 @@
                exactly what it was. aria-hidden because it duplicates the scrubber's information in a
                form a screen reader cannot use; the <audio> element remains the accessible control. -->
           {#if !tooLong}<div class="waveform" bind:this={waveformEl} aria-hidden="true" class:pending={!waveReady}></div>{/if}
-          <audio bind:this={mediaEl} aria-label={object.label} use:releaseWithView src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={onTime} onseeking={moment.seeking}></audio>
+          <audio bind:this={mediaEl} aria-label={object.label} use:releaseWithView use:letKeysOut src={object.source} controls onerror={() => (mediaError = true)} onloadedmetadata={onMeta} onplay={() => (playing = true)} onpause={() => (playing = false)} ontimeupdate={onTime} onseeking={moment.seeking}></audio>
         </div>
       {/if}
 
