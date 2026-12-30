@@ -1428,7 +1428,7 @@
         <DialogHead title="Update an existing site." onback={() => machine.useNewName()} onclose={close} />
         <p class="lede">Pick one of your GitHub repositories to publish this library into.</p>
         <div class="stack">
-          <input dir="auto" placeholder="Search your repositories…" bind:value={machine.repoFilter} autocomplete="off" />
+          <input dir="auto" type="search" placeholder="Search your repositories…" bind:value={machine.repoFilter} autocomplete="off" />
           <ul class="repo-list">
             {#each machine.filteredRepos as name}
               <li><button type="button" class="repo-item" onclick={() => machine.chooseRepo(name)}>{name}</button></li>

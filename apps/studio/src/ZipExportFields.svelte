@@ -77,7 +77,7 @@
             <span class="choose">Choose exhibits</span>
           </summary>
           <div class="controls">
-            <input dir="auto" class="filter" bind:value={filter} placeholder="Filter by title" aria-label="Filter exhibits by title" autocomplete="off" spellcheck="false" />
+            <input dir="auto" type="search" class="filter" bind:value={filter} placeholder="Filter by title" aria-label="Filter exhibits by title" autocomplete="off" spellcheck="false" />
             <span class="bulk">
               <button type="button" class="text-link" disabled={shown.length === 0} onclick={selectShown}>Select all{filter.trim() ? ` (${shown.length})` : ""}</button>
               <button type="button" class="text-link" disabled={count === 0} onclick={selectNone}>Select none</button>

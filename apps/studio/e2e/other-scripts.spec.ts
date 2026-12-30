@@ -90,3 +90,25 @@ test("the comma of an Arabic or a Japanese keyboard divides the tags of a note",
   await tags.press("Tab");
   await expect.poll(async () => (await storedNotes(page)).some((n) => n.tags.join("|") === "خط|نسخ|写本")).toBe(true);
 });
+
+test("Escape in a search field clears the search, and only the next press leaves the page", async ({ page }) => {
+  await keepExample(page, "notes");
+  const field = page.getByRole("searchbox");
+  for (const [place, isLeft] of [[`${COPY}/notes`, false], [COPY, true]] as const) { // the page of notes has no Escape of its own
+    await goTo(page, place);
+    await expect(field).toHaveCount(1);
+    await expect(page).toHaveURL(new RegExp(`#/${place}$`));
+    await field.fill("خط");
+    await field.press("Escape");
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(page).toHaveURL(new RegExp(`#/${place}$`));
+    await expect(page.locator("[data-row], [data-note-id]").first(), "all of them again").toBeVisible();
+    await field.press("Escape");
+    if (isLeft) await expect(page).not.toHaveURL(new RegExp(`#/${place}$`));
+  }
+  await goTo(page, "");
+  await field.fill("خط");
+  await field.press("Escape");
+  await expect(field).toHaveValue("");
+});

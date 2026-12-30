@@ -284,7 +284,7 @@ test("in a large library, Export and Save keep their button in view, and one exh
   await expect(dialog.getByText("All 12 exhibits", { exact: true })).toBeVisible();
 
   await dialog.getByText("Choose exhibits", { exact: true }).click();
-  const filter = dialog.getByRole("textbox", { name: "Filter exhibits by title" });
+  const filter = dialog.getByRole("searchbox", { name: "Filter exhibits by title" });
   const row = (name: string) => dialog.getByRole("checkbox", { name, exact: true });
   await filter.fill("harbour");
   await expect(row("Album 01")).toHaveCount(0);
