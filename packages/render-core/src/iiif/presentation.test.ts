@@ -13,6 +13,6 @@ describe("langMap — build a single-language `none` IIIF language map", () => {
 
 describe("IIIF_PRESENTATION_CONTEXT", () => {
   it("is the canonical Presentation 3 context IRI", () => {
-    expect(IIIF_PRESENTATION_CONTEXT).toBe("https://iiif.io/api/presentation/3/context.json");
+    expect(IIIF_PRESENTATION_CONTEXT).toBe("http://iiif.io/api/presentation/3/context.json");
   });
 });

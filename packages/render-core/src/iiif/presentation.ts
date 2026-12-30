@@ -5,7 +5,8 @@
 import type { W3CAnnotation } from "../wadm/types.js";
 import type { MetadataEntry } from "../model/model.js";
 
-export const IIIF_PRESENTATION_CONTEXT = "https://iiif.io/api/presentation/3/context.json" as const;
+/** With `http`: the specification compares it as a name (§4.6), and so do other viewers. */
+export const IIIF_PRESENTATION_CONTEXT = "http://iiif.io/api/presentation/3/context.json" as const;
 
 /** IIIF language map (e.g. `{ none: ["My Title"] }`). */
 export type LangMap = Record<string, string[]>;
@@ -114,7 +115,7 @@ export interface IIIFRange {
 }
 
 export interface IIIFManifest extends IIIFRightsProps {
-  "@context": typeof IIIF_PRESENTATION_CONTEXT;
+  "@context": typeof IIIF_PRESENTATION_CONTEXT | [{ "@base": string }, typeof IIIF_PRESENTATION_CONTEXT];
   id: string;
   type: "Manifest";
   label: LangMap;

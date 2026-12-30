@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toManifest, sectionsFromManifest, sectionToAnnotation, sectionsToAnnotationCollection, findCanvasesMissingDimensions } from "./manifest.js";
+import { objectsFromManifest, toManifest, sectionsFromManifest, sectionToAnnotation, sectionsToAnnotationCollection, findCanvasesMissingDimensions } from "./manifest.js";
 import type { Exhibit } from "../model/model.js";
 import type { W3CSpecificResource, W3CTextualBody } from "../wadm/types.js";
 import { asExhibitId, asObjectId } from "../wadm/brand.js";
@@ -19,10 +19,28 @@ const imgExhibit: Exhibit = {
   ],
 };
 
+describe("the format of a picture", () => {
+  const manifestOf = (source: string, format?: string) => toManifest({ ...imgExhibit, objects: [{ id: asObjectId("o"), source, label: "O", width: 1, height: 1, ...(format ? { format } : {}) }] }, { baseUrl: base });
+  const formatOf = (m: ReturnType<typeof manifestOf>) => m.items[0]!.items[0]!.items[0]!.body.format;
+  it("comes from its name when the item has none, and does not come back into the item", () => {
+    const m = manifestOf("https://img/b.JPG?v=2");
+    expect(formatOf(m)).toBe("image/jpeg");
+    expect(objectsFromManifest(m)[0]).not.toHaveProperty("format");
+  });
+  it("is not said when the name does not tell", () => {
+    expect(formatOf(manifestOf("https://img/b"))).toBeUndefined();
+  });
+  it("is kept when the item has another one than its name says", () => {
+    const m = manifestOf("https://img/b.jpg", "image/webp");
+    expect([formatOf(m), objectsFromManifest(m)[0]!.format]).toEqual(["image/webp", "image/webp"]);
+  });
+});
+
 describe("toManifest (IIIF P3)", () => {
   it("builds a Manifest with the P3 context, slug-based id, and language-mapped label", () => {
     const m = toManifest(imgExhibit, { baseUrl: base });
-    expect(m["@context"]).toBe("https://iiif.io/api/presentation/3/context.json");
+    expect(toManifest(imgExhibit)["@context"]).toEqual([{ "@base": "../" }, "http://iiif.io/api/presentation/3/context.json"]);
+    expect(m["@context"]).toBe("http://iiif.io/api/presentation/3/context.json");
     expect(m.id).toBe(`${base}renaissance/manifest.json`);
     expect(m.type).toBe("Manifest");
     expect(m.label).toEqual({ none: ["Renaissance Portraits"] });
@@ -176,7 +194,7 @@ describe("Section → WADM annotation (ADR-0017: additive, all-round-compatible 
   it("sectionsToAnnotationCollection emits one self-contained ordered collection (WADM_CONTEXT at collection level; section-annotations inline in spine order)", () => {
     const coll = sectionsToAnnotationCollection(narrative, { baseUrl: base })!;
     expect(coll.type).toBe("AnnotationCollection");
-    expect(coll["@context"]).toBe("https://www.w3.org/ns/anno.jsonld");
+    expect(coll["@context"]).toBe("http://www.w3.org/ns/anno.jsonld");
     expect(coll.id).toBe(`${base}story/annotations/narrative.json`);
     expect(coll.total).toBe(2);
     expect(coll.first?.type).toBe("AnnotationPage");

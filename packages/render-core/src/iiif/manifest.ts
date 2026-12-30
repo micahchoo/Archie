@@ -12,6 +12,8 @@ import type {
   W3CTarget,
   W3CTextualBody,
 } from "../wadm/types.js";
+import { mimeFromName } from "../mime-from-name.js";
+import { isHttpUrl } from "../url/http-url.js";
 import { thumbMime } from "../publish/thumb-name.js";
 import { WADM_CONTEXT } from "../wadm/types.js";
 import { fragmentSelector } from "../geometry/mediafragment.js";
@@ -109,13 +111,16 @@ function posterFormat(obj: AObject): { format?: string } {
   return format === "" ? {} : { format };
 }
 
+/** An item has no `format` for a picture whose name says it. The manifest has one, for other viewers. */
+const mimeOfPicture = (source: string): string | undefined => mimeFromName(source.split(/[?#]/)[0]!) || undefined;
+
 function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = []): IIIFCanvas {
   const canvasId = `${manifestBase}/canvas/${obj.id}`;
-  const mediaType = bodyType(obj.mediaType);
+  const mediaType = bodyType(obj.mediaType), format = obj.format ?? (mediaType === "Image" ? mimeOfPicture(obj.source) : undefined);
   const body: IIIFContentResource = {
     id: obj.source,
     type: mediaType,
-    ...(obj.format !== undefined ? { format: obj.format } : {}),
+    ...(format ? { format } : {}),
     ...(obj.width !== undefined ? { width: obj.width } : {}),
     ...(obj.height !== undefined ? { height: obj.height } : {}),
     ...(obj.duration !== undefined ? { duration: obj.duration } : {}),
@@ -260,7 +265,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(canvas.width !== undefined ? { width: canvas.width } : {}),
       ...(canvas.height !== undefined ? { height: canvas.height } : {}),
       ...(canvas.duration !== undefined ? { duration: canvas.duration } : {}),
-      ...(body?.format !== undefined ? { format: body.format } : {}),
+      ...(body?.format !== undefined && !(body.type === "Image" && body.format === mimeOfPicture(body.id)) ? { format: body.format } : {}),
       ...(tileSource !== undefined ? { tileSource } : {}), // Map descriptor round-trip (ADR-0015)
       ...(thumbnail !== undefined ? { thumbnail } : {}), // baked-thumbnail round-trip (grid overview perf)
       ...(originalName !== undefined ? { originalName } : {}),
@@ -474,7 +479,9 @@ export function toManifest(exhibit: Exhibit, opts: ManifestOptions = {}): IIIFMa
   const items = exhibit.objects.map((obj) => toCanvas(manifestBase, obj, (exhibit.readings ?? []).map((r) => r.id)));
   const cover = chosenItemOf(exhibit), itsCanvas = cover && items[exhibit.objects.indexOf(cover)]!;
   return {
-    "@context": IIIF_PRESENTATION_CONTEXT,
+    // Without an address of the site, the ids begin at its top, where Archie's readers of any age read them. `@base` says
+    // so to a reader of JSON-LD, which else starts at this file, one folder lower.
+    "@context": isHttpUrl(baseUrl) ? IIIF_PRESENTATION_CONTEXT : [{ "@base": "../" }, IIIF_PRESENTATION_CONTEXT],
     id: `${manifestBase}/manifest.json`,
     type: "Manifest",
     label: langMap(exhibit.title),
