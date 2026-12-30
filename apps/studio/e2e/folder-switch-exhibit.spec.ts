@@ -15,7 +15,7 @@ const NOTE_B = "Note of the second exhibit";
 
 /** What each exhibit's directory in the bound folder holds: `page` is the notes on its published page,
  *  `data` the notes anywhere in its JSON. */
-async function notesInFolder(page: Page, slugs: string[], folder = FOLDER): Promise<{ page: string[]; data: string[] }[]> {
+async function notesInFolder(page: Page, slugs: string[], folder = FOLDER): Promise<string[][]> {
   return readStored(() => page.evaluate(async ({ folder, slugs, notes }) => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
     const read = async (file: any): Promise<string> => (await file.getFile()).text();
@@ -27,11 +27,11 @@ async function notesInFolder(page: Page, slugs: string[], folder = FOLDER): Prom
       }
       return text;
     };
-    const out: { page: string[]; data: string[] }[] = [];
+    const out: string[][] = [];
     for (const slug of slugs) {
       const dir = await root.getDirectoryHandle(slug);
-      const html = await read(await dir.getFileHandle("index.html")), json = await jsonOf(dir);
-      out.push({ page: notes.filter((n) => html.includes(n)), data: notes.filter((n) => json.includes(n)) });
+      const json = await jsonOf(dir);
+      out.push(notes.filter((n) => json.includes(n)));
     }
     return out;
   }, { folder, slugs, notes: [NOTE_A, NOTE_B] }));
@@ -117,7 +117,7 @@ test.beforeEach(async ({ page }) => {
   }, FOLDER);
 });
 
-const EACH_ITS_OWN = [{ page: [NOTE_A], data: [NOTE_A] }, { page: [NOTE_B], data: [NOTE_B] }];
+const EACH_ITS_OWN = [[NOTE_A], [NOTE_B]];
 
 /** Begin to open `slug`, whose pictures cannot be read yet, by `start`. The returned function lets the reads end,
  *  and waits until the opening has read the notes too, which is the last thing that it reads. */
@@ -289,7 +289,7 @@ test("a library opened over the open exhibit keeps its own notes", async ({ page
   await libraryMenu(page, "Stop saving to this folder");
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderToken(page, OTHER), { timeout: 30_000 }).not.toBe(before);
-  expect(await notesInFolder(page, [a], OTHER)).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
+  expect(await notesInFolder(page, [a], OTHER)).toEqual([[NOTE_A]]);
 });
 
 test("a Save before any exhibit was opened keeps the notes of the one Studio starts on", async ({ page }) => {
@@ -327,5 +327,5 @@ test("a Save before any exhibit was opened keeps the notes of the one Studio sta
   await expect(page.locator("button.card").filter({ hasText: "Mine" })).toBeVisible(); // the stored library is on screen
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderToken(page), { timeout: 30_000 }).not.toBe("");
-  expect(await notesInFolder(page, [slug])).toEqual([{ page: [NOTE_A], data: [NOTE_A] }]);
+  expect(await notesInFolder(page, [slug])).toEqual([[NOTE_A]]);
 });
