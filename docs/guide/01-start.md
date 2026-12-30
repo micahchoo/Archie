@@ -41,8 +41,11 @@ Items that are only a link to another website are not in it: the picture stays t
 
 ## Find something
 
-The search field looks in the titles and descriptions of exhibits and items, and in the text and tags of notes. Select a
-note in the results to open its item.
+The search field looks in titles, descriptions, credits and other details, notes, tags and narratives.
+It also finds an item by the name of the file that you added. Select a note in the results to open it at its place, or a
+section to open it in its narrative.
+
+Visitors can search your site in the same way, but they never see or find the name of a file.
 
 **All items** shows the items of all exhibits on one page. The menu beside the search field shows only those that lack
 something, for example **No notes**.

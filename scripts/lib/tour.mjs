@@ -20,7 +20,7 @@ export const STOPS = [
       { reading: "studio", text: "This line says where your work is. Here it is only in this browser.", tags: ["saving"], at: (p) => p.locator(".safety-state").first() },
       { reading: "studio", text: "All work begins on this page: with your own files, with a link from a museum, or with an empty exhibit.", tags: ["library"] },
       { reading: "studio", text: "**New exhibit** asks where your pictures are, and what the title is.", tags: ["library"], at: (p) => button(p, "New exhibit") },
-      { reading: "studio", text: "The search looks in titles, in descriptions, and in the words and tags of your notes.", tags: ["search"], at: (p) => p.getByRole("searchbox").first() },
+      { reading: "studio", text: "The search looks in titles, descriptions, credits, notes and narratives, and it knows the names of your files.", tags: ["search"], at: (p) => p.getByRole("searchbox").first() },
     ],
   },
   {
