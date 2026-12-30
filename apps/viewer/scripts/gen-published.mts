@@ -25,7 +25,7 @@ import {
   MemoryFilesystem, ZipFilesystem, publishLibrary, collectFiles, loadLibrary, mergePublishedIndexes, libraryPageHtml, asExhibitId,
   buildImageIndex, buildSearchFile, projectHeads, SEARCH_FILE, stamp,
   type AnnotationLog, type Library, type ExhibitsJson, type IIIFCollection, type PublishedIndexes,
-  thumbFileName,
+  thumbFileName, TREE_VIEWER_PAGE,
 } from "@render/core";
 import { NodeFilesystem } from "@render/core/node";
 import { library as sampleLibrary, getLog as sampleGetLog } from "../fixtures/sample-data.js";
@@ -236,4 +236,11 @@ if (merged.preservedSlugs.length > 0) {
 
   console.log(`Preserved ${merged.preservedSlugs.length} committed exhibit(s): ${merged.preservedSlugs.join(", ")}`);
 }
+// The library has the address `viewer.html` that a site made by Studio has, for the links that Share in an embed gives. The
+// reader of this library is one folder up, so the page only leads there.
+writeFileSync(join(OUT, TREE_VIEWER_PAGE), `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Archie Library</title>
+<script>location.replace("../" + location.hash)</script>
+<p><a href="../">Open this library</a></p></html>
+`);
 console.log(`Wrote ${n} published files → ${OUT}`);

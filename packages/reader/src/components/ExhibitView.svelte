@@ -672,6 +672,7 @@
       label={citeData.label}
       kind={citeSubject.kind}
       link={citeData.link}
+      unsure={host.unsure}
       cited={citeData.cited}
       exhibit={citeData.exhibit}
       contentState={citeData.contentState}

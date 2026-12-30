@@ -124,7 +124,7 @@ test.describe("a link of it in another tab", () => {
     const link = cards(page).filter({ hasText: /Pages of the Voynich Manuscript/ });
     for (const how of [{ modifiers: ["ControlOrMeta" as const] }, { button: "middle" as const }]) {
       const [tab] = await Promise.all([context.waitForEvent("page"), link.click(how)]);
-      await expect.poll(() => tab.url()).toMatch(/\/viewer\/published\/viewer\.html#\/voynich$/);
+      await expect.poll(() => tab.url()).toMatch(/\/viewer\/(published\/viewer\.html)?#\/voynich$/); // the page there leads on to the reader
       await tab.close();
     }
     await link.dispatchEvent("contextmenu"); // the browser's menu reads the address now

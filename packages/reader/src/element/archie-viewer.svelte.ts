@@ -16,12 +16,10 @@ import { memoryHost } from "../memory-host.js";
 import type { OpenLibrary } from "../published.js";
 import type { GestureHandling } from "../page-scroll.js";
 import type { ReaderHost } from "../reader-host.js";
+import { libraryLink, type LibraryLink } from "./library-link.svelte.js";
 import { adoptStyles, dropStyles, setPageStyles } from "./styles.js";
 
 setPageStyles(tokens + frameCss, atmosphere + stacked);
-
-/** Archie's own reader: it can open a library from a link, which a file on a server cannot do by itself. */
-declare const ARCHIE_VIEWER_URL: string;
 
 /** How far from the window a library with `loading="lazy"` opens: about one screen before the visitor sees it. */
 const NEAR = "800px";
@@ -51,6 +49,7 @@ export class ArchieViewerElement extends HTMLElement {
   #frame = document.createElement("div");
   #fill = document.createElement("div");
   #session: Session | undefined;
+  #link: LibraryLink | undefined;
   /** Counts the addresses that the page has asked for: one from another program takes time to match. */
   #asked = 0;
   #offline = $state(false);
@@ -73,6 +72,8 @@ export class ArchieViewerElement extends HTMLElement {
     this.#frame.append(this.#fill);
     wrap.append(this.#frame);
     this.#root.append(wrap);
+    const touched = () => { if (!this.#offline && !this.wholePage) void this.#link?.check(); };
+    for (const touch of ["pointerover", "focusin"]) this.#fill.addEventListener(touch, touched);
   }
 
   get src(): string | null { return this.getAttribute("src"); }
@@ -142,8 +143,8 @@ export class ArchieViewerElement extends HTMLElement {
     button.type = "button";
     button.textContent = "Open this library";
     button.onclick = () => void this.#openSrc();
-    const link = viewerOf(this.#address()!);
-    paper.textContent = `This library was not open when the page was printed.${link ? ` It is at ${linkTo(link, this.target ?? "")}` : ""}`;
+    const link = libraryLink(this.#address()).to(this.target ?? "");
+    paper.textContent = `This library was not open when the page was printed.${link ? ` It is at ${link}` : ""}`;
     box.append(button, paper);
     this.#fill.append(box);
     this.#stopWaiting = () => {
@@ -198,7 +199,7 @@ export class ArchieViewerElement extends HTMLElement {
   #openSrc(): Promise<void> {
     const src = this.#address();
     if (!src) return this.#open(undefined, false, null);
-    return this.#open((library) => library.openLibraryFromSrc(src), true, viewerOf(src));
+    return this.#open((library) => library.openLibraryFromSrc(src), true, src);
   }
 
   /** `src` as a whole address. What is no address stays as it is: the library then says that it cannot be opened. */
@@ -214,28 +215,29 @@ export class ArchieViewerElement extends HTMLElement {
     this.#session = undefined;
   }
 
-  #open(open: GivenLibrary["open"], fixed: boolean, link: Viewer | null): Promise<void> {
+  #open(open: GivenLibrary["open"], fixed: boolean, src: string | null): Promise<void> {
     this.#close();
     this.#offline = this.offline;
     this.#showUnlisted = this.showUnlisted;
     this.#gestures = this.gestureHandling;
     const element = this;
-    const places = memoryHost("", () => { void this.#session?.again(); }, link?.viewer ?? "");
-    const elsewhere = (hash: string) => link && linkTo(link, hash);
+    const places = memoryHost("", () => { void this.#session?.again(); }, "");
+    const link = this.#link = libraryLink(src);
     const around: ReaderHost = this.wholePage ? pageHost() : {
       ...places,
-      link: () => elsewhere(places.read().hash),
-      elsewhere,
+      link: () => link.to(places.read().hash),
+      elsewhere: link.to,
     };
     const host: ReaderHost = {
       ...around,
+      get unsure() { return !around.whole && link.unsure; },
       get offline() { return element.#offline; },
       get showUnlisted() { return element.#showUnlisted; },
       get gestureHandling() { return element.#gestures; },
       size: (natural) => this.#setNatural(natural),
     };
     let done!: () => void;
-    const session = { opened: false, shown: new Promise<void>((shown) => { done = shown; }), again: () => this.#open(open, fixed, link) } as Session;
+    const session = { opened: false, shown: new Promise<void>((shown) => { done = shown; }), again: () => this.#open(open, fixed, src) } as Session;
     const asked = this.#asks();
     const given: GivenLibrary = {
       ...(open ? { open: (library) => { session.library = library; return open(library); } } : {}),
@@ -322,26 +324,6 @@ function pageHost(): ReaderHost {
       return { hash: hash.replace(/([?&])src=[^&]*(&|$)/, (_all, before: string, after: string) => (after ? before : "")), state };
     },
   };
-}
-
-/** The page that can open a library's places from an address, and the library's own address if that page needs it. */
-interface Viewer { viewer: string; src?: string }
-
-/** A published tree brings its viewer. Null for bytes that only this page has (`blob:`, `data:`). */
-function viewerOf(src: string): Viewer | null {
-  if (!/^(https?|file):/i.test(src)) return null;
-  if (/\.zip(\?|#|$)/i.test(src)) return { viewer: ARCHIE_VIEWER_URL, src };
-  return { viewer: `${src.replace(/[?#].*$/, "").replace(/\/?$/, "/")}viewer.html` };
-}
-
-/** The address of a place in the library. */
-const linkTo = ({ viewer, src }: Viewer, hash: string): string => (src ? withSource(viewer + hash, src) : viewer + hash);
-
-/** Archie's reader opens the library that a link names. */
-function withSource(link: string, src: string): string {
-  const [page, hash = ""] = link.split("#", 2);
-  const place = hash || "/";
-  return `${page}#${place}${place.includes("?") ? "&" : "?"}src=${encodeURIComponent(src)}`;
 }
 
 /** Register the element. A second time, or a second copy of this code, changes nothing. */
