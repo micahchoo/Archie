@@ -15,9 +15,10 @@ test("the words of a section typed just before the window closes are stored when
   await page.keyboard.type("The wheel turned until 1911");
   const stored = await page.evaluate(() => new Promise<string>((done) => {
     (window as any).toTheApp = async (command: string) => {
-      const root = await navigator.storage.getDirectory(), found: string[] = [];
+      const root = await navigator.storage.getDirectory(); let found: string[] = [];
       const walk = async (dir: any): Promise<void> => { for await (const e of dir.values()) if (e.kind === "directory") await walk(e); else if (e.name === "library.json") found.push(await (await e.getFile()).text()); };
-      await walk(root);
+      // The app can remove a file of its own during the walk, and that ends the list of its folder: then once more.
+      for (let tries = 0; ; tries++) try { found = []; await walk(root); break; } catch (e) { if (tries === 20) throw e; }
       done(command + found.join());
     };
     window.dispatchEvent(new CustomEvent("archie:close", { cancelable: true }));

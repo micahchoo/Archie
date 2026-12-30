@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { chooseFolder } from "./from-computer.js";
 import { outputFolder } from "./output-folder.js";
+import { readStored } from "./stored-text.js";
 
 // Only the editor shows a full-size image. These tests count the reads of full-size files in the
 // browser's private storage, because the $effect that starts them does not run under vitest.
@@ -95,7 +96,7 @@ async function libraryWithThreeImages(page: Page) {
 }
 
 /** Take the first image's full-size file away, or put it back. */
-const setFirstMaster = (page: Page, present: boolean) => page.evaluate(async (present) => {
+const setFirstMaster = (page: Page, present: boolean) => readStored(() => page.evaluate(async (present) => {
   type Dir = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
   const kept = window as unknown as { kept?: File };
   const visit = async (d: Dir, name: string): Promise<boolean> => {
@@ -118,7 +119,7 @@ const setFirstMaster = (page: Page, present: boolean) => page.evaluate(async (pr
     return false;
   };
   if (!await visit(await navigator.storage.getDirectory() as Dir, "")) throw new Error("no full-size file found");
-}, present);
+}, present));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("archie.displayName.v1", "E2E Tester"));

@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { openPage, PUBLISHED } from "./element.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // At the end of an exhibit's text, the wheel goes on to the page, as from any box that scrolls. When the text ended
 // between two pixels, Chromium kept each notch in the panel for as long as the picture moved.
 test("the wheel goes from the end of the text to the page while the picture moves", async ({ page }) => {

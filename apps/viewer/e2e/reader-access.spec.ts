@@ -2,6 +2,9 @@ import { createRequire } from "node:module";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { goOffline, openPainted } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // What a visitor needs who uses the keyboard, a screen reader, the system's colours or no motion.
 
 const require = createRequire(import.meta.url);

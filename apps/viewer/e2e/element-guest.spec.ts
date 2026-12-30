@@ -2,6 +2,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { card, go, goToNote, openContracts, openPage, publishedZip, PUBLISHED } from "./element.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const viewer = (page: Page) => page.locator("archie-viewer");
 const cards = (page: Page) => viewer(page).locator("a.card");
 const set = (page: Page, name: string, value: string) => viewer(page).evaluate((el, [name, value]) => el.setAttribute(name!, value!), [name, value]);

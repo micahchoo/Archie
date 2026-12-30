@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { goOffline, openFirstNote, openPainted } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** On the item page the notes come first, and an open note leads to the others: the next one in the list, and
  *  what another reading says about the same place. */
 

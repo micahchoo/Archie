@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import { test, expect, type Page } from "@playwright/test";
-import { expectStored } from "./stored-text.js";
+import { expectStored, readStored } from "./stored-text.js";
 import { chooseFiles } from "./from-computer.js";
 import { openExport, openPlaces, skipName } from "./exhibit-pages.js";
 import { aLook } from "./a-look.js";
@@ -336,7 +336,7 @@ for (const chosen of [false, true]) test(`a picture that is stored while the pla
 test("a file that stops the publish is named alone, with the reason at the button, and is forgotten once it is repaired", async ({ page }) => {
   await ownExhibit(page);
   /** Put this text where the picture is; null puts the picture back. */
-  const replaceImage = (text: string | null) => page.evaluate(async (pointer) => {
+  const replaceImage = (text: string | null) => readStored(() => page.evaluate(async (pointer) => {
     const walk = async (dir: any, at: string): Promise<any> => {
       for await (const [name, h] of dir.entries()) {
         if (h.kind === "directory") { const found = await walk(h, `${at}/${name}`); if (found) return found; }
@@ -350,7 +350,7 @@ test("a file that stops the publish is named alone, with the reason at the butto
     const out = await file.createWritable();
     await out.write(pointer ?? w.__image);
     await out.close();
-  }, text);
+  }, text));
   await replaceImage("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12345\n");
   const dialog = await toGitHub(page);
   const publish = dialog.getByRole("button", { name: "Publish", exact: true });

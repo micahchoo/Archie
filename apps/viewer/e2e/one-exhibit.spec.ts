@@ -4,6 +4,9 @@ import { openPage, PUBLISHED } from "./element.js";
 import { goOffline, inkOf } from "./offline.js";
 import { expectTrueOnPaper } from "./paper.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const list = (page: Page) => page.locator("a.card");
 const story = (page: Page) => page.locator(".narrative");
 const up = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");

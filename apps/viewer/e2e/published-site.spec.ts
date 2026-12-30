@@ -6,6 +6,9 @@ import { viewerShellHtml } from "../../../packages/render-core/src/publish/stati
 import { FONTS, PACKAGE } from "./element.js";
 import { goOffline } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** `laraz` holds the font of the headings back until it resolves. */
 async function openSite(page: Page, hash = "", laraz: Promise<void> = Promise.resolve()): Promise<string[]> {
   await goOffline(page);

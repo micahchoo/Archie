@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { openPage, PUBLISHED } from "./element.js";
 import { goOffline } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Next and Previous stay where they are while somebody steps. A person who presses again does not look where the button
 // is, and what came in its place in a story was the first section.
 

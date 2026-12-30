@@ -3,7 +3,7 @@ import { drawBox, reshape } from './draw-box.js';
 import { openOwnedMap } from './owned-map.js';
 import { openOwnedOverview } from './owned-overview.js';
 import { persistedTargets } from './persisted-targets.js';
-import { expectStored } from './stored-text.js';
+import { expectStored, readStored } from './stored-text.js';
 
 /** The place stored with a note. The list cannot show that a box lost it: it works the label out again from the pixels. */
 const storedPlace = async (page: import('@playwright/test').Page, comment: string) =>
@@ -148,11 +148,11 @@ test('another area for a map keeps the notes where they are, and the words that 
   await expect(words).toHaveValue('Before the area, and typed on');
 });
 
-const area = (page: Page, name: string) => page.evaluate(async (name) => {
+const area = (page: Page, name: string) => readStored(() => page.evaluate(async (name) => {
   const project = await (await navigator.storage.getDirectory()).getDirectoryHandle('archie-demo-project');
   const { exhibits } = JSON.parse(await (await (await project.getFileHandle('library.json')).getFile()).text());
   return exhibits.flatMap((e: any) => e.objects).find((o: any) => o.label === name)?.tileSource.bounds as [number, number, number, number] | undefined;
-}, name);
+}, name));
 
 test('what the small map shows is the area of a new map, and the whole world only for a person who never moved it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

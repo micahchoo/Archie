@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import { CANVAS, HALO, canvasInk, goOffline, inkOf, mountEmbed, openPaintedNote, screenshotNotes } from "./offline.js";
 import { withRecording } from "./media-fixtures.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const SAVED_ARCHIVE = fileURLToPath(new URL("../libraries/archie-library.archie.zip", import.meta.url));
 
 /** Serve the real JSON at `pattern` with `mutate` applied to it. */

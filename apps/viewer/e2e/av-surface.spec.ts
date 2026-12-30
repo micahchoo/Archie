@@ -3,6 +3,9 @@ import { goOffline } from "./offline.js";
 import { withPublishedLength, withRecording } from "./media-fixtures.js";
 import { fileURLToPath } from "node:url";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /**
  * The AV reading surface (Archie-7b86 / V53) — driven, because nothing cheaper can see this.
  *

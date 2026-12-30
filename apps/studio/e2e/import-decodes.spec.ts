@@ -2,6 +2,7 @@ import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chooseFolder } from "./from-computer.js";
+import { readStored } from "./stored-text.js";
 
 // An imported image is decoded once: the thumbnail comes from the same decode as the display master.
 // Vitest has no image decoder, so only a real browser can count decodes and compare the stored bytes.
@@ -107,7 +108,7 @@ async function importPhotos(page: Page, dir: string, photos: Photo[]): Promise<v
 /** What the store holds for each photo, beside what it must hold, as byte digests. The expected bytes
  *  are made here from the source photo and the browser's own canvas, not with Archie's bake code. */
 async function storedAndExpected(page: Page, sources: Map<string, Buffer>, photos: Photo[]) {
-  return page.evaluate(async ({ photos, cap, thumbDim }) => {
+  return readStored(() => page.evaluate(async ({ photos, cap, thumbDim }) => {
     const digest = async (b: Blob) => `${b.size} ${[...new Uint8Array(await crypto.subtle.digest("SHA-256", await b.arrayBuffer()))].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
     const fit = (w: number, h: number, max: number) => {
       const s = Math.min(1, max / Math.max(w, h));
@@ -153,7 +154,7 @@ async function storedAndExpected(page: Page, sources: Map<string, Buffer>, photo
       };
     }
     return out;
-  }, { photos: photos.map((p) => ({ ...p, base64: sources.get(p.name)!.toString("base64") })), cap: MASTER_CAP, thumbDim: THUMB_DIM });
+  }, { photos: photos.map((p) => ({ ...p, base64: sources.get(p.name)!.toString("base64") })), cap: MASTER_CAP, thumbDim: THUMB_DIM }));
 }
 
 async function setUp(page: Page, info: TestInfo, hooks: Hooks, photos = PHOTOS) {

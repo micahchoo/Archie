@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { goOffline } from "./offline.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Archie-4635 / UX-AUDIT-viewer-arrival V1–V4: "Open another library" was a ONE-WAY DOOR — it tore
 // the open library down before asking for a new one, so a misclick cost you your place with no way
 // back. The fix makes the chooser a surface over the library rather than a replacement for it.

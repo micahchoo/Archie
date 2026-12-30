@@ -9,6 +9,9 @@ import { buildSingleFileHtml } from "../../studio/src/single-file-export.js";
 import { canvasInk } from "./offline.js";
 import { go, hold, inlineFonts, openContracts, openPage, PUBLISHED, publishedZip, wholeReader } from "./element.js";
 
+// A test can end while a stand-in still asks the server, as in missing-part.spec.ts.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const viewer = (page: Page) => page.locator("archie-viewer");
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 const set = (page: Page, name: string, value: string | null) => page.evaluate(([name, value]) => {
