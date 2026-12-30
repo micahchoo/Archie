@@ -7,7 +7,7 @@
       "Archie, Annotated"
     ]
   },
-  "total": 21,
+  "total": 16,
   "first": {
     "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/narrative.json#page-1",
     "type": "AnnotationPage",
@@ -26,7 +26,7 @@
         "archie:order": 0,
         "body": {
           "type": "TextualBody",
-          "value": "Archie turns images into annotated exhibits — no server, no database, no lock-in. This library holds every exhibit you're building; open one to start.",
+          "value": "Archie makes exhibits from pictures, recordings and maps. You write notes on them, and visitors read those notes in a web browser. This tour shows Archie in Archie. It begins in the library of a person who has just made two exhibits.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -37,7 +37,7 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Arrange your objects"
+            "Put your items in order"
           ]
         },
         "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
@@ -45,7 +45,7 @@
         "archie:order": 1,
         "body": {
           "type": "TextualBody",
-          "value": "An exhibit's overview is itself a canvas: drag objects to set their reading order, and the count badge shows how many notes each one carries.",
+          "value": "An exhibit has four pages: Items, Notes, Narrative and About. This is Items. Each picture, recording or map is one item, and visitors see them in this order.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -56,7 +56,7 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Annotate an image"
+            "Write about a part of a picture"
           ]
         },
         "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
@@ -64,7 +64,7 @@
         "archie:order": 2,
         "body": {
           "type": "TextualBody",
-          "value": "Draw a region, write the note in the popover anchored right where you drew it — the marker follows as you pan and zoom.",
+          "value": "Draw a box round what you want to write about, and type. The note belongs to that place, however near or far a visitor is.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -75,7 +75,7 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Competing readings"
+            "When people do not agree"
           ]
         },
         "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
@@ -83,7 +83,7 @@
         "archie:order": 3,
         "body": {
           "type": "TextualBody",
-          "value": "The same object, read more than one way: a Reading is a mutually-exclusive interpretive pass, and the legend lets a visitor switch between them.",
+          "value": "Two people can read the same picture in two ways. Each way is a reading, with its own name and its own notes. Archie keeps them side by side, and does not mix them.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -102,7 +102,7 @@
         "archie:order": 4,
         "body": {
           "type": "TextualBody",
-          "value": "Sequence sections into a narrative spine — bind prose to an object and a framed region, and the reader's camera follows the story.",
+          "value": "A narrative takes visitors from one item to the next. Each section is a title, a few words, and one item beside them. You read such a section now.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -113,7 +113,7 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Annotate sound & video"
+            "Write about a moment"
           ]
         },
         "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
@@ -121,7 +121,7 @@
         "archie:order": 5,
         "body": {
           "type": "TextualBody",
-          "value": "Drag across the waveform to mark a time range, or import a VTT/SRT transcript to seed a whole recording's worth of notes at once.",
+          "value": "A note on a recording has a beginning and an end. The same is true for a film, and there it can have a box on the picture too.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -132,15 +132,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "(continued)"
+            "Write on a map"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o8",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
         "archie:role": "section",
         "archie:order": 6,
         "body": {
           "type": "TextualBody",
-          "value": "Video adds a spatial dimension: draw a box on a paused frame and set a time window — a combined spatiotemporal selector.",
+          "value": "A map is an item like the others. You choose the area that visitors see, and a note stays at its place on the earth.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -151,15 +151,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Put it on a map"
+            "Link one note to another"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o10",
         "archie:role": "section",
         "archie:order": 7,
         "body": {
           "type": "TextualBody",
-          "value": "A Map is a fourth medium: regions anchor to true longitude/latitude, so re-framing the basemap keeps them nailed to the Earth.",
+          "value": "A note can lead to a note on another picture, to an item, or to an exhibit. Select the words that become the link, and choose where it leads.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -170,15 +170,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Cite across the library"
+            "Bring in more"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o10",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o12",
         "archie:role": "section",
         "archie:order": 8,
         "body": {
           "type": "TextualBody",
-          "value": "Cmd+K opens the cite palette — reach any note or exhibit in the library and insert a live, clickable reference.",
+          "value": "An item can be a file of yours, a page from a museum, a picture that stays on its own website, or a map.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -189,15 +189,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Title, credit, license"
+            "Put it on the web"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o11",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o13",
         "archie:role": "section",
         "archie:order": 9,
         "body": {
           "type": "TextualBody",
-          "value": "Set the exhibit's title, rights, and required statement here — the same fields that carry through to the published IIIF manifest.",
+          "value": "Archie makes a website that needs no server of its own. You choose where it goes, and Archie sends nothing before you press Publish.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -208,15 +208,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Bring in media"
+            "What visitors see first"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o12",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "archie:role": "section",
         "archie:order": 10,
         "body": {
           "type": "TextualBody",
-          "value": "Drop a folder, paste a IIIF manifest URL, or drag in files directly — the import gate that once required a IIIF server is open.",
+          "value": "From here on you see what visitors see. The website begins with your exhibits.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -227,15 +227,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Publish it"
+            "Look closely"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o13",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o16",
         "archie:role": "section",
         "archie:order": 11,
         "body": {
           "type": "TextualBody",
-          "value": "Publish bakes the whole library into static HTML, JSON, and media — a folder, a zip, or straight to GitHub Pages.",
+          "value": "The picture is large, and the notes are beside it. A visitor can come as near as the picture allows.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -246,15 +246,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Keyboard-first"
+            "Follow the story"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o14",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
         "archie:role": "section",
         "archie:order": 12,
         "body": {
           "type": "TextualBody",
-          "value": "Every action in Studio has a keyboard shortcut — this sheet is always one keystroke away.",
+          "value": "The words move, and the picture follows them. This is the section that you saw before, on the page where it was written.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -265,15 +265,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Browse exhibits"
+            "Find a word"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
         "archie:role": "section",
         "archie:order": 13,
         "body": {
           "type": "TextualBody",
-          "value": "Visitors land on the gallery — every published exhibit in the library, one card each.",
+          "value": "The search looks in all notes of an exhibit, and it leads to the place on the picture.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -284,15 +284,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Read an image"
+            "Compare two readings"
           ]
         },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o16",
+        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o21",
         "archie:role": "section",
         "archie:order": 14,
         "body": {
           "type": "TextualBody",
-          "value": "The reader pairs the deep-zoom canvas with a sidebar of notes; select one and its region solos on the canvas.",
+          "value": "Here are both readings of one flower. Each has its own colour and its own form, on the picture and in the list.",
           "format": "text/html",
           "purpose": "describing"
         }
@@ -303,110 +303,15 @@
         "motivation": "supplementing",
         "label": {
           "none": [
-            "Follow a narrative"
-          ]
-        },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
-        "archie:role": "section",
-        "archie:order": 15,
-        "body": {
-          "type": "TextualBody",
-          "value": "A narrative exhibit reads as prose beside a canvas — scroll the spine and the canvas follows, fitting the framed view for each section as you go.",
-          "format": "text/html",
-          "purpose": "describing"
-        }
-      },
-      {
-        "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/section/sec-17",
-        "type": "Annotation",
-        "motivation": "supplementing",
-        "label": {
-          "none": [
-            "Listen along"
-          ]
-        },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o18",
-        "archie:role": "section",
-        "archie:order": 16,
-        "body": {
-          "type": "TextualBody",
-          "value": "Audio and video play inline with a transcript spine — each line seeks the recording as you read down the page.",
-          "format": "text/html",
-          "purpose": "describing"
-        }
-      },
-      {
-        "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/section/sec-18",
-        "type": "Annotation",
-        "motivation": "supplementing",
-        "label": {
-          "none": [
-            "Find anything"
-          ]
-        },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
-        "archie:role": "section",
-        "archie:order": 17,
-        "body": {
-          "type": "TextualBody",
-          "value": "The finder searches every note, object, and exhibit in the library at once — press the shortcut and start typing.",
-          "format": "text/html",
-          "purpose": "describing"
-        }
-      },
-      {
-        "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/section/sec-19",
-        "type": "Annotation",
-        "motivation": "supplementing",
-        "label": {
-          "none": [
-            "See note media full-screen"
-          ]
-        },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o20",
-        "archie:role": "section",
-        "archie:order": 18,
-        "body": {
-          "type": "TextualBody",
-          "value": "A note with an image of its own opens into a full-screen lightbox — the note text stays alongside it.",
-          "format": "text/html",
-          "purpose": "describing"
-        }
-      },
-      {
-        "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/section/sec-20",
-        "type": "Annotation",
-        "motivation": "supplementing",
-        "label": {
-          "none": [
-            "Read deeply"
-          ]
-        },
-        "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o21",
-        "archie:role": "section",
-        "archie:order": 19,
-        "body": {
-          "type": "TextualBody",
-          "value": "Long notes expand into a centred reading sheet over a dimmed backdrop — room to actually read, with the Readings legend and citations still in reach.",
-          "format": "text/html",
-          "purpose": "describing"
-        }
-      },
-      {
-        "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/section/sec-21",
-        "type": "Annotation",
-        "motivation": "supplementing",
-        "label": {
-          "none": [
-            "Embed it anywhere"
+            "Put it in your own page"
           ]
         },
         "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o1",
         "archie:role": "section",
-        "archie:order": 20,
+        "archie:order": 15,
         "body": {
           "type": "TextualBody",
-          "value": "Drop <archie-viewer> into any page — a read-only Web Component, about half the Studio's bundle, no build step, no unsafe-eval.",
+          "value": "An exhibit can also stand in a page that you have already, such as a blog or the page of a course. You copy one file and a few lines of code. This is the end of the tour.",
           "format": "text/html",
           "purpose": "describing"
         }

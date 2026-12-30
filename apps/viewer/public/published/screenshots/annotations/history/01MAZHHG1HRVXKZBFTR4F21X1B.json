@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1HRVXKZBFTR4F21X1B.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1HRVXKZBFTR4F21X1B/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o16",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=1164,2,161,44"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.049Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "The keys + and − work as these buttons do, when the picture has the focus.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "keys",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG1HRVXKZBFTR4F21X1B",
+      "archie:rev": "01MAZHHG1HHEWKNRWWCX5175WW",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "power"
+    }
+  ]
+}

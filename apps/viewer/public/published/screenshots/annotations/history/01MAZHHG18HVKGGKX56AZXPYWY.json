@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG18HVKGGKX56AZXPYWY.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG18HVKGGKX56AZXPYWY/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o13",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=468,348,504,105"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.040Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Or take the website as a folder, and give it to a web host.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "publishing",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG18HVKGGKX56AZXPYWY",
+      "archie:rev": "01MAZHHG18JHPT8FMSFZWQ78VX",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

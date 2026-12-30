@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1KCPPETPKXY1YTDNB3.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1KCPPETPKXY1YTDNB3/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=1064,44,124,48"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.051Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "The notes of the item are here too, behind the story.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "notes",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG1KCPPETPKXY1YTDNB3",
+      "archie:rev": "01MAZHHG1K2R3ABGE4A2DCVH8M",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "viewer"
+    }
+  ]
+}

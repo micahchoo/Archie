@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0B97BFYE8N4VJEGTQZ.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0B97BFYE8N4VJEGTQZ/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=114,43,128,52"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.011Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "**Box** draws a rectangle, and **Outline** any other form.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "marks",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0B97BFYE8N4VJEGTQZ",
+      "archie:rev": "01MAZHHG0B8A581DVGHEVX8SVH",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

@@ -2,7 +2,35 @@
   "@context": "https://www.w3.org/ns/anno.jsonld",
   "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19/annotations-power.json",
   "type": "AnnotationPage",
-  "items": [],
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1QR8QQ5F4MX38FVKEV/v1",
+      "type": "Annotation",
+      "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
+      "modified": "2026-12-29T00:00:00.055Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "The key / opens the search from any page.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "keys",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.055Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG1QR8QQ5F4MX38FVKEV",
+      "archie:reading": "power",
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1QR8QQ5F4MX38FVKEV.json"
+    }
+  ],
   "partOf": [
     {
       "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/readings/power.json",

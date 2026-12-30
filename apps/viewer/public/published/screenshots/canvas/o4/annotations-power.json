@@ -4,69 +4,74 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ1QJ9PFANV0A3Y6ATGQZG/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0HANFHQ86N84TA1XNT/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=757.1657845777061,461.1886351785758,298.0443285528031,417.73142112125146"
+          "value": "xywh=852,49,72,40"
         }
       },
-      "modified": "2026-06-22T03:47:43.679Z",
+      "modified": "2026-12-29T00:00:00.017Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Emphasis makes a mark stand out or recede — normal, strong, or muted.",
+          "value": "Ctrl+Z takes back the last thing that you did (⌘Z on a Mac). These arrows do the same.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "emphasis",
+          "value": "keys",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:47:37.673Z",
-      "archie:logicalId": "01KVPQ1QJ9PFANV0A3Y6ATGQZG",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.017Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0HANFHQ86N84TA1XNT",
       "archie:reading": "power",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ1QJ9PFANV0A3Y6ATGQZG.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0HANFHQ86N84TA1XNT.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ2HRPFN2N9YE8N47TF1E7/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0JB0KFTDQYMX6WVSS7/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=792.3397496470833,643.3725414743437,26.10545009099087,22.89373856560087"
+          "value": "xywh=914,43,125,52"
         }
       },
-      "modified": "2026-06-22T03:48:06.470Z",
+      "modified": "2026-12-29T00:00:00.018Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Deep-zoom to pixel detail — but never past native resolution, nor out into an unreadable speck. The camera clamps both ends.",
+          "value": "With a tool in your hand, hold Space and drag to move the picture.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "zoom",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "clamp",
+          "value": "keys",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:48:04.502Z",
-      "archie:logicalId": "01KVPQ2HRPFN2N9YE8N47TF1E7",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.018Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0JB0KFTDQYMX6WVSS7",
       "archie:reading": "power",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ2HRPFN2N9YE8N47TF1E7.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0JB0KFTDQYMX6WVSS7.json"
     }
   ],
   "partOf": [

@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG08JDS4MTXE76QPJYVA.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG08JDS4MTXE76QPJYVA/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=52,94,748,52"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.008Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "These menus sort the items, or show only some of them. They change what you see, and not what visitors see.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "items",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG08JDS4MTXE76QPJYVA",
+      "archie:rev": "01MAZHHG08ZPGNHHWWJG999SSA",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

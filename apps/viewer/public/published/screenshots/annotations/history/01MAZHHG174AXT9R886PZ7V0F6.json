@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG174AXT9R886PZ7V0F6.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG174AXT9R886PZ7V0F6/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o13",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=468,204,504,144"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.039Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "GitHub Pages is free. You need an account there.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "publishing",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG174AXT9R886PZ7V0F6",
+      "archie:rev": "01MAZHHG17WHDKPHTPZ16BNK4J",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

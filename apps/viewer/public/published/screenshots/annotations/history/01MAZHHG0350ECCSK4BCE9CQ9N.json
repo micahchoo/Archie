@@ -1,0 +1,32 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0350ECCSK4BCE9CQ9N.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0350ECCSK4BCE9CQ9N/v1",
+      "type": "Annotation",
+      "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o2",
+      "modified": "2026-12-29T00:00:00.003Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "All work begins on this page: with your own files, with a link from a museum, or with an empty exhibit.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "library",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0350ECCSK4BCE9CQ9N",
+      "archie:rev": "01MAZHHG0347MSBXVYXXP8MF4M",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

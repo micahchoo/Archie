@@ -4,12 +4,12 @@
   "type": "Manifest",
   "label": {
     "none": [
-      "Showroom Sampler"
+      "A Film, a Recording and a Page"
     ]
   },
   "summary": {
     "none": [
-      "A tiny demo exhibit: a video to annotate frame-by-frame, an audio recording with a transcript, and a note that carries its own picture."
+      "Three small items that show what a note can do: mark a moment in a film, follow a recording, and hold a picture of its own."
     ]
   },
   "requiredStatement": {
@@ -30,7 +30,7 @@
       "type": "Canvas",
       "label": {
         "none": [
-          "Big Buck Bunny (10s clip) — annotate a frame"
+          "Big Buck Bunny, a film clip of 10 seconds"
         ]
       },
       "rights": "https://creativecommons.org/licenses/by/3.0/",
@@ -92,7 +92,7 @@
               "body": [
                 {
                   "type": "TextualBody",
-                  "value": "The title card fades in — the moment to frame for a cover still.",
+                  "value": "The title of the film comes on the screen.",
                   "purpose": "commenting"
                 }
               ],
@@ -121,7 +121,7 @@
               "body": [
                 {
                   "type": "TextualBody",
-                  "value": "The first character appears; a frame box here would isolate the subject.",
+                  "value": "The first character comes out. This note is about these four seconds only.",
                   "purpose": "commenting"
                 }
               ],
@@ -143,7 +143,7 @@
       "type": "Canvas",
       "label": {
         "none": [
-          "Kryptogramm recording — listen with a transcript"
+          "Kryptogramm, a page turned into sound"
         ]
       },
       "rights": "http://creativecommons.org/licenses/by-nc-sa/3.0/",
@@ -349,7 +349,7 @@
       "type": "Canvas",
       "label": {
         "none": [
-          "A page with a note that carries a picture"
+          "The first page of the Voynich manuscript"
         ]
       },
       "rights": "http://creativecommons.org/publicdomain/mark/1.0/",
@@ -413,7 +413,7 @@
               "body": [
                 {
                   "type": "TextualBody",
-                  "value": "This note carries its own picture — a detail held beside the page. Click the thumbnail to see it full-screen. ![f1r — a related folio](https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg)",
+                  "value": "This note has a picture of its own, beside the page. Press the small picture to see it large. ![f1r — a related folio](https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg)",
                   "purpose": "commenting"
                 }
               ],

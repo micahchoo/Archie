@@ -4,99 +4,74 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPV9CW5PV7JHQYZD37NX765/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1N5CKPMYQKGDH371V0/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=409.04823989569763,160.16949152542378,617.2099087353322,48.109517601043024"
+          "value": "xywh=416,163,608,56"
         }
       },
-      "modified": "2026-06-22T05:01:44.273Z",
+      "modified": "2026-12-29T00:00:00.053Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Find anything across the exhibit — open the finder with Cmd-K or just '/'.",
-          "purpose": "commenting"
-        },
-        {
-          "type": "TextualBody",
-          "value": "finder",
-          "purpose": "tagging"
-        }
-      ],
-      "created": "2026-06-22T05:01:43.173Z",
-      "archie:logicalId": "01KVPV9CW5PV7JHQYZD37NX765",
-      "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPV9CW5PV7JHQYZD37NX765.json"
-    },
-    {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPV9JJYKF5330NHBS8DZNF8/v2",
-      "type": "Annotation",
-      "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
-        "type": "SpecificResource",
-        "selector": {
-          "type": "FragmentSelector",
-          "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=417.029402508654,217.47909454659896,540.5020680663575,74.93424897720627"
-        }
-      },
-      "modified": "2026-06-22T05:01:50.204Z",
-      "body": [
-        {
-          "type": "TextualBody",
-          "value": "Search note text and filter by tag; results update as you type.",
+          "value": "Type a word, or a tag.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
           "value": "search",
           "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "tags",
-          "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T05:01:49.022Z",
-      "archie:logicalId": "01KVPV9JJYKF5330NHBS8DZNF8",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.053Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG1N5CKPMYQKGDH371V0",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPV9JJYKF5330NHBS8DZNF8.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1N5CKPMYQKGDH371V0.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPV9SAVCSR722RJSDJ6D4D0/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1PK5NPKZW485ZC3XM7/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o19",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=414.54994453753056,300.4782720520569,614.5334090787544,69.5489717136706"
+          "value": "xywh=396,104,648,341"
         }
       },
-      "modified": "2026-06-22T05:01:57.031Z",
+      "modified": "2026-12-29T00:00:00.054Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Pick a result and the reader jumps straight to that note, whatever mode you're in.",
+          "value": "Each result has the name of its item. Select it to go there.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "jump",
+          "value": "search",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T05:01:55.931Z",
-      "archie:logicalId": "01KVPV9SAVCSR722RJSDJ6D4D0",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.054Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG1PK5NPKZW485ZC3XM7",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPV9SAVCSR722RJSDJ6D4D0.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1PK5NPKZW485ZC3XM7.json"
     }
   ],
   "partOf": [

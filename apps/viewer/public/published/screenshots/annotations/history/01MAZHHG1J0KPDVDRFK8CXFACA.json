@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1J0KPDVDRFK8CXFACA.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1J0KPDVDRFK8CXFACA/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=1064,131,364,281"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.050Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Scroll, or select a title. The picture goes to the part that the section is about.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "narrative",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG1J0KPDVDRFK8CXFACA",
+      "archie:rev": "01MAZHHG1JVB4PD654M5DSCD98",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "viewer"
+    }
+  ]
+}

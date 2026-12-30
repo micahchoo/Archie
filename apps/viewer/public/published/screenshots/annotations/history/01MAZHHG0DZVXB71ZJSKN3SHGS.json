@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0DZVXB71ZJSKN3SHGS.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0DZVXB71ZJSKN3SHGS/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=515,141,435,415"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.013Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "This is the box of the open note. Drag a corner to correct it.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "marks",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0DZVXB71ZJSKN3SHGS",
+      "archie:rev": "01MAZHHG0D5DAJC9CBEZDGMCXB",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

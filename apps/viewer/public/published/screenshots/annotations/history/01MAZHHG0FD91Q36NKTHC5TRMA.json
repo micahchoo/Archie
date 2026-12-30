@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0FD91Q36NKTHC5TRMA.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0FD91Q36NKTHC5TRMA/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=1144,429,284,40"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.015Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "A note can have tags. A visitor selects one to find all notes that have it.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "tags",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0FD91Q36NKTHC5TRMA",
+      "archie:rev": "01MAZHHG0FPBA7HT4CCECZQM6A",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

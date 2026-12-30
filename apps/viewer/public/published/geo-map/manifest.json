@@ -4,12 +4,12 @@
   "type": "Manifest",
   "label": {
     "none": [
-      "World map (geo-annotation prototype)"
+      "Four Cities on One Map"
     ]
   },
   "summary": {
     "none": [
-      "Drop pins on a live map — each one stays on its place as you zoom and pan, anchored to a longitude and latitude. An early look at annotating maps in Archie."
+      "A map of the world with a note at London, New York, Tokyo and Nairobi. Zoom in as far as you like: each note stays at its city and says its longitude and latitude."
     ]
   },
   "rights": "https://opendatacommons.org/licenses/odbl/",
@@ -31,7 +31,7 @@
       "type": "Canvas",
       "label": {
         "none": [
-          "World basemap"
+          "World map"
         ]
       },
       "rights": "https://opendatacommons.org/licenses/odbl/",

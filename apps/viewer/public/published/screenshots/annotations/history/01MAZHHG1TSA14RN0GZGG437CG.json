@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1TSA14RN0GZGG437CG.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1TSA14RN0GZGG437CG/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o21",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=168,85,817,777"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.058Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "The two marks are on almost the same place, and their forms tell them apart.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "readings",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG1TSA14RN0GZGG437CG",
+      "archie:rev": "01MAZHHG1TG32D2ZTGRQ3V816X",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "viewer"
+    }
+  ]
+}

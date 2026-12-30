@@ -1,36 +1,36 @@
 {
   "library": {
-    "id": "demo",
+    "id": "archie-lib",
     "title": "Archie Library",
-    "summary": "A contested manuscript read more than one way — Beinecke MS 408, the same undeciphered marks read three ways across three exhibits."
+    "summary": "Exhibits made with Archie: a book that nobody can read, maps of languages that disappear, and four cities on a map of the world. Open one to look around."
   },
   "exhibits": [
     {
       "slug": "screenshots",
       "title": "Archie, Annotated",
-      "cover": "screenshots/assets-thumb/o1.png",
-      "description": "Archie annotates Archie: 21 screenshots of the app itself, read four ways — as a Studio how-to, a Viewer tour, an embed guide, and a power-user's list of invisible behavior.",
+      "cover": "screenshots/assets-thumb/o2.webp",
+      "description": "Archie shows Archie: 16 pictures of it, with notes on what each part does. Read it as a story, or choose what you want to know: how to make an exhibit, what visitors see, or the keys.",
       "order": 0
     },
     {
       "slug": "voynich-rosettes",
       "title": "The Rosettes",
       "cover": "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg",
-      "description": "A single-folio deep-zoom study: the Rosettes foldout (f85v–86r), the largest spread in MS 408, read three ways — cipher, hoax, and natural language — over one canvas.",
+      "description": "One large fold-out page of the Voynich manuscript, a book from the 1400s that nobody can read. Zoom in on its nine circles, and compare what three groups of researchers say about them.",
       "order": 1
     },
     {
       "slug": "voynich",
-      "title": "The Whole Manuscript",
+      "title": "Pages of the Voynich Manuscript",
       "cover": "https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg",
-      "description": "A grid of all eleven folios of MS 408 across its six sections — herbal, astronomical, balneological, cosmological, pharmaceutical, and recipes — to browse side by side, each readable three ways, with a sounded page.",
+      "description": "Eleven pages from a book of the 1400s that nobody can read, with plants, stars, bathers and recipes. Open a page to read its notes. The last item is a recording: one page turned into sound.",
       "order": 2
     },
     {
       "slug": "voynich-reading",
       "title": "Reading the Unreadable",
       "cover": "https://collections.library.yale.edu/iiif/2/1006231/full/400,/0/default.jpg",
-      "description": "A narrative walk through the six divisions of MS 408 — herbal to recipes — pausing on each to read the same undeciphered marks three ways, ending on a page sounded aloud.",
+      "description": "A walk in six steps through the Voynich manuscript, a book from the 1400s that nobody can read. Each step shows one page and says what people have seen in it.",
       "order": 3
     },
     {
@@ -42,16 +42,16 @@
     },
     {
       "slug": "geo-map",
-      "title": "World map (geo-annotation prototype)",
+      "title": "Four Cities on One Map",
       "cover": "https://tile.openstreetmap.org/0/0/0.png",
-      "description": "Drop pins on a live map — each one stays on its place as you zoom and pan, anchored to a longitude and latitude. An early look at annotating maps in Archie.",
+      "description": "A map of the world with a note at London, New York, Tokyo and Nairobi. Zoom in as far as you like: each note stays at its city and says its longitude and latitude.",
       "order": 5
     },
     {
       "slug": "sampler",
-      "title": "Showroom Sampler",
+      "title": "A Film, a Recording and a Page",
       "cover": "https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg",
-      "description": "A tiny demo exhibit: a video to annotate frame-by-frame, an audio recording with a transcript, and a note that carries its own picture.",
+      "description": "Three small items that show what a note can do: mark a moment in a film, follow a recording, and hold a picture of its own.",
       "order": 6,
       "unlisted": true
     }

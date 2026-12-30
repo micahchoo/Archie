@@ -1,0 +1,32 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG10E1PFCCKWJXFWKBG9.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG10E1PFCCKWJXFWKBG9/v1",
+      "type": "Annotation",
+      "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
+      "modified": "2026-12-29T00:00:00.032Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "The map itself comes from OpenStreetMap, so a visitor needs a connection to see it.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "maps",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG10E1PFCCKWJXFWKBG9",
+      "archie:rev": "01MAZHHG10F3Z6KWFT33HEER3Z",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "viewer"
+    }
+  ]
+}

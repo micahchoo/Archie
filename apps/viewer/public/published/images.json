@@ -1,170 +1,130 @@
 {
   "images": [
     {
-      "objectId": "o1",
-      "exhibitSlug": "screenshots",
-      "title": "e1-embed",
-      "thumbnail": "screenshots/assets-thumb/o1.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
       "objectId": "o2",
       "exhibitSlug": "screenshots",
-      "title": "s1-library",
-      "thumbnail": "screenshots/assets-thumb/o2.png",
+      "title": "The library",
+      "thumbnail": "screenshots/assets-thumb/o2.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o3",
       "exhibitSlug": "screenshots",
-      "title": "s2-overview",
-      "thumbnail": "screenshots/assets-thumb/o3.png",
+      "title": "The items of an exhibit",
+      "thumbnail": "screenshots/assets-thumb/o3.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o4",
       "exhibitSlug": "screenshots",
-      "title": "s3-canvas",
-      "thumbnail": "screenshots/assets-thumb/o4.png",
+      "title": "A note on a picture",
+      "thumbnail": "screenshots/assets-thumb/o4.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o5",
       "exhibitSlug": "screenshots",
-      "title": "s4-readings",
-      "thumbnail": "screenshots/assets-thumb/o5.png",
+      "title": "The readings of an exhibit",
+      "thumbnail": "screenshots/assets-thumb/o5.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o6",
       "exhibitSlug": "screenshots",
-      "title": "s5-narrative",
-      "thumbnail": "screenshots/assets-thumb/o6.png",
+      "title": "The narrative of an exhibit",
+      "thumbnail": "screenshots/assets-thumb/o6.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o7",
       "exhibitSlug": "screenshots",
-      "title": "s6a-audio",
-      "thumbnail": "screenshots/assets-thumb/o7.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o8",
-      "exhibitSlug": "screenshots",
-      "title": "s6b-video",
-      "thumbnail": "screenshots/assets-thumb/o8.png",
+      "title": "A recording with notes",
+      "thumbnail": "screenshots/assets-thumb/o7.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o9",
       "exhibitSlug": "screenshots",
-      "title": "s7-map",
-      "thumbnail": "screenshots/assets-thumb/o9.png",
+      "title": "A new map",
+      "thumbnail": "screenshots/assets-thumb/o9.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o10",
       "exhibitSlug": "screenshots",
-      "title": "s8-cite",
-      "thumbnail": "screenshots/assets-thumb/o10.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o11",
-      "exhibitSlug": "screenshots",
-      "title": "s9-meta",
-      "thumbnail": "screenshots/assets-thumb/o11.png",
+      "title": "A link to another note",
+      "thumbnail": "screenshots/assets-thumb/o10.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o12",
       "exhibitSlug": "screenshots",
-      "title": "s10-ingest",
-      "thumbnail": "screenshots/assets-thumb/o12.png",
+      "title": "Four ways to add media",
+      "thumbnail": "screenshots/assets-thumb/o12.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o13",
       "exhibitSlug": "screenshots",
-      "title": "s11-publish",
-      "thumbnail": "screenshots/assets-thumb/o13.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o14",
-      "exhibitSlug": "screenshots",
-      "title": "s12-shortcuts",
-      "thumbnail": "screenshots/assets-thumb/o14.png",
+      "title": "The question before a publish",
+      "thumbnail": "screenshots/assets-thumb/o13.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o15",
       "exhibitSlug": "screenshots",
-      "title": "v1-gallery",
-      "thumbnail": "screenshots/assets-thumb/o15.png",
+      "title": "The first page for visitors",
+      "thumbnail": "screenshots/assets-thumb/o15.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o16",
       "exhibitSlug": "screenshots",
-      "title": "v2-reader",
-      "thumbnail": "screenshots/assets-thumb/o16.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o18",
-      "exhibitSlug": "screenshots",
-      "title": "v4-av",
-      "thumbnail": "screenshots/assets-thumb/o18.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o19",
-      "exhibitSlug": "screenshots",
-      "title": "v5-search",
-      "thumbnail": "screenshots/assets-thumb/o19.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o20",
-      "exhibitSlug": "screenshots",
-      "title": "v6-lightbox",
-      "thumbnail": "screenshots/assets-thumb/o20.png",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "objectId": "o21",
-      "exhibitSlug": "screenshots",
-      "title": "v7-sheet",
-      "thumbnail": "screenshots/assets-thumb/o21.png",
+      "title": "An item, as visitors see it",
+      "thumbnail": "screenshots/assets-thumb/o16.webp",
       "width": 1440,
       "height": 900
     },
     {
       "objectId": "o17",
       "exhibitSlug": "screenshots",
-      "title": "v3-narrative",
-      "thumbnail": "screenshots/assets-thumb/o17.png",
+      "title": "A narrative, as visitors see it",
+      "thumbnail": "screenshots/assets-thumb/o17.webp",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "objectId": "o19",
+      "exhibitSlug": "screenshots",
+      "title": "The search for visitors",
+      "thumbnail": "screenshots/assets-thumb/o19.webp",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "objectId": "o21",
+      "exhibitSlug": "screenshots",
+      "title": "Two readings side by side",
+      "thumbnail": "screenshots/assets-thumb/o21.webp",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "objectId": "o1",
+      "exhibitSlug": "screenshots",
+      "title": "An exhibit in another web page",
+      "thumbnail": "screenshots/assets-thumb/o1.webp",
       "width": 1440,
       "height": 900
     },
@@ -431,7 +391,7 @@
     {
       "objectId": "ex-geo.m1",
       "exhibitSlug": "geo-map",
-      "title": "World basemap",
+      "title": "World map",
       "tileSource": {
         "kind": "xyz",
         "template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -444,7 +404,7 @@
     {
       "objectId": "ex-sampler.sv1",
       "exhibitSlug": "sampler",
-      "title": "Big Buck Bunny (10s clip) — annotate a frame",
+      "title": "Big Buck Bunny, a film clip of 10 seconds",
       "mediaType": "video",
       "width": 640,
       "height": 360
@@ -452,13 +412,13 @@
     {
       "objectId": "ex-sampler.sa1",
       "exhibitSlug": "sampler",
-      "title": "Kryptogramm recording — listen with a transcript",
+      "title": "Kryptogramm, a page turned into sound",
       "mediaType": "sound"
     },
     {
       "objectId": "ex-sampler.si1",
       "exhibitSlug": "sampler",
-      "title": "A page with a note that carries a picture",
+      "title": "The first page of the Voynich manuscript",
       "thumbnail": "https://collections.library.yale.edu/iiif/2/1006076/full/240,/0/default.jpg",
       "width": 2972,
       "height": 3766

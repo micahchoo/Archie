@@ -4,104 +4,109 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPV26C33PV4MX9278BAPFQ5/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1ATZTKSCB4BNAH74X0/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=193.14211212516307,257.5619295958279,1039.6349413298565,544.4589308996087"
+          "value": "xywh=140,205,219,218"
         }
       },
-      "modified": "2026-06-22T04:57:48.314Z",
+      "modified": "2026-12-29T00:00:00.042Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Published exhibits greet visitors as a wall of cards — cover image, title, and how many notes wait inside.",
+          "value": "Each card is an exhibit.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
           "value": "gallery",
           "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "cards",
-          "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T04:57:47.139Z",
-      "archie:logicalId": "01KVPV26C33PV4MX9278BAPFQ5",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.042Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG1ATZTKSCB4BNAH74X0",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPV26C33PV4MX9278BAPFQ5.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1ATZTKSCB4BNAH74X0.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPV2G4V2788DZ8JT4KKWVE7/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1B3H9E71F92B7YKVW0/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=206.58566740098,279.59189407903625,342.06379535134647,472.7650271995683"
+          "value": "xywh=972,142,328,44"
         }
       },
-      "modified": "2026-06-22T04:57:58.390Z",
+      "modified": "2026-12-29T00:00:00.043Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Cards sit in the order you set, so the most important exhibit leads.",
+          "value": "The search finds exhibits, items and notes.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "order",
+          "value": "search",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T04:57:57.147Z",
-      "archie:logicalId": "01KVPV2G4V2788DZ8JT4KKWVE7",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.043Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG1B3H9E71F92B7YKVW0",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPV2G4V2788DZ8JT4KKWVE7.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1B3H9E71F92B7YKVW0.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPV2SCY64FP7B31MXDKFVM9/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1CWJZ6VRVP434GTX7E/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o15",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=559.6110202826076,278.87442538065267,318.2543214339703,539.3707776913068"
+          "value": "xywh=140,140,200,48"
         }
       },
-      "modified": "2026-06-22T04:58:07.848Z",
+      "modified": "2026-12-29T00:00:00.044Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "One card per exhibit; click through to read.",
+          "value": "A visitor can also look at all items together.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "open",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "exhibit",
+          "value": "gallery",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T04:58:06.622Z",
-      "archie:logicalId": "01KVPV2SCY64FP7B31MXDKFVM9",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.044Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG1CWJZ6VRVP434GTX7E",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPV2SCY64FP7B31MXDKFVM9.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1CWJZ6VRVP434GTX7E.json"
     }
   ],
   "partOf": [

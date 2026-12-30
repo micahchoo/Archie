@@ -1,0 +1,32 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG132YNWQ6J1S5XQDKAN.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG132YNWQ6J1S5XQDKAN/v1",
+      "type": "Annotation",
+      "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o10",
+      "modified": "2026-12-29T00:00:00.035Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Ctrl+K opens this window while you write (⌘K on a Mac).",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "keys",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG132YNWQ6J1S5XQDKAN",
+      "archie:rev": "01MAZHHG13RNHD76ESK9S4X8GN",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "power"
+    }
+  ]
+}
