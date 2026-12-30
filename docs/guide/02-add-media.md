@@ -11,6 +11,16 @@ To begin, open your exhibit and select **Add media**. The window has four ways.
 Select **From this computer**, and choose pictures, sound or film. Each file becomes one item. For a folder, Archie takes
 all files in it, in the order of their names. You can also drop files or a folder on the page **Items**.
 
+### Large pictures and TIFFs
+
+Archie keeps most pictures as they are. It makes a smaller or converted copy of these:
+
+- A picture with more than 6,000 pixels on its longest side becomes a copy of 6,000 pixels.
+- A TIFF becomes a WebP, because browsers cannot show a TIFF.
+
+Archie does not have your own file of such a picture. Keep your originals. The window where you save or export says how many
+pictures are such copies.
+
 ## Pages from a museum or a library
 
 Many museums and libraries give a link for each book or picture. It is called a IIIF link, and it often ends with

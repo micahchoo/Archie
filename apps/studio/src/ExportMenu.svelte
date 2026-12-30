@@ -14,6 +14,7 @@
   // This component only chooses; publish-flows does the work (downloadProjectZip / exportSelfContained /
   // writeToFolder / depositBag).
   import DialogHead from "./DialogHead.svelte";
+  import { backupKeeps, depositLacks } from "./pictures-kept.js";
   import { DEPOSIT_HOLDS, FILES_LOSE } from "./export-surface.js";
   import { depositLeavesOutText, stillHasThemText } from "./hidden-texts.js";
   import { humanBytes } from "./archive-probe.js";
@@ -105,12 +106,14 @@
   const visitorsBytes = $derived(probe?.tiers?.[tier]?.zipBytes ?? null);
   const stillHasThem = $derived(toKnow && stillHasThemText(toKnow.hidden));
   const elsewhere = $derived(toKnow?.elsewhere ?? []);
+  const keeps = $derived(backupKeeps(exhibits.flatMap((e) => e.objects ?? [])));
+  const lacks = $derived(depositLacks(exhibits.flatMap((e) => (only !== null && e.slug !== only ? [] : e.objects ?? []))));
   const leftOut = $derived(toKnow && depositLeavesOutText(toKnow.hidden));
 </script>
 
 <DialogHead title={purpose === "give" ? "Give it to somebody" : purpose === "keep" ? "Keep a copy" : "Export a copy"} {onback} {onclose} />
 <p class="lede">Archie makes the copy on this computer and sends it nowhere. None of these changes your website.</p>
-  <p class="lede">{FILES_LOSE}{#if purpose !== "give" && onsave}{" "}A backup keeps everything.{/if}</p>
+  <p class="lede">{FILES_LOSE}{#if purpose !== "give" && onsave}{" "}A backup keeps it.{/if}</p>
 
 {#if onchoose && exhibits.length > 1}<ExportPart {exhibits} {only} {about} {onchoose} />{/if}
 {#if purpose !== "keep"}
@@ -153,14 +156,14 @@
     {#if !purpose}<h3>To keep</h3>{:else if elsewhere.length > 0}<p class="lede" data-elsewhere>{elsewhereText(elsewhere)}</p>{/if}
     {#if onsave}
       <button type="button" class="x-btn" data-export="save" onclick={onsave}>
-        <span class="x-title">A backup of everything: save the library</span>
-        <span class="x-desc">Your whole library, with your original photos and all the private data in them. This is the same as Save. For a second copy, copy the saved file or folder to another disk.</span>
+        <span class="x-title">A backup: save the whole library</span>
+        <span class="x-desc">Your whole library, with all the private data in your files.{keeps && ` ${keeps}`} This is the same as Save. For a second copy, copy the saved file or folder to another disk.</span>
       </button>
     {/if}
     {#if ondeposit}
       <button type="button" class="x-btn" data-export="deposit" disabled={depositing} onclick={ondeposit}>
         <span class="x-title">{depositing ? "Building the deposit copy…" : "A deposit copy for an archive"}</span>
-        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for. {DEPOSIT_HOLDS}{#if leftOut}{" "}{leftOut}{/if}</span>
+        <span class="x-desc">For a library or an archive that keeps your work for many years. Each file has a checksum, a number that shows later that the file did not change. The layout is BagIt, which many archives ask for. {DEPOSIT_HOLDS}{lacks && ` ${lacks}`}{#if leftOut}{" "}{leftOut}{/if}</span>
       </button>
     {/if}
   </div>

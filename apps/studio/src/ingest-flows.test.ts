@@ -1125,6 +1125,18 @@ describe("TIFF ingest routes through the transcode (docs/research/browser-storag
     expect(obj.height).toBe(8);
   });
 
+  it("notes of each picture what the file was, and if that file is kept", async () => {
+    const { ctx, exhibits } = makeCtx(), flows = createIngestFlows(ctx), copy = new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" });
+    await ctx.newExhibit("Scans");
+    vi.mocked(await import("./bake.js")).downscaleIfNeeded.mockResolvedValueOnce({ blob: copy, width: 6000, height: 4200, from: { width: 10000, height: 7000 } });
+    await flows.addFiles([new File([new Uint8Array([1])], "bowl.jpg", { type: "image/jpeg" }), new File([new Uint8Array([2])], "textile.tif", { type: "image/tiff" }), new File([new Uint8Array([3])], "sherd.png", { type: "image/png" })]);
+    expect(exhibits.find((e) => e.slug === "scans")!.objects.map((o) => o.asAdded)).toEqual([
+      { width: 10000, height: 7000, type: "image/jpeg" },
+      { width: 8, height: 8, type: "image/tiff" }, // the same size, but no TIFF
+      { width: 10, height: 10, type: "image/png", kept: true },
+    ]);
+  });
+
   it("a web view that writes a PNG instead gives the file the name of a PNG", async () => {
     const { ctx, exhibits } = makeCtx(), flows = createIngestFlows(ctx);
     await ctx.newExhibit("Scans");

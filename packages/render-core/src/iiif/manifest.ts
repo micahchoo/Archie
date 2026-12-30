@@ -3,7 +3,7 @@
 // to the Archie heads AnnotationPage where the notes for that canvas load.
 
 import { objIdFromCanvasId } from "./canvas-id.js";
-import type { AObject, Exhibit, MediaType, Section } from "../model/model.js";
+import type { AObject, AsAdded, Exhibit, MediaType, Section } from "../model/model.js";
 import type { CarryDisposition } from "../model/carry.js";
 import type {
   SectionAnnotation,
@@ -34,6 +34,13 @@ const ARCHIE_COVER = "archie:cover" as const;
 const ARCHIE_TURNED = "archie:turned" as const;
 /** Canvas extension key: which file of the item this is, when it is not the first one. Only in the author's own copies. */
 const ARCHIE_REPLACED = "archie:replaced" as const;
+/** Canvas extension key: the size and the type of the file that the picture was made from. Only in the author's own copies. */
+const ARCHIE_AS_ADDED = "archie:asAdded" as const;
+function readAsAdded(v: unknown): AsAdded | undefined {
+  const { width, height, type, kept } = (v ?? {}) as Record<string, unknown>;
+  if (!(typeof width === "number" && width > 0 && typeof height === "number" && height > 0 && typeof type === "string")) return undefined;
+  return { width, height, type, ...(kept === true ? { kept } : {}) };
+}
 /** It becomes a part of file names, so nothing else than what Archie writes. */
 const asReplaced = (v: unknown): string | undefined => (typeof v === "string" && /^[0-9a-f]{8}$/.test(v) ? v : undefined);
 const asTurned = (v: unknown): 1 | 2 | 3 | undefined => (v === 1 || v === 2 || v === 3 ? v : undefined);
@@ -162,6 +169,7 @@ function toCanvas(manifestBase: string, obj: AObject, readingIds: string[] = [])
   if (obj.hidden) (canvas as unknown as Record<string, unknown>)[ARCHIE_HIDDEN] = true;
   if (obj.turned) (canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED] = obj.turned;
   if (obj.replaced) (canvas as unknown as Record<string, unknown>)[ARCHIE_REPLACED] = obj.replaced;
+  if (obj.asAdded) (canvas as unknown as Record<string, unknown>)[ARCHIE_AS_ADDED] = obj.asAdded;
   return canvas;
 }
 
@@ -196,6 +204,7 @@ const _manifestObjectRecover = {
   hidden: "carry",
   turned: "carry",
   replaced: "carry",
+  asAdded: "carry",
   bakeTiles: { drop: "publish-time opt-in; the baked DZI is recovered as tileSource, the flag is spent" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -236,6 +245,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
     const fileName = (canvas as unknown as Record<string, unknown>)[ARCHIE_FILE_NAME]; // only compared and shown, never a path
     const turned = asTurned((canvas as unknown as Record<string, unknown>)[ARCHIE_TURNED]);
     const replaced = asReplaced((canvas as unknown as Record<string, unknown>)[ARCHIE_REPLACED]);
+    const asAdded = readAsAdded((canvas as unknown as Record<string, unknown>)[ARCHIE_AS_ADDED]);
     // Recover only a BAKED thumbnail (the `/assets-thumb/` derivative) into the model — a derived
     // IIIF-service thumbnail is recomputed at render time, never persisted, so the round-trip stays
     // byte-stable for IIIF objects (manifest.test.ts pins that emit). Marker, not a stored flag.
@@ -258,6 +268,7 @@ export function objectsFromManifest(manifest: IIIFManifest): AObject[] {
       ...(isHidden(canvas) ? { hidden: true as const } : {}),
       ...(turned !== undefined ? { turned } : {}),
       ...(replaced !== undefined ? { replaced } : {}),
+      ...(asAdded !== undefined ? { asAdded } : {}),
       ...rightsFromIIIF(canvas), // round-trip the per-object credit/license (ADR rights & metadata)
     };
     return obj;

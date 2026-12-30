@@ -15,7 +15,8 @@
   import DialogHead from "./DialogHead.svelte";
   import { scrimmed, trapFocus, modality } from "./modality.svelte";
   import ZipExportFields from "./ZipExportFields.svelte";
-  import { baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
+  import { backupKeeps } from "./pictures-kept.js";
+  import { baseNameOf, canExport, exportOpts, type ExportExhibit } from "./zip-export-opts.js";
 
   let {
     exhibits = [],
@@ -24,7 +25,7 @@
     onsave,
     oncancel,
   }: {
-    exhibits?: { slug: string; title: string }[];
+    exhibits?: ExportExhibit[];
     /** The bound zip's name, else derived from the library title (the field's starting value). */
     suggestedName?: string;
     busy?: boolean;
@@ -47,6 +48,7 @@
   });
   // On the library page, and in a narrow window, the button is a row of a menu.
   const exportPlace = document.querySelector<HTMLElement>('[data-action="export-a-copy"]')?.offsetParent ? "“Export…” at the top of the page" : "“Export…” in the menu at the top of the page";
+  const keeps = $derived(backupKeeps(exhibits.filter((e) => selected[e.slug]).flatMap((e) => e.objects ?? [])));
   const canSave = $derived(canExport(selected, exhibits));
 </script>
 
@@ -54,7 +56,7 @@
 <div class="dialog canvas-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="save-zip-what" tabindex="-1"
   use:scrimmed={{ onClose: oncancel }} onkeydown={trapFocus}>
   <DialogHead title="Save your library" onclose={oncancel} />
-  <p class="lede" id="save-zip-what">This browser saves your library as a downloaded <code>.archie.zip</code> file. It holds your photos exactly as you added them, so they can show where they were taken and whose camera it was. To send a copy to someone, use {exportPlace} instead: it leaves that out.</p>
+  <p class="lede" id="save-zip-what">This browser saves your library as a downloaded <code>.archie.zip</code> file.{keeps && ` ${keeps}`} Your files in it can show where they were made and whose camera it was. To send a copy to someone, use {exportPlace} instead: it leaves that out.</p>
   <ZipExportFields {exhibits} bind:name bind:selected
     subsetWarning={`This file will hold ONLY the exhibits you pick — opening it later replaces your library with just those. For a partial copy to share, use ${exportPlace} instead.`}>
     {#snippet actions()}

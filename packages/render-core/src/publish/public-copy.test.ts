@@ -107,7 +107,7 @@ describe("a copy for the public", () => {
   it("has each credit once in search.json, and no name of a file, though the author can search for it", async () => {
     const now = library.exhibits[0]!, credit = (value: string) => ({ requiredStatement: { label: "Credit", value } });
     library = { ...library, exhibits: [
-      { ...now, ...credit("The parish"), objects: now.objects.map((o, i) => ({ ...o, fileName: "SECRET-0257.tif", ...credit(o.id === "av" ? "SECRET credit" : "Tollmar Studio"), ...(i === 2 ? { hidden: true as const } : {}) })) },
+      { ...now, ...credit("The parish"), objects: now.objects.map((o, i) => ({ ...o, fileName: "SECRET-0257.tif", asAdded: { width: 9, height: 9, type: "image/SECRET" }, ...credit(o.id === "av" ? "SECRET credit" : "Tollmar Studio"), ...(i === 2 ? { hidden: true as const } : {}) })) },
       { ...now, id: asExhibitId("hidden"), slug: "HIDDEN-slug", title: "HIDDEN exhibit", unlisted: true, ...credit("HIDDEN credit") },
     ] };
     const fs = await publish(new MemoryFilesystem(), { presentOnly: true });

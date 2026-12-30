@@ -60,7 +60,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
         const [width, height] = (msg.rotate ?? 0) % 180 ? [bmp.height, bmp.width] : [bmp.width, bmp.height];
         const t = msg.maxDim > 0 ? fitWithin(width, height, msg.maxDim) : { width, height };
         const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, msg.quality, await colorSpaceOf(msg.file), msg.thumbDim, msg.rotate);
-        post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
+        post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height, from: t.width < width ? { width, height } : undefined });
       } finally { bmp.close(); }
       return;
     }
@@ -84,7 +84,7 @@ self.onmessage = async (e: MessageEvent<MasterMsg | ThumbMsg | DownscaleMsg>) =>
       }
       const t = fitWithin(bmp.width, bmp.height, msg.maxDim);
       const { blob, thumb } = await encode(bmp, t.width, t.height, msg.mime, 0.92, await colorSpaceOf(msg.file), msg.thumbDim);
-      post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height });
+      post({ kind: "done", id: msg.id, blob, thumb, width: t.width, height: t.height, from: { width: bmp.width, height: bmp.height } });
     } finally { bmp.close(); }
   } catch (err) {
     post({ kind: "error", id: msg.id, message: String((err as Error)?.message ?? err) });

@@ -14,7 +14,7 @@
 import { isNotFound, type Filesystem, type FsDirectory, type FsFile } from "../fs/seam.js";
 // The ONE classified absent-vs-failed traversal — getAsset/getThumbnail collapse their hand-rolled walks onto it.
 import { tryGetFile, tryResolveDirectory } from "../fs/resolve.js";
-import type { Library, Section, Reading, RightsFields, MediaType, LayoutType } from "../model/model.js";
+import type { AsAdded, Library, Section, Reading, RightsFields, MediaType, LayoutType } from "../model/model.js";
 import type { TileSourceDescriptor } from "../iiif/resolve.js";
 import type { OrientationTransform } from "../exif/orientation.js";
 import type { AnnotationLog } from "../wadm/types.js";
@@ -92,6 +92,8 @@ export interface WorkingObjectMeta extends RightsFields {
   turned?: 1 | 2 | 3;
   /** Another file took the place of the first one (see `AObject.replaced`). */
   replaced?: string;
+  /** The picture file as it came in (see `AObject.asAdded`). */
+  asAdded?: AsAdded;
 }
 
 /** A persisted exhibit (authored structure). Carries `RightsFields` (exhibit-level credit/license). */
@@ -182,6 +184,7 @@ const _workingObjectCarry = {
   thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
   turned: "carry",
   replaced: "carry",
+  asAdded: "carry",
   provenance: { drop: "exif/transform are Studio-local; only originalName round-trips (→ Library.originalName)" },
 } satisfies Record<keyof WorkingObjectMeta, CarryDisposition>;
 
@@ -218,6 +221,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
         ...(o.thumbnail ? { thumbnail: o.thumbnail } : {}),
         ...(o.turned ? { turned: o.turned } : {}),
         ...(o.replaced ? { replaced: o.replaced } : {}),
+        ...(o.asAdded ? { asAdded: o.asAdded } : {}),
         // originalName: the standalone import slot wins, else the Studio-native provenance (Issue 21).
         ...(o.originalName ?? o.provenance?.originalName ? { originalName: o.originalName ?? o.provenance!.originalName } : {}),
         ...(o.fileName ? { fileName: o.fileName } : {}),
@@ -243,6 +247,7 @@ const _libraryObjectCarry = {
   originalName: "carry", fileName: "carry", thumbnail: "carry", rights: "carry", requiredStatement: "carry", metadata: "carry", hidden: "carry",
   turned: "carry",
   replaced: "carry",
+  asAdded: "carry",
   bakeTiles: { drop: "publish-time opt-in (bake remote → local DZI); never on a Library reconstructed from a published tree" },
 } satisfies Record<keyof AObject, CarryDisposition>;
 
@@ -286,6 +291,7 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
         ...(o.hidden ? { hidden: true as const } : {}), // else an item comes back shown, and the next publish puts it online
         ...(o.turned !== undefined ? { turned: o.turned } : {}),
         ...(o.replaced !== undefined ? { replaced: o.replaced } : {}),
+        ...(o.asAdded !== undefined ? { asAdded: o.asAdded } : {}),
         ...rightsOf(o),
       })),
     })),

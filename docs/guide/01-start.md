@@ -36,7 +36,9 @@ Archie makes a new folder in it, and does not touch those files.
 
 With a file, Archie cannot write to it by itself. Select **Save** after you worked.
 
-This copy has all of your work, with your original photos. It is your backup. Copy it to a second disk now and then.
+This copy has all of your work. It is your backup. Copy it to a second disk now and then.
+Some pictures are in it only as smaller or converted copies: [page 2](02-add-media.md#large-pictures-and-tiffs) says which. Keep
+your originals.
 Items that are only a link to another website are not in it: the picture stays there.
 
 ## Find something

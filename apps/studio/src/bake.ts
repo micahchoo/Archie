@@ -18,6 +18,8 @@ export interface BakedMaster {
    *  thumbnail. `undefined`: not asked for, or it failed — the master is still good, so bake it with
    *  {@link bakeThumbnail}. */
   thumb?: Blob | null | undefined;
+  /** The size before it was made smaller, turned as the result is. Absent: it has all its pixels. */
+  from?: { width: number; height: number } | undefined;
 }
 
 export interface BakeOptions {
@@ -84,7 +86,7 @@ export async function bakeDisplayMaster(file: Blob, opts: BakeOptions = {}): Pro
     const [width, height] = rotate % 180 ? [bmp.height, bmp.width] : [bmp.width, bmp.height];
     const target = maxDim > 0 ? fitWithin(width, height, maxDim) : { width, height };
     const { blob, thumb } = await encode(bmp, target.width, target.height, mime, quality, "display master", await colorSpaceOf(file), thumbDim, rotate);
-    return { blob, width: target.width, height: target.height, thumb };
+    return { blob, width: target.width, height: target.height, thumb, from: target.width < width ? { width, height } : undefined };
   } finally {
     bmp.close();
   }
@@ -120,7 +122,7 @@ export async function downscaleIfNeeded(file: Blob, maxDim: number, mime: string
     }
     const target = fitWithin(bmp.width, bmp.height, maxDim);
     const { blob, thumb } = await encode(bmp, target.width, target.height, mime, 0.92, "downscaled master", await colorSpaceOf(file), thumbDim);
-    return { blob, width: target.width, height: target.height, thumb };
+    return { blob, width: target.width, height: target.height, thumb, from: { width: bmp.width, height: bmp.height } };
   } finally {
     bmp.close();
   }

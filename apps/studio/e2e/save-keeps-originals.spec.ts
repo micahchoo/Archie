@@ -83,7 +83,7 @@ test("a saved file brings the photo back in another browser, and a shared copy h
     await expect(box).not.toBeChecked();
     if (withOriginals) await box.check();
     const [copy] = await Promise.all([other.waitForEvent("download"), dialog.getByRole("button", { name: "Save copy" }).click()]);
-    await expect(dialog.getByText(/It also holds your original photos/)).toHaveCount(withOriginals ? 0 : 1);
+    await expect(dialog.getByText(/It also has your photos from before Archie turned them/)).toHaveCount(withOriginals ? 0 : 1);
     return read(copy);
   };
   /** The original in a shared copy: no place, and otherwise the photo as it was. */

@@ -27,6 +27,8 @@ export interface TranscodedTiff {
   blob: Blob;
   width: number;
   height: number;
+  /** See `BakedMaster.from`. */
+  from?: { width: number; height: number } | undefined;
 }
 
 /** Decode `bytes` as TIFF and re-encode as a WebP display master, capped to `maxDim` on the longer
@@ -70,5 +72,5 @@ export async function transcodeTiff(bytes: ArrayBuffer, maxDim: number, quality 
   }
   const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/webp", quality));
   if (!blob) throw new Error("canvas.toBlob produced no WebP from the TIFF");
-  return { blob, width: target.width, height: target.height };
+  return { blob, width: target.width, height: target.height, from: target.width < uprightW ? { width: uprightW, height: uprightH } : undefined };
 }

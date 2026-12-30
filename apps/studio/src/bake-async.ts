@@ -127,7 +127,7 @@ export const bakeDisplayMasterAsync = (photo: Blob, opts: BakeOptions = {}): Pro
   try {
     const r = await call<BakedMaster>({ kind: "master", file, maxDim, mime, quality, thumbDim, ...(rotate ? { rotate } : {}) });
     if (!r.blob) throw new Error("bake-worker produced no display master");
-    return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
+    return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb, from: r.from };
   } catch {
     countBakeFallback();
     return bakeDisplayMaster(file, opts); // a worker failure must never fail an import
@@ -152,7 +152,7 @@ export const downscaleIfNeededAsync = (photo: Blob, maxDim: number, mime: string
   try {
     const r = await call<BakedMaster>({ kind: "downscale", file, maxDim, mime, thumbDim });
     if (!r.blob) throw new Error("bake-worker produced no downscaled master");
-    return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb };
+    return { blob: r.blob, width: r.width, height: r.height, thumb: r.thumb, from: r.from };
   } catch {
     countBakeFallback();
     return downscaleIfNeeded(file, maxDim, mime, thumbDim);

@@ -78,10 +78,11 @@
   import type { LikeSite } from "./folder-place.js";
   import { zipNameFor } from "./binding.js";
   import { exhibitNames } from "./exhibit-names.js";
-  import { allSelected, baseNameOf, canExport, exportOpts } from "./zip-export-opts.js";
+  import { allSelected, baseNameOf, canExport, exportOpts, type ExportExhibit } from "./zip-export-opts.js";
   // The artifact half of the surface (Q-15): "give me a file of this shape", kept off the destination
   // rows so two verbs never share one column.
   import ExportMenu from "./ExportMenu.svelte";
+  import { backupKeeps, depositLacks } from "./pictures-kept.js";
   import { fileName, missingOriginalsText, type PlaceDoubt } from "./missing-originals.js";
   import PublishStart from "./PublishStart.svelte";
   import PublishName from "./PublishName.svelte";
@@ -222,7 +223,7 @@
      *  web-tier publish (Archie-4b0a). Shown when non-empty; empty is the normal case and says nothing. */
     unscaledSelectors?: UnscaledSelector[];
     /** The exportable (non-template) exhibits, for the working-copy chooser's include list. */
-    exhibits?: { slug: string; title: string }[];
+    exhibits?: ExportExhibit[];
     /** The name the export starts from — the bound zip's name, else derived from the library title. */
     suggestedZipName?: string;
     library?: { id: string; title: string };
@@ -412,6 +413,8 @@
     if (only !== null) void choosePart(null);
   }
   const chosenExhibit = $derived(only === null ? undefined : exhibits.find((e) => e.slug === only));
+  const keeps = $derived(backupKeeps(exhibits.flatMap((e) => e.objects ?? [])));
+  const lacks = $derived(depositLacks((chosenExhibit ? [chosenExhibit] : exhibits).flatMap((e) => e.objects ?? [])));
   const chosenName = $derived(chosenExhibit && exhibitNames(exhibits)(chosenExhibit));
   const part = $derived(only === null ? {} : { slugs: [only] });
   /** The name to begin with, for a file of what is chosen. */
@@ -1207,9 +1210,9 @@
         <p class="line"><strong>Working with someone?</strong> Send them the file — they open it in their own Archie, add their notes, and send it back. Then choose “Add a colleague’s copy…” in the Library menu: their work comes in, and yours stays. So you can both work in the meantime.</p>
         {#if missingOriginals.length > 0}<div class="broken" role="status"><p class="b-sub">{missingOriginalsText(missingOriginals)}</p></div>{/if}
         {#if exportOriginals}
-          <p class="line">For your own backup, use Save. It keeps your photos exactly as you added them, with the private data that this copy leaves out.</p>
+          <p class="line">For your own backup, use Save. It also has the private data that this copy leaves out.{keeps && ` ${keeps}`}</p>
         {:else}
-          <p class="line">For your own backup, use Save. It also holds your original photos, with the private data that this copy leaves out.</p>
+          <p class="line">For your own backup, use Save. It also has your photos from before Archie turned them, and the private data that this copy leaves out.{keeps && ` ${keeps}`}</p>
         {/if}
         <p class="line">This copy is not for visitors: it holds earlier versions and deleted notes too. {#if ondownloadvisitors}For a link or a web page, <button type="button" class="text-link linkish inline" onclick={() => openZipOptions("visitors")}>make a file for visitors</button>.{/if}</p>
         <div class="actions"><button class="btn btn-primary" onclick={close}>Done</button></div>
@@ -1318,7 +1321,7 @@
         {@render missingNotice("the deposit copy", "Their files weren't in this library's storage, so the copy is incomplete: it names those images but does not hold them. Re-add the originals, then make the copy again.")}
         {@render linksNotice()}
         {@render placeNotice()}
-        <p class="line">{DEPOSIT_HOLDS}{#if leftOut}{" "}{leftOut}{/if}</p>
+        <p class="line">{DEPOSIT_HOLDS}{lacks && ` ${lacks}`}{#if leftOut}{" "}{leftOut}{/if}</p>
         {#if depositFiles > 0}<p class="line">{depositFiles.toLocaleString()} files, each with its own SHA-256.</p>{/if}
         <p class="line">It's a <strong>BagIt bag</strong> — the layout most repositories ask for. Whoever receives it can check every file against its checksum and prove nothing changed on the way, years later.</p>
         <p class="line muted">Your files are under <code>data/</code>. <code>manifest-sha256.txt</code> holds the checksums and <code>bag-info.txt</code> says where it came from.</p>

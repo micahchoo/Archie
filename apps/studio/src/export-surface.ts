@@ -62,8 +62,8 @@ export const TIER_LABEL: Readonly<Record<QualityTier, string>> = {
   web: "Web quality: smaller pictures and recordings",
 };
 export const TIER_BLURB: Readonly<Record<QualityTier, string>> = {
-  archival: `Visitors can zoom in as far as you can. Archie keeps a picture at up to ${MAX_MASTER_DIM.toLocaleString("en-US")} pixels on its longest side, and makes a larger one smaller when you add it. Recordings go as you made them.`,
-  web: "Images resized to 2,400 px across and audio compressed. Notes stay on the right spot. Your original files stay on your disk either way.",
+  archival: `Visitors can zoom in as far as you can. Archie keeps a picture at up to ${MAX_MASTER_DIM.toLocaleString("en-US")} pixels on its longest side, and makes a larger one smaller when you add it. A TIFF becomes a WebP. Recordings go as you made them.`,
+  web: "Images resized to 2,400 px across and audio compressed. Notes stay on the right spot. The pictures in your library stay as they are.",
 };
 
 // ---------------------------------------------------------------------------------------------

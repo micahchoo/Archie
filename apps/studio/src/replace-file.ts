@@ -31,18 +31,18 @@ export async function readNewFile(item: ObjectMeta, chosen: File): Promise<NewFi
   const file = chosen.type === mime ? chosen : new File([chosen], chosen.name, { type: mime });
   // A new name each time, also for a file of the same name: the old one stays until its Undo is over.
   const replaced = crypto.randomUUID().slice(0, 8), before = `${item.id}-${replaced}.`;
-  const pictureOf = (name: string, small: boolean, more: Partial<Picture>, duration?: number): Picture => ({
+  const pictureOf = (name: string, small: boolean, more: Partial<Picture>, duration?: number, asAdded?: ObjectMeta["asAdded"]): Picture => ({
     source: `${ASSET_PREFIX}${name}`, ...(small ? { thumbnail: `${THUMB_PREFIX}${name}` } : {}), ...(item.format !== undefined ? { format: mimeFromName(name) } : {}),
     // It says how the places stand to those of a copy with the first file, and that stays true (ADR-0037).
     ...(item.turned !== undefined ? { turned: item.turned } : {}),
-    ...more, file: { fileName: chosen.name, replaced, ...(duration !== undefined ? { duration } : {}) },
+    ...more, file: { fileName: chosen.name, replaced, ...(duration !== undefined ? { duration } : {}), ...(asAdded ? { asAdded } : {}) },
   });
   const no = `“${chosen.name}” can't be ${needs === "image" ? "read" : "played"}: it is damaged, or this ${isTauri() ? "app" : "browser"} does not know its kind. Nothing was changed.`;
 
   if (needs === "image") {
     const bytes = await file.arrayBuffer().catch(() => null), picture = bytes && await readPicture(file, bytes, before);
     if (!picture) return no;
-    const { master, name, width, height, provenance } = picture;
+    const { master, name, width, height, provenance, asAdded } = picture;
     return {
       width, height, files: { source: `${ASSET_PREFIX}${name}`, thumbnail: `${THUMB_PREFIX}${name}`, provenance },
       async keep(slug, write) {
@@ -50,7 +50,7 @@ export async function readNewFile(item: ObjectMeta, chosen: File): Promise<NewFi
         if (!(await write(() => saveAssetFile(slug, name, master)))) return null;
         const thumb = await picture.thumb().catch((e: unknown) => { console.warn("[replace] no small picture", e); return null; });
         const small = !!thumb && await write(() => saveThumbFile(slug, name, thumb)); // the grid shows the picture itself without it
-        return pictureOf(name, small, { width, height, ...(provenance ? { provenance } : {}) });
+        return pictureOf(name, small, { width, height, ...(provenance ? { provenance } : {}) }, undefined, asAdded);
       },
     };
   }
