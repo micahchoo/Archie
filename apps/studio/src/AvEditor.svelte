@@ -12,8 +12,8 @@
   // VIDEO: a plain <video> + a frame-draw OVERLAY — draw a box on a frame (the `xywh`, in PERCENT, donor
   // osd-audio-video/video-canvas.html) combined with the markbar's time window into a SPATIOTEMPORAL selector
   // `t=…&xywh=percent:…` via core `mediaFragmentValue`. Notes edit in the marker popover (App); browser-only.
-  import type { Snippet } from "svelte";
-  import { mediaFragmentOfAnnotation, activeNoteIndex, formatClock, parseMediaFragment, type Box, type MarkerPin, type W3CAnnotation, type TimeRange } from "@render/core";
+  import { untrack, type Snippet } from "svelte";
+  import { mediaFragmentOfAnnotation, activeNoteIndex, createMomentEnd, formatClock, parseMediaFragment, type Box, type MarkerPin, type W3CAnnotation, type TimeRange } from "@render/core";
   import BoxNumber from "@render/svelte/BoxNumber.svelte";
   import AvTimeline from "./AvTimeline.svelte";
   import { inWord, matches, typingInField } from "./shortcuts.js";
@@ -72,7 +72,7 @@
     /** The colour of each note's reading, its number as in the list, and its text without markup. */
     marks: readonly { id: string; colour: string; label: string; pin?: MarkerPin | undefined }[];
     /** The open section of the story, when it shows this recording. `start` is its time fragment. */
-    section?: { start?: string; title: string } | null;
+    section?: { id: string; start?: string; title: string } | null;
     /** Says which reading a new note or caption goes to. Absent when the exhibit has no readings to choose from. */
     destination?: Snippet | undefined;
     /** What a mark on the recording makes: a note, or the moment that a section shows. "play" makes nothing. */
@@ -255,6 +255,22 @@
     else ws?.setTime?.(to);
     currentTime = t; // the player tells it later, and a second key counts from here
   }
+  // In the story the player starts and stops as it does for a visitor (MediaStage.svelte of the reader).
+  let audioEl: HTMLAudioElement | null = null;
+  const ending = createMomentEnd(() => (isVideo ? mediaEl : audioEl));
+  const playedPart = $derived(purpose === "play" && section ? `${section.id} ${section.start ?? ""}` : null); // not its title, which changes as the author types
+  $effect(() => {
+    void playedPart;
+    ending.forget();
+    if (playedPart === null || status !== "ready") return;
+    untrack(() => {
+      pausePlayer();
+      const t = section?.start ? parseMediaFragment(section.start).time : undefined;
+      const start = t?.start ?? 0;
+      ending.goTo(duration > 0 ? Math.min(start, duration - BEFORE_END) : start, t?.end);
+      currentTime = start;
+    });
+  });
   // Initialise WaveSurfer for an audio object (dynamic import — never runs for video or during SSR).
   $effect(() => {
     void attempt;
@@ -263,7 +279,9 @@
     let disableDrag: (() => void) | null = null;
     // Ours, because WaveSurfer revokes the address of its own element when it goes, and this address belongs to
     // App: the next player of the same recording gets the same one.
-    const audio = document.createElement("audio");
+    const audio = audioEl = document.createElement("audio");
+    audio.addEventListener("timeupdate", ending.tick);
+    audio.addEventListener("seeking", ending.seeking);
     const loadUrl = resolved; // already native-resolved (blob: on desktop for remote media)
     const cacheSlug = slug;
     const linked = !assetName;
@@ -356,6 +374,7 @@
       ws?.destroy?.();
       ws = null;
       audio.pause();
+      audioEl = null;
       if (audio.src.startsWith("blob:") && audio.src !== loadUrl) URL.revokeObjectURL(audio.src); // WaveSurfer's copy
       audio.removeAttribute("src");
       audio.load();
@@ -403,6 +422,7 @@
     if (isVideo) { if (mediaEl) { if (mediaEl.paused) void mediaEl.play(); else mediaEl.pause(); } }
     else ws?.playPause?.();
   }
+  function pausePlayer() { (isVideo ? mediaEl : audioEl)?.pause(); }
   // AV keyboard shortcuts (registry-driven). Active whenever this editor is mounted (an AV object is open).
   function onAvKey(e: KeyboardEvent) {
     // A scrimmed surface over the AV editor (ShortcutsHelp / Tutorial / Readings …) owns the keyboard —
@@ -447,7 +467,7 @@
                spacebar / Play button below; seeking is the timeline. -->
           <video bind:this={mediaEl} src={resolved || undefined}
             onloadedmetadata={onVideoReady} ondurationchange={readLength} onerror={() => (status = "failed")}
-            ontimeupdate={() => (currentTime = shownTime(mediaEl?.currentTime ?? 0))}
+            ontimeupdate={() => { currentTime = shownTime(mediaEl?.currentTime ?? 0); ending.tick(); }} onseeking={ending.seeking}
             onplay={() => (isPlaying = true)} onpause={() => (isPlaying = false)}></video>
         {/key}
         <!-- Frame-draw overlay: ALWAYS the draw surface (draw-first) — drag draws a box. Boxes are PERCENT of

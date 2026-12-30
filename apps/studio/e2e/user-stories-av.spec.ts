@@ -215,6 +215,33 @@ test('the moment of a section shows on the recording as soon as it is set', asyn
   expect(Math.abs(shown.width - wave.width * 0.5)).toBeLessThan(8); // wavesurfer starts a drawn region 5 px wide
 });
 
+const clock = (page: Page) => page.locator('.transport .clock');
+
+for (const kind of ['audio', 'video'] as const) {
+  test(`in the story, Play of ${kind} starts at the moment of the section and stops at its end`, async ({ page }) => {
+    await openAv(page, kind, kind === 'audio' ? makeWav(8_000 * 8) : undefined); // 8 s of sound, 2 s of film
+    await toNarrative(page);
+    await writeSection(page, 'The middle');
+    await page.getByRole('button', { name: 'Set the moment' }).click();
+    await expect(page.getByRole('button', { name: 'Mark start' })).toBeEnabled();
+    const scale = (await page.getByRole('slider', { name: 'Place in the recording' }).boundingBox())!;
+    const goTo = (part: number) => page.mouse.click(scale.x + scale.width * part, scale.y + scale.height / 2);
+    await goTo(0.51);
+    await page.getByRole('button', { name: 'Mark start' }).click();
+    await goTo(0.76);
+    await page.getByRole('button', { name: /^Set the moment \(/ }).click();
+    const [start, end] = kind === 'audio' ? ['0:04', '0:06'] : ['0:01', '0:01'];
+    await expect(clock(page)).toHaveText(start);
+    const play = page.locator('.transport .play');
+    await play.click();
+    await expect(play).toHaveText('Pause');
+    await expect(play).toHaveText('Play');
+    await expect(clock(page)).toHaveText(end);
+    await writeSection(page, 'All of it'); // no moment: from the start
+    await expect(clock(page)).toHaveText('0:00');
+  });
+}
+
 const editorOf = (page: Page) => page.locator('.note-editor-region');
 const selectors = async (page: Page) => (await persistedTargets(page)).map((n) => n.target?.selector?.value);
 

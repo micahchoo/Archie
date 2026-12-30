@@ -78,6 +78,7 @@ export * from "./publish/bag.js";
 export * from "./av/transcript.js";
 export * from "./av/time.js";
 export * from "./av/note-rows.js";
+export * from "./av/moment-end.js";
 
 // Tag reads over internal Note records (ADR-0007).
 export * from "./query/filter.js";
