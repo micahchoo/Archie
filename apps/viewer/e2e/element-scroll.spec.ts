@@ -61,6 +61,7 @@ for (const [name, target] of [["an item", PICTURE], ["a story", STORY]] as const
 
 test.describe("with fingers", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test.skip(({ browserName }) => browserName === "firefox", "Playwright has no phone in Firefox");
   test("one moves the page, and two the picture", async ({ page }) => {
     await openPage(page, TALL + embed(PICTURE) + AFTER);
     const [x, y] = await ready(page), { drag, spread } = await fingers(page);

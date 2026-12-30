@@ -68,6 +68,8 @@ test("the lines that Studio gives for a policy are enough", async ({ page }) => 
 
 test("without a network, the library and a recording say so", async ({ page, context }) => {
   await openContracts(page);
+  await go(page, "#/contracts/o/audio");
+  await expect(page.locator(".waveform canvas").first()).toBeAttached(); // Firefox takes the reader's own files away too, so the player comes first
   await page.route("https://tracker.test/**", (route) => route.abort());
   await context.setOffline(true);
   await go(page, "#/slow/o/tape");
