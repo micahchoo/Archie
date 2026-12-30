@@ -15,7 +15,7 @@ This guide is for later. Each page is about one thing that you want to do.
 |---|---|
 | 1. [Start, and keep your work safe](01-start.md) | Make an exhibit, save it, and know what to do when something is wrong |
 | 2. [Add pictures, recordings and maps](02-add-media.md) | Bring in files, a link from a museum, or a map |
-| 3. [Put the items in order](03-items.md) | Name, sort, credit, turn and move your items |
+| 3. [Put the items in order](03-items.md) | Name, sort, credit, turn and move your items, and choose the cover |
 | 4. [Write notes](04-notes.md) | Write about a place in a picture, and connect notes |
 | 5. [Write notes on a recording](05-recordings.md) | Write about a moment in sound or film |
 | 6. [Tell a story](06-narrative.md) | Take visitors through the exhibit step by step |

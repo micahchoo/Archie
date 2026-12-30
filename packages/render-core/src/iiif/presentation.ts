@@ -119,6 +119,8 @@ export interface IIIFManifest extends IIIFRightsProps {
   type: "Manifest";
   label: LangMap;
   summary?: LangMap;
+  /** The cover, when the author chose an item for it. */
+  thumbnail?: NonNullable<IIIFCanvas["thumbnail"]>;
   items: IIIFCanvas[];
   /** Narrative structure (ordered Ranges) — present only for Narrative-layout exhibits. */
   structures?: IIIFRange[];

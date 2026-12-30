@@ -103,6 +103,8 @@ export interface WorkingExhibitMeta extends RightsFields {
    *  exhibits.json/loadLibrary, so `libraryToWorking` must keep it or a covered `.archie.zip` import +
    *  republish makes the covers the viewer renders (`Gallery.svelte`) VANISH. */
   cover?: string;
+  /** The item that the author chose as the cover (see `Exhibit.coverItem`). */
+  coverItem?: string;
   /** UNLISTED lever (Archie-77b2 / Archie-bdc0): when `true`, the exhibit stays reachable by direct URL but
    *  drops out of the public hall + sitemap (see `Exhibit.unlisted`). The Studio's unlist toggle writes it
    *  HERE, so `workingToLibrary` projects it onto the published card AND `libraryToWorking` carries it back
@@ -165,7 +167,7 @@ export interface WorkingToLibraryOptions {
 // is a template marker (not a Library field); `provenance` is Studio-local except `originalName`, which
 // carries as `Library.originalName`. A new working field fails the build here until classified.
 const _workingExhibitCarry = {
-  id: "carry", slug: "carry", title: "carry", summary: "carry", cover: "carry", unlisted: "carry",
+  id: "carry", slug: "carry", title: "carry", summary: "carry", cover: "carry", coverItem: "carry", unlisted: "carry",
   layout: "carry", mode: "carry", objects: "carry", sections: "carry", readings: "carry",
   rights: "carry", requiredStatement: "carry", metadata: "carry",
   seedVersion: { drop: "template marker (Playground example); not a Library field — see includeTemplates filter" },
@@ -194,6 +196,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
       id: asExhibitId(ex.id), slug: ex.slug, title: ex.title,
       ...(ex.summary ? { summary: ex.summary } : {}),
       ...(ex.cover ? { cover: ex.cover } : {}), // round-trip the Gallery cover (Issue 21)
+      ...(ex.coverItem ? { coverItem: ex.coverItem } : {}),
       ...(ex.unlisted ? { unlisted: true } : {}), // project the UNLISTED lever onto the card (Archie-bdc0); absent = LISTED
       ...(ex.layout ? { layout: ex.layout } : {}),
       ...(ex.mode ? { mode: ex.mode } : {}),
@@ -226,7 +229,7 @@ export function workingToLibrary(meta: WorkingLibraryMeta, opts: WorkingToLibrar
 // (the LIVE bug: `cover`/`format`/`originalName` recovered then dropped → covers vanish on republish).
 // `bakeTiles` is the one named exclusion (a publish-time opt-in never present on a reconstructed Library).
 const _libraryExhibitCarry = {
-  id: "carry", slug: "carry", title: "carry", summary: "carry", cover: "carry", unlisted: "carry",
+  id: "carry", slug: "carry", title: "carry", summary: "carry", cover: "carry", coverItem: "carry", unlisted: "carry",
   objects: "carry", sections: "carry", readings: "carry", layout: "carry", mode: "carry",
   rights: "carry", requiredStatement: "carry", metadata: "carry",
 } satisfies Record<keyof Exhibit, CarryDisposition>;
@@ -256,6 +259,7 @@ export function libraryToWorking(library: Library): WorkingLibraryMeta {
       id: ex.id, slug: ex.slug, title: ex.title,
       ...(ex.summary !== undefined ? { summary: ex.summary } : {}),
       ...(ex.cover !== undefined ? { cover: ex.cover } : {}), // carry the Gallery cover (Issue 21 live drop)
+      ...(ex.coverItem !== undefined ? { coverItem: ex.coverItem } : {}),
       ...(ex.unlisted ? { unlisted: true } : {}), // carry the UNLISTED lever (Archie-bdc0): import→republish keeps a hidden exhibit hidden
       ...(ex.layout !== undefined ? { layout: ex.layout } : {}),
       ...(ex.mode !== undefined ? { mode: ex.mode } : {}),

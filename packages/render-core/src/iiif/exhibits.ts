@@ -6,7 +6,7 @@
 // migration: a top-level `library` object (not a flat array), explicit ordering, first-class
 // cover/title/description, and a reserved `presentation` namespace.
 
-import type { Exhibit, Library, Reading, RightsFields } from "../model/model.js";
+import type { AObject, Exhibit, Library, Reading, RightsFields } from "../model/model.js";
 import type { W3CAnnotationCollection } from "../wadm/types.js";
 import { WADM_CONTEXT } from "../wadm/types.js";
 import { thumbnailCandidates } from "./thumb-fallback.js";
@@ -57,25 +57,40 @@ const COVER_WIDTH = 480;
  * directly; one that can't (e.g. the hosted viewer's separate data base) degrades to the Gallery's
  * broken-cover title fallback (#10) — never worse than the pre-derivation text card.
  */
-function deriveCover(e: Exhibit): string | undefined {
-  const img = e.objects.find((o) => o.tileSource?.kind !== "xyz" && (o.mediaType ?? "image") === "image");
-  if (!img) return undefined;
-  const ref = thumbnailCandidates(img, COVER_WIDTH)[0]!;
-  return /^\/assets(-thumb)?\//.test(ref) ? `${e.slug}${ref}` : ref;
+function pictureOf(o: AObject, slug: string): string {
+  const ref = thumbnailCandidates(o, COVER_WIDTH)[0]!;
+  return /^\/assets(-thumb)?\//.test(ref) ? `${slug}${ref}` : ref;
 }
+const deriveCover = (e: Exhibit): string | undefined => { const item = coverItemOf(e); return item && pictureOf(item, e.slug); };
 
-/** The cover that somebody chose. A path in the exhibit's own files is one that an earlier publish derived, and a library
+interface ShowsPicture { id: string; mediaType?: string; tileSource?: { kind: string }; thumbnail?: string; hidden?: true | undefined }
+const isImage = (o: ShowsPicture): boolean => o.tileSource?.kind !== "xyz" && (o.mediaType ?? "image") === "image";
+
+/** Can this item be the cover? A sound has no picture, nor has a film that Archie could take none from. Visitors do not see a hidden one. */
+export const canBeCover = (o: ShowsPicture): boolean => !o.hidden && (o.tileSource?.kind === "xyz" || isImage(o) || (o.mediaType === "video" && !!o.thumbnail));
+
+/** The item that the author chose, when it can be the cover now. */
+export const chosenItemOf = <T extends ShowsPicture>(e: { objects: readonly T[]; coverItem?: string }): T | undefined =>
+  (e.coverItem === undefined ? undefined : e.objects.find((o) => o.id === e.coverItem && canBeCover(o)));
+
+/** The item whose picture stands for the exhibit: the one that the author chose, else the first image that visitors see. */
+export const coverItemOf = <T extends ShowsPicture>(e: { objects: readonly T[]; coverItem?: string }): T | undefined =>
+  chosenItemOf(e) ?? e.objects.find((o) => !o.hidden && isImage(o));
+
+/** The cover that somebody chose by its address. A path in the exhibit's own files is one that an earlier publish derived, and a library
  *  that an Archie from before 29 December 2026 opened from that publish carries it. Its file can have another name now,
  *  so it is derived again. */
 export const chosenCover = (e: Exhibit): string | undefined => (e.cover && !/^\/?(?:[^/:]+\/)?assets(-thumb)?\//.test(e.cover) ? e.cover : undefined);
 
 /** The picture that stands for an exhibit: on its card, and at the start of its text page. */
-export const coverOf = (e: Exhibit): string | undefined => chosenCover(e) ?? deriveCover(e);
+export const coverOf = (e: Exhibit): string | undefined => (chosenItemOf(e) ? undefined : chosenCover(e)) ?? deriveCover(e);
 
 /** The cover on a published card that somebody chose, for the exhibit as it is opened again. One that `deriveCover` makes
- *  from the same objects is Archie's own, so it has to follow them. A copy cannot tell it from a choice of the same picture. */
+ *  from the same objects is Archie's own, so it has to follow them. A copy cannot tell it from a choice of the same picture.
+ *  An older Archie also made it from a hidden item, in the author's own copy. */
 export function chosenCoverOf(card: ExhibitCard, opened: Exhibit): string | undefined {
-  return card.cover === undefined || card.cover === deriveCover(opened) ? undefined : chosenCover({ ...opened, cover: card.cover });
+  const asOlder = { ...opened, objects: opened.objects.map(({ hidden: _, ...o }) => o) };
+  return card.cover === undefined || [opened, asOlder].some((e) => card.cover === deriveCover(e)) ? undefined : chosenCover({ ...opened, cover: card.cover });
 }
 
 export function toExhibitsJson(library: Library): ExhibitsJson {

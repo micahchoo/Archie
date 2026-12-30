@@ -40,6 +40,16 @@ The library begins with the exhibit that you changed last. Visitors get the exhi
 sort menu, and then drag an exhibit, or use **Select** and **Move to position**. **Keep this order** works here too, after a
 sort by **Name** or **Number of items**.
 
+## Choose the cover
+
+The cover is the picture that stands for your exhibit in the library, and on the front page of your site. Without a choice, it is
+the first picture. The item that is the cover says **Cover**.
+
+To choose another one, select **Select** and then the item, open **More**, and select **Use as cover**. The same button is in
+the window of the pencil, and in the panel of an open item. The order of the items stays as it is.
+
+If you hide or remove that item, the first picture that visitors see takes its place.
+
 ## Give credit
 
 Open the pencil of an item, and fill in **Attribution / credit** and **Licence**. Visitors read both.

@@ -83,13 +83,14 @@ export function publicLibrary(whole: Library, getLog: LogLookup): PublicLibrary 
   const top = mapTexts(ofLibrary, inText(undefined, (text) => report.links.push({ in: "library", name: library.title ?? "", text })));
   const shownExhibits = exhibits.map((exhibit): Exhibit => {
     const { slug } = exhibit;
-    const { objects, sections, readings, cover, ...own } = exhibit;
+    const { objects, sections, readings, cover, coverItem, ...own } = exhibit;
     const cleaned = <T>(value: T, where: HiddenLink["in"], name: string): T => mapTexts(value, inText(slug, (text) => report.links.push({ exhibitSlug: slug, in: where, name, text })));
     const chosen = cover && inText(slug)(cover);
     const away = new Set<string>(objects.flatMap((o) => (o.hidden ? o.id : [])));
     const next: Exhibit = {
       ...cleaned(own, "exhibit", exhibit.title),
       ...(chosen ? { cover: chosen } : {}),
+      ...(coverItem !== undefined && !away.has(coverItem) ? { coverItem } : {}),
       objects: objects.filter((o) => !o.hidden).map((o) => cleaned(o, "item", o.label)),
       ...(sections ? { sections: sections.map((s) => {
         const { start: _place, ...words } = s;

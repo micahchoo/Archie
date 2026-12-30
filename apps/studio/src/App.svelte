@@ -51,9 +51,9 @@
   import {
     asClientId, shownPart, stripMarkdown, onEpochChange, LIVE_CHANNEL,
     timeFragmentValue, mediaFragmentValue, fragmentSelector, mediaFragmentOfAnnotation, smallPicture, thumbnailUrl,
-    tagsOf, commentAs, commentTextOf, isBundledExample, workingToLibrary, resolveLayoutType,
+    tagsOf, commentAs, commentTextOf, isBundledExample, workingToLibrary,
     shownKeys,
-    type LogicalId, type Library, type LayoutType, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
+    type LogicalId, type Library, type W3CAnnotation, type W3CBody, type AnnotationRecord, type AnnotationLog, type TimeRange, type Section, type Reading, type RightsFields, type Emphasis, type TileSourceDescriptor,
   } from "@render/core";
   import type { DrawTool } from "@render/mount";
   import { openExhibitAnnotationsDir, openExhibitStructureDir, readAssetUrl, residentAssetUrl, readThumbUrl, clearExhibitAnnotations, clearExhibitStructure, keepExhibitLogs, isAsset, ASSET_PREFIX, loadPendingNotes, savePendingNotes, WORKING_STORE_ID, type ExhibitMeta, type ObjectMeta, type PendingNote } from "./store.js";
@@ -98,7 +98,7 @@
   import { hasRealWorkIn } from "./safety-state.svelte.js";
   // Persisted view preferences (Archie-c7ef): the width of the editor's panel. Same module the overview Grid/List + library lens live in.
   import { viewPrefs } from "./view-prefs.svelte.js";
-  import { deletedExhibitsMessage, putBack, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
+  import { deletedExhibitsMessage, putBack, quoted, removedItemsMessage, sectionsLosing, type ItemPlace } from "./removal.js";
   import UndoNote from "./UndoNote.svelte";
   import { readingAct } from "./reading-act.js";
   import { createExhibitLine, createUndoLine, undone, type Act, type More } from "./undo-line.svelte.js";
@@ -1783,13 +1783,6 @@
     editObject(objId, { label: l });
   }
 
-  // --- Reading mode (ADR-0016 "narrative as an emergent reading mode"): the leading surface is a PURE
-  // FUNCTION OF CONTENT — no stored/picked layout. DELEGATES to render-core's single-source discriminant
-  // (resolveLayoutType); drives only display (the overview intent line). The deprecated stored
-  // `exhibit.layout` is NEVER read or written here. The LayoutPicker is retired.
-  const currentLayout = $derived<LayoutType>(
-    vs.currentExhibit ? resolveLayoutType(vs.currentExhibit.objects, vs.currentExhibit.sections) : "single",
-  );
   const currentReadings = $derived<Reading[]>(vs.currentExhibit?.readings ?? []);
   /** The cursor names an exhibit before its notes are read. */
   const notesAreHere = $derived.by(() => { void sess.session; return sess.openSlug === vs.currentSlug; });
@@ -1941,6 +1934,10 @@
     lastHide = null;
     const keys = new Set(same.map((s) => itemKey(s.slug, s.objectId))), said = hiddenAct([...new Map(same.map((s) => [itemKey(s.slug, s.objectId), s.label])).values()], true);
     if (details.many({ ...allItems, offer: offerUndoInBoth() }, hidePatches([...keys], true), said)) hidNow(said, (slug, id) => keys.has(itemKey(slug, id)));
+  }
+  function useAsCover(id: string) {
+    const exhibit = vs.currentExhibit!, name = quoted([exhibit.objects.find((o) => o.id === id)!.label || "This item"]);
+    details.many({ ...exhibitDetails(), show: () => mediaDetails().show([id]) }, new Map([[exhibit.id, { coverItem: id }]]), `${name} is the cover of ${quoted([exhibit.title])} now. Visitors see it after your next publish.`);
   }
   const libraryDetails: DetailsOf = {
     now: () => new Map([["", lib.meta]]),
@@ -2882,9 +2879,9 @@
     <ExhibitOverviewLazy.current
       safety={safetyState}
       actions={libraryActions}
+      exhibitId={vs.currentExhibit.id}
       slug={vs.currentSlug}
       title={vs.currentExhibit.title}
-      layout={currentLayout}
       objects={vs.OBJECTS}
       {noteCount}
       noteCountOf={model.noteCountOf}
@@ -2911,6 +2908,8 @@
       banner={isTemplate(vs.currentSlug) ? exampleBanner : undefined}
       onbulkrights={(patch) => details.many(mediaDetails(), new Map([...selection].map((id) => [id, patch])))}
       onbulkdetails={(patches, said) => details.many(mediaDetails(), patches, said)}
+      coverItem={vs.currentExhibit.coverItem}
+      oncover={useAsCover}
       onhide={hideItems}
       onmoveitems={isTemplate(vs.currentSlug) ? undefined : () => (movingItems = [...selection].map((objectId) => ({ slug: vs.currentSlug, objectId })))}
       onvisible={(ids) => (visibleIds = ids)}
@@ -2935,7 +2934,8 @@
     {#if editingObject && ItemDetailsLazy.current}
       <!-- Read-only (UX-CRITIQUE O1/B3): fields disabled with a reason line, remove withheld. Viewing stays legitimate. -->
       <ItemDetailsLazy.current
-        item={editingObject} ids={editingIds} readonly={!canWriteNow}
+        item={editingObject} exhibit={vs.currentExhibit} ids={editingIds} readonly={!canWriteNow}
+        oncover={canWriteNow ? useAsCover : undefined}
         thumb={itemThumb(editingObject)}
         onitem={(id) => (editingObjectId = id)}
         onclose={() => (editingObjectId = null)}
@@ -3154,6 +3154,7 @@
         <EditorParts.current.ItemPanel {vs} {model} {rdg} readings={currentReadings} {medium} {author} placingNote={redrawn !== undefined || placingPendingId !== null} pending={pendingNotes} placing={placingPendingId} {commentOf} {tagsOf}
           name={itemName} form={noteForm} details={itemDetails} onitem={goToObject} onopen={(id) => void writeNote(id)} onclose={leaveNote} onstep={stepObject} onreadings={() => { if (mayWrite()) readingsOpen = true; }} {mayWrite}
           onplace={(id, byKey) => { if (!mayWrite()) return; startPlacing(id); if (byKey) placeByKey(); }} onunplace={cancelPlacing} ondrop={(p) => { if (mayWrite()) removePending(p); }} onreview={() => { if (mayWrite()) reviewing = vs.selected ?? ""; }}
+          oncover={canWriteNow ? useAsCover : undefined}
           onhide={canWriteNow ? (hide) => hideItems([vs.currentObjectId], hide) : undefined}
           onmaparea={(tileSource) => editObject(vs.currentObjectId, { tileSource })}
           oncsv={(f) => void pickNotesCsv(f).catch((err) => { console.error("CSV read failed", err); refuse(`Couldn't read “${f.name}”.`); })}

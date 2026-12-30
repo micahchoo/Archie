@@ -10,17 +10,22 @@
   // in one go: the picture, its name, Enter.
   import { onMount, tick } from "svelte";
   import type { MetadataEntry, RightsFields } from "@render/core";
+  import CoverChoice from "./CoverChoice.svelte";
   import DetailsEditor from "./DetailsEditor.svelte";
   import PropsDrawer from "./PropsDrawer.svelte";
   import { rightsOf } from "./rights-of.js";
+  import type { ExhibitMeta } from "./store.js";
 
-  let { item, ids, thumb, onitem, onclose, readonly, ...rest }: {
+  let { item, exhibit, ids, thumb, onitem, onclose, oncover, readonly, ...rest }: {
     item: RightsFields & { id: string; label: string; summary?: string; fileName?: string };
+    exhibit: ExhibitMeta | null | undefined;
     /** The items as the page showed them when this opened. A name can move an item in that view, not here. */
     ids: readonly string[];
     thumb: string;
     onitem: (id: string) => void;
     onclose: () => void;
+    /** Make this item the cover of the exhibit. */
+    oncover: ((id: string) => void) | undefined;
     readonly: boolean;
     ontitle: (v: string) => void;
     onsummary: (v: string) => void;
@@ -64,7 +69,9 @@
       {/if}
     </div>
     {#key item.id}
-      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" fileName={item.fileName} {readonly} {...rest} />
+      <DetailsEditor title={item.label} summary={item.summary ?? ""} rights={rightsOf(item)} scope="object" fileName={item.fileName} {readonly} {...rest}>
+        <CoverChoice {exhibit} id={item.id} {oncover} />
+      </DetailsEditor>
     {/key}
   </div>
 </PropsDrawer>

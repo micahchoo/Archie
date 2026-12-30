@@ -28,6 +28,8 @@ const ARCHIE_FILE_NAME = "archie:fileName" as const;
 
 /** Canvas extension key of an item that is hidden from visitors. Only the author's own copies have such a canvas. */
 const ARCHIE_HIDDEN = "archie:hidden" as const;
+/** Manifest extension key: the id of the item that the author chose as the cover. */
+const ARCHIE_COVER = "archie:cover" as const;
 /** Canvas extension key: how many quarters to the right the picture was turned. Only in the author's own copies. */
 const ARCHIE_TURNED = "archie:turned" as const;
 const asTurned = (v: unknown): 1 | 2 | 3 | undefined => (v === 1 || v === 2 || v === 3 ? v : undefined);
@@ -72,6 +74,8 @@ import {
 } from "./presentation.js";
 import { rightsProps, rightsFromIIIF } from "./rights.js";
 import { asObjectId } from "../wadm/brand.js";
+import { chosenItemOf } from "./exhibits.js";
+import { thumbnailCandidates } from "./thumb-fallback.js";
 
 export interface ManifestOptions {
   /** Absolute base for ids, e.g. `https://user.github.io/lib/`. Default "" (relative). */
@@ -199,14 +203,22 @@ export const notesOnHidden = (manifest: IIIFManifest): string[] => manifest.item
 export function withoutHiddenItems(manifest: IIIFManifest): IIIFManifest {
   const away = new Set(manifest.items.filter(isHidden).map((canvas) => canvas.id));
   if (away.size === 0) return manifest;
+  const { [ARCHIE_COVER]: cover, ...rest } = manifest as IIIFManifest & { [ARCHIE_COVER]?: string };
   return {
-    ...manifest,
+    ...rest,
+    ...(cover !== undefined && ![...away].some((id) => objIdFromCanvasId(id) === cover) ? { [ARCHIE_COVER]: cover } : {}),
     items: manifest.items.filter((canvas) => !away.has(canvas.id)),
     ...(manifest.structures ? { structures: manifest.structures.map((range) => {
       const { start, ...rest } = range;
       return range.items.some(({ id }) => away.has(id)) || (start && away.has(start.id.split("#")[0]!)) ? { ...rest, items: [] } : range;
     }) } : {}),
   };
+}
+
+/** The item that the author chose as the cover (`Exhibit.coverItem`). */
+export function coverItemIn(manifest: IIIFManifest): string | undefined {
+  const id = (manifest as unknown as Record<string, unknown>)[ARCHIE_COVER];
+  return typeof id === "string" && id !== "" ? id : undefined;
 }
 
 /** Reverse of toManifest: recover the Objects from an IIIF Manifest's canvases (load path). */
@@ -440,6 +452,8 @@ export function toManifest(exhibit: Exhibit, opts: ManifestOptions = {}): IIIFMa
   const baseUrl = opts.baseUrl ?? "";
   const manifestBase = `${baseUrl}${exhibit.slug}`;
   const ranges = toRanges(exhibit, opts);
+  const items = exhibit.objects.map((obj) => toCanvas(manifestBase, obj, (exhibit.readings ?? []).map((r) => r.id)));
+  const cover = chosenItemOf(exhibit), itsCanvas = cover && items[exhibit.objects.indexOf(cover)]!;
   return {
     "@context": IIIF_PRESENTATION_CONTEXT,
     id: `${manifestBase}/manifest.json`,
@@ -447,7 +461,9 @@ export function toManifest(exhibit: Exhibit, opts: ManifestOptions = {}): IIIFMa
     label: langMap(exhibit.title),
     ...(exhibit.summary !== undefined ? { summary: langMap(exhibit.summary) } : {}),
     ...rightsProps(exhibit),
-    items: exhibit.objects.map((obj) => toCanvas(manifestBase, obj, (exhibit.readings ?? []).map((r) => r.id))),
+    ...(cover ? { thumbnail: itsCanvas!.thumbnail ?? [{ id: thumbnailCandidates(cover)[0]!, type: "Image" as const }] } : {}),
+    ...(exhibit.objects.some((o) => o.id === exhibit.coverItem) ? { [ARCHIE_COVER]: exhibit.coverItem } : {}),
+    items,
     ...(ranges.length > 0 ? { structures: ranges } : {}),
   };
 }

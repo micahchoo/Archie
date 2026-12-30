@@ -23,7 +23,7 @@ import { buildLinkIndex, encodeLinkRef, resolveViewerLink, validateLink, rewrite
 import { toCollection } from "../iiif/collection.js";
 import { chosenCoverOf, toExhibitsJson, toReadingCollection, type ExhibitsJson } from "../iiif/exhibits.js";
 import { buildImageIndex } from "../iiif/image-index.js";
-import { toManifest, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, sectionName, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
+import { toManifest, coverItemIn, objectsFromManifest, canvasIdMap, sectionsFromManifest, sectionsToAnnotationCollection, sectionName, embedHeadsIntoManifest, findCanvasesMissingDimensions, type HeadsEmbed } from "../iiif/manifest.js";
 import { rightsFromIIIF } from "../iiif/rights.js";
 import { canvasIdFor, rebaseCanvasId } from "../iiif/canvasid.js";
 import type { AnnotationLike } from "../geometry/selector.js";
@@ -1619,6 +1619,8 @@ export async function loadLibrary(fs: Filesystem, opts: LoadLibraryOptions = {})
       ...(card.unlisted ? { unlisted: true } : {}), // the UNLISTED lever round-trips via the card (Archie-77b2)
       ...rightsFromIIIF(manifest), // exhibit-level credit/license round-trips via the manifest
     };
+    const coverItem = coverItemIn(manifest);
+    if (coverItem !== undefined) exhibit.coverItem = coverItem;
     const cover = chosenCoverOf(card, exhibit);
     if (cover !== undefined) exhibit.cover = cover;
     // A site can come without its history files. Its pages have the notes.
