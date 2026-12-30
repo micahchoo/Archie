@@ -7,8 +7,8 @@ export interface JoinLine {
   text: string;
   list?: string[];
   mark?: true;
-  /** What was deleted can stay or come back. `keys`: of the line itself, or of each in `list`; undefined where the words are lost. */
-  keep?: { act: "Keep it" | "Bring it back"; all: string; keys: (string | undefined)[] };
+  /** What the person can have in the other way. `keys`: of the line itself, or of each in `list`; undefined where the words are lost. */
+  keep?: { act: "Keep it" | "Bring it back" | "Leave it out" | "Take their order"; all: string; keys: (string | undefined)[] };
 }
 
 const NAMED = 3;
@@ -43,13 +43,14 @@ function parting(parts: readonly Part[], titleOf: TitleOf, [one, more]: [string,
   const does = parts.length === 1 ? one : more;
   return names.length <= NAMED ? { text: `${upper(joined(names))} ${does}` } : { text: `${joined([...some(notes, "note"), ...some(parts.length - notes, "section")])} ${does}`, list: names.map(upper) };
 }
+const ALL = { "Keep it": "Keep all of them", "Bring it back": "Bring all of them back", "Leave it out": "Leave all of them out" };
 /** What somebody deleted. A few have a line each, with the choice at its end. */
-function deletions(parts: readonly Deletion[], titleOf: TitleOf, act: "Keep it" | "Bring it back", why: (p: Deletion) => string, whyAll: string): JoinLine[] {
+function deletions(parts: readonly Deletion[], titleOf: TitleOf, act: keyof typeof ALL, why: (p: Deletion) => string, whyAll: string): JoinLine[] {
   const lines = parts.map((p) => `${upper(partName(p, titleOf))} ${why(p)}`), keys = parts.map((p) => p.key);
   if (parts.length <= NAMED) return lines.map((text, i) => ({ text, ...(keys[i] ? { keep: { act, all: "", keys: [keys[i]] } } : {}) }));
   const notes = parts.filter((p) => "note" in p).length;
   return [{ text: `${joined([...some(notes, "note"), ...some(parts.length - notes, "section")])} ${whyAll}`, list: lines,
-    ...(keys.some(Boolean) ? { keep: { act, all: act === "Keep it" ? "Keep all of them" : "Bring all of them back", keys } } : {}) }];
+    ...(keys.some(Boolean) ? { keep: { act, all: ALL[act], keys } } : {}) }];
 }
 /** Where Review is: each exhibit has its own. */
 const reviewIn = ({ review }: JoinPlan, titleOf: TitleOf): string => {
@@ -69,6 +70,8 @@ function newerLine(n: NewerNote): string {
   return n.note === n.next ? `${item}“${short(n.note)}”${by(n.wrote)} keeps its words. Its tags, its place or its reading changed.` : `${item}“${was}”${by(n.wrote)} becomes “${next}”${by(n.by)}.`;
 }
 
+const theirOrder = (things: JoinPlan["reordered"]) => ({ keep: { act: "Take their order" as const, all: things.length > 1 ? "Take their order for all of them" : "", keys: things.map((t) => t.key) } });
+
 export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   const lines: JoinLine[] = [], { notes, items } = plan, came = cameOf(plan);
   if (came.length > 0) lines.push({ text: `New in your library: ${joined(came)}.${writers(plan)}`, ...(plan.exhibits.length > 0 ? { list: plan.exhibits.map((e) => `Exhibit ${nameOf(e)}`) } : {}) });
@@ -85,6 +88,7 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   }
   const marked = (all: JoinLine[]) => all.map((l) => ({ ...l, mark: true as const }));
   lines.push(...marked(deletions(plan.gone, titleOf, "Keep it", (p) => `goes, because ${p.by === undefined ? "it was deleted" : `${p.by} deleted it`} there.`, "go, because they were deleted there.")));
+  lines.push(...marked(deletions(plan.returns, titleOf, "Leave it out", (p) => `comes back: ${p.by === undefined ? "it was deleted here" : `${p.by} deleted it`}, and it was kept there.`, "come back: they were deleted here, and kept there.")));
   const isMine = (p: Deletion) => p.by === "you", why = (p: Deletion) => `does not come, because ${p.by === undefined ? "it was deleted" : `${p.by} deleted it`}.`;
   lines.push(...marked(deletions(plan.deleted.filter((p) => !isMine(p)), titleOf, "Bring it back", why, "do not come, because they were deleted.")));
   lines.push(...deletions(plan.deleted.filter(isMine), titleOf, "Bring it back", why, "do not come, because you deleted them."));
@@ -98,10 +102,16 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
   if (plan.differs.length > 0) lines.push({ text: plan.differs.length === 1 ? "1 detail is not the same in the two libraries. Yours stays, unless you take the other one below." : `${plan.differs.length} details are not the same in the two libraries. Yours stay, unless you take the other ones below.` });
   const inOrder = plan.reordered.filter((t) => t.exhibit !== undefined);
   if (inOrder.length > 0) {
-    const stays = inOrder.length === 1 ? "Yours stays." : "Yours stay.";
-    lines.push(naming(inOrder, (names) => `The items of ${names} are in another order there. ${stays}`, `The items of ${inOrder.length} exhibits are in another order there. ${stays}`));
+    if (inOrder.length <= NAMED) lines.push(...inOrder.map((t) => ({ text: `The items of ${nameOf(t)} are in another order there. Yours stays.`, ...theirOrder([t]) })));
+    else lines.push({ text: `The items of ${inOrder.length} exhibits are in another order there. Yours stay.`, list: inOrder.map(nameOf), ...theirOrder(inOrder) });
   }
-  if (inOrder.length < plan.reordered.length) lines.push({ text: "The exhibits are in another order there. Yours stays." });
+  const all = plan.reordered.filter((t) => t.exhibit === undefined);
+  if (all.length > 0) lines.push({ text: "The exhibits are in another order there. Yours stays.", ...theirOrder(all) });
+  if (plan.addresses.length > 0) {
+    const says = plan.addresses.map((a) => `The address of ${nameOf(a)} is “${a.theirs}” there, and “${a.exhibit}” here.`), both = "When both of you publish";
+    lines.push(plan.addresses.length === 1 ? { text: `${says[0]} Yours stays. ${both} it, each website has it at another address.` }
+      : { text: `${plan.addresses.length} exhibits have another address there. Yours stay. ${both} them, each website has them at other addresses.`, list: says });
+  }
   if (plan.turned.length > 0) {
     const [stays, on] = plan.turned.length === 1 ? ["It stays as it is", "it"] : ["They stay as they are", "them"], how = `turned another way there. ${stays} here, and notes and sections that come are put in the right place on ${on}.`;
     lines.push(naming(plan.turned, (names) => `${names} ${plan.turned.length === 1 ? "is" : "are"} ${how}`, `${plan.turned.length} items are ${how}`));
@@ -123,6 +133,8 @@ export function joinLines(plan: JoinPlan, titleOf: TitleOf): JoinLine[] {
     lines.push({ text: `${one ? "1 note or section does" : `${plan.waits.length} notes or sections do`} not come: ${why}`,
       list: plan.waits.map((w) => `${nameOf(w)} in “${titleOf(w.exhibit!)}”: ${w.text || "no text"}`), mark: true });
   }
+  const { history } = plan, older = [...some(history.notes, "note"), ...some(history.sections, "section")];
+  if (older.length > 0) lines.push({ text: `Earlier versions of ${joined(older)} come into ${history.notes + history.sections === 1 ? "its" : "their"} history. Nothing that you see changes.` });
   return lines;
 }
 
@@ -153,8 +165,10 @@ export function choicesOf(differs: readonly Difference[]): Choice[] {
 
 /** The line with the Undo. */
 export function joinedMessage(plan: JoinPlan, name: string, titleOf: TitleOf): string {
-  const n = detailsIn(plan.taken), came = [...cameOf(plan), ...some(detailsIn(plan.filled), "filled detail"), ...some(plan.kept.notes, "kept note"), ...some(plan.kept.sections, "kept section"), ...(n > 0 ? [`${n} of its details in place of yours`] : [])];
-  return `Added “${name}”${came.length > 0 ? `: ${joined(came)}` : ""}.${waiting(plan) > 0 ? ` ${joined(reviewOf(plan))} ${waiting(plan) === 1 ? "waits" : "wait"} ${reviewIn(plan, titleOf)}.` : ""}`;
+  const n = detailsIn(plan.taken), parts = (all: readonly Part[]) => [...some(all.filter((p) => "note" in p).length, "note"), ...some(all.filter((p) => !("note" in p)).length, "section")];
+  const out = [...some(plan.out.notes, "note"), ...some(plan.out.sections, "section")], sentence = (what: string[], does: string) => (what.length > 0 ? ` ${joined(what)} ${does}.` : "");
+  const came = [...cameOf(plan), ...some(plan.newer.length, "newer note"), ...some(plan.changed.length, "newer section"), ...some(detailsIn(plan.filled), "filled detail"), ...some(plan.kept.notes, "kept note"), ...some(plan.kept.sections, "kept section"), ...(n > 0 ? [`${n} of its details in place of yours`] : [])];
+  return `Added “${name}”${came.length > 0 ? `: ${joined(came)}` : ""}.${sentence(parts(plan.returns), "came back")}${sentence(parts(plan.gone), "went")}${sentence(out, plan.out.notes + plan.out.sections === 1 ? "is left out" : "are left out")}${waiting(plan) > 0 ? ` ${joined(reviewOf(plan))} ${waiting(plan) === 1 ? "waits" : "wait"} ${reviewIn(plan, titleOf)}.` : ""}`;
 }
 /** Instead of that line, when its Undo is over. `copy`: the file that the library was saved in before. */
 export const overMessage = (name: string, copy: string | null): string =>

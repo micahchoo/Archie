@@ -211,3 +211,19 @@ test('a reading can be named "Base", the key that general notes use', async ({ p
   await row(page, 'Base').getByRole('checkbox').uncheck();
   await expect(row(page, 'General notes').getByRole('checkbox')).toBeChecked();
 });
+
+test('a reading that is added from inside a note goes on the note, with no error in the page', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openLocalArticle(page);
+  await page.getByRole('button', { name: /Whole image/ }).click();
+  const choice = page.locator('.note-editor-region').getByRole('combobox', { name: 'Reading' });
+  await choice.selectOption({ label: 'New reading…' });
+  const dialog = page.getByRole('dialog', { name: 'Readings' });
+  await dialog.getByRole('textbox', { name: 'New reading' }).fill('Ink');
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(choice.locator('option:checked')).toHaveText('Ink');
+  await page.waitForTimeout(300); // the error comes after the window went
+  expect(errors).toEqual([]);
+});

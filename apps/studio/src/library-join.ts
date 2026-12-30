@@ -29,7 +29,8 @@ export interface JoinOptions {
   /** Is nothing else stored at this address? */
   isFree?: (slug: string) => boolean;
   /** What the person chose: the details that come from there in place of one's own (the keys of `differs`), and what stays or
-   *  comes although somebody deleted it (the keys of `gone` and `deleted`). */
+   *  comes although somebody deleted it (the keys of `gone` and `deleted`), what stays
+   *  away although it was kept there (`returns`), and the orders that come from there (`reordered`). */
   take?: ReadonlySet<string>;
 }
 
@@ -73,6 +74,13 @@ export interface JoinPlan {
   deleted: (Deletion & { where: "there" | "here" })[];
   /** How many of `gone` and `deleted` the person kept. */
   kept: { notes: number; sections: number };
+  /** What is deleted here and comes back, because it was kept there after that. `by`: who deleted it. Every file of a
+   *  colleague who kept it brings it, so the person has to know, and can leave it out. */
+  returns: Deletion[];
+  /** How many of `returns` the person left out. */
+  out: { notes: number; sections: number };
+  /** Notes and sections of which only the history changes. */
+  history: { notes: number; sections: number };
   /** Sections that say something else after this, or are at another place in the story. */
   changed: Part[];
   /** Exhibits that this join takes out of the gallery. */
@@ -87,8 +95,14 @@ export interface JoinPlan {
   taken: (Thing & { fields: string[] })[];
   /** Items that this join hides from visitors. */
   hidden: Thing[];
-  /** Exhibits whose items are in another order there, and the library when its exhibits are. One's own order stays. */
-  reordered: Thing[];
+  /** Exhibits whose items are in another order there, and the library when its exhibits are. One's own order stays, unless
+   *  its `key` is in `take`. */
+  reordered: (Thing & { key: string })[];
+  /** Exhibits that have another address there. One's own stays: to change one makes links of a website lead nowhere, so
+   *  the person does that alone, where Archie says so (ADR-0031). */
+  addresses: (Thing & { theirs: string })[];
+  /** When somebody last worked on the other copy, or "". */
+  lastWork: string;
   /** Are both copies of one library? Then what comes can also be something that was removed here. */
   isSameWork: boolean;
   /** Items whose picture is turned another way there. The one here stays as it is. Rule 11. */
@@ -213,6 +227,13 @@ function isReordered(mine: readonly string[], theirs: readonly string[]): boolea
   return !same(mine.filter((id) => isThere.has(id)), theirs.filter((id) => isHere.has(id)));
 }
 
+/** `mine`, with what is in both in the order of `theirs`. What only one's own has keeps its place. */
+function inOrderOf<T extends object>(mine: readonly T[], idOf: (one: T) => string, theirs: readonly string[]): T[] {
+  const byId = new Map(mine.map((one) => [idOf(one), one])), both = theirs.flatMap((id) => byId.get(id) ?? []), isBoth = new Set(both);
+  let n = 0;
+  return mine.map((one) => (isBoth.has(one) ? both[n++]! : one));
+}
+
 // --- the plan -----------------------------------------------------------------------------------------------------
 
 export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions): JoinPlan {
@@ -220,6 +241,8 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   const plan: JoinPlan = {
     changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, back: 0 }, cameBy: {}, newer: [],
     review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], deleted: [], kept: { notes: 0, sections: 0 }, readings: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [],
+    returns: [], out: { notes: 0, sections: 0 }, history: { notes: 0, sections: 0 }, addresses: [],
+    lastWork: [...other.meta.exhibits.map((e) => e.changedAt ?? ""), latest(Object.values(other.logs).flat()), latest(Object.values(other.sections).flat())].reduce((a, b) => (b > a ? b : a), ""),
   };
   const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
   const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
@@ -308,8 +331,14 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   }
   for (const [slug, items] of patched) { const e = exhibits.get(slug)!; exhibits.set(slug, { ...e, objects: e.objects.map((o) => items.get(o.id) ?? o) }); }
   const pairs = theirs.flatMap((t) => { const mine = isPartner.get(t.slug); return mine ? [{ t, mine }] : []; });
-  for (const { t, mine } of pairs) if (isReordered(mine.objects.map((o) => o.id), t.objects.map((o) => o.id))) plan.reordered.push({ title: mine.title, exhibit: mine.slug });
-  if (isReordered(here.meta.exhibits.map((e) => e.slug), pairs.map((p) => p.mine.slug))) plan.reordered.push({ title: here.meta.title ?? "" });
+  for (const { t, mine } of pairs) if (t.slug !== mine.slug) plan.addresses.push({ title: mine.title, exhibit: mine.slug, theirs: t.slug });
+  /** Does the person take the order that is there? */
+  const takesOrder = (thing: Thing, own: readonly string[], other: readonly string[]): boolean => {
+    if (!isReordered(own, other)) return false;
+    const key = keyOf(thing, "order"), isTaken = take.has(key);
+    if (isTaken) plan.taken.push({ ...thing, fields: ["order"] }); else plan.reordered.push({ ...thing, key });
+    return isTaken;
+  };
   for (const { t, mine: partner } of pairs) {
     let e = exhibits.get(partner.slug)!;
     const details = joinDetails(e, relink({ title: t.title, summary: t.summary, rights: t.rights, requiredStatement: t.requiredStatement, metadata: t.metadata } as Details), { exhibit: e.slug }, take);
@@ -319,6 +348,8 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     plan.items.push(...came.map((o) => ({ title: o.label, exhibit: e.slug, item: o.id })));
     e = details.next;
     if (came.length > 0) e = { ...e, objects: [...e.objects, ...came] };
+    const order = t.objects.map((o) => o.id);
+    if (takesOrder({ title: partner.title, exhibit: partner.slug }, partner.objects.map((o) => o.id), order)) e = { ...e, objects: inOrderOf(e.objects, (o) => o.id, order) };
     if (readings.taken.length > 0 || readings.list.length > (e.readings?.length ?? 0)) e = { ...e, readings: readings.list };
     // The item that is the cover, by its title. One that is not in this exhibit here cannot be it.
     const titleOf = (id: string | undefined) => e.objects.find((o) => o.id === id)?.label, theirCover = titleOf(t.coverItem), cover = titleOf(e.coverItem);
@@ -336,6 +367,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     }
     exhibits.set(partner.slug, e);
   }
+  const exhibitOrder = pairs.map((p) => p.mine.slug), isTheirOrder = takesOrder({ title: here.meta.title ?? "" }, here.meta.exhibits.map((e) => e.slug), exhibitOrder);
   for (const { from, to } of come) {
     const { seedVersion: _, ...rest } = from, linked = relink(rest), objects = newcomers(from, to);
     if (objects.length < from.objects.length) delete linked.cover; // it can be the picture of an item that is in another exhibit here
@@ -392,6 +424,21 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     else plan.deleted.push({ ...deletion, where: own.length > 0 ? "here" : "there" });
     return next;
   };
+  /** Of a note or a section that is deleted here and present after the join: say it, or leave it out when the person asked for that. */
+  const settleReturn = <R extends AnnotationRecord | SectionRecord>(what: "notes" | "sections", id: string, own: readonly R[], next: R[], partOf: (was: R) => Part): R[] => {
+    const heads = headsIn(next), [now, ...others] = heads, mine = headsIn(own);
+    if (!now || now.deleted || others.length > 0 || mine.length === 0 || mine.some((h) => !h.deleted)) return next;
+    const key = JSON.stringify(["out", what, id]), by = personOf(mine[0]), wrote = personOf(now);
+    if (take.has(key)) { plan.out[what]++; return [...next, after("out", mine[0]!, heads)]; }
+    plan.returns.push({ ...partOf(now), key, ...(by ? { by } : {}), ...(wrote ? { wrote } : {}) });
+    return next;
+  };
+  /** Counts a change that no other part of the plan says. The question may not say "This changes:" and then nothing. */
+  const orHistory = (what: "notes" | "sections") => {
+    const told = () => plan.notes.came + plan.notes.back + plan.sections + plan.newer.length + plan.changed.length + plan.review[what] + plan.gone.length + plan.deleted.length + plan.returns.length + plan.kept[what] + plan.out[what];
+    const before = told();
+    return () => { if (told() === before) plan.history[what]++; };
+  };
   const inReview = (what: "notes" | "sections", slug: string) => {
     plan.review[what]++;
     if (!plan.review.in.includes(slug)) plan.review.in.push(slug);
@@ -422,19 +469,21 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
       const item = placeOf(headsIn(incoming).at(-1)!.target, base), comes = item !== undefined && !itemHere.has(item);
       let next = had && twin.has(id) ? joinVersions(had.versions, versions, saying)
         : settle(comes ? union(versions, had?.versions ?? []) : union(had?.versions ?? [], versions)); // the picture of an item that comes is theirs, and so are the places on it
-      let heads = headsIn(next);
+      let heads = headsIn(next), isBack = false;
+      const count = orHistory("notes");
       if (had && heads.length === 1 && heads[0]!.deleted) {
         // Only one side has the item, and the note lived on it there. Rule 5.
         const livedOn = (vs: readonly AnnotationRecord[], has: (item: string) => boolean, lacks: (item: string) => boolean) =>
           headsIn(vs).some((h) => { const at = placeOf(h.target, base); return !h.deleted && at !== undefined && has(at) && lacks(at); });
         const inHere = (i: string) => itemHere.has(i), inThere = (i: string) => itemThere.has(i);
         const last = (livedOn(had.versions, inHere, (i) => !inThere(i)) || livedOn(versions, inThere, (i) => !inHere(i))) && lastWords(next, heads[0]!);
-        if (last) { next = [...next, after("back", last, heads)]; heads = headsIn(next); plan.notes.back++; }
+        if (last) { next = [...next, after("back", last, heads)]; heads = headsIn(next); isBack = true; plan.notes.back++; }
       }
       const inItem = placeOf((headsIn(had?.versions ?? []).find((h) => !h.deleted) ?? heads[0]!).target, base);
       if (had || (inItem !== undefined && homeOf.has(inItem))) { // else the item is on neither side
-        next = settleDeletion("notes", id, had?.versions ?? [], versions, next, (was) =>
-          ({ title: exhibits.get(home)?.objects.find((o) => o.id === inItem)?.label ?? "", exhibit: home, item: inItem ?? "", note: was ? textOf(was) : "" }));
+        const partOf = (was: AnnotationRecord | undefined): Part => ({ title: exhibits.get(home)?.objects.find((o) => o.id === inItem)?.label ?? "", exhibit: home, item: inItem ?? "", note: was ? textOf(was) : "" });
+        next = settleDeletion("notes", id, had?.versions ?? [], versions, next, partOf);
+        if (!isBack) next = settleReturn("notes", id, had?.versions ?? [], next, partOf);
         heads = headsIn(next);
       }
       const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had?.versions ?? []).filter((h) => !h.deleted);
@@ -452,6 +501,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
         const was = wasAlive[0]!, now = alive[0]!, wrote = personOf(was), by = personOf(now), item = placeOf(was.target, base) ?? "";
         plan.newer.push({ title: itemHere.get(item)?.item.label ?? "", exhibit: home, item, note: textOf(was), next: textOf(now), ...(wrote ? { wrote } : {}), ...(by ? { by } : {}) });
       }
+      count();
       if (had && had.slug !== home) { logs.get(had.slug)!.delete(id); touched.add(had.slug); }
       touched.add(home);
       logs.set(home, (logs.get(home) ?? new Map<LogicalId, AnnotationRecord[]>()).set(id, next));
@@ -486,15 +536,18 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
         next.push(...had);
         continue;
       }
-      const joined = settleDeletion("sections", `${slug} ${localSectionId(key)}`, had, versions, joinVersions(had, versions, (v) => (v.deleted ? "deleted" : words(v))), (was) => ({ title: was?.title ?? "", exhibit: slug, section: true })), heads = headsIn(joined);
+      const count = orHistory("sections"), id = `${slug} ${localSectionId(key)}`, partOf = (was: SectionRecord | undefined): Part => ({ title: was?.title ?? "", exhibit: slug, section: true });
+      const settled = settleDeletion("sections", id, had, versions, joinVersions(had, versions, (v) => (v.deleted ? "deleted" : words(v))), partOf);
+      const joined = settleReturn("sections", id, had, settled, partOf), heads = headsIn(joined);
       next.push(...joined);
       if (same(joined, had)) continue;
       changed = true;
       tellCame(localSectionId(key), heads, versions, known);
       const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had).filter((h) => !h.deleted);
       if (heads.length > 1 && headsIn(had).length < 2) inReview("sections", slug);
-      else if (wasAlive.length === 0) plan.sections += alive.length > 0 ? 1 : 0;
+      else if (wasAlive.length === 0) plan.sections += alive.length > 0 && had.length === 0 ? 1 : 0;
       else if (alive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) plan.changed.push({ title: alive[0]!.title, exhibit: slug, section: true });
+      count();
     }
     if (!changed) continue;
     plan.changes = true;
@@ -506,7 +559,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   plan.changes ||= plan.exhibits.length + plan.items.length + plan.filled.length + plan.taken.length + plan.hidden.length > 0 || here.meta.exhibits.some((e) => exhibits.get(e.slug) !== e);
   if (!plan.changes) return plan;
   plan.joined = {
-    meta: { ...library.next, exhibits: [...exhibits.values()] },
+    meta: { ...library.next, exhibits: isTheirOrder ? inOrderOf([...exhibits.values()], (e) => e.slug, exhibitOrder) : [...exhibits.values()] },
     logs: Object.fromEntries([...logs].map(([slug, notes]) => [slug, touched.has(slug) ? [...notes.values()].flat() : here.logs[slug]!])),
     sections: Object.fromEntries(stories),
   };

@@ -650,4 +650,28 @@ test.describe("a note that a third person deleted", () => {
     await pick(page, cems, "Add a colleague’s copy…");
     await expect(question(page).getByText("is in your library already")).toBeVisible();
   });
+  for (const again of [1, 2]) test(`Cem deleted it and Bo kept it: Cem reads that it comes back, and can leave it out (${again})`, async ({ browser, baseURL }) => {
+    const bo = await pageWith(browser, baseURL!, "Bo", theirs);
+    await askToAdd(bo, cems);
+    await question(bo).getByLabel("Keep it").check();
+    await add(bo).click();
+    await expect(bo.getByText(`Added “${FILE}”: 1 kept note.`)).toBeVisible();
+    const kept = await saved(bo);
+    await bo.context().close();
+
+    const cem = await pageWith(browser, baseURL!, "Cem", cems);
+    await askToAdd(cem, kept);
+    await expect(question(cem).getByRole("list", { name: "What changes" }).getByText(`The note “${NOTE}” by Bo in “voynich” comes back: you deleted it, and it was kept there.`)).toBeVisible();
+    await expect(question(cem).getByText(/^The last change in this copy is from .*\d{4}\.$/)).toBeVisible();
+    if (again === 2) await question(cem).getByLabel("Leave it out").check();
+    await add(cem).click();
+    await expect(cem.getByText(again === 2 ? `Added “${FILE}”. 1 note is left out.` : `Added “${FILE}”. 1 note came back.`)).toBeVisible();
+    await expect.poll(() => after(cem)).toBe(again === 1);
+    if (again === 1) { await undo(cem).click(); await expect.poll(() => after(cem)).toBe(false); }
+    else {
+      await pick(cem, kept, "Add a colleague’s copy…");
+      await expect(question(cem).getByText(`does not come, because you deleted it.`)).toBeVisible();
+    }
+    await cem.context().close();
+  });
 });

@@ -44,7 +44,7 @@
   const COLOUR_NAMES: Record<string, string> = { "#0072B2": "Blue", "#D55E00": "Orange", "#CC79A7": "Pink", "#6F4FD8": "Violet", "#006E6E": "Teal", "#8C5000": "Brown" };
 
   let newName = $state("");
-  let newField: HTMLInputElement;
+  let newField = $state<HTMLInputElement | null>(null);
 
   /** Drop empty description/prose rather than storing "" (byte-stable absence, either field). */
   const clean = (r: Reading): Reading => {
@@ -66,7 +66,8 @@
     onadd?.(id);
     newName = "";
     // The new reading stands above the field, and pushes it out of the window. "Add" is off now, so it can't keep the keyboard.
-    void tick().then(() => { newField.focus(); newField.form!.scrollIntoView({ block: "nearest" }); });
+    // Asked for from a note, the reading goes on that note, and `onadd` closed the window.
+    void tick().then(() => { newField?.focus(); newField?.form?.scrollIntoView({ block: "nearest" }); });
   }
 </script>
 

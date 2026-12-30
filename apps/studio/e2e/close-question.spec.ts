@@ -2,7 +2,7 @@
 // nothing else, or people learn to press Leave without reading.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { libraryMenu } from "./exhibit-pages.js";
+import { libraryMenu, openExport } from "./exhibit-pages.js";
 import { openLocalArticle } from "./local-article.js";
 import { answerReplace, replaceQuestion } from "./replace-answer.js";
 import { expectStored } from "./stored-text.js";
@@ -120,4 +120,22 @@ test("a linked folder that is up to date asks nothing", async ({ page }) => {
   await addNote(page, "In the folder too");
   await expect(status(page)).toHaveText(/^Saved · folder/, { timeout: 30_000 });
   expect(await asks(page)).toBe(false);
+});
+
+test("a copy of the whole library that was just saved has the changes, so nothing is asked until the next one", async ({ page }) => {
+  await onlyFiles(page);
+  await openLocalArticle(page);
+  await saveFile(page);
+  await addNote(page, "Sent to Ines");
+  expect(await asks(page)).toBe(true);
+  await openExport(page);
+  await page.getByRole("dialog").getByText("Work on it together").click();
+  await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save copy" }).click()]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(status(page)).toHaveText(/^Not yet in file/); // the file has them not, all the same
+  await page.waitForTimeout(1500);
+  expect(await asks(page)).toBe(false);
+  await addNote(page, "Later");
+  expect(await asks(page)).toBe(true);
 });

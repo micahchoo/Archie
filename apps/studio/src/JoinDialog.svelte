@@ -24,7 +24,8 @@
 
   const uid = $props.id();
   /** Something comes, or the person can make it come. */
-  const canAdd = (plan: JoinPlan) => plan.changes || plan.differs.length > 0 || plan.deleted.some((d) => d.key);
+  const canAdd = (plan: JoinPlan) => plan.changes || plan.differs.length > 0 || plan.deleted.some((d) => d.key) || plan.reordered.length > 0;
+  const day = (at: string) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
   const stop = new AbortController();
   /** What it waits for, before it goes on by itself. */
   let waits = $state<string | null>(null);
@@ -35,7 +36,7 @@
   let copy = $state<string | null>(null);
   /** The details that come in place of one's own. */
   let take = $state.raw<ReadonlySet<string>>(new Set());
-  /** What stays or comes back although somebody deleted it. */
+  /** What the person has in the other way: what somebody deleted, what comes back, and the order. */
   let kept = $state.raw<ReadonlySet<string>>(new Set());
   function keep(keys: readonly string[], on: boolean) {
     const next = new Set(kept);
@@ -78,7 +79,8 @@
         <p>{found}</p>
       {:else}
         {@const lines = joinLines(found, (slug) => titleOf(slug) ?? slug)}
-        <p>{found.changes ? "Your exhibits and items stay. This changes:" : found.deleted.length > 0 ? `Nothing comes from “${name}” by itself. It has something that was deleted:` : found.differs.length > 0 ? `“${name}” has nothing that your library lacks.` : `Everything that can come from “${name}” is in your library already.`}</p>
+        {#if found.lastWork}<p>The last change in this copy is from {day(found.lastWork)}.</p>{/if}
+        <p>{found.changes ? "Your exhibits and items stay. This changes:" : found.deleted.length > 0 ? `Nothing comes from “${name}” by itself. It has something that was deleted:` : found.differs.length > 0 ? `“${name}” has nothing that your library lacks.` : lines.length > 0 ? `“${name}” brings nothing new by itself. But the two libraries are not the same:` : `Everything that can come from “${name}” is in your library already.`}</p>
         {#if lines.length > 0}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex — it scrolls when it is long -->
           <ul class="lines" tabindex="0" aria-label="What changes">
