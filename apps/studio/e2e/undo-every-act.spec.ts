@@ -141,9 +141,22 @@ test("with the cursor in a text where nothing was typed, Ctrl+Z takes back the l
   // The words that are typed here are for the browser, and it stops where they began.
   await titleOf(page, 1).click();
   await page.keyboard.press("End");
-  await page.keyboard.type(" more");
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(titleOf(page, 1)).toHaveValue("One");
+  // Chromium takes them back in pieces when an element left the page meanwhile, anywhere on it: here "Loading the image…"
+  // of the stage, sooner or later. So one leaves for sure, and what counts is where the pieces end.
+  await page.keyboard.type(" ");
+  await page.evaluate(() => { const gone = document.createElement("i"); document.body.append(gone); gone.remove(); });
+  await page.keyboard.type("more");
+  let pieces = 0;
+  const title = () => titleOf(page, 1).inputValue();
+  for (let left = await title(); left !== "One"; left = await title()) {
+    await page.keyboard.press("ControlOrMeta+z");
+    pieces++;
+    expect(left.startsWith(await title()) && left !== await title(), `Ctrl+Z took words back from “${left}”`).toBe(true);
+  }
+  await page.keyboard.press("ControlOrMeta+z"); // one too many reaches no older act
+  expect(await titles(page)).toEqual(["One", "Two", "Three"]);
   await expect(titleOf(page, 1)).toBeFocused();
   expect(await texts(page)).toEqual(["First words.", "Second words.", "Third words."]);
+  for (; pieces > 0; pieces--) await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(titleOf(page, 1)).toHaveValue("One more");
 });
