@@ -4,8 +4,8 @@
 One module script registers the element for the page.
 Each element owns its library and navigation state.
 
-This reference describes the release `v1.11`, which the CDN examples name.
-[From v1.10 to v1.11](#from-v110-to-v111) lists what differs.
+This reference describes the release `v1.12`, which the CDN examples name.
+[From v1.11 to v1.12](#from-v111-to-v112) lists what differs.
 [The recipe index](README.md) provides the current build procedure and runnable examples.
 
 ## Install
@@ -15,7 +15,7 @@ Add the module script once per page:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.11/dist/archie-viewer.js"
+  src="https://cdn.jsdelivr.net/gh/micahchoo/Archie@v1.12/dist/archie-viewer.js"
   crossorigin="anonymous"></script>
 
 <archie-viewer
@@ -37,19 +37,19 @@ A working copy is also a `.archie.zip`, but do not upload it. It holds the items
 A viewer from `v1.5` on does not show hidden items, but anyone who downloads the file has all of it.
 Original photos, from before Archie turned them upright, are in neither copy for visitors.
 
-The script URL pins the `v1.11` git tag, so your page keeps that version until you change the URL.
+The script URL pins the `v1.12` git tag, so your page keeps that version until you change the URL.
 Subresource Integrity (SRI) is optional in these examples.
 The script shown here has no `integrity` attribute.
 
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-hXgpOG2D0iMenuHqdjjEytRPrE7K/WMlhIqNtMiixgVCicfOsgcK5h8v5lVzTdsa"
+integrity="sha384-uxhA4mETYAh7IB6MbVsK9pg8MKK7RNw+HogMfClFXnP4GLDpJMdCjO/h31S1rhLD"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
 
-This SHA-384 matches `dist/archie-viewer.js` from the `v1.11` git tag.
+This SHA-384 matches `dist/archie-viewer.js` from the `v1.12` git tag.
 The hash applies to the entry file, not its imported chunks or library data.
 Each build has its own hash, so a build of your own needs another one.
 
@@ -258,6 +258,17 @@ The files inside the zip reach the page as `blob:`. For a published tree, name i
 Also name each server that holds an item outside the library, such as an IIIF server: in `connect-src` and `img-src`.
 When the policy keeps something out, the viewer says which source is missing.
 An iframe also requires the parent and embedded page to permit that framing arrangement.
+
+## From v1.11 to v1.12
+
+A page that names `v1.11` stays as it is. When you change the URL to `v1.12`, the attributes, target routes, methods and height messages work as before.
+These things differ:
+
+- A library that this version of Archie saved for its author ("Save to disk", "A backup", a working copy) does not open from a server, and the viewer says so: it can have hidden items. Use a file or a site from "Export…". Files from an earlier Archie open as before.
+- An item whose notes are all of one reading shows them at once.
+- The search finds Arabic, Persian and Urdu words however they were typed, and the digits of every script.
+- The texts of an exhibit have its language for a screen reader, if its details name one.
+- A numbered list with empty lines between its points counts on.
 
 ## From v1.10 to v1.11
 
