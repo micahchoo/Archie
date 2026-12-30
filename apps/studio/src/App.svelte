@@ -580,9 +580,18 @@
   /** View > Viewer in the desktop app (src-tauri/src/lib.rs). That page reads the store once, so what is typed is stored
    *  first, and not only parked. A disk that does not answer keeps nobody here: what is not stored is parked. */
   async function openViewer(address: string) {
-    typed.commit();
-    await Promise.race([storeForCopy().catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    await storeNow();
     location.replace(address);
+  }
+  async function storeNow() {
+    parkPending(); // for a disk that does not answer
+    await Promise.race([storeForCopy().catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+  }
+  /** The window of the desktop app is about to close. Its web view sends no event of its own then, so the app does, and
+   *  waits for the answer (src-tauri/src/lib.rs). */
+  async function closeWindow() {
+    await storeNow();
+    await (await import("@tauri-apps/api/core")).invoke("close_now");
   }
   /** Once the first page is idle, fetch what was left out of it, so that it is here if the connection goes. */
   function fetchAhead() {
@@ -593,6 +602,7 @@
   /** What a start leaves for later, so that the first screen does not wait for it or fail with it. */
   function tendStoredLibrary() {
     if (writerLock.canWrite) void import("./storing.js").then((m) => m.clearStopped(() => lib.meta)).catch((e: unknown) => console.warn("[store] the files of an act that stopped stay for the next start", e));
+    if (isTauri() && writerLock.canWrite) void import("./half-copies.js").then((m) => m.removeHalfCopies()).catch((e: unknown) => console.warn("[store] half a copy of a file stays for the next start", e));
     if (writerLock.canWrite) void removeOldLibraries().catch((e: unknown) => console.warn("[store] an old or unfinished library could not be removed", e));
     // A reader shows what it read at its own start. When that library is gone, it can only start again.
     const restartIfGone = () => {
@@ -602,7 +612,6 @@
     if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(LIVE_CHANNEL).onmessage = restartIfGone;
   }
   // Boot into the Library. library-boot.ts loads the authored library and brings it up to date.
-    if (isTauri() && writerLock.canWrite) void import("./half-copies.js").then((m) => m.removeHalfCopies()).catch((e: unknown) => console.warn("[store] half a copy of a file stays for the next start", e));
   onMount(async () => {
     await roleSettled; // before anything reads the store
     const stoppedActs: EndedMove[] = [];
@@ -631,6 +640,7 @@
     window.addEventListener("beforeunload", parkPending);
     window.addEventListener("blur", parkPending);
     window.addEventListener("archie:viewer", (e) => { e.preventDefault(); void openViewer((e as CustomEvent<string>).detail); });
+    window.addEventListener("archie:close", (e) => { e.preventDefault(); void closeWindow(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden) parkPending(); void restartIfIdle(); });
     // Give the role up only when the page really goes. A page that the browser kept and shows again has an
     // old copy and no role, so it starts again.
