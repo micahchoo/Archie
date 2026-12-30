@@ -104,6 +104,11 @@
   /** The working copy, at full quality: `zipBytes`, because a zip has no tiles and a website does. */
   const workingBytes = $derived(toKnow?.hidden.items.length ? null : probe?.tiers?.archival?.zipBytes ?? null); // the probe leaves hidden items out
   const visitorsBytes = $derived(probe?.tiers?.[tier]?.zipBytes ?? null);
+  /** For each file that the quality changes. Text holds a file at 4/3 of its size, and only a website has tiles. */
+  const sizeOf = (t: QualityTier): string => {
+    const { zipBytes, publishedBytes } = probe!.tiers[t];
+    return "about " + [...(onsinglefile ? [`${humanBytes(zipBytes * 4 / 3)} as .html`] : []), `${humanBytes(publishedBytes)} as a website`, ...(onvisitors ? [`${humanBytes(zipBytes)} as .archie.zip`] : [])].join(", ");
+  };
   const stillHasThem = $derived(toKnow && stillHasThemText(toKnow.hidden));
   const elsewhere = $derived(toKnow?.elsewhere ?? []);
   const keeps = $derived(backupKeeps(exhibits.flatMap((e) => e.objects ?? [])));
@@ -142,7 +147,7 @@
         {#if visitorsBytes !== null}<span class="x-facts">about {humanBytes(visitorsBytes)}</span>{/if}
       </button>
     {/if}
-    {#if probe && onselecttier}<QualityChoice {probe} {tier} {onselecttier} />{/if}
+    {#if probe && onselecttier}<QualityChoice {probe} {tier} {sizeOf} {onselecttier} />{/if}
     <button type="button" class="x-btn" data-export="zip" onclick={onzip}>
       <span class="x-title">Work on it together: a working copy, one <code>.archie.zip</code> file</span>
       <span class="x-desc">They open it in Archie, add notes, and send it back. Then choose “Add a colleague’s copy…” in the Library menu: their work comes in, and yours stays. So you can both work in the meantime. It is at full quality, and it holds earlier versions and deleted notes too, so it is not for visitors.{#if stillHasThem}{" "}{stillHasThem}{/if}</span>

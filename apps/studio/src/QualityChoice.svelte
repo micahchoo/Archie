@@ -4,11 +4,13 @@
   import { humanBytes, type ArchiveProbe, type QualityTier } from "./archive-probe.js";
   import { TIER_BLURB, TIER_LABEL, webIsSmaller } from "./export-surface.js";
 
-  let { probe, tier, unscaledSelectors = [], onselecttier }: {
+  let { probe, tier, unscaledSelectors = [], sizeOf = (t) => humanBytes(probe.tiers[t].publishedBytes), onselecttier }: {
     probe: ArchiveProbe;
     tier: QualityTier;
     /** Notes that the last build at the smaller size could not move exactly. */
     unscaledSelectors?: { exhibitSlug: string; reason: string }[];
+    /** The size of what comes out. A website, if nothing else is said. */
+    sizeOf?: (t: QualityTier) => string;
     onselecttier: (t: QualityTier) => void;
   } = $props();
 </script>
@@ -24,7 +26,7 @@
       <label class:chosen={tier === t}>
         <input type="radio" name="quality" value={t} checked={tier === t} onchange={() => onselecttier(t)} />
         <span class="words">
-          <span class="name">{TIER_LABEL[t]} <span class="size">{humanBytes(probe.tiers[t].publishedBytes)}</span></span>
+          <span class="name">{TIER_LABEL[t]} <span class="size">{sizeOf(t)}</span></span>
           <span class="blurb">{TIER_BLURB[t]}</span>
         </span>
       </label>
