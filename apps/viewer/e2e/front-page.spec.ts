@@ -193,6 +193,10 @@ test("the plain page has a link of its own, and a visitor who reads the text sta
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();
   await expect(link).toBeInViewport();
+  await page.emulateMedia({ media: "print" });
+  await expect(link, "a link does nothing on paper").toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await link.focus();
   await page.keyboard.press("Enter");
   await expect(plain(page)).toBeVisible();
   await page.getByRole("link", { name: "Letters" }).click();

@@ -460,6 +460,8 @@
   const showBar = $derived(phase === "probing" ? place.view === "exhibit" : phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
 </script>
 
+{#snippet another()}<button type="button" class="text-link open-another" aria-label="Open another library" title="Open another library" onclick={openAnother}>Open<span class="which"> another library</span></button>{/snippet}
+
 <svelte:window onbeforeprint={() => flushSync(() => (web = host.whole ? null : host.link()))} />
 <div class="shell" bind:this={frame} use:reader.frame>
 {#if web}<p class="web">On the web: {web}</p>{/if}
@@ -491,13 +493,13 @@
           {/if}
           {#if bar.search}<button type="button" class="text-link finder-trigger" title={`Search the notes (${shownKeys("⌘K")})`} onclick={bar.search}>Search</button>{/if}
           <button type="button" class="text-link cite-trigger" aria-label={`Share ${bar.citeKind}`} onclick={bar.cite}>Share</button>
-          {#if canOpenAnother && !bar.up}<button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button>{/if}
+          {#if canOpenAnother && !bar.up}{@render another()}{/if}
         </div>
       {:else if pagesToCome}
         <div class="pages"></div>
       {/if}
     {:else if canOpenAnother}
-      <div class="tools"><button type="button" class="text-link open-another" onclick={openAnother}>Open another library</button></div>
+      <div class="tools">{@render another()}</div>
     {/if}
   </div>
 {/if}
@@ -636,6 +638,11 @@
     .pages { order: 1; flex: 1 0 100%; min-height: 36px; }
     .pages a { min-height: 36px; }
     .in-item .pages { display: none; }
+    /* The way to another library stands beside the pages: the name of the exhibit needs its room. */
+    .topbar:not(.on-paper) .tools:has(.open-another) { display: contents; }
+    .pages:has(~ .tools .open-another) { flex: 1 0 auto; }
+    .topbar:not(.on-paper) .open-another { order: 1; }
+    .topbar:not(.on-paper) .which { display: none; }
   }
   /* A phone on its side, or 200 % zoom: the height is scarce, so all of it is one row. */
   @container reader (min-width: 560px) and (max-width: 767.98px) and (max-height: 480px) {
