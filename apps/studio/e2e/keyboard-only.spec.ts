@@ -1,10 +1,10 @@
 // Tasks of Studio for a person who has no mouse. The keyboard does each step that is tested, and what a screen reader
 // gets is read by role and name. Only the way to the page can have clicks.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { libraryButton, libraryMenu, openExport, openPlaces, toPage } from "./exhibit-pages.js";
 import { forkExample } from "./fork-example.js";
-import { chooseFolder } from "./from-computer.js";
+import { chooseFiles, chooseFolder } from "./from-computer.js";
 import { listen } from "./listen.js";
 import { openLocalArticle } from "./local-article.js";
 import { toNarrative, writeSection } from "./narrative-page.js";
@@ -433,4 +433,100 @@ test("the button Select says once what it does", async ({ page }) => {
   await enterOn(page, page.getByRole("button", { name: "Select", exact: true }));
   await expect(page.getByRole("button", { name: "Done", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "Done", exact: true })).not.toHaveAttribute("aria-pressed");
+});
+
+test.describe("at 200 percent", () => {
+  test.use({ viewport: { width: 640, height: 400 } });
+
+  test("Play and the time of a recording with captions can be seen, and Tab goes down the screen", async ({ page }) => {
+    await openRecording(page, 20);
+    await page.getByLabel("Add captions from a file").setInputFiles({ name: "a.vtt", mimeType: "text/vtt", buffer: Buffer.from("WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n") });
+    await expect(page.getByRole("group", { name: "Download captions" })).toBeVisible();
+    const seen = (what: Locator) => what.evaluate((el) => {
+      el.scrollIntoView({ block: "nearest" });
+      const b = el.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every((at) => el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height * at)));
+    });
+    for (const what of [page.getByRole("button", { name: "Play" }), page.locator(".transport .time")]) expect(await seen(what)).toBe(true);
+    const tops = await page.locator(".av").evaluate((av) => [...av.querySelectorAll<HTMLElement>(".transport button, .markbar button")].map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+    for (const [i, top] of tops.entries()) if (i > 0) expect(top, JSON.stringify(tops)).toBeGreaterThan(tops[i - 1]! - 8);
+  });
+
+  test("the window with the item of a section has the focus when it opens", async ({ page }) => {
+    await openLocalArticle(page);
+    await toNarrative(page);
+    await writeSection(page, "One", "Words");
+    await page.getByRole("button", { name: /Show or change$/ }).press("Enter");
+    await expect(page.getByRole("dialog", { name: "What section 1 shows" }).getByRole("button", { name: "Back to the text" })).toBeFocused();
+  });
+
+  test("the line with Undo does not cover what has the focus at the end of the page", async ({ page }) => {
+    await openLocalArticle(page);
+    await toPage(page, "Items");
+    await page.getByRole("button", { name: /^Details/ }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Item details" });
+    await drawer.getByPlaceholder("Name this item").fill("Another name");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(page.locator(".undo-card")).toBeVisible();
+    const start = page.getByRole("button", { name: "Start the narrative" });
+    await tabTo(page, start);
+    const [last, card] = [(await start.boundingBox())!, (await page.locator(".undo-card").boundingBox())!];
+    expect(last.y + last.height).toBeLessThanOrEqual(card.y);
+  });
+});
+
+test("the examples of Format close when the author goes on in the text", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  const text = page.locator(".note-editor-region").getByRole("textbox").first(), help = page.getByRole("dialog", { name: /^Type these signs/ });
+  await page.getByRole("button", { name: "Format", exact: true }).press("Enter");
+  await expect(help).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(help.getByRole("button", { name: "Close" })).toBeFocused();
+  await text.focus(); // as Tab does, wherever the text stands
+  await expect(help).toBeHidden();
+  await expect(text).toBeFocused();
+});
+
+test("a pause in writing is not told, and a problem with the storage is", async ({ page }) => {
+  await openLocalArticle(page);
+  await page.getByRole("button", { name: /Whole image/ }).click();
+  const text = page.locator(".note-editor-region").getByRole("textbox").first(), line = page.locator(".safety-state");
+  await text.fill("One");
+  await expect(line).toHaveText("Saved · only in this browser");
+  await page.waitForTimeout(700);
+  const told = await listen(page);
+  for (const more of ["Two", "Three", "Four"]) {
+    await text.pressSequentially(` ${more}`);
+    await expect(line).toHaveText(/^Saving…/);
+    await expect(line).toHaveText("Saved · only in this browser");
+  }
+  expect((await told()).filter((t) => /Sav/.test(t))).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+s"); // who asks gets an answer
+  await expect.poll(async () => (await told()).filter((t) => /^Saved/.test(t)).length).toBeGreaterThan(0);
+});
+
+test("the last item in Item details, and the end of Select, leave the focus where the author was", async ({ page }) => {
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: "New exhibit" }).click();
+  const picture = readFileSync("public/voynich/script.jpg");
+  await chooseFiles(page, ["one", "two", "three"].map((name) => ({ name: `${name}.jpg`, mimeType: "image/jpeg", buffer: picture })));
+  await page.getByRole("textbox", { name: "Exhibit title" }).fill("Scans");
+  await page.getByRole("button", { name: /Create exhibit/ }).click();
+  await page.getByRole("button", { name: /^Details/ }).first().click();
+  const next = page.getByRole("dialog", { name: "Item details" }).getByRole("button", { name: "Next item" });
+  await next.focus();
+  for (let i = 0; i < 40 && (await next.getAttribute("aria-disabled")) !== "true"; i++) await page.keyboard.press("Enter");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.locator("main [data-plate-id]").first().press("Enter");
+  await page.getByRole("spinbutton", { name: /position/i }).focus();
+  await page.keyboard.press("Escape"); // nothing is chosen
+  await expect(page.getByRole("button", { name: /^Select all/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toBeFocused();
 });

@@ -19,15 +19,21 @@
     warning?: string | null;
     children: Snippet;
   } = $props();
+
+  // The acts leave when nothing is chosen any more, as after Clear, or Escape in "Position". The keyboard stays in the bar.
+  let first: HTMLButtonElement, acts = $state<HTMLElement>();
+  let wasInActs = false;
+  $effect.pre(() => { wasInActs = count === 0 && !!acts?.parentElement?.contains(document.activeElement); });
+  $effect(() => { if (count === 0 && wasInActs) first.focus(); });
 </script>
 
 <div class="selection" role="toolbar" aria-label={label}>
   {#if warning}<p role="alert">{warning}</p>{/if}
   <span class="n" aria-live="polite">{count} selected{#if hidden > 0}<span class="hidden">, {hidden} not shown</span>{/if}</span>
-  <button type="button" onclick={onall} disabled={allChosen}>Select all ({all})</button>
+  <button type="button" bind:this={first} onclick={onall} disabled={allChosen}>Select all ({all})</button>
   {#if count > 0}
     <button type="button" onclick={onclear}>Clear</button>
-    <span class="acts">{@render children()}</span>
+    <span class="acts" bind:this={acts}>{@render children()}</span>
   {/if}
 </div>
 
