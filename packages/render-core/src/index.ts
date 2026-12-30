@@ -167,6 +167,7 @@ export * from "./text/given-value.js";
 export { isMarkup, valueWords } from "./text/markup.js";
 export * from "./text/escape.js";
 // Shared title-search primitive (case/diacritic-insensitive substring) — Gallery wall + overview toolbar.
+export * from "./text/language.js";
 export * from "./text/match.js";
 export * from "./text/item-words.js";
 

@@ -7,11 +7,12 @@
   // It fills the element that it is mounted in, and takes nothing from the page around that but `host`.
   import { flushSync, onMount, setContext } from "svelte";
   import { on } from "svelte/events";
-  import { parseRoute, breadcrumbFor, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
+  import { languageOf, parseRoute, breadcrumbFor, shownKeys, LIVE_CHANNEL, type ViewerRoute, type ExhibitsJson, type ImageIndex } from "@render/core";
   import { CITE_GALLERY, type GalleryRef } from "../cite-context.js";
   import { bootErrorMessage, gotNoAnswer, libraryFailure, OFFLINE_LIBRARY, whyNoAnswer, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
   import type { ReaderHost } from "../reader-host.js";
+  import { sayLanguage } from "../lib/say-language.js";
   import { createReader, provideReader } from "../reader.svelte.js";
   import CanvasStepper from "./CanvasStepper.svelte";
   import Notice from "./Notice.svelte";
@@ -442,6 +443,9 @@
     });
   });
 
+  /** Of the words of the open exhibit, or of the library. */
+  const language = $derived(languageOf(route.view === "exhibit" ? exhibit?.facts() : undefined, gallery?.library));
+
   // The page was built with the name of one place; the reader moves to others without a new page.
   $effect(() => {
     if (phase !== "ready" || !gallery) return;
@@ -463,18 +467,18 @@
 {#snippet another()}<button type="button" class="text-link open-another" aria-label="Open another library" title="Open another library" onclick={openAnother}>Open<span class="which"> another library</span></button>{/snippet}
 
 <svelte:window onbeforeprint={() => flushSync(() => (web = host.whole ? null : host.link()))} />
-<div class="shell" bind:this={frame} use:reader.frame>
+<div class="shell" lang="en" bind:this={frame} use:reader.frame>
 {#if web}<p class="web">On the web: {web}</p>{/if}
 {#if showBar}
   <!-- The one bar: where the visitor is, the pages of the exhibit, and what can be done from anywhere in it. -->
   <div class="topbar" class:on-paper={place.view !== "exhibit"} class:in-item={!!bar?.up}>
     {#if place.view === "exhibit"}
       {#if crumbs.length > 0}<nav class="crumbs" aria-label="Breadcrumb">
-        {#if showCrumbs}<a class="text-link" dir="auto" href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
+        {#if showCrumbs}<a class="text-link" dir="auto" lang={languageOf(gallery?.library)} href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
         {#if bar?.up}
-          <button type="button" class="text-link crumb-link" dir="auto" onclick={bar.up}>{crumbs[1]?.label}</button>
+          <button type="button" class="text-link crumb-link" dir="auto" lang={language} onclick={bar.up}>{crumbs[1]?.label}</button>
         {:else}
-          <span class="bar-title" dir="auto" aria-current="page">{crumbs[1]?.label}</span>
+          <span class="bar-title" dir="auto" lang={language} aria-current="page">{crumbs[1]?.label}</span>
         {/if}
       </nav>{:else}<div class="crumbs"></div>{/if}
       {#if bar?.ready}
@@ -513,7 +517,7 @@
   <Notice text={degradeNotice} ondismiss={() => (degradeNotice = "")} />
 {/if}
 
-<div class="route" bind:this={routeElement}>
+<div class="route" bind:this={routeElement} use:sayLanguage={language}>
 {#if phase === "probing"}
   <!-- The page says what is opening, from before this code arrives. The exhibit must wait: a live
        library is not known yet. -->

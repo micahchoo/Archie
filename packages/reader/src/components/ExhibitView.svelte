@@ -553,6 +553,8 @@
   const onZoom = (ratio: number, map: boolean) => { zoom = ratio; onMap = map; };
   let picture = $state.raw<{ zoomIn(): void; zoomOut(): void } | null>();
 
+  /** What the exhibit says of itself, once it is there. */
+  export const facts = (): RightsFields | undefined => data ?? undefined;
   const PAGE_NAMES: Record<ExhibitPage, string> = { items: "Items", notes: "Notes", narrative: "Narrative", about: "About" };
   /** For the bar above the exhibit. Each part is read when the bar draws it. */
   export const bar = {

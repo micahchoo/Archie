@@ -20,6 +20,7 @@ import { formatClock } from "../av/time.js";
 import { mediaFragmentOfAnnotation } from "../geometry/mediafragment.js";
 import { resolveTileSource } from "../iiif/resolve.js";
 import { thumbnailCandidates } from "../iiif/thumb-fallback.js";
+import { matchDctermsProperty } from "../model/dcterms.js";
 import { metadataRows } from "../model/metadata-display.js";
 import { canvasIdFor } from "../iiif/canvasid.js";
 import { coverOf } from "../iiif/exhibits.js";
@@ -28,9 +29,12 @@ import { licenseLabel } from "../iiif/rights.js";
 import { routeToHash } from "../url/route.js";
 import { valueParts, valueText } from "../text/given-value.js";
 import { escapeHtml as esc } from "../text/escape.js";
+import { languageOf } from "../text/language.js";
 
 export interface StaticPageOptions {
   baseUrl: string;
+  /** For an exhibit's page: its library, whose language is that of an exhibit that names none. */
+  library?: Pick<Library, "metadata">;
   /** The interactive Viewer's base URL (the canonical instance). Absent = no outbound links. */
   viewerBase?: string;
   /** `viewerBase` is the reader that this tree carries, so it surely shows this library. It is then the first and
@@ -155,11 +159,13 @@ export const escapeBody = (md: string): string =>
 /** On each element that holds the words of the library and not of Archie: they have the direction of their first letter.
  *  PRIOR ART: W3C, "Structural markup and right-to-left text in HTML"; the reader has it on the same elements. */
 const GIVEN = ` dir="auto"`;
+/** The same, with the language that the library gives them, so that a screen reader does not read them as English. */
+const inLanguage = (language: string): string => `${GIVEN} lang="${esc(language)}"`;
 
 /** A text, with a direction for each of its blocks. A list has one for all of its items, or its marks would stand on two
  *  sides; `unicode-bidi: plaintext` (STYLE) then sets each item, and each paragraph, for itself. The tags are read whole,
  *  because the words in an attribute can look like one. */
-const prose = (html: string): string => `<div class="text"${GIVEN}>${html.replace(/<([a-z][a-z0-9]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi, (tag, name: string, rest: string) =>
+const prose = (html: string, own: string): string => `<div class="text"${own}>${html.replace(/<([a-z][a-z0-9]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi, (tag, name: string, rest: string) =>
   /^(?:p|h[1-6]|ul|ol|blockquote|table|dl|pre)$/i.test(name) && !/\sdir=/i.test(rest) ? `<${name}${GIVEN}${rest}>` : tag)}</div>`;
 
 // One shared, deliberately minimal chrome: readable column, no script, the visitor's own font. The colours are those of
@@ -211,12 +217,12 @@ function metaTags(meta: PageMeta): string {
  * `This work is licensed under a <a rel="license" href=…>NAME</a>.` — the `rel="license"` link
  * relation is taken from there.
  */
-const rightsHtml = (fields: RightsFields | undefined): string => [creditHtml(fields), metadataHtml(fields)].filter(Boolean).join("\n");
+const rightsHtml = (fields: RightsFields | undefined, own: string): string => [creditHtml(fields, own), metadataHtml(fields, own)].filter(Boolean).join("\n");
 /** The credit and the licence. */
-function creditHtml(fields: RightsFields | undefined): string {
+function creditHtml(fields: RightsFields | undefined, own: string): string {
   const parts: string[] = [];
   const rs = fields?.requiredStatement;
-  if (rs) parts.push(`<p class="credit"${GIVEN}>${esc(rs.label)}: <bdi>${given(rs.value)}</bdi></p>`);
+  if (rs) parts.push(`<p class="credit"${own}>${esc(rs.label)}: <bdi>${given(rs.value)}</bdi></p>`);
   // `licenseLabel` returns the URI itself for a URI outside the approved list — forward-compatible, and
   // still better to a reader than nothing. A library can hold any text here, so only a web address is a link.
   const uri = fields?.rights;
@@ -226,14 +232,14 @@ function creditHtml(fields: RightsFields | undefined): string {
   }
   return parts.join("\n");
 }
-function metadataHtml(fields: RightsFields | undefined): string {
+function metadataHtml(fields: RightsFields | undefined, own: string): string {
   // The SAME `metadataRows` projection the Viewer panel and the embed use — excluded properties, blank
   // values, credit echoes and repeat merging all resolve identically, so the three surfaces cannot
   // disagree about what this level says. Repeats join with "; " (MetadataList's delimiter): two values
   // run together read as one.
   const rows = metadataRows(fields);
   if (rows.length === 0) return "";
-  return `<dl class="meta">${rows.map((r) => `<dt${GIVEN}>${esc(r.label)}</dt><dd${GIVEN}>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
+  return `<dl class="meta">${rows.map((r) => `<dt${matchDctermsProperty(r.label) ? "" : own}>${esc(r.label)}</dt><dd${own}>${r.values.map((v) => (v.given ? given(v.given) : esc(v.text))).join("; ")}</dd>`).join("")}</dl>`;
 }
 
 export const PUBLISHED_WITH = "Published with Archie";
@@ -362,7 +368,7 @@ ${scriptTags(parts, version)}
 <body>
 ${READER_TAG}
 <div class="fallback" id="from-disk" hidden><p>This page needs a web server, and it was opened as a file. Every exhibit&#8217;s full text, notes and citations are also here as plain pages: <a href="index.html">browse the library</a>.</p></div>
-<div class="fallback" id="not-opened" role="alert" hidden><h1${library.title ? GIVEN : ""}>${esc(library.title ?? "Library")}</h1><p>This library couldn&#8217;t be opened, because a part of the page didn&#8217;t arrive. Reload to try again.</p>
+<div class="fallback" id="not-opened" role="alert" hidden><h1${library.title ? inLanguage(languageOf(library)) : ""}>${esc(library.title ?? "Library")}</h1><p>This library couldn&#8217;t be opened, because a part of the page didn&#8217;t arrive. Reload to try again.</p>
 <p><button type="button" onclick="location.reload()">Reload</button></p><p>Every exhibit&#8217;s full text, notes and citations are also here as plain pages: <a href="index.html?text">browse the library</a>.</p></div>
 <noscript><style>archie-viewer{display:none}</style><div class="fallback"><p>The interactive viewer needs JavaScript. Every exhibit&#8217;s full text, notes and citations are also published as plain pages: <a href="index.html">browse the library</a>.</p></div></noscript>
 <script>
@@ -592,22 +598,24 @@ ${readerScript(library, page)}
 /** The library landing page — the human entry a published data repo never had. */
 export function libraryPageHtml(full: Library, opts: StaticPageOptions): string {
   const library: Library = { ...full, exhibits: listedExhibits(full) }; // the cover image too, not only the list
+  const own = inLanguage(languageOf(library));
   const parts: string[] = ["<main>"];
   if (opts.reader) parts.push(`<p class="if-failed" role="alert">The search and the large pictures couldn&#8217;t be loaded. <button type="button" onclick="location.reload()">Reload</button></p>`);
-  parts.push(`<h1${library.title ? GIVEN : ""}>${esc(library.title ?? "Library")}</h1>`);
+  parts.push(`<h1${library.title ? own : ""}>${esc(library.title ?? "Library")}</h1>`);
   if (opts.reader) {
     parts.push(`<p class="if-text">This is the text version. <a href="index.html">Look at the exhibits</a></p>`);
     parts.push(`<p class="if-disk">This page was opened as a file, so it is the text version. On a web server it also has a search, and large pictures with their notes on them.</p>`);
   }
-  if (library.summary) parts.push(`<p${GIVEN}>${given(library.summary)}</p>`);
-  const libRights = rightsHtml(library);
+  if (library.summary) parts.push(`<p${own}>${given(library.summary)}</p>`);
+  const libRights = rightsHtml(library, own);
   if (libRights) parts.push(libRights);
   if (opts.viewerBase && !opts.ownReader) parts.push(`<p><a href="${esc(opts.viewerBase)}">Open the interactive viewer</a></p>`);
   parts.push(`<ul class="cards">`);
   for (const e of library.exhibits) {
+    const its = inLanguage(languageOf(e, library));
     const cover = opts.covers?.get(e.slug);
     const picture = cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : `<div class="none"></div>`;
-    parts.push(`<li><a href="${esc(e.slug)}/index.html">${picture}<span${GIVEN}>${esc(e.title)}</span></a>${e.summary ? `<p${GIVEN}>${given(e.summary)}</p>` : ""}</li>`);
+    parts.push(`<li><a href="${esc(e.slug)}/index.html">${picture}<span${its}>${esc(e.title)}</span></a>${e.summary ? `<p${its}>${given(e.summary)}</p>` : ""}</li>`);
   }
   parts.push("</ul>", "</main>");
 
@@ -652,13 +660,13 @@ export function libraryPageHtml(full: Library, opts: StaticPageOptions): string 
  * The CSL-JSON itself is deliberately NOT printed: it is the interchange format, and the `citation_*`
  * head tags already hand it to the reference managers that consume interchange.
  */
-function citeBlock(item: CslItem): string {
+function citeBlock(item: CslItem, own: string): string {
   return [
     `<details class="cite">`,
     `<summary>Cite this exhibit</summary>`,
     `<dl class="meta">`,
-    `<dt>APA</dt><dd${GIVEN}>${esc(apaText(item))}</dd>`,
-    `<dt>Chicago</dt><dd${GIVEN}>${esc(citationText(item))}</dd>`,
+    `<dt>APA</dt><dd${own}>${esc(apaText(item))}</dd>`,
+    `<dt>Chicago</dt><dd${own}>${esc(citationText(item))}</dd>`,
     `<dt>BibTeX</dt><dd><pre>${esc(bibtexText(item))}</pre></dd>`,
     `</dl>`,
     `</details>`,
@@ -674,6 +682,7 @@ const NOTE_IN: Record<MediaType, string> = { image: "View on the image", sound: 
  */
 export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], opts: StaticPageOptions): string {
   const render = opts.renderBody ?? escapeBody;
+  const own = inLanguage(languageOf(exhibit, opts.library));
   const readings = exhibit.readings ?? [];
   const readingName = (rid: string | undefined): string | undefined =>
     rid === undefined ? undefined : (readings.find((r) => r.id === rid)?.name ?? rid);
@@ -727,9 +736,9 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     return [
       `<article id="note-${rec.logicalId}">`,
       ...(when ? [`<div class="tags">${when}</div>`] : []),
-      ...(rname !== undefined ? [`<div class="reading"${GIVEN}>${esc(rname)}</div>`] : []),
-      prose(render(comment)),
-      ...(tags.length > 0 ? [`<div class="tags"${GIVEN}>${tags.map((t) => `#${esc(t)}`).join(" ")}</div>`] : []),
+      ...(rname !== undefined ? [`<div class="reading"${own}>${esc(rname)}</div>`] : []),
+      prose(render(comment), own),
+      ...(tags.length > 0 ? [`<div class="tags"${own}>${tags.map((t) => `#${esc(t)}`).join(" ")}</div>`] : []),
       ...(live ? [`<div class="tags"><a href="${esc(live)}">${NOTE_IN[media]}</a></div>`] : []),
       ...(versionsHtml(rec) ? [versionsHtml(rec)] : []),
       `</article>`,
@@ -740,7 +749,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   // On a site with its own reader the front page is the reader, and who reads the text stays with the text.
   const back = `<p><a href="../index.html${opts.ownReader ? "?text" : ""}">← Library</a></p>`;
   if (!opts.ownReader) parts.push(back);
-  parts.push(`<h1${GIVEN}>${esc(exhibit.title)}</h1>`);
+  parts.push(`<h1${own}>${esc(exhibit.title)}</h1>`);
   if (opts.ownReader) {
     parts.push(`<p class="open"><a href="${esc(opts.viewerBase!)}#/${esc(exhibit.slug)}">Open the full exhibit</a></p>`);
     parts.push(`<p>This page has the text of the exhibit.</p>`, back);
@@ -750,13 +759,13 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     const inTree = isHttpUrl(opts.baseUrl) && cover.startsWith(opts.baseUrl) ? cover.slice(opts.baseUrl.length) : cover;
     parts.push(`<img class="first" src="${esc(isHttpUrl(inTree) ? inTree : `../${inTree}`)}" alt="">`);
   }
-  if (exhibit.summary) parts.push(`<p${GIVEN}>${given(exhibit.summary)}</p>`);
+  if (exhibit.summary) parts.push(`<p${own}>${given(exhibit.summary)}</p>`);
   // The credit that most items have is printed once, with the words that say for which items it is. An item with another
   // one prints that, and an item without any says so: silence must not claim a licence that nobody gave.
-  const credits = exhibit.objects.map(creditHtml);
+  const credits = exhibit.objects.map((o) => creditHtml(o, own));
   const shared = credits.find((c) => c !== "" && credits.length > 1 && credits.filter((o) => o === c).length * 2 > credits.length) ?? "";
   const everyItem = credits.every((c) => c === shared) ? "Every item here" : "Every item here that says nothing else";
-  const exRights = rightsHtml(exhibit), sharesWithExhibit = shared !== "" && shared === creditHtml(exhibit);
+  const exRights = rightsHtml(exhibit, own), sharesWithExhibit = shared !== "" && shared === creditHtml(exhibit, own);
   if (exRights) parts.push(exRights);
   if (sharesWithExhibit) parts.push(`<p class="credit">${everyItem} has this credit and licence too.</p>`);
   else if (shared) parts.push(`<p class="credit">${everyItem} has this credit and licence:</p>`, shared);
@@ -767,7 +776,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
   // so a reader can cross from the archive back into the live spine at the right place.
   const sections = exhibit.sections ?? [];
   const entries = [...sections.map((s, i) => [`section-${s.id}`, sectionName(s, i)] as const), ...exhibit.objects.map((o) => [`object-${o.id}`, o.label] as const)];
-  if (entries.length >= CONTENTS_FROM) parts.push(`<nav aria-labelledby="contents"><h2 id="contents">On this page</h2><ol${GIVEN}>${entries.map(([id, name]) => `<li><a href="#${esc(id)}">${esc(name)}</a></li>`).join("")}</ol></nav>`);
+  if (entries.length >= CONTENTS_FROM) parts.push(`<nav aria-labelledby="contents"><h2 id="contents">On this page</h2><ol${own}>${entries.map(([id, name]) => `<li><a href="#${esc(id)}">${esc(name)}</a></li>`).join("")}</ol></nav>`);
   if (sections.length > 0) {
     parts.push(`<h2>The narrative</h2>`);
     for (const [i, sec] of sections.entries()) {
@@ -775,8 +784,8 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
       parts.push(
         [
           `<section id="section-${esc(sec.id)}">`,
-          `<h3${GIVEN}>${esc(sectionName(sec, i))}</h3>`,
-          ...(sec.prose ? [prose(render(sec.prose))] : []),
+          `<h3${own}>${esc(sectionName(sec, i))}</h3>`,
+          ...(sec.prose ? [prose(render(sec.prose), own)] : []),
           ...(live ? [`<div class="tags"><a href="${esc(live)}">Read this part in the viewer</a></div>`] : []),
           `</section>`,
         ].join("\n"),
@@ -791,9 +800,9 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     for (const r of introduced) {
       parts.push([
         `<section id="reading-${esc(r.id)}">`,
-        `<h3${GIVEN}>${esc(r.name)}</h3>`,
-        ...(r.description ? [`<p${GIVEN}>${lines(r.description)}</p>`] : []),
-        ...(r.prose ? [prose(render(r.prose))] : []),
+        `<h3${own}>${esc(r.name)}</h3>`,
+        ...(r.description ? [`<p${own}>${lines(r.description)}</p>`] : []),
+        ...(r.prose ? [prose(render(r.prose), own)] : []),
         `</section>`,
       ].join("\n"));
     }
@@ -810,12 +819,12 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     // rights statement is about, and a hoisted block cannot say that. This is where the licence
     // actually lives in this corpus — every seed folio carries `rights` on the canvas and none of it
     // reached this page before.
-    const credit = creditHtml(obj);
-    const objRights = [shared === "" ? credit : credit === shared ? "" : credit || `<p class="credit">No credit or licence is given for this item.</p>`, metadataHtml(obj)].filter(Boolean).join("\n");
+    const credit = creditHtml(obj, own);
+    const objRights = [shared === "" ? credit : credit === shared ? "" : credit || `<p class="credit">No credit or licence is given for this item.</p>`, metadataHtml(obj, own)].filter(Boolean).join("\n");
     // `object-` is the anchor of a link to the item (resolveViewerLink). An item without notes is here too: the page
     // promises the exhibit's full text, and its name is a part of that.
-    parts.push(`<h2 id="object-${esc(obj.id)}"${GIVEN}>${esc(obj.label)}</h2>`);
-    if (obj.summary) parts.push(`<p${GIVEN}>${given(obj.summary)}</p>`);
+    parts.push(`<h2 id="object-${esc(obj.id)}"${own}>${esc(obj.label)}</h2>`);
+    if (obj.summary) parts.push(`<p${own}>${given(obj.summary)}</p>`);
     if (objRights) parts.push(objRights);
     for (const r of mine) {
       parts.push(noteHtml(r, obj.mediaType));
@@ -839,7 +848,7 @@ export function exhibitPageHtml(exhibit: Exhibit, records: AnnotationRecord[], o
     type: "webpage",
     ...(opts.publishedYear ? { publishedAt: opts.publishedYear } : {}),
   });
-  parts.push(citeBlock(exhibitCsl));
+  parts.push(citeBlock(exhibitCsl, own));
 
   // schema.org CreativeWork (Q-8): map ONLY what the model carries. NO `author` — the model has no
   // structured author. `image`/`hasPart` carry REAL pixel dims; multi-object → hasPart array.

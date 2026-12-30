@@ -13,7 +13,7 @@
   //
   // Rights are adjacent in the sidebar and keep a different FORM (the credit line vs. this hanging-key
   // list) — never rows here.
-  import type { MetadataRow } from "@render/core";
+  import { matchDctermsProperty, type MetadataRow } from "@render/core";
   import LinkedText from "./LinkedText.svelte";
 
   let { rows }: { rows: MetadataRow[] } = $props();
@@ -46,7 +46,7 @@
 <dl class="meta">
   {#each rows as row (row.key)}
     <div class="row">
-      <dt dir="auto">{row.label}</dt>
+      <dt dir={matchDctermsProperty(row.label) ? undefined : "auto"}>{row.label}</dt>
       <dd>
         {#if row.values.length === 1}
           {@render value(row, 0)}
