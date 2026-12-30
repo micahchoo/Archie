@@ -13,6 +13,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneFile } from "./src/one-file.ts";
 import { shortClasses } from "../../scripts/lib/short-class.mjs";
+import { UNUSED_BY_READER, withoutUnusedParts } from "../../apps/viewer/openseadragon-parts.mjs";
 import { drawingInputs, eagerOutputs, partsByPlace, zipInFirstLoad } from "./bundle-facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -79,6 +80,13 @@ const svelte = {
   },
 };
 
+const smallerOpenSeadragon = {
+  name: "archie-smaller-openseadragon",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]openseadragon[\\/]build[\\/]openseadragon[\\/]openseadragon\.js$/ }, (a) => ({ contents: withoutUnusedParts(readFileSync(a.path, "utf8"), UNUSED_BY_READER), loader: "js" }));
+  },
+};
+
 /** The code that packs and unpacks .archie.zip files is for a visitor who opens one, and publish/open.ts loads it then.
  *  esbuild puts a file that the barrel of core exports in the first download all the same, used or not, so the barrel
  *  that the reader gets does not have it. Studio's build is Rollup, which has no such need. */
@@ -100,7 +108,7 @@ async function bundle(entry, { plugins = [], ...options }) {
     absWorkingDir: REPO, bundle: true, minify: true, metafile: true, write: false, platform: "browser", logLevel: "warning",
     banner: { js: MARK },
     conditions: ["svelte", "browser", "production"],
-    plugins: [...plugins, svelte, withoutZip],
+    plugins: [...plugins, svelte, withoutZip, smallerOpenSeadragon],
     define: {
       "import.meta.env": "{}", "import.meta.env.BASE_URL": '"/"', "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.SSR": "false",
       "process.env.NODE_ENV": '"production"', BROWSER: "true", DEV: "false",
