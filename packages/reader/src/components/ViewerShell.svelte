@@ -347,6 +347,7 @@
       return;
     }
     reader.source = undefined;
+    reader.byHand = true;
     finishIn = null; // the library of the file is on the screen
     galleryPlace = galleryStart();
     const start = given ? await given.start(reader.library).catch(() => null) : { view: "gallery" as const };

@@ -15,6 +15,8 @@ export interface Reader {
   readonly library: OpenLibrary;
   /** The `?src=` of the open library. Undefined for the site's own, and for a file. */
   source: string | undefined;
+  /** The visitor chose the file of the open library, so no address leads to it. */
+  byHand: boolean;
   /** The address of a place in this reader, for a link. */
   readonly address: ReturnType<typeof viewerAddress>;
   /** `#/{slug}…` for a link in a text of this library that leads to a place in it. Null: it leads somewhere else. */
@@ -51,6 +53,7 @@ let onPage = 0;
 
 export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
   let source = $state<string | undefined>();
+  let byHand = $state(false);
   let root = $state<HTMLElement | undefined>();
   let width = $state(Infinity);
   let height = $state(0);
@@ -78,7 +81,9 @@ export function createReader(host: ReaderHost, home?: HomeLibrary): Reader {
     modal: host.whole ? "true" : undefined,
     natural: (view) => watchHeight(view, () => root!, (height) => host.size?.(height)),
     get source() { return source; },
-    set source(next) { source = next; },
+    set source(next) { source = next; byHand = false; },
+    get byHand() { return byHand && library.isPortable(); },
+    set byHand(next) { byHand = next; },
     address: viewerAddress(() => source),
     exhibitKey: (slug) => (source ? `${slug} ${source}` : slug),
     thumbWidths: createThumbWidths((url) => resources.allows(url)),

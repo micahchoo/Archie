@@ -15,7 +15,7 @@
 
   const reader = useReader();
 
-  let { label, kind, page, link, unsure = false, cited, exhibit, manifest, contentState, onclose }: {
+  let { label, kind, page, link, noLink, unsure = false, cited, exhibit, manifest, contentState, onclose }: {
     /** What is being shared, in words — the dialog's accessible name and its heading. */
     label: string;
     /** "note", "image", "recording", "section" or "exhibit". */
@@ -25,6 +25,8 @@
     /** The address for the current rung. READ from the host by the caller, never re-derived
      *  here: two derivations of "where am I" drift, and then one of them is wrong. */
     link: string | null;
+    /** What to do where there is no link. */
+    noLink?: string | undefined;
     /** Whether the link works is not known. */
     unsure?: boolean | undefined;
     cited: Cited;
@@ -93,7 +95,7 @@
     <button class="close" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </header>
 
-  {#if !link && reader.host.noLink}<p class="hint">{reader.host.noLink}</p>{/if}
+  {#if noLink}<p class="no-link">{noLink}</p>{/if}
   <ul class="grains">
     {#each grains as g (g.key)}
       <li>
@@ -137,6 +139,7 @@
   .head { display: flex; flex-direction: column; gap: 2px; }
   .name { font-family: var(--font-ui); font-size: var(--text-ui-xs); font-weight: 500; }
   .hint { font-size: var(--text-ui-xs); color: var(--ink-paper-muted); }
+  .no-link { margin: 0; font-size: var(--text-ui-sm); }
   textarea {
     width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font-family: var(--font-ui);
     font-size: var(--text-ui-xs); line-height: 1.5; padding: var(--space-2);

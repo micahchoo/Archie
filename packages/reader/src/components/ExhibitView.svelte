@@ -42,7 +42,7 @@
   import Notice from "./Notice.svelte";
   import Status from "@render/svelte/Status.svelte";
   import Failed from "./Failed.svelte";
-  import { EXHIBIT_FAILED, OPENING_EXHIBIT } from "../status-copy.js";
+  import { EXHIBIT_FAILED, ONLY_YOURS, OPENING_EXHIBIT, SEND_THE_FILE } from "../status-copy.js";
 
   const { addItemEntry, gridHere, itemFrom, keepGrid, keepNotes, keepStory, notesHere, pageBehind, storyHere } = exhibitPlace(host);
 
@@ -314,12 +314,15 @@
   /** Where the library was published for an address: another viewer can fetch the manifest there. */
   const manifestAt = $derived(onTheWeb(data?.base ?? "") ? `${data!.base}${slug}/manifest.json` : null);
 
+  /** The address of this page shows the exhibit to nobody else. What to do then; null: it does show it. */
+  const onlyHere = () => (thisReader.byHand ? SEND_THE_FILE : library.isLiveSlug(slug) ? host.noLink ?? ONLY_YOURS : null);
+
   const citeData = $derived.by(() => {
     const s = citeSubject;
     // The link is READ from the live address, never re-derived: two derivations of "where am I"
     // drift, and then one of them is wrong. `locus` is what was just written there.
-    const url = host.link();
-    return { label: s.title, link: url, cited: s.cited, exhibit: { title: data?.title ?? slug, rights: exhibitRights, publishedAt: data?.publishedAt }, contentState: citeContentState };
+    const alone = onlyHere(), url = alone ? null : host.link();
+    return { label: s.title, link: url, noLink: url ? undefined : alone ?? host.noLink, cited: s.cited, exhibit: { title: data?.title ?? slug, rights: exhibitRights, publishedAt: data?.publishedAt }, contentState: citeContentState };
   });
 
   // The selection seam (A0): resolve a note id to its owner+reading and apply the land-in-context state
@@ -714,6 +717,7 @@
       kind={citeSubject.kind}
       page={citeSubject.kind === "exhibit" ? bar.place : undefined}
       link={citeData.link}
+      noLink={citeData.noLink}
       unsure={host.unsure}
       cited={citeData.cited}
       exhibit={citeData.exhibit}
