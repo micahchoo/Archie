@@ -116,6 +116,7 @@ test("a word of a note, or of an item's details, finds the item; a press on the 
   await note.click();
   await expect(page.getByRole("textbox", { name: "Item name" })).toHaveValue("Harbour 1, 7");
   await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toHaveValue("The **lighthouse** keeper signed here"); // open, not only in the list
+  await expect(page.locator(".note-editor-region").getByRole("textbox").first()).toBeFocused();
 });
 
 test("a sentence of a narrative is found in the library, and a press opens its section", async ({ page }) => {
@@ -134,6 +135,7 @@ test("a sentence of a narrative is found in the library, and a press opens its s
   await found.click();
   await expect(page).toHaveURL(/#\/big-1\/s\/s7$/);
   await expect(page.locator('[data-section-id="s7"]').first()).toBeInViewport();
+  await expect(page.locator('article[data-section-id="s7"]')).toBeFocused(); // the keyboard goes on there
 });
 
 test("a note far down in a recording opens from the library's search at its time, and its row is in view", async ({ page }) => {

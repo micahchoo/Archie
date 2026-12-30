@@ -792,13 +792,14 @@
   // slug whose SESSION isn't installed, so a same-slug shortcut would open an editor with blank rails.
   // The card path already re-opens same-slug via openExhibit — pay the same (cheap) cost.
   async function openObjectInExhibit(slug: string, objId: string, noteId?: string) {
-    await openExhibit(slug, () => { // straight to the item: Back takes one step to the wall
+    const opened = await openExhibit(slug, () => { // straight to the item: Back takes one step to the wall
       if (libraryPlace) libraryPlace = { ...libraryPlace, objectId: objId };
       openObject(objId);
       itemFrom = "Exhibits";
       const note = noteId && model.exhibitNotes.find((r) => r.logicalId === noteId);
       if (note) showNote(note);
     });
+    if (opened && noteId && vs.selected === noteId) void writeNote(noteId); // its form comes when the exhibit is open, and gets the keyboard
   }
   async function backToOverview() { editingObjectId = null; await save(); enterOverview(vs.currentSlug); }
   /** From an item to the page that led to it. */
