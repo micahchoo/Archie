@@ -44,7 +44,7 @@ The script shown here has no `integrity` attribute.
 For SRI, add this attribute to that script:
 
 ```html
-integrity="sha384-ZND4x1e8QkhTJDgPPOg56ldTh/GU/UoDUzk8Qs6L5yGLVh5FvTPwQdBe5rmJ9Rjs"
+integrity="sha384-3tZDC/mMur/gDeoRMXYtUrgGVnEdg7bTwyNJMXr5JMShPqV7Pa1O4ET6qyyGx64Y"
 ```
 
 Keep `crossorigin="anonymous"` with cross-origin SRI.
