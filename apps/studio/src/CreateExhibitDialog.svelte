@@ -432,7 +432,7 @@
   }
 
   /** In a field of one line, as a form does it. Each act looks first whether its button is on. */
-  const onEnter = (act: () => void) => (e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); act(); } };
+  const onEnter = (act: () => void) => (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); act(); } };
 
   function submitEmpty() {
     if (!emptyPathValid(title)) return;

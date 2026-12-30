@@ -170,7 +170,6 @@
     if (id && id !== at) workOn(id, 150);
   }
   function onColumnKey(e: KeyboardEvent) {
-    if (e.isComposing) return; // the arrows go through the suggestions of the input method
     const inText = (e.target as HTMLElement).matches("[data-field]");
     if (!inText && ["PageUp", "PageDown", "Home", "End", " ", "ArrowUp", "ArrowDown"].includes(e.key)) byHand = true;
     if (inText && (e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) crossFields(e.target as HTMLElement, e.key === "ArrowUp" ? -1 : 1);
@@ -254,7 +253,7 @@
 
   const passages: Record<string, PassageField | undefined> = $state({});
   function onKey(e: KeyboardEvent) {
-    if (e.isComposing || e.defaultPrevented || modality.hasScrim || modality.hasFloater) return;
+    if (e.defaultPrevented || modality.hasScrim || modality.hasFloater) return;
     if (matches(e, "⌘K") && current && canWrite && !stageOver) { e.preventDefault(); passages[sectionOf(document.activeElement) ?? current.id]?.cite(); } // the cursor stays where it is while the page scrolls
     if (!matches(e, "Esc")) return;
     // One step back, and never off the page: the author is in the middle of a sentence.
@@ -349,7 +348,7 @@
             <textarea dir="auto" rows="1" data-field data-draft={`section ${s.id} title ${s.objectId}`} value={s.title} onpaste={pasteInTitle} placeholder="Section title" aria-label={`Title of section ${i + 1}`} disabled={locked}
               oninput={(e) => { e.currentTarget.parentElement!.dataset.text = e.currentTarget.value; }}
               onchange={(e) => write(s.id, { title: e.currentTarget.value.replace(/\s*\n\s*/g, " ") })}
-              onkeydown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); articleOf(s.id)?.querySelector<HTMLElement>(".passage")?.focus(); } }}></textarea>
+              onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); articleOf(s.id)?.querySelector<HTMLElement>(".passage")?.focus(); } }}></textarea>
           </div>
           <PassageField bind:this={passages[s.id]} draft={`section ${s.id} prose ${s.objectId}`} value={s.prose ?? ""} label={`Text of section ${i + 1}`} placeholder="Write this section…" disabled={locked}
             onchange={(prose) => write(s.id, { prose })} {onrequestcite} />

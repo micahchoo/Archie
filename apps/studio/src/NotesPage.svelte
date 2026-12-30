@@ -137,7 +137,7 @@
   $effect(() => { if (!canWrite && selecting) untrack(() => select(false)); });
 
   function onKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.isComposing || modality.hasScrim || modality.hasFloater || !selecting) return;
+    if (e.defaultPrevented || modality.hasScrim || modality.hasFloater || !selecting) return;
     const typing = (e.target as HTMLElement).matches("input, select, textarea");
     if (matches(e, "Esc")) { e.preventDefault(); if (chosen.length > 0) clear(); else select(false); }
     else if (typing) return;

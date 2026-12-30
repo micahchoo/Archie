@@ -54,7 +54,7 @@
   function onKeydown(e: KeyboardEvent) {
     if (e.key === "ArrowDown") { e.preventDefault(); move(active + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); move(active - 1); }
-    else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const at = shown[active]; if (at) onpick(at); }
+    else if (e.key === "Enter") { e.preventDefault(); const at = shown[active]; if (at) onpick(at); }
   }
 </script>
 

@@ -8,6 +8,7 @@ import "@render/core/atmosphere.css"; // the SHARED ground + grain + bloom
 import "./atmosphere.css"; // Studio's utility layer — must load LAST (wins source order)
 import { mount } from "svelte";
 import App from "./App.svelte";
+import { leaveComposingKeys } from "./composing-keys.js";
 import { watchForMissingParts } from "./missing-part.svelte.js";
 import { watchPresses } from "./one-press.js";
 
@@ -15,6 +16,7 @@ const target = document.getElementById("app");
 if (!target) throw new Error("missing #app mount target");
 
 watchForMissingParts();
+leaveComposingKeys(window);
 watchPresses(window);
 mount(App, { target });
 target.querySelector("[data-archie-boot-shell]")?.remove();

@@ -54,7 +54,7 @@
   }
   function cancel() { if (moving) { stop.abort(); input?.focus(); } else write(null); }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void change(); }
+    if (e.key === "Enter") { e.preventDefault(); void change(); }
     if (e.key === "Escape" && typed !== null && (!moving || waits !== null)) { e.stopPropagation(); cancel(); }
   }
 </script>
