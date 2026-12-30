@@ -27,8 +27,9 @@ function createLast<T>() {
   let undoing = false, turn = 0;
   return {
     get now() { return last; },
-    /** Without a word about a newer act. */
-    set now(it) { last = it; },
+    /** Without a word about a newer act. A change that still waits for the end of its press is over then too: on a slow computer
+     *  an Undo can come before it, and what the Undo said would go. */
+    set now(it) { turn++; last = it; },
     change(it: T | undefined, later: Promise<void> | undefined, then: () => void) {
       if (undoing) return; // what an Undo writes is no newer act
       const mine = ++turn, go = () => { if (mine === turn) { last = it; then(); } };
