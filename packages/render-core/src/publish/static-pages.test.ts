@@ -18,6 +18,9 @@ import type { AnnotationLog } from "../wadm/types.js";
 const BASE = "https://u.gh.io/lib/";
 const alice = asClientId("alice");
 
+/** Without what each element with words of the library has for its direction and its language. */
+const bare = (html: string) => html.replace(/ (?:dir="auto"|lang="[^"]*")|<\/?bdi>/g, "");
+
 // Targets matching publish's canvas IRI grammar + one exhibit-level (non-canvas) note.
 const canvas = (slug: string, objId: string) => ({ type: "SpecificResource" as const, source: `${BASE}${slug}/canvas/${objId}` });
 
@@ -141,7 +144,7 @@ describe("static pages — the self-describing artifact (ADR-0014, frozen contra
     const html = await readText(fs, ["a", "index.html"]);
     expect(html).toContain("<em data-injected>"); // bodies went through the injected renderer
     expect(html).toContain(`id="note-${l1}"`); // grammar unchanged by the renderer choice
-    expect(html).toContain("<h1>Exhibit Alpha</h1>"); // chrome (titles/credits) never passes through renderBody
+    expect(bare(html)).toContain("<h1>Exhibit Alpha</h1>"); // chrome (titles/credits) never passes through renderBody
   });
 
   it("the landing page links every exhibit page (the human entry the data repo never had)", async () => {
@@ -344,7 +347,7 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
   it("prints the exhibit's Dublin Core rows as a finding-aid <dl>", () => {
     const h = html();
     expect(h).toContain("<dl class=\"meta\">");
-    expect(h).toContain("<dt>Subject</dt><dd>EXHIBIT-SUBJECT</dd>");
+    expect(bare(h)).toContain("<dt>Subject</dt><dd>EXHIBIT-SUBJECT</dd>");
   });
 
   it("prints the OBJECT's own rows under the object's heading — the level where the licence actually lives", () => {
@@ -370,10 +373,10 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     const link = (to: string, words: string) => `<p>See <a onclick="bad()" href="${to}">${words}</a> &amp; ask</p>`;
     const h = exhibitPageHtml({ ...exhibit, summary: link("https://a.example/s", "the summary"), requiredStatement: { label: "Source", value: link("https://a.example/c", "the credit") },
       metadata: [{ label: "Homepage", value: link("https://a.example/m", "the record") }, { label: "Note", value: link("javascript:bad()", "no link") }] }, [], { baseUrl: "https://x/" });
-    expect(h).toContain('<p>See <a href="https://a.example/s">the summary</a> &amp; ask</p>');
-    expect(h).toContain('<p class="credit">Source: See <a href="https://a.example/c">the credit</a> &amp; ask</p>');
-    expect(h).toContain('<dt>Homepage</dt><dd>See <a href="https://a.example/m">the record</a> &amp; ask</dd>');
-    expect(h).toContain("<dt>Note</dt><dd>See no link &amp; ask</dd>");
+    expect(bare(h)).toContain('<p>See <a href="https://a.example/s">the summary</a> &amp; ask</p>');
+    expect(bare(h)).toContain('<p class="credit">Source: See <a href="https://a.example/c">the credit</a> &amp; ask</p>');
+    expect(bare(h)).toContain('<dt>Homepage</dt><dd>See <a href="https://a.example/m">the record</a> &amp; ask</dd>');
+    expect(bare(h)).toContain("<dt>Note</dt><dd>See no link &amp; ask</dd>");
     expect(h).toContain('<meta name="description" content="See the summary &amp; ask">');
     expect(h).toContain('"creditText":"See the credit & ask"');
     expect(h).not.toMatch(/bad\(|&lt;p/);
@@ -401,14 +404,14 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
   it("goes through the metadataRows projection — repeats merge, excluded and blank entries drop", () => {
     const h = html();
     // Merged repeat, delimited (two stacked values read as one without it).
-    expect(h).toContain("<dt>Creator</dt><dd>Ada; Grace</dd>");
+    expect(bare(h)).toContain("<dt>Creator</dt><dd>Ada; Grace</dd>");
     // `dcterms:title` collides with the native title already on the page; `dcterms:date` is blank.
     expect(h).not.toContain("EXCLUDED-COLLIDES-WITH-NATIVE-TITLE");
     expect(h).not.toContain("<dt>Date</dt>");
   });
 
   it("names an object with neither notes nor rights: the page promises the full text", () => {
-    expect(html()).toContain('<h2 id="object-o2">BARE-OBJECT-NO-RIGHTS</h2>');
+    expect(bare(html())).toContain('<h2 id="object-o2">BARE-OBJECT-NO-RIGHTS</h2>');
   });
 
   it("entity-escapes a hostile metadata value (the same XSS floor as note bodies)", () => {
@@ -432,7 +435,7 @@ describe("the rights ladder reaches the archival page (V103/V104)", () => {
     const h = libraryPageHtml(library, { baseUrl: "https://x/" });
     expect(h).toContain("LIBRARY-CREDIT-LINE");
     expect(h).toContain('<a rel="license" href="http://rightsstatements.org/vocab/InC/1.0/">In Copyright</a>');
-    expect(h).toContain("<dt>Publisher</dt><dd>LIBRARY-PUBLISHER</dd>");
+    expect(bare(h)).toContain("<dt>Publisher</dt><dd>LIBRARY-PUBLISHER</dd>");
   });
 });
 
@@ -468,7 +471,7 @@ describe("version block — the note's biography (Archie-a1d4)", () => {
 
   it("names nobody for a version whose author gave no name", async () => {
     const named = await publishEditedNote(), html = await readText(named.fs, ["a", "index.html"]);
-    expect(html).toContain('<span class="editor">alice</span>');
+    expect(html).toContain('<bdi class="editor">alice</bdi>');
     const none = await publishEditedNote(asClientId("anonymous")), other = await readText(none.fs, ["a", "index.html"]);
     expect(other).toContain("2 earlier versions");
     expect(other).not.toContain("anonymous");
@@ -915,6 +918,31 @@ describe("a site that carries its own reader", () => {
   });
 });
 
+describe("the words of the library have their own direction", () => {
+  const arabic = {
+    id: asExhibitId("e"), slug: "bab", title: "الباب الأول!", summary: "وصف.", requiredStatement: { label: "Attribution", value: "المكتبة." },
+    metadata: [{ property: "dcterms:creator", value: "الجزري." }], objects: [{ id: asObjectId("o"), source: "https://x/a.jpg", label: "ورقة ١.", summary: "صفحة." }],
+    sections: [{ id: "s", title: "المقدمة.", prose: "نص" }], readings: [{ id: "r", name: "النص.", description: "شرح." }],
+  } as unknown as Library["exhibits"][number];
+  const page = (renderBody: (md: string) => string) => exhibitPageHtml(arabic, [], { baseUrl: "", renderBody });
+
+  it("each name, paragraph and value, and the credit inside its line", () => {
+    const html = page(() => "x");
+    for (const [tag, words] of [["h1", "الباب الأول!"], ["p", "وصف."], ["dd", "الجزري."], ["h2", "ورقة ١."], ["p", "صفحة."], ["h3", "المقدمة."], ["h3", "النص."], ["p", "شرح."]])
+      expect(html).toMatch(new RegExp(`<${tag}[^>]* dir="auto"[^>]*>${words}</${tag}>`));
+    expect(html).toContain("Attribution: <bdi>المكتبة.</bdi>");
+    expect(libraryPageHtml({ id: asLibraryId("l"), title: "مكتبة.", summary: "كل شيء.", exhibits: [arabic] }, { baseUrl: "" })).toMatch(/<h1 dir="auto"[^>]*>مكتبة\.<[^]*<p dir="auto"[^>]*>كل شيء\.<[^]*<span dir="auto"[^>]*>الباب الأول!</);
+  });
+  it("each block of a text; an item of a list has that of the list, so that all marks are on one side", () => {
+    const html = page(() => '<h3>عنوان</h3><p>نص</p><ul><li>أول</li></ul><blockquote>قول</blockquote>');
+    expect(html).toContain('<h3 dir="auto">عنوان</h3><p dir="auto">نص</p><ul dir="auto"><li>أول</li></ul><blockquote dir="auto">قول</blockquote>');
+  });
+  it("words in an attribute that look like a tag stay words, and a direction that the author gave stays", () => {
+    const body = '<img src="a.jpg" alt="<p onerror=bad() x"><p dir="rtl">a</p>';
+    expect(page(() => body)).toContain(`>${body}</div>`);
+  });
+});
+
 describe("the text page of an exhibit has all of its public text", () => {
   const exhibit: Library["exhibits"][number] = {
     id: asExhibitId("e"), slug: "voices", title: "Voices",
@@ -941,10 +969,10 @@ describe("the text page of an exhibit has all of its public text", () => {
 
   it("has the descriptions of items and the introductions of readings", async () => {
     const html = await page();
-    expect(html).toContain("<p>Said in<br>one breath.</p>");
+    expect(bare(html)).toContain("<p>Said in<br>one breath.</p>");
     expect(html).toContain("A &lt;b&gt;zephyranthes&lt;/b&gt;.");
-    expect(html).toContain('<h2 id="object-pic">No notes on this one</h2>');
-    expect(html).toContain("<h3>The engineer</h3>\n<p>What broke.</p>");
+    expect(bare(html)).toContain('<h2 id="object-pic">No notes on this one</h2>');
+    expect(bare(html)).toContain("<h3>The engineer</h3>\n<p>What broke.</p>");
     expect(html).toContain("He came in [May](../voices/index.html#object-pic).");
     expect(html).not.toContain("Only a name");
   });
@@ -967,7 +995,7 @@ describe("what a page says of itself is true", () => {
   it("a site without a known address gives none, in the citation or anywhere", () => {
     const own = html([], "") + libraryPageHtml({ id: asLibraryId("l"), title: "L", exhibits: [] }, { baseUrl: "" });
     expect(own).not.toMatch(/(?:rel="canonical"|og:url|citation_public_url|DC\.identifier|url = \{|"url":)/);
-    expect(own).toContain("<dt>APA</dt><dd>The flood.</dd>");
+    expect(bare(own)).toContain("<dt>APA</dt><dd>The flood.</dd>");
   });
 
   it("the picture for a shared link is a picture: no map, no recording, no description of an image", () => {
@@ -1006,15 +1034,16 @@ describe("a long text page is easy to use", () => {
   });
 
   it("says once the credit that most items have, and for which items it is", () => {
-    const same = page(items(12, () => credit));
+    const read = (...p: Parameters<typeof page>) => bare(page(...p));
+    const same = read(items(12, () => credit));
     expect(times(same, "Credit: Harbour Archive")).toBe(1);
     expect(times(same, 'rel="license"')).toBe(1);
     expect(same).toContain("Every item here has this credit and licence:");
-    const all = page(items(12, () => credit), credit);
+    const all = read(items(12, () => credit), credit);
     expect(times(all, "Credit: Harbour Archive")).toBe(1);
     expect(all).toContain("Every item here has this credit and licence too.");
     // An item with another one says so, and an item without any too: silence must not claim a licence that nobody gave.
-    const mixed = page(items(12, (i) => (i === 5 ? {} : i === 6 ? { requiredStatement: { label: "Credit", value: "A. Reader" } } : credit)));
+    const mixed = read(items(12, (i) => (i === 5 ? {} : i === 6 ? { requiredStatement: { label: "Credit", value: "A. Reader" } } : credit)));
     expect(times(mixed, "Credit: Harbour Archive")).toBe(1);
     expect(mixed).toContain("Every item here that says nothing else has this credit and licence:");
     const part = (i: number) => mixed.slice(mixed.indexOf(`id="object-o${i}"`), mixed.indexOf(`id="object-o${i + 1}"`));
@@ -1022,10 +1051,10 @@ describe("a long text page is easy to use", () => {
     expect(part(6)).toContain("Credit: A. Reader");
     expect(part(7)).not.toContain('class="credit"');
     // No credit is that of most items: each says its own.
-    expect(times(page(items(2, (i) => (i ? credit : {}))), "Credit: Harbour Archive")).toBe(1);
-    expect(page(items(2, (i) => (i ? credit : {})))).not.toContain("Every item here");
+    expect(times(read(items(2, (i) => (i ? credit : {}))), "Credit: Harbour Archive")).toBe(1);
+    expect(read(items(2, (i) => (i ? credit : {})))).not.toContain("Every item here");
     // What an item says of itself stays with it.
-    const own = page(items(2, (i) => ({ ...credit, metadata: [{ property: "dcterms:date", value: `190${i}` }] })));
+    const own = read(items(2, (i) => ({ ...credit, metadata: [{ property: "dcterms:date", value: `190${i}` }] })));
     expect(times(own, "Credit: Harbour Archive")).toBe(1);
     expect(own.indexOf("1901")).toBeGreaterThan(own.indexOf("Plate &lt;1&gt;</h2>"));
   });
