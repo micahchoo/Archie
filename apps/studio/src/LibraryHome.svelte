@@ -1,6 +1,5 @@
 <script lang="ts">
   import { pageHeading } from "./page-heading.js";
-  import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
 /**
@@ -19,7 +18,7 @@
   import { type AnnotationLog, type Binding, type MetadataEntry, type RecentProject, type RightsFields } from "@render/core";
   import { lazyComponent, lazyPart } from "./lazy.svelte.js";
   import { partOrNotice } from "./missing-part.svelte.js";
-  import { patchWhereNone, type RightsFieldsPatch } from "./bulk-rights.js";
+  import type { RightsFieldsPatch } from "./bulk-rights.js";
   import { rightsOf } from "./rights-of.js";
   import type { CollectionPreview, CollectionImportOutcome, FolderImportOutcome } from "./ingest-flows.js";
   import type { DiscoveredManifest } from "./collection-import.js";
@@ -27,16 +26,13 @@
   import HeaderActions from "./HeaderActions.svelte";
   import type { MenuAct } from "./Menu.svelte";
   import GalleryThumb from "./GalleryThumb.svelte";
-  import GalleryWall from "./GalleryWall.svelte";
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsNamed, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, type GalleryImage } from "./gallery-data.js";
+  import { coverOf } from "./cover.js";
+  import { createSearchDebouncer } from "./search-debouncer.js";
   import { exhibitNames } from "./exhibit-names.js";
-  import type { LibraryNote } from "./library-notes.js";
-  import { openLibraryId } from "./open-library.js";
   import type { Imported } from "./stopped-imports.js";
   import { examplesDefaultOpen, partitionExhibits, sortExhibits, inOrderOf, type LibraryPlace } from "./library-home.js";
   import { applyClick, pickAcross, selectAcross, selectAll, selectableSlugs, reconcileSelection, type ClickMods } from "./library-selection.js";
-  import { searchWithDates } from "./found-line.js";
   import { itemKey } from "./library-items.js";
   import type { ItemPlace } from "./removal.js";
   import type { DetailsPatches } from "./details-edits.js";
@@ -48,12 +44,11 @@
   import { receiveFolderDrop } from "./folder-drop.js";
   import { fetchExampleNotes } from "./seed-data.js";
   import CollectionBar from "./CollectionBar.svelte";
-  import SelectionBar from "./SelectionBar.svelte";
   import UndoLine from "./UndoLine.svelte";
   import UndoNote from "./UndoNote.svelte";
-  import ShowSelect from "./ShowSelect.svelte";
   import ViewSelect from "./ViewSelect.svelte";
-  import { LACKS, lacksLicence, noLicenceMeans, type Lack } from "./item-lacks.js";
+  import type { Lack } from "./item-lacks.js";
+  import { libraryItems } from "./library-items-part.svelte.js";
 
   // Closed drawers and dialogs are not part of the library's first paint. Load each surface only
   // after its trigger is used so the landing bundle contains the cards and controls it actually shows.
@@ -228,14 +223,17 @@
   // the card has the focus, and comes into view if a new sort order has put it somewhere else.
   onMount(() => {
     if (exhibits.some((e) => isTemplate(e.slug))) (window.requestIdleCallback ?? window.setTimeout)(fetchExampleNotes);
-    if (!cameFrom) return;
+    // The way back to an item needs its tile.
+    if (cameFrom) void (cameFrom.objectId !== undefined && galleryView === "wall" && !libraryItems.here ? libraryItems.ready().then(tick) : Promise.resolve()).then(() => comeBack(cameFrom));
+  });
+  function comeBack(cameFrom: LibraryPlace) {
     window.scrollTo(0, cameFrom.top);
     const at = `[data-exhibit="${CSS.escape(cameFrom.slug)}"]`;
     const left = (cameFrom.objectId !== undefined && document.querySelector<HTMLElement>(`.tile${at}[data-object="${CSS.escape(cameFrom.objectId)}"]`))
       || document.querySelector<HTMLElement>(at);
     left?.focus({ preventScroll: true });
     left?.scrollIntoView({ block: "nearest" });
-  });
+  }
 
   let rightsOpen = $state(false);
   // Both parts of a drawer at once: the markup asks for the second only after it has the first.
@@ -249,6 +247,8 @@
   // own mode and density in one control: the bar has no room for two.
   const canArrange = $derived(exhibits.filter((e) => !isTemplate(e.slug)).length > 1);
   let selectMode = $state(false);
+  let selection = $state<Set<string>>(new Set());
+  const selectedCount = $derived(selection.size);
   let choosing = $state(false); // items of all exhibits (below)
   const sort = $derived(canArrange ? viewPrefs.librarySort : "library");
   /** The order when Select began, or when the person chose another. What an act changes would else go to the top of
@@ -305,13 +305,13 @@
   // stranding the user with no way back to "exhibits" or to create one. Read is guarded to fall back to
   // "exhibits" whenever there's no media to show ("wall" with nothing to browse is never a real choice);
   // writes still go to viewPrefs.setGalleryView unguarded, so the true preference is preserved for when
-  // there IS something to show again. allImages.length > 0 implies exhibits.length > 0, so this single
+  // there IS something to show again. An item implies exhibits.length > 0, so this single
   // check covers both the dead-end and the toggle-hidden case.
   const nameOf = $derived(exhibitNames([...ownExhibits, ...exampleExhibits]));
-  const ownImages = $derived(flattenLibraryImages(ownExhibits));
-  const exampleImages = $derived(flattenLibraryImages(exampleExhibits));
-  const allImages = $derived([...ownImages, ...exampleImages]);
-  const galleryView = $derived(allImages.length > 0 ? viewPrefs.galleryView : "exhibits");
+  const countItems = (list: readonly ExhibitMeta[]) => list.reduce((n, e) => n + e.objects.length, 0);
+  const withItems = (list: readonly ExhibitMeta[]) => list.some((e) => e.objects.length > 0);
+  const ownItems = $derived(withItems(ownExhibits));
+  const galleryView = $derived(ownItems || withItems(exampleExhibits) ? viewPrefs.galleryView : "exhibits");
 
   // PERF (scale/library-search): at 10k Objects, filterImages recomputing on EVERY keystroke is the
   // expensive part of typing, not updating the box. `gallerySearch` itself stays instant (the input
@@ -348,95 +348,36 @@
     showFromStart();
   }
 
-  // The notes are read at the first typed letter. While this page stays they change only with the list of exhibits (an
-  // import, an undone delete, another library), so each exhibit is read once for each visit, by its id.
-  let notesByExhibit = $state.raw<ReadonlyMap<string, readonly LibraryNote[]>>(new Map());
-  let notesFailed = $state(false);
-  let reading = false;
-  let readOf = openLibraryId(); // two copies of one library have exhibits with the same ids
-  // Reactive, because the search can ask for them before they are here.
-  let finder = $state.raw<typeof import("./library-notes.js")>();
-  let FoundNotes = $state.raw<typeof import("./FoundNotes.svelte").default>();
-  const unread = $derived(exhibits.filter((ex) => !notesByExhibit.has(ex.id)));
-  async function readNotes() {
-    if (readOf !== openLibraryId()) { readOf = openLibraryId(); notesByExhibit = new Map(); }
-    if (!loadnotes || reading) return;
-    reading = true;
-    notesFailed = false;
-    try {
-      while (unread.length > 0 || !finder) {
-        const now = unread, library = readOf;
-        const parts = Promise.all([import("./library-notes.js"), import("./FoundNotes.svelte")]).then(([find, list]) => { FoundNotes = list.default; return (finder = find); }); // the narratives do not wait for the notes
-        const [{ notesOfLibrary }, logs] = await Promise.all([parts, loadnotes(new Set(now.map((ex) => ex.slug)))]);
-        if (library !== readOf) continue; // these are of the library that was here before
-        const all = new Map(notesByExhibit);
-        for (const ex of now) all.set(ex.id, notesOfLibrary([ex], logs));
-        notesByExhibit = all;
-      }
-    } catch (e) {
-      console.warn("[library] the notes could not be read for the search", e);
-      notesFailed = true;
-    } finally { reading = false; }
-  }
-  $effect(() => {
-    void unread;
-    if (gallerySearch.trim() || only === "notes") return untrack(() => void readNotes());
-    if (galleryView !== "wall" || ownImages.length === 0) return;
-    // All items can show those without notes, and its menu says how many: not before the pictures.
-    if (!window.requestIdleCallback) { const later = setTimeout(readNotes, 500); return () => clearTimeout(later); }
-    const later = requestIdleCallback(() => void readNotes(), { timeout: 2000 });
-    return () => cancelIdleCallback(later);
-  });
-  const itemAt = $derived(new Map<string, GalleryImage>(notesByExhibit.size > 0 || finder ? allImages.map((im) => [itemKey(im.exhibitSlug, im.objectId), im]) : []));
-  const itemIn = (slug: string, objId: string) => itemAt.get(itemKey(slug, objId));
-  const itemOf = (n: LibraryNote) => itemAt.get(itemKey(n.exhibitSlug, n.object.id));
-  const sectionsHere = $derived(finder?.sectionsOfLibrary([...ownExhibits, ...exampleExhibits]) ?? []);
-  /** Not of an exhibit that was deleted since they were read, or that is hidden. */
-  const notesHere = $derived(exhibits.flatMap((ex) => notesByExhibit.get(ex.id) ?? []).filter(itemOf));
-  const lookingInNotes = $derived(!!loadnotes && (unread.length > 0 || !finder) && !notesFailed);
-
   // All items, or only those that lack something. The menu is only there, so its choice counts only there.
-  const only = $derived(galleryView === "wall" && ownImages.length > 0 ? lack : "all");
-  const withNotes = $derived(new Set(notesHere.map((n) => itemKey(n.exhibitSlug, n.object.id))));
-  const lacks: Partial<Record<Lack, (im: GalleryImage) => boolean>> = {
-    notes: (im) => !lookingInNotes && !notesFailed && !withNotes.has(itemKey(im.exhibitSlug, im.objectId)),
-    licence: lacksLicence,
-    hidden: (im) => !!im.hidden,
-  };
-  const lacking = $derived((Object.keys(lacks) as Lack[]).map((id) => ({ id, n: id === "notes" && lookingInNotes ? undefined : ownImages.filter(lacks[id]!).length })));
-  const wallImages = $derived(only === "all" ? ownImages : ownImages.filter(lacks[only] ?? (() => true)));
-  /** What the list means, or why it is empty. */
-  const onlySays = $derived(only === "all" ? "" : only === "notes" && notesFailed ? "The notes could not be read." : only === "notes" && lookingInNotes ? "Looking in the notes…"
-    : wallImages.length === 0 ? LACKS[only].none : only === "licence" ? noLicenceMeans(ownImages) : "");
+  const only = $derived(galleryView === "wall" && ownItems ? lack : "all");
   /** Only items are on the screen, and only the person's own. */
   const onlyItems = $derived(choosing || only !== "all");
-
-  // Before the notes are here nobody knows that nothing has the word, so nothing is guessed.
-  const found = $derived(lookingInNotes ? searchWithDates(filterQuery) : searchLibrary([...ownExhibits, ...exampleExhibits], allImages, filterQuery, [...notesHere, ...sectionsHere]));
-  const shownNotes = $derived(finder?.findNotes(notesHere, filterQuery, found) ?? []);
-  const shownSections = $derived(finder?.findSections(sectionsHere, filterQuery, found) ?? []);
-  /** It names what was searched, so that nobody reads it as "it is not here". */
-  const notFound = (of: string, more = " and file names") => `No “${filterQuery.trim()}” in the titles, descriptions, details, credits${more} ${of}.`;
-  const FIRST_NOTES = 12;
-  let allNotesFor = $state(""), allSectionsFor = $state("");
-  const foundNotes = $derived(allNotesFor === filterQuery ? shownNotes : shownNotes.slice(0, FIRST_NOTES));
-  const shownImages = $derived(filterImages(allImages, filterQuery, found));
-  // One letter finds thousands of images, and each letter would draw them all. The first two rows or so say if the
-  // search is right; the person asks for the rest.
-  const FIRST_FOUND = 24;
-  let allFoundFor = $state(""); // the search whose images are all asked for
-  const itemsFound = $derived(onlyItems ? itemsToChoose(wallImages, filterQuery, found) : shownImages);
-  const foundImages = $derived(allFoundFor === filterQuery ? itemsFound : itemsFound.slice(0, FIRST_FOUND));
-  // An exhibit is also found by the titles of its items. Not by their details: one creator can be in all exhibits, and
-  // all of these would stand before the items.
-  const mediaHits = $derived(countByExhibit(filterQuery.trim() ? itemsNamed(shownImages, found) : []));
-  const shownExhibits = $derived([ownExhibits, exampleExhibits].flatMap((shelf) => filterExhibits(shelf, filterQuery, mediaHits, found)));
+  // What searches the library and shows its items one by one is not in the start of Studio. It comes when the page is
+  // idle, or before that with the first act that needs it. When it does not load, the notice of App says so.
+  let idle = $state(false);
+  onMount(() => { (window.requestIdleCallback ?? window.setTimeout)(() => (idle = true)); });
+  const findsPart = $derived(idle || libraryItems.here || galleryView === "wall" || selectMode || selectedCount > 0 || gallerySearch.trim() ? libraryItems.current : null);
+  const finds = $derived(findsPart && untrack(() => ({ ...findsPart, now: findsPart.createLibraryFinds({
+    exhibits: () => exhibits, own: () => ownExhibits, examples: () => exampleExhibits, query: () => filterQuery, only: () => only, onlyItems: () => onlyItems, loadnotes,
+  }) })));
+  $effect(() => {
+    if (!finds) return;
+    const { now } = finds;
+    void now.unread;
+    if (gallerySearch.trim() || only === "notes") return untrack(() => void now.readNotes());
+    if (galleryView !== "wall" || !ownItems) return;
+    // All items can show those without notes, and its menu says how many: not before the pictures.
+    if (!window.requestIdleCallback) { const later = setTimeout(now.readNotes, 500); return () => clearTimeout(later); }
+    const later = requestIdleCallback(() => void now.readNotes(), { timeout: 2000 });
+    return () => cancelIdleCallback(later);
+  });
   // Unified search (Archie-2308): a non-empty (debounced) query switches BOTH the bar (the now-moot lens
   // becomes the way to each group of results) and the body (renders both result groups) into "search results" mode, regardless of the persisted
   // lens. Gated on filterQuery (not the raw gallerySearch) so this mode-switch never outpaces the filtered
   // results it's supposed to be showing — flipping on the instant keystroke would otherwise render the
   // "results" chrome around a still-stale (pre-debounce) shownExhibits/shownImages for one frame.
-  const hasQuery = $derived(filterQuery.trim() !== "");
+  const hasQuery = $derived(filterQuery.trim() !== "" && finds !== null); // until that part is here the page stays as it is
+  const shownExhibits = $derived(hasQuery ? finds!.now.shownExhibits : [...ownExhibits, ...exampleExhibits]);
 
   // The overview's words for the same state. Delete and Open would touch the writing tab's stored work.
   const readOnlyWhy = $derived(readOnly ? "Read-only — take over editing (banner above) to make changes." : undefined);
@@ -447,7 +388,6 @@
   // remembers across the remount. Selection lives HERE (not App); bulk actions hand App the slugs
   // through onbulkrights / ondelete. The GRAMMAR is the shared reducer (library-selection.ts →
   // overview-selection.ts): NO second idiom. ---
-  let selection = $state<Set<string>>(new Set());
   let selAnchor = $state<string | null>(null);
 
   // `shownExhibits` is what is on the screen, in display order, and `selectableSlugs` drops templates from it.
@@ -465,7 +405,6 @@
     const r = reconcileSelection({ selection, anchor: selAnchor }, exhibits.map((e) => e.slug));
     if (r.selectionChanged) { selection = r.state.selection; selAnchor = r.state.anchor; }
   });
-  const selectedCount = $derived(selection.size);
 
   // Bulk rights edit (Phase 2, §9 / Archie-d2cc): a scrimmed dialog scoped to the selection. `rightsOf`
   // projects each selected exhibit to its RightsFields so the dialog can show the current spread
@@ -476,7 +415,7 @@
   function applyBulkRights(patch: RightsFieldsPatch, alsoItems: boolean) {
     if (choosing) return onlibrarydetails?.(new Map([...chosen.selection].map((key) => [key, patch])));
     if (!alsoItems) return onbulkrights([...selection], patch);
-    const patches = new Map(selectedExhibits.flatMap((e) => e.objects.flatMap((o) => { const fill = patchWhereNone(o, patch); return fill ? [[itemKey(e.slug, o.id), fill] as const] : []; })));
+    const patches = new Map(selectedExhibits.flatMap((e) => e.objects.flatMap((o) => { const fill = finds!.patchWhereNone(o, patch); return fill ? [[itemKey(e.slug, o.id), fill] as const] : []; })));
     const words = ["rights" in patch ? "licence" : "", "requiredStatement" in patch ? "credit" : ""].filter(Boolean).join(" and ");
     return onbulkrights([...selection], patch, { patches, said: `Changed the ${words} of ${selectedCount} ${selectedCount === 1 ? "exhibit" : "exhibits"}, and of ${patches.size} of ${selectedCount === 1 ? "its" : "their"} items that had none.` });
   }
@@ -548,7 +487,7 @@
 
   // --- Items of all exhibits, for tags. While they are chosen only items are on the screen, and each search can add more. ---
   let chosen = $state.raw<{ selection: Set<string>; anchor: string | null }>({ selection: new Set(), anchor: null });
-  const itemKeys = $derived(choosing ? (hasQuery ? itemsFound : wallImages).map((im) => itemKey(im.exhibitSlug, im.objectId)) : []);
+  const itemKeys = $derived(choosing && finds ? (hasQuery ? finds.now.itemsFound : finds.now.wallImages).map((im) => itemKey(im.exhibitSlug, im.objectId)) : []);
   const chosenHidden = $derived.by(() => { const here = new Set(itemKeys); return [...chosen.selection].filter((key) => !here.has(key)).length; });
   function chooseItem(key: string, mods: ClickMods) {
     if (!choosing) choosing = true;
@@ -558,7 +497,7 @@
   function clearChosen() { chosen = { selection: new Set(), anchor: null }; }
   $effect(() => {
     if (chosen.selection.size === 0) return;
-    const r = reconcileSelection(chosen, ownImages.map((im) => itemKey(im.exhibitSlug, im.objectId)));
+    const r = reconcileSelection(chosen, ownExhibits.flatMap((e) => e.objects.map((o) => itemKey(e.slug, o.id))));
     if (r.selectionChanged) chosen = r.state;
   });
   let tagsOpen = $state(false);
@@ -676,7 +615,7 @@
 <!-- The items of all exhibits: what the Items page has for those of one. -->
 {#snippet itemTools()}
   <button type="button" onclick={() => (listOpen = true)} disabled={readOnly} title={readOnlyWhy}>Import metadata…</button>
-  <ShowSelect bind:value={lack} counts={lacking} onchange={showFromStart} />
+  {#if finds}<finds.ShowSelect bind:value={lack} counts={finds.now.lacking} onchange={showFromStart} />{/if}
   <button type="button" class:on={choosing} onclick={() => { if (choosing) stopChoosing(); else { clearLibrarySelection(); selectMode = false; choosing = true; } }}>{choosing ? "Done" : "Select"}</button>
 {/snippet}
 
@@ -757,7 +696,7 @@
     {@const cover = coverOf(ex)}
     {@const canSelect = !isTemplate(ex.slug)}
     {@const selected = selection.has(ex.slug)}
-    {@const why = whyFound(ex, filterQuery, mediaHits, found)}
+    {@const why = hasQuery ? finds!.now.whyFound(ex) : null}
     {@const notes = [
       ...(hasQuery && isTemplate(ex.slug) ? ["Example"] : []),
       ...(why ? [why] : []),
@@ -784,20 +723,20 @@
   <!-- The box always filters BOTH corpora (Archie-2308). -->
   <CollectionBar bind:this={bar} search={ownExhibits.length + exampleExhibits.length > 0 ? gallerySearch : undefined} onsearch={onGallerySearch}
     searchLabel="Search exhibits, items and notes" placeholder="Exhibits, items, notes" selecting={selectMode || choosing}
-    tools={onlibrarydetails && galleryView === "wall" && ownImages.length > 0 ? itemTools : exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
+    tools={onlibrarydetails && galleryView === "wall" && ownItems ? itemTools : exhibitsShown && ownExhibits.length > 0 ? tools : undefined}>
     {#snippet views()}
       {#if hasQuery}
       <!-- No button for the sections: a fourth one moves the search field under the hand that types. They come last. -->
       <div role="group" aria-label="Search results">
-        {#each [["Exhibits", onlyItems ? 0 : shownExhibits.length], ["Items", itemsFound.length], ["Notes", onlyItems ? 0 : lookingInNotes ? null : shownNotes.length]] as const as [name, n]}
+        {#each [["Exhibits", onlyItems ? 0 : shownExhibits.length], ["Items", finds!.now.itemsFound.length], ["Notes", onlyItems ? 0 : finds!.now.lookingInNotes ? null : finds!.now.shownNotes.length]] as const as [name, n]}
           <button type="button" disabled={!n} onclick={() => showGroup(`found-${name.toLowerCase()}`)}>{name} <span class="n">{n ?? "…"}</span></button>
         {/each}
       </div>
       {:else}
       <div role="group" aria-label="Library view">
         <button type="button" class:on={galleryView === "exhibits"} aria-pressed={galleryView === "exhibits"} onclick={() => setLens("exhibits")}>Exhibits{#if ownExhibits.length > 0}{" "}<span class="n">{ownExhibits.length}</span>{/if}</button>
-        {#if allImages.length > 0}
-          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All items{#if ownImages.length > 0}{" "}<span class="n">{ownImages.length}</span>{/if}</button>
+        {#if ownItems || withItems(exampleExhibits)}
+          <button type="button" class:on={galleryView === "wall"} aria-pressed={galleryView === "wall"} onclick={() => setLens("wall")}>All items{#if ownItems}{" "}<span class="n">{countItems(ownExhibits)}</span>{/if}</button>
         {/if}
       </div>
       {/if}
@@ -807,20 +746,21 @@
   <!-- Visible whenever select-mode is on OR a selection exists (the ⌘A / ctrl-click power path), but ONLY where exhibit
        cards are on screen (review FIX 1: never over the All-images wall). Select-all respects the active search:
        `selectable` is the on-screen, non-template set. -->
-  {#if exhibitsShown && ((selectMode && selectable.length > 0) || selectedCount > 0)}
-    <SelectionBar label="Exhibit selection" count={selectedCount} all={selectable.length} allChosen={false} onall={selectAllInView} onclear={clearLibrarySelection}>
+  {#if !finds}<!-- not here yet -->
+  {:else if exhibitsShown && ((selectMode && selectable.length > 0) || selectedCount > 0)}
+    <finds.SelectionBar label="Exhibit selection" count={selectedCount} all={selectable.length} allChosen={false} onall={selectAllInView} onclear={clearLibrarySelection}>
       {#if canArrange && order}<order.PositionForm count={ownExhibits.length} off={orderOff} onshoworder={sort !== "library" && !orderOff ? showLibraryOrder : undefined} onmove={moveSelection} />{/if}
       <!-- Bulk rights edit (Phase 2, §9 / Archie-d2cc): license + credit only (title/description stay per-exhibit). -->
       <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Rights…</button>
       <!-- App asks before it deletes, in a dialog: never a second click on this spot. -->
       <button type="button" class="danger" onclick={() => ondelete([...selection])} disabled={readOnly} title={readOnlyWhy}>Delete {selectedCount}…</button>
-    </SelectionBar>
+    </finds.SelectionBar>
   {:else if choosing}
-    <SelectionBar label="Item selection" count={chosen.selection.size} hidden={chosenHidden} all={itemKeys.length} allChosen={itemKeys.every((key) => chosen.selection.has(key))} onall={() => (chosen = selectAcross(chosen, itemKeys))} onclear={clearChosen}>
+    <finds.SelectionBar label="Item selection" count={chosen.selection.size} hidden={chosenHidden} all={itemKeys.length} allChosen={itemKeys.every((key) => chosen.selection.has(key))} onall={() => (chosen = selectAcross(chosen, itemKeys))} onclear={clearChosen}>
       <button type="button" onclick={() => (tagsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Add tags…</button>
       <button type="button" onclick={() => (bulkRightsOpen = true)} disabled={readOnly} title={readOnlyWhy}>Rights…</button>
-      {#if onmoveitems}<button type="button" onclick={() => onmoveitems(ownImages.filter((im) => chosen.selection.has(itemKey(im.exhibitSlug, im.objectId))).map((im) => ({ slug: im.exhibitSlug, objectId: im.objectId })))} disabled={readOnly} title={readOnlyWhy}>Move to another exhibit…</button>{/if}
-    </SelectionBar>
+      {#if onmoveitems}<button type="button" onclick={() => onmoveitems(ownExhibits.flatMap((e) => e.objects.filter((o) => chosen.selection.has(itemKey(e.slug, o.id))).map((o) => ({ slug: e.slug, objectId: o.id }))))} disabled={readOnly} title={readOnlyWhy}>Move to another exhibit…</button>{/if}
+    </finds.SelectionBar>
   {/if}
   </CollectionBar>
 
@@ -843,19 +783,12 @@
     />
   {/if}
 
-  <div role="status">{#if onlySays}<p class="aside shows">{onlySays} {#if wallImages.length === 0 && !lookingInNotes}<button type="button" class="text-link" onclick={() => (lack = "all")}>Show all items</button>{/if}</p>{/if}</div>
+  <div role="status">{#if finds?.now.onlySays}<p class="aside shows">{finds.now.onlySays} {#if finds.now.wallImages.length === 0 && !finds.now.lookingInNotes}<button type="button" class="text-link" onclick={() => (lack = "all")}>Show all items</button>{/if}</p>{/if}</div>
   {#if exhibitsShown}
     <!-- One list for browsing and for a search (Archie-2308: that one is over both corpora, whatever the lens), so that
          a letter in the search field moves the cards and does not draw each of them, with its picture, again. -->
-    {#if hasQuery}
-    <CloseMatches search={found} query={filterQuery} />
-    {#if shownExhibits.length > 0}<h2 class="group-head" id="found-exhibits" tabindex="-1">Exhibits ({shownExhibits.length})</h2>
-    {:else if shownImages.length === 0 && shownNotes.length + shownSections.length === 0 && !lookingInNotes}<p class="no-match">{notFound("of this library", `, file names${notesFailed ? "" : ", notes"}${finder ? " and narratives" : ""}`)}</p>{/if}
-    <!-- The search stays while an exhibit is open, and "Exhibits 0" was read as "they are gone". -->
-    {#if shownExhibits.length === 0 && ownExhibits.length > 0 && !lookingInNotes}
-      {@const one = ownExhibits.length === 1}
-      <p class="no-match">Your {one ? "exhibit is" : `${ownExhibits.length.toLocaleString()} exhibits are`} still here. The search “{filterQuery.trim()}” hides {one ? "it" : "them"}. <button type="button" class="text-link" onclick={() => bar?.clear()}>Clear the search</button></p>
-    {/if}
+    {#if hasQuery && finds}
+    <finds.FoundExhibits finds={finds.now} onclear={() => bar?.clear()} />
   {:else if ownExhibits.length === 0}
     <p class="lede">An exhibit is a collection of annotated media — images, audio, video, or maps you mark up with notes. Create one any time.</p>
     {#if !readOnly && !isTauri()}<p class="drop-hint">Or drop photos or a folder here.</p>{/if}
@@ -871,48 +804,25 @@
   </ul>
   {#if reorderable}<p class="aside order-hint">Visitors get your exhibits in this order. Drag one to move it, or select it and give its position.</p>
   {:else if canArrange && !hasQuery && !readOnly}<p class="aside order-hint">Visitors get your exhibits in the library order. <button type="button" class="text-link" data-one-press onclick={() => { showLibraryOrder(); sortSelect?.focus(); showFromStart(); }}>Show the library order</button></p>{/if}
-{:else if ownExhibits.length > 0 && !hasQuery}
-  <GalleryWall images={wallImages} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={onlibrarydetails && chooseItem} />
+{:else if ownExhibits.length > 0 && !hasQuery && finds}
+  <finds.GalleryWall images={finds.now.wallImages} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={onlibrarydetails && chooseItem} />
 {/if}
 
-{#if hasQuery}
-    {#if onlyItems}<CloseMatches search={found} query={filterQuery} />{/if}
-    {#if itemsFound.length === 0 && onlyItems && (only === "all" || wallImages.length > 0)}<p class="no-match">{notFound(only === "all" ? "of your items" : "of these items")}</p>{/if}
-    {#if itemsFound.length > 0}
-      <h2 class="group-head" id="found-items" tabindex="-1">Items ({itemsFound.length})</h2>
-      <GalleryWall images={foundImages} why={(im) => whyItemFound(im, filterQuery, found)} {onopenobject} chosen={choosing ? chosen.selection : undefined} onchoose={choosing ? chooseItem : undefined} />
-      {#if foundImages.length < itemsFound.length}
-        <button type="button" class="all-found" onclick={() => (allFoundFor = filterQuery)}>Show all {itemsFound.length} items</button>
-      {/if}
-    {/if}
-    {#if shownNotes.length > 0 && !onlyItems}
-      <h2 class="group-head" id="found-notes" tabindex="-1">Notes ({shownNotes.length})</h2>
-      <FoundNotes notes={foundNotes} itemAt={itemIn} query={filterQuery} {onopenobject} />
-      {#if foundNotes.length < shownNotes.length}
-        <button type="button" class="all-found" onclick={() => (allNotesFor = filterQuery)}>Show all {shownNotes.length} notes</button>
-      {/if}
-    {/if}
-    {#if shownSections.length > 0 && !onlyItems}
-      <h2 class="group-head" id="found-sections" tabindex="-1">Sections ({shownSections.length})</h2>
-      <FoundNotes sections={allSectionsFor === filterQuery ? shownSections : shownSections.slice(0, FIRST_NOTES)} itemAt={itemIn} query={filterQuery} {onopensection} />
-      {#if shownSections.length > FIRST_NOTES && allSectionsFor !== filterQuery}
-        <button type="button" class="all-found" onclick={() => (allSectionsFor = filterQuery)}>Show all {shownSections.length} sections</button>
-      {/if}
-    {/if}
-    <p class="aside" role="status">{lookingInNotes ? "Looking in the notes…" : notesFailed ? "The notes could not be read, so they are not searched." : ""}</p>
+{#if hasQuery && finds}
+    <finds.FoundItems finds={finds.now} {onopenobject} {onopensection} chosen={choosing ? chosen.selection : undefined} onchoose={choosing ? chooseItem : undefined} />
   {:else}
     {#if exampleExhibits.length > 0 && !onlyItems}
       <!-- Examples shelf (Archie-2308 item 4): a bundled playground, separated from the user's own work.
            Expanded while the user owns nothing (examplesDefaultOpen); otherwise one line, until it is put away. -->
       <section class="examples">
         <button type="button" class="examples-head" onclick={() => (examplesOpen = !examplesOpen)} aria-expanded={examplesOpen}>
-          Examples ({galleryView === "wall" ? exampleImages.length : exampleExhibits.length}) <span class="chevron" aria-hidden="true"><Icon of={examplesOpen ? icon.chevronUp : icon.chevronDown} /></span>
+          Examples ({galleryView === "wall" ? countItems(exampleExhibits) : exampleExhibits.length}) <span class="chevron" aria-hidden="true"><Icon of={examplesOpen ? icon.chevronUp : icon.chevronDown} /></span>
         </button>
         <button type="button" class="text-link hide-examples" title="“Show examples” in the Library menu brings them back" onclick={hideExamples}>Hide examples</button>
         {#if examplesOpen}
           <p class="examples-contract">Explore how exhibits work — edits here aren't kept unless you keep a copy.</p>
           {#if galleryView === "wall"}
-            <GalleryWall images={exampleImages} {onopenobject} />
+            {#if finds}<finds.GalleryWall images={finds.now.exampleImages} {onopenobject} />{/if}
           {:else}
             <ul class="grid {view}">
               {#each exampleExhibits as ex (ex.slug)}{@render exhibitCard(ex)}{/each}
@@ -1006,12 +916,8 @@
   .go-on button, .sent button { font-family: var(--font-ui); font-size: var(--text-note); text-align: left; overflow-wrap: anywhere; }
   .sent button { margin-right: var(--space-2); }
   p.aside.shows { margin: 0 0 var(--space-4); }
-  .sent, .drop-hint, .aside, .no-match, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
+  .sent, .drop-hint, .aside, .examples-contract { margin: var(--space-2) 0 0; font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.5; color: var(--ink-canvas-secondary); }
   @media not ((hover: hover) and (pointer: fine)) { .drop-hint { display: none; } } /* a finger has nothing to drop */
-  .group-head { margin: 0 0 var(--space-3); font-family: var(--font-ui); font-size: var(--text-note); font-weight: 600; scroll-margin-top: 6rem; }
-  .grid:not(:empty) ~ .group-head, .group-head ~ .group-head { margin-top: var(--space-10); }
-  .all-found { display: block; margin: var(--space-5) 0 0; min-height: 2rem; padding: 0 var(--space-3); cursor: pointer; font-family: var(--font-ui); font-size: var(--text-ui-sm); color: var(--ink-canvas-primary); background: var(--surface-canvas-raised); border: 1px solid var(--border-canvas-emphasis); border-radius: var(--radius-sm); }
-  .all-found:hover { background: var(--surface-canvas-overlay); }
   .aside:not(:empty) { margin-top: var(--space-6); }
 
   .dragging { opacity: 0.4; }

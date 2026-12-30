@@ -16,6 +16,8 @@ export function lazyPart<T>(load: () => Promise<T>) {
     ready,
     /** It will not come. Only a reload of the page asks for it again. */
     get failed(): boolean { return failed; },
+    /** It is here already. This does not ask for it. */
+    get here(): boolean { return part !== null; },
     get current(): T | null {
       void ready();
       return part;

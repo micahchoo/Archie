@@ -1,7 +1,9 @@
 // Phase 3.2 — Library-Gallery data shaping (flatten / cover / filter). matchesTitle itself is render-core's
 // (already tested); here we pin the shaping + that filtering routes through it (case/diacritic-insensitive).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { excerpt, flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
+import { excerpt, flattenLibraryImages, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound } from "./gallery-data.js";
+import { commitMintedThumb, coverOf } from "./cover.js";
+import { createSearchDebouncer } from "./search-debouncer.js";
 import { matchesTitle } from "@render/core";
 import { DEFAULT_EXHIBITS } from "./example-exhibits.js";
 import type { ExhibitMeta, ObjectMeta } from "./store.js";
