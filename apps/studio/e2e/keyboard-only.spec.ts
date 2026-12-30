@@ -359,7 +359,7 @@ test("the windows Save and Move say what they warn of when they open", async ({ 
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
   await openLocalArticle(page);
   await page.keyboard.press("Control+s");
-  await expect(page.getByRole("dialog", { name: "Save your library" })).toHaveAccessibleDescription(/can show where they were taken/);
+  await expect(page.getByRole("dialog", { name: "Save your library" })).toHaveAccessibleDescription(/can show where they were made/);
   await page.keyboard.press("Escape");
 
   await toNarrative(page);
