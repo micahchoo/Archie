@@ -230,7 +230,7 @@ test("an item is turned, goes to another exhibit, is turned there too, and comes
   const turn = async (slug: string) => {
     await page.goto(`/studio/#/${slug}/o/${encodeURIComponent(id)}`);
     await page.getByRole("button", { name: "Turn right" }).click();
-    await expect(page.getByText("Turned “a” to the right.")).toBeVisible();
+    await expect(page.getByText("Turned “a” to the right.", { exact: true })).toBeVisible();
   };
   await turn(COPY);
   await page.goto(`/studio/#/${COPY}`);
@@ -271,7 +271,7 @@ test("after the Undo of a move, or of another address, the turn before it can be
   const turn = async () => {
     await page.goto(`/studio/#/${COPY}/o/${encodeURIComponent(id)}`);
     await page.getByRole("button", { name: "Turn right" }).click();
-    await expect(page.getByText("Turned “a” to the right.")).toBeVisible();
+    await expect(page.getByText("Turned “a” to the right.", { exact: true })).toBeVisible();
     await expect.poll(stands).toBe(`${COPY} 1 true`);
     await page.goto(`/studio/#/${COPY}`);
   };

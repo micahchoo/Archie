@@ -29,7 +29,7 @@
     /** Sections about an item that visitors do not get. */
     hiddenIds: ReadonlySet<string>;
     ongo: (sectionId: string) => void;
-    onreorder: (ids: string[]) => void;
+    onreorder: (ids: string[], movedId: string) => void;
   } = $props();
 
   const ids = $derived(sections.map((s) => s.id));
@@ -63,7 +63,7 @@
     drag.before = (under as HTMLElement | undefined)?.dataset.row ?? END;
   }
   function onGripUp() {
-    if (drag) onreorder(moveBlock(ids, new Set([drag.id]), drag.before));
+    if (drag) onreorder(moveBlock(ids, new Set([drag.id]), drag.before), drag.id);
     drag = null;
   }
 
@@ -84,7 +84,7 @@
       announce = liftAnnouncement(nameOf(id), lifted!);
     } else if (press) {
       announce = dropAnnouncement(nameOf(id), lifted);
-      onreorder(lifted.order);
+      onreorder(lifted.order, id);
       lifted = null;
     } else if (e.key === "Escape") {
       cancelLift();

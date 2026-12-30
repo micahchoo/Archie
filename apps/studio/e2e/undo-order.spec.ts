@@ -134,7 +134,8 @@ test("⌘Z in a field, after Undo and Redo outside it, does not mix in a text th
     await pressUndo(page);
     await expect(field).toHaveValue(first);
     await field.click();
-    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.type("x");
+    for (let n = 0; n < 2; n++) await page.keyboard.press("ControlOrMeta+z"); // the browser's own, in the field
     await field.blur();
     await expect(field).toHaveValue(first);
   }
