@@ -203,3 +203,19 @@ it("what an Undo writes is no newer act", async () => {
     expect(line.message).toMatch(/“Quay” keeps something\.$/);
   }
 });
+
+it("an Undo that comes before the end of the press of its act still says what it took back", async () => {
+  const wire = createUndoWire(() => new AnnotationSession(asClientId("alice")), () => {}), exhibit = createExhibitLine(wire, () => true, () => {}), library = createUndoLine(() => true);
+  let end = () => {};
+  const press = () => new Promise<void>((go) => { end = go; }), act = { message: () => "Moved the box", undo: () => {}, redo: () => {} };
+  for (const [line, offer] of [[exhibit, exhibit.offerSilently], [exhibit, exhibit.offer], [library, library.offer]] as const) {
+    offer(act, press()); // a drag on a slow computer
+    await line.undo();
+    if (line === exhibit) await exhibit.undoNewest();
+    const said = line.message;
+    expect(said).toBe("Undone: Moved the box.");
+    end();
+    await new Promise((go) => setTimeout(go));
+    expect(line.message).toBe(said);
+  }
+});
