@@ -2412,14 +2412,6 @@
     }
     // No scrim, but a floater (e.g. the help menu) is open: Esc closes it first — the ladder's top rung.
     if (matches(e, "Esc") && modality.hasFloater) { e.preventDefault(); modality.handleEsc(); return; }
-    // ADR-0024 #5: the Tauri webview has no browser chrome, so wire Alt+←/→ to its history (the web target
-    // already has the browser's own back/forward + Alt+Arrow). NOT while a field is focused — Option+arrow
-    // is word-navigation inside macOS text inputs, so stealing it there would break typing (N3).
-    if (isTauri() && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !typingInField(e)) {
-      e.preventDefault();
-      if (e.key === "ArrowLeft") history.back(); else history.forward();
-      return;
-    }
     // ⌘K — cite into the note being edited (works inside the textarea too). With nothing selected, give a
     // hint instead of a silent no-op (shortcuts.ts advertises ⌘K; the dead-key was a dogfood gap).
     if (matches(e, "⌘K") && vs.view === "editor") {

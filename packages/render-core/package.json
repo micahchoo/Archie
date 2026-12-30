@@ -17,6 +17,7 @@
     "./node": "./src/fs/node.ts",
     "./desktop": "./src/fs/desktop.ts",
     "./is-tauri": "./src/fs/is-tauri.ts",
+    "./desktop-keys": "./src/desktop-keys.ts",
     "./tokens.css": "./src/tokens.css",
     "./markers.css": "./src/markers.css",
     "./atmosphere.css": "./src/atmosphere.css"
