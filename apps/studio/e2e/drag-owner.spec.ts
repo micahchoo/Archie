@@ -138,6 +138,7 @@ for (const what of ["an image", "a map"]) test(`on a phone, ten boxes in a row o
 });
 
 test("a box can begin at a corner of the open note, end outside the picture, and only the first button draws", async ({ page }) => {
+  test.setTimeout(60_000); // as its neighbours: 20 s on a slow computer
   await openLocalArticle(page);
   await takeBox(page);
   const plate = (await page.locator(".canvas-plate").boundingBox())!, [x, y] = await middle(page);
