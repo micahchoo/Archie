@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0CT8XRDSJH9DJJNNRP.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0CT8XRDSJH9DJJNNRP/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=232,49,104,40"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.012Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "**Whole image** makes a note without a place: it is about all of the picture.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "marks",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0CT8XRDSJH9DJJNNRP",
+      "archie:rev": "01MAZHHG0CB2B00070SJCS1YKP",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

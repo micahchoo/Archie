@@ -4,134 +4,144 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPPWV61EGQ8VK9A7AWC5KR3/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG06NCMX5FC2M2J0RRHA/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=130.02357550156162,201.3413915120946,1295.436766623207,671.6558018252933"
+          "value": "xywh=20,157,227,229"
         }
       },
-      "modified": "2026-06-22T03:44:59.099Z",
+      "modified": "2026-12-29T00:00:00.006Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "An exhibit opens as an overview — its objects laid out as plates on one canvas you pan and zoom, so you see the whole shape before diving into any single image.",
+          "value": "Select an item to open it and to write notes on it.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "overview",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "canvas",
+          "value": "items",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:44:57.537Z",
-      "archie:logicalId": "01KVPPWV61EGQ8VK9A7AWC5KR3",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.006Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG06NCMX5FC2M2J0RRHA",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPPWV61EGQ8VK9A7AWC5KR3.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG06NCMX5FC2M2J0RRHA.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPPX6VRX9CJJTZRWB3YBW4B/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG076SS36NKEG3TP5HQM/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=349.808568533077,224.3436484019039,336.0988355887245,36.98695319875915"
+          "value": "xywh=255,157,227,229"
         }
       },
-      "modified": "2026-06-22T03:45:10.716Z",
+      "modified": "2026-12-29T00:00:00.007Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Drag plates to arrange them — the layout is yours to compose.",
+          "value": "Drag an item to its new place, and visitors find it there.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "arrange",
+          "value": "order",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:45:09.496Z",
-      "archie:logicalId": "01KVPPX6VRX9CJJTZRWB3YBW4B",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.007Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG076SS36NKEG3TP5HQM",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPPX6VRX9CJJTZRWB3YBW4B.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG076SS36NKEG3TP5HQM.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPPXHXRX4KRD2JSPE6A7J9V/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG08JDS4MTXE76QPJYVA/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=612.3958426766069,487.2400412005684,213.48552829230266,227.83749658086094"
+          "value": "xywh=52,94,748,52"
         }
       },
-      "modified": "2026-06-22T03:45:22.281Z",
+      "modified": "2026-12-29T00:00:00.008Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Click any plate to enter its editor and start annotating.",
+          "value": "These menus sort the items, or show only some of them. They change what you see, and not what visitors see.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "enter",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "object",
+          "value": "items",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:45:20.824Z",
-      "archie:logicalId": "01KVPPXHXRX4KRD2JSPE6A7J9V",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.008Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG08JDS4MTXE76QPJYVA",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPPXHXRX4KRD2JSPE6A7J9V.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG08JDS4MTXE76QPJYVA.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPPXYMDNM262HBZH9TKK77X/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG09XDX5B58A6KHW74DW/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=2.6183397432406252,137.46260317088618,1440.938722294654,63.36375488917869"
+          "value": "xywh=722,100,72,40"
         }
       },
-      "modified": "2026-06-22T03:45:35.334Z",
+      "modified": "2026-12-29T00:00:00.009Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Begin a narrative spine right here — frame these objects into an ordered story.",
+          "value": "**Select** moves, tags, hides or removes several items together.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "narrative",
+          "value": "items",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:45:33.837Z",
-      "archie:logicalId": "01KVPPXYMDNM262HBZH9TKK77X",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.009Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG09XDX5B58A6KHW74DW",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPPXYMDNM262HBZH9TKK77X.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG09XDX5B58A6KHW74DW.json"
     }
   ],
   "partOf": [

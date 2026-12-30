@@ -4,12 +4,12 @@
   "type": "Manifest",
   "label": {
     "none": [
-      "The Whole Manuscript"
+      "Pages of the Voynich Manuscript"
     ]
   },
   "summary": {
     "none": [
-      "A grid of all eleven folios of MS 408 across its six sections — herbal, astronomical, balneological, cosmological, pharmaceutical, and recipes — to browse side by side, each readable three ways, with a sounded page."
+      "Eleven pages from a book of the 1400s that nobody can read, with plants, stars, bathers and recipes. Open a page to read its notes. The last item is a recording: one page turned into sound."
     ]
   },
   "requiredStatement": {

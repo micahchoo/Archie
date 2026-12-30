@@ -1,0 +1,32 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1MWCD6G2J4290K4XNS.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1MWCD6G2J4290K4XNS/v1",
+      "type": "Annotation",
+      "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
+      "modified": "2026-12-29T00:00:00.052Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "A section shows only a part when its author chose one. A visitor can still go to all of the picture.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "narrative",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG1MWCD6G2J4290K4XNS",
+      "archie:rev": "01MAZHHG1MDJRRJPX6G04G6NSX",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "viewer"
+    }
+  ]
+}

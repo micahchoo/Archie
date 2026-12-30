@@ -9,7 +9,7 @@
   },
   "summary": {
     "none": [
-      "A contested manuscript read more than one way — Beinecke MS 408, the same undeciphered marks read three ways across three exhibits."
+      "Exhibits made with Archie: a book that nobody can read, maps of languages that disappear, and four cities on a map of the world. Open one to look around."
     ]
   },
   "items": [
@@ -42,7 +42,7 @@
       "type": "Manifest",
       "label": {
         "none": [
-          "The Whole Manuscript"
+          "Pages of the Voynich Manuscript"
         ]
       },
       "thumbnail": [
@@ -87,7 +87,7 @@
       "type": "Manifest",
       "label": {
         "none": [
-          "World map (geo-annotation prototype)"
+          "Four Cities on One Map"
         ]
       },
       "thumbnail": [

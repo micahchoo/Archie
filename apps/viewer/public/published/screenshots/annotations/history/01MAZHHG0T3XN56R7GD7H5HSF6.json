@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0T3XN56R7GD7H5HSF6.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0T3XN56R7GD7H5HSF6/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=128,200,897,360"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.026Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Drag over the sound to write about that part.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "recordings",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0T3XN56R7GD7H5HSF6",
+      "archie:rev": "01MAZHHG0T9EB1VNA881KN397W",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

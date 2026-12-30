@@ -4,139 +4,144 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ974KKZ3AX3CZSN57YND2/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0T3XN56R7GD7H5HSF6/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=529.073272490223,589.0811560719792,91.24380704041732,103.40964797913944"
+          "value": "xywh=128,200,897,360"
         }
       },
-      "modified": "2026-06-22T03:51:44.447Z",
+      "modified": "2026-12-29T00:00:00.026Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Annotate sound the way you annotate images — by marking moments on the waveform.",
+          "value": "Drag over the sound to write about that part.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "audio",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "annotation",
+          "value": "recordings",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:51:42.995Z",
-      "archie:logicalId": "01KVPQ974KKZ3AX3CZSN57YND2",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.026Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0T3XN56R7GD7H5HSF6",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ974KKZ3AX3CZSN57YND2.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0T3XN56R7GD7H5HSF6.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ9M3EFS5QM5K92HFVE2X7/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0VBB6V7EKTCQJ4D6T3/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=647.6951070130516,590.7200709100948,90.44126588919244,96.60082306147478"
+          "value": "xywh=122,799,343,59"
         }
       },
-      "modified": "2026-06-22T03:51:57.535Z",
+      "modified": "2026-12-29T00:00:00.027Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Drag across the waveform to mark a time range; the note anchors to those seconds.",
+          "value": "Or listen, press **Mark start** when the moment begins, and **Add note** when it ends.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "time",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "range",
+          "value": "recordings",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:51:56.270Z",
-      "archie:logicalId": "01KVPQ9M3EFS5QM5K92HFVE2X7",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.027Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0VBB6V7EKTCQJ4D6T3",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ9M3EFS5QM5K92HFVE2X7.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0VBB6V7EKTCQJ4D6T3.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ9ZSGZ8B0S399SDGA16Y1/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0WHRMATE16CSZP1WA2/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=637.3739573808042,812.0595934248123,182.47937326277827,41.7741199620566"
+          "value": "xywh=1096,446,228,52"
         }
       },
-      "modified": "2026-06-22T03:52:09.765Z",
+      "modified": "2026-12-29T00:00:00.028Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Or drop a point marker at a single instant.",
+          "value": "Correct the time here.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "point",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "marker",
+          "value": "recordings",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:52:08.240Z",
-      "archie:logicalId": "01KVPQ9ZSGZ8B0S399SDGA16Y1",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.028Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0WHRMATE16CSZP1WA2",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ9ZSGZ8B0S399SDGA16Y1.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0WHRMATE16CSZP1WA2.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQAAYRBSXJBZAEMZDCJTT9/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0XEHAFDPC0KT4H0K79/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=511.30787793352744,574.0280140513246,793.6321856072923,134.4148767965222"
+          "value": "xywh=621,805,130,47"
         }
       },
-      "modified": "2026-06-22T03:52:21.116Z",
+      "modified": "2026-12-29T00:00:00.029Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "The marker bar shows every annotated moment along the track.",
+          "value": "Do you have the spoken words in a file? **Add captions** makes a note of each line.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "markbar",
+          "value": "recordings",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:52:19.672Z",
-      "archie:logicalId": "01KVPQAAYRBSXJBZAEMZDCJTT9",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.029Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0XEHAFDPC0KT4H0K79",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQAAYRBSXJBZAEMZDCJTT9.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0XEHAFDPC0KT4H0K79.json"
     }
   ],
   "partOf": [

@@ -4,74 +4,74 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPTRDG94NM4T6KSZZ6QEV7P/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0YMTZJ3RNXFKP829GN/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=467.71838331160365,242.30769230769232,505.7366362451108,533.8983050847455"
+          "value": "xywh=556,313,328,328"
         }
       },
-      "modified": "2026-06-22T04:52:28.186Z",
+      "modified": "2026-12-29T00:00:00.030Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Add a map as an object — a basemap you pan and zoom like any image, for notes about places.",
+          "value": "What you see here is what visitors see first. Drag it, or zoom.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "map",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "layer",
+          "value": "maps",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T04:52:26.761Z",
-      "archie:logicalId": "01KVPTRDG94NM4T6KSZZ6QEV7P",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.030Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0YMTZJ3RNXFKP829GN",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPTRDG94NM4T6KSZZ6QEV7P.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0YMTZJ3RNXFKP829GN.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPTRN8G5YTMAEFXQ6ANPP5Z/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0Z3HP06JTMTZ3RGJFZ/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=474.17209908735344,663.7880361522989,446.88749917132554,45.24561907497832"
+          "value": "xywh=431,223,439,48"
         }
       },
-      "modified": "2026-06-22T04:52:36.000Z",
+      "modified": "2026-12-29T00:00:00.031Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Frame a lat/lng extent and anchor a note to that patch of the world.",
+          "value": "Four areas that are ready.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "geo",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "extent",
+          "value": "maps",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T04:52:34.704Z",
-      "archie:logicalId": "01KVPTRN8G5YTMAEFXQ6ANPP5Z",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.031Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0Z3HP06JTMTZ3RGJFZ",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPTRN8G5YTMAEFXQ6ANPP5Z.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0Z3HP06JTMTZ3RGJFZ.json"
     }
   ],
   "partOf": [

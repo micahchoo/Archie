@@ -1,0 +1,2 @@
+/*! Archie reader */
+import{c as o}from"./chunk-JY4YFJB4.js";o();function u(e){return e.getRootNode().activeElement}function c(e){return e.composedPath()[0]??e.target}function i(e,l){let n=document.activeElement;if(!l||n&&n!==document.body)return;let t=e.closest("[inert]")?e.closest("[inert]").parentElement.querySelector("main"):e;t&&(t.tabIndex<0&&(t.tabIndex=-1),t.focus({preventScroll:!0}))}export{u as a,c as b,i as c};

@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG15ZM2V762Y8S2GFJB7.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG15ZM2V762Y8S2GFJB7/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o12",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=623,263,195,189"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.037Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Many museums and libraries give a IIIF link for a book. Archie gets its pages, and the pictures stay with them.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "media",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG15ZM2V762Y8S2GFJB7",
+      "archie:rev": "01MAZHHG152595B2MC4HZP25MH",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

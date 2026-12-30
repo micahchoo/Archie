@@ -4,22 +4,22 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ3AAWR0TBS3E5XMPVH43C/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0KCYP341B13P5XA7WJ/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=431.0667449644606,148.89230769230826,563.2333767926987,87.02737940026077"
+          "value": "xywh=412,12,616,876"
         }
       },
-      "modified": "2026-06-22T03:48:31.187Z",
+      "modified": "2026-12-29T00:00:00.019Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Readings are competing interpretations of the same image — a 'cipher' reading, a 'botanical' reading — each its own coloured pass over the marks.",
+          "value": "This exhibit has two readings: what is on the page, and what it could mean.",
           "purpose": "commenting"
         },
         {
@@ -28,115 +28,50 @@
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:48:29.660Z",
-      "archie:logicalId": "01KVPQ3AAWR0TBS3E5XMPVH43C",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.019Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0KCYP341B13P5XA7WJ",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ3AAWR0TBS3E5XMPVH43C.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0KCYP341B13P5XA7WJ.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ3PYKWSMSWN86SMP5QFJJ/v2",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0M087XP40V06RJQ6YV/v1",
       "type": "Annotation",
       "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
         "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=1148.0908346417489,442.4878108120564,275.87093107944065,192.30418918311364"
+          "value": "xywh=436,167,392,47"
         }
       },
-      "modified": "2026-06-22T03:48:43.803Z",
+      "modified": "2026-12-29T00:00:00.020Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "The rail lists every reading. The eye toggles a reading's marks on or off; the pen picks which reading you're authoring into.",
+          "value": "Each reading has a name, a colour and a form. You see them on its notes.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "rail",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "visibility",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "filter",
+          "value": "readings",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-06-22T03:48:42.579Z",
-      "archie:logicalId": "01KVPQ3PYKWSMSWN86SMP5QFJJ",
-      "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ3PYKWSMSWN86SMP5QFJJ.json"
-    },
-    {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ3WXQ4PJ0614J4BEAC2XN/v2",
-      "type": "Annotation",
-      "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
-        "type": "SpecificResource",
-        "selector": {
-          "type": "FragmentSelector",
-          "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=1185.2358385757177,491.75479017904684,22.815751259013496,106.80780259713993"
-        }
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.020Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
       },
-      "modified": "2026-06-22T03:48:49.960Z",
-      "body": [
-        {
-          "type": "TextualBody",
-          "value": "Give each reading a colour — its identity in the legend and on the canvas.",
-          "purpose": "commenting"
-        },
-        {
-          "type": "TextualBody",
-          "value": "colour",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "swatch",
-          "purpose": "tagging"
-        }
-      ],
-      "created": "2026-06-22T03:48:48.695Z",
-      "archie:logicalId": "01KVPQ3WXQ4PJ0614J4BEAC2XN",
+      "archie:logicalId": "01MAZHHG0M087XP40V06RJQ6YV",
       "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ3WXQ4PJ0614J4BEAC2XN.json"
-    },
-    {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KVPQ4C01AJ4MZNXYPKTMBA6G/v2",
-      "type": "Annotation",
-      "target": {
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o5",
-        "type": "SpecificResource",
-        "selector": {
-          "type": "FragmentSelector",
-          "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=419.0988522347517,466.5793025456476,168.39568925806373,48.28454060767183"
-        }
-      },
-      "modified": "2026-06-22T03:49:05.549Z",
-      "body": [
-        {
-          "type": "TextualBody",
-          "value": "Describe a reading in a line so readers know what lens they're looking through.",
-          "purpose": "commenting"
-        },
-        {
-          "type": "TextualBody",
-          "value": "description",
-          "purpose": "tagging"
-        }
-      ],
-      "created": "2026-06-22T03:49:04.129Z",
-      "archie:logicalId": "01KVPQ4C01AJ4MZNXYPKTMBA6G",
-      "archie:reading": "studio",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KVPQ4C01AJ4MZNXYPKTMBA6G.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0M087XP40V06RJQ6YV.json"
     }
   ],
   "partOf": [

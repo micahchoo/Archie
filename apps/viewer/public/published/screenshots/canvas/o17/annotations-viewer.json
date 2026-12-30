@@ -4,7 +4,7 @@
   "type": "AnnotationPage",
   "items": [
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KWT0S7NJ8SWVMNNV8P8405H7/v1",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1J0KPDVDRFK8CXFACA/v1",
       "type": "Annotation",
       "target": {
         "type": "SpecificResource",
@@ -12,33 +12,34 @@
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=0,0,1440,900"
+          "value": "xywh=1064,131,364,281"
         }
       },
-      "modified": "2026-07-05T20:51:10.130Z",
+      "modified": "2026-12-29T00:00:00.050Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "A narrative exhibit reads as prose beside a canvas — the story on one side, the object it's about on the other.",
+          "value": "Scroll, or select a title. The picture goes to the part that the section is about.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "prose spine",
+          "value": "narrative",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-07-05T20:51:10.130Z",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.050Z",
       "creator": {
         "type": "Person",
-        "name": "showroom-curator"
+        "name": "curator"
       },
-      "archie:logicalId": "01KWT0S7NJ8SWVMNNV8P8405H7",
+      "archie:logicalId": "01MAZHHG1J0KPDVDRFK8CXFACA",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KWT0S7NJ8SWVMNNV8P8405H7.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1J0KPDVDRFK8CXFACA.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KWT0S7NKZ5MW0S19FR7VQ7Y8/v1",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1KCPPETPKXY1YTDNB3/v1",
       "type": "Annotation",
       "target": {
         "type": "SpecificResource",
@@ -46,69 +47,58 @@
         "selector": {
           "type": "FragmentSelector",
           "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=1000,322,420,270"
+          "value": "xywh=1064,44,124,48"
         }
       },
-      "modified": "2026-07-05T20:51:10.131Z",
+      "modified": "2026-12-29T00:00:00.051Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Click a section and the canvas switches to its object and fits the framed view; the active section lights up in the spine.",
+          "value": "The notes of the item are here too, behind the story.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "section switch",
-          "purpose": "tagging"
-        },
-        {
-          "type": "TextualBody",
-          "value": "fit",
+          "value": "notes",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-07-05T20:51:10.131Z",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.051Z",
       "creator": {
         "type": "Person",
-        "name": "showroom-curator"
+        "name": "curator"
       },
-      "archie:logicalId": "01KWT0S7NKZ5MW0S19FR7VQ7Y8",
+      "archie:logicalId": "01MAZHHG1KCPPETPKXY1YTDNB3",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KWT0S7NKZ5MW0S19FR7VQ7Y8.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1KCPPETPKXY1YTDNB3.json"
     },
     {
-      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01KWT0S7NMDM6P7JD8E24PZVWW/v1",
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG1MWCD6G2J4290K4XNS/v1",
       "type": "Annotation",
-      "target": {
-        "type": "SpecificResource",
-        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
-        "selector": {
-          "type": "FragmentSelector",
-          "conformsTo": "http://www.w3.org/TR/media-frags/",
-          "value": "xywh=1000,0,440,900"
-        }
-      },
-      "modified": "2026-07-05T20:51:10.132Z",
+      "target": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o17",
+      "modified": "2026-12-29T00:00:00.052Z",
       "body": [
         {
           "type": "TextualBody",
-          "value": "Scroll the spine and the canvas follows along.",
+          "value": "A section shows only a part when its author chose one. A visitor can still go to all of the picture.",
           "purpose": "commenting"
         },
         {
           "type": "TextualBody",
-          "value": "follow",
+          "value": "narrative",
           "purpose": "tagging"
         }
       ],
-      "created": "2026-07-05T20:51:10.132Z",
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.052Z",
       "creator": {
         "type": "Person",
-        "name": "showroom-curator"
+        "name": "curator"
       },
-      "archie:logicalId": "01KWT0S7NMDM6P7JD8E24PZVWW",
+      "archie:logicalId": "01MAZHHG1MWCD6G2J4290K4XNS",
       "archie:reading": "viewer",
-      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01KWT0S7NMDM6P7JD8E24PZVWW.json"
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG1MWCD6G2J4290K4XNS.json"
     }
   ],
   "partOf": [

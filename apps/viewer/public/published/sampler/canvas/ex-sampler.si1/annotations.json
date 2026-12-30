@@ -11,7 +11,7 @@
       "body": [
         {
           "type": "TextualBody",
-          "value": "This note carries its own picture — a detail held beside the page. Click the thumbnail to see it full-screen. ![f1r — a related folio](https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg)",
+          "value": "This note has a picture of its own, beside the page. Press the small picture to see it large. ![f1r — a related folio](https://collections.library.yale.edu/iiif/2/1006076/full/400,/0/default.jpg)",
           "purpose": "commenting"
         }
       ],

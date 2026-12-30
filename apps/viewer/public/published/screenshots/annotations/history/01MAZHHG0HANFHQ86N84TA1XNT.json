@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0HANFHQ86N84TA1XNT.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0HANFHQ86N84TA1XNT/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=852,49,72,40"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.017Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Ctrl+Z takes back the last thing that you did (⌘Z on a Mac). These arrows do the same.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "keys",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0HANFHQ86N84TA1XNT",
+      "archie:rev": "01MAZHHG0HDAGRNR2PG9MD6W19",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "power"
+    }
+  ]
+}

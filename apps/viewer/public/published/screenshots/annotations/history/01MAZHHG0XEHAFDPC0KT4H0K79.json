@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0XEHAFDPC0KT4H0K79.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0XEHAFDPC0KT4H0K79/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o7",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=621,805,130,47"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.029Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Do you have the spoken words in a file? **Add captions** makes a note of each line.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "recordings",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0XEHAFDPC0KT4H0K79",
+      "archie:rev": "01MAZHHG0XDK92Z6BQP79D4ESX",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

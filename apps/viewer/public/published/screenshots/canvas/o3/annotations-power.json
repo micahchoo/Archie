@@ -2,7 +2,43 @@
   "@context": "https://www.w3.org/ns/anno.jsonld",
   "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3/annotations-power.json",
   "type": "AnnotationPage",
-  "items": [],
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0AZKHNC82NR65TJ7GV/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o3",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=469,100,122,40"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.010Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "In the view **List**, the keys can move an item too: Enter on its handle, an arrow, and Enter again.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "keys",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "created": "2026-12-29T00:00:00.010Z",
+      "creator": {
+        "type": "Person",
+        "name": "curator"
+      },
+      "archie:logicalId": "01MAZHHG0AZKHNC82NR65TJ7GV",
+      "archie:reading": "power",
+      "archie:hasHistory": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0AZKHNC82NR65TJ7GV.json"
+    }
+  ],
   "partOf": [
     {
       "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/readings/power.json",

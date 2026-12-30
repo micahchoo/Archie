@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0Z3HP06JTMTZ3RGJFZ.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0Z3HP06JTMTZ3RGJFZ/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o9",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=431,223,439,48"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.031Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Four areas that are ready.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "maps",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0Z3HP06JTMTZ3RGJFZ",
+      "archie:rev": "01MAZHHG0Z6CMNRKFSAWRVXCN7",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}

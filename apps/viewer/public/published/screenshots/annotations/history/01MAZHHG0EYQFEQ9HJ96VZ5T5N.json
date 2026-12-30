@@ -1,0 +1,40 @@
+{
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/history/01MAZHHG0EYQFEQ9HJ96VZ5T5N.json",
+  "type": "AnnotationPage",
+  "items": [
+    {
+      "id": "https://micahchoo.github.io/Archie/viewer/published/screenshots/annotations/01MAZHHG0EYQFEQ9HJ96VZ5T5N/v1",
+      "type": "Annotation",
+      "target": {
+        "type": "SpecificResource",
+        "source": "https://micahchoo.github.io/Archie/viewer/published/screenshots/canvas/o4",
+        "selector": {
+          "type": "FragmentSelector",
+          "conformsTo": "http://www.w3.org/TR/media-frags/",
+          "value": "xywh=1064,275,364,112"
+        }
+      },
+      "modified": "2026-12-29T00:00:00.014Z",
+      "body": [
+        {
+          "type": "TextualBody",
+          "value": "Here is the text of the note. **Format** shows how to make a list, bold letters or a link.",
+          "purpose": "commenting"
+        },
+        {
+          "type": "TextualBody",
+          "value": "text",
+          "purpose": "tagging"
+        }
+      ],
+      "motivation": "commenting",
+      "archie:logicalId": "01MAZHHG0EYQFEQ9HJ96VZ5T5N",
+      "archie:rev": "01MAZHHG0E9YSRS6GN2CG0W9MB",
+      "archie:version": 1,
+      "archie:lastEditor": "curator",
+      "archie:parent": null,
+      "archie:reading": "studio"
+    }
+  ]
+}
