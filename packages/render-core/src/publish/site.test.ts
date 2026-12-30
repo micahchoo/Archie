@@ -1044,7 +1044,7 @@ describe("publishLibrary — archie.json is the COMMIT MARKER, written LAST unde
 
   it("an interrupted in-place republish retains the older marker; marker-last is not snapshot isolation", async () => {
     let failing = false;
-    const { fs } = recordingFs((path) => failing && path.includes("/annotations/history/") && !path.endsWith("/index.json"));
+    const { fs } = recordingFs((path) => failing && path.endsWith("exhibits.json")); // after the exhibits, and after collection.json
     await publishLibrary(fs, library, getLog, { generation: "previous" });
     failing = true;
     await expect(publishLibrary(fs, { ...library, title: "updated" }, getLog, { generation: "next" })).rejects.toThrow("commit failed");

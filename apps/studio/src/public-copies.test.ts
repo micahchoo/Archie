@@ -48,7 +48,7 @@ import { createPublishFlows } from "./publish-flows.svelte.js";
 import { resetSaveQueueForTests } from "./save-queue.svelte.js";
 import { stubLocalStorage } from "./stub-local-storage.js";
 import { stubStore } from "./stub-store.js";
-import { saveAssetFile, saveLibraryMeta, type LibraryMeta } from "./store.js";
+import { saveAssetFile, saveLibraryMeta, saveOriginalFile, saveThumbFile, type LibraryMeta } from "./store.js";
 
 const BOX = [1200, 800, 600, 400];
 const META: LibraryMeta = {
@@ -71,7 +71,7 @@ function notes(): AnnotationLog {
   return appendDelete(gone.log, gone.record.logicalId, { lastEditor }).log;
 }
 const log = notes();
-const flows = () => createPublishFlows(publishDeps(() => workingToLibrary(META), { loadAllLogs: async () => ({ a: log }) }));
+const flows = (over: Parameters<typeof publishDeps>[1] = {}, meta = META) => createPublishFlows(publishDeps(() => workingToLibrary(meta), { loadAllLogs: async () => ({ a: log }), ...over }));
 type Flows = ReturnType<typeof flows>;
 
 beforeEach(async () => {
@@ -143,4 +143,54 @@ it("a website in the same folder at another quality has only the pictures of tha
     await f.localPublishFolder();
     expect(await pictures()).toEqual([`a/assets/${picture}`]);
   }
+});
+
+// A file on the author's disk can have a name that says what nobody else should read (ADR-0034). Each kind of item has it
+// here, in every place where Archie keeps it, and each is the cover of an exhibit: a cover is named in the most files.
+const TOLD = /divorce|mrs.?smith/i;
+const kinds: Record<string, Partial<LibraryMeta["exhibits"][number]["objects"][number]>> = {
+  picture: { source: "picture-divorce_of_Mrs_Smith.jpg" },
+  film: { source: "film-divorce_of_Mrs_Smith.mp4", mediaType: "video", format: "video/mp4", duration: 9 },
+  sound: { source: "sound-divorce_of_Mrs_Smith.mp3", mediaType: "sound", format: "audio/mpeg", duration: 9 },
+  turned: { source: "turned-0a1b2c3d.divorce_of_Mrs_Smith.jpg", turned: 1, originalName: "turned-divorce_of_Mrs_Smith.JPG", asAdded: { width: 4000, height: 6000, type: "image/jpeg", kept: true } },
+  replaced: { source: "replaced-3fa9c1d2.divorce_of_Mrs_Smith.jpg", replaced: "3fa9c1d2" },
+  scan: { source: "scan-divorce_of_Mrs_Smith.webp", originalName: "scan-divorce_of_Mrs_Smith.tif" },
+};
+const itemOf = (id: string, more: (typeof kinds)[string]) => ({ id, label: `Item ${id}`, format: "image/jpeg", width: 6000, height: 4000, fileName: "divorce of Mrs Smith.jpg", ...more, source: `/assets/${more.source}`, thumbnail: `/assets-thumb/${more.source}` });
+const TELLING: LibraryMeta = {
+  title: "L",
+  exhibits: [
+    ...Object.entries(kinds).map(([id, more]) => ({ id: `of-${id}`, slug: `of-${id}`, title: `The ${id}`, coverItem: id, objects: [itemOf(id, more)] })),
+    // A folder of pages that came in together; its cover is one that Archie derives.
+    { id: "pages", slug: "pages", title: "Pages", layout: "paged" as never, objects: ["p1", "p2"].map((id) => itemOf(id, { source: `${id}-Mrs_Smith_${id}.jpg` })) },
+  ],
+};
+const SITE = "https://me.github.io/site/";
+const withAddress = () => flows({ publishBase: () => SITE }, TELLING), without = () => flows({}, TELLING);
+const outside: [string, () => Flows, (f: Flows) => Promise<unknown>][] = [
+  ...ways.filter(([kind, name]) => kind === "public" || name === "a deposit copy").flatMap(([, name, send]): [string, () => Flows, (f: Flows) => Promise<unknown>][] => [[name, without, send], [`${name}, of a library with an address`, withAddress, send]]),
+  ["a website in a folder, for a typed address", without, (f) => f.localPublishFolder({ address: SITE })],
+  ["the desktop's publish to its address", without, async (f) => { h.out = await f.projectSiteFs(SITE); }],
+];
+/** The files of a copy that a text names, as paths in the copy. A stored address (`/assets/…`) has no exhibit, and is a path to nothing. */
+const filesNamedIn = (text: string) => [...text.matchAll(/([\w-]*)\/((?:assets(?:-thumb|-original)?)\/[^"'\\\s<>()?#&,]+)/g)].map(([, slug, rest]) => `${slug}/${rest}`);
+
+it.each(outside.flatMap(([name, make, send]) => (["archival", "web"] as const).map((tier) => [name, tier, make, send] as const)))("%s, with %s chosen, says no file name of the author's disk, and has each file that it names", async (_, tier, make, send) => {
+  await saveLibraryMeta(TELLING);
+  for (const { slug, objects } of TELLING.exhibits) for (const { source, originalName } of objects) {
+    const name = source.slice("/assets/".length);
+    await saveAssetFile(slug, name, new Blob(["full"]));
+    await saveThumbFile(slug, name, new Blob(["small"]));
+    if (originalName) await saveOriginalFile(slug, originalName, new Blob(["original"]));
+  }
+  const f = make();
+  f.setTier(tier);
+  await send(f);
+  const root = await h.out!.root(), all = Object.entries(await collectFiles(root)); // a deposit has its own files beside the payload
+  const texts = all.map(([path, c]) => [path, "text" in c ? c.text : Buffer.from(c.bytes).toString("latin1")] as const);
+  expect(texts.filter(([path, text]) => TOLD.test(path) || TOLD.test(text)).map(([path]) => path)).toEqual([]);
+  const files = new Set(Object.keys(await collectFiles(await (await sent()).root())));
+  const named = texts.flatMap(([path, text]) => filesNamedIn(text).map((file) => [path, file] as const));
+  expect(new Set(named.map(([path]) => path.replace(/^data\//, "")))).toContain("exhibits.json");
+  expect(named.filter(([, file]) => !files.has(file))).toEqual([]);
 });

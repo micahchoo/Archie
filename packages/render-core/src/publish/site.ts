@@ -487,6 +487,78 @@ async function writeFile(dir: FsDirectory, name: string, content: string | Blob 
   await w.close();
 }
 
+/** What {@link writeAboutLibrary} needs beside the library. */
+interface AboutLibrary {
+  fs: Filesystem;
+  own: OwnFiles;
+  root: FsDirectory;
+  opts: PublishOptions;
+  baseUrl: string;
+  publishedYear: string | undefined;
+  viewerFiles: ViewerBundleFiles | undefined;
+  viewerAt: (depth: number) => Pick<StaticPageOptions, "viewerBase" | "ownReader">;
+  livingNotes: (exhibit: Exhibit) => AnnotationRecord[];
+  logsBySlug: Record<string, AnnotationLog>;
+}
+/** Every file about the library as a whole: its lists, the index for a search, and its pages. `library` is the one that this
+ *  copy shows, in which each file has the name that it has in this copy (ADR-0034). The library with the names of the author's
+ *  store is out of reach here, so that no writer can take a name from it: `collection.json` once did. Gives the generation. */
+async function writeAboutLibrary(library: Library, { fs, own, root, opts, baseUrl, publishedYear, viewerFiles, viewerAt, livingNotes, logsBySlug }: AboutLibrary): Promise<string> {
+  await writeJson(root, "collection.json", toCollection(library, { baseUrl }));
+  // After the exhibits, because a card's cover is an object's thumbnail. Stamp the Gallery source with the schema
+  // version so it stays migratable. Keep the object for the generation hash (below) so the generation id is a pure
+  // function of published content.
+  const exhibitsJson = stamp(toExhibitsJson(library));
+  await writeJson(root, "exhibits.json", exhibitsJson);
+  // Library-level image index (ADR-0023, spike-0004): a cheap always-rewritten projection like
+  // exhibits.json — built by reading the just-written / prior manifests, so it stays correct on both full
+  // and incremental publishes. Exempt from dirty-tracking; the Viewer Gallery wall reads this one file.
+  const imageIndex = stamp(await buildImageIndex(fs, library));
+  await writeJson(root, "images.json", imageIndex);
+  // From memory, so an exhibit that this publish skips is in it too. On one line: a visitor downloads it.
+  if (!opts.saved) await writeFile(root, SEARCH_FILE, JSON.stringify(stamp(buildSearchFile(library, livingNotes, baseUrl))));
+
+  // Marker-last identifies a completed publish. It does not make in-place replacements atomic.
+  // Hash authored content in bounded pieces: a note-only edit must change the default generation,
+  // without allocating a second serialization of the entire version log.
+  const generation = opts.generation ?? generationHash((function* () {
+    yield JSON.stringify(library);
+    yield JSON.stringify(exhibitsJson);
+    yield JSON.stringify(imageIndex);
+    yield publishedYear ?? "";
+    for (const slug of Object.keys(logsBySlug).sort()) {
+      yield slug;
+      for (const record of logsBySlug[slug]!) yield JSON.stringify(record);
+    }
+  })());
+
+  if (opts.saved) {
+    // A save from before December 2026 has the pages of a site.
+    for (const name of [SEARCH_FILE, NOT_FOUND_PAGE, "CITATION.cff", "sitemap.txt", "sitemap.xml"]) await putOrRemove(own, root, name, undefined);
+    for (const { slug } of library.exhibits) await own.removeListed(slug, (path) => path === "index.html");
+    await writeFile(root, "index.html", savedPageHtml());
+  } else {
+    // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
+    // cannot exist without it, and well before the archie.json commit marker.
+    const reader = viewerFiles && await writeTreeViewer(own, root, viewerFiles, library, generation);
+    // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
+    await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(reader ? { reader } : {}), covers: new Map(exhibitsJson.exhibits.flatMap(({ slug, cover }) => (cover ? [[slug, cover] as const] : []))), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
+    await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
+    // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
+    // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
+    // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
+    // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
+    // behind it. `citationCff` returns undefined in that case; no file, no stub, and none of an earlier write.
+    const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
+    await putOrRemove(own, root, "CITATION.cff", cff);
+    // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
+    // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
+    await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
+    await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
+  }
+  return generation;
+}
+
 /**
  * Write the tree's own viewer (Archie-e09d): the embed bundle under `_viewer/`, the `viewer.html`
  * shell, and `.nojekyll`.
@@ -834,7 +906,6 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const known = new Set<string>(); // the exhibits that Archie wrote here before
   for (const { slug } of opts.presentOnly ? library.exhibits : []) if (await getDirOptional(root, slug)) known.add(slug);
   await own.begin();
-  await writeJson(root, "collection.json", toCollection(library, { baseUrl }));
 
   // What a link can point at, over EVERY exhibit of this copy: a link in one exhibit may target a note in
   // another, so build it complete before rewriting any.
@@ -1300,57 +1371,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     await writeFile(exDir, "index.html", exhibitPageHtml({ ...manifestExhibit, ...(htmlSections ? { sections: htmlSections } : {}), ...(htmlReadings ? { readings: htmlReadings } : {}) }, htmlRecords, { baseUrl, library, history: historyByLogical, ...viewerAt(1), ...(opts.renderBody !== undefined ? { renderBody: opts.renderBody } : {}), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
   });
   const served: Library = { ...library, exhibits: library.exhibits.map((e) => { const names = namesOf(e); return { ...e, objects: e.objects.map((o) => names.working(o, instead.get(o))) }; }) };
-  // After the exhibits, because a card's cover is an object's thumbnail. Stamp the Gallery source with the schema
-  // version so it stays migratable. Keep the object for the generation hash (below) so the generation id is a pure
-  // function of published content.
-  const exhibitsJson = stamp(toExhibitsJson(served));
-  await writeJson(root, "exhibits.json", exhibitsJson);
-  // Library-level image index (ADR-0023, spike-0004): a cheap always-rewritten projection like
-  // exhibits.json — built by reading the just-written / prior manifests, so it stays correct on both full
-  // and incremental publishes. Exempt from dirty-tracking; the Viewer Gallery wall reads this one file.
-  const imageIndex = stamp(await buildImageIndex(fs, library));
-  await writeJson(root, "images.json", imageIndex);
-  // From memory, so an exhibit that this publish skips is in it too. On one line: a visitor downloads it.
-  if (!opts.saved) await writeFile(root, SEARCH_FILE, JSON.stringify(stamp(buildSearchFile(library, livingNotes, baseUrl))));
-
-  // Marker-last identifies a completed publish. It does not make in-place replacements atomic.
-  // Hash authored content in bounded pieces: a note-only edit must change the default generation,
-  // without allocating a second serialization of the entire version log.
-  const generation = opts.generation ?? generationHash((function* () {
-    yield JSON.stringify(served);
-    yield JSON.stringify(exhibitsJson);
-    yield JSON.stringify(imageIndex);
-    yield publishedYear ?? "";
-    for (const slug of Object.keys(logsBySlug).sort()) {
-      yield slug;
-      for (const record of logsBySlug[slug]!) yield JSON.stringify(record);
-    }
-  })());
-
-  if (opts.saved) {
-    // A save from before December 2026 has the pages of a site.
-    for (const name of [SEARCH_FILE, NOT_FOUND_PAGE, "CITATION.cff", "sitemap.txt", "sitemap.xml"]) await putOrRemove(own, root, name, undefined);
-    for (const { slug } of library.exhibits) await own.removeListed(slug, (path) => path === "index.html");
-    await writeFile(root, "index.html", savedPageHtml());
-  } else {
-    // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
-    // cannot exist without it, and well before the archie.json commit marker.
-    const reader = viewerFiles && await writeTreeViewer(own, root, viewerFiles, library, generation);
-    // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
-    await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(reader ? { reader } : {}), covers: new Map(exhibitsJson.exhibits.flatMap(({ slug, cover }) => (cover ? [[slug, cover] as const] : []))), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
-    await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
-    // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
-    // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
-    // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
-    // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
-    // behind it. `citationCff` returns undefined in that case; no file, no stub, and none of an earlier write.
-    const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
-    await putOrRemove(own, root, "CITATION.cff", cff);
-    // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
-    // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
-    await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
-    await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
-  }
+  const generation = await writeAboutLibrary(served, { fs, own, root, opts, baseUrl, publishedYear, viewerFiles, viewerAt, livingNotes, logsBySlug });
   if (!hashing) await putOrRemove(own, root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
   // What went from the library, or to another place in it. Only now, when all that has a new place is there and nothing in
   // the tree names the old one: a write that stopped before this point took nothing away, and one that stops in the middle

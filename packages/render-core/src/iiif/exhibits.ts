@@ -6,6 +6,7 @@
 // migration: a top-level `library` object (not a flat array), explicit ordering, first-class
 // cover/title/description, and a reserved `presentation` namespace.
 
+import { thumbFileName } from "../publish/thumb-name.js";
 import type { AObject, Exhibit, Library, Reading, RightsFields } from "../model/model.js";
 import type { W3CAnnotationCollection } from "../wadm/types.js";
 import { WADM_CONTEXT } from "../wadm/types.js";
@@ -59,7 +60,8 @@ const COVER_WIDTH = 480;
  */
 function pictureOf(o: AObject, slug: string): string {
   const ref = thumbnailCandidates(o, COVER_WIDTH)[0]!;
-  return /^\/assets(-thumb)?\//.test(ref) ? `${slug}${ref}` : ref;
+  const [, dir, name] = /^\/(assets(?:-thumb)?)\/(.+)$/.exec(ref) ?? [];
+  return name === undefined ? ref : `${slug}/${dir}/${dir === "assets" ? name : thumbFileName(name)}`;
 }
 const deriveCover = (e: Exhibit): string | undefined => { const item = coverItemOf(e); return item && pictureOf(item, e.slug); };
 
