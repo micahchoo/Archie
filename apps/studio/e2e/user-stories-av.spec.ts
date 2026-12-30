@@ -465,3 +465,37 @@ test('a section that shows a box on a film says its time', async ({ page }) => {
   await page.mouse.up();
   await expect(page.getByRole('group', { name: 'View and item' })).toContainText('0:00 – 0:02');
 });
+
+test('a shorter recording takes the place while the first one plays: the captions stay, and one past the end can be pulled back', async ({ page }) => {
+  // Every player that ever sounded: the one of a recording is in no document.
+  await page.addInitScript(() => {
+    const all = ((window as any).players = [] as HTMLMediaElement[]), play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { all.push(this); return play.call(this); };
+  });
+  const sounding = () => page.evaluate(() => ((window as any).players as HTMLMediaElement[]).filter((el) => !el.paused).length);
+  await openAv(page, 'audio', makeWav(8_000 * 10));
+  await addCaptions(page, 'WEBVTT\n\n00:02.000 --> 00:04.000\nHello\n\n00:07.000 --> 00:08.000\nGoodbye\n');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(sounding).toBe(1);
+  await page.getByLabel('Choose the new file').setInputFiles({ name: 'cut.wav', mimeType: 'audio/wav', buffer: makeWav(8_000 * 5) });
+  const question = page.getByRole('alertdialog');
+  await expect(question).toContainText(/1 .*after the end/);
+  await question.getByRole('button', { name: /^Replace/ }).click();
+  await expect(page.getByText(/^Replaced the file of/)).toBeVisible();
+  await expect(page.locator('.time').filter({ hasText: '/' })).toContainText('/ 0:05');
+  await expect.poll(sounding, 'the first one is silent').toBe(0);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect.poll(async () => (await selectors(page)).sort()).toEqual(['t=2,4', 't=7,8']);
+
+  await page.getByRole('list', { name: 'Notes on this item' }).getByRole('button', { name: /^Goodbye/ }).click();
+  await expect(page.locator('.clock')).toHaveText('0:05');
+  const wave = (await page.locator('.wave').boundingBox())!, edge = (await page.getByRole('slider', { name: 'End of the note' }).boundingBox())!, y = wave.y + wave.height / 2;
+  await page.mouse.move(edge.x + edge.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(wave.x + wave.width * 0.9, y, { steps: 6 });
+  await page.mouse.up();
+  const goodbye = async () => (await selectors(page)).find((v) => v !== 't=2,4')!.slice(2).split(',').map(Number) as [number, number];
+  await expect.poll(async () => (await goodbye())[1]).toBeCloseTo(5, 1); // its start came along, to just before the new end
+  const [start, end] = await goodbye();
+  expect(end - start, 'it covers a time').toBeGreaterThan(0.05);
+});

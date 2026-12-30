@@ -67,7 +67,9 @@
   $effect(() => { void selected; pulled = null; });
   function moveEdge(edge: Edge, t: number) {
     const { start, end } = selectedNote!, at = Math.round(t * 100) / 100;
-    pulled = { edge, to: edge === "start" ? { start: Math.max(0, Math.min(at, end - SHORTEST)), end } : { start, end: Math.min(duration, Math.max(at, start + SHORTEST)) } };
+    // Past the end of a shorter file that took the place of the first one: the end comes back, and brings the start along.
+    const from = Math.min(start, Math.max(0, duration - SHORTEST));
+    pulled = { edge, to: edge === "start" ? { start: Math.max(0, Math.min(at, end - SHORTEST)), end } : { start: from, end: Math.min(duration, Math.max(at, from + SHORTEST)) } };
   }
   function giveEdge() {
     const to = pulled?.to;
