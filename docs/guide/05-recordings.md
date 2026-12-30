@@ -19,7 +19,10 @@ In a film you can also draw a box on the picture. The note is then about that pl
 
 ## Correct the time
 
-Open the note, and type another time in **Start** or **End**, for example `1:30`.
+Open the note, and type another time in **Start** or **End**, for example `1:30`. You can also pull the two ends of the
+note on the line of time.
+
+To correct a box on a film, open its note and pull a corner, or select **Draw it again**.
 
 ## Bring in the spoken words
 
