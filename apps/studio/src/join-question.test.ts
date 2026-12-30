@@ -4,7 +4,7 @@ import { choicesOf, joinLines, joinedMessage, overMessage } from "./join-questio
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
   changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, back: 0 }, cameBy: {}, newer: [],
-  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], deleted: [], kept: { notes: 0, sections: 0 }, readings: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [], ...more,
+  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], deleted: [], kept: { notes: 0, sections: 0 }, readings: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [], returns: [], out: { notes: 0, sections: 0 }, addresses: [], history: { notes: 0, sections: 0 }, lastWork: "", ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));
@@ -24,10 +24,10 @@ it("names an exhibit that somebody can have removed on purpose, when the two are
   expect(lines({ exhibits: [maps] })).toHaveLength(1);
   expect(lines({ exhibits: [maps, maps, maps, maps], isSameWork: true })[1]).toEqual({ text: "4 exhibits come into your library. If you removed some on purpose, remove them again after this.", list: ["“Maps”", "“Maps”", "“Maps”", "“Maps”"], mark: true });
 });
-it("says that another order does not come", () => {
-  const maps = { title: "Maps", exhibit: "maps" };
-  expect(lines({ reordered: [maps, { title: "Mill" }] })).toEqual([{ text: "The items of “Maps” are in another order there. Yours stays." }, { text: "The exhibits are in another order there. Yours stays." }]);
-  expect(lines({ reordered: [maps, maps] })).toEqual([{ text: "The items of “Maps” and “Maps” are in another order there. Yours stay." }]);
+it("says that another order does not come by itself, with a choice for each", () => {
+  const maps = { title: "Maps", exhibit: "maps", key: "m" };
+  expect(lines({ reordered: [maps, { title: "Mill", key: "l" }] }).map((l) => [l.text, l.keep?.keys])).toEqual([["The items of “Maps” are in another order there. Yours stays.", ["m"]], ["The exhibits are in another order there. Yours stays.", ["l"]]]);
+  expect(lines({ reordered: [maps, maps, maps, maps] })).toMatchObject([{ text: "The items of 4 exhibits are in another order there. Yours stay.", list: ["“Maps”", "“Maps”", "“Maps”", "“Maps”"], keep: { all: "Take their order for all of them" } }]);
 });
 it("lists each detail that it fills, also of the library", () => {
   const filled = [{ title: "Choir", item: "1", exhibit: "a", fields: ["description", "credit"] }, { title: "Mill", fields: ["licence"] }];
@@ -107,4 +107,23 @@ it("says who wrote the notes that come, and the words of each that changes", () 
   const mill = { title: "Mill", exhibit: "maps", item: "1", note: "The wheel is gone", wrote: "Anna" };
   expect(lines({ newer: [{ ...mill, next: "The wheel is NOT gone", by: "Emil" }, { ...mill, next: mill.note }] })).toEqual([{ text: "2 notes get the newer version from there.",
     list: ["“Mill”: “The wheel is gone” by Anna becomes “The wheel is NOT gone” by Emil.", "“Mill”: “The wheel is gone” by Anna keeps its words. Its tags, its place or its reading changed."] }]);
+});
+it("names what comes back, with the choice to leave it out", () => {
+  const n = { title: "Mill", exhibit: "maps", item: "1", note: "The wheel", wrote: "Ines", by: "you", key: "k" };
+  expect(lines({ returns: [n] })).toEqual([{ text: "The note “The wheel” by Ines in “MAPS” comes back: you deleted it, and it was kept there.", mark: true, keep: { act: "Leave it out", all: "", keys: ["k"] } }]);
+  expect(lines({ returns: [n, n, n, { ...n, by: "Olga" }] })[0]).toMatchObject({ text: "4 notes come back: they were deleted here, and kept there.", keep: { all: "Leave all of them out" } });
+});
+it("says which addresses are not the same, and offers their order", () => {
+  expect(lines({ addresses: [{ title: "Maps", exhibit: "maps", theirs: "old-maps" }] })).toEqual([{ text: "The address of “Maps” is “old-maps” there, and “maps” here. Yours stays. When both of you publish it, each website has it at another address." }]);
+  expect(lines({ reordered: [{ title: "Maps", exhibit: "maps", key: "o" }] })).toEqual([{ text: "The items of “Maps” are in another order there. Yours stays.", keep: { act: "Take their order", all: "", keys: ["o"] } }]);
+  expect(lines({ reordered: [{ title: "L", key: "l" }] })).toEqual([{ text: "The exhibits are in another order there. Yours stays.", keep: { act: "Take their order", all: "", keys: ["l"] } }]);
+});
+it("says it when only the history of something comes", () => {
+  expect(lines({ history: { notes: 2, sections: 1 } })).toEqual([{ text: "Earlier versions of 2 notes and 1 section come into their history. Nothing that you see changes." }]);
+});
+it("the line after it says what went and what came back too", () => {
+  const n = { title: "Mill", exhibit: "maps", item: "1", note: "x" }, s = { title: "S", exhibit: "maps", section: true as const };
+  const said = (more: Partial<JoinPlan>) => joinedMessage(plan(more), "b.zip", (slug) => slug);
+  expect(said({ notes: { came: 1, back: 0 }, gone: [n, s], newer: [{ ...n, next: "y" }] })).toBe("Added “b.zip”: 1 note and 1 newer note. 1 note and 1 section went.");
+  expect(said({ returns: [n, n], out: { notes: 1, sections: 0 } })).toBe("Added “b.zip”. 2 notes came back. 1 note is left out.");
 });

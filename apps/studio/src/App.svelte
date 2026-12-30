@@ -673,9 +673,10 @@
       if (stuck) { startupFailure = TURN_STUCK; writerLock.release(); return; }
     }
     // Only a file waits for the person: a linked folder follows by itself, and a library without either never had more than
-    // this browser. Only for a change of this visit: who left with the older ones has answered already.
+    // this browser. Only for a change of this visit: who left with the older ones has answered already. And not for one that is
+    // in a copy of the whole library: who sends those has the work twice, and learns to press Leave without reading.
     const edits = bnd.edits;
-    if (!isTauri()) askBeforeClose(() => writerLock.canWrite && bnd.binding.kind === "file" && (typing.words !== null || lib.unsaved || (sess.dirty && !isTemplate(vs.currentSlug)) || (bnd.dirty && bnd.edits > edits)));
+    if (!isTauri()) askBeforeClose(() => writerLock.canWrite && bnd.binding.kind === "file" && (typing.words !== null || lib.unsaved || (sess.dirty && !isTemplate(vs.currentSlug)) || (bnd.dirty && bnd.edits > Math.max(edits, bnd.copied))));
     // Restore a saved GitHub session (Task 13) — desktop only; web / no stored token resolves null with
     // no network. Non-blocking: the publish machine's live `initialSession` getter picks it up whenever
     // it lands, so a return visit opens straight on the one-click update. Dynamic import keeps the deploy
@@ -2623,6 +2624,7 @@
       isLinkedFolder: (key) => isSameFolder(bnd.binding.handleKey, key),
       currentZipName: () => suggestedZipName,
       tell: (message) => messages.say(LIBRARY, { message, ok: false }),
+      copying: () => bnd.copying(),
     });
     pub = created;
     // The desktop deploy seams: the module (sign-in / repo helpers) + the one-motion deploy bound to the

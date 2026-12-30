@@ -141,6 +141,7 @@ export function createBindingStore(deps: BindingDeps) {
     keepBinding();
   }
   /** An edit: the bound copy is behind. Stored at once, or a restart would call it saved. */
+  let copied = 0; // the count of edits that the last copy of the whole library has
   function touch() { edited += 1; callBehind(); }
   onLibraryChange(touch); // also for a change that nobody told
   /** The one place that calls the bound copy saved. `at` = the edit count when the write read the library.
@@ -494,6 +495,10 @@ export function createBindingStore(deps: BindingDeps) {
     get dirty(): boolean { return s.binding.kind !== "unbound" && !s.binding.saved; },
     /** How many edits this visit made. */
     get edits(): number { return edited; },
+    /** How many of them are in a copy of the whole library that was saved to disk. */
+    get copied(): number { return copied; },
+    /** A copy of the whole library reads it now. Call what this gives when the copy is on the disk. */
+    copying(): () => void { const at = edited; return () => { copied = Math.max(copied, at); }; },
     get busy(): boolean { return s.running > 0; },
     get error(): string | null { return s.error; },
     get canFolder(): boolean { return canFolder; },

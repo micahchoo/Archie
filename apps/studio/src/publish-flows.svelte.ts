@@ -142,6 +142,8 @@ export interface PublishDeps {
   isLinkedFolder: (key: string) => Promise<boolean>;
   /** Show the person a message about a save that went through. It must not interrupt: an autosave calls it. */
   tell: (message: string) => void;
+  /** A copy of the whole library, with its history, reads it now. What this gives is called when that copy is on the disk. */
+  copying?: () => () => void;
 }
 
 // The .archie.zip / GH upload guard threshold (LARGE-MEDIA-MEMORY-CEILING #1).
@@ -186,7 +188,7 @@ export interface ToKnow { hidden: HiddenReport; named: NamedAfterHidden[]; same:
 /** `failedSteps` counts the tile decodes that threw. An image whose header says "small" is not decoded, so
  *  it cannot count here even when it is damaged. The publish still succeeds, without tiles, so nothing
  *  else tells that tree from a finished one. */
-type SinkResult = PublishResult & { unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
+type SinkResult = PublishResult & { /** Of a copy of the whole library: call it when the copy is on the disk. */ copied?: () => void; unplayable: string[]; tierFallbackReasons: TierFallbacks; failedSteps: number; placeDoubts: PlaceDoubt[] };
 
 export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VIDEO_BYTES, keptPhotoBytes = KEPT_PHOTO_BYTES } = {}) {
   const s = $state<{ open: boolean; intent: PublishIntent; only: string | null; ticked: string[] | undefined | null; about: string | null; toKnow: ToKnow | null; brokenLinks: BrokenLink[]; incompleteCanvases: IncompleteCanvas[]; corruptLogs: CorruptLogFinding[]; missingAssets: MissingAsset[]; missingOriginals: MissingAsset[]; leftExhibits: LeftExhibit[]; taken: LeftExhibit[]; inTheWay: string[]; changed: string[]; unproven: string[]; olderSite: string | null; likeSites: { site: LikeSite; chosen: string }[]; placeDoubts: PlaceDoubt[]; unplayable: string[]; preflight: PreflightFinding[]; tierRescaled: TierRescale[]; unscaledSelectors: UnscaledSelector[]; tierFallbacks: number; tierFallbackReasons: TierFallbacks; tier: QualityTier | null; probe: ArchiveProbe | null; probing: boolean; building: { done: number; total: number } | null; videoTell: string }>({
@@ -945,14 +947,16 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   // from this write's own run.
   const publishInto = countsAsReader(async (fs: Filesystem, kind: CopyKind, slugs?: string[], extra: (run: Awaited<ReturnType<typeof tierRun>>) => Partial<PublishOptions> = () => ({})): Promise<SinkResult> => {
     const logs = await deps.loadAllLogs();
-    const part = partOf(deps.buildFullLibrary(), logs, slugs), shown = forKind(kind, part, slugs);
+    const all = deps.buildFullLibrary(), isWhole = kind.history === "all" && (!slugs || all.exhibits.every((e) => slugs.includes(e.slug)));
+    const copied = isWhole ? deps.copying?.() : undefined;
+    const part = partOf(all, logs, slugs), shown = forKind(kind, part, slugs);
     const run = await tierRun(kind, shown.library);
     const own: PublishOptions = { ...publishOpts(run), ...structureOf(part), ...extra(run) };
     const [library, opts] = own.presentOnly ? [run.library, own] : forDisk(run.library, own); // a public copy has other names (ADR-0034)
     const result = await publishLibrary(fs, library, shown.getLog, opts);
     await assertLibraryStays(); // or images, notes and section history may be missing from it
     warnTier(run.rescaled(), result.unscaledSelectors);
-    return { ...result, ...reportOf(run) };
+    return { ...result, ...reportOf(run), ...(copied && result.missingAssets.length === 0 ? { copied } : {}) };
   });
   const reportOf = (run: Awaited<ReturnType<typeof tierRun>>) => ({ unplayable: run.unplayable(), tierFallbackReasons: run.tierFallbackReasons(), failedSteps: run.failedSteps(), placeDoubts: run.placeDoubts() });
   /** The originals, for a sink that carries them. One that cannot be read must not stop a save of all the
@@ -989,6 +993,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
         if (originals === null || !(await largeFileOk(opts.slugs, originals))) { await target.abort(); return { saved: false }; }
         const result = await publishInto(target.fs, kind, opts.slugs, (run) => (originals ? carryOriginals(run) : {})); // writes straight to disk, media released as it goes
         await target.finish(); // central directory + close the handle
+        result.copied?.();
         return { saved: true, name: target.name, ...(target.at ? { at: target.at } : {}), result }; // target.name = what the picker actually chose
       } catch (e) {
         await target.abort(); // discard the partial file (never throws)
@@ -1001,6 +1006,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
     if (originals === null || !(await zipSizeOk(opts.slugs, originals))) return { saved: false };
     const { fs, result } = await buildZipFs(kind, opts.slugs, originals);
     const res = await saveZipToDisk(fs, name);
+    result.copied?.();
     return { saved: true, name: res.name, result };
   });
   /** Report what the copy lacks, and say where it is. */

@@ -98,6 +98,15 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
     Two cases are not said: both sides have it deleted, or its only writer deleted it before the file was made. An item, an exhibit and
     a reading keep no sign of a deletion. They cannot be in this state: they come, and the question names them.
 
+14. **What was deleted here and kept there comes back, and the question names it, with "Leave it out"** (2026-12-30). A person who
+    keeps a note after a colleague deleted it makes a newer version, so the colleague's next join brings the note back. That is
+    right, but it is the colleague's deletion that ends, so the question says it. What is left out gets a new deletion after the
+    kept version, so the same file does not ask for it as new again. The file does not say who kept it: the version has the
+    author of the words.
+15. **"This changes:" is never without a line** (2026-12-30). A join can also bring only history: both wrote the same words, or
+    a note was written and deleted there. The question then says that earlier versions come and that nothing on the screen
+    changes. The plan counts each change that nothing else tells, so a new kind of change cannot be silent.
+
 **To join the same file again changes nothing.** After A joins B, and B joins A, both have the same versions of every note.
 Only the addresses can differ, because each keeps its own.
 
@@ -112,7 +121,12 @@ Only the addresses can differ, because each keeps its own.
 - **An item that was removed here comes back** when the file still has it. An item has no version, so the join cannot
   know. The question names such items by title when they are few. The same for an exhibit: the library keeps no sign of one
   that was removed. So the question names it when both are copies of one library, and nobody can leave it out there.
-- **One's own order stays**, of items and of exhibits. The question says where the other one is different.
+- **One's own order stays**, of items and of exhibits. The question says where the other one is different, and the person can
+  take it. Then what both have is in the order of the colleague, and what only one's own library has keeps its place.
+- **One's own address stays**, and the question says where the other one is different. It cannot be taken there: a new address
+  can break links to a website that is published, and Archie says that where a person changes it (ADR-0031).
+- **Archie cannot say who changed a detail.** Details and names of readings have no date and no author. The question gives the
+  date of the last work on the other copy, which helps with an old one.
 - **A turn must not make versions.** It changes the place in every version of a note and keeps each `rev`, as ADR-0031 does
   for an address. Then a note that only the colleague changed meanwhile asks nothing.
 - **An emptied field can fill again** (rule 8), for the same reason.

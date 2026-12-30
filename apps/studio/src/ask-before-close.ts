@@ -1,4 +1,4 @@
-// The browser's question before the page goes, for a library whose file does not have its last changes (CONTEXT.md, Safety
+// The browser's question before the page goes, for a library whose last changes are in no file on the disk (CONTEXT.md, Safety
 // state). A page cannot know if the person closes it or reloads it, so the question comes for both.
 //
 // Prior art: MDN on `beforeunload` (Usage notes): ask only while there are unsaved changes, for a question at each close is
