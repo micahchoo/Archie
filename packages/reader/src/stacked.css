@@ -15,11 +15,11 @@
 .player.stacked.steps > main { min-height: 45cqh; }
 .stacked .panel.panel { flex: 1 1 0; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border-canvas); }
 
-/* On paper (ViewerShell.svelte) a reader that is the whole page: the picture in its own shape, then all the words. */
+/* On paper (ViewerShell.svelte) a reader: the picture in its own shape, then all the words. */
 @media print {
-  .whole.whole :is(.reader, .narrative, .player) { display: block; height: auto; }
-  .whole.whole :is(.reader, .narrative) > main { break-inside: avoid; }
-  .whole.whole .archie-canvas-wrap.archie-canvas-wrap { height: auto; aspect-ratio: var(--screen-w, 4) / var(--screen-h, 3); max-height: 60vh; }
-  .whole.whole .panel.panel:not(.collapsed) { width: auto; overflow: visible; contain: none; border: 0; }
-  .whole.whole .resize-divider { display: none; }
+  .shell.shell :is(.reader, .narrative, .player) { display: block; height: auto; }
+  .shell.shell :is(.reader, .narrative) > main { break-inside: avoid; }
+  .shell.shell .archie-canvas-wrap.archie-canvas-wrap { height: auto; aspect-ratio: var(--screen-w, 4) / var(--screen-h, 3); max-height: 60vh; }
+  .shell.shell .panel.panel:not(.collapsed) { width: auto; overflow: visible; contain: none; border: 0; }
+  .shell.shell .resize-divider { display: none; }
 }

@@ -587,7 +587,7 @@
           {@const time = parseMediaFragment(s.start ?? "").time}
           <li bind:this={beatEls[i]} class:active={i === activeIndex}>
             <h2><button type="button" use:arrive={arriving && i === initialSection} aria-current={i === activeIndex ? "true" : undefined} onclick={() => goToSection(i)}><span class="number">{i + 1}</span> <bdi>{s.title}</bdi></button></h2>
-            {#if reader.host.whole && (settled !== undefined || isAV || printing) && object && StoryPictureLazy.current}<StoryPictureLazy.current {slug} {object} start={s.start} {printing} />{/if}
+            {#if (settled !== undefined || isAV || printing) && object && StoryPictureLazy.current}<StoryPictureLazy.current {slug} {object} start={s.start} {printing} />{/if}
             {#if item && !item.toLowerCase().includes(s.title.toLowerCase())}<p class="item" dir="auto">{item}</p>{/if}
             {#if time}<p class="item">{formatMoment(time)}</p>{/if}
             <div class="prose prose-body" dir="auto"><ProseCites text={s.prose ?? ""} /></div>
@@ -660,10 +660,10 @@
   }
   /* The open picture, then all the words under it. */
   @media print {
-    :global(.whole) .panes { display: none; }
-    :global(.whole) h2 { break-after: avoid; }
-    :global(.whole) .in-sections > main { position: absolute; height: 0; overflow: hidden; visibility: hidden; } /* it keeps its size, for the screen after this */
-    :global(.whole) .sections li.active { border-left-color: transparent; }
+    .panes { display: none; }
+    h2 { break-after: avoid; }
+    .in-sections > main { position: absolute; height: 0; overflow: hidden; visibility: hidden; } /* it keeps its size, for the screen after this */
+    .sections li.active { border-left-color: transparent; }
     .sections :global(figure ~ .item) { display: none; } /* the figure has the name and the time */
   }
 </style>
