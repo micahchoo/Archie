@@ -101,9 +101,9 @@ async function main() {
     let objects = 0;
     if (cards > 0) {
       await page.evaluate(`location.hash = '#/${SLUG}/items'`);
-      await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 30000, polling: 300 });
-      objects = await page.evaluate(q("button.object"));
-      await page.evaluate(`${sr}.querySelector('button.object').click()`);
+      await page.waitForFunction(`${q(".object")} > 0`, { timeout: 30000, polling: 300 });
+      objects = await page.evaluate(q(".object"));
+      await page.evaluate(`${sr}.querySelector('.object').click()`);
       try {
         await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 30000, polling: 300 });
         canvas = true;
@@ -138,7 +138,7 @@ async function main() {
     if (cards > 0) {
       await page.goto(`${origin}viewer.html#/${SLUG}`, { waitUntil: "domcontentloaded" });
       try {
-        await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 30000, polling: 300 });
+        await page.waitForFunction(`${q(".object")} > 0`, { timeout: 30000, polling: 300 });
         deepLinked = true;
       } catch { /* FAIL below */ }
     }
@@ -151,7 +151,7 @@ async function main() {
       await page.goto(`${origin}${SLUG}/index.html`, { waitUntil: "domcontentloaded" });
       await page.click(`a[href="../viewer.html#/${SLUG}"]`);
       try {
-        await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 30000, polling: 300 });
+        await page.waitForFunction(`${q(".object")} > 0`, { timeout: 30000, polling: 300 });
         fromArchive = true;
       } catch { /* FAIL below */ }
     }

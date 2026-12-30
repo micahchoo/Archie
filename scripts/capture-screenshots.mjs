@@ -114,7 +114,7 @@ async function captureViewer(browser, viewport) {
 
 // Enter the first object's reader from the grid and open its first note. True once the note is open.
 async function selectFirstViewerNote(page) {
-  await page.locator("button.object").first().click({ timeout: 4000 });
+  await page.locator(".object").first().click({ timeout: 4000 });
   await page.locator(".note-row").first().click({ timeout: 4000 });
   return page.locator(".open-note").waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false);
 }
@@ -152,7 +152,7 @@ async function captureViewerStates(browser, viewport) {
   // element + the transcript spine + the timeline mark strip).
   await onePage(browser, viewport, "viewer-av", `${VIEWER}/sampler`, async (page) => {
     await settle(page, 1400);
-    const audio = page.locator("button.object").filter({ hasText: /recording|transcript|Kryptogramm|Audio/i }).first();
+    const audio = page.locator(".object").filter({ hasText: /recording|transcript|Kryptogramm|Audio/i }).first();
     if (!(await audio.count())) throw new Error("sampler audio object not found in grid");
     await audio.click();
     // Wait for the MediaPlayer surface: the <audio> element + a transcript timeline mark.
@@ -165,7 +165,7 @@ async function captureViewerStates(browser, viewport) {
   // Click the image object → select the media-bearing note → click its `.tile` thumbnail.
   await onePage(browser, viewport, "viewer-lightbox", `${VIEWER}/sampler`, async (page) => {
     await settle(page, 1400);
-    const img = page.locator("button.object").filter({ hasText: /picture|page with a note|related/i }).first();
+    const img = page.locator(".object").filter({ hasText: /picture|page with a note|related/i }).first();
     if (!(await img.count())) throw new Error("sampler image object not found in grid");
     await img.click();
     await page.waitForTimeout(1800);

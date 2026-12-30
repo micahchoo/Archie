@@ -231,7 +231,7 @@ async function takeTour(page) {
 
   const visitor = await browser.newPage({ viewport: size, reducedMotion: "reduce", colorScheme: "light" });
   const site = async (hash) => { await visitor.goto("about:blank"); await visitor.goto(`file://${join(kept, "site.html")}${hash}`); await settle(visitor, 1500); return visitor; };
-  const readFlower = () => site("#/an-unread-book/items").then(async () => { await visitor.locator("button.object").first().click(); await settle(visitor, 1500); return visitor; });
+  const readFlower = () => site("#/an-unread-book/items").then(async () => { await visitor.locator(".object").first().click(); await settle(visitor, 1500); return visitor; });
   const scenes = {
     library: () => page.goto(home),
     items: () => exhibit(),

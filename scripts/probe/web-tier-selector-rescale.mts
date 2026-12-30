@@ -196,8 +196,8 @@ async function main(): Promise<void> {
     await page.goto(`http://127.0.0.1:${PORT}/viewer.html`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(`${q("a.card")} > 0`, { timeout: 30000, polling: 300 });
     await page.evaluate(`location.hash = '#/${SLUG}/items'`);
-    await page.waitForFunction(`${q("button.object")} > 0`, { timeout: 30000, polling: 300 });
-    await page.evaluate(`${sr}.querySelector('button.object').click()`);
+    await page.waitForFunction(`${q(".object")} > 0`, { timeout: 30000, polling: 300 });
+    await page.evaluate(`${sr}.querySelector('.object').click()`);
     await page.waitForFunction(`${q('.openseadragon-canvas canvas')} > 0`, { timeout: 30000, polling: 300 });
     // The overlays are added after the image opens, and OSD settles its viewport over a few frames.
     await page.waitForTimeout(3000);

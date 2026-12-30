@@ -35,7 +35,7 @@ const RECIPES = {
   "try.html": async (page) => {
     await gallery(page);
     await page.locator("archie-viewer a.card", { hasText: /Pages of the Voynich Manuscript/ }).click();
-    await page.locator("archie-viewer button.object").first().click();
+    await page.locator("archie-viewer .object").first().click();
     await page.locator("archie-viewer .reader").waitFor();
   },
   "example.html": item,
@@ -45,7 +45,7 @@ const RECIPES = {
   "04-deep-link.html": item,
   "05-offline.html": askForFile,
   "08-multiple-on-one-page.html": async (page) => {
-    for (const viewer of await page.locator("archie-viewer").all()) await viewer.locator("button.object").first().waitFor();
+    for (const viewer of await page.locator("archie-viewer").all()) await viewer.locator(".object").first().waitFor();
   },
   "09-autogrow.html": async (page) => {
     const viewer = page.frameLocator("#embed").locator("archie-viewer");
