@@ -48,6 +48,16 @@ test("on a site of its own, and Back leaves it", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Before" })).toBeVisible();
 });
 
+test("on a phone the bar has the name of the exhibit, beside the way to another library", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await only(page, ["screenshots"], { title: "Archie Library" });
+  await page.goto("./");
+  await expect(page.getByRole("button", { name: "Open another library" })).toBeVisible();
+  expect(await page.locator(".bar-title").evaluate((el) => el.scrollWidth - el.clientWidth), "the whole name").toBeLessThanOrEqual(1);
+  expect((await page.locator(".topbar").boundingBox())!.height, "two rows").toBeLessThan(72);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test("a library that says something of itself still has its page, one step up", async ({ page }) => {
   await only(page, ["screenshots"], { title: "The parish", summary: "Three hundred years of letters." });
   await page.goto("./");
