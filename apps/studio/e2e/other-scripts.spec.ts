@@ -1,6 +1,6 @@
 // Archie for a person who does not write with the letters a to z: the direction of the text, and an input method.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { COPY, goTo, keepExample, storedNotes, toPage } from "./exhibit-pages.js";
+import { COPY, goTo, keepExample, openExport, storedNotes, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -111,4 +111,19 @@ test("Escape in a search field clears the search, and only the next press leaves
   await field.fill("خط");
   await field.press("Escape");
   await expect(field).toHaveValue("");
+});
+
+test("an address says at once which letters it takes, and a file has the address that the exhibit has now", async ({ page }) => {
+  await keepExample(page, "about");
+  const address = page.getByRole("textbox", { name: "Address", exact: true }), about = page.getByRole("main");
+  await address.fill("مخطوطات");
+  await expect(about.getByRole("alert").filter({ hasText: "Use the letters a to z, numbers and hyphens." })).toBeVisible();
+  await expect(about).not.toContainText("will end with");
+  await address.fill("Straße nach Łódź");
+  await expect(about).toContainText("The web address will end with /strasse-nach-lodz/");
+  await page.getByRole("button", { name: "Change address" }).click();
+  await expect(page).toHaveURL(/#\/strasse-nach-lodz\/about$/);
+  await openExport(page);
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").locator('[data-export="single-file"]').click()]);
+  expect(saved.suggestedFilename()).toBe("strasse-nach-lodz.html");
 });

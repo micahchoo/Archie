@@ -30,7 +30,7 @@
   const next = $derived(typed === null ? slug : typedAddress(typed));
   const changed = $derived(typed !== null && next !== slug);
   /** Said while the person types: after the button it would be late. */
-  const wrong = $derived(refused ?? (changed && next.length > LONGEST_ADDRESS ? addressRefusal(next, slug, []) : null));
+  const wrong = $derived(refused ?? (changed && (next === "" || next.length > LONGEST_ADDRESS) ? addressRefusal(next, slug, []) : null));
   /** What a new exhibit with this title would get. */
   const ofTitle = $derived(offeredAddress(title));
   const offersTitle = $derived(typed === null && ofTitle !== "" && !isFromTitle(slug, title) && slug !== ofTitle);
@@ -64,9 +64,9 @@
   <input dir="auto" {id} bind:this={input} data-address value={typed ?? slug} readonly={moving} spellcheck="false" autocapitalize="off" autocomplete="off"
     aria-invalid={wrong !== null} aria-describedby="{id}-where {id}-links {id}-refused"
     oninput={(e) => { typed = e.currentTarget.value; refused = null; }} {onkeydown} />
-  <p id="{id}-where">{#if base}{base}<wbr /><b>{next}</b>/{:else}The web address will end with <b>/{next}/</b>{/if}</p>
+  <p id="{id}-where">{#if !next}{:else if base}{base}<wbr /><b>{next}</b>/{:else}The web address will end with <b>/{next}/</b>{/if}</p>
   <div id="{id}-links">
-    {#if changed}
+    {#if changed && next}
       <p>{#if base}The next publish removes {base}<wbr />{slug}/ from your website, and links to it stop working.{:else}If this exhibit is on a website, the next publish there removes the old address, and links to it stop working.{/if} Links inside this library still work.</p>
     {/if}
   </div>

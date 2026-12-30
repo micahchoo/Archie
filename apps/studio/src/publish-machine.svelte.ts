@@ -19,7 +19,7 @@ import type { Going } from "./publish-flows.svelte.js";
 import type { GitHubTarget, GitHubPublishResult, PublishProgress } from "@render/core";
 import type { DeploySession, DeployTarget, DeployProgress, DeployError } from "./deploy/types.js";
 import type { DeployResult } from "./deploy/deploy-flows.svelte.js";
-import { slugify } from "./slug.js";
+import { plainName } from "./slug.js";
 import { parseRepoAddress } from "./github-links.js";
 
 /** Every screen the dialog can show. `name-taken` / `repo-picker` are the existing-repo paths (Task 11);
@@ -151,7 +151,7 @@ function stepsAt(steps: ReadonlyArray<{ phase: string | null; label: string }>, 
 /** Slugify a library title into a default GitHub repo / site name. Only the prefill seed;
  *  validateSiteName checks what the author types. */
 export function slugifyTitle(title: string): string {
-  return slugify(title, "my-library");
+  return plainName(title, "my-library");
 }
 
 /** In-field validation for the site name: it's a bare GitHub repo name, so reject anything a pasted URL

@@ -7,7 +7,7 @@
 import { parseRecents, serializeRecents, type Binding, type RecentProject } from "@render/core";
 import { keepLink, lastLink, type StoredBinding } from "./link-record.js";
 import { safeGet, safeSet } from "./persisted.js";
-import { slugify } from "./slug.js";
+import { plainName } from "./slug.js";
 
 // What saves a file is not needed at a start. Re-exported here for existing importers.
 export * from "./blob-download.js";
@@ -32,7 +32,7 @@ export async function pickFolder(): Promise<FileSystemDirectoryHandle | null> {
 
 /** A filesystem-safe `.archie.zip` filename derived from a project/library title. */
 export function zipNameFor(title: string): string {
-  return `${slugify(title, "library")}.archie.zip`;
+  return `${plainName(title, "library")}.archie.zip`;
 }
 
 /** Load the recent-projects list from localStorage (tolerant; [] if disabled/empty/corrupt). */

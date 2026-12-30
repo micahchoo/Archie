@@ -415,7 +415,7 @@
   const chosenName = $derived(chosenExhibit && exhibitNames(exhibits)(chosenExhibit));
   const part = $derived(only === null ? {} : { slugs: [only] });
   /** The name to begin with, for a file of what is chosen. */
-  const copyName = $derived(baseNameOf(chosenExhibit ? zipNameFor(chosenExhibit.title) : suggestedZipName));
+  const copyName = $derived(baseNameOf(chosenExhibit ? zipNameFor(chosenExhibit.slug) : suggestedZipName));
   function selectDestination(id: DestinationId): void {
     destination = id;
     placeIsChosen = true;

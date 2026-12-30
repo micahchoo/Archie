@@ -1,11 +1,11 @@
 // GitHub's own pages, opened with the form already filled in, and the address that a person copies back.
 // Both addresses are documented by GitHub: "Creating a repository from a URL query" and "Pre-filling
 // fine-grained personal access token details using URL parameters".
-import { slugify } from "./slug.js";
+import { plainName } from "./slug.js";
 
 /** Public, because GitHub's free plan makes a website only from a public repository. */
 export const newRepoUrl = (libraryTitle: string): string =>
-  `https://github.com/new?${new URLSearchParams({ name: slugify(libraryTitle, "my-library"), visibility: "public" })}`;
+  `https://github.com/new?${new URLSearchParams({ name: plainName(libraryTitle, "my-library"), visibility: "public" })}`;
 
 /** The two permissions that a publish uses. GitHub has no parameter for WHICH repository, so the form says it. */
 export const newTokenUrl = (owner: string): string =>

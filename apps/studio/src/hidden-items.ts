@@ -6,7 +6,7 @@
 import { ASSET_PREFIX } from "@render/core";
 import type { DetailsPatches } from "./details-edits.js";
 import { fileName } from "./missing-originals.js";
-import { slugify } from "./slug.js";
+import { addressesOf, slugify } from "./slug.js";
 import { quoted } from "./removal.js";
 
 export const HIDE = "Hide from visitors";
@@ -36,8 +36,9 @@ export function hiddenFileNames(exhibits: readonly HoldsItems[], also: readonly 
     const stored = source.slice(ASSET_PREFIX.length), at = stored.lastIndexOf(`${id}-`); // a move or a join can put another id before it
     const file = (own ?? (at < 0 ? fileName(stored) : stored.slice(at + id.length + 1))).replace(/\.[^.]*$/, "");
     if (own) labels.add(file.normalize("NFC"));
-    if (asAddress(file)) files.add(asAddress(file));
-    else if (!own && file.length === label.length) labels.add(label.normalize("NFC")); // no letter of the name is left, only its length
+    for (const address of addressesOf(file)) files.add(address);
+    if (asAddress(file)) continue;
+    if (!own && file.length === label.length) labels.add(label.normalize("NFC")); // no letter of the name is left, only its length
   }
   return { files, labels };
 }
