@@ -67,7 +67,8 @@ test("an open exhibit comes back with its note, its section and its place, also 
     return walk(dir);
   }, [FOLDER, slug])), { timeout: 20_000 }).toContain("The bath is green");
   await page.getByRole("link", { name: /^Items/ }).click();
-  const saved = await folderFiles(page);
+  let saved: string[] = [];
+  await expect.poll(async () => (saved = await folderFiles(page)).filter((p) => p.endsWith(".crswap")), { timeout: 20_000 }).toEqual([]); // no file is being written
 
   await toPage(page, "About");
   await page.getByRole("button", { name: "Delete exhibit…" }).click();
