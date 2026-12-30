@@ -774,7 +774,7 @@
         ondragstart={(e) => e.preventDefault()}
         onclick={(e) => onCardClick(ex, e)}>
         {#if selectMode && canSelect}<span class="checkbox" class:checked={selected} aria-hidden="true"></span>{/if}
-        <span class="cover">{#if cover}<GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" />{/if}</span>
+        <span class="cover">{#if cover}{#key cover.source}<GalleryThumb slug={cover.slug} source={cover.source} mediaType={cover.mediaType} tileSource={cover.tileSource} alt="" />{/key}{/if}</span>
         <span class="title" title={nameOf(ex)}>{nameOf(ex)}</span>
         <span class="meta"><span class="count">{ex.objects.length} {ex.objects.length === 1 ? "item" : "items"}</span>{#if ex.changedAt && canSelect && !why}<span class="when"><span class="dot">{" · "}</span>{ago(Date.parse(ex.changedAt))}</span>{/if}{#if notes.length > 0}<span class="notes"><span class="dot">{" · "}</span>{notes.join(" · ")}</span>{/if}</span>
       </button>
