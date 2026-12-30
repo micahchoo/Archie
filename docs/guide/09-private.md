@@ -56,6 +56,14 @@ says how to take a file out.
 
 Nobody can take back what a visitor or a search engine has already copied.
 
+## Your saved library is not the website
+
+You can have two folders. **Save to disk** makes the folder with your work. **Export…** makes the folder for the web. Put
+only the second one online: the first has your hidden items, deleted notes and original photos.
+
+If you open `index.html` in the folder with your work, it says “This is a saved library, not the website.” A folder that an
+older Archie saved looks like a website until you save again. If it is online, delete it there.
+
 ## Private data in your files
 
 A photo from a phone can say where it was taken. Archie takes such data out of each copy that you publish or export:

@@ -383,6 +383,18 @@ describe("entry vectors (file + ?src=)", () => {
     expect(isPortable()).toBe(false); // rejected before opening
   });
 
+  it("a library that its author saved opens from their disk, and not from a server", async () => {
+    const fs = new ZipFilesystem();
+    await publishLibrary(fs, library, () => [], { saved: true });
+    const bytes = fs.toZip().slice().buffer;
+    const files = new Map<string, unknown>([["archie.json", { format: "archie-library", version: 1, generator: "archie", saved: true }], ["exhibits.json", { exhibits: [] }]]);
+    vi.stubGlobal("fetch", async (url: string) => (url.endsWith(".zip") ? new Response(bytes) : files.has(url.replace(/^.*\//, "")) ? Response.json(files.get(url.replace(/^.*\//, ""))) : new Response(null, { status: 404 })));
+    for (const url of ["https://h/x.archie.zip", "https://h/work/"]) await expect(openLibraryFromSrc(url), url).rejects.toThrow("This is a saved library, not the website.");
+    expect(isPortable()).toBe(false);
+    await openLibraryFromFile(new Blob([bytes]));
+    expect(isPortable()).toBe(true);
+  });
+
   it("openLibraryFromSrc throws on a non-OK response", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(0) } as unknown as Response)));
     await expect(openLibraryFromSrc("https://h/x.archie.zip")).rejects.toThrow(/couldn't open the library/i);

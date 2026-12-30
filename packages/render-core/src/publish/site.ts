@@ -34,7 +34,7 @@ import { langMap, type IIIFManifest, type LangMap } from "../iiif/presentation.j
 import type { Exhibit, AObject, Section, Reading, RightsFields } from "../model/model.js";
 import type { DziTileSource, TileSourceDescriptor } from "../iiif/resolve.js";
 import { fsJsonSource, migratedFsJsonSource, type JsonSource } from "./read.js";
-import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, type ReaderPage, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, type StaticPageOptions } from "./static-pages.js";
+import { libraryPageHtml, exhibitPageHtml, sitemapTxt, sitemapXml, viewerShellHtml, readerParts, type ReaderPage, treeViewerBase, NOT_FOUND_PAGE, notFoundPageHtml, savedPageHtml, TREE_VIEWER_DIR, TREE_VIEWER_ENTRY, type StaticPageOptions } from "./static-pages.js";
 import { TREE_VIEWER_PAGE } from "./tree-viewer-page.js";
 import { fontsForPage, READER_FONTS_CSS } from "./reader-fonts.js";
 import { citationCff } from "../cite/citation.js";
@@ -271,6 +271,9 @@ export interface PublishOptions {
    * ABSENT = the whole history is in the tree. Give that to the author, or to a person who works on the library.
    */
   presentOnly?: true;
+  /** THE AUTHOR'S OWN COPY, a save or a working copy. It has no page, no sitemap and no list for a search: with those it looks
+   *  like the website, and shows hidden items to everyone when somebody puts it online. Its one page says what it is. */
+  saved?: true;
   /** Files get the public names of ADR-0034, not those of the store. {@link presentOnly} has it too. The callbacks above are
    *  still asked by the stored name, and the report names a file by it. */
   neutralNames?: true;
@@ -1272,6 +1275,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
         })));
 
     if (again) writtenAgain.push(manifestExhibit);
+    if (opts.saved) return;
     // Static archival page (ADR-0014): the FULL heads projection's note texts with per-note
     // anchors — the durable ref `{slug}/index.html#note-<logicalId>`. Bodies get the same
     // archie:-link rewrite the JSON heads pages get; the throwaway sink keeps the brokenLinks
@@ -1307,7 +1311,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
   const imageIndex = stamp(await buildImageIndex(fs, library));
   await writeJson(root, "images.json", imageIndex);
   // From memory, so an exhibit that this publish skips is in it too. On one line: a visitor downloads it.
-  await writeFile(root, SEARCH_FILE, JSON.stringify(stamp(buildSearchFile(library, livingNotes, baseUrl))));
+  if (!opts.saved) await writeFile(root, SEARCH_FILE, JSON.stringify(stamp(buildSearchFile(library, livingNotes, baseUrl))));
 
   // Marker-last identifies a completed publish. It does not make in-place replacements atomic.
   // Hash authored content in bounded pieces: a note-only edit must change the default generation,
@@ -1323,23 +1327,30 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     }
   })());
 
-  // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
-  // cannot exist without it, and well before the archie.json commit marker.
-  const reader = viewerFiles && await writeTreeViewer(own, root, viewerFiles, library, generation);
-  // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
-  await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(reader ? { reader } : {}), covers: new Map(exhibitsJson.exhibits.flatMap(({ slug, cover }) => (cover ? [[slug, cover] as const] : []))), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
-  await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
-  // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
-  // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
-  // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
-  // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
-  // behind it. `citationCff` returns undefined in that case; no file, no stub, and none of an earlier write.
-  const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
-  await putOrRemove(own, root, "CITATION.cff", cff);
-  // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
-  // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
-  await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
-  await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
+  if (opts.saved) {
+    // A save from before December 2026 has the pages of a site.
+    for (const name of [SEARCH_FILE, NOT_FOUND_PAGE, "CITATION.cff", "sitemap.txt", "sitemap.xml"]) await putOrRemove(own, root, name, undefined);
+    for (const { slug } of library.exhibits) await own.removeListed(slug, (path) => path === "index.html");
+    await writeFile(root, "index.html", savedPageHtml());
+  } else {
+    // The tree's own viewer (Archie-e09d) — written BEFORE index.html so the page that links to it
+    // cannot exist without it, and well before the archie.json commit marker.
+    const reader = viewerFiles && await writeTreeViewer(own, root, viewerFiles, library, generation);
+    // Library landing + sitemap (ADR-0014): the human/crawler entry the data repo never had.
+    await writeFile(root, "index.html", libraryPageHtml(library, { baseUrl, ...viewerAt(0), ...(reader ? { reader } : {}), covers: new Map(exhibitsJson.exhibits.flatMap(({ slug, cover }) => (cover ? [[slug, cover] as const] : []))), ...(publishedYear !== undefined ? { publishedYear } : {}) }));
+    await putOrRemove(own, root, NOT_FOUND_PAGE, opts.notFoundPage ? notFoundPageHtml(library, baseUrl) : undefined);
+    // CITATION.cff (Archie-321c): the file GitHub's "Cite this repository" widget reads, and the one a
+    // data-repo depositor is asked for. Written ONLY when the library records a creator — CFF 1.2.0
+    // makes `authors` required, so a creator-less library cannot produce a VALID file, and an invalid
+    // one is worse than none: it teaches every downstream tool a wrong fact with the repo's authority
+    // behind it. `citationCff` returns undefined in that case; no file, no stub, and none of an earlier write.
+    const cff = citationCff({ title: library.title ?? "Library", url: baseUrl, rights: library, id: String(library.id), type: "webpage" });
+    await putOrRemove(own, root, "CITATION.cff", cff);
+    // Crawler sitemaps: keep sitemap.txt (the simple, already-cited surface) AND add the standard
+    // sitemap.xml (sitemaps.org 0.9) so search engines ingest it directly with <lastmod> (Q-8).
+    await writeFile(root, "sitemap.txt", sitemapTxt(library, baseUrl));
+    await writeFile(root, "sitemap.xml", sitemapXml(library, baseUrl, publishedYear));
+  }
   if (!hashing) await putOrRemove(own, root, FIXITY_MANIFEST_NAME, undefined); // its sums are of the last tree
   // What went from the library, or to another place in it. Only now, when all that has a new place is there and nothing in
   // the tree names the old one: a write that stopped before this point took nothing away, and one that stops in the middle
@@ -1426,7 +1437,7 @@ export async function publishLibrary(sink: Filesystem, library: Library, getLog:
     fixity = entries.map((e) => ({ ...e, bytes: sizeOf.get(e.path) ?? null }));
   }
 
-  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.libraryMark !== undefined ? { library: opts.libraryMark } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}) });
+  await writeJson(root, "archie.json", { ...ARCHIE_LIBRARY_MARKER, generation, files: OWN_LIST_FILE, ...(opts.libraryMark !== undefined ? { library: opts.libraryMark } : {}), ...(opts.publishedAt !== undefined ? { publishedAt: opts.publishedAt } : {}), ...(opts.presentOnly ? { history: "present" as const } : {}), ...(opts.saved ? { saved: true as const } : {}) });
   await own.done();
   return { brokenLinks, incompleteCanvases, missingAssets, missingOriginals, unscaledSelectors, danglingRefs, leftExhibits, taken, waiting, inTheWay: own.inTheWay, changed: [...own.changed].sort(), unproven: [...new Set([...own.inTheWay, ...own.unproven])].sort(), ...(fixity !== undefined ? { fixity } : {}) };
 }

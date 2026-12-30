@@ -31,7 +31,7 @@ export const libraryForDisk = (library: Library): Library => ({
   ...library, exhibits: library.exhibits.map((e) => ({ ...e, objects: e.objects.map(itemForDisk) })),
 });
 
-/** What `publishLibrary` gets for a copy with the stored names. The store is still asked by its own. */
+/** What `publishLibrary` gets for the author's own copy, which has the stored names. The store is still asked by its own. */
 export function forDisk(library: Library, opts: PublishOptions): [Library, PublishOptions] {
   const own = new Map<string, string>(), items = new Map<string, AObject>();
   for (const { slug, objects } of library.exhibits) for (const o of objects) {
@@ -41,7 +41,7 @@ export function forDisk(library: Library, opts: PublishOptions): [Library, Publi
   }
   const { removedObjects, getAsset, getThumbnail, getOriginal, thumbnailNames, tileObject } = opts, stored = (name: string) => own.get(name) ?? name;
   const removed = removedObjects?.map(({ assetName, originalName, ...r }) => ({ ...r, ...(assetName !== undefined ? { assetName: nameForDisk(assetName) } : {}), ...(originalName !== undefined ? { originalName: nameForDisk(originalName) } : {}) }));
-  const known = { ...opts, ...(removed ? { removedObjects: removed } : {}) };
+  const known: PublishOptions = { ...opts, saved: true, ...(removed ? { removedObjects: removed } : {}) };
   if (own.size === 0) return [library, known];
   const itemOf = (slug: string, o: AObject) => items.get(`${slug}/${o.id}`) ?? o;
   return [libraryForDisk(library), {

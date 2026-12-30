@@ -256,7 +256,7 @@ describe("relative-first: a destination-less publish emits a tree that works at 
     const text = await treeText(await fs.root());
     expect(h.bases).toEqual([""]);
     expect(JSON.parse(text[`${SLUG}/manifest.json`]!).id).toBe(`${SLUG}/manifest.json`);
-    expect(text[`${SLUG}/index.html`]!).not.toContain('rel="canonical"'); // no address is better than one that leads nowhere
+    expect(text[`${SLUG}/index.html`]).toBeUndefined(); // a save is not a site
     expect(Object.entries(text).filter(([, b]) => b.includes("archie.demo")).map(([p]) => p)).toEqual([]);
     // Nor does a page lead to Archie's own site, which does not hold this library.
     expect(Object.entries(text).filter(([, b]) => b.includes("github.io/Archie")).map(([p]) => p)).toEqual([]);

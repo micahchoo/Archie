@@ -11,7 +11,7 @@ import {
   // Untrusted-archive open seam: caps and marker validation live in core; compose them, never
   // redefine here (ISSUES.md Issue 5).
   openArchieLibrary, openArchieLibraryFromUrl, SRC_MAX_BYTES, openedSource, shownSource, assertArchieTreeMarker,
-  migratingJsonSource, validateArchieMarker,
+  migratingJsonSource, refuseSaved, validateArchieMarker,
   // Tree half of the same seam: absent-vs-failed, name containment and the byte cap live in core.
   httpJsonSource, fetchZipBytesIfAny,
   // V7/V11: ONE rule for resolving a tree-relative asset ref against its library base.
@@ -506,7 +506,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
         return;
       } catch (treeErr) {
         const bytes = await fetchZipBytesIfAny(url, { maxBytes, fetch: ask });
-        if (bytes) { openPortableLibrary(await openArchieLibrary(bytes)); return; }
+        if (bytes) { openPortableLibrary(await openArchieLibrary(bytes, { fromServer: true })); return; }
         throw treeErr; // not a zip either — surface the tree-open error, not the sniff's
       }
     }
@@ -538,6 +538,7 @@ export function createOpenLibrary(home?: HomeLibrary, allows: (url: string) => b
 
   async function checkMarker(): Promise<void> {
     const marker = await assertArchieTreeMarker(httpSource);
+    refuseSaved(marker);
     rememberHostedSchema(marker); // Archie-5c8d: reads below go through hostedSource(), which migrates
     syncHostedGeneration(marker?.generation ?? null);
   }

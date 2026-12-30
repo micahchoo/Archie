@@ -483,6 +483,17 @@ ${parts ? `    if (/^#\\/?(\\?|$)/.test(hash)) ${JSON.stringify(parts.gallery)}.
   }, true);`;
 }
 
+/** The only page of a library that its author saved. People put the wrong folder on a server, and this is all they see. */
+const SAVED_MARK = "This is a saved library, not the website.";
+export const isOwnSavedPage = (html: string): boolean => html.includes(SAVED_MARK);
+export const savedPageHtml = (): string => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>A saved library, not a website</title><style>body { font: 1.1rem/1.6 system-ui, sans-serif; max-width: 34rem; margin: 15vh auto; padding: 0 1rem; }</style></head>
+<body><h1>${SAVED_MARK}</h1>
+<p>It can have hidden items and private data. Do not put it online.</p>
+<p>To make the website, open the library in Archie and choose Export. To work on it, open it in Archie.</p></body></html>
+`;
+
 /** The page a static host serves for an address the site does not have. */
 export const NOT_FOUND_PAGE = "404.html";
 /** Only a page Archie wrote carries this, so a republish can tell it from one the author made. */

@@ -46,6 +46,12 @@ at full quality.
   A save has a stamp (`.archie-mirror.json`), and a website has `history: "present"`. A folder with a reader and
   neither of the two is a website from an older Archie, which can lie over a save. Studio writes nothing there.
 
+- **A save does not look like a website** (since 29 December 2026). A save and a working copy have no page of an exhibit,
+  no sitemap, no `search.json` and no `CITATION.cff`. Their one page, `index.html`, says what the folder is, and nothing of
+  the content. `archie.json` has `saved: true`, and a reader does not open such a copy from a server. From a disk it does.
+  The next save takes the old pages off a folder that has them. A deposit keeps its pages: an archive reads them, and it
+  has no hidden item. An older reader still opens such a copy, without its hidden items.
+
 ## Hidden items
 
 An author can hide an item from visitors. "What a visitor can see" then leaves it out, by one rule before the publish
@@ -63,7 +69,7 @@ every public copy for its words and its picture.
   the rule that already holds for original photographs with place and camera data. `writeBag` applies it.
 - No reader shows a hidden item, whatever it opens: a site, a zip, a file, or the library of the author's own browser
   (`publish/shown-source.ts`). This is a second lock, because people do put a working copy on the web. It does not
-  replace the first. **The file still holds the item**, and its text pages show it when somebody unpacks and hosts them.
+  replace the first. **The file still holds the item**, and a copy from before `saved` has text pages that show it when somebody unpacks and hosts them.
   A reader from before this lock (the embed up to v1.4) shows it.
 - The rule works on the next publish. Copies from before keep the item until they are made again.
 - Words that the author wrote about the item somewhere else stay: a title, a story, the text of a reading.

@@ -314,7 +314,8 @@ test("a backup says where the library is, and how to get a second copy", async (
   await rename(page, "Kept twice");
   await closeDetails(page);
   await backUp(); // the first one asks for the folder
-  await expect(said).toContainText("Your library is saved in the folder “picked-folder”.", { timeout: 60_000 });
+  await expect(said).toContainText("Archie saves your library in the folder “picked-folder”.", { timeout: 60_000 });
+  await expect(said).toContainText("This folder is for you. Do not put it online: “Export…” makes the website.");
   expect(await inFolder(page, "Kept twice")).toBe(true);
   await said.getByRole("button", { name: "Dismiss" }).click();
   await expect(said).toHaveCount(0);

@@ -25,6 +25,8 @@ export interface ArchieMarker {
   /** The copy holds only the present version of each note (ADR-0028). Absent: it holds the earlier versions too, or an
    *  Archie from before that decision wrote it. The next publish to GitHub reads this. */
   history?: "present";
+  /** The author's own copy: a save, or a working copy. It can have hidden items, so no reader opens it from a server. */
+  saved?: true;
   /** When this website was published (ISO 8601), for the year in a citation. Absent: not known, or no website. */
   publishedAt?: string;
   /** The library that this is a copy of, as the Studio that wrote it calls it: a random name. Two libraries can have the
@@ -94,6 +96,11 @@ export class NotAnArchieLibraryError extends Error {
     super(message);
     this.name = "NotAnArchieLibraryError";
   }
+}
+
+/** For a library that came from a server. A person who opens the same copy from their disk is not asked. */
+export function refuseSaved(marker: Partial<ArchieMarker> | null): void {
+  if (marker?.saved) throw new NotAnArchieLibraryError("This is a saved library, not the website. It can have hidden items and private data, so it should not be online. To make a copy for visitors, choose Export in Archie.");
 }
 
 /**
