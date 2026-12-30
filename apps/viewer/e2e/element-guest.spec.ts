@@ -101,7 +101,7 @@ test("it can be moved into a frame of the page", async ({ page }) => {
   expect(log.errors).toEqual([]);
 });
 
-test("on paper a list is as long as it is, and a picture has the page's height", async ({ page }) => {
+test("on paper a list is as long as it is, also where the page gave it a height", async ({ page }) => {
   await openPage(page, `<archie-viewer ${PUBLISHED} style="height:300px"></archie-viewer><p>After</p>`);
   await expect(cards(page)).toHaveCount(6);
   await page.emulateMedia({ media: "print" });
@@ -116,11 +116,6 @@ test("on paper a list is as long as it is, and a picture has the page's height",
     }
     return boxes;
   })).toEqual([]);
-  await page.emulateMedia({ media: "screen" });
-  await set(page, "target", "#/screenshots");
-  await expect(viewer(page).locator(".narrative")).toBeVisible();
-  await page.emulateMedia({ media: "print" });
-  expect((await viewer(page).boundingBox())!.height).toBe(320); // the least it has
 });
 
 test.describe("a link of it in another tab", () => {

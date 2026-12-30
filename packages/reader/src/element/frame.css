@@ -45,15 +45,8 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 input::placeholder, textarea::placeholder { color: var(--ink-canvas-muted); }
 
 /* On paper nothing scrolls, and a browser cannot break a box that does: it leaves the sheet empty or cuts the box off.
-   So a list is there in the flow of the page, at its whole height, also where the page gave it another. */
+   So everything is there in the flow of the page, at its whole height, also where the page gave it another. */
 @media print {
-  .wrap:has(> .list) { display: block; height: auto; max-height: none; }
-  .list, .list > .fill, .list .shell.shell, .list .route.route { display: block; position: static; height: auto; overflow: visible; }
-  .list .shell.shell { container-type: inline-size; contain: none; }
+  :host { height: auto !important; max-height: none !important; }
+  .wrap, .frame, .fill { display: block; position: static; height: auto; max-height: none; overflow: visible; }
 }
-/* The same for an item and a narrative when the reader is the whole page. */
-@media print {
-  .wrap:has(.whole :is(.narrative, .reader, .player)) { display: block; height: auto; max-height: none; }
-  :is(.frame, .fill):has(.whole :is(.narrative, .reader, .player)) { display: block; position: static; height: auto; overflow: visible; }
-}
-@media print { :host(:state(list)) { height: auto !important; max-height: none !important; } }

@@ -92,5 +92,5 @@
   .frame.current { color: var(--ink-canvas-primary); font-weight: 600; }
   .frame.current .plate { outline: 2px solid var(--accent); outline-offset: 1px; }
   .frame:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-  @media print { :global(.whole) .item-column { display: none; } }
+  @media print { .item-column { display: none; } }
 </style>

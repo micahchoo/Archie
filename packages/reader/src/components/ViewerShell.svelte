@@ -171,6 +171,10 @@
     sync();
   }
 
+  /** On paper, first in the box: a page that cuts the box off then still says where the rest is. For a reader that is the
+   *  page itself, the browser prints the address. */
+  let web = $state<string | null>(null);
+
   // Cold-arrival (§96): a deep-link to an exhibit/note landed, but no library is open here.
   const coldArrival = $derived(phase === "empty" && route.view === "exhibit" && !reader.source);
 
@@ -455,7 +459,9 @@
   const showBar = $derived(phase === "probing" ? place.view === "exhibit" : phase === "ready" && !choosing && (route.view === "exhibit" || !given?.fixed));
 </script>
 
-<div class="shell" class:whole={host.whole} bind:this={frame} use:reader.frame>
+<svelte:window onbeforeprint={() => flushSync(() => (web = host.whole ? null : host.link()))} />
+<div class="shell" bind:this={frame} use:reader.frame>
+{#if web}<p class="web">On the web: {web}</p>{/if}
 {#if showBar}
   <!-- The one bar: where the visitor is, the pages of the exhibit, and what can be done from anywhere in it. -->
   <div class="topbar" class:on-paper={place.view !== "exhibit"} class:in-item={!!bar?.up}>
@@ -643,13 +649,14 @@
   .topbar.on-paper .open-another { color: var(--accent-2-paper); }
   .topbar.on-paper .open-another:hover { color: var(--accent-2-paper-hover); }
 
-  /* On paper nothing scrolls, and a browser cannot break a box that does: it prints what fits on one sheet. So a page of
-     words, or of items, stands in the flow at its whole length, and so does an item or a narrative that is a page of its
-     own. In the page of somebody else the two keep the height that they have there. */
+  /* On paper nothing scrolls, and a browser cannot break a box that does: it prints what fits on one sheet. So everything
+     stands in the flow at its whole length, also in the page of somebody else. */
+  .web { display: none; }
   @media print {
-    .shell:has(:global(:is(.notes-page, .about-page, .overview))), .shell.whole:has(:global(:is(.narrative, .reader, .player))) { display: block; height: auto; container-type: inline-size; contain: none; }
-    .shell:has(:global(:is(.notes-page, .about-page, .overview))) .route, .shell.whole:has(:global(:is(.narrative, .reader, .player))) .route { overflow: visible; }
-    .shell:has(:global(:is(.notes-page, .about-page, .overview))) .topbar, .shell.whole:has(:global(:is(.narrative, .reader, .player))) .topbar { display: none; }
-    .route :global(.exhibit:has(> :is(.notes-page, .about-page, .overview))), .shell.whole .route :global(:is(.exhibit:has(:is(.narrative, .reader, .player)), .item-screen)) { display: block; height: auto; }
+    .shell { display: block; height: auto; container-type: inline-size; contain: none; }
+    .route { overflow: visible; }
+    .topbar { display: none; }
+    .route :global(:is(.exhibit, .item-screen)) { display: block; height: auto; }
+    .web { display: block; margin: 0 0 var(--space-2); font-size: var(--text-ui-sm); overflow-wrap: anywhere; }
   }
 </style>
