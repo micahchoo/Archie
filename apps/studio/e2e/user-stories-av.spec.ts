@@ -371,3 +371,43 @@ test('a note at the end of a recording ends with it, and a time after the end is
   await add('The last word');
   await expect.poll(times).toEqual([[expect.closeTo(1.2, 1), 4], [3, 4]]);
 });
+
+test('the ends of the open stretch can be pulled, and moved with the keys', async ({ page }) => {
+  await openAv(page, 'audio', makeWav(8_000 * 10));
+  await addCaptions(page, 'WEBVTT\n\n00:02.000 --> 00:04.000\nHello\n\n00:07.000 --> 00:08.000\nGoodbye\n');
+  const wave = (await page.locator('.wave').boundingBox())!, y = wave.y + wave.height / 2;
+  const x = (seconds: number) => wave.x + (wave.width * seconds) / 10;
+  const pull = async (from: number, to: number) => {
+    await page.mouse.move(x(from), y);
+    await page.mouse.down();
+    await page.mouse.move(x(to), y, { steps: 6 });
+    await page.mouse.up();
+  };
+  const stored = async () => (await selectors(page)).filter((v) => !v?.startsWith('t=7'));
+  const about = (start: number, end: number) => expect.poll(async () => {
+    const [value = 't=', ...more] = await stored(), [a, b] = value.slice(2).split(',').map(Number) as [number, number];
+    return more.length === 0 && Math.abs(a - start) < 0.15 && Math.abs(b - end) < 0.15 || value;
+  }).toBe(true);
+  const end = page.getByRole('slider', { name: 'End of the note' });
+  await expect(end).toHaveCount(0);
+  await page.getByRole('list', { name: 'Notes on this item' }).getByRole('button', { name: /^Hello/ }).click();
+  await pull(4, 6);
+  await about(2, 6);
+  await expect(editorOf(page).locator('fieldset.time input').nth(1)).toHaveValue(/0:0[56]/);
+  await pull(2, 1);
+  await about(1, 6);
+  await pull(6, 0.5); // past the start: it stops there
+  await about(1, 1.1);
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await about(1, 6);
+  await end.focus();
+  await page.keyboard.press('ArrowRight');
+  await about(1, 7);
+  await page.mouse.move(x(7), y);
+  await page.mouse.down();
+  await page.mouse.move(x(9), y, { steps: 3 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(editorOf(page)).toBeVisible();
+  await about(1, 7);
+});

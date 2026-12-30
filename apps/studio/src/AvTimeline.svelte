@@ -20,6 +20,7 @@
     section,
     onselect,
     onseek,
+    ontime,
     waveform,
   }: {
     /** Seconds; 0 until it is known. */
@@ -34,6 +35,8 @@
     section: { start: number; end: number; title: string } | null;
     onselect: (note: TimedNote) => void;
     onseek: (time: number) => void;
+    /** Another start or end for the selected note. Absent when it cannot change. */
+    ontime?: ((time: { start: number; end: number }) => void) | undefined;
     waveform?: Snippet;
   } = $props();
 
@@ -52,7 +55,49 @@
   const rowCount = $derived(Math.max(1, ...rows.map((r) => r + 1)));
   const rowHeight = $derived(finger ? 26 : Math.min(26, ROWS_HEIGHT / rowCount));
   const times = $derived(scaleTimes(duration, width / 72));
-  const selectedNote = $derived(notes.find((n) => n.id === selected));
+  const selectedNote = $derived.by(() => { const n = notes.find((n) => n.id === selected); return n && pulled ? { ...n, ...pulled.to } : n; });
+
+  // The two ends of the selected stretch. Prior art: Audacity, where a label is made longer by a pull at its end.
+  // One change for one pull, or for one key that is held; Escape gives it up (outline-handles.ts of @render/mount).
+  const SHORTEST = 0.1; // seconds, as for a new stretch
+  type Edge = "start" | "end";
+  let axis = $state<HTMLElement>();
+  let rowsBox = $state(0);
+  let pulled = $state<{ edge: Edge; to: { start: number; end: number } } | null>(null);
+  $effect(() => { void selected; pulled = null; });
+  function moveEdge(edge: Edge, t: number) {
+    const { start, end } = selectedNote!, at = Math.round(t * 100) / 100;
+    pulled = { edge, to: edge === "start" ? { start: Math.max(0, Math.min(at, end - SHORTEST)), end } : { start, end: Math.min(duration, Math.max(at, start + SHORTEST)) } };
+  }
+  function giveEdge() {
+    const to = pulled?.to;
+    pulled = null;
+    if (to) ontime?.(to);
+  }
+  function holdEdge(edge: Edge, e: PointerEvent & { currentTarget: HTMLElement }) {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const line = axis!.getBoundingClientRect();
+    held = { edge, dx: line.left + (at(selectedNote![edge]) / 100) * width - e.clientX };
+  }
+  let held: { edge: Edge; dx: number } | null = null;
+  function pullEdge(edge: Edge, e: PointerEvent) {
+    if (held?.edge === edge) moveEdge(edge, ((e.clientX + held.dx - axis!.getBoundingClientRect().left) / width) * duration);
+  }
+  function dropEdge() { held = null; giveEdge(); }
+  function escapeEdge(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !pulled) return;
+    e.preventDefault();
+    e.stopImmediatePropagation(); // it would close the note
+    held = pulled = null;
+  }
+  function onEdgeKey(edge: Edge, e: KeyboardEvent) {
+    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (by === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation(); // the recording has these keys too
+    moveEdge(edge, selectedNote![edge] + by);
+  }
 
   function seekAt(e: MouseEvent & { currentTarget: HTMLElement }) {
     if (!duration) return;
@@ -72,8 +117,10 @@
   }
 </script>
 
+<svelte:window onkeydowncapture={escapeEdge} />
+
 <div class="timeline" class:fill={waveform}>
-  <div class="axis" bind:clientWidth={width}>
+  <div class="axis" bind:this={axis} bind:clientWidth={width}>
     {@render waveform?.()}
     <div class="scale" role="slider" aria-label="Place in the recording" tabindex={duration ? 0 : -1} aria-disabled={!duration}
       aria-valuemin="0" aria-valuemax={Math.floor(duration)} aria-valuenow={Math.floor(currentTime)} aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
@@ -82,7 +129,7 @@
         <span class="tick" style:left={`${at(t)}%`}>{#if (1 - t / duration) * width > 40}{formatClock(t)}{/if}</span>
       {/each}
     </div>
-    <div role="group" aria-label="Notes timeline" class="all-rows" style:max-height={`${ROWS_HEIGHT}px`}>
+    <div role="group" aria-label="Notes timeline" class="all-rows" bind:clientHeight={rowsBox} style:max-height={`${ROWS_HEIGHT}px`}>
       <div class="rows" role="presentation" style:height={`${rowCount * rowHeight}px`} onclick={seekAt}>
       {#if duration}
         {#each notes as n, i (n.id)}
@@ -103,6 +150,18 @@
         {/if}
         {#if selectedNote}<div class="stretch selected" style={`${place(selectedNote)};--note:${selectedNote.colour}`}></div>{/if}
         {#if marked}<div class="stretch marked" style={place(marked)}></div>{/if}
+        {#if selectedNote && ontime}
+          <!-- Not over the rows: there a finger presses the notes beside this one. -->
+          <div class="edges" style:bottom={`${rowsBox}px`}>
+            {#each ["start", "end"] as const as edge (edge)}
+              <div class={`edge ${edge}`} role="slider" tabindex="0" aria-label={edge === "start" ? "Start of the note" : "End of the note"} title={`Pull it, or press an arrow key, to change the ${edge}`}
+                aria-valuemin="0" aria-valuemax={Math.floor(duration)} aria-valuenow={Math.floor(selectedNote[edge])} aria-valuetext={formatClock(selectedNote[edge])}
+                style:left={`${at(selectedNote[edge])}%`} style:--note={selectedNote.colour} onmousedown={(e) => e.preventDefault()}
+                onpointerdown={(e) => holdEdge(edge, e)} onpointermove={(e) => pullEdge(edge, e)} onpointerup={dropEdge} onpointercancel={() => (held = pulled = null)}
+                onkeydown={(e) => onEdgeKey(edge, e)} onkeyup={(e) => { if (e.key.startsWith("Arrow")) giveEdge(); }} onblur={giveEdge}>{#if pulled?.edge === edge}<span>{formatClock(selectedNote[edge])}</span>{/if}</div>
+            {/each}
+          </div>
+        {/if}
         <div class="playhead" style:left={`${at(currentTime)}%`}></div>
       </div>
     {/if}
@@ -134,5 +193,17 @@
   .stretch.section { border: 2px dashed var(--accent-2); }
   .section span { position: absolute; left: 0; top: 0; padding: 2px var(--space-2); white-space: nowrap; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-on-accent); background: var(--accent-2); }
   .section span.end { left: auto; right: 0; }
+  .edges { position: absolute; inset: 0; }
+  /* More of it outside the stretch than inside, so that both ends of a short one can be taken. */
+  .edge { position: absolute; z-index: 5; top: 0; bottom: 0; width: 14px; pointer-events: auto; touch-action: none; cursor: ew-resize; }
+  .edge.start { margin-left: -10px; }
+  .edge.end { margin-left: -4px; }
+  .edge::after { content: ""; position: absolute; top: 50%; width: 6px; height: min(28px, 80%); transform: translate(-50%, -50%); box-sizing: border-box; border: 1px solid #1a1a1a; border-radius: 3px; background: var(--ink-canvas-primary); }
+  .edge.start::after { left: 11px; }
+  .edge.end::after { left: 3px; }
+  @media (pointer: coarse) { .edge { width: 28px; } .edge.start { margin-left: -22px; } .edge.end { margin-left: -6px; } .edge.start::after { left: 23px; } .edge.end::after { left: 5px; } }
+  .edge span { position: absolute; top: 0; padding: 2px var(--space-2); font-family: var(--font-ui); font-size: var(--text-ui-sm); font-variant-numeric: tabular-nums; color: var(--ink-canvas-primary); background: var(--surface-canvas-overlay); }
+  .edge.start span { right: 100%; }
+  .edge.end span { left: 100%; }
   .playhead { position: absolute; z-index: 4; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink-canvas-primary); }
 </style>

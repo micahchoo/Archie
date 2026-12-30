@@ -3128,7 +3128,7 @@
                 slug={vs.currentSlug} objectId={vs.current.id} assetName={isAsset(vs.current.source) ? vs.current.source.slice(ASSET_PREFIX.length) : null}
                 annotations={model.annotations} marks={model.dotItems} bind:selected={vs.selected} onopen={(id) => void writeNote(id)} history={undoControls} oncreate={onCreateTime} oncreatewhole={createWholeObjectNote} onimport={onImportTranscript}
                 destination={currentReadings.length ? filingInto : undefined}
-                onimporterror={(msg) => refuse(msg)}
+                onimporterror={(msg) => refuse(msg)} ontime={canWriteNow && vs.editing && model.sel && timeOf(model.sel) ? applyTime : undefined}
                 ondownloadcaptions={canDownloadCaptions ? downloadCaptions : undefined} />
             {:else}
               {@render loading(AvEditorLazy)}

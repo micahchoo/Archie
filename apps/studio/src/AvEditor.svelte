@@ -38,6 +38,7 @@
     onimport,
     onimporterror,
     ondownloadcaptions,
+    ontime,
     marks,
     section = null,
     destination,
@@ -69,6 +70,8 @@
     onimporterror?: (msg: string) => void;
     /** Save this item's captions as a file. Absent when it has none, so no control offers an empty file. */
     ondownloadcaptions?: ((format: "vtt" | "srt") => void) | undefined;
+    /** Another start or end for the selected note. Absent when it cannot change. */
+    ontime?: ((time: { start: number; end: number }) => void) | undefined;
     /** The colour of each note's reading, its number as in the list, and its text without markup. */
     marks: readonly { id: string; colour: string; label: string; pin?: MarkerPin | undefined }[];
     /** The open section of the story, when it shows this recording. `start` is its time fragment. */
@@ -491,7 +494,7 @@
       {@render mediaState()}</div>
   {/snippet}
   <AvTimeline {duration} {currentTime} notes={timedNotes} {selected} {marked} section={sectionStretch}
-    onselect={(n) => { selectNote(n); onopen?.(n.id); }} onseek={seek} {...isVideo ? {} : { waveform }} />
+    onselect={(n) => { selectNote(n); onopen?.(n.id); }} onseek={seek} {ontime} {...isVideo ? {} : { waveform }} />
 
   <!-- Where you are in the recording, and what the next note will cover. Copy is plain-language for a
        curator — no "in-point / playhead / frame" jargon. -->
