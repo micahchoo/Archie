@@ -10,6 +10,7 @@
 // The vocabulary itself is NEVER re-declared here (fixed decision): properties, labels, the exclusion
 // list and the per-level default sets all come from render-core's model/dcterms.ts.
 import {
+  DCTERMS_COMMENTS,
   DCTERMS_PROPERTIES,
   DEFAULT_METADATA_FIELDS,
   METADATA_EXCLUDED_PROPERTIES,
@@ -309,6 +310,8 @@ export interface FieldChoice {
   common: boolean;
 }
 
+const commentOf = (p: DctermsProperty): string => DCTERMS_COMMENTS[p.property] ?? "";
+
 /** How well a field answers the query: its label starts with it, an everyday word does, the label holds it,
  *  the code or the definition does. Lower is better; undefined is no match. */
 function rankOf(p: DctermsProperty, q: string): number | undefined {
@@ -316,7 +319,7 @@ function rankOf(p: DctermsProperty, q: string): number | undefined {
   if (label.startsWith(q)) return 0;
   if (ALSO_CALLED[p.property]?.toLowerCase().split(", ").some((word) => word.startsWith(q))) return 1;
   if (label.includes(q)) return 2;
-  return p.property.toLowerCase().includes(q) || p.comment.toLowerCase().includes(q) ? 3 : undefined;
+  return p.property.toLowerCase().includes(q) || commentOf(p).toLowerCase().includes(q) ? 3 : undefined;
 }
 
 /**
@@ -342,6 +345,6 @@ export function fieldChoices(rows: readonly MetadataRow[], level: MetadataLevel,
     .sort((a, b) => a.at - b.at || a.p.label.localeCompare(b.p.label))
     .map(({ p }) => {
       const also = ALSO_CALLED[p.property];
-      return { property: p.property, label: editLabelOf(p.property) ?? p.label, hint: also ? `${also}. ${p.comment}` : p.comment, common: common.includes(p.property) };
+      return { property: p.property, label: editLabelOf(p.property) ?? p.label, hint: also ? `${also}. ${commentOf(p)}` : commentOf(p), common: common.includes(p.property) };
     });
 }

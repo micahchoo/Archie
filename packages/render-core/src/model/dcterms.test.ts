@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { DCTERMS_COMMENTS } from "./dcterms-comments.js";
 import {
   DCTERMS_PROPERTIES,
   DEFAULT_METADATA_FIELDS,
@@ -17,7 +18,7 @@ describe("dcterms vocabulary data", () => {
     for (const p of DCTERMS_PROPERTIES) {
       expect(p.property.startsWith("dcterms:")).toBe(true);
       expect(p.label.length).toBeGreaterThan(0);
-      expect(p.comment.length).toBeGreaterThan(0);
+      expect(DCTERMS_COMMENTS[p.property]).toBeTruthy();
     }
   });
 

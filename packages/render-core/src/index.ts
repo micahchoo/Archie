@@ -117,6 +117,7 @@ export * from "./model/layout.js";
 // DCMI Metadata Terms vocabulary data (Dublin Core pipeline, Archie-c6bf): the 55 dcterms
 // properties + import aliases + native-field exclusions + per-level default field sets.
 export * from "./model/dcterms.js";
+export * from "./model/dcterms-comments.js";
 // Reader-facing display projection over those entries (Archie-b50f): flat authored list → one
 // labelled row per field with its values stacked. The Viewer's metadata panel + exhibit run.
 export * from "./model/metadata-display.js";
