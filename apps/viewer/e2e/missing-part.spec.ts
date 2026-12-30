@@ -2,6 +2,9 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { HALO, canvasInk, goOffline } from "./offline.js";
 
+// A request can still be on its way when a test ends, and its stand-in would then answer a page that is closed.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Each deploy replaces every script file, so a page that stayed open cannot load the parts it had not
 // loaded yet. The reader must be told, and must keep what did load.
 
