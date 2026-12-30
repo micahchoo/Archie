@@ -97,7 +97,8 @@ describe("notes", () => {
     const theirs = asFile(lib(remove(edit(add(log, "a", "1", "three", bo).log, one, "one, Bo", bo), two, bo)));
     const plan = twiceIsOnce(lib(log), theirs);
     expect(said(plan.joined.logs.a)).toEqual(["one, Bo", "three"]);
-    expect(plan).toMatchObject({ notes: { came: 1, changed: 1, back: 0 }, review: { notes: 0 } });
+    expect(plan).toMatchObject({ notes: { came: 1, back: 0 }, cameBy: { Bo: 1 }, review: { notes: 0 } });
+    expect(plan.newer).toEqual([{ title: "Item 1", exhibit: "a", item: "1", note: "one", next: "one, Bo", wrote: "you", by: "Bo" }]);
     const both = twiceIsOnce(lib(edit(edit(log, one, "one, Ada", ada), two, "two, Ada", ada)), theirs);
     expect(said(both.joined.logs.a)).toEqual(["one, Ada", "one, Bo", "three", "two, Ada"]);
     expect(both.review.notes).toBe(2); // one of them is a deletion against a change
@@ -190,7 +191,7 @@ describe("an example that both people kept", () => {
     const work = add(remove(edit(theirs.log, one, "Red ink, faded", bo), three, bo), theirs.slug, EX, `New, see [that](archie:${theirs.slug}/#/a/${two})`, bo).log;
     const plan = twiceIsOnce(mine.lib(), asFile(theirs.lib(work)));
     expect(notesOf(plan)).toEqual(["As [there]", "New, see [that]", "Red ink, faded"]);
-    expect(plan).toMatchObject({ notes: { came: 1, changed: 1 }, review: { notes: 0 }, gone: [{ note: "Red ink" }] });
+    expect(plan).toMatchObject({ notes: { came: 1 }, newer: [{ next: "Red ink, faded" }], review: { notes: 0 }, gone: [{ note: "Red ink" }] });
     expect(said(plan.joined.logs["guide-copy"])[1]).toContain(`archie:guide-copy/#/a/${mine.ids[1]}`); // the link leads to the note as it is here
     const back = twiceIsOnce(theirs.lib(work), asFile(mine.lib()));
     expect(back.changes).toBe(false);
@@ -422,12 +423,67 @@ describe("the story", () => {
   });
 });
 
+describe("what a third person deleted (rule 13)", () => {
+  // Bo wrote it, Cem deleted it in Bo's copy, and Ada adds both files.
+  const cem = asClientId("Cem"), id = asExhibitId("ex-a"), key = sectionKey(id, "s");
+  const n = add([], "a", "1", "Bo's **note**", bo), story = appendNewSection([], { key, order: "a", objectId: "1", title: "Bo's part", lastEditor: bo }).log;
+  const lib = (log: AnnotationLog, l: SectionLog, items = [item("1")]) => side([exhibit("a", items, { sections: workingStructure(l, new Set()).sections })], { a: log }, l.length > 0 ? { a: l } : {});
+  const ada0 = lib([], []), bos = asFile(lib(n.log, story)), cems = asFile(lib(remove(n.log, n.id, cem), appendDeleteSection(story, key, { lastEditor: cem }).log));
+  const note = { title: "Item 1", exhibit: "a", item: "1", note: "Bo's note", wrote: "Bo", by: "Cem" }, part = { title: "Bo's part", exhibit: "a", section: true, wrote: "Bo", by: "Cem" };
+  const keys = (list: readonly { key?: string }[]) => new Set(list.map((d) => d.key!));
+  const has = (s: JoinSide) => [said(s.logs.a), (s.meta.exhibits[0]!.sections ?? []).map((x) => x.title)];
+
+  it("each order says it, and the person brings it back; then it stays", () => {
+    const first = twiceIsOnce(ada0, cems);
+    expect(first.deleted).toMatchObject([{ ...note, where: "there" }, { ...part, where: "there" }]);
+    expect(has(first.joined)).toEqual([[], []]);
+    const second = join(first.joined, bos);
+    expect(second.changes).toBe(false);
+    expect(second.deleted).toMatchObject([{ ...note, where: "here" }, { ...part, where: "here" }]);
+    for (const [here, there, list] of [[ada0, cems, first.deleted], [first.joined, bos, second.deleted]] as const) {
+      const back = join(here, there, { take: keys(list) });
+      expect([back.changes, back.deleted, back.kept]).toEqual([true, [], { notes: 1, sections: 1 }]);
+      expect(has(back.joined)).toEqual([["Bo's **note**"], ["Bo's part"]]);
+      expect(projectHeads(back.joined.logs.a!)[0]!.lastEditor).toBe(bo);
+      for (const file of [cems, bos]) expect(join(back.joined, file)).toMatchObject({ changes: false, deleted: [], gone: [] });
+    }
+  });
+  it("what goes from here can stay, with the words that are here", () => {
+    const here = twiceIsOnce(ada0, bos).joined, plan = join(here, cems);
+    expect(plan.gone).toMatchObject([note, part]);
+    const kept = join(here, cems, { take: keys(plan.gone) });
+    expect([has(kept.joined), kept.gone]).toEqual([[["Bo's **note**"], ["Bo's part"]], []]);
+    expect(join(kept.joined, cems).changes).toBe(false);
+  });
+  it("what one deleted here does not come by itself, and is said as one's own act", () => {
+    const own = lib(remove(n.log, n.id, ada), []);
+    expect(join(own, asFile(lib(n.log, [])))).toMatchObject({ changes: false, deleted: [{ by: "you", wrote: "Bo", where: "here" }] });
+    expect(join(own, asFile(own)).deleted).toEqual([]); // both have it deleted
+  });
+  it("a note that its only writer deleted is no news; one without names is", () => {
+    const one = add([], "a", "1", "typo", bo), none = add([], "a", "1", "typo", asClientId("anonymous"));
+    expect(join(ada0, asFile(lib(remove(one.log, one.id, bo), []))).deleted).toEqual([]);
+    expect(join(ada0, asFile(lib(remove(none.log, none.id, asClientId("anonymous")), []))).deleted).toMatchObject([{ note: "typo" }]);
+  });
+  it("a note that went with its item is said where the item is here, and comes with the item where it is not", () => {
+    const without = asFile(lib(remove(n.log, n.id, cem), [], [item("2")]));
+    expect(join(ada0, without).deleted).toMatchObject([note]);
+    const second = join(join(lib([], [], [item("2")]), without).joined, bos);
+    expect([second.items.map((i) => i.title), said(second.joined.logs.a)]).toEqual([["Item 1"], ["Bo's **note**"]]);
+  });
+  it("without the old versions nothing can come back, and it is said", () => {
+    const bare = asFile(lib(remove(n.log, n.id, cem).slice(-1), [])), { deleted } = join(ada0, bare);
+    expect(deleted).toMatchObject([{ note: "", by: "Cem" }]);
+    expect(deleted[0]!.key).toBeUndefined();
+  });
+});
+
 describe("the plan names what goes and what changes", () => {
   it("a note that goes, and one that both changed counts once", () => {
     const n = add([], "a", "1", "Old **map**"), m = add(n.log, "a", "1", "both"), here = side([exhibit("a", [item("1")])], { a: edit(m.log, m.id, "by Ada", ada) });
     const plan = join(here, asFile(side([exhibit("a", [item("1")])], { a: remove(edit(m.log, m.id, "by Bo", bo), n.id, bo) })));
-    expect(plan.gone).toEqual([{ title: "Item 1", exhibit: "a", item: "1", note: "Old map" }]);
-    expect(plan).toMatchObject({ notes: { came: 0, changed: 0, back: 0 }, review: { notes: 1, sections: 0, in: ["a"] } });
+    expect(plan.gone).toMatchObject([{ title: "Item 1", exhibit: "a", item: "1", note: "Old map", wrote: "you", by: "Bo" }]);
+    expect(plan).toMatchObject({ notes: { came: 0, back: 0 }, newer: [], review: { notes: 1, sections: 0, in: ["a"] } });
     expect(plan.came).toEqual([expect.stringMatching(new RegExp(`^${m.id} \\d{4}-`))]); // only Bo's version of the one that waits
   });
   it("a section that goes, one that gets the other text, and one that both changed", () => {
@@ -436,7 +492,7 @@ describe("the plan names what goes and what changes", () => {
     const base = ["one", "three", "two"].reduce(made, [] as SectionLog), lib = (l: SectionLog) => side([exhibit("a", [item("1")], { sections: workingStructure(l, new Set()).sections })], {}, { a: l });
     const theirs = to(to(appendDeleteSection(base, sectionKey(id, "two"), { lastEditor: bo }).log, "three", "Third", bo), "one", "Bo's", bo);
     const plan = twiceIsOnce(lib(to(base, "one", "Ada's", ada)), asFile(lib(theirs)));
-    expect(plan.gone).toEqual([{ title: "two", exhibit: "a", section: true }]);
+    expect(plan.gone).toMatchObject([{ title: "two", exhibit: "a", section: true, by: "Bo" }]);
     expect(plan.changed).toEqual([{ title: "Third", exhibit: "a", section: true }]);
     expect(plan).toMatchObject({ sections: 0, review: { notes: 0, sections: 1, in: ["a"] } });
     expect(plan.came).toEqual([expect.stringMatching(/^one \d{4}-/)]);
@@ -505,7 +561,7 @@ it("a real file of this library brings nothing, and one of a colleague only thei
   const plan = twiceIsOnce(here, await saved(theirs));
   expect(said(plan.joined.logs.a)).toEqual(["Bo"]);
   expect(plan.joined.meta.exhibits.map((e) => [e.slug, e.sections])).toEqual([["a", [{ id: "s-1", title: "Named", objectId: "1", prose }]], ["b", undefined], ["c", undefined]]);
-  expect(plan).toMatchObject({ review: { notes: 0, sections: 0 }, filled: [], notes: { changed: 1 } });
+  expect(plan).toMatchObject({ review: { notes: 0, sections: 0 }, filled: [], newer: [{ next: "Bo" }] });
 });
 
 it("a public copy and the library that it came from say the same, though the copy writes a box without its unit", async () => {
@@ -522,7 +578,7 @@ it("a public copy and the library that it came from say the same, though the cop
   expect(site.logs.a!.map((v) => [v.rev, (v.target as { selector: { value: string } }).selector.value])).toEqual(heads.map((rev) => [rev, "xywh=1,2,30,40"]));
   for (const [mine, theirs] of [[here, site], [site, here], [here, await copy(false)], [await copy(false), here]] as const) {
     const plan = join(mine, theirs);
-    expect(plan).toMatchObject({ notes: { came: 0, changed: 0, back: 0 }, review: { notes: 0, sections: 0 }, gone: [], changed: [], differs: [] });
+    expect(plan).toMatchObject({ notes: { came: 0, back: 0 }, newer: [], review: { notes: 0, sections: 0 }, gone: [], changed: [], differs: [] });
     expect(said(plan.joined.logs.a)).toEqual(["one, corrected", "two"]);
   }
   expect(join(here, site).changes).toBe(false);

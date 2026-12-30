@@ -51,7 +51,7 @@ export function settle<R extends Version>(versions: readonly R[]): R[] {
 }
 
 /** The last version before `deleted` that was not a deletion. */
-export function lastWords(versions: readonly AnnotationRecord[], deleted: AnnotationRecord): AnnotationRecord | undefined {
+export function lastWords<R extends Version>(versions: readonly R[], deleted: R): R | undefined {
   const byRev = new Map(versions.map((v) => [v.rev, v])), seen = new Set<string>();
   let line = [deleted];
   while (line.length > 0) {

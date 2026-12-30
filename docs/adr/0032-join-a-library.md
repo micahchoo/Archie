@@ -88,6 +88,15 @@ libraries have item ids of ADR-0026 before it starts. "There" is a saved library
 12. **A version that the join makes gets its `rev` from its parents.** So two people who each join the other's copy make
     the same version. ADR-0026 made the ids of a migration in the same way, for the same reason. ADR-0003 refused an id
     from the content, because two edits with equal words are two acts. Here it is one act on the same parents.
+13. **A deletion wins over the older words, and the question says it in every order of adding** (2026-12-29). A deletion is a
+    version, so it counts also when it comes first and the note itself comes later, in another file. Before this rule that
+    note never came, and the question said that nothing was missing. Now it says who deleted the note or the section, whose
+    it was and what it said, in three cases: it goes from here; it is deleted there and this library never had it; it is
+    in the file and is deleted here. In each case the person can keep it or bring it back. Nothing comes back by itself, because
+    a person can have deleted it on purpose. What is kept is a new version after the deletion, with its old text, author and
+    date (`restoreRecord`, as in rule 5), so the same deletion does not count a second time. No format changes.
+    Two cases are not said: both sides have it deleted, or its only writer deleted it before the file was made. An item, an exhibit and
+    a reading keep no sign of a deletion. They cannot be in this state: they come, and the question names them.
 
 **To join the same file again changes nothing.** After A joins B, and B joins A, both have the same versions of every note.
 Only the addresses can differ, because each keeps its own.
@@ -131,6 +140,8 @@ Only the addresses can differ, because each keeps its own.
 
 ## Prior art
 
+- `git merge` stops at "CONFLICT (modify/delete)" and names who deleted the file. Without a change after it, git takes the
+  deletion and says nothing, and so did Archie. Rule 13 says it, because here a person did not see the other one's work.
 - ARIES (Mohan et al., 1992): each database page has the number of the last log record in it (page LSN), and after a crash
   that number tells if the page or the log is newer. This is the mark of rule 7.
 - `git help merge` calls a part "cleanly resolved because both sides changed the same way". That is the last part of rule 4.

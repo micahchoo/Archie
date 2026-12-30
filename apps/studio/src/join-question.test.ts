@@ -3,14 +3,14 @@ import type { JoinPlan } from "./library-join.js";
 import { choicesOf, joinLines, joinedMessage, overMessage } from "./join-question.js";
 
 const plan = (more: Partial<JoinPlan> = {}): JoinPlan => ({
-  changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [], ...more,
+  changes: true, joined: { meta: { exhibits: [] }, logs: {}, sections: {} }, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, back: 0 }, cameBy: {}, newer: [],
+  review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], deleted: [], kept: { notes: 0, sections: 0 }, readings: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [], ...more,
 });
 const lines = (more: Partial<JoinPlan>) => joinLines(plan(more), (slug) => slug.toUpperCase());
 const media = (n: number) => Array.from({ length: n }, (_, i) => ({ item: `${i}`, from: "a", to: "a" }));
 
 it("says what is new, and names the exhibits in a list", () => {
-  expect(lines({ media: media(3), exhibits: [{ title: "Maps", exhibit: "maps" }], notes: { came: 1, changed: 0, back: 0 } }))
+  expect(lines({ media: media(3), exhibits: [{ title: "Maps", exhibit: "maps" }], notes: { came: 1, back: 0 } }))
     .toEqual([{ text: "New in your library: 1 exhibit, 3 items and 1 note.", list: ["Exhibit “Maps”"] }]);
 });
 it("names items that somebody can have removed on purpose: a few in the line, many in a list", () => {
@@ -75,7 +75,7 @@ it("says that another file does not come", () => {
 });
 it("the line after it counts the same, and its end names the copy", () => {
   expect(joinedMessage(plan({ media: media(1), review: { notes: 1, sections: 0, in: ["maps"] }, filled: [{ title: "", fields: ["credit"] }] }), "bo.archie.zip", () => "Maps")).toBe("Added “bo.archie.zip”: 1 item and 1 filled detail. 1 note waits in Review, in the exhibit “Maps”.");
-  expect(joinedMessage(plan({ notes: { came: 0, changed: 1, back: 0 } }), "bo", String)).toBe("Added “bo”.");
+  expect(joinedMessage(plan({ notes: { came: 0, back: 0 } }), "bo", String)).toBe("Added “bo”.");
   expect(overMessage("bo", null)).not.toContain("file");
   expect(overMessage("bo", "mill.archie.zip")).toContain("is in the file “mill.archie.zip”.");
 });
@@ -88,5 +88,23 @@ it("names what goes, what changes, what leaves the gallery, and an item without 
     { text: "“Choir” comes without its picture or recording: it is missing there.", mark: true },
   ]);
   const many = lines({ gone: ["A", "B", "", "D"].map(section) })[0]!;
-  expect(many).toEqual({ text: "4 sections go, because they were deleted there.", list: ["The section “A” in “MAPS”", "The section “B” in “MAPS”", "A section without a title in “MAPS”", "The section “D” in “MAPS”"], mark: true });
+  expect(many).toEqual({ text: "4 sections go, because they were deleted there.", list: [...["The section “A”", "The section “B”", "A section without a title", "The section “D”"].map((s) => `${s} in “MAPS” goes, because it was deleted there.`)], mark: true });
+});
+it("says who deleted what, whose it was, and offers it back", () => {
+  const note = <T extends object>(more: T) => ({ title: "Choir", exhibit: "maps", item: "1", note: "It is old", wrote: "Bo", ...more });
+  expect(lines({ gone: [note({ by: "Cem", key: "k" })] })).toEqual([{ text: "The note “It is old” by Bo in “MAPS” goes, because Cem deleted it there.", mark: true, keep: { act: "Keep it", all: "", keys: ["k"] } }]);
+  const [others, own] = lines({ deleted: [note({ by: "you", key: "a", where: "here" as const }), note({ by: "Cem", key: "b", where: "there" as const })] });
+  expect(others).toEqual({ text: "The note “It is old” by Bo in “MAPS” does not come, because Cem deleted it.", mark: true, keep: { act: "Bring it back", all: "", keys: ["b"] } });
+  expect([own!.text, own!.mark]).toEqual(["The note “It is old” by Bo in “MAPS” does not come, because you deleted it.", undefined]);
+  const [many] = lines({ deleted: ["a", "b", undefined, "d"].map((key) => note({ where: "there" as const, ...(key ? { key } : {}) })) });
+  expect([many!.text, many!.list!.length, many!.keep]).toEqual(["4 notes do not come, because they were deleted.", 4, { act: "Bring it back", all: "Bring all of them back", keys: ["a", "b", undefined, "d"] }]);
+});
+it("says who wrote the notes that come, and the words of each that changes", () => {
+  const came = (cameBy: Record<string, number>) => lines({ notes: { came: Object.values(cameBy).reduce((a, b) => a + b), back: 0 }, cameBy })[0]!.text;
+  expect(came({ Bo: 4 })).toBe("New in your library: 4 notes. The notes are by Bo.");
+  expect(came({ Bo: 1, Cem: 3, "": 1 })).toBe("New in your library: 5 notes. Of the notes, 3 are by Cem, 1 is by Bo and 1 has no name.");
+  expect(came({ "": 2 })).toBe("New in your library: 2 notes.");
+  const mill = { title: "Mill", exhibit: "maps", item: "1", note: "The wheel is gone", wrote: "Anna" };
+  expect(lines({ newer: [{ ...mill, next: "The wheel is NOT gone", by: "Emil" }, { ...mill, next: mill.note }] })).toEqual([{ text: "2 notes get the newer version from there.",
+    list: ["“Mill”: “The wheel is gone” by Anna becomes “The wheel is NOT gone” by Emil.", "“Mill”: “The wheel is gone” by Anna keeps its words. Its tags, its place or its reading changed."] }]);
 });

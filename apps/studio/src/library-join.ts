@@ -8,6 +8,7 @@ import {
 } from "@render/core";
 import { after, headsIn, lastWords, saying, settle, union } from "./join-logs.js";
 import { versionKey } from "./came-from-file.js";
+import { isName } from "./collab-attribution.js";
 import { UNNAMED_LIBRARY } from "./library-name.js";
 import { catchUp, headsNow, workingStructure } from "./structure-reconcile.js";
 
@@ -26,7 +27,8 @@ export interface JoinOptions {
   you: ClientId;
   /** Is nothing else stored at this address? */
   isFree?: (slug: string) => boolean;
-  /** The details that come from there in place of one's own: the keys of `differs`. */
+  /** What the person chose: the details that come from there in place of one's own (the keys of `differs`), and what stays or
+   *  comes although somebody deleted it (the keys of `gone` and `deleted`). */
   take?: ReadonlySet<string>;
 }
 
@@ -34,6 +36,11 @@ export interface JoinOptions {
 export interface Thing { title: string; exhibit?: string; item?: string }
 /** A section, or a note on an item: then `note` is what it says. */
 export type Part = Thing & ({ section: true } | { note: string });
+/** Something that one side has and somebody deleted. `by`: who deleted it, and `wrote`: whose words these are, "you" for the
+ *  person here; not there when nobody gave a name. Without a `key` it cannot come back: its words are in neither copy. */
+export type Deletion = Part & { key?: string; by?: string; wrote?: string };
+/** A note that says something else after this: `note` now, `next` then, each with who wrote those words. */
+export type NewerNote = Thing & { note: string; next: string; wrote?: string; by?: string };
 /** A detail that both have, with something else in it. One's own stays, unless its `key` is in `take`. */
 export type Difference = Thing & { key: string; field: string; mine: string; theirs: string };
 export interface JoinPlan {
@@ -48,7 +55,11 @@ export interface JoinPlan {
   leftOut: (Thing & { why: "items are here" | "ids in use" })[];
   /** Items that come to exhibits that are here. One that was removed here on purpose looks the same. */
   items: Thing[];
-  notes: { came: number; changed: number; back: number };
+  notes: { came: number; back: number };
+  /** Who wrote the notes that come first, and how many. "" for those without a name. */
+  cameBy: Record<string, number>;
+  /** Notes of which only the other library has a newer version. */
+  newer: NewerNote[];
   /** Notes and sections that have two versions since this join, and the addresses of their exhibits. They count nowhere else. */
   review: { notes: number; sections: number; in: string[] };
   /** The versions of those that came from there (`versionKey`). */
@@ -56,7 +67,11 @@ export interface JoinPlan {
   /** The sections that come. */
   sections: number;
   /** What was here and is not any more, because it was deleted there. */
-  gone: Part[];
+  gone: Deletion[];
+  /** What does not come, because it is deleted: `there`, before this library knew it, or `here`. */
+  deleted: (Deletion & { where: "there" | "here" })[];
+  /** How many of `gone` and `deleted` the person kept. */
+  kept: { notes: number; sections: number };
   /** Sections that say something else after this, or are at another place in the story. */
   changed: Part[];
   /** Exhibits that this join takes out of the gallery. */
@@ -65,6 +80,8 @@ export interface JoinPlan {
   lacks: Thing[];
   filled: (Thing & { fields: string[] })[];
   differs: Difference[];
+  /** Readings that come to exhibits that are here. */
+  readings: Thing[];
   /** The details that came in place of one's own. */
   taken: (Thing & { fields: string[] })[];
   /** Items that this join hides from visitors. */
@@ -200,8 +217,8 @@ function isReordered(mine: readonly string[], theirs: readonly string[]): boolea
 export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions): JoinPlan {
   const { base, you, isFree = () => true, take = new Set<string>() } = options;
   const plan: JoinPlan = {
-    changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, changed: 0, back: 0 },
-    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [],
+    changes: false, joined: here, media: [], exhibits: [], leftOut: [], items: [], notes: { came: 0, back: 0 }, cameBy: {}, newer: [],
+    review: { notes: 0, sections: 0, in: [] }, came: [], sections: 0, gone: [], deleted: [], kept: { notes: 0, sections: 0 }, readings: [], changed: [], unlisted: [], lacks: [], filled: [], differs: [], taken: [], hidden: [], reordered: [], isSameWork: false, turned: [], replaced: [], waits: [],
   };
   const isPartner = partners(here, other), twinOf = twins(here, other, isPartner, base), twin = new Set(twinOf.values());
   const there = twinOf.size === 0 ? other : withNoteIds(other, twinOf);
@@ -297,6 +314,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     const details = joinDetails(e, relink({ title: t.title, summary: t.summary, rights: t.rights, requiredStatement: t.requiredStatement, metadata: t.metadata } as Details), { exhibit: e.slug }, take);
     const came = newcomers(t, partner.slug), readings = joinReadings(e.readings ?? [], relink(t.readings ?? []), e.slug, take);
     tell({ title: e.title, exhibit: e.slug }, { ...details, taken: [...details.taken, ...readings.taken], differs: [...details.differs, ...readings.differs] });
+    plan.readings.push(...readings.came.map((r) => ({ title: r.name, exhibit: e.slug })));
     plan.items.push(...came.map((o) => ({ title: o.label, exhibit: e.slug, item: o.id })));
     e = details.next;
     if (came.length > 0) e = { ...e, objects: [...e.objects, ...came] };
@@ -355,6 +373,24 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
   const tellCame = (id: string, heads: readonly { rev: RevId; modifiedAt: string }[], from: readonly { rev: RevId }[], known: ReadonlySet<RevId>) => {
     if (heads.length > 1) plan.came.push(...heads.filter((h) => !known.has(h.rev) && from.some((v) => v.rev === h.rev)).map((h) => versionKey(id, h)));
   };
+  const personOf = (v: { lastEditor: ClientId } | undefined): string | undefined => (v === undefined || !isName(String(v.lastEditor)) ? undefined : v.lastEditor === you ? "you" : String(v.lastEditor));
+  /** Of a note or a section that is deleted after the join: say it, unless both sides had it deleted, or keep it when the
+   *  person asked for that. A deletion wins over the older words in every order of adding, so each order has to tell. */
+  const settleDeletion = <R extends AnnotationRecord | SectionRecord>(what: "notes" | "sections", id: string, own: readonly R[], incoming: readonly R[], next: R[], partOf: (was: R | undefined) => Part): R[] => {
+    const heads = headsIn(next), alive = (vs: readonly R[]) => headsIn(vs).find((h) => !h.deleted);
+    if (heads.length === 0 || heads.some((h) => !h.deleted)) return next;
+    const mine = alive(own), theirs = alive(incoming);
+    if (own.length > 0 && !mine && !theirs) return next;
+    const was = mine ?? theirs ?? lastWords(next, heads[0]!), by = personOf(heads[0]), wrote = personOf(was);
+    // Who deletes only what nobody else wrote on has changed their mind before the file was made.
+    if (own.length === 0 && by !== undefined && was && next.every((v) => personOf(v) === by)) return next;
+    const key = was && JSON.stringify(["keep", what, id]);
+    if (was && take.has(key!)) { plan.kept[what]++; return [...next, after(`kept ${was.rev}`, was, heads)]; }
+    const deletion: Deletion = { ...partOf(was), ...(key ? { key } : {}), ...(by ? { by } : {}), ...(wrote ? { wrote } : {}) };
+    if (mine) plan.gone.push(deletion);
+    else plan.deleted.push({ ...deletion, where: own.length > 0 ? "here" : "there" });
+    return next;
+  };
   const inReview = (what: "notes" | "sections", slug: string) => {
     plan.review[what]++;
     if (!plan.review.in.includes(slug)) plan.review.in.push(slug);
@@ -394,17 +430,27 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
         const last = (livedOn(had.versions, inHere, (i) => !inThere(i)) || livedOn(versions, inThere, (i) => !inHere(i))) && lastWords(next, heads[0]!);
         if (last) { next = [...next, after("back", last, heads)]; heads = headsIn(next); plan.notes.back++; }
       }
+      const inItem = placeOf((headsIn(had?.versions ?? []).find((h) => !h.deleted) ?? heads[0]!).target, base);
+      if (had || (inItem !== undefined && homeOf.has(inItem))) { // else the item is on neither side
+        next = settleDeletion("notes", id, had?.versions ?? [], versions, next, (was) =>
+          ({ title: exhibits.get(home)?.objects.find((o) => o.id === inItem)?.label ?? "", exhibit: home, item: inItem ?? "", note: was ? textOf(was) : "" }));
+        heads = headsIn(next);
+      }
       const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had?.versions ?? []).filter((h) => !h.deleted);
       for (const h of alive) if (h.reading !== undefined) showReading(home, h.reading);
       if (had && had.slug === home && same(next, had.versions)) continue;
       plan.changes = true;
       tellCame(id, heads, versions, known);
-      if (!had) plan.notes.came += alive.length > 0 ? 1 : 0;
+      if (!had && alive.length > 0) {
+        const first = personOf(incoming.reduce((a, b) => (b.rev < a.rev ? b : a))) ?? "";
+        plan.notes.came++;
+        plan.cameBy[first] = (plan.cameBy[first] ?? 0) + 1;
+      }
       if (heads.length > 1 && headsIn(had?.versions ?? []).length < 2) inReview("notes", home);
-      else if (wasAlive.length > 0 && alive.length === 0) {
-        const at = placeOf(wasAlive[0]!.target, base) ?? "";
-        plan.gone.push({ title: itemHere.get(at)?.item.label ?? "", exhibit: had!.slug, item: at, note: textOf(wasAlive[0]!) });
-      } else if (wasAlive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) plan.notes.changed++;
+      else if (wasAlive.length > 0 && alive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) {
+        const was = wasAlive[0]!, now = alive[0]!, wrote = personOf(was), by = personOf(now), item = placeOf(was.target, base) ?? "";
+        plan.newer.push({ title: itemHere.get(item)?.item.label ?? "", exhibit: home, item, note: textOf(was), next: textOf(now), ...(wrote ? { wrote } : {}), ...(by ? { by } : {}) });
+      }
       if (had && had.slug !== home) { logs.get(had.slug)!.delete(id); touched.add(had.slug); }
       touched.add(home);
       logs.set(home, (logs.get(home) ?? new Map<LogicalId, AnnotationRecord[]>()).set(id, next));
@@ -439,7 +485,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
         next.push(...had);
         continue;
       }
-      const joined = joinVersions(had, versions, (v) => (v.deleted ? "deleted" : words(v))), heads = headsIn(joined);
+      const joined = settleDeletion("sections", `${slug} ${localSectionId(key)}`, had, versions, joinVersions(had, versions, (v) => (v.deleted ? "deleted" : words(v))), (was) => ({ title: was?.title ?? "", exhibit: slug, section: true })), heads = headsIn(joined);
       next.push(...joined);
       if (same(joined, had)) continue;
       changed = true;
@@ -447,8 +493,7 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
       const alive = heads.filter((h) => !h.deleted), wasAlive = headsIn(had).filter((h) => !h.deleted);
       if (heads.length > 1 && headsIn(had).length < 2) inReview("sections", slug);
       else if (wasAlive.length === 0) plan.sections += alive.length > 0 ? 1 : 0;
-      else if (alive.length === 0) plan.gone.push({ title: wasAlive[0]!.title, exhibit: slug, section: true });
-      else if (!same(alive.map(saying), wasAlive.map(saying))) plan.changed.push({ title: alive[0]!.title, exhibit: slug, section: true });
+      else if (alive.length > 0 && !same(alive.map(saying), wasAlive.map(saying))) plan.changed.push({ title: alive[0]!.title, exhibit: slug, section: true });
     }
     if (!changed) continue;
     plan.changes = true;
@@ -473,19 +518,19 @@ function matching(list: readonly Reading[], there: Reading, sameExhibit: boolean
   return byId && (sameExhibit || name(byId) === name(there)) ? byId : list.find((r) => name(r) === name(there));
 }
 /** One's own readings, then those that only the other has. One that both have is a detail of the exhibit. Rule 8. */
-function joinReadings(own: readonly Reading[], theirs: readonly Reading[], exhibit: string, chosen: ReadonlySet<string>): { list: Reading[] } & Pick<Changes, "taken" | "differs"> {
-  const list = [...own], taken: string[] = [], differs: Changes["differs"] = [];
+function joinReadings(own: readonly Reading[], theirs: readonly Reading[], exhibit: string, chosen: ReadonlySet<string>): { list: Reading[]; came: Reading[] } & Pick<Changes, "taken" | "differs"> {
+  const list = [...own], came: Reading[] = [], taken: string[] = [], differs: Changes["differs"] = [];
   const says = (r: Reading) => [r.name, r.description ?? "", r.prose ?? "", r.colour ?? ""], text = (r: Reading) => says(r).filter((s) => !blank(s)).join("; ");
   for (const r of theirs) {
     const found = matching(own, r, true);
-    if (!found) { list.push(r); continue; }
+    if (!found) { list.push(r); came.push(r); continue; }
     if (same(says(found), says(r))) continue;
     const key = keyOf({ exhibit }, `reading ${found.id}`), field = `reading “${found.name}”`;
     if (!chosen.has(key)) { differs.push({ key, field, mine: text(found), theirs: text(r) }); continue; }
     list[list.indexOf(found)] = { ...r, id: found.id }; // notes here have that id
     taken.push(field);
   }
-  return { list, taken, differs };
+  return { list, came, taken, differs };
 }
 
 /** The versions of one section, or of one note. Without a version that both have, what they say is compared. */
