@@ -19,17 +19,17 @@ test("Narrative and Items are two pages: links, addresses, and Back between them
   const atSection = page.url();
 
   await pages.getByRole("link", { name: "Items" }).click();
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   await expect(here).toHaveText("Items");
   await expect(page).toHaveURL(/#\/voynich-reading\/items$/);
   await page.reload();
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
 
   // An item from here leads back here, and not to the narrative.
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   await expect(page.locator(".reader")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(atSection);
@@ -45,7 +45,7 @@ test("two quick steps back, from an item through the items, land on the section 
   await page.getByRole("button", { name: /^Next section/ }).click();
   await expect(page).toHaveURL(/\/s\/s2$/);
   await page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: "Items" }).click();
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   await expect(page.locator(".reader")).toBeVisible();
   await page.evaluate(() => { history.back(); history.back(); });
   await expect(page.locator('.sections [aria-current="true"]')).toHaveText(/^2 /);
@@ -65,11 +65,11 @@ test("the grid is where it was after a visit to another page", async ({ page }) 
   await goOffline(page);
   await page.goto("./#/screenshots/items");
   const grid = page.locator("main.overview");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   await grid.evaluate((el) => { el.scrollTop = 400; });
   const top = await grid.evaluate((el) => el.scrollTop);
   expect(top, "the grid does not scroll, so this proves nothing").toBeGreaterThan(100);
-  await page.getByRole("link", { name: "Narrative" }).click();
+  await page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: "Narrative" }).click();
   await expect(page.locator(".sections li").first()).toBeVisible();
   await page.goBack();
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);

@@ -88,7 +88,7 @@ for (const [name, slug, item] of [["a note of a picture", "voynich", "Section on
   await goOffline(page);
   await withRecording(page);
   await page.goto(`./#/${slug}`);
-  const card = page.locator("button.object");
+  const card = page.locator(".object");
   await (item === "Kryptogramm" ? card.filter({ hasText: item }) : card.nth(2)).click();
   await page.locator(".note-row").last().click();
   const audio = page.locator("audio"), note = page.locator(".open-note");

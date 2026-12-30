@@ -82,7 +82,7 @@ test("a note found by search does not take over the region of the link before it
 
   await page.keyboard.press("/");
   await page.locator(".finder-input").fill(other.words);
-  await page.locator("button.result", { hasText: other.words }).first().click();
+  await page.locator(".result", { hasText: other.words }).first().click();
   await expect.poll(() => hash(page)).toBe(`#/geo-map/a/${other.ulid}`);
 });
 

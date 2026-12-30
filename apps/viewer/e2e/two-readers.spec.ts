@@ -40,7 +40,7 @@ async function openBoth(page: Page, baseURL: string, places: Record<Side, string
 
 const here = (reader: Locator) => reader.getByRole("navigation", { name: "Breadcrumb" }).locator("[aria-current=page]");
 const card = (reader: Locator, title: string) => reader.locator("a.card", { hasText: title });
-const items = (reader: Locator) => reader.locator("button.object");
+const items = (reader: Locator) => reader.locator(".object");
 const note = (reader: Locator) => reader.locator(".open-note");
 const finder = (reader: Locator) => reader.getByRole("dialog").filter({ has: reader.page().getByLabel("Search notes and tags") });
 
@@ -110,7 +110,7 @@ test("each reader opens its own library, and what is done in one does not reach 
       await expectInside(finder(reader), reader);
       await undisturbed();
       await finder(reader).getByLabel("Search notes and tags").fill("rosettes");
-      await finder(reader).locator("li button").first().click();
+      await finder(reader).locator(".result").first().click();
       await expect(finder(reader)).toHaveCount(0);
       await expect(note(reader)).toBeVisible();
       await undisturbed();

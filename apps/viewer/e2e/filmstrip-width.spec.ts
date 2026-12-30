@@ -36,7 +36,7 @@ async function routeImages(page: Page, { sized = true } = {}) {
   };
 }
 
-const frames = (page: Page) => page.locator("button.frame img");
+const frames = (page: Page) => page.locator(".frame img");
 
 /** Wait until every frame of the open strip has drawn its picture. */
 async function stripDrawn(page: Page, count: number) {
@@ -47,7 +47,7 @@ async function stripDrawn(page: Page, count: number) {
 }
 /** Wait until every card of the object grid has drawn, so the whole 480 px set is cached. */
 async function gridDrawn(page: Page, count: number) {
-  const cards = page.locator("button.object img");
+  const cards = page.locator(".object img");
   await expect(cards).toHaveCount(count);
   for (const card of await cards.all()) await card.scrollIntoViewIfNeeded();
   await expect
@@ -61,7 +61,7 @@ test("opening an object from the grid downloads no new thumbnail", async ({ page
   await page.goto("./#/voynich");
   await gridDrawn(page, 11);
   const before = [...net.urls];
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   await stripDrawn(page, 11);
   expect([...net.urls]).toEqual(before);
   expect(net.widths()).toEqual([480]);
@@ -88,7 +88,7 @@ test("after a deep link, a visit to the grid leaves the strip on the thumbnails 
   await page.keyboard.press("Escape");
   await gridDrawn(page, 11);
   const before = [...net.urls];
-  await page.locator("button.object").nth(4).click();
+  await page.locator(".object").nth(4).click();
   await stripDrawn(page, 11);
   expect(await srcs(page)).toEqual(strip);
   expect([...net.urls]).toEqual(before);
@@ -99,7 +99,7 @@ test("the grid of one exhibit does not decide for another", async ({ page }) => 
   await page.goto("./#/voynich");
   await gridDrawn(page, 11);
   await page.evaluate(() => { location.hash = "#/language-atlas/o/ex-atlas.o1"; });
-  await expect(page.locator("button.frame").first()).toBeVisible();
+  await expect(page.locator(".frame").first()).toBeVisible();
   await stripDrawn(page, 8);
   expect(net.widths("iiif.archive.org")).toEqual([240]);
 });
@@ -110,7 +110,7 @@ test("from a narrative, the items page decides the size for the column", async (
   await page.getByRole("link", { name: "Items" }).click();
   await gridDrawn(page, 11);
   const before = [...net.urls];
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   await stripDrawn(page, 11);
   expect([...net.urls]).toEqual(before);
 });
@@ -152,9 +152,9 @@ const ownOf = (service: string) => `https://collections.library.yale.edu/iiif/2/
 const O3 = ownOf("1006123"), O5 = ownOf("1006194");
 /** The strip is on the page, and so is the reader that asks for the image. */
 async function stripWaits(page: Page, picture: { asked: Promise<unknown> }) {
-  await expect(page.locator("button.frame")).toHaveCount(12);
+  await expect(page.locator(".frame")).toHaveCount(12);
   await picture.asked;
-  await expect(page.locator("button.frame").first()).toBeVisible();
+  await expect(page.locator(".frame").first()).toBeVisible();
 }
 
 for (const how of ["opens", "fails"] as const) {
@@ -190,7 +190,7 @@ test("a link followed while the strip waits does not end the wait", async ({ pag
   const next = page.waitForRequest(/1006194\/info\.json$/);
   await page.evaluate(() => { location.hash = "#/voynich/o/ex-voynich.o5"; });
   await next;
-  await expect(page.locator("button.frame").nth(4)).toHaveClass(/current/);
+  await expect(page.locator(".frame").nth(4)).toHaveClass(/current/);
   expect([...net.urls]).toEqual([O3, O5]);
   picture.answer("opens");
   await stripDrawn(page, 11);
@@ -202,7 +202,7 @@ test("from the grid the strip draws at once, while the image still hangs", async
   await holdPicture(page);
   await page.goto("./#/voynich");
   await gridDrawn(page, 11);
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   await stripDrawn(page, 11);
 });
 
@@ -213,9 +213,9 @@ test("a recording does not hold the strip, and an image opened after it does not
   await page.goto("./#/voynich/o/ex-voynich.o3");
   await stripWaits(page, picture);
   expect([...net.urls]).toEqual([O3]);
-  await page.locator("button.frame").last().click(); // the recording
+  await page.locator(".frame").last().click(); // the recording
   await stripDrawn(page, 11);
-  await page.locator("button.frame").nth(4).click();
-  await expect(page.locator("button.frame").nth(4)).toHaveClass(/current/);
+  await page.locator(".frame").nth(4).click();
+  await expect(page.locator(".frame").nth(4)).toHaveClass(/current/);
   await stripDrawn(page, 11);
 });

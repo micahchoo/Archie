@@ -17,30 +17,30 @@ test.describe("the address follows the reader (V101)", () => {
   test("opening an object writes /o/ and survives a reload (V24)", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    await expect(page.locator("button.frame").first()).toBeVisible();
+    await page.locator(".object").first().click();
+    await expect(page.locator(".frame").first()).toBeVisible();
 
     const written = await hash(page);
     expect(written, "an opened object must be addressable").toMatch(/^#\/voynich\/o\/[^/?]+$/);
 
     // The round trip: the same address, cold, lands on the same object rather than the grid.
     await page.reload();
-    await expect(page.locator("button.frame").first()).toBeVisible();
+    await expect(page.locator(".frame").first()).toBeVisible();
     expect(await hash(page)).toBe(written);
   });
 
   test("stepping back to the grid drops the rung — the address never lies about depth", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    await expect(page.locator("button.frame").first()).toBeVisible();
+    await page.locator(".object").first().click();
+    await expect(page.locator(".frame").first()).toBeVisible();
     expect(await hash(page)).toMatch(/\/o\//);
 
     // Escape is a LADDER (Archie-3d55), not one binding: with focus parked inside the canvas
     // container the first press only leaves the canvas. Walk it until the grid is back — which is
     // the reader's real experience, and keeps this test about the ADDRESS rather than about how many
     // rungs the ladder happens to have today.
-    const grid = page.locator("button.object").first();
+    const grid = page.locator(".object").first();
     for (let i = 0; i < 4 && !(await grid.isVisible().catch(() => false)); i++) {
       await page.keyboard.press("Escape");
       await grid.waitFor({ state: "visible", timeout: 250 }).catch(() => {}); // not yet: press again
@@ -52,7 +52,7 @@ test.describe("the address follows the reader (V101)", () => {
   test("selecting a note writes /a/<logicalId>, and it resolves on reload", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     const note = page.locator("aside li button").first();
     await expect(note).toBeVisible();
     const noteText = ((await note.locator(".words").textContent()) ?? "").trim().slice(0, 30);
@@ -78,8 +78,8 @@ test.describe("the address follows the reader (V101)", () => {
     // make the history entry the test needs ambiguous, and the exhibit may re-sync onto a different
     // object (measured — the notes list came back empty that way).
     await page.locator('a.card[href="#/voynich"]').click();
-    await page.locator("button.object").first().click();
-    await expect(page.locator("button.frame").first()).toBeVisible();
+    await page.locator(".object").first().click();
+    await expect(page.locator(".frame").first()).toBeVisible();
     const notes = page.locator("aside li button");
     await expect(notes.first()).toBeVisible();
     const n = Math.min(await notes.count(), 3);
@@ -94,7 +94,7 @@ test.describe("the address follows the reader (V101)", () => {
     await page.goBack();
     // ONE step back is the grid that the item was opened from, and the next is the gallery. If selections had
     // pushed, this would still be inside the item.
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await expect.poll(() => hash(page)).toBe("#/voynich");
     await page.goBack();
     await expect(page.locator("a.card").first()).toBeVisible();

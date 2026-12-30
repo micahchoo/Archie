@@ -3,15 +3,17 @@
   // them. The host decides what a click does.
   import MediaThumbnail from "./MediaThumbnail.svelte";
   import type { AObject } from "@render/core";
+  import { inPlace } from "../lib/in-place.js";
   import { shortNames } from "@render/core/short-names";
 
-  let { objects, currentId, thumbWidth, waiting = false, onjump }: {
+  let { objects, currentId, thumbWidth, waiting = false, hrefOf, onjump }: {
     objects: readonly AObject[];
     currentId: string | null;
     /** Width to ask an image service for. The host picks it, because it knows what is already cached. */
     thumbWidth: number;
     /** Hold every thumbnail back and draw an empty plate of the same size in its place. */
     waiting?: boolean;
+    hrefOf: (id: string) => string;
     onjump: (id: string) => void;
   } = $props();
 
@@ -62,17 +64,17 @@
     {@const [start, end] = short(o.label)}
     <li>
       <!-- The position is in the name: the pages of a manuscript look and sound alike (V28). -->
-      <button class="frame" class:current={o.id === currentId}
+      <a class="frame" href={hrefOf(o.id)} class:current={o.id === currentId}
         bind:this={frameEls[i]}
         tabindex={i === roveIndex ? 0 : -1}
         onkeydown={(e) => onFrameKey(e, i)}
         onfocus={() => (roveId = o.id)}
-        onclick={() => onjump(o.id)} title={o.label}
+        onclick={inPlace(() => onjump(o.id))} title={o.label}
         aria-label={`${o.label} — item ${i + 1} of ${objects.length}`}
         aria-current={o.id === currentId ? "true" : undefined}>
         <span class="plate">{#if waiting}<span class="blank"></span>{:else}<MediaThumbnail object={o} width={thumbWidth} />{/if}</span>
         <span class="name" dir="auto"><span class="start">{start}</span>{#if end}<span class="end">{end}</span>{/if}</span>
-      </button>
+      </a>
     </li>
   {/each}
 </ul></nav>
@@ -81,7 +83,7 @@
   .item-column { flex: none; width: 112px; box-sizing: border-box; margin: 0; padding: var(--space-2); overflow-y: auto; scrollbar-width: thin; background: var(--surface-canvas); border-right: 1px solid var(--border-canvas); }
   ul { margin: 0; padding: 0; list-style: none; }
   li { content-visibility: auto; contain-intrinsic-size: auto 96px; }
-  .frame { display: block; width: 100%; padding: 4px; border: none; background: none; cursor: pointer; text-align: left; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
+  .frame { display: block; padding: 4px; text-decoration: none; font-family: var(--font-ui); font-size: var(--text-ui-xs); color: var(--ink-canvas-secondary); }
   .plate { display: block; overflow: hidden; }
   /* The box and ground of MediaThumbnail's `.thumb`, so nothing moves when the thumbnail comes. */
   .blank { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--surface-canvas-overlay); }

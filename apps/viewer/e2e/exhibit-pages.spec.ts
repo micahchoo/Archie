@@ -31,7 +31,7 @@ test("an exhibit has its pages as links, each with an address, and none that has
   // No narrative, so no such page, and its address opens the exhibit.
   await page.goto("./#/voynich/narrative");
   await expect(names).toHaveText(["Items", "Notes", "About"]);
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
 });
 
 test("the notes are found by their words and tags, and by their reading", async ({ page }) => {
@@ -162,7 +162,7 @@ for (const [where, open] of [
   ["a website", (page: Page, hash: string) => openPage(page, `<archie-viewer whole-page ${PUBLISHED} target="${hash}" style="height:100vh"></archie-viewer>`)],
 ] as const) test(`on paper Items has each item, and Narrative each section, in ${where}`, async ({ page }) => {
   await goOffline(page);
-  for (const [hash, each] of [["#/screenshots/items", "button.object"], ["#/voynich-reading", ".sections > li"]] as const) {
+  for (const [hash, each] of [["#/screenshots/items", ".object"], ["#/voynich-reading", ".sections > li"]] as const) {
     await page.emulateMedia({ media: "screen" });
     await page.goto("about:blank");
     await open(page, hash);
@@ -217,7 +217,7 @@ test("an exhibit with one item: its notes and its facts have pages, and the item
   await expect(rows(page)).toHaveCount(6);
   await link(page, "Item").click();
   await expect(page.locator(".reader")).toBeVisible();
-  await expect(page.locator("button.object")).toHaveCount(0);
+  await expect(page.locator(".object")).toHaveCount(0);
   await page.goBack();
   await expect(rows(page)).toHaveCount(6);
 });

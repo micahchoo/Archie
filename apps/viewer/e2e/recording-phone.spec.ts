@@ -14,7 +14,7 @@ for (const [name, viewport, touch] of [["a phone", { width: 390, height: 844 }, 
       contentType: "application/json", body: (await (await route.fetch()).text()).replace(/"t=[\d.,]+"/g, '"t=10,40"'),
     }));
     await page.goto("./#/voynich");
-    await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+    await page.locator(".object", { hasText: "Kryptogramm" }).click();
     const bars = page.locator(".tl-mark");
     await expect(bars).toHaveCount(4);
     const seen = (await bars.evaluateAll((all) => all.map((bar) => {
@@ -48,7 +48,7 @@ test("many rows scroll, and the edge where they go on fades", async ({ page }) =
     return route.fulfill({ json });
   });
   await page.goto("./#/voynich");
-  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await page.locator(".object", { hasText: "Kryptogramm" }).click();
   const rows = page.locator(".all-rows");
   await expect(rows).toHaveClass(/more/);
   expect((await rows.boundingBox())!.height).toBeLessThan(150); // the recording keeps its room

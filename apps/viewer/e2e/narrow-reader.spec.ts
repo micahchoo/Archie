@@ -24,7 +24,7 @@ const unreachable = (page: Page) => page.evaluate(() =>
 
 /** The loading veil lies over the player until the file's metadata arrives. */
 async function openRecording(page: Page) {
-  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await page.locator(".object", { hasText: "Kryptogramm" }).click();
   await expect(page.locator(".player audio")).toBeVisible();
   await expect(page.locator(".media-loading")).toHaveCount(0);
 }
@@ -46,7 +46,7 @@ test.describe("the readers on a phone", () => {
   test("an image is as wide as the screen, and an open note does not cover or shrink it", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     const canvas = ".reader > main";
     await expectStacked(page, canvas, ".reader .panel");
     const before = await boxOf(page, canvas);
@@ -64,7 +64,7 @@ test.describe("the readers on a phone", () => {
   test("the panel lands on a clean edge at every note", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").nth(4).click();
+    await page.locator(".object").nth(4).click();
     await page.locator(".note-row").first().click();
     /** The panel is at its start, or its first line is the head that stays there. Anything else cuts a line in two. */
     const edge = () => page.locator(".reader .panel").evaluate((panel) => {
@@ -111,7 +111,7 @@ test.describe("the readers on a phone", () => {
   test("every reading is on the screen in full, without a scroll to the side", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object", { hasText: "f68r" }).click();
+    await page.locator(".object", { hasText: "f68r" }).click();
     const readings = page.getByRole("radiogroup", { name: "Readings of this source" }).getByRole("radio");
     await expect(readings).toHaveCount(4);
     for (const reading of await readings.all()) {
@@ -179,7 +179,7 @@ test("opening an image does not scroll a page that shows the Viewer in a frame",
   await page.goto("./host.html");
   const viewer = page.frameLocator("iframe");
   // A click by a pointer would scroll the page itself.
-  await viewer.locator("button.object", { hasText: "f68r" }).dispatchEvent("click");
+  await viewer.locator(".object", { hasText: "f68r" }).dispatchEvent("click");
   // The column of items goes to the open one, and the panel to the open note: both had a chance to move the page.
   await expect.poll(() => viewer.locator(".item-column").evaluate((el) => el.scrollTop).catch(() => 0)).toBeGreaterThan(0);
   await viewer.locator(".note-row").last().dispatchEvent("click");

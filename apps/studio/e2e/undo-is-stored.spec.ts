@@ -129,7 +129,7 @@ test("many quick Undos are one save", async ({ page }) => {
 /** The notes on the first item of the exhibit on the screen, as a reader sees them. */
 async function readerSees(page: Page): Promise<void> {
   const viewer = page.locator("archie-viewer");
-  await viewer.getByRole("button", { name: /article/ }).first().click({ timeout: 40_000 });
+  await viewer.getByRole("link", { name: /article/ }).first().click({ timeout: 40_000 });
   await expect(viewer.getByText("One", { exact: true }).first()).toBeVisible();
   await expect(viewer.getByText("Rewritten")).toHaveCount(0);
 }

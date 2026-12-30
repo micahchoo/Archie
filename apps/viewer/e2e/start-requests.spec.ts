@@ -32,7 +32,7 @@ test("a link to an exhibit asks for the exhibit's code before the library list h
   await page.goto("./#/voynich");
   await code;
   release();
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
 });
 
 test("the gallery does not ask for the exhibit's code", async ({ page }) => {
@@ -53,7 +53,7 @@ test("the library's marker is asked for before the app's code has arrived", asyn
   await expect(page.locator("a.card").first()).toBeVisible();
 });
 
-for (const [name, hash, shown] of [["the gallery", "", "a.card"], ["an exhibit", "#/voynich", "button.object"]] as const) {
+for (const [name, hash, shown] of [["the gallery", "", "a.card"], ["an exhibit", "#/voynich", ".object"]] as const) {
   test(`${name} downloads the marker and the exhibit's code at most once`, async ({ page }) => {
     await goOffline(page);
     const marker = requestsFor(page, MARKER);
@@ -98,7 +98,7 @@ for (const [hash, files] of [
     await page.goto(`./published/viewer.html${hash}`, { waitUntil: "commit" });
     await expect.poll(paths).toEqual(files);
     release();
-    await expect(page.locator(hash ? "archie-viewer button.object" : "archie-viewer a.card").first()).toBeVisible();
+    await expect(page.locator(hash ? "archie-viewer .object" : "archie-viewer a.card").first()).toBeVisible();
     // The list of all items comes when the page is there. It is for the finder, so no visitor waits for it.
     expect(paths().filter((path) => path !== "images.json")).toEqual(files); // and not search.json, which is only for a search
   });
@@ -147,7 +147,7 @@ async function openSite(page: Page, hash: string, parts?: ReaderParts, entry: Pr
 
 const PLACES = [
   ["the gallery", "", "a.card"],
-  ["an exhibit", "#/voynich", "button.object"],
+  ["an exhibit", "#/voynich", ".object"],
   ["an item", "#/voynich/o/ex-voynich.o2", ".openseadragon-canvas"],
   ["a story", "#/screenshots", ".narrative"],
   ["a notes page", "#/voynich/notes", "a.row[data-note]"],
@@ -216,7 +216,7 @@ test("a viewer.html that a browser kept opens with the scripts of a newer site",
 for (const [name, from, click, held, place, shown] of [
   ["a card on the front page", "", 'a.card[href="#/screenshots"]', "exhibit", "story", ".narrative"],
   ["a picture on the front page", "", 'a.tile[href^="#/voynich/o/"]', "exhibit", "item", ".openseadragon-canvas"],
-  ["an item of an exhibit", "#/voynich", "button.object", "item", "item", ".openseadragon-canvas"],
+  ["an item of an exhibit", "#/voynich", ".object", "item", "item", ".openseadragon-canvas"],
   ["the notes of an exhibit", "#/voynich", 'nav.pages a[href="#/voynich/notes"]', "notes", "notes", "a.row[data-note]"],
 ] as const) {
   test(`a click on ${name} asks at once for all that the place needs, and each file once`, async ({ page }) => {

@@ -26,7 +26,7 @@ test("Preview opens at this exhibit's narrative, with edits made a moment ago", 
   await expect(reader.getByText("The first stroke is the darkest.").first()).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/preview-first.png` });
   await reader.getByRole("link", { name: "Items", exact: true }).click();
-  const lastItem = reader.getByRole("button", { name: /^script/ });
+  const lastItem = reader.getByRole("link", { name: /^script/ });
   await lastItem.hover(); // scrolls it into view; fails when the panel cuts the grid off
   await expect(lastItem).toBeInViewport();
   if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOT}/preview.png` }); }
@@ -73,7 +73,7 @@ test("Preview right after typing in a note shows the new words, and Close works"
   await page.getByRole("button", { name: "Preview", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Preview" }), reader = dialog.locator("archie-viewer");
-  await reader.getByRole("button", { name: /article/ }).first().click({ timeout: 40_000 });
+  await reader.getByRole("link", { name: /article/ }).first().click({ timeout: 40_000 });
   await expect(reader.getByText("Typed a moment ago").first()).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -92,7 +92,7 @@ test("a link in a note opens its item inside the preview, and a link to another 
   await page.getByRole("button", { name: "Preview", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Preview" }), reader = dialog.locator("archie-viewer");
-  await reader.getByRole("button", { name: /article/ }).first().click({ timeout: 40_000 });
+  await reader.getByRole("link", { name: /article/ }).first().click({ timeout: 40_000 });
   await reader.locator(".notes-list button", { hasText: "First line" }).click();
   const note = reader.locator(".open-note");
   await expect(note.locator("br")).toHaveCount(1);

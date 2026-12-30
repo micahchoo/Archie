@@ -223,9 +223,9 @@ test.describe("a gallery of many exhibits", () => {
       await sideBySide(page.locator(items), false, items);
     }
     await page.goto("./#/voynich");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await choose("compact");
-    await sideBySide(page.locator("button.object"), true);
+    await sideBySide(page.locator(".object"), true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 });
@@ -233,7 +233,7 @@ test.describe("a gallery of many exhibits", () => {
 // An exhibit can hold a whole folder of photographs. The bundled ones hold at most 21 items, so these tests
 // make the published manifest of one of them longer on its way to the page.
 test.describe("an exhibit of many items", () => {
-  const items = (page: Page) => page.locator("button.object");
+  const items = (page: Page) => page.locator(".object");
   const search = (page: Page) => page.getByRole("searchbox", { name: "Search items" });
   const findNote = (page: Page) => page.getByRole("button", { name: "Search notes", exact: true });
 
@@ -339,11 +339,11 @@ test.describe("an exhibit of many items", () => {
     await openItem(page, "Harbour 30");
     const position = page.locator(".panel-title .cn-pos");
     await expect(position).toHaveText("Result 1 of 10");
-    await page.getByRole("button", { name: "Next result: Harbour 31" }).click();
+    await page.getByRole("link", { name: "Next result: Harbour 31" }).click();
     await page.keyboard.press("ArrowRight");
     await expect(position).toHaveText("Result 3 of 10");
     // The strip shows the whole exhibit, at the item that is open.
-    const open32 = page.getByRole("button", { name: "Harbour 32 — item 33 of 60" });
+    const open32 = page.getByRole("link", { name: "Harbour 32 — item 33 of 60" });
     await expect(open32).toHaveAttribute("aria-current", "true");
     await expect(open32).toBeInViewport({ ratio: 1 });
 
@@ -352,9 +352,9 @@ test.describe("an exhibit of many items", () => {
     await expect(item(page, "Harbour 32")).toBeFocused();
     await page.goForward();
     await expect(position).toHaveText("Result 3 of 10");
-    await page.getByRole("button", { name: "Harbour 34 — item 35 of 60" }).click();
+    await page.getByRole("link", { name: "Harbour 34 — item 35 of 60" }).click();
     await expect(position).toHaveText("Result 5 of 10");
-    await page.getByRole("button", { name: "Harbour 29 — item 30 of 60" }).click();
+    await page.getByRole("link", { name: "Harbour 29 — item 30 of 60" }).click();
     await expect(position).toHaveText("Item 30 of 60"); // not one of the results, so the whole exhibit again
   });
 
@@ -363,7 +363,7 @@ test.describe("an exhibit of many items", () => {
     await open(page, "voynich", 60, false);
     await search(page).fill("harbour");
     const y = await openItem(page, "Harbour 45");
-    const first = page.getByRole("button", { name: /— item 1 of 60$/ }); // from the strip, which shows the whole exhibit
+    const first = page.getByRole("link", { name: /— item 1 of 60$/ }); // from the strip, which shows the whole exhibit
     await first.click();
     await expect(first).toHaveAttribute("aria-current", "true");
     await page.goBack();
@@ -379,7 +379,7 @@ test.describe("an exhibit of many items", () => {
       body: `<body style="margin:0;height:3000px"><iframe style="width:1000px;height:600px;border:0" src="${address}"></iframe></body>` }));
     await page.goto("./host.html");
     const viewer = page.frameLocator("iframe");
-    const card = viewer.locator("button.object").filter({ has: page.getByText("Harbour 45", { exact: true }) });
+    const card = viewer.locator(".object").filter({ has: page.getByText("Harbour 45", { exact: true }) });
     await card.click();
     await expect(viewer.locator(".reader")).toBeVisible();
     await page.evaluate(() => scrollTo(0, 590)); // the reader of the page has gone on, and the frame is almost out of view
@@ -423,7 +423,7 @@ test.describe("an exhibit of many items", () => {
     await expect(items(page)).toHaveCount(24);
     await expect(search(page)).toHaveCount(0);
     // One item has notes, and only that one says a number.
-    await expect(page.locator("button.object .count")).toHaveText([/^\d+ notes$/]);
+    await expect(page.locator(".object .count")).toHaveText([/^\d+ notes$/]);
     await expect(findNote(page)).toBeVisible();
   });
 

@@ -12,6 +12,7 @@
   import { bootErrorMessage, gotNoAnswer, libraryFailure, OFFLINE_LIBRARY, whyNoAnswer, type HomeLibrary } from "../published.js";
   import type { GivenLibrary } from "../given-library.js";
   import type { ReaderHost } from "../reader-host.js";
+  import { inPlace } from "../lib/in-place.js";
   import { sayLanguage } from "../lib/say-language.js";
   import { createReader, provideReader } from "../reader.svelte.js";
   import CanvasStepper from "./CanvasStepper.svelte";
@@ -476,7 +477,7 @@
       {#if crumbs.length > 0}<nav class="crumbs" aria-label="Breadcrumb">
         {#if showCrumbs}<a class="text-link" dir="auto" lang={languageOf(gallery?.library)} href={address(crumbs[0]!.hash)}>{crumbs[0]!.label}</a><span class="sep" aria-hidden="true">›</span>{/if}
         {#if bar?.up}
-          <button type="button" class="text-link crumb-link" dir="auto" lang={language} onclick={bar.up}>{crumbs[1]?.label}</button>
+          <a class="text-link crumb-link" dir="auto" lang={language} href={bar.upHref} onclick={inPlace(bar.up)}>{crumbs[1]?.label}</a>
         {:else}
           <span class="bar-title" dir="auto" lang={language} aria-current="page">{crumbs[1]?.label}</span>
         {/if}
@@ -485,7 +486,7 @@
         {#if bar.pages.length > 0}
           <nav class="pages" aria-label="Pages of this exhibit">
             {#each bar.pages as page (page.label)}
-              <a href={page.href} aria-current={page.here} onclick={(e) => { if (page.back) { e.preventDefault(); page.back(); } }}>{page.label}</a>
+              <a href={page.href} aria-current={page.here} onclick={page.back && inPlace(page.back)}>{page.label}</a>
             {/each}
           </nav>
         {/if}

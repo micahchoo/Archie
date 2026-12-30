@@ -41,11 +41,11 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-005: leaving an exhibit returns to the gallery", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich/o/ex-voynich.o1");
-    await expect(page.locator("button.frame").first()).toBeVisible();
-    const overview = page.locator(".topbar button.crumb-link");
+    await expect(page.locator(".frame").first()).toBeVisible();
+    const overview = page.locator(".topbar .crumb-link");
     await expect(overview).toBeVisible();
     await overview.click();
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     const gallery = page.locator('nav[aria-label="Breadcrumb"] a[href$="#/"]');
     await expect(gallery).toBeVisible();
     await gallery.click();
@@ -118,7 +118,7 @@ test.describe("focused user-story baseline", () => {
   test("VIEW-058: keyboard arrows step the open item", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     const pos = page.locator(".panel-title .cn-pos");
     await expect(pos).toHaveText("Item 1 of 12");
     await page.keyboard.press("ArrowRight");

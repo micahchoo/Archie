@@ -113,7 +113,7 @@ test.describe("a finder result says where it lives (V106)", () => {
     // The exact authored names: an id here, or the object's name on both lines, fails.
     await expect(row.locator(".locus-object")).toHaveText(probe.canvasLabel);
     await expect(row.locator(".locus-section")).toHaveText(probe.sectionTitle);
-    await row.locator("button.result").click();
+    await row.locator(".result").click();
 
     // The address is the artifact. `arriveAtNote` is the one route out of the finder, and it feeds
     // ExhibitView's single `locus` derivation (`:206`) — so the bar naming this note's rung is proof

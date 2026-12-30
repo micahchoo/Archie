@@ -73,7 +73,7 @@ test("a note that is played stops at its end, and the next note at its own", asy
     contentType: "application/json", body: (await (await route.fetch()).text()).replace('"t=45,80"', '"t=45,46"').replace('"t=120,160"', '"t=120,121"'),
   }));
   await page.goto("./#/voynich");
-  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await page.locator(".object", { hasText: "Kryptogramm" }).click();
   for (const [start, end] of [["0:45", 46], ["2:00", 121]] as const) {
     await page.locator(".note-row", { hasText: start }).click();
     await expect.poll(async () => (await now(page)) >= end - 0.05 && paused(page)).toBe(true);
@@ -94,7 +94,7 @@ test("a line of the captions plays on, and a note beside it stops at its end", a
   });
   await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich" style="display:block;height:700px"></archie-viewer>`);
   await withRecording(page); // after `openPage`, which lets nothing in from other hosts
-  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await page.locator(".object", { hasText: "Kryptogramm" }).click();
   await page.locator(".note-row", { hasText: "First line" }).click();
   await expect.poll(() => now(page)).toBeGreaterThan(12.5);
   expect(await paused(page)).toBe(false);

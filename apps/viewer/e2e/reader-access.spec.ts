@@ -47,11 +47,11 @@ test("the width of the panel is told, and changes by a key", async ({ page }) =>
 test("the keyboard goes to the name of the item that was opened, and a link takes no focus", async ({ page }) => {
   await goOffline(page);
   await page.goto("./#/screenshots/items");
-  await page.locator("button.object").nth(2).press("Enter");
+  await page.locator(".object").nth(2).press("Enter");
   await expect(page.locator(".reader h1")).toBeFocused();
   await expect(page).toHaveTitle(/^.+ — .+ — Archie Library$/);
   await page.goBack();
-  await expect(page.locator("button.object").nth(2)).toBeFocused();
+  await expect(page.locator(".object").nth(2)).toBeFocused();
   await page.goto("./#/screenshots/o/o4");
   await page.reload();
   await expect(page.locator(".reader h1")).toBeVisible();

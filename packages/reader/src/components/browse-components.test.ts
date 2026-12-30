@@ -282,7 +282,7 @@ describe("the choice of a reading", () => {
     const { surface } = controls([own("a", "r1"), elsewhere]);
     click(".compare");
     expect(surface.selected).toBeNull();
-    expect(document.body.textContent).toContain("no note on the same place");
+    expect(document.body.textContent).toContain("no notes on exactly the same place");
   });
 });
 
@@ -310,7 +310,7 @@ describe("the finder", () => {
     });
     show(SearchOverlay, {
       data: { annotationsByObject: { o1: [note("n1", "orchid", "red"), note("n2", "orchid", "blue"), note("n3", "fern", "red")] }, readingAnnotationsByObject: {} },
-      onselect: () => {},
+      hrefOf: (id: string) => `#/e/a/${id}`, onselect: () => {},
       onclose: () => {},
     });
     const facet = (tag: string) => all(".facet").find((f) => f.textContent === `#${tag}`)!;
@@ -336,7 +336,7 @@ describe("what the finder says of its results", () => {
   const readings = [{ id: "r1", name: "Cipher", colour: "#4c5d8a" }];
   const open = (more: object) => show(SearchOverlay, {
     data: { annotationsByObject: { o1: [note("n1", "a star")] }, readingAnnotationsByObject: { o1: { r1: [note("n2", "a star chart", "r1")] } } },
-    onselect: () => {}, onclose: () => {}, ...more,
+    hrefOf: (id: string) => `#/e/a/${id}`, onselect: () => {}, onclose: () => {}, ...more,
   });
 
   it("how many notes it found, and the reading of each", () => {

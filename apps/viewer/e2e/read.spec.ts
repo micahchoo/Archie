@@ -16,7 +16,7 @@ test.describe("the read surface", () => {
 
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     await page.locator('.legend .opt[role="radio"]').nth(1).click(); // [0] is "General notes"
 
     const info = page.locator(".note-controls summary", { hasText: "About" });
@@ -46,17 +46,17 @@ test.describe("the read surface", () => {
     test.beforeEach(async ({ page }) => {
       await goOffline(page);
       await page.goto("./#/voynich");
-      await page.locator("button.object").first().click();
-      await expect(page.locator("button.frame").first()).toBeVisible();
+      await page.locator(".object").first().click();
+      await expect(page.locator(".frame").first()).toBeVisible();
     });
 
     test("one frame is a tab stop, each says its position, and arrow keys move between them", async ({ page }) => {
-      const frames = page.locator("button.frame");
+      const frames = page.locator(".frame");
       const n = await frames.count();
       expect(n).toBeGreaterThan(1);
       // Roving tabindex (docs/research/a11y-interactions.md): a 12-item strip that costs 12 Tab
       // presses to walk past is a wall between the canvas and everything after it.
-      await expect(page.locator('button.frame[tabindex="0"]')).toHaveCount(1);
+      await expect(page.locator('.frame[tabindex="0"]')).toHaveCount(1);
       // Position is what a screen-reader user cannot see and the strip shows everyone else for free.
       await expect(frames.first()).toHaveAttribute("aria-label", new RegExp(`item 1 of ${n}$`));
       await expect(frames.nth(n - 1)).toHaveAttribute("aria-label", new RegExp(`item ${n} of ${n}$`));

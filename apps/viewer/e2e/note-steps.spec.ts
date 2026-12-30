@@ -95,7 +95,7 @@ test("one press compares two readings: both texts about one place, one under the
   await compare.click();
   await expect(open).toHaveCount(2);
   await page.goto("./#/screenshots/items");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -137,7 +137,7 @@ test("a recording shows its first lines on arrival", async ({ page }) => {
   await goOffline(page);
   await withRecording(page);
   await page.goto("./#/voynich");
-  await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+  await page.locator(".object", { hasText: "Kryptogramm" }).click();
   const line = page.locator(".note-row").first();
   await expect(line).toBeVisible();
   const box = (await line.boundingBox())!;

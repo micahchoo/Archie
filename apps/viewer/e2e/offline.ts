@@ -159,7 +159,7 @@ export async function aWholeObjectNote(baseURL: string): Promise<PublishedNote> 
 export async function openFirstNote(page: Page): Promise<Locator> {
   await goOffline(page);
   await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   const note = page.locator(".note-row").first();
   await expect(note).toBeVisible();
   await note.click();
