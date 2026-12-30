@@ -33,6 +33,12 @@ describe("dateKey", () => {
     ["4/14/1961", 1961_04_14],
     ["4.4.1961", 1961_04_04],
     ["04/1961", 1961_04_00],
+    ["١٦٠٠", 1600_00_00],
+    ["۱۳۲۰/۰۲/۱۵", 1320_02_15],
+    ["१८५७", 1857_00_00],
+    ["٨٥٠", 850_00_00],
+    ["c. 850", 850_00_00],
+    ["850?", 850_00_00],
   ])("reads %s", (text, key) => expect(dateKey(text)).toBe(key));
 
   it.each([
@@ -44,7 +50,7 @@ describe("dateKey", () => {
     ["marked 1887", 1887_00_00],
   ])("takes the year alone when the rest of %s is not clear", (text, key) => expect(dateKey(text)).toBe(key));
 
-  it.each(["undated", "", "spring", "no. 12", "192-55", "folio 192", "plates 18--20", "MS 192x240"])("finds none in “%s”", (text) => expect(dateKey(text)).toBeUndefined());
+  it.each(["undated", "", "spring", "no. 12", "192-55", "folio 192", "192 x 240", "no. 850", "plates 18--20", "MS 192x240"])("finds none in “%s”", (text) => expect(dateKey(text)).toBeUndefined());
 });
 
 describe("isoDates", () => {
@@ -54,6 +60,7 @@ describe("isoDates", () => {
     ["1961-04", "1961-04"],
     ["choir 14 Apr 1961 Galway", "choir 1961-04-14 Galway"],
     ["April 14, 1961", "1961-04-14"],
+    ["١٤/٠٤/١٩٦١", "1961-04-14"],
   ])("writes the date of “%s” in one way", (text, iso) => expect(isoDates(text)).toBe(iso));
   it.each(["3/4/1961", "1961", "April", "choir", "plate 14"])("leaves “%s” as it is", (text) => expect(isoDates(text)).toBe(text));
 });

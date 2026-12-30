@@ -3,12 +3,29 @@
 // marks are looked for as they stand, next to each other. As in Zotero.
 
 /** The letters that Unicode does not take apart, and what a person types for them. */
-const PLAIN: Record<string, string> = { "ł": "l", "ø": "o", "đ": "d", "ð": "d", "ħ": "h", "ŧ": "t", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th" };
+const PLAIN: Record<string, string> = { "ł": "l", "ø": "o", "đ": "d", "ð": "d", "ħ": "h", "ŧ": "t", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th",
+  "ى": "ي", "ی": "ي", "ے": "ي", "ک": "ك", "ة": "ه", "ہ": "ه", "ھ": "ه", "ە": "ه", "ٱ": "ا" };
 const NOT_PLAIN = new RegExp(`[${Object.keys(PLAIN).join("")}]`, "g");
 
-/** Take away accents, case and the special forms of letters, so that they do not block a match: "Lodz" finds "Łódź". */
+/** Digits of every script as 0 to 9. Unicode has the ten of a script one after the other (The Unicode Standard, 4.6). */
+export function plainDigits(s: string): string {
+  return s.replace(/[^\P{Nd}0-9]/gu, (digit) => {
+    let before = 0;
+    while (/\p{Nd}/u.test(String.fromCodePoint(digit.codePointAt(0)! - before - 1))) before++;
+    return String(before % 10);
+  });
+}
+
+/** The signs that Arabic can leave away: vowels, the hamza on a letter, those of the Quran, the stretched line. Unicode calls only
+ *  some of them diacritics. A sign for "no space, and not joined" stands in Persian words, and few people type it. */
+const LEFT_AWAY = /[\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e8\u06ea-\u06ed\p{Cf}]/gu;
+
+/** Take away accents, case and the special forms of letters, so that they do not block a match: "Lodz" finds "Łódź".
+ *  PRIOR ART: compatibility decomposition (UAX #15) and the digits of UTR #30; for Arabic, Persian and Urdu the
+ *  letters that Lucene's ArabicNormalizer and PersianNormalizer make one. */
 export function foldForSearch(s: string): string {
-  return s.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(NOT_PLAIN, (letter) => PLAIN[letter]!);
+  const plain = s.normalize("NFKD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(NOT_PLAIN, (letter) => PLAIN[letter]!);
+  return /[^\0-\u05ff]/.test(plain) ? plainDigits(plain.replace(LEFT_AWAY, "")) : plain;
 }
 
 export interface Search {
