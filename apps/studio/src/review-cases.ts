@@ -6,7 +6,7 @@ import { cameFrom, versionKey } from "./came-from-file.js";
 import { editorLabel, isName } from "./collab-attribution.js";
 import { namesOnly } from "./passage-text.js";
 import { newSectionId } from "./section-edits.js";
-import { canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, sideNow, type SectionConflict, type SectionSide } from "./section-versions.js";
+import { addCopies, canReopen, headsOfId, keepSection, reopenSection, sectionConflicts, sideNow, type SectionConflict, type SectionSide } from "./section-versions.js";
 import type { StructureSession } from "./structure-session.svelte.js";
 import type { Act } from "./undo-line.svelte.js";
 import { placesSince } from "./turned-places.js";
@@ -111,13 +111,12 @@ export function reviewCases(deps: ReviewDeps): ReviewCase[] {
     const slug = deps.slug(), store = deps.sections();
     /** `copies`: the versions that became sections of their own, by the id that each got. */
     function settle(kept: SectionSide, copies: ReadonlyMap<string, SectionSide>, said: string) {
-      const now = deps.structure.change(slug, (log) => keepSection(log, id, kept.rev, { lastEditor: deps.you() }));
+      const now = deps.structure.change(slug, (log) => {
+        const settled = keepSection(log, id, kept.rev, { lastEditor: deps.you() });
+        return settled && addCopies(settled, id, copies);
+      });
       if (!now) return;
-      const at = now.findIndex((s) => s.id === id);
-      const added = [...copies].map(([copyId, v]): Section => ({
-        id: copyId, title: v.title, objectId: v.objectId, ...(v.start !== undefined ? { start: v.start } : {}), ...(v.prose !== undefined ? { prose: v.prose } : {}),
-      }));
-      store.write([...now.slice(0, at + 1), ...added, ...now.slice(at + 1)]);
+      store.write(now);
       const since = placesSince();
       deps.offerUndo({
         message: () => (canReopen(deps.structure.openLog(slug) ?? [], id, kept) ? said : null),

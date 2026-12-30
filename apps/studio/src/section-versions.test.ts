@@ -79,6 +79,7 @@ describe("a section that was changed in two places", () => {
     const x = await conflict(yours, bobs), [c] = x.cases();
     c!.keepAll();
     expect(x.now().map((s) => s.title)).toEqual(["The gate", "The market", "The fish market", "The end"]);
+    expect((await x.stored()).filter((v) => v.title === "The fish market").map((v) => v.lastEditor)).toEqual(["bob", "bob"]); // his version, and the section that it became
     x.write(x.now().map((s) => (s.title === "The fish market" ? { ...s, prose: "Written in the copy." } : s)));
     void x.acts[0]!.undo();
     expect(x.now().map((s) => s.id)).toEqual(["a", "b", "c"]);

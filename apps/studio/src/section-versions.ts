@@ -2,9 +2,10 @@
 // (MERGE-CONTRACT.md C4). Here is the choice and its Undo, both as appends to the section log. Prior art: the same
 // two acts for a note, `resolveConflict` and the Undo of it (C12, C2).
 import {
-  append, appendDeleteSection, appendEditSection, headsByLogicalId, localSectionId, mintRevId, resolveSectionConflict,
-  type SectionLog, type SectionRecord, type SectionStamp,
+  append, appendDeleteSection, asExhibitId, appendEditSection, headsByLogicalId, localSectionId, mintRevId, resolveSectionConflict,
+  type Section, type SectionLog, type SectionRecord, type SectionStamp,
 } from "@render/core";
+import { reconcileSections, workingStructure } from "./structure-reconcile.js";
 
 /** One version, with who wrote it and when. */
 export type SectionSide = SectionRecord;
@@ -44,6 +45,18 @@ export function keepSection(log: SectionLog, id: string, rev: string, stamp: Sec
     next = appendEditSection(next, key, { ...stamp, lastEditor: kept.lastEditor, start: start ?? null, prose: prose ?? null }).log;
   }
   return kept.deleted ? appendDeleteSection(next, key, stamp).log : next;
+}
+
+/** The other versions as sections of their own, below the one that was kept. Each has the name of who wrote it. */
+export function addCopies(log: SectionLog, id: string, copies: ReadonlyMap<string, SectionSide>): SectionLog {
+  let next = log, below = id;
+  for (const [copyId, { logicalId, objectId, title, start, prose, lastEditor }] of copies) {
+    const sections = workingStructure(next, new Set()).sections, at = sections.findIndex((s) => s.id === below) + 1;
+    const copy: Section = { id: copyId, title, objectId, ...(start !== undefined ? { start } : {}), ...(prose !== undefined ? { prose } : {}) };
+    next = reconcileSections(next, asExhibitId(logicalId.slice(0, logicalId.indexOf("/"))), [...sections.slice(0, at), copy, ...sections.slice(at)], { lastEditor }).log;
+    below = copyId;
+  }
+  return next;
 }
 
 const sameWords = (a: SectionSide, b: SectionSide) =>
