@@ -22,7 +22,7 @@ import { folderSinkSupported, pickFolderBinding, placeIn, type AskLike } from ".
 import { supportsStreamingZipSave, openStreamingZipSave, saveZipToDisk, saveBagZip, downloadHtml, type SavedAt } from "./binding.js";
 import type { CorruptLogFinding } from "./publish-warnings.js";
 import { sliceToDziAuto } from "./dzi-slice-pool.js";
-import { lastVisitorsFile, openLibrarySiteId, rememberVisitorsFile, rememberTokenRepo, tokenRepo } from "./deploy/remembered.js";
+import { lastVisitorsFile, openLibrarySiteId, rememberVisitorsFile, rememberTokenRepo, siteAddress, tokenRepo } from "./deploy/remembered.js";
 import type { LikeSite } from "./folder-place.js";
 import { shownToo, type ShownToo } from "./same-picture.js";
 import { hiddenFileNames, namedAfterHidden, type NamedAfterHidden } from "./hidden-items.js";
@@ -926,7 +926,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
   }
   /** The library and the notes of a copy of these exhibits, without a word of the others. */
   function partOf(library: Library, logs: Record<string, AnnotationLog>, slugs?: string[]): PartOfLibrary {
-    return partOfLibrary(library, (id) => logs[id] ?? [], slugs ?? library.exhibits.map((e) => e.slug), [baseFor()]);
+    return partOfLibrary(library, (id) => logs[id] ?? [], slugs ?? library.exhibits.map((e) => e.slug), [baseFor(), siteAddress(openLibrarySiteId(), "")]);
   }
   /** The history of the sections, which a copy with everything has. */
   const structureOf = ({ sectionsOf }: PartOfLibrary): Pick<PublishOptions, "getStructure"> => ({
@@ -1478,8 +1478,8 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       });
     },
     /** Local flow: pick a folder + write the published tree; returns the folder name (null = cancelled).
-     *  `onlike`: ask about a website that can be an earlier one of this library. `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. */
-    async localPublishFolder({ leavingHome = false, onlike, slugs }: { slugs?: string[] | undefined; leavingHome?: boolean; onlike?: (sites: readonly LikeSite[], chosen: string) => ReturnType<AskLike> } = {}): Promise<string | null> {
+     *  `onlike`: ask about a website that can be an earlier one of this library. `leavingHome`: this folder takes the place of the library's site, so its ids must not name that site. `address`: where the person will put it, or "". */
+    async localPublishFolder({ leavingHome = false, onlike, slugs, address }: { address?: string; slugs?: string[] | undefined; leavingHome?: boolean; onlike?: (sites: readonly LikeSite[], chosen: string) => ReturnType<AskLike> } = {}): Promise<string | null> {
       await deps.flushExhibit(); // flush current edits so the published tree is current
       const chosen = await pickFolderBinding();
       if (!chosen) return null;
@@ -1487,7 +1487,7 @@ export function createPublishFlows(deps: PublishDeps, { keptVideoBytes = KEPT_VI
       if (await deps.isLinkedFolder(chosen.key)) throw new Error(`Nothing was written. “${chosen.name}” is the folder where Archie saves your library. Choose another folder for the website.`);
       const fb = await placeIn(chosen, { ...libraryForZip(slugs), title: titleFor(slugs) }, slugs ? "part" : "site", onlike && ((sites) => onlike(sites, chosen.name)));
       if (!fb) return null;
-      report(await publishInto(fb.fs, publicCopy(), slugs, (run) => ({ ...siteOpts, libraryMark: libraryMark(), publishedAt: new Date().toISOString(), ...siteTiles(run), ...(leavingHome || slugs ? { baseUrl: "" } : {}) })));
+      report(await publishInto(fb.fs, publicCopy(), slugs, (run) => ({ ...siteOpts, libraryMark: libraryMark(), publishedAt: new Date().toISOString(), ...siteTiles(run), ...(address !== undefined ? { baseUrl: address } : leavingHome || slugs ? { baseUrl: "" } : {}) })));
       s.olderSite = fb.older ?? null;
       s.likeSites = (fb.like ?? []).map((site) => ({ site, chosen: chosen.name }));
       return fb.inside === undefined ? fb.name : `${fb.inside}/${fb.name}`;

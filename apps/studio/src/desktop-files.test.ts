@@ -183,7 +183,7 @@ describe("in a web view that cannot write WebP", () => {
     });
     const { items } = JSON.parse((files["a/manifest.json"] as { text: string }).text) as { items: { width: number; items: { items: { body: { id: string; format: string; width: number } }[] }[] }[] };
     const bodies = items.map((canvas) => { const { body } = canvas.items[0]!.items[0]!; return [body.id.split("/").at(-1), body.format, canvas.width]; });
-    expect(bodies).toEqual([["photo.jpg", "image/jpeg", 2400], ["drawing.png", undefined, 4000], ["light.jpg", undefined, 4000]]); // no type is said of a file that goes out as it is
+    expect(bodies).toEqual([["photo.jpg", "image/jpeg", 2400], ["drawing.png", "image/png", 4000], ["light.jpg", "image/jpeg", 4000]]);
   });
 
   it("the size that the window promises is that of the same plan", async () => {

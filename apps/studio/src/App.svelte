@@ -2691,7 +2691,7 @@
       messages.say(LIBRARY, { message: "Couldn't make a copy of your library. Free some space on this device, then try again.", ok: false });
     }
   }
-  const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ slug: e.slug, title: e.title, objects: e.objects })));
+  const exportableExhibits = $derived(lib.meta.exhibits.filter((e) => !isTemplate(e.slug)).map((e) => ({ id: e.id, slug: e.slug, title: e.title, objects: e.objects })));
   const suggestedZipName = $derived(bnd.binding.kind === "file" && bnd.binding.name ? bnd.binding.name : zipNameFor(lib.meta.title || UNNAMED_LIBRARY));
   // A copy of a library that has no name of its own is named after its only exhibit. A Save is not: the
   // library can grow, and its file would keep the name of one exhibit.

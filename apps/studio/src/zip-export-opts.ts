@@ -11,6 +11,7 @@
 import type { KeptItem } from "./pictures-kept.js";
 
 export interface ExportExhibit {
+  id?: string;
   slug: string;
   title: string;
   /** To say which of its pictures are not whole in a copy. */

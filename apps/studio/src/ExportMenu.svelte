@@ -25,6 +25,7 @@
   import PublishNotes from "./PublishNotes.svelte";
   import ExportPart from "./ExportPart.svelte";
   import type { ExportExhibit } from "./zip-export-opts.js";
+  import SiteAddress from "./SiteAddress.svelte";
   import QualityChoice from "./QualityChoice.svelte";
 
   /** Stated in the row rather than discovered on refusal — the cap is a fact about the format, and
@@ -41,6 +42,7 @@
     tier = "archival",
     onselecttier,
     canFolder = false,
+    address = $bindable(""),
     depositing = false,
     toKnow = null,
     onreview,
@@ -70,6 +72,8 @@
     tier?: QualityTier;
     /** Whether this browser can write to a folder at all (folder-backend's `folderSinkSupported`). */
     canFolder?: boolean;
+    /** Where the website in a folder will be, as it is typed. */
+    address?: string;
     /** True while the deposit bag is being built (the only row with a long in-place action). */
     depositing?: boolean;
     /** What hidden items and undecided versions do to a copy. Null until it is known. */
@@ -140,6 +144,7 @@
         <span class="x-reason">Not available in this browser: writing to a folder needs the desktop app or Chrome.</span>
       {/if}
     </button>
+    {#if canFolder}<div class="of-folder"><SiteAddress bind:value={address} /></div>{/if}
     {#if onvisitors}
       <button type="button" class="x-btn" data-export="visitors" onclick={onvisitors}>
         <span class="x-title">Put it in a web page you already have: one <code>.archie.zip</code> file for visitors</span>
@@ -184,6 +189,7 @@
   .x-btn:disabled { cursor: default; opacity: 1; }
   /* Unavailable stays VISIBLE and QUIET — muted, never red, never shouting (spec LD5). The reason is
      the row's own sentence, so an author who cannot take a route still learns what it was. */
+  .of-folder { padding: 0 var(--space-4) var(--space-3); }
   .unavailable > :not(.x-reason) { opacity: 0.6; }
   .x-title { font-family: var(--font-ui); font-size: var(--text-note); color: var(--ink-paper-primary); }
   .x-desc { font-family: var(--font-ui); font-size: var(--text-ui-xs); line-height: 1.5; color: var(--ink-paper-secondary); }

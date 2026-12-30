@@ -71,6 +71,10 @@ The new version takes the place of the old one. An exhibit that you deleted also
 A web host is a company or a person that keeps websites. Upload all of the folder. When you have a newer version, delete the
 old one there first, and then upload. Otherwise old files stay online.
 
+If you know the address where the site will be, type it before you make the folder. Archie writes it into the files. Other IIIF
+viewers can then open your exhibits, and search engines and citations get the right address. The site works for visitors without
+it too. If the address changes, make the folder again.
+
 ## Use storage that you rent
 
 Archie writes the website into a folder, and shows two commands for `rclone`. This is a free program that copies the folder to

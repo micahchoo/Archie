@@ -11,6 +11,7 @@
   import { humanBytes } from "./archive-probe.js";
   import { FILES_LOSE, SITE_DESTINATIONS } from "./export-surface.js";
   import type { DestinationRow } from "./export-surface.js";
+  import SiteAddress from "./SiteAddress.svelte";
   import QualityChoice from "./QualityChoice.svelte";
   import Spinner from "./Spinner.svelte";
 
@@ -23,6 +24,7 @@
     rows = [],
     exhibitCount = 0,
     destination = null,
+    address = $bindable(""),
     tier = "archival",
     canPublishHere = false,
     unscaledSelectors = [],
@@ -48,6 +50,8 @@
     rows?: DestinationRow[];
     exhibitCount?: number;
     destination?: DestinationId | null;
+    /** Where a site that goes to a folder will be, as it is typed. */
+    address?: string;
     tier?: QualityTier;
     canPublishHere?: boolean;
     unscaledSelectors?: { exhibitSlug: string; reason: string }[];
@@ -117,6 +121,7 @@
       </label>
     {/each}
   </fieldset>
+  {#if destination === "folder" || destination === "object-storage"}<SiteAddress bind:value={address} />{/if}
   <p class="note">{FILES_LOSE}</p>
   {#if probe}<div class="quality-line"><QualityChoice {probe} {tier} {unscaledSelectors} {onselecttier} /></div>{/if}
 {:else}
