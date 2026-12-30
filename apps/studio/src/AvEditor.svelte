@@ -271,6 +271,8 @@
       currentTime = start;
     });
   });
+  // Never two sounds: a window can have a player of its own, and the button that stops this one is behind it.
+  $effect(() => { if (modality.hasScrim) pausePlayer(); });
   // Initialise WaveSurfer for an audio object (dynamic import — never runs for video or during SSR).
   $effect(() => {
     void attempt;
