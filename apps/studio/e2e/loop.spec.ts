@@ -158,7 +158,7 @@ test.describe("Studio core loop: create → publish (Archie-c9ac)", () => {
       entriesWithBody,
       `authored note body was not found in ANY published-zip entry`,
     ).not.toHaveLength(0);
-    expect(htmlEntriesWithBody, "the note must reach a rendered .html page").not.toHaveLength(0);
+    expect(htmlEntriesWithBody, "a working copy is not a website").toEqual([]);
     // Reopen the captured archive through Studio's real hidden ZIP input, then return to the
     // copied exhibit and verify the authored note is visible in the reopened library.
     const zipPath = await download.path();

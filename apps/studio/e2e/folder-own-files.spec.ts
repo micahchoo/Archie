@@ -169,7 +169,7 @@ test("after a reload the first new exhibit does not take the name of the person'
 
   // The person deletes Archie's folder and makes one of that name.
   await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("linked")).removeEntry("plans-2", { recursive: true }));
-  await put(page, "linked", ["plans-2/index.html"]);
+  await put(page, "linked", ["plans-2/manifest.json"]);
   await toLibrary();
   await createLocalArticle(page, "Third");
   await has("third/manifest.json").toBe(true);
@@ -181,5 +181,5 @@ test("after a reload the first new exhibit does not take the name of the person'
   await page.getByRole("button", { name: "Delete 1…" }).click();
   await page.getByRole("button", { name: "Delete exhibit", exact: true }).click();
   await has("old-mill/manifest.json").toBe(false);
-  await expectMine(page, "linked", ["plans/mine.txt", "plans-2/index.html"]);
+  await expectMine(page, "linked", ["plans/mine.txt", "plans-2/manifest.json"]);
 });
