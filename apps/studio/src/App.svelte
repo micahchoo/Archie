@@ -3155,7 +3155,7 @@
         <div class="status-strip" class:problem={ingestActivity?.kind === "done" && !ingestActivity.ok} role="status">
           {@render exhibitUndo()}
           {#if ingestActivity?.kind === "running"}
-            <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1} ({ingestActivity.index} of {ingestActivity.total}){/if}</span>
+            <span class="ss-import"><Spinner size={12} /> Adding “{ingestActivity.name}”…{#if ingestActivity.total > 1}{" "}({ingestActivity.index} of {ingestActivity.total}){/if}</span>
           {:else if ingestActivity?.kind === "done"}
             <ImportNote message={ingestActivity.message} ok={ingestActivity.ok} freeSpace={ingestActivity.full && freeSpace} onundo={undoAdded} ondismiss={() => messages.dismiss(vs.currentSlug)} />
           {/if}
