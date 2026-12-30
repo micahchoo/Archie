@@ -44,6 +44,7 @@
   import type { Lack } from "./item-lacks.js";
   import type { OverviewSortMode } from "./reorder-state.js";
   import { teardownAndRemoveExhibits } from "./exhibit-teardown.js";
+  import { atCommas } from "./commas.js";
   import { liveNoteIdsOnCanvas, conflictsBlockingRemoval as blockingRemovalConflicts } from "./conflict-gate.js";
   import { loadAllLogs } from "./all-logs.js";
   import type { CorruptLogFinding } from "./publish-warnings.js";
@@ -2247,7 +2248,7 @@
   function applyForm(comment: string, tagsCsv: string) {
     if (!vs.editing) return;
     const body: W3CBody[] = [commentAs(model.sel ?? {}, comment)];
-    for (const t of tagsCsv.split(",").map((s) => s.trim()).filter(Boolean)) body.push({ type: "TextualBody", value: t, purpose: "tagging" });
+    for (const t of atCommas(tagsCsv)) body.push({ type: "TextualBody", value: t, purpose: "tagging" });
     undoWire.editNote(vs.editing as LogicalId, { body }); // reading carries forward; change it via setNoteReading
   }
   // AV note time range (for the WADM form's conditional time fieldset). Null for image (xywh) notes.

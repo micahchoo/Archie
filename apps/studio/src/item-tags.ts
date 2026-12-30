@@ -1,6 +1,7 @@
 // Tags of items. A tag is a Subject of the item (dcterms:subject), one entry for each, so visitors and other programs
 // read it with the item's other details and nothing new is stored.
 import type { MetadataEntry } from "@render/core";
+import { atCommas } from "./commas.js";
 import type { DetailsPatches } from "./details-edits.js";
 
 interface Tagged { metadata?: readonly MetadataEntry[] | undefined }
@@ -11,7 +12,7 @@ const tagsOf = ({ metadata = [] }: Tagged) => metadata.filter((m) => m.property 
 const once = (tags: readonly string[]) => tags.filter((t, i) => tags.findIndex((other) => same(other) === same(t)) === i);
 
 /** What was typed, with commas between: as the tags of a note. */
-export const tagsFrom = (typed: string): string[] => once(typed.split(",").map((t) => t.trim()).filter(Boolean));
+export const tagsFrom = (typed: string): string[] => once(atCommas(typed));
 
 /** The details of each item that lacks one of the tags: what it had, and what it lacked (Tropy: AddTags in
  *  commands/item/tags.js). A spreadsheet can bring more tags in one field, with ";" between: those count too. */

@@ -1,6 +1,6 @@
 // Archie for a person who does not write with the letters a to z: the direction of the text, and an input method.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { COPY, goTo, keepExample, toPage } from "./exhibit-pages.js";
+import { COPY, goTo, keepExample, storedNotes, toPage } from "./exhibit-pages.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
@@ -80,4 +80,13 @@ test("a key that belongs to a word in composition closes nothing and leaves no f
   await name.focus();
   await composingKey(page, "Enter");
   await expect(name).toBeFocused();
+});
+
+test("the comma of an Arabic or a Japanese keyboard divides the tags of a note", async ({ page }) => {
+  await keepExample(page, "notes");
+  await page.getByRole("list", { name: "Notes of this exhibit" }).getByRole("button").first().click();
+  const tags = page.getByRole("textbox", { name: "Tags (comma-separated)" });
+  await tags.fill("خط، نسخ、写本");
+  await tags.press("Tab");
+  await expect.poll(async () => (await storedNotes(page)).some((n) => n.tags.join("|") === "خط|نسخ|写本")).toBe(true);
 });

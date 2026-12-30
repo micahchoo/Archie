@@ -45,6 +45,7 @@ import {
   type RightsFields,
   isHttpUrl,
 } from "@render/core";
+import { COMMA } from "./commas.js";
 import { csvCell, parseCsv } from "./csv-import.js";
 import { spellingIn, tagsInUse, type Respelt } from "./item-tags.js";
 import { editLabelOf } from "./metadata-rows.js";
@@ -519,7 +520,7 @@ export function tagSeparatorsIn(rows: readonly (readonly string[])[], targets: r
 export const tagsWithComma = (rows: readonly (readonly string[])[], targets: readonly FieldTarget[]): string[] =>
   rows.slice(1).flatMap((row) => row.filter((c, i) => isTags(targets[i]) && !c.includes(";") && splitAt(c, ",").length > 1)).map((c) => c.trim());
 const isTags = (t: FieldTarget | undefined) => t?.kind === "dcterms" && t.property === "dcterms:subject";
-export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign !== ";," ? sign : cell.includes(";") ? ";" : ",")).map(plain).filter((v) => v !== "");
+export const splitAt = (cell: string, sign: TagSeparator): string[] => (sign === "" ? [cell] : cell.split(sign === ";" || (sign === ";," && cell.includes(";")) ? ";" : COMMA)).map(plain).filter((v) => v !== "");
 
 /** The column a match key would most likely live in, or -1. Same reasoning as {@link suggestMapping}. */
 export function suggestMatchColumn(header: readonly string[], key: MatchKey): number {

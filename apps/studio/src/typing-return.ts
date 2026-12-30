@@ -2,6 +2,7 @@
 // Only over a text that they were typed over: when it is another one now, that one is newer and stays, and the person
 // is told and gets the words to copy. Apart from the rest, because hardly any start needs it.
 import { AnnotationSession, asClientId, asExhibitId, commentAs, commentTextOf, localSectionId, readStructureReport, tagsOf, type AnnotationRecord, type LogicalId, type W3CBody } from "@render/core";
+import { atCommas } from "./commas.js";
 import { hasParkedNotes, parkedNotes, parkNotes } from "./parked-notes.js";
 import { readJson, safeGet } from "./persisted.js";
 import { openExhibitAnnotationsDir, openExhibitStructureDirIfExists, type ExhibitMeta, type LibraryMeta } from "./store.js";
@@ -10,12 +11,11 @@ import type { Draft } from "./typing-draft.svelte.js";
 import { LEFT_KEY, noteLeft } from "./typing-keep.js";
 
 type Row = { id: string } & Record<string, unknown>;
-const tagList = (text: string): string[] => text.split(",").map((t) => t.trim()).filter(Boolean);
 /** As a field gives it back: without the carriage returns of Windows. */
 const lines = (text: string): string => text.replace(/\r\n?/g, "\n");
 /** The store has all of the words. */
 const holds = (stored: string, d: Draft, part: string): boolean =>
-  part === "tags" ? tagList(d.text).every((t) => tagList(stored).includes(t)) : stored.includes(d.text.trim());
+  part === "tags" ? atCommas(d.text).every((t) => atCommas(stored).includes(t)) : stored.includes(d.text.trim());
 /** Two times of one act: typing-keep.ts counts on by 1 ms where the clock stands still. */
 const SAME_ACT_MS = 100;
 const isOver = (stored: string, d: Draft): boolean => d.over.some((o) => o.trim() === stored.trim());
@@ -34,14 +34,14 @@ async function toNote(d: Draft, id: LogicalId, part: string): Promise<boolean> {
   if (heads.every((h) => h.deleted)) return session.entries.some((r) => r.logicalId === id && holds(text(r), d, part));
   // They were stored after they were typed, and an Undo or a later edit took them away. The same words can also be typed
   // again after an Undo: then they are newer than every version that has them.
-  const words = part === "tags" ? tagList(d.text).join(", ") : d.text.trim();
+  const words = part === "tags" ? atCommas(d.text).join(", ") : d.text.trim();
   if (heads.length === 1 && session.versionsOf(id).some((v) => text(v).trim() === words && Date.parse(v.modifiedAt) >= d.at! - SAME_ACT_MS)) return true;
   if (heads.length > 1 || !isOver(text(head), d)) return heads.some((h) => holds(text(h), d, part));
   if (text(head).trim() === words) return true; // typed, and taken back
   const known = new Set(session.entries.map((r) => r.rev));
   const body: W3CBody[] = [
     commentAs(head, part === "tags" ? commentTextOf(head) ?? "" : d.text),
-    ...(part === "tags" ? tagList(d.text) : tagsOf(head)).map((value) => ({ type: "TextualBody" as const, value, purpose: "tagging" as const })),
+    ...(part === "tags" ? atCommas(d.text) : tagsOf(head)).map((value) => ({ type: "TextualBody" as const, value, purpose: "tagging" as const })),
   ];
   session.editNote(id, { body });
   const made = session.entries.filter((r) => !known.has(r.rev));

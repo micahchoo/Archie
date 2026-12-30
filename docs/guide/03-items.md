@@ -64,7 +64,7 @@ The library and each exhibit have a credit of their own. For an exhibit it is on
 ## Add tags
 
 Tags help you and your visitors to find items. Select **Select**, choose the items, and select **Add tags…**. Type the tags
-with commas between them.
+with commas between them. The comma of an Arabic, a Japanese or a Chinese keyboard divides them too.
 
 ## Turn a picture
 
