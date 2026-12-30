@@ -86,6 +86,7 @@
     <button class="close" onclick={onclose} aria-label="Close"><Icon of={icon.close} /></button>
   </header>
 
+  {#if !link && reader.host.noLink}<p class="hint">{reader.host.noLink}</p>{/if}
   <ul class="grains">
     {#each grains as g (g.key)}
       <li>
