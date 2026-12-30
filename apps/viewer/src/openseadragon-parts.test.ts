@@ -15,12 +15,13 @@ function load(source: string): Record<string, unknown> {
   return module.exports;
 }
 
+const gone = ["Button", "ButtonGroup", "ButtonState", "HTMLDrawer", "OsmTileSource", "ReferenceStrip", "TileSourceCollection", "TmsTileSource", "ZoomifyTileSource"];
 it.each([
-  ["Studio never makes", undefined, ["HTMLDrawer", "ReferenceStrip"]],
-  ["the Viewer never makes", UNUSED_BY_READER, ["HTMLDrawer", "ReferenceStrip", "WebGLDrawer"]],
-])("leaves out what %s, and nothing else", (_, unused, gone) => {
+  ["Studio never makes", undefined, gone],
+  ["the Viewer never makes", UNUSED_BY_READER, [...gone, "WebGLDrawer"]],
+])("leaves out what %s, and nothing else", (_, unused, missing) => {
   const all = Object.keys(load(whole)), left = new Set(Object.keys(load(withoutUnusedParts(whole, unused))));
-  expect(all.filter((name) => !left.has(name)).sort()).toEqual(gone);
+  expect(all.filter((name) => !left.has(name)).sort()).toEqual([...missing].sort());
 });
 
 it("says so when a version of OpenSeadragon has its parts under other names", () => {
