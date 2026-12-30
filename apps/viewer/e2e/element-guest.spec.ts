@@ -131,7 +131,7 @@ test.describe("a link of it in another tab", () => {
     await link.dispatchEvent("contextmenu"); // the browser's menu reads the address now
     await expect(link).toHaveAttribute("href", /\/viewer\/published\/viewer\.html#\/voynich$/);
     await link.click();
-    await expect(viewer(page).locator("button.object")).toHaveCount(12);
+    await expect(viewer(page).locator(".object")).toHaveCount(12);
     expect(page.url()).toMatch(/host\.html$/);
   });
   test("opens here when the library has no address", async ({ page, context }) => {
@@ -169,7 +169,7 @@ test("a note that was closed opens again when it is found again", async ({ page 
   const find = async (words: string) => {
     await page.locator(".finder-trigger").click();
     await page.getByLabel("Search notes and tags").fill(words);
-    await page.locator(".finder").getByRole("button", { name: words }).or(page.locator(".finder").getByRole("option", { name: words })).first().click();
+    await page.locator(".finder").getByRole("link", { name: words }).or(page.locator(".finder").getByRole("option", { name: words })).first().click();
     await expect(card(page, words)).toBeVisible();
   };
   for (const [place, words] of [["#/slow", "Far corner note"], ["#/slow/o/tape", "Late moment"], ["#/long/o/page", "Folio line 3"]] as const) {

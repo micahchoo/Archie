@@ -12,12 +12,13 @@
   import { readingIdOf, readingLook, tagsOfAnnotation, type Reading, type W3CAnnotation } from "@render/core";
   import { buildSearchIndex, filterResults, searchNotes, locateNotes, type SearchDoc } from "../lib/search-index.js";
   import { flattenNotes } from "../note-tree.js";
+  import { inPlace } from "../lib/in-place.js";
   import { dialog } from "../lib/dialog-a11y.js";
   import { useReader } from "../reader.svelte.js";
 
   const reader = useReader();
 
-  let { data, exhibitTitle = "", objects = [], sections = null, readings = [], initialTag = null, onselect, onclose }: {
+  let { data, exhibitTitle = "", objects = [], sections = null, readings = [], initialTag = null, hrefOf, onselect, onclose }: {
     /** The published exhibit's note tree — base notes + per-reading overlays, flattened into the index. */
     data: {
       annotationsByObject: Record<string, W3CAnnotation[]>;
@@ -36,6 +37,7 @@
     readings?: readonly Reading[];
     /** Pre-scope the finder with this tag active as a facet (a tag chip elsewhere opened the overlay). */
     initialTag?: string | null;
+    hrefOf: (noteId: string) => string;
     /** A result was picked → land on that note (ExhibitView.arriveAtNote). The overlay closes itself. */
     onselect: (noteId: string) => void;
     onclose: () => void;
@@ -134,7 +136,7 @@
       {@const reading = readingOf.get(r.id) ?? null}
       {@const whose = readings.length > 0 ? readingName(reading) : undefined}
       <li>
-        <button class="result" onclick={() => choose(r.id)}>
+        <a class="result" href={hrefOf(r.id)} onclick={inPlace(() => choose(r.id))}>
           <!-- WHERE the hit lives, before WHAT it says. Per-ROW, not a group header: mirador's
                `SearchHit.jsx:120-125` renders the canvas label inline above each hit's snippet, which
                is what a relevance-ranked list needs. clover-iiif's `ContentSearch.tsx:83-88` header-
@@ -152,7 +154,7 @@
           {/if}
           <span class="result-body">{r.body}</span>
           {#if r.tags.length}<span class="result-tags">{#each r.tags as t}<span class="tag">#{t}</span>{/each}</span>{/if}
-        </button>
+        </a>
       </li>
     {/each}
   </ul>
@@ -202,10 +204,10 @@
   .finder-results { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 auto; }
   .finder-results li { margin-bottom: var(--space-2); }
   .result {
-    display: block; width: 100%; text-align: left; cursor: pointer;
+    display: block; text-decoration: none;
     padding: var(--space-3) var(--space-4);
     background: var(--surface-paper-card); color: var(--ink-paper-primary);
-    border: none; border-left: 3px solid transparent; border-radius: var(--radius-md);
+    border-left: 3px solid transparent; border-radius: var(--radius-md);
     font-family: var(--font-ui); font-size: var(--text-note); line-height: 1.45;
     transition: background 160ms ease, border-color 160ms ease;
   }

@@ -15,7 +15,7 @@ async function withRemoteImage(page: Page): Promise<void> {
     return route.fulfill({ json: manifest });
   });
   await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
 }
 
 /** Remove a component's script file. Returns how many times the page asked for it. */
@@ -29,7 +29,7 @@ test("an exhibit whose reader cannot load says so", async ({ page }) => {
   await goOffline(page);
   const asked = await withoutPart(page, "Reader");
   await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   const said = page.getByRole("alert");
   await expect(said).toContainText("This exhibit couldn’t be opened. Reload to try again.");
   expect(asked(), "the reader's script was never requested").toBeGreaterThan(0);
@@ -89,10 +89,10 @@ test("a search that cannot load says so and leaves the exhibit in place", async 
   await goOffline(page);
   const asked = await withoutPart(page, "SearchOverlay");
   await page.goto("./#/voynich");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   await page.getByRole("button", { name: "Search notes", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("The note search couldn’t be loaded.");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   expect(asked(), "the search script was never requested").toBeGreaterThan(0);
 });
 
@@ -100,7 +100,7 @@ test("an exhibit's page does not load the gallery, and the way up says when that
   await goOffline(page);
   const asked = await withoutPart(page, "Gallery");
   await page.goto("./#/voynich");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(asked()).toBe(0);
   const up = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link");
@@ -215,7 +215,7 @@ test("the full picture of a note that did not load can be tried again", async ({
   const picture = /iiif\/2\/1006076\/full\/400,/;
   await page.route(picture, (route) => route.abort());
   await page.goto("./#/sampler");
-  await page.locator("button.object").last().click();
+  await page.locator(".object").last().click();
   await page.locator(".note-row").first().click();
   await page.getByRole("button", { name: /^Open image/ }).click();
   const said = page.getByRole("dialog").getByRole("alert");
@@ -245,7 +245,7 @@ for (const [fault, answer] of [["does not answer", { status: 500 }], ["is damage
       if (many) await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveAttribute("href", "#/");
       await page.unroute("**/published/voynich/manifest.json*");
       await said.getByRole("button", { name: "Try again" }).click();
-      await expect(page.locator("button.object").first()).toBeVisible();
+      await expect(page.locator(".object").first()).toBeVisible();
       await expect(said).toHaveCount(0);
     });
 
@@ -255,7 +255,7 @@ for (const file of ["exhibits.json", "voynich/manifest.json", "voynich/readings.
     let asked = 0;
     await page.route(`**/published/${file}*`, (route) => (asked++ ? route.continue() : route.abort("connectionreset")));
     await page.goto("./#/voynich");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await expect.poll(() => asked).toBe(2);
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("alert")).toHaveCount(0);

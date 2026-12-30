@@ -24,7 +24,7 @@ test("an item has its own credit and licence under it, and the exhibit's are on 
   // voynich-rosettes: one object, so the exhibit opens on it and has no page of items.
   await page.goto("./#/voynich-rosettes");
   await expect(page.locator(".reader")).toBeVisible();
-  await expect(page.locator("button.object")).toHaveCount(0);
+  await expect(page.locator(".object")).toHaveCount(0);
 
   const credit = page.locator(".credit");
   await expect(credit).toHaveCount(1);

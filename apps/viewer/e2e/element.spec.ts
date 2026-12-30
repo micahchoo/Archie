@@ -87,7 +87,7 @@ test.describe("what the page asks for", () => {
     // An exhibit asks for no item's code, and an element with no library for neither.
     parts.length = 0;
     await open(`${PUBLISHED} target="#/voynich"`);
-    await expect(viewer(page).locator("button.object").first()).toBeVisible();
+    await expect(viewer(page).locator(".object").first()).toBeVisible();
     expect(parts).toContain("ExhibitView");
     expect(parts).not.toContain("Reader");
     parts.length = 0;
@@ -98,7 +98,7 @@ test.describe("what the page asks for", () => {
 
   test("a link to a missing note opens its exhibit and says so", async ({ page }) => {
     await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/a/01NOTHING"></archie-viewer>`);
-    await expect(viewer(page).locator("button.object").first()).toBeVisible();
+    await expect(viewer(page).locator(".object").first()).toBeVisible();
     await expect(viewer(page).locator(".notice")).toBeVisible();
   });
 
@@ -288,7 +288,7 @@ test.describe("size", () => {
       await viewer(page).getByRole("searchbox").or(viewer(page).locator("input").first()).first().fill('"Four Cities on One Map"');
       await expect.poll(async () => (await box(page)).height).toBeLessThan(whole);
       await set(page, "target", "#/voynich");
-      await expect(viewer(page).locator("button.object")).toHaveCount(12);
+      await expect(viewer(page).locator(".object")).toHaveCount(12);
       await expect.poll(() => cut(page)).toEqual([]);
       await set(page, "target", "#/voynich/o/ex-voynich.o1");
       await expect.poll(async () => (await box(page)).height).toBe(width === 390 ? 720 : 630);
@@ -363,7 +363,7 @@ test.describe("the page and the element leave each other alone", () => {
   for (const address of ["#/screenshots", "#/voynich/o/ex-voynich.o1", "#/voynich", "#/"]) {
     test(`a page with rough styles changes nothing in it (${address})`, async ({ page }) => {
       const frame = `<archie-viewer ${PUBLISHED} target="${address}" style="display:block;position:absolute;left:0;top:0;width:900px;height:700px"></archie-viewer>`;
-      const shown = viewer(page).locator(".narrative, .reader, button.object, a.card").first();
+      const shown = viewer(page).locator(".narrative, .reader, .object, a.card").first();
       await openPage(page, frame);
       await expect(shown).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -447,7 +447,7 @@ test("a page can give the element another ground", async ({ page }) => {
   await page.evaluate(() => { document.querySelector("archie-viewer")!.style.background = "rgb(200, 220, 255)"; });
   expect(await ground()).not.toBe(own);
   await set(page, "target", "#/voynich");
-  await expect(viewer(page).locator("button.object").first()).toBeVisible();
+  await expect(viewer(page).locator(".object").first()).toBeVisible();
   const items = await ground();
   await page.evaluate(() => { document.querySelector("archie-viewer")!.style.background = "rgb(255, 255, 255)"; });
   expect(await ground()).not.toBe(items);
@@ -460,8 +460,8 @@ test.describe("where a page or a browser is strict", () => {
     await expect.poll(() => canvasInk(page)).toBeGreaterThan(50);
     await viewer(page).getByRole("button", { name: /^Notes/ }).click();
     await set(page, "target", "#/voynich");
-    await expect(viewer(page).locator("button.object")).toHaveCount(12);
-    expect(await viewer(page).locator("button.object").first().evaluate((n) => getComputedStyle(n).cursor)).toBe("pointer");
+    await expect(viewer(page).locator(".object")).toHaveCount(12);
+    expect(await viewer(page).locator(".object").first().evaluate((n) => getComputedStyle(n).cursor)).toBe("pointer");
     await page.waitForTimeout(500);
     expect(log.errors).toEqual([]); // a recording has one of its own: the next test
   });
@@ -503,8 +503,8 @@ test.describe("where a page or a browser is strict", () => {
       await writeFile(join(dir, "export.html"), buildSingleFileHtml({ bundle: await wholeReader(), fonts: await inlineFonts(), libraryBytes }));
       const file = pathToFileURL(join(dir, "export.html")).href;
       await page.goto(`${file}#/screenshots/items`);
-      await expect(viewer(page).locator("button.object").first()).toBeVisible();
-      await viewer(page).locator("button.object").first().click();
+      await expect(viewer(page).locator(".object").first()).toBeVisible();
+      await viewer(page).locator(".object").first().click();
       await expect(page).toHaveURL(/#\/screenshots\/o\//);
       await expect(page).toHaveTitle(/Archie, Annotated/);
       await viewer(page).getByRole("button", { name: /^Share/ }).click();
@@ -514,9 +514,9 @@ test.describe("where a page or a browser is strict", () => {
       await page.keyboard.press("Escape");
       await page.goBack();
       await expect(page).toHaveURL(`${file}#/screenshots/items`);
-      await expect(viewer(page).locator("button.object").first()).toBeVisible();
+      await expect(viewer(page).locator(".object").first()).toBeVisible();
       await page.reload();
-      await expect(viewer(page).locator("button.object").first()).toBeVisible();
+      await expect(viewer(page).locator(".object").first()).toBeVisible();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

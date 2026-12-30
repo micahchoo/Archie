@@ -38,7 +38,7 @@ for (const [name, viewport, touch] of [["a computer", { width: 1280, height: 800
     test("the items", async ({ page }) => {
       await goOffline(page);
       await page.goto("./#/voynich");
-      await page.locator("button.object").first().click();
+      await page.locator(".object").first().click();
       expect(await pressOn(page, "Item", "last", 11, touch)).toEqual(still(11)); // the last one is a recording
       expect(await pressOn(page, "Item", "first", 11, touch)).toEqual(still(11));
     });

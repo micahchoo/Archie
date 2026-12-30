@@ -21,8 +21,8 @@ const clip = (page: Page): Promise<string> => page.evaluate(() => navigator.clip
 async function openCiteOnObject(page: Page) {
   await goOffline(page);
   await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
-  await expect(page.locator("button.frame").first()).toBeVisible();
+  await page.locator(".object").first().click();
+  await expect(page.locator(".frame").first()).toBeVisible();
   await page.locator("button.cite-trigger").click();
   await expect(page.locator('[role="dialog"][aria-label^="Share"]')).toBeVisible();
 }
@@ -53,7 +53,7 @@ test.describe("the share panel (V102)", () => {
     // none: a made-up payload there would decode to a target that does not exist.
     await goOffline(page);
     await page.goto("./#/voynich");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     const dialog = page.locator('[role="dialog"][aria-label^="Share"]');
     await page.locator("button.cite-trigger").click();
     await expect(dialog).toBeVisible();
@@ -62,7 +62,7 @@ test.describe("the share panel (V102)", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     await page.locator("aside li button").first().click();
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/\/a\//);
     await page.locator("button.cite-trigger").click();
@@ -109,7 +109,7 @@ test.describe("the share panel (V102)", () => {
     await page.goto("./#/voynich");
     // The accessible name, exactly: what a screen reader says is what the eye reads.
     await expect(cite).toHaveAccessibleName("Share exhibit");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     await expect(cite).toHaveAccessibleName("Share image");
     await page.locator("aside li button").first().click();
     await expect(page).toHaveURL(/\/a\//);

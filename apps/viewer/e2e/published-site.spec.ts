@@ -46,7 +46,7 @@ test("a link cannot put another library in the site", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
   await openSite(page, "#/voynich?src=https%3A%2F%2Felsewhere.example%2Flibrary%2F");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   expect(asked.filter((url) => url.startsWith("https://elsewhere.example/"))).toEqual([]);
 });
 

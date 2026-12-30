@@ -45,7 +45,7 @@ test("a picture between two paragraphs of a note stays between them, and opens",
     note.body = [{ type: "TextualBody", purpose: "commenting", format: "text/markdown", value: `The leaf, as you see below.\n\n![A leaf](${LEAF})\n\nAnd the stem.\n\n![A stem](${LEAF})` }];
   });
   await page.goto("./#/language-atlas");
-  await page.getByRole("button", { name: /^North America/ }).click();
+  await page.getByRole("link", { name: /^North America/ }).click();
   await page.locator(".notes-list .note-row", { hasText: "as you see below" }).click();
   const note = page.locator(".open-note"), leaf = note.getByRole("button", { name: "Open image: A leaf" }), stem = note.getByRole("button", { name: "Open image: A stem" });
   const y = async (what: ReturnType<Page["locator"]>) => (await what.boundingBox())!.y;

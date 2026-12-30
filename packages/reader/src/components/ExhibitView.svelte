@@ -440,6 +440,7 @@
     if (showingGrid) keepGrid({ query: itemQuery, ...(opened ? { opened } : {}) });
     addItemEntry(page, showingGrid ? itemQuery : null);
     arriving = true;
+      hrefOf: (delta) => { const to = walk[index + delta]; return to && itemHref(to.id); },
   }
   function openItem(id: string, top?: number) {
     told = "";
@@ -475,6 +476,8 @@
   function keepSoon() {
     clearTimeout(keeping);
     keeping = setTimeout(leaving, 200);
+  const itemHref = (id: string) => address({ view: "exhibit", slug, objectId: id });
+  const noteHref = (id: string) => address({ view: "exhibit", slug, noteId: logicalIdOf(id) ?? id });
   }
   onDestroy(() => clearTimeout(keeping));
 
@@ -592,6 +595,7 @@
   {#if part.failed}<Failed part text={EXHIBIT_FAILED} what="exhibit" />{:else}<Status text={OPENING_EXHIBIT} />{/if}
 {/snippet}
 
+    get upHref() { return addressOf(page); },
 <!-- What the visitor came for takes all the height but a message's. -->
 <div class="exhibit" onscrollcapture={keepSoon} oninput={keepSoon} onchange={keepSoon}>
 <p class="told" role="status">{itemId ? told : ""}</p>
@@ -615,7 +619,7 @@
   {#if item}
     <div class="item-screen">
       {#if showColumn}
-        <ItemColumn {objects} currentId={itemId} thumbWidth={stripWidth} waiting={stripWaits} onjump={openItem} />
+        <ItemColumn {objects} currentId={itemId} thumbWidth={stripWidth} waiting={stripWaits} hrefOf={itemHref} onjump={openItem} />
       {/if}
       {#if isAV}
         <!-- Its state is that of one recording, so another item gets a new player. -->
@@ -648,7 +652,7 @@
   {:else if page === "notes"}
     {#if NotesPageLazy.current}
       <NotesPageLazy.current bind:this={notesPage} title={data.title} {data} {objects} readings={data.readings} thumbWidth={thumbWidths.forCards(slug)} place={notesHere()} {arriving}
-        hrefOf={(id) => address({ view: "exhibit", slug, noteId: id })} onkeep={keepNotes} onopen={findNote} />
+        hrefOf={noteHref} onkeep={keepNotes} onopen={findNote} />
     {:else}{@render waitFor(NotesPageLazy)}
     {/if}
   {:else if page === "about"}
@@ -693,6 +697,7 @@
         exhibitTitle={data.title}
         objects={layout.objects}
         {sections}
+      hrefOf={itemHref}
         readings={data.readings}
         initialTag={finderTag}
         onselect={findNote}
@@ -710,3 +715,4 @@
   .item-screen { display: flex; }
   .item-screen > :global(:is(.reader, .player)) { flex: 1; min-width: 0; height: auto; }
 </style>
+        hrefOf={noteHref}

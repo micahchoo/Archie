@@ -22,7 +22,7 @@ test("a picture in a note opens large, as the only dialog, and Escape comes back
   // The remote image is blocked: the tile is a button that shows and stays usable either way.
   await goOffline(page);
   await page.goto("./#/sampler");
-  await page.locator("button.object", { hasText: "The first page of the Voynich" }).click();
+  await page.locator(".object", { hasText: "The first page of the Voynich" }).click();
   const rows = page.locator(".note-row");
   await expect(rows.first()).toBeVisible();
   const tile = page.locator(".open-note button.tile");

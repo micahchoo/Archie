@@ -47,7 +47,7 @@ async function openAudioObject(page: Page, opts: { media?: boolean } = {}): Prom
   // regardless of where the previous one ended up.
   await page.goto("./#/voynich");
   await page.reload();
-  const card = page.locator("button.object", { hasText: "Kryptogramm" });
+  const card = page.locator(".object", { hasText: "Kryptogramm" });
   await expect(card).toHaveCount(1);
   await card.click();
   await expect(page.locator(".notes-list li")).toHaveCount(5); // AV-1…4 (fixtures/voynich.ts §E)
@@ -149,7 +149,7 @@ test.describe("V53 · a note's picture, on a TIME-RANGED note", () => {
     await goOffline(page);
     await page.goto("./#/sampler");
     await page.reload();
-    const audio = page.locator("button.object", { hasText: "a page turned into sound" });
+    const audio = page.locator(".object", { hasText: "a page turned into sound" });
     await expect(audio).toHaveCount(1);
     await audio.click();
 
@@ -183,7 +183,7 @@ test.describe("V53 · an AV note's tags are a real door into the finder", () => 
     await goOffline(page);
     await page.goto("./#/sampler");
     await page.reload();
-    const audio = page.locator("button.object", { hasText: "a page turned into sound" });
+    const audio = page.locator(".object", { hasText: "a page turned into sound" });
     await expect(audio).toHaveCount(1);
     await audio.click();
 
@@ -233,7 +233,7 @@ test.describe("V53 · the Escape ladder this surface did not have", () => {
     await expect(card(page)).toHaveCount(0);
     await expect(page.locator(".player")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await expect(page.locator(".player")).toHaveCount(0);
   });
 });
@@ -397,7 +397,7 @@ test.describe("the audio stage draws its recording (V50)", () => {
     await withRecording(page, real);
     await withPublishedLength(page, published);
     await page.goto("./#/voynich");
-    await page.locator("button.object", { hasText: "Kryptogramm" }).click();
+    await page.locator(".object", { hasText: "Kryptogramm" }).click();
     const audio = page.locator(".audio-stage audio");
     await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => String(a.duration))).toBe(real === "not told" ? "Infinity" : String(real));
     if (drawn) {
@@ -420,7 +420,7 @@ for (const [width, height, wide] of [[1440, 900, 640], [390, 844, 358]] as const
     await page.route("https://test-videos.co.uk/**", (route) => route.fulfill({ path: fileURLToPath(new URL("../../studio/e2e/media/pattern-1s.webm", import.meta.url)), contentType: "video/webm" }));
     await page.setViewportSize({ width, height });
     await page.goto("./#/sampler");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     const film = page.locator(".media-stage video");
     await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
     const { box, frame, own } = await film.evaluate((v: HTMLVideoElement) => ({ box: v.getBoundingClientRect().toJSON(), frame: v.parentElement!.querySelector(".box-overlay")!.getBoundingClientRect().toJSON(), own: v.videoWidth / v.videoHeight }));

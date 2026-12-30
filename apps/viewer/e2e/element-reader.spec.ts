@@ -14,7 +14,7 @@ test.describe("offline", () => {
     await go(page, "#/contracts");
     await expect(page.locator(".narrative")).toContainText("Narrative");
     await page.getByRole("link", { name: "Items" }).click();
-    await expect(page.locator("button.object")).toHaveCount(3);
+    await expect(page.locator(".object")).toHaveCount(3);
     await goToNote(page, "mediaId");
     await expect(card(page, "Remote media")).toBeVisible();
     await go(page, "#/contracts/o/image");
@@ -213,7 +213,7 @@ test("the finder goes to a note in another Reading, on the picture that is open,
   const find = async (words: string, hit: string) => {
     await page.locator(".finder-trigger").click();
     await page.getByLabel("Search notes and tags").fill(words);
-    await page.locator(".finder").getByRole("button", { name: hit }).or(page.locator(".finder").getByRole("option", { name: hit })).first().click();
+    await page.locator(".finder").getByRole("link", { name: hit }).or(page.locator(".finder").getByRole("option", { name: hit })).first().click();
     await expect(card(page, hit)).toBeVisible();
   };
   await go(page, "#/slow/o/plate");
@@ -247,7 +247,7 @@ test("a Reading stays on in the next item, and does not come along into another 
   await openPage(page, `<archie-viewer ${PUBLISHED} target="#/voynich/o/ex-voynich.o1" style="height:800px"></archie-viewer>`);
   await reading(page, "Cipher reading").click();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Next item" }).click();
+  await page.getByRole("link", { name: "Next item" }).click();
   await expect(page.getByText("Item 2 of 12", { exact: true })).toBeVisible();
   await expect(reading(page, "Cipher reading")).toHaveAttribute("aria-checked", "true");
   await page.locator("archie-viewer").evaluate((el) => el.setAttribute("target", "#/voynich-reading"));
@@ -316,7 +316,7 @@ for (const width of [1000, 500]) {
     }), () => current(24));
     await inList();
     await still("the note closed", () => press(".note-row[aria-current]"), () => expect(card(page)).toHaveCount(0));
-    await still("the next item", () => press('.panel-title .canvas-nav button:last-of-type'), () => expect(page.locator(".panel-title .canvas-nav")).toContainText("2 of 3"));
+    await still("the next item", () => press('.panel-title .canvas-nav .cn-step:last-of-type'), () => expect(page.locator(".panel-title .canvas-nav")).toContainText("2 of 3"));
     await still("a story", () => go(page, "#/slow/s/near"), () => expect(page.locator(".narrative")).toBeVisible());
     await still("the next section", () => press(".panes .canvas-nav button:last-of-type"), () => expect(page.locator(".panes .canvas-nav")).toContainText("2 of 3"));
   });

@@ -27,7 +27,7 @@ const DIVIDER_COLLAPSE = ".reader .resize-divider button.collapse";
 async function openReader(page: Page) {
   await goOffline(page);
   await page.goto("./#/voynich");
-  await page.locator("button.object").first().click();
+  await page.locator(".object").first().click();
   await expect(page.locator(".reader main")).toBeVisible();
   await expect(page.locator(RAIL)).toBeVisible();
 }

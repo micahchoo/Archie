@@ -68,14 +68,14 @@ test.describe("touch targets on a phone viewport (Archie-cf4a, WCAG 2.2 SC 2.5.8
   test("an exhibit grid's controls are all at least 24x24", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await expectNoUndersized(page);
   });
 
   test("the reader's chrome is all at least 24x24", async ({ page }) => {
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     await expect(page.locator(".reader")).toBeVisible();
     await expectNoUndersized(page);
   });

@@ -15,7 +15,7 @@ const itemPositions = (page: Page) => page.getByText(/^((Item|Object) )?\d+ (of|
 async function openItem(page: Page, name = "f1r") {
   await goOffline(page);
   await page.goto("./#/voynich");
-  await page.locator("button.object", { hasText: name }).first().click();
+  await page.locator(".object", { hasText: name }).first().click();
   await expect(page.locator(".reader h1, .player h1")).toContainText(name);
 }
 
@@ -25,8 +25,8 @@ for (const [medium, name, there, back] of [["an image", "f1r", "Next", "Previous
     await expect(itemPositions(page)).toHaveCount(1);
     await expect(itemPositions(page)).toHaveText(/^Item \d+ of 12$/);
     const before = (await itemPositions(page).innerText()).trim();
-    await expect(itemNav(page).getByRole("button").last()).toHaveAttribute("aria-label", /^(Next item: .+|This is the last item)$/);
-    await itemNav(page).getByRole("button", { name: `${there} item: ` }).click();
+    await expect(itemNav(page).getByRole("link").last()).toHaveAttribute("aria-label", /^(Next item: .+|This is the last item)$/);
+    await itemNav(page).getByRole("link", { name: `${there} item: ` }).click();
     await expect(itemNav(page)).not.toContainText(before);
     await expect(itemPositions(page)).toHaveCount(1);
 
@@ -34,7 +34,7 @@ for (const [medium, name, there, back] of [["an image", "f1r", "Next", "Previous
     await expect(page.locator(".panel.collapsed")).toHaveCount(1);
     const nav = page.locator(".topbar").getByRole("navigation", { name: "Items in this exhibit" });
     await expect(nav).toBeVisible();
-    await nav.getByRole("button", { name: `${back} item: ` }).click();
+    await nav.getByRole("link", { name: `${back} item: ` }).click();
     await expect(nav).toContainText(before);
     await page.locator(".topbar").getByRole("button", { name: "Show notes" }).click();
     await expect(nav).toHaveCount(0);
@@ -44,11 +44,11 @@ for (const [medium, name, there, back] of [["an image", "f1r", "Next", "Previous
 
 test("a recording's stepper keeps the keyboard, although the next recording has a player of its own", async ({ page }) => {
   await openItem(page, "Kryptogramm"); // the last item
-  await itemNav(page).getByRole("button", { name: /^Previous item: / }).press("Enter");
+  await itemNav(page).getByRole("link", { name: /^Previous item: / }).press("Enter");
   await expect(page.locator(".reader .panel")).toBeVisible();
-  await itemNav(page).getByRole("button", { name: /^Next item: / }).press("Enter");
+  await itemNav(page).getByRole("link", { name: /^Next item: / }).press("Enter");
   await expect(page.locator(".player .panel")).toBeVisible();
-  await expect(itemNav(page).getByRole("button").last()).toBeFocused();
+  await expect(itemNav(page).getByRole("link").last()).toBeFocused();
 });
 
 test("narrative: one stepper, which names sections, and an open note brings a hidden panel back", async ({ page }) => {
@@ -72,7 +72,7 @@ test("the next item opens with no note open", async ({ page }) => {
   await openItem(page);
   await page.locator(".note-row").first().click();
   await expect(page.locator(".open-note")).toBeVisible();
-  await itemNav(page).getByRole("button").last().click();
+  await itemNav(page).getByRole("link").last().click();
   await expect(itemNav(page)).toContainText(/Item 2 of \d+/);
   await expect(page.locator(".open-note")).toHaveCount(0);
   await expect(page.locator(".note-row[aria-current]")).toHaveCount(0);
@@ -83,7 +83,7 @@ test("a step to another item is told in words, from the button and with the arro
   await page.goto("./#/voynich/o/ex-voynich.o1");
   const told = page.locator(".exhibit > .told"); // it is there before the step
   await expect(told).toHaveText("");
-  await itemNav(page).getByRole("button", { name: /^Next item: / }).press("Enter");
+  await itemNav(page).getByRole("link", { name: /^Next item: / }).press("Enter");
   await expect(told).toHaveText(/^Item 2 of 12: f18v/);
   await page.locator("h1").first().press("ArrowRight");
   await expect(told).toHaveText(/^Item 3 of 12: /);

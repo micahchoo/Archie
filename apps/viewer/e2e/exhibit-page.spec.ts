@@ -41,11 +41,11 @@ test("the bar names the library and the exhibit, and leads to the other exhibits
 
 test("the exhibit has one address to cite, and a place in it opens from its page", async ({ page, baseURL }) => {
   await page.goto("./voynich/");
-  await expect(page.locator("button.object").first()).toBeVisible();
+  await expect(page.locator(".object").first()).toBeVisible();
   expect(page.url()).toBe(`${baseURL}#/voynich`);
 
   // An address that an earlier version gave out.
-  const card = page.locator("button.object").nth(1);
+  const card = page.locator(".object").nth(1);
   await card.click();
   await expect(page).toHaveURL(/#\/voynich\/o\//);
   const place = new URL(page.url()).hash;

@@ -6,6 +6,7 @@
   import CloseMatches from "@render/svelte/CloseMatches.svelte";
   import { onMount, tick } from "svelte";
   import { arrive } from "../lib/focus.js";
+  import { inPlace } from "../lib/in-place.js";
   import { useReader } from "../reader.svelte.js";
   import { whereFound, type AObject, type RightsFields } from "@render/core";
   import Credit from "./Credit.svelte";
@@ -23,6 +24,7 @@
     summary,
     objects,
     countOf,
+    hrefOf,
     onselect,
     rights,
     query = $bindable(""),
@@ -35,6 +37,7 @@
     summary?: string;
     objects: AObject[];
     countOf: (objectId: string) => number;
+    hrefOf: (objectId: string) => string;
     /** `top`: how far the card is from the top of the scrolling area. */
     onselect: (objectId: string, top: number) => void;
     /** The exhibit-level credit/license (Q5) — shown under the title on this overview. */
@@ -121,7 +124,7 @@
             {@const notes = countOf(obj.id)}
             {@const where = many ? whereFound(obj, query) : null}
             <li>
-              <button class="object" bind:this={cards[obj.id]} onclick={(e) => onselect(obj.id, topOf(e.currentTarget))}>
+              <a class="object" href={hrefOf(obj.id)} bind:this={cards[obj.id]} onclick={inPlace((e) => onselect(obj.id, topOf(e.currentTarget)))}>
                 <!-- One designed plate per importable media type (image · video · audio · map). MediaThumbnail
                      prefers the baked raster thumbnail, derives a IIIF-service JPEG, or draws the type's motif. -->
                 <MediaThumbnail object={obj} />
@@ -130,7 +133,7 @@
                   {#if where}<span class="where" dir="auto">{where}</span>{/if}
                   {#if notes > 0}<span class="count">{notes} {notes === 1 ? "note" : "notes"}</span>{/if}
                 </span>
-              </button>
+              </a>
             </li>
           {/each}
         </ul>
@@ -159,8 +162,7 @@
   .grid > li { content-visibility: auto; contain-intrinsic-size: auto var(--grid-intrinsic, 270px); }
 
   .object {
-    display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; cursor: pointer; text-align: left;
-    background: none; color: inherit; border: none; border-radius: var(--radius);
+    display: flex; flex-direction: column; height: 100%; text-decoration: none; color: inherit; border-radius: var(--radius);
   }
   .object:hover :global(.name) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
   /* Inside the card: `content-visibility` clips what is drawn outside it. */

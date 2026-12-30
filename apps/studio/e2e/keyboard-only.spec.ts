@@ -84,11 +84,11 @@ test("Tab goes through the reader in Preview, and round again", async ({ page })
   await tabTo(page, page.getByRole("button", { name: "Preview", exact: true }), "Shift+Tab");
   await page.keyboard.press("Enter");
   const reader = page.locator("archie-viewer");
-  await expect(reader.getByRole("button", { name: /^script/ })).toBeVisible({ timeout: 40_000 });
+  await expect(reader.getByRole("link", { name: /^script/ })).toBeVisible({ timeout: 40_000 });
   const there = await round(page, "Tab"), back = await round(page, "Shift+Tab");
-  expect(there).toEqual(expect.arrayContaining(["article", "balneological", "cosmological", "herbal", "script"].map((n) => `button ${n}`)));
+  expect(there).toEqual(expect.arrayContaining(["article", "balneological", "cosmological", "herbal", "script"].map((n) => `a ${n}`)));
   expect(back.toReversed()).toEqual(there);
-  await tabTo(page, reader.getByRole("button", { name: /^script/ }));
+  await tabTo(page, reader.getByRole("link", { name: /^script/ }));
   await page.keyboard.press("Enter");
   await expect(reader.locator(".openseadragon-canvas").first()).toBeVisible();
 });

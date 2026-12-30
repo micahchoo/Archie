@@ -85,7 +85,7 @@ for (const [width, height, item, section] of [[1440, 900, 0.58, 0.65], [880, 430
     await page.setViewportSize({ width, height });
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
+    await page.locator(".object").first().click();
     await page.locator(".note-row").first().click();
     await expect(page.locator(".open-note")).toBeVisible();
     expect(await expectOnlyTheFrame(page, ".reader > main", width >= 1000 ? FRAME_PARTS : [".topbar", ".panel"])).toBeGreaterThan(item);

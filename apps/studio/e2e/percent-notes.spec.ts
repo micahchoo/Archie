@@ -216,7 +216,7 @@ test("notes in percent stay with the others through a move, an address, each cop
     for (const at of ["viewer.html#/sheets", "article.html"]) for (const item of ["one", "two"] as const) {
       await site.goto("about:blank");
       await site.goto(`https://site.example/${at}`);
-      await site.getByRole("button", { name: new RegExp(`^${item}`) }).click();
+      await site.getByRole("link", { name: new RegExp(`^${item}`) }).click();
       await inReader(site, item);
     }
     await site.close();
@@ -233,7 +233,7 @@ test("notes in percent stay with the others through a move, an address, each cop
     for (const item of ["one", "two"] as const) {
       await file.goto("about:blank");
       await file.goto(`file://${path}`);
-      await file.getByRole("button", { name: new RegExp(`^${item}`) }).click();
+      await file.getByRole("link", { name: new RegExp(`^${item}`) }).click();
       await inReader(file, item);
     }
     await file.close();

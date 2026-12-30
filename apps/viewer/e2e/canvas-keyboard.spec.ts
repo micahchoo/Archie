@@ -34,8 +34,8 @@ test.describe("nothing in the reader is an anonymous tab stop (V90)", () => {
     // the whole reader so a new unnamed control anywhere is a failure, not just on the canvas.
     await goOffline(page);
     await page.goto("./#/voynich");
-    await page.locator("button.object").first().click();
-    await expect(page.locator("button.frame").first()).toBeVisible();
+    await page.locator(".object").first().click();
+    await expect(page.locator(".frame").first()).toBeVisible();
 
     const stops = await tabStops(page);
     expect(stops.length).toBeGreaterThan(0);
@@ -124,7 +124,7 @@ test.describe("Escape is a ladder, not one binding (V26/V25)", () => {
 
     // Rung 3 — up a level. For a narrative that is its object index, not an exhibit overview.
     await page.keyboard.press("Escape");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await expect(page.locator(".narrative")).toHaveCount(0);
 
     // Rung 4 — the top. The way back is the link to the narrative; Escape must
@@ -133,7 +133,7 @@ test.describe("Escape is a ladder, not one binding (V26/V25)", () => {
     await page.keyboard.press("Escape");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await page.evaluate(() => location.hash), "Escape left the index").toBe(index);
-    await expect(page.locator("button.object").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Narrative" })).toHaveCount(1);
+    await expect(page.locator(".object").first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Pages of this exhibit" }).getByRole("link", { name: "Narrative" })).toHaveCount(1);
   });
 });

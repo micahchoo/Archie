@@ -64,7 +64,7 @@ test.describe("the page a crawler gets", () => {
     // would double every heading for everyone else.
     await goOffline(page);
     await page.goto("./voynich/");
-    await expect(page.locator("button.object").first()).toBeVisible();
+    await expect(page.locator(".object").first()).toBeVisible();
     await expect(page.locator("#static-exhibit")).toHaveCount(0);
     await page.goto("./");
     await expect(page.getByRole("heading", { name: "Archie Library", exact: true })).toBeVisible();

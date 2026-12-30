@@ -182,10 +182,10 @@ test("a picture that is not as large as its manifest says ends where it always d
 
 test("after the grid the small picture is not asked for again, and a map or an item of its own size asks for none", async ({ page }) => {
   await openPictures(page, "#/pictures");
-  await expect.poll(() => page.locator("button.object img").evaluateAll((all) => all.filter((n) => (n as HTMLImageElement).naturalWidth > 0).length)).toBe(4);
+  await expect.poll(() => page.locator(".object img").evaluateAll((all) => all.filter((n) => (n as HTMLImageElement).naturalWidth > 0).length)).toBe(4);
   const answer = holdSharp();
   asked = [];
-  await page.locator("button.object", { hasText: "wide" }).click();
+  await page.locator(".object", { hasText: "wide" }).click();
   await smallSquare(page);
   answer();
   await expect(waiting(page)).toHaveCount(0);

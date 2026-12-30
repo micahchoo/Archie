@@ -9,6 +9,8 @@
     prevLabel: string | undefined;
     nextLabel: string | undefined;
     onstep: (delta: -1 | 1) => void;
+    /** Where each arrow leads, when that is a place of its own: the arrows are links then. */
+    hrefOf?: (delta: -1 | 1) => string | undefined;
     /** The arrow that led here from a view that is gone. It takes the keyboard back. */
     held?: -1 | 1 | undefined;
   }
@@ -20,29 +22,33 @@
   import Icon from "@render/svelte/Icon.svelte";
   import * as icon from "@render/svelte/icons";
   import { onMount } from "svelte";
+  import { inPlace } from "../lib/in-place.js";
   import { navPosition, navRegionName, navStepName } from "../product-copy.js";
 
-  let { unit, index, total, prevLabel, nextLabel, onstep, held }: Steps = $props();
+  let { unit, index, total, prevLabel, nextLabel, onstep, hrefOf, held }: Steps = $props();
 
   let nav = $state<HTMLElement>();
-  onMount(() => { if (held) nav!.querySelectorAll("button")[held < 0 ? 0 : 1]!.focus({ preventScroll: true }); });
+  onMount(() => { if (held) nav!.querySelectorAll<HTMLElement>(".cn-step")[held < 0 ? 0 : 1]!.focus({ preventScroll: true }); });
 
   // `aria-disabled`, not `disabled`: a button that turns itself off loses the focus, and then the keyboard
-  // has no place on the page and Escape reaches nobody.
+  // has no place on the page and Escape reaches nobody. A link without an address keeps it by its `tabindex`.
   const atEnd = (delta: -1 | 1) => (delta < 0 ? prevLabel : nextLabel) === undefined;
   const step = (delta: -1 | 1) => { if (!atEnd(delta)) onstep(delta); };
 </script>
 
+{#snippet arrow(delta: -1 | 1)}
+  {@const name = navStepName(unit, delta < 0 ? "prev" : "next", delta < 0 ? prevLabel : nextLabel)}
+  {@const of = delta < 0 ? icon.chevronLeft : icon.chevronRight}
+  {#if hrefOf}
+    <a class="cn-step" role={atEnd(delta) ? "link" : undefined} tabindex="0" href={hrefOf(delta)} aria-disabled={atEnd(delta)} aria-label={name} title={name} onclick={inPlace(() => step(delta))}><Icon {of} /></a>
+  {:else}
+    <button type="button" class="cn-step" aria-disabled={atEnd(delta)} aria-label={name} title={name} onclick={() => step(delta)}><Icon {of} /></button>
+  {/if}
+{/snippet}
 <nav class="canvas-nav" bind:this={nav} aria-label={navRegionName(unit)}>
-  <button type="button" class="cn-step" aria-disabled={atEnd(-1)}
-    onclick={() => step(-1)}
-    aria-label={navStepName(unit, "prev", prevLabel)}
-    title={navStepName(unit, "prev", prevLabel)}><Icon of={icon.chevronLeft} /></button>
+  {@render arrow(-1)}
   <span class="cn-pos" data-widest={navPosition(total - 1, total, unit)}>{navPosition(index, total, unit)}</span>
-  <button type="button" class="cn-step" aria-disabled={atEnd(1)}
-    onclick={() => step(1)}
-    aria-label={navStepName(unit, "next", nextLabel)}
-    title={navStepName(unit, "next", nextLabel)}><Icon of={icon.chevronRight} /></button>
+  {@render arrow(1)}
 </nav>
 
 <style>
