@@ -17,12 +17,13 @@
   // Opening one goes to the editor. ADR-0009: the order here is the canonical reading order, so this is a real
   // authoring act and not only a view.
   import { onMount, tick, type Snippet } from "svelte";
-  import { type LayoutType, type Section } from "@render/core";
+  import { type Section } from "@render/core";
   import type { ObjectMeta } from "./store.js";
   import type { DetailsPatches } from "./details-edits.js";
   import { byDate, dateOf, undated } from "./item-date.js";
   import { addTags, tagsInUse } from "./item-tags.js";
   import { foundLine, searchItems, wordsToFind } from "./found-line.js";
+  import { USE_AS_COVER, coverChoice } from "./cover-choice.js";
   import { coverOf } from "./gallery-data.js";
   import { moveBlock, moveToPlace, marqueeHits, type ClickMods, type PlateRect } from "./overview-selection.js";
   import { viewPrefs, overviewDensityMetrics } from "./view-prefs.svelte.js";
@@ -59,9 +60,9 @@
   type OverviewObject = ObjectMeta;
 
   let {
+    exhibitId,
     slug,
     title,
-    layout,
     objects,
     sections = [],
     noteCount,
@@ -89,6 +90,8 @@
     banner,
     onbulkrights,
     onbulkdetails,
+    coverItem,
+    oncover,
     onhide,
     onmoveitems,
     onvisible,
@@ -106,9 +109,9 @@
     freeSpace,
     onimportdismiss,
   }: {
+    exhibitId: string;
     slug: string;
     title: string;
-    layout: LayoutType;
     objects: OverviewObject[];
     /** The exhibit's narrative (ADR-0016), written on its own page. Here: its count, and which section shows an item. */
     sections?: ReadonlyArray<Section>;
@@ -157,6 +160,10 @@
     onbulkrights: (patch: RightsFieldsPatch) => boolean | void;
     /** Details for many items in one act with one Undo: a patch for each item id, and what the line with Undo says. */
     onbulkdetails?: (patches: DetailsPatches, said?: string) => boolean | void;
+    /** The item that the author chose as the cover. */
+    coverItem?: string | undefined;
+    /** Make this item the cover. */
+    oncover: (id: string) => void;
     /** Hide these items from visitors, or show them again. */
     onhide: (ids: string[], hide: boolean) => void;
     /** Ask where the selected items go. */
@@ -232,8 +239,9 @@
   });
   const selectedHidden = $derived.by(() => { const here = new Set(displayObjects.map((o) => o.id)); return [...selection].filter((id) => !here.has(id)).length; });
   const searching = $derived(search.trim() !== "");
+  const exhibit = $derived({ id: exhibitId, slug, title, objects, ...(coverItem ? { coverItem } : {}) });
   /** The picture that the library shows for this exhibit. One item alone is it without saying so. */
-  const coverId = $derived(objects.length > 1 ? coverOf({ id: slug, slug, title, layout, objects })?.objectId : undefined);
+  const coverId = $derived(objects.length > 1 ? coverOf(exhibit)?.objectId : undefined);
   const narrowed = $derived(searching || lack !== "all");
   // Without media there is no field and no menu, so what was typed or chosen there must not hide the next media.
   $effect(() => { if (objects.length === 0) { search = ""; lack = "all"; } });
@@ -458,6 +466,7 @@
   }
   /** What is done to many items less often than a tag. */
   const moreActs = $derived<MenuAct[]>([
+    ...(selected.length === 1 && coverChoice(exhibit, selected[0]!.id) === "can be" ? [{ label: USE_AS_COVER, run: () => oncover(selected[0]!.id), disabled: !canWrite }] : []),
     { label: "Rights…", run: () => (bulkRightsOpen = true), disabled: !canWrite },
     ...(onmoveitems ? [{ label: "Move to another exhibit…", run: onmoveitems, disabled: !canWrite }] : []),
     ...(selected.every((o) => o.hidden) ? [] : [{ label: HIDE, run: () => hide(true), disabled: !canWrite }]),
@@ -549,7 +558,7 @@
 {#snippet facts(o: OverviewObject)}
   {@const n = noteCountOf(o.id)}
   {#if mediaWord(o.mediaType)}<span class="sr-only">{mediaWord(o.mediaType)}</span>{" "}{/if}
-  {#if o.id === coverId}<span class="none" title="The library shows this picture for the exhibit">Cover</span>{" "}{/if}
+  {#if o.id === coverId}<span class="none" title="Your library and your visitors see this picture for the exhibit">Cover</span>{" "}{/if}
   {#if o.hidden}<span class="none">{IS_HIDDEN}</span>{" "}{/if}
   {#if n > 0}<span class="notes">{n} {n === 1 ? "note" : "notes"}</span>{" "}{/if}
   {#if sortMode === "date"}{@const date = dateOf(o)}<span class="date" class:none={!date} dir="auto">{date || "No date"}</span>{" "}{/if}

@@ -254,6 +254,20 @@ describe("details, marks and pictures", () => {
     // In the order that the item had, and what only is here stays.
     expect(a!.objects[0]!.metadata).toEqual([...tags("people", "song"), { property: "dcterms:created", value: "1961" }, { label: "Shelf", value: "4" }]);
   });
+  it("the cover that only the colleague chose comes, and of two the person takes one", () => {
+    const items = [item("1"), item("2"), item("3")], of = (coverItem?: string, objects = items) => side([exhibit("a", objects, coverItem ? { coverItem } : {})]);
+    const coverIn = (plan: ReturnType<typeof join>) => plan.joined.meta.exhibits[0]!.coverItem;
+    const filled = twiceIsOnce(of(), asFile(of("2")));
+    expect(filled).toMatchObject({ filled: [{ exhibit: "a", fields: ["cover"] }], differs: [] });
+    expect(coverIn(filled)).toBe("2");
+    const two = twiceIsOnce(of("3"), asFile(of("2")));
+    expect(two.differs).toMatchObject([{ exhibit: "a", field: "cover", mine: "Item 3", theirs: "Item 2" }]);
+    expect(coverIn(two)).toBe("3");
+    const taken = join(of("3"), asFile(of("2")), { take: new Set([two.differs[0]!.key]) });
+    expect(taken).toMatchObject({ taken: [{ exhibit: "a", fields: ["cover"] }], differs: [] });
+    expect(coverIn(taken)).toBe("2");
+    expect(join(of("3"), asFile(of(undefined))).changes).toBe(false);
+  });
   it("hidden on either side stays hidden, and an item that comes keeps its mark", () => {
     const here = side([exhibit("a", [item("1"), item("2", { hidden: true })])]);
     const plan = twiceIsOnce(here, asFile(side([exhibit("a", [item("1", { hidden: true }), item("2"), item("3", { hidden: true }), item("4")], { unlisted: true })])));

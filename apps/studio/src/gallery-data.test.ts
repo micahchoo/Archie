@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { excerpt, flattenLibraryImages, coverOf, countByExhibit, filterExhibits, filterImages, itemsToChoose, searchLibrary, whyFound, whyItemFound, createSearchDebouncer, commitMintedThumb } from "./gallery-data.js";
 import { matchesTitle } from "@render/core";
 import { DEFAULT_EXHIBITS } from "./example-exhibits.js";
-import type { ExhibitMeta } from "./store.js";
+import type { ExhibitMeta, ObjectMeta } from "./store.js";
 
 const lib = (): ExhibitMeta[] => [
   { id: "e1", slug: "coast", title: "Coastal Survey", objects: [
@@ -85,6 +85,14 @@ describe("coverOf (thumbnail-mitigations gap 5 — first IMAGE object, else firs
   });
   it("returns null for an empty exhibit", () => {
     expect(coverOf(lib()[2]!)).toBeNull();
+  });
+  it("the item that the author chose, and the first one that visitors see when that one is hidden or gone", () => {
+    const [a, b, c] = ["a", "b", "c"].map((id) => ({ id, label: id, source: `/assets/${id}.jpg` })) as [ObjectMeta, ObjectMeta, ObjectMeta];
+    const cover = (coverItem: string, ...objects: ObjectMeta[]) => coverOf({ id: "e", slug: "e", title: "E", objects, coverItem } as ExhibitMeta)!.objectId;
+    expect(cover("c", a, b, c)).toBe("c");
+    expect(cover("c", a, b)).toBe("a");
+    expect(cover("c", { ...a, hidden: true }, b, { ...c, hidden: true })).toBe("b");
+    expect(cover("c", { ...a, hidden: true }, { ...c, hidden: true })).toBe("a");
   });
 });
 

@@ -1,20 +1,27 @@
 // toCollection — Library -> IIIF Presentation 3 Collection (Library = Collection).
 // Each Exhibit becomes a Manifest reference, in Library order. A cover that somebody chose is its thumbnail. One that
-// Archie derives is not: its address is mostly a path in the site, and IIIF asks for a whole one. Without a thumbnail, a client
-// takes a picture from the Manifest.
+// Archie derives is not, and neither is one whose address is only a path, because IIIF asks for a whole one. Without a
+// thumbnail, a client takes a picture from the Manifest.
 
-import type { Library } from "../model/model.js";
+import type { Exhibit, Library } from "../model/model.js";
 import { IIIF_PRESENTATION_CONTEXT, langMap, type IIIFCollection, type IIIFCollectionItem } from "./presentation.js";
-import { chosenCover } from "./exhibits.js";
+import { chosenCover, chosenItemOf, coverOf } from "./exhibits.js";
 import { rightsProps } from "./rights.js";
+import { isHttpUrl } from "../url/http-url.js";
 
 export interface CollectionOptions {
   baseUrl?: string;
 }
 
+function thumbnailOf(e: Exhibit, baseUrl: string): string | undefined {
+  if (!chosenItemOf(e)) return chosenCover(e);
+  const picture = coverOf(e)!;
+  return [picture, `${baseUrl}${picture}`].find(isHttpUrl);
+}
+
 export function toCollection(library: Library, opts: CollectionOptions = {}): IIIFCollection {
   const baseUrl = opts.baseUrl ?? "";
-  const items: IIIFCollectionItem[] = library.exhibits.filter((e) => !e.unlisted).map((e) => [e, chosenCover(e)] as const).map(([e, cover]) => ({
+  const items: IIIFCollectionItem[] = library.exhibits.filter((e) => !e.unlisted).map((e) => [e, thumbnailOf(e, baseUrl)] as const).map(([e, cover]) => ({
     id: `${baseUrl}${e.slug}/manifest.json`,
     type: "Manifest",
     label: langMap(e.title),

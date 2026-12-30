@@ -275,6 +275,9 @@ export interface Exhibit extends RightsFields {
   summary?: string;
   /** Cover image URL for the Gallery card (UX-Q7). */
   cover?: string;
+  /** The item whose picture the author chose as the cover (ADR-0036). It goes before `cover`. It can name an item that is hidden
+   *  or gone: `coverItemOf` says which one shows then. */
+  coverItem?: string;
   /** UNLISTED lever (Archie-77b2): when `true`, the exhibit stays reachable by direct URL (its `/{slug}/`
    *  page is still built) but drops out of the public hall (Gallery cards + all-images wall) AND the
    *  sitemap. Default (absent) = LISTED — zero behavior change for existing exhibits. The flag flows from

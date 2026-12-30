@@ -330,7 +330,7 @@ function moved(meta: LibraryMeta, { moves, items, readings, unread, order, cover
   return eachText({ ...meta, exhibits }, relink, "library");
 }
 
-function isDerivedCover({ cover, ...e }: ExhibitMeta): boolean {
+function isDerivedCover({ cover, coverItem: _, ...e }: ExhibitMeta): boolean {
   return cover !== undefined && toExhibitsJson(workingToLibrary({ exhibits: [e] })).exhibits[0]!.cover === cover;
 }
 

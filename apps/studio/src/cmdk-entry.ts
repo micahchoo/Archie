@@ -1,4 +1,4 @@
-import { buildLinkIndex, commentTextOf, encodeLinkRef, foldForSearch, searchIn, stripMarkdown, targetSource, type AnnotationLog, type Library, type Search, type TileSourceDescriptor } from "@render/core";
+import { buildLinkIndex, commentTextOf, coverItemOf, encodeLinkRef, foldForSearch, searchIn, stripMarkdown, targetSource, type AnnotationLog, type Library, type Search, type TileSourceDescriptor } from "@render/core";
 import { exhibitNames } from "./exhibit-names.js";
 import { mediaWord } from "./media-word.js";
 
@@ -38,13 +38,14 @@ export function buildCmdEntries(library: Library, getLog: (exhibitId: string) =>
   const index = buildLinkIndex(library.exhibits, getLog);
   const inFull = exhibitNames(library.exhibits);
   const isHere = (e: { slug: string }) => e.slug === from.slug;
-  return [...library.exhibits.filter(isHere), ...library.exhibits.filter((e) => !isHere(e))].flatMap(({ slug, title, objects }) => {
+  return [...library.exhibits.filter(isHere), ...library.exhibits.filter((e) => !isHere(e))].flatMap((exhibit) => {
+    const { slug, title, objects } = exhibit;
     const at = { exhibitSlug: slug, exhibitTitle: inFull({ slug, title }), here: slug === from.slug };
     type Item = (typeof objects)[number];
     const isMap = (o: Item) => o.tileSource?.kind === "xyz";
     const nameOf = (o: Item) => linkLabel(o.label ?? o.id);
     const pictureOf = (o: Item | undefined): { picture?: EntryPicture } => (o ? { picture: { source: o.source, mediaType: o.mediaType, ...(isMap(o) ? { tileSource: o.tileSource } : {}) } } : {});
-    const cover = objects.find((o) => !isMap(o) && (o.mediaType ?? "image") === "image") ?? objects[0]; // as coverOf in gallery-data.ts
+    const cover = coverItemOf(exhibit) ?? objects[0];
     const items = new Map(objects.map((o) => [o.id as string, o]));
     const notes = [...index.get(slug)!.notes.values()].filter((n) => n.logicalId !== from.noteId);
     return [

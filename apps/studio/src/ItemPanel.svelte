@@ -18,11 +18,12 @@
   import { HIDE, IS_HIDDEN } from "./hidden-items.js";
   import { WHAT_HIDE_DOES } from "./hidden-texts.js";
   import MapAreaForm from "./MapAreaForm.svelte";
+  import CoverChoice from "./CoverChoice.svelte";
   import TurnPicture from "./TurnPicture.svelte";
   import { canTurn, type Quarter } from "./turn-picture.js";
 
   let { vs, model, rdg, readings, medium, author, placingNote, pending, placing, commentOf, tagsOf, name, form, details,
-    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onturn, onhide, mayWrite }: {
+    onitem, onopen, onclose, onstep, onreadings, onplace, onunplace, ondrop, oncsv, oncsvtemplate, onannotations, onreview, onmaparea, onturn, oncover, onhide, mayWrite }: {
     vs: ViewState;
     model: EditorModel;
     rdg: ReadingState;
@@ -61,6 +62,8 @@
     onmaparea?: ((map: XyzTileSource) => void) | undefined;
     /** Turn the picture of this item by a quarter, with its notes. The answer says why it did not. Not given: it cannot. */
     onturn?: ((id: string, quarter: Quarter) => Promise<string | null>) | undefined;
+    /** Make this item the cover of the exhibit. Not given: it cannot. */
+    oncover?: ((id: string) => void) | undefined;
     /** Hide this item from visitors, or show it again. Not given: it cannot. */
     onhide?: ((hide: boolean) => void) | undefined;
     /** False: this tab can only read, and has said so. */
@@ -278,6 +281,7 @@
     {#if onturn && canTurn(item)}
       {#key item.id}<TurnPicture {mayWrite} onturn={(quarter) => onturn(item.id, quarter)} />{/key}
     {/if}
+    <CoverChoice exhibit={vs.currentExhibit} id={item.id} {oncover} />
     {@render details()}
     {#if onhide}
       <div class="hide">

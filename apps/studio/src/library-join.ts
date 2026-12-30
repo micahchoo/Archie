@@ -274,6 +274,16 @@ export function planJoin(here: JoinSide, other: JoinSide, options: JoinOptions):
     e = details.next;
     if (came.length > 0) e = { ...e, objects: [...e.objects, ...came] };
     if (readings.taken.length > 0 || readings.list.length > (e.readings?.length ?? 0)) e = { ...e, readings: readings.list };
+    // The item that is the cover, by its title. One that is not in this exhibit here cannot be it.
+    const titleOf = (id: string | undefined) => e.objects.find((o) => o.id === id)?.label, theirCover = titleOf(t.coverItem), cover = titleOf(e.coverItem);
+    if (theirCover !== undefined && t.coverItem !== e.coverItem) {
+      const thing = { title: e.title, exhibit: e.slug }, key = keyOf(thing, "cover"), isTaken = take.has(key);
+      if (cover !== undefined && !isTaken) plan.differs.push({ ...thing, key, field: "cover", mine: cover, theirs: theirCover });
+      else {
+        e = { ...e, coverItem: t.coverItem! };
+        (cover === undefined ? plan.filled : plan.taken).push({ ...thing, fields: ["cover"] });
+      }
+    }
     if (t.unlisted && !e.unlisted) { // a join makes nothing public
       e = { ...e, unlisted: true };
       plan.unlisted.push({ title: e.title, exhibit: e.slug });

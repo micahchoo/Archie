@@ -7,7 +7,7 @@
 // component could render both — but Studio reads OPFS LIVE (never the baked index; unpublished edits
 // would make it stale), so it carries `source`/`mediaType` for OPFS thumb resolution instead of a baked
 // `thumbnail` ref, plus `exhibitTitle` (Studio has no exhibits.json to join against). No apps/viewer reach.
-import { bestFirst, creditWords, dctermsLabel, foldForSearch, searchFor, valueWords, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
+import { bestFirst, chosenItemOf, coverItemOf, creditWords, dctermsLabel, foldForSearch, searchFor, valueWords, type MetadataEntry, type Search, type XyzTileSource } from "@render/core";
 import { exhibitNames } from "./exhibit-names.js";
 import { searchItems, wordsToFind } from "./found-line.js";
 import { dateOf, isoDates } from "./item-date.js";
@@ -100,13 +100,13 @@ export function flattenLibraryImages(exhibits: ReadonlyArray<ExhibitMeta>): Gall
 /** The cover object for an exhibit's card — the first IMAGE object (thumbnail-mitigations gap 5: an
  *  AV-first exhibit full of images should lead with a picture, not a glyph), falling back to the first
  *  object of any kind when no image exists (an all-AV exhibit keeps its honest motif cover), or null when
- *  empty. "Image" uses the same discriminator as the viewer's thumbKind (media-thumb.ts): an `xyz`
- *  tileSource is a map — not an image — otherwise `mediaType ?? "image"` decides. (No explicit-cover field
- *  exists on the working model yet; when one lands, prefer it here — the one place cover choice is decided.)
+ *  empty. The item that the author chose goes before it. Both are the rule
+ *  of the published files (`coverItemOf`), so a hidden item is the cover only while all items are hidden.
  *  The examples share their pages, so some of them have a cover that was chosen (EXAMPLE_COVERS). */
 export function coverOf(exhibit: ExhibitMeta): Cover | null {
-  const isImage = (o: ObjectMeta): boolean => o.tileSource?.kind !== "xyz" && (o.mediaType ?? "image") === "image";
-  const pick: ObjectMeta | undefined = exhibit.objects.find((o) => o.id === EXAMPLE_COVERS[exhibit.id]) ?? exhibit.objects.find(isImage) ?? exhibit.objects[0];
+  const all = exhibit.objects;
+  const pick: ObjectMeta | undefined = chosenItemOf(exhibit) ?? all.find((o) => o.id === EXAMPLE_COVERS[exhibit.id]) ?? coverItemOf(exhibit)
+    ?? all.find((o) => !o.hidden) ?? coverItemOf({ objects: all.map(({ hidden: _, ...o }) => o) }) ?? all[0];
   if (!pick) return null;
   return { slug: exhibit.slug, objectId: pick.id, source: pick.source, ...(pick.mediaType ? { mediaType: pick.mediaType } : {}), ...mapTiles(pick) };
 }
