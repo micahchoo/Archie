@@ -69,10 +69,10 @@
     <button type="button" class="soft-btn" onclick={() => { if (mayWrite()) chooser?.click(); }}>{what === "picture" ? "Replace the picture…" : "Replace the file…"}</button>
     <input bind:this={chooser} type="file" accept={media === "image" ? "image/*" : media === "sound" ? "audio/*" : "video/*"} hidden aria-label="Choose the new {what}" onchange={(e) => take(e.currentTarget)} />
   </div>
+  <p class="problem" role="alert">{problem ?? ""}</p>
 {:else if !item.tileSource && /^https?:/.test(item.source)}
   <p class="linked">This {what} is a link to another website, so it can't be {what === "picture" ? "turned or replaced" : "replaced"} here. To use a file of your own, add it as a new item.</p>
 {/if}
-<p class="problem" role="alert">{problem ?? ""}</p>
 {#if asking}<ReplaceFileDialog about={asking.about} {what} onanswer={asking.answer} />
 {:else if running}
   <div class="canvas-scrim late" role="presentation"></div>
