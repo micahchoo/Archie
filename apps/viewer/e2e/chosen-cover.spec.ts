@@ -43,3 +43,13 @@ for (const [what, lost, src] of [["the chosen picture", /chosen/, /first\.svg$/]
       await expect(card(page).locator(".cover-fallback")).toHaveText("Dresses of 1920");
     }
   });
+
+test("a map that is the cover has its own picture there: the whole world", async ({ page }) => {
+  const at = "https://tiles.test/{z}/{x}/{y}.png";
+  await page.route("https://tiles.test/**", (route) => route.fulfill({ contentType: "image/svg+xml", body: image("green") }));
+  const map = { id: asObjectId("map"), label: "map", source: at, width: 256, height: 256, tileSource: { kind: "xyz" as const, template: at } };
+  await serveLibrary(page, { id: asLibraryId("l"), title: "Dresses", exhibits: [{ id: asExhibitId("d"), slug: "dresses", title: "Dresses of 1920", objects: [item("first"), map], coverItem: "map" }, { id: asExhibitId("e"), slug: "hats", title: "Hats", objects: [item("first")] }] },
+    [], { "first.svg": image("red") });
+  await page.goto("./#/");
+  await expect.poll(() => drawn(page)).toBe("https://tiles.test/0/0/0.png");
+});
