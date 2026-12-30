@@ -66,7 +66,7 @@
       <button type="button" class="soft-btn" onclick={(e) => turn(e, -1)}>Turn left</button>
       <button type="button" class="soft-btn" onclick={(e) => turn(e, 1)}>Turn right</button>
     {/if}
-    <button type="button" class="soft-btn" onclick={() => { if (mayWrite()) chooser?.click(); }}>Replace the {what}…</button>
+    <button type="button" class="soft-btn" onclick={() => { if (mayWrite()) chooser?.click(); }}>{what === "picture" ? "Replace the picture…" : "Replace the file…"}</button>
     <input bind:this={chooser} type="file" accept={media === "image" ? "image/*" : media === "sound" ? "audio/*" : "video/*"} hidden aria-label="Choose the new {what}" onchange={(e) => take(e.currentTarget)} />
   </div>
 {:else if !item.tileSource && /^https?:/.test(item.source)}
