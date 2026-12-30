@@ -53,3 +53,23 @@ test("where the page cuts the box off, the paper has the address", async ({ page
   await page.emulateMedia({ media: null });
   await expect(address).toBeHidden();
 });
+
+test("a map prints with its credit, whole and not as a list of buttons", async ({ page }) => {
+  await page.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({
+    contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" },
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#8ac"/></svg>',
+  }));
+  await openPage(page, `${embed("#/geo-map")}<p>After</p>`);
+  const viewer = page.locator("archie-viewer"), map = viewer.locator(".archie-canvas"), rows = viewer.locator(".note-row .words");
+  await expect(viewer.locator(".scale-cue")).toHaveText(/^Zoom: [a-z]+$/);
+  await expect(rows.first()).toBeVisible();
+  await onPaper(page);
+  const credit = viewer.locator(".map-credit"), [drawn, said] = [await box(map), await box(credit)];
+  expect(drawn.bottom - drawn.top).toBeGreaterThan(200);
+  expect(said.bottom).toBeLessThanOrEqual(drawn.bottom + 1);
+  await expect(credit).toContainText("OpenStreetMap");
+  for (const control of [viewer.locator(".scale-cue"), viewer.getByRole("button", { name: "Zoom in" }), viewer.getByRole("alert")]) await expect(control).toBeHidden();
+  expect((await box(rows.first())).top).toBeGreaterThanOrEqual(drawn.bottom);
+  expect(await unbroken(rows.last())).toEqual([]);
+  expect((await box(rows.last())).bottom).toBeLessThan((await box(page.getByText("After"))).top);
+});
