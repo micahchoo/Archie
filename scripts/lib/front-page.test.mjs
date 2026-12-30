@@ -35,6 +35,7 @@ test("the front page has Studio's page, scripts and styles, and nothing else of 
     "/Archie/studio/", "/Archie/studio/assets/index-abc.css", "/Archie/studio/assets/index-abc.js", "/Archie/studio/boot-error.js",
   ]);
   assert.doesNotMatch(page, /\{\{/);
+  assert.match(page, /Archie is free\..* Your pictures stay on your computer until you send or publish them\./);
 });
 
 for (const [what, head, files, says] of [
