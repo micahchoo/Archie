@@ -2,7 +2,7 @@
 // stays so: this only finds a number to sort by.
 // Tropy parses its dates with the `edtf` package (tropy/src/format.js) and shows what that refuses as it was typed.
 // EDTF has no "c. 1890" and no "3 May 1887", which is how people here write, so it would leave most items undated.
-import { valueWords, type MetadataEntry } from "@render/core";
+import { plainDigits, valueWords, type MetadataEntry } from "@render/core";
 
 interface Dated { metadata?: readonly MetadataEntry[] | undefined }
 
@@ -41,7 +41,7 @@ function readDate(t: string): Read | undefined {
 
 /** A number that grows with time: the first year, then the month and the day when they are clear. Undefined: no year. */
 export function dateKey(text: string): number | undefined {
-  const t = text.toLowerCase();
+  const t = plainDigits(text.toLowerCase());
   const bc = /(\d{1,4})\s*b\.?\s*c\b/.exec(t);
   if (bc) return -Number(bc[1]) * 10000;
   const date = readDate(t);
@@ -50,6 +50,9 @@ export function dateKey(text: string): number | undefined {
   // (https://www.loc.gov/standards/datetime/, "Unspecified digit(s) from the right").
   const open = /(?<![\da-z])([12]\d)(?:(\d)[-–x]|--|––|xx)(?![\da-z])/.exec(t);
   if (open) return Number(`${open[1]}${open[2] ?? 0}0`) * 10000;
+  // Three digits are a year only when nothing else is there: they can be a page, a size or a number.
+  const early = /^\W*(?:(?:c|ca|circa)\b\W*)?(\d{3})\W*$/.exec(t);
+  if (early) return Number(early[1]) * 10000;
   const century = /\b(\d{1,2})(?:st|nd|rd|th)\s+(?:century|c\.)/.exec(t);
   return century ? (Number(century[1]) - 1) * 1_000_000 : undefined;
 }
@@ -57,7 +60,7 @@ export function dateKey(text: string): number | undefined {
 /** The text with its date as 1961-04-14 or 1961-04, for a search: people write one day in many ways. A year alone, and a
  *  date that is not clear, stay as they are. */
 export function isoDates(text: string): string {
-  const t = text.toLowerCase(), date = t.length === text.length ? readDate(t) : undefined;
+  const t = plainDigits(text.toLowerCase()), date = t.length === text.length ? readDate(t) : undefined;
   if (!date?.month) return text;
   const two = (n: number) => String(n).padStart(2, "0");
   return `${text.slice(0, date.from)}${date.year}-${two(date.month)}${date.day ? `-${two(date.day)}` : ""}${text.slice(date.to)}`;

@@ -27,6 +27,28 @@ describe("matchesTitle — shared title-search primitive (spike-0004 §4)", () =
     }
   });
 
+  it.each<[string, string, string]>([
+    ["آية قرآنية", "ايه قرانيه", "the marks and the hamza of an alef, and the two forms of a last h"],
+    ["أولاً", "اولا", "a hamza over the alef"],
+    ["سعدی شیرازی", "سعدي شيرازي", "the Persian and the Arabic y"],
+    ["کتاب", "كتاب", "the Persian and the Arabic k"],
+    ["موسى", "موسي", "a last y without its dots"],
+    ["ہندوستان", "هندوستان", "the Urdu h"],
+    ["می‌خواهم", "میخواهم", "the sign that keeps two letters apart"],
+    ["كتـــاب", "كتاب", "a stretched line"],
+    ["ٱلرَّحْمَٰن", "الرحمن", "the small signs of the Quran"],
+    ["سنة ٨٥٠", "850", "Arabic digits"],
+    ["۱۳۲۰", "1320", "Persian digits"],
+    ["१८५७", "1857", "Hindi digits"],
+    ["１９２３年", "1923", "wide digits"],
+  ])("%s is found with %s: %s", (written, typed) => {
+    expect(searchFor(typed).finds(foldForSearch(written))).toBe(true);
+  });
+  it("keeps the vowels of Hindi: they are letters", () => {
+    expect(matchesTitle("कि", "का")).toBe(false);
+    expect(foldForSearch("हिन्दी")).toContain("ि");
+  });
+
   it("an empty / whitespace-only query matches everything", () => {
     expect(matchesTitle("anything", "")).toBe(true);
     expect(matchesTitle("anything", "   ")).toBe(true);
