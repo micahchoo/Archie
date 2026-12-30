@@ -1,6 +1,6 @@
 import { TREE_VIEWER_MARK } from "./static-pages.js";
 import { describe, it, expect, vi } from "vitest";
-import { publishLibrary, libraryToZip, loadLibrary } from "./site.js";
+import { publishLibrary, treeInMemory, libraryToZip, loadLibrary } from "./site.js";
 import { collectFiles } from "./snapshot.js";
 import { fsJsonSource, readExhibitTree } from "./read.js";
 import { objectsFromManifest } from "../iiif/manifest.js";
@@ -29,6 +29,22 @@ const library: Library = { id: asLibraryId("lib"), title: "Lib", exhibits: [exA,
 const logA: AnnotationLog = appendNew([], { target: "https://img/a.jpg", body: { type: "TextualBody", value: "note" }, lastEditor: alice, modifiedAt: "t", now: 1 }).log;
 const logs: Record<string, AnnotationLog> = { exA: logA, exB: [] };
 const getLog = (id: string): AnnotationLog => logs[id] ?? [];
+
+describe("treeInMemory — the library for a reader in this page", () => {
+  it("has the same data as a published copy, and nothing that only a folder needs", async () => {
+    const opts = { baseUrl: "https://u.gh.io/lib/", getAsset: async () => new Blob(["picture"]) };
+    const own = { ...library, exhibits: [{ ...exA, objects: [{ ...exA.objects[0]!, source: "/assets/a.jpg" }] }, exB] };
+    const log = appendNew([], { target: `${opts.baseUrl}a/canvas/o1`, body: { type: "TextualBody", value: "note" }, lastEditor: alice, modifiedAt: "t", now: 1 }).log;
+    const notes = (id: string) => (id === "exA" ? log : []);
+    const copy = new MemoryFilesystem();
+    await publishLibrary(copy, own, notes, opts);
+    const published = await collectFiles(await copy.root()), inMemory = await collectFiles(await (await treeInMemory(own, notes, opts)).root());
+    const onlyForAFolder = Object.keys(published).filter((path) => !(path in inMemory)).sort();
+    expect(onlyForAFolder).toEqual(["a/index.html", "archie-files.json", "b/index.html", "index.html", "sitemap.txt", "sitemap.xml"]);
+    expect(inMemory).toEqual(Object.fromEntries(Object.entries(published).filter(([path]) => !onlyForAFolder.includes(path))));
+    expect(Object.keys(inMemory)).toEqual(expect.arrayContaining(["a/assets/a.jpg", "a/canvas/o1/annotations.json"]));
+  });
+});
 
 describe("publishLibrary — write the full site data tree via the seam", () => {
   it("writes collection.json, exhibits.json, and per-exhibit manifest.json", async () => {

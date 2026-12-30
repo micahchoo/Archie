@@ -1,6 +1,6 @@
 // The library that Studio holds, as the reader shows it: read, and published into memory. home-library.ts imports this
-// file only where Studio has been, because it is larger than a quarter of the app's start code, and no other visitor needs it.
-import { FsaFilesystem, MemoryFilesystem, loadWorkingLibrary, publicLibrary, publishLibrary, WORKING_IRI_BASE, WORKING_PROJECT, type FsDirectory, type WorkingLibrary } from "@render/core";
+// file only where Studio has been, because no other visitor needs it.
+import { FsaFilesystem, loadWorkingLibrary, publicLibrary, treeInMemory, WORKING_IRI_BASE, WORKING_PROJECT, type FsDirectory, type WorkingLibrary } from "@render/core";
 import type { LiveTree } from "@render/reader/library";
 import { readWhole } from "./whole-library.js";
 
@@ -23,14 +23,13 @@ export async function readStudioLibrary(storage?: FileSystemDirectoryHandle): Pr
 
 async function treeOf(working: WorkingLibrary | null): Promise<LiveTree | null> {
   if (!working || working.library.exhibits.length === 0) return null;
-  const fs = new MemoryFilesystem({ keepBlobs: true });
   // baseUrl = WORKING_IRI_BASE — the SAME namespace Studio mints its annotation targets against (NOT the
-  // published base / real deploy origin): publishLibrary groups annotations by `targetSource(h) ===
+  // published base / real deploy origin): treeInMemory groups annotations by `targetSource(h) ===
   // ${baseUrl}{slug}/canvas/{id}` (site.ts), so a mismatched base silently drops EVERY live-source
   // annotation (exposed by maps — only the live source carries them). This base sets IRIs/identifiers
   // only; the in-memory tree is read by relative path. (Decoupling these two bases fixed live notes —
   // they were equal-by-coincidence until the published base moved to the real origin.)
   const shown = publicLibrary(working.library, working.getLog); // the author sees here what visitors will see
-  await publishLibrary(fs, shown.library, shown.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
+  const fs = await treeInMemory(shown.library, shown.getLog, { baseUrl: WORKING_IRI_BASE, getAsset: working.getAsset, getThumbnail: working.getThumbnail });
   return { fs, slugs: new Set(working.library.exhibits.map((e) => e.slug)), store: working.store };
 }
