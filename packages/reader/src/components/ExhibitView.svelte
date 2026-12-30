@@ -288,6 +288,10 @@
     return { kind: "exhibit", title: data?.title ?? slug, cited: { type: "exhibit" } };
   });
 
+  /** Whether another viewer can fetch what has this id. A site that was exported without its web address has relative ids,
+   *  and the ids of a library that Studio keeps are names only: nothing stands at that address. */
+  const onTheWeb = (id: string) => /^https?:\/\//.test(id) && !library.isLiveSlug(slug);
+
   /** IIIF Content State (ADR-0022) for the current NOTE, or null. Uses the existing codec — there is
    *  exactly one, and writing a second is how two encodings of the same thing start disagreeing.
    *  Null at object/section/exhibit grain: Content State names an annotation on a canvas, so those
@@ -301,15 +305,14 @@
     // state can never name a different owner than the note's arrival did).
     const owner = locate(locusNote, data, data.objects);
     if (!owner) return null;
-    // A site that was exported without its web address has relative ids. Another viewer can find nothing by them.
     const canvas = canvasIdOf(owner.objectId);
-    if (!/^https?:\/\//.test(canvas)) return null;
+    if (!onTheWeb(canvas)) return null;
     const sel = selectorOf(note);
     return encodeContentState(note.id, canvas, sel ?? { type: "FragmentSelector" });
   });
 
   /** Where the library was published for an address: another viewer can fetch the manifest there. */
-  const manifestAt = $derived(/^https?:/.test(data?.base ?? "") ? `${data!.base}${slug}/manifest.json` : null);
+  const manifestAt = $derived(onTheWeb(data?.base ?? "") ? `${data!.base}${slug}/manifest.json` : null);
 
   const citeData = $derived.by(() => {
     const s = citeSubject;

@@ -183,3 +183,31 @@ test("a picture that the other site keeps to itself is not said to be missing", 
   await expect(page.getByText(/iiif\.test does not let other pages read this image/)).toBeVisible();
   await expect(page.getByText(/may be missing/)).toHaveCount(0);
 });
+
+test("a note found with the shorter word opens in another tab, and this tab keeps its search", async ({ page, context }) => {
+  await goOffline(page);
+  await page.goto("./#/voynich-reading");
+  await page.locator(".object, ol.sections").first().waitFor();
+  await page.keyboard.press("/");
+  const finder = page.getByRole("dialog"), also = finder.getByRole("button", { name: /^plant \(\d+\)$/ });
+  await finder.getByRole("searchbox").fill("plants");
+  const many = Number(/\d+/.exec(await also.innerText())![0]);
+  await also.click();
+  await expect(finder.locator(".result")).toHaveCount(many);
+  const last = finder.locator(".result").last(), here = page.url();
+  const [tab] = await Promise.all([context.waitForEvent("page"), last.click({ modifiers: ["ControlOrMeta"] })]);
+  await expect(tab.locator(".open-note")).toBeVisible();
+  await tab.close();
+  expect(page.url()).toBe(here);
+  await expect(finder.getByRole("searchbox")).toHaveValue("plant");
+  await expect(finder.locator(".result")).toHaveCount(many);
+});
+
+test("a note says who wrote it, and About, one press away, when all of it was published", async ({ page }) => {
+  await open(page, `/a/${bark}`);
+  await page.route(/\/published\/archie\.json/, (route) => route.fulfill({ json: { format: "archie-library", version: 1, publishedAt: "2026-12-05T12:00:00Z" } }));
+  await page.reload();
+  await expect(page.locator(".open-note")).toContainText("Marta");
+  await page.getByRole("link", { name: "About", exact: true }).click();
+  await expect(page.getByRole("main")).toContainText("Last published on 5 December 2026");
+});
