@@ -1,8 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { goOffline, openPainted } from "./offline.js";
 
 // Two readings of one picture, side by side (ADR-0007, amendment of 2026-12-28). `screenshots` has local pictures, so
 // the marks are really drawn.
+
+/** As a visitor opens a link. A page that is open already would write its own choice into the address before a reload. */
+async function openFresh(page: Page, link: string) {
+  await page.goto("about:blank");
+  await page.goto(link);
+}
 
 test("a visit prefers no reading, and two can be compared by colour, by shape and by number", async ({ page }) => {
   await goOffline(page);
@@ -95,8 +101,7 @@ test("a link keeps the reading that is chosen, and says what else it opens", asy
   await expect(other).toHaveURL(/#\/screenshots\/o\/o4$/);
 
   // A reading that is not here any more: the item opens as for each visitor.
-  await other.goto(link.replace(/reading=[^&]*/, "reading=gone"));
-  await other.reload();
+  await openFresh(other, link.replace(/reading=[^&]*/, "reading=gone"));
   await expect(other.getByRole("radio", { checked: true })).toHaveText(/^General notes/);
 });
 
@@ -127,19 +132,16 @@ test("a link that is copied from a comparison opens the same comparison", async 
   await expect(other).not.toHaveURL(/compare=/);
 
   // A reading that is not here any more: the item opens as for each visitor.
-  await other.goto(link.replace(/compare=[^&]*/, "compare=gone,also-gone"));
-  await other.reload();
+  await openFresh(other, link.replace(/compare=[^&]*/, "compare=gone,also-gone"));
   await expect(other.getByRole("radio", { checked: true })).toHaveText(/^General notes/);
   await expect(other).not.toHaveURL(/compare=/);
 
   // An address with both: the comparison, and the one reading when the comparison is not here any more.
   const power = /compare=[^,]+,([^&]+)/.exec(link)![1]!;
-  await other.goto(`${link}&reading=${power}`);
-  await other.reload();
+  await openFresh(other, `${link}&reading=${power}`);
   await expect(other.getByRole("button", { name: "Stop comparing" })).toBeVisible();
   expect(await sides(other)).toEqual(["Studio", "Power"]);
-  await other.goto(link.replace(/compare=[^&]*/, `compare=gone,also-gone&reading=${power}`));
-  await other.reload();
+  await openFresh(other, link.replace(/compare=[^&]*/, `compare=gone,also-gone&reading=${power}`));
   await expect(other.getByRole("radio", { checked: true })).toHaveText(/^Power/);
 });
 
